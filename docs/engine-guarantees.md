@@ -75,16 +75,16 @@ edited passes verify. Verify leaves the pack
 unchanged. Each roll keeps its own dice. An
 unrelated roll in the same round does not move them, and verify reproduces
 them. Two verbs that target each other in one round each roll once, against
-their own rule's `success_at`. A number in a rule can roll dice, a check's `total` and an NPC habit's effect among them. Those faces derive from the world's
+their own rule's `success_at`. A number in a rule can roll dice, an attempt's `total` and an NPC habit's effect among them. Those faces derive from the world's
 seed and the round, are written on the journal line, and are shown to the GM. A
 save with no seed gets a fresh one the first time the world opens for play, so
 each copy of a shipped pack rolls its own dice; writing `seed:` into
 `state/save.yaml` pins them. The base save keeps the seed, and `spook verify`
 replays the journal, rolls the dice again from it, and checks the save. A
 rule's dice roll in the order it reads: its `let:` ids top to bottom, then
-its check's `total`, `success_at` and `partial_at`, then each effect as it
+its attempt's `total`, `success_at` and `partial_at`, then each effect as it
 runs. A `let:` id rolls once however often it is read, and an effect that
-does not run rolls nothing. A condition's value does not roll; dice there fail the pack check. A change of who is present, and a migrate between rounds, verify too.
+does not run rolls nothing. A condition's value does not roll; dice there fail `spook check`. A change of who is present, and a migrate between rounds, verify too.
 A pack author can edit the pack's world, cast, or rules while a save exists,
 and migrate fits that save to the new canon.
 Migrate may carry a hand edit of `save.yaml`. It writes a checkpoint of the
@@ -109,13 +109,13 @@ Tested in `features/replay/the_journal_verifies.feature`,
 A player reads a note only when it is left to that character or lies where
 they stand, and never sees a flag. Saying a note's words does not leave the
 note to anyone else. Dice faces,
-a check's among them, go to the GM. The player hears success, partial, or miss, and does not see those faces. An NPC's roll sends
+an attempt's among them, go to the GM. The player hears success, partial, or miss, and does not see those faces. An NPC's roll sends
 the player no roll line. Host status shows the host-only trace. The player's
 resume leaves that trace out. The resume digest shows only notes the view shows. A place lists only its own stock.
 
 Tested in `features/seats/one_gm_and_three_players.feature`,
 `features/rolls/the_player_sees_success_and_the_gm_sees_faces.feature`,
-`features/rolls/an_npc_rolls_its_own_check.feature`,
+`features/rolls/an_npc_rolls_its_own_attempt.feature`,
 `features/digest/status_is_the_host_view.feature`, and
 `features/digest/resume_follows_the_view.feature`.
 
@@ -124,10 +124,10 @@ Tested in `features/seats/one_gm_and_three_players.feature`,
 A later verb sees what an earlier verb in that round already changed. One
 refused effect rolls the whole rule back. A rule over the effect cap is refused
 whole, not cut short, so none of its effects land. That holds for a change
-rule too. A verb's check rolls when the verb lands, after the gate admits it
-and its start cost is paid. So the check reads what earlier verbs that round
+rule too. A verb's attempt rolls when the verb lands, after the gate admits it
+and its start cost is paid. So the attempt reads what earlier verbs that round
 changed, a verb the gate refuses then rolls no dice, and a roll whose effects
-are refused is not reported as a success. A check's `success_at`
+are refused is not reported as a success. An attempt's `success_at`
 that fails to evaluate refuses that verb with its error, and the rest of the
 round lands and commits. A verb pays the cost of the rule picked for it when the
 round starts, even when an earlier verb that round changed which rule its verb would pick. A place's verb rule beats the shared rule. A cast
@@ -350,7 +350,7 @@ where an intent the GM queued for that NPC already landed. `NO_EXIT` is a missin
 
 Check's codes for a broken pack are `SCHEMA`, `NOT_IN_SPEC`,
 `PACK_REV_MISMATCH`, `TRIGGER_LEAK`, and `WARNING`. A warning alone does not
-fail the check.
+fail `spook check`.
 
 Tested in `features/rules/rules_live_with_their_owner.feature`,
 `features/items/items_are_real.feature`,

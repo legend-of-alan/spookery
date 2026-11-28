@@ -53,8 +53,8 @@ pub(super) fn build_claim_reply(
     }
 }
 
-/// The `check` and `refused` bodies of this actor's verbs.
-pub(super) fn build_checks(
+/// The `attempt_outcome` and `refused` bodies of this actor's verbs.
+pub(super) fn build_for_attempts(
     reports: &[engine::roll::Report],
     actor_id: &ActorId,
 ) -> Vec<ServerBody> {
@@ -62,7 +62,7 @@ pub(super) fn build_checks(
         .iter()
         .filter_map(|report| match report {
             engine::roll::Report::Rolled { actor_id: id, roll } if id == actor_id => {
-                Some(ServerBody::Check {
+                Some(ServerBody::AttemptOutcome {
                     outcome: roll.outcome,
                 })
             }
@@ -120,9 +120,6 @@ pub(super) fn build_committed(
     journal_path: Option<&str>,
     outputs: &[engine::round::Output],
 ) -> ServerBody {
-    let checks = rolls(outputs.iter().flat_map(|output| &output.reports))
-        .cloned()
-        .collect();
     let dice = outputs
         .iter()
         .flat_map(|output| output.dice.iter().cloned())
@@ -131,7 +128,9 @@ pub(super) fn build_committed(
         state_rev,
         changed_keys: changed_keys.to_vec(),
         journal_path: journal_path.map(str::to_string),
-        rolls: checks,
+        rolls: rolls(outputs.iter().flat_map(|output| &output.reports))
+            .cloned()
+            .collect(),
         dice,
     })
 }

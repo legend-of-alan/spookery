@@ -66,7 +66,7 @@ Feature: spook check explains a broken pack
       | a cast meter that is global         | cast/mira.md               | SCHEMA            | meter 'vigor' is already in rules/meters.yaml            |
       | a meter its actor lacks             | cast/mira.md               | SCHEMA            | mira carries no meter 'dawn'                             |
       | self in a world change rule         | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self    |
-      | a check in a world change rule      | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self    |
+      | an attempt in a world change rule   | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self    |
       | a narrate with no to                | rules/verbs.yaml           | SCHEMA            | rule 'ring' has a narrate with no to                     |
       | a named narrate of an arrival       | story/greet.yaml           | TRIGGER_LEAK      | leak                                                     |
       | max_stacks 0                        | rules/modifiers.yaml       | SCHEMA            | max_stacks below 1                                       |
@@ -86,8 +86,8 @@ Feature: spook check explains a broken pack
       | partial_at without partial          | rules/verbs.yaml           | SCHEMA            | without a partial                                        |
       | partial without partial_at          | rules/verbs.yaml           | SCHEMA            | without partial_at                                       |
       | partial_at above success_at         | rules/verbs.yaml           | SCHEMA            | at or above success_at                                   |
-      | partial without a check             | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' lists an outcome without     |
-      | a miss without success              | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' has a check without          |
+      | partial without an attempt          | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' lists an outcome without     |
+      | a miss without success              | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' has an attempt without       |
       | a change rule with a cooldown       | story/ending.yaml          | SCHEMA            | ending.yaml:4: rule 'lane_clear' has a cost, start       |
       | a nested partial_at without partial | rules/verbs.yaml           | SCHEMA            | rule 'press' sets partial_at without a partial list      |
       | a cast id world                     | cast/world.md              | SCHEMA            | rename this cast member                                  |
@@ -173,9 +173,9 @@ Feature: spook check explains a broken pack
     And stderr is empty
 
     Examples:
-      | walk                  |
-      | at once               |
-      | inside a nested check |
+      | walk                    |
+      | at once                 |
+      | inside a nested attempt |
 
   Scenario Outline: A flag <reader> names that no rule sets and no save holds is a warning
     Given a docks table

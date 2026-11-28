@@ -1,4 +1,4 @@
-//! Roll keys, the faces a key rolls, a check, and the band its total lands in.
+//! Roll keys, the faces a key rolls, an attempt, and the band its total lands in.
 
 use crate::ecs::id::ActorId;
 use crate::hash::blake2s_256;
@@ -22,20 +22,20 @@ pub(crate) fn classify(total: i64, success_at: i64, partial_at: Option<i64>) -> 
     }
 }
 
-/// One check's total, the bar it met or missed, and its band. The save does not store it, and
+/// One attempt's total, the bar it met or missed, and its band. The save does not store it, and
 /// the journal keeps only the round's dice lines.
 pub(crate) use spookery_protocol::Roll;
 
-/// A `check:`, a rule's or a nested one: `total` against `success_at`, with an optional lower
+/// An `attempt:`, a rule's or a nested one: `total` against `success_at`, with an optional lower
 /// `partial_at` band.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Check {
+pub(crate) struct Attempt {
     pub total: Expr,
     pub success_at: Expr,
     pub partial_at: Option<Expr>,
 }
 
-impl Check {
+impl Attempt {
     /// The total, the success bar, then the partial band.
     pub(crate) fn exprs(&self) -> impl Iterator<Item = &Expr> {
         [&self.total, &self.success_at]
@@ -64,8 +64,8 @@ impl Check {
 }
 
 /// What the round did with a verb: the roll, or a refusal and its reason. Returned from the
-/// engine's round to the host table, which turns it into check messages. Neither the save nor
-/// the journal stores it.
+/// engine's round to the host, which turns it into `attempt_outcome` and `refused` messages.
+/// Neither the save nor the journal stores it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Report {
     Rolled {

@@ -499,7 +499,7 @@ impl Host {
         Ok(())
     }
 
-    /// The one order after rounds: a `round` to every seat, then each player's checks,
+    /// The one order after rounds: a `round` to every seat, then each player's attempt outcomes,
     /// resume, view and lines, then the digest, then the idle timer restarts.
     fn after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
         if outputs.is_empty() {
@@ -529,7 +529,7 @@ impl Host {
         for actor_id in players {
             let mut bodies: Vec<ServerBody> = outputs
                 .iter()
-                .flat_map(|output| message_body::build_checks(&output.reports, &actor_id))
+                .flat_map(|output| message_body::build_for_attempts(&output.reports, &actor_id))
                 .collect();
             match build_resume_and_view(&self.session, &presence, &actor_id) {
                 Ok([resume, view]) => bodies.extend([resume, view]),

@@ -16,7 +16,7 @@ const NOTICE_ROWS: &str = "
   - id: notice_sure
     when:
       verb: notice_sure
-    check:
+    attempt:
       total: 2d6 + self.vigor
       success_at: 3
     success:
@@ -32,7 +32,7 @@ const NOTICE_ROWS: &str = "
   - id: notice_hard
     when:
       verb: notice_hard
-    check:
+    attempt:
       total: 2d6 + self.vigor
       success_at: 14
     success:
@@ -55,7 +55,7 @@ const CONTESTED_MARK_ROW: &str = "
     let:
       attack: 2d6 + self.vigor
       dodge: 2d6 + target.vigor
-    check:
+    attempt:
       total: attack
       success_at: dodge
       partial_at: dodge - 4
@@ -79,18 +79,18 @@ const CONTESTED_MARK_ROW: &str = "
 const MIRA_VIGOR: i64 = 100;
 
 #[when(expr = "the player rolls exert")]
-async fn the_player_rolls_exert(world: &mut World) {
+async fn the_player_exerts(world: &mut World) {
     let (mark, added) = host::player_send(world, "exert", "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
 }
 
-#[then(expr = "the player sees a check success")]
-async fn the_player_sees_a_check_success(world: &mut World) {
+#[then(expr = "the player sees a roll success")]
+async fn the_player_sees_a_success(world: &mut World) {
     world.player_added = host::wait_player_from(
         world,
         world.mark,
-        "{\"kind\":\"check\",\"outcome\":\"success\"}",
+        "{\"kind\":\"attempt_outcome\",\"outcome\":\"success\"}",
     )
     .await;
     assert!(
@@ -108,16 +108,21 @@ async fn the_player_sees_a_check_success(world: &mut World) {
 #[then(expr = "the GM sees the exert faces")]
 async fn the_gm_sees_the_exert_faces(world: &mut World) {
     let text = host::wait_gm(world, "\"rolls\"").await;
-    assert_roll(&read_committed(&text), "", 1, 0, "success");
+    assert_dice_line_total(&read_committed(&text), "", 1, 0, "success");
 }
 
-#[then(expr = "the player sees a check result without faces")]
-async fn the_player_sees_a_check_result_without_faces(world: &mut World) {
-    let added = host::wait_player_from(world, world.mark, "{\"kind\":\"check\",\"outcome\":").await;
+#[then(expr = "the player sees a roll result without faces")]
+async fn the_player_sees_an_outcome_without_faces(world: &mut World) {
+    let added = host::wait_player_from(
+        world,
+        world.mark,
+        "{\"kind\":\"attempt_outcome\",\"outcome\":",
+    )
+    .await;
     assert!(
-        added.contains("{\"kind\":\"check\",\"outcome\":\"success\"}")
-            || added.contains("{\"kind\":\"check\",\"outcome\":\"partial\"}")
-            || added.contains("{\"kind\":\"check\",\"outcome\":\"miss\"}"),
+        added.contains("{\"kind\":\"attempt_outcome\",\"outcome\":\"success\"}")
+            || added.contains("{\"kind\":\"attempt_outcome\",\"outcome\":\"partial\"}")
+            || added.contains("{\"kind\":\"attempt_outcome\",\"outcome\":\"miss\"}"),
         "{added}"
     );
     assert!(!added.contains("\"success\":"), "{added}");
@@ -159,8 +164,8 @@ async fn the_gm_queues_miras_hard_notice(world: &mut World) {
     queue_mira(world, "notice_hard").await;
 }
 
-#[when(expr = "an engine habit rolls a check for Mira")]
-fn an_engine_habit_rolls_a_check_for_mira(world: &mut World) {
+#[when(expr = "an engine habit rolls an attempt for Mira")]
+fn an_engine_habit_attempts_for_mira(world: &mut World) {
     let pack = copy_pack("docks", "npc-habit");
     world.pack = Some(pack.clone());
     insert_brace_habit(&pack);
@@ -192,35 +197,39 @@ fn the_mark_missed_mira(world: &mut World) {
 
 #[then(expr = "the GM sees Mira's sure notice")]
 async fn the_gm_sees_miras_sure_notice(world: &mut World) {
-    assert_one_roll(world, 1, 3, "success").await;
+    assert_gm_dice_line_total(world, 1, 3, "success").await;
 }
 
 #[then(expr = "the GM sees Mira's failed notice")]
 async fn the_gm_sees_miras_failed_notice(world: &mut World) {
-    assert_one_roll(world, 1, 14, "miss").await;
+    assert_gm_dice_line_total(world, 1, 14, "miss").await;
 }
 
-#[then(expr = "the player sees no check message")]
-async fn the_player_sees_no_check_message(world: &mut World) {
+#[then(expr = "the player sees no attempt outcome message")]
+async fn the_player_sees_no_attempt_outcome_message(world: &mut World) {
     let added = host::wait_player_from(world, world.mark, "\"kind\":\"view\"").await;
-    assert!(!added.contains("\"kind\":\"check\""), "{added}");
+    assert!(!added.contains("\"kind\":\"attempt_outcome\""), "{added}");
 }
 
-#[then(expr = "the player sees only their own check")]
-async fn the_player_sees_only_their_own_check(world: &mut World) {
+#[then(expr = "the player sees only their own roll")]
+async fn the_player_sees_only_their_own_outcome(world: &mut World) {
     let added = host::wait_player_from(
         world,
         world.mark,
-        "{\"kind\":\"check\",\"outcome\":\"miss\"}",
+        "{\"kind\":\"attempt_outcome\",\"outcome\":\"miss\"}",
     )
     .await;
-    assert_eq!(added.matches("\"kind\":\"check\"").count(), 1, "{added}");
+    assert_eq!(
+        added.matches("\"kind\":\"attempt_outcome\"").count(),
+        1,
+        "{added}"
+    );
     assert!(!added.contains("\"dice\""), "{added}");
     assert!(!added.contains("\"success\":"), "{added}");
 }
 
 #[then(expr = "the GM sees one roll read from the attack and dodge dice lines")]
-fn the_gm_sees_one_roll_from_attack_and_dodge(world: &mut World) {
+fn the_gm_sees_attack_against_dodge(world: &mut World) {
     let body = host::read_reply(&world.stdout);
     let dice = body["dice"].as_array().unwrap_or_else(|| panic!("{body}"));
     assert_eq!(dice.len(), 2, "{body}");
@@ -234,13 +243,13 @@ fn the_gm_sees_one_roll_from_attack_and_dodge(world: &mut World) {
         .map(str::parse::<i64>)
         .sum::<Result<i64, _>>()
         .unwrap_or_else(|err| panic!("{err}: {body}"));
-    assert_roll(&body, "attack: ", 1, face_sum + MIRA_VIGOR, "miss");
+    assert_dice_line_total(&body, "attack: ", 1, face_sum + MIRA_VIGOR, "miss");
 }
 
 #[then(expr = "play shows {int} successful rolls")]
-async fn play_shows_successful_rolls(world: &mut World, rolls: usize) {
-    let succeeded = |stdout: &str| stdout.matches("Your roll succeeded.").count() >= rolls;
-    common::wait_play_until(world, succeeded, &format!("{rolls} successful rolls")).await;
+async fn play_shows_successes(world: &mut World, successes: usize) {
+    let succeeded = |stdout: &str| stdout.matches("Your roll succeeded.").count() >= successes;
+    common::wait_play_until(world, succeeded, &format!("{successes} successful rolls")).await;
 }
 
 #[then(expr = "{word}'s hp is {int}")]
@@ -275,7 +284,7 @@ fn insert_brace_habit(pack: &Path) {
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read mira: {err}"));
     let next = text.replacen(
         "rules:\n  - id: leave_door_note\n",
-        "rules:\n  - id: brace\n    when: habit\n    check:\n      total: 2d6 + self.vigor\n      success_at: 14\n    success:\n      - flag:\n          of: self\n          id: braced\n          value: true\n    miss:\n      - flag:\n          of: self\n          id: slipped\n          value: true\n  - id: leave_door_note\n",
+        "rules:\n  - id: brace\n    when: habit\n    attempt:\n      total: 2d6 + self.vigor\n      success_at: 14\n    success:\n      - flag:\n          of: self\n          id: braced\n          value: true\n    miss:\n      - flag:\n          of: self\n          id: slipped\n          value: true\n  - id: leave_door_note\n",
         1,
     );
     assert_ne!(next, text, "mira habit was not inserted");
@@ -297,14 +306,14 @@ fn flags_of(world: &World, id: &str) -> Vec<String> {
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
-async fn assert_one_roll(world: &mut World, vigor: i64, success_at: i64, outcome: &str) {
+async fn assert_gm_dice_line_total(world: &mut World, vigor: i64, success_at: i64, outcome: &str) {
     let text = host::wait_gm(world, "\"rolls\"").await;
-    assert_roll(&read_committed(&text), "", vigor, success_at, outcome);
+    assert_dice_line_total(&read_committed(&text), "", vigor, success_at, outcome);
 }
 
 /// `body` holds one 2d6 roll: its first dice line reads `<label>2d6 → a, b = a+b + vigor`, and
 /// the roll totals that line against `success_at`.
-fn assert_roll(body: &Value, label: &str, vigor: i64, success_at: i64, outcome: &str) {
+fn assert_dice_line_total(body: &Value, label: &str, vigor: i64, success_at: i64, outcome: &str) {
     let rolls = body["rolls"].as_array().unwrap_or_else(|| panic!("{body}"));
     assert_eq!(rolls.len(), 1, "{body}");
     let line = body["dice"][0].as_str().unwrap_or_else(|| panic!("{body}"));
@@ -360,7 +369,7 @@ const PRESS_ROW: &str = "
     when:
       verb: press
       target: actor
-    check:
+    attempt:
       total: 1d1 + self.vigor
       success_at: 10
       partial_at: 7
@@ -390,7 +399,7 @@ const NOTICE_PARTIAL_ROW: &str = "
   - id: notice_partial
     when:
       verb: notice_partial
-    check:
+    attempt:
       total: 1d1 + self.vigor
       success_at: 10
       partial_at: 7
@@ -475,7 +484,7 @@ fn mira_is_touched_and_missed(world: &mut World) {
 
 #[then(expr = "the player sees outcome {string} and no faces")]
 async fn the_player_sees_outcome_and_no_faces(world: &mut World, outcome: String) {
-    let needle = format!("{{\"kind\":\"check\",\"outcome\":\"{outcome}\"}}");
+    let needle = format!("{{\"kind\":\"attempt_outcome\",\"outcome\":\"{outcome}\"}}");
     let added = host::wait_player_from(world, world.mark, &needle).await;
     world.player_added = added;
     assert!(
@@ -489,7 +498,10 @@ async fn the_player_sees_outcome_and_no_faces(world: &mut World, outcome: String
         world.player_added
     );
     assert_eq!(
-        world.player_added.matches("\"kind\":\"check\"").count(),
+        world
+            .player_added
+            .matches("\"kind\":\"attempt_outcome\"")
+            .count(),
         1,
         "{}",
         world.player_added
@@ -502,8 +514,8 @@ async fn the_gm_sees_outcome_and_the_faces(world: &mut World, outcome: String) {
     assert_outcome_dice(&read_committed(&text), &outcome);
 }
 
-#[then(expr = "the check outcome is not {string}")]
-async fn the_check_outcome_is_not(world: &mut World, outcome: String) {
+#[then(expr = "the roll outcome is not {string}")]
+async fn the_player_does_not_see_outcome(world: &mut World, outcome: String) {
     let word = format!("\"outcome\":\"{outcome}\"");
     assert!(
         !world.player_added.contains(&word),

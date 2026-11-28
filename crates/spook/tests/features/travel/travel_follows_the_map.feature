@@ -11,10 +11,10 @@ Feature: Travel follows the map
     Then rowan sees "The stair door is locked." and no state changes
 
     Examples:
-      | place      | walk                  |
-      | docks_shop | at once               |
-      | docks_shop | inside a nested check |
-      | mira_rooms | at once               |
+      | place      | walk                    |
+      | docks_shop | at once                 |
+      | docks_shop | inside a nested attempt |
+      | mira_rooms | at once                 |
 
   Scenario: Hidden exit
     Given the trapdoor is hidden and rowan does not carry found_trapdoor

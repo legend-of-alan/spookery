@@ -31,7 +31,7 @@ rules:
           id: hp
           op: ">="
           value: 1
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: 40
       partial_at: 34

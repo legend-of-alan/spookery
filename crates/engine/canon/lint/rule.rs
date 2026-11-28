@@ -1,5 +1,5 @@
 //! Lints that compile runs on one rule: a change rule with action fields, an outcome without
-//! a check, a check without a success list, a misplaced target, a `let:` read that fails, and
+//! an attempt, an attempt without a success list, a misplaced target, a `let:` read that fails, and
 //! a broken partial band.
 
 use serde_saphyr::Spanned;
@@ -30,37 +30,40 @@ pub(in crate::canon) fn find_change_with_action_fields(
     vec![file_text.refuse_at_rule_id(rule_index, rule_id, message, hint)]
 }
 
-/// Rule `rule_index` with no `check` but a success, partial or miss list, refused on the line
+/// Rule `rule_index` with no `attempt` but a success, partial or miss list, refused on the line
 /// of `rule_id`. The lists come as success, partial, miss.
-pub(in crate::canon) fn find_outcome_without_check(
+pub(in crate::canon) fn find_outcome_without_attempt(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
-    check: Option<&roll::Check>,
+    attempt: Option<&roll::Attempt>,
     [success, partial, miss]: [&[EffectTemplate]; 3],
 ) -> Vec<Diagnostic> {
-    if check.is_some() || (success.is_empty() && partial.is_empty() && miss.is_empty()) {
-        return Vec::new();
-    }
-    let message = format!("rule '{}' lists an outcome without a check", rule_id.value);
-    let hint = "add check or move those effects to do";
-    vec![file_text.refuse_at_rule_id(rule_index, rule_id, message, hint)]
-}
-
-/// Rule `rule_index` with a `check` and a partial or miss list but no success list, refused
-/// on the line of `rule_id`. The lists come as success, partial, miss.
-pub(in crate::canon) fn find_check_without_success(
-    file_text: &FileText,
-    rule_index: usize,
-    rule_id: &Spanned<String>,
-    check: Option<&roll::Check>,
-    [success, partial, miss]: [&[EffectTemplate]; 3],
-) -> Vec<Diagnostic> {
-    if check.is_none() || !success.is_empty() || (partial.is_empty() && miss.is_empty()) {
+    if attempt.is_some() || (success.is_empty() && partial.is_empty() && miss.is_empty()) {
         return Vec::new();
     }
     let message = format!(
-        "rule '{}' has a check without a success list",
+        "rule '{}' lists an outcome without an attempt",
+        rule_id.value
+    );
+    let hint = "add attempt or move those effects to do";
+    vec![file_text.refuse_at_rule_id(rule_index, rule_id, message, hint)]
+}
+
+/// Rule `rule_index` with an `attempt` and a partial or miss list but no success list, refused
+/// on the line of `rule_id`. The lists come as success, partial, miss.
+pub(in crate::canon) fn find_attempt_without_success(
+    file_text: &FileText,
+    rule_index: usize,
+    rule_id: &Spanned<String>,
+    attempt: Option<&roll::Attempt>,
+    [success, partial, miss]: [&[EffectTemplate]; 3],
+) -> Vec<Diagnostic> {
+    if attempt.is_none() || !success.is_empty() || (partial.is_empty() && miss.is_empty()) {
+        return Vec::new();
+    }
+    let message = format!(
+        "rule '{}' has an attempt without a success list",
         rule_id.value
     );
     vec![file_text.refuse_at_rule_id(rule_index, rule_id, message, "add success")]
@@ -125,25 +128,28 @@ pub(in crate::canon) fn find_failing_let_read(
 }
 
 /// The first broken partial band in rule `rule_index`, refused on the line of `rule_id`: in
-/// `own_check`, the rule's own check with its partial list, or in a check nested in one of
+/// `own_attempt`, the rule's own attempt with its partial list, or in an attempt nested in one of
 /// `effect_lists`.
 pub(in crate::canon) fn find_broken_partial_band(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
-    own_check: Option<(&roll::Check, &[EffectTemplate])>,
+    own_attempt: Option<(&roll::Attempt, &[EffectTemplate])>,
     effect_lists: [&[EffectTemplate]; 4],
 ) -> Vec<Diagnostic> {
-    let mut checks: Vec<_> = own_check.into_iter().collect();
+    let mut attempts: Vec<_> = own_attempt.into_iter().collect();
     for effect in effect_lists.into_iter().flatten() {
         effect.visit(|effect| {
-            if let EffectTemplate::Check { check, partial, .. } = effect {
-                checks.push((check, &partial[..]));
+            if let EffectTemplate::Attempt {
+                attempt, partial, ..
+            } = effect
+            {
+                attempts.push((attempt, &partial[..]));
             }
         });
     }
-    let band_message =
-        (checks.into_iter()).find_map(|(check, partial)| partial_band_message(check, partial));
+    let band_message = (attempts.into_iter())
+        .find_map(|(attempt, partial)| partial_band_message(attempt, partial));
     let Some((message, hint)) = band_message else {
         return Vec::new();
     };
@@ -151,14 +157,14 @@ pub(in crate::canon) fn find_broken_partial_band(
     vec![file_text.refuse_at_rule_id(rule_index, rule_id, message, hint)]
 }
 
-/// What is wrong with `check`'s partial band, given `partial`, the list its partial outcome
+/// What is wrong with `attempt`'s partial band, given `partial`, the list its partial outcome
 /// runs, as the words after the rule's id and the hint: a `partial_at` with no list, a list
 /// with no `partial_at`, or a constant `partial_at` at or above a constant `success_at`.
 fn partial_band_message(
-    check: &roll::Check,
+    attempt: &roll::Attempt,
     partial: &[EffectTemplate],
 ) -> Option<(&'static str, &'static str)> {
-    let band = check.partial_at.as_ref();
+    let band = attempt.partial_at.as_ref();
     if band.is_some() && partial.is_empty() {
         return Some((
             "sets partial_at without a partial list",
@@ -168,12 +174,12 @@ fn partial_band_message(
     if band.is_none() && !partial.is_empty() {
         return Some((
             "lists partial without partial_at",
-            "set partial_at under check",
+            "set partial_at under attempt",
         ));
     }
     let constants = band
         .and_then(Expr::constant)
-        .zip(check.success_at.constant());
+        .zip(attempt.success_at.constant());
     constants
         .is_some_and(|(partial_at, success_at)| partial_at >= success_at)
         .then_some((

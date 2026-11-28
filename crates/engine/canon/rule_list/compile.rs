@@ -117,11 +117,11 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
             Vec::new()
         }
     };
-    let check = match (entry.check.as_ref())
-        .map(|yaml| compile::check(&yaml.total, &yaml.success_at, yaml.partial_at.as_ref()))
+    let attempt = match (entry.attempt.as_ref())
+        .map(|yaml| compile::attempt(&yaml.total, &yaml.success_at, yaml.partial_at.as_ref()))
         .transpose()
     {
-        Ok(check) => check,
+        Ok(attempt) => attempt,
         Err(error) => {
             diagnostics.push(file_text.refuse_error("", error));
             None
@@ -145,27 +145,27 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
             has_action_fields,
         ));
         let outcome_lists = [&success[..], &partial, &miss];
-        diagnostics.extend(lint::rule::find_outcome_without_check(
+        diagnostics.extend(lint::rule::find_outcome_without_attempt(
             &file_text,
             index,
             &entry.id,
-            check.as_ref(),
+            attempt.as_ref(),
             outcome_lists,
         ));
-        diagnostics.extend(lint::rule::find_check_without_success(
+        diagnostics.extend(lint::rule::find_attempt_without_success(
             &file_text,
             index,
             &entry.id,
-            check.as_ref(),
+            attempt.as_ref(),
             outcome_lists,
         ));
-        let own_check = check.as_ref().map(|check| (check, &partial[..]));
+        let own_attempt = attempt.as_ref().map(|attempt| (attempt, &partial[..]));
         let effect_lists = [&do_[..], &success, &partial, &miss];
         diagnostics.extend(lint::rule::find_broken_partial_band(
             &file_text,
             index,
             &entry.id,
-            own_check,
+            own_attempt,
             effect_lists,
         ));
     }
@@ -177,7 +177,7 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
         kind,
         if_,
         lets,
-        check,
+        attempt,
         start_cost,
         end_cost,
         start_counts_as_act: entry
@@ -370,12 +370,12 @@ fn counts(yaml: &CountsYaml) -> Result<Vec<(String, Expr)>, CompileError> {
         .collect()
 }
 
-fn check(
+fn attempt(
     total: &Spanned<ExprYaml>,
     success_at: &Spanned<ExprYaml>,
     partial_at: Option<&Spanned<ExprYaml>>,
-) -> Result<roll::Check, CompileError> {
-    Ok(roll::Check {
+) -> Result<roll::Attempt, CompileError> {
+    Ok(roll::Attempt {
         total: compile::expr(total)?,
         success_at: compile::expr(success_at)?,
         partial_at: partial_at.map(compile::expr).transpose()?,
@@ -520,18 +520,18 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
         EffectYaml::Unwield(unwield) => EffectTemplate::Unwield {
             subject: compile::actor(&unwield.subject)?,
         },
-        EffectYaml::Check(nested) => {
+        EffectYaml::Attempt(nested) => {
             let list_of = |list: &[EffectYaml]| {
                 list.iter()
                     .map(compile::effect_template)
                     .collect::<Result<Vec<_>, _>>()
             };
-            EffectTemplate::Check {
+            EffectTemplate::Attempt {
                 by: match &nested.by {
                     Some(by) => compile::actor(by)?,
                     None => grammar::Actor::Self_,
                 },
-                check: compile::check(
+                attempt: compile::attempt(
                     &nested.total,
                     &nested.success_at,
                     nested.partial_at.as_ref(),

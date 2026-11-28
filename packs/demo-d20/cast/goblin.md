@@ -23,7 +23,7 @@ rules:
           id: nerve
           op: ">="
           value: 1
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: 12
     success:
@@ -48,7 +48,7 @@ rules:
           id: nerve
           op: ">="
           value: 1
-    check:
+    attempt:
       total: 1d20 + self.grace
       success_at: 12
       partial_at: 7

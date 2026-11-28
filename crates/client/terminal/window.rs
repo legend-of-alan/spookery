@@ -304,7 +304,7 @@ impl Screen {
                 let line = self.render_speech(speech);
                 self.transcript.push(line);
             }
-            ServerBody::Check { outcome } => {
+            ServerBody::AttemptOutcome { outcome } => {
                 let color = match outcome {
                     Outcome::Success => GOLD,
                     Outcome::Partial => EMBER,
@@ -578,7 +578,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, ServerBody, ServerMessage};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v8.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v9.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.on_key(KeyEvent::from(code), commands)

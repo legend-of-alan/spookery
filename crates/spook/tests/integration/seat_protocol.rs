@@ -145,7 +145,11 @@ async fn capture() -> BTreeMap<String, Example> {
     insert_json(&mut out, "gm-round", next_kind(&gm, "round"));
     insert_json(&mut out, "gm-committed", next_kind(&gm, "committed"));
     insert_json(&mut out, "player-round", next_kind(&player, "round"));
-    insert_json(&mut out, "player-check", next_kind(&player, "check"));
+    insert_json(
+        &mut out,
+        "player-roll",
+        next_kind(&player, "attempt_outcome"),
+    );
     next_kind(&player, "resume");
     next_kind(&player, "view");
     next_kind(&player, "changes");

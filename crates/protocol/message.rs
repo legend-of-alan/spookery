@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// The wire version the hello announces.
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 /// One message on a seat's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
@@ -67,7 +67,7 @@ impl ClientMessage {
 /// What the host sends. A client ignores a kind or a field it does not know.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "kind", rename_all = "lowercase")]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ServerBody {
     /// The first message on a connection, and the only one with no `seq`. On a player seat,
     /// `open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`
@@ -123,8 +123,8 @@ pub enum ServerBody {
         round_index: u64,
         world_time: u64,
     },
-    /// A player's own check. No faces: the GM reads those in `committed`.
-    Check {
+    /// A player's own attempt outcome. No faces: the GM reads those in `committed`.
+    AttemptOutcome {
         outcome: Outcome,
     },
     /// The GM's reply to `commit`, after its rounds.
@@ -383,7 +383,7 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"body":{"kind":"hello","version":8,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"body":{"kind":"hello","version":9,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
         let released = ServerMessage {
             body: ServerBody::Released,

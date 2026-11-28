@@ -56,7 +56,7 @@ async fn the_gm_queues_aldrics_wait_and_commits(world: &mut World) {
 }
 
 #[when(
-    regex = r#"^the pack's hit stores "(.+)" and has "(.+)" as (?:its|a) (vigor add|nested check's vigor add|condition value|cost amount|second let)$"#
+    regex = r#"^the pack's hit stores "(.+)" and has "(.+)" as (?:its|a) (vigor add|nested attempt's vigor add|condition value|cost amount|second let)$"#
 )]
 fn the_packs_hit_stores_and_has(world: &mut World, lets: String, number: String, field: String) {
     append_hit_line(world, &format!("let: {{ {lets} }}\n    "), &number, &field);
@@ -73,9 +73,9 @@ fn the_packs_hit_stores_and_adds_twice(world: &mut World, lets: String, add: Str
 }
 
 #[when(
-    expr = "the pack's hit stores {string}, checks {string} against {int}, and adds {string} to vigor on a success"
+    expr = "the pack's hit stores {string}, attempts {string} against {int}, and adds {string} to vigor on a success"
 )]
-fn the_packs_hit_stores_and_checks(
+fn the_packs_hit_stores_and_attempts(
     world: &mut World,
     lets: String,
     total: String,
@@ -85,7 +85,7 @@ fn the_packs_hit_stores_and_checks(
     append_rule(
         world,
         &format!(
-            "\n  - id: hit\n    when: {{ verb: hit }}\n    let: {{ {lets} }}\n    check: {{ total: {total}, success_at: {success_at} }}\n    success:\n      - meter: {{ of: self, id: vigor, add: {add} }}\n"
+            "\n  - id: hit\n    when: {{ verb: hit }}\n    let: {{ {lets} }}\n    attempt: {{ total: {total}, success_at: {success_at} }}\n    success:\n      - meter: {{ of: self, id: vigor, add: {add} }}\n"
         ),
     );
 }
@@ -313,13 +313,13 @@ fn append_hit_line(world: &World, lets: &str, number: &str, field: &str) {
         "cost item count" => format!("cost: {{ items: {{ chock: \"{number}\" }} }}\n    do: []"),
         "cost ticks" => format!("cost: {{ ticks: \"{number}\" }}\n    do: []"),
         "second let" => format!("let: {{ {number} }}\n    do: []"),
-        "nested check's vigor add" => format!(
-            "do: [check: {{ by: target, total: \"{number}\", success_at: \"{number}\", success: [meter: {{ of: self, id: vigor, add: \"{number}\" }}] }}]"
+        "nested attempt's vigor add" => format!(
+            "do: [attempt: {{ by: target, total: \"{number}\", success_at: \"{number}\", success: [meter: {{ of: self, id: vigor, add: \"{number}\" }}] }}]"
         ),
         _ => format!("do: [meter: {{ of: self, id: vigor, add: \"{number}\" }}]"),
     };
     let target = match field {
-        "nested check's vigor add" => ", target: actor",
+        "nested attempt's vigor add" => ", target: actor",
         _ => "",
     };
     let rule = format!("\n  - id: hit\n    when: {{ verb: hit{target} }}\n    {lets}{lines}\n");

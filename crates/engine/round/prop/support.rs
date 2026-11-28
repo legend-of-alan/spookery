@@ -110,7 +110,7 @@ fn pc_count(session: &session::Session) -> usize {
         .count()
 }
 
-/// A successful `exert` check adds one lamp oil. The docks list is empty, so the
+/// A successful `exert` attempt adds one lamp oil. The docks list is empty, so the
 /// roll would not otherwise change the save.
 fn add_exert_success(pack: &Path) -> Result<(), String> {
     let path = pack.join("rules/verbs.yaml");
@@ -118,7 +118,7 @@ fn add_exert_success(pack: &Path) -> Result<(), String> {
     let needle = "      success_at: 0\n    do: []\n";
     let replacement = "      success_at: 0\n    do: []\n    success:\n      - item:\n          of: self\n          id: lamp_oil\n          add: 1\n";
     if !text.contains(needle) {
-        return Err("the exert check was not where the property expected".to_string());
+        return Err("the exert attempt was not where the property expected".to_string());
     }
     fs::write(&path, text.replacen(needle, replacement, 1)).map_err(|err| err.to_string())?;
     let rev = canon::hash(pack).map_err(|err| err.to_string())?;

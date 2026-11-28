@@ -87,7 +87,7 @@ const DAGGER_ATTACK: &str = "
       - wielding:
           subject: self
           id: poisoned_dagger
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: 0
     success:
@@ -114,7 +114,7 @@ const BARE_HANDS_ATTACK: &str = "
     when:
       verb: attack
       target: actor
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: 0
     success:
@@ -418,8 +418,8 @@ fn the_slot_clears_in_the_round(world: &mut World) {
 }
 
 #[given(expr = "wren saves against the poison with a seeded Constitution roll of 15 vs 12")]
-fn wren_rolls_a_nested_check_on_a_seeded_roll(world: &mut World) {
-    let pack = support::copy_pack("docks", "nested-check");
+fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
+    let pack = support::copy_pack("docks", "nested-attempt");
     let face = roll::faces(
         &roll::Key {
             seed: "docks-001".to_string(),
@@ -453,7 +453,7 @@ fn wren_rolls_a_nested_check_on_a_seeded_roll(world: &mut World) {
       - wielding:
           subject: self
           id: poisoned_dagger
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: 0
     success:
@@ -461,7 +461,7 @@ fn wren_rolls_a_nested_check_on_a_seeded_roll(world: &mut World) {
           of: target
           id: hp
           add: -3
-      - check:
+      - attempt:
           by: target
           total: 1d20 + target.constitution
           success_at: 12
@@ -500,14 +500,24 @@ async fn harbormouse_hits_a_seated_wren_with_the_dagger(world: &mut World) {
     host::seat_actor(world, &pack, "harbormouse").await;
     host::seat_actor(world, &pack, "wren").await;
     world.wren_mark = host::player_client(world, "wren").seat.mark();
-    let _ = host::actor_send(world, "harbormouse", "attack wren", "\"kind\":\"check\"").await;
+    let _ = host::actor_send(
+        world,
+        "harbormouse",
+        "attack wren",
+        "\"kind\":\"attempt_outcome\"",
+    )
+    .await;
 }
 
 #[then(expr = "wren is told she saved")]
-async fn wren_is_told_her_nested_check_succeeded(world: &mut World) {
-    let needle = r#"{"kind":"check","outcome":"success"}"#;
+async fn wren_is_told_her_nested_attempt_succeeded(world: &mut World) {
+    let needle = r#"{"kind":"attempt_outcome","outcome":"success"}"#;
     let added = host::wait_actor_from(world, "wren", world.wren_mark, needle).await;
-    assert_eq!(added.matches(r#""kind":"check""#).count(), 1, "{added}");
+    assert_eq!(
+        added.matches(r#""kind":"attempt_outcome""#).count(),
+        1,
+        "{added}"
+    );
 }
 
 #[then(expr = "wren loses 3 hp, is not poisoned and sees {string}")]

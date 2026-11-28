@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. A test plays that session and fails when an example and the host disagree.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`server.json`](../crates/protocol/schema/server.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v8.jsonl`](../crates/protocol/sessions/v8.jsonl), a player and a GM recorded against version 8. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`v9.jsonl`](../crates/protocol/sessions/v9.jsonl), a player and a GM recorded against version 9. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -46,12 +46,12 @@ The host speaks first, with `version`, the `commands` this seat may send, and, o
 
 <!-- example: player-hello -->
 ```json
-{"body":{"kind":"hello","version":8,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
+{"body":{"kind":"hello","version":9,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
 ```
 
 <!-- example: gm-hello -->
 ```json
-{"body":{"kind":"hello","version":8,"commands":["status","perceive","queue","say","commit","release"]}}
+{"body":{"kind":"hello","version":9,"commands":["status","perceive","queue","say","commit","release"]}}
 ```
 
 One GM holds the seat at a time, on `/gm` or on `/mcp`. A second GM on `/gm` gets one `refused` with `TABLE_FULL`, and the connection closes.
@@ -200,7 +200,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
     "world_time": 1080,
     "round_index": 0,
     "state_rev": 0,
-    "pack_rev": "blake2s:8de24c512957bca08ff39c92bae0c857196409aa7731c120df513217360cf1bb",
+    "pack_rev": "blake2s:1c2671eadbcf9bbecb53fc43906f15f9731116a68f6e7cdd6c56d9009fc70503",
     "last_round_at": "2026-01-01T00:00:00Z",
     "queued": [],
     "pack": {
@@ -334,7 +334,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 - `story_flag` and `story_meter`;
 - `world_flag`, `world_meter`, and `world_note` under the note's id.
 
-`journal_path` is the round's journal file, or null when the round wrote none. `rolls` are the checks rolled: each one's `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, a check's `total` among them, in the order rolled. Faces go to the GM only.
+`journal_path` is the round's journal file, or null when the round wrote none. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
 
 ## Bodies
 
@@ -350,7 +350,7 @@ A client ignores a `kind` or a field it does not know. `server.json` gives every
 | `queued` | the sender and the GM | `intent`, `actor`, `verb`, `target` |
 | `say` | every seat that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
 | `round` | every seat | `round_index` and `world_time` of one committed round |
-| `check` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
+| `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
 | `committed` | the GM | the reply to `commit` |
 | `status` | the GM | the reply to `status` |
 | `view` | a player, or the GM on `perceive` | what one actor can see |
@@ -450,7 +450,7 @@ A client ignores a `kind` or a field it does not know. `server.json` gives every
 
 ### After a round
 
-Each seated player gets, in order: the `round`, a `check` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `resume` and `view`, a `lines` for each narrate line they may hear, and a last `changes` with every change that player may know. A player is told their own meter changes and the world's shown ones, not another actor's, even in the same place, and never a flag change. They are also told the items, place and wielded item of each actor in their place and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
+Each seated player gets, in order: the `round`, an `attempt_outcome` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `resume` and `view`, a `lines` for each narrate line they may hear, and a last `changes` with every change that player may know. A player is told their own meter changes and the world's shown ones, not another actor's, even in the same place, and never a flag change. They are also told the items, place and wielded item of each actor in their place and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
 
 `changes` holds one object per change, in key order, not the order the round made them, and the client writes the sentence. `component` names what changed, as an open set: `meter`, `item`, `place`, `wielded_item` and `note` today, and a client ignores one it does not know. `entity` is whose it is as a rule's `of` names it: an actor id, `place:<id>`, `story:<id>` or `world`. `entity_name` is that actor's, place's or story's name, and is left out for the world. `entry` is which one of the entity's, such as the meter or item id, and is left out when the entity holds one, as with `place`. `entry_name` is the item's name for `item`, the meter's name for a `meter` whose row gives one, or for `place` the name of the place moved to, or for a walker the name of the exit toward the end they head for, and is left out otherwise. `before` and `after` are the values as JSON writes them: a number for a meter or an item count, text for a place or a wielded item and `true` for a note. Either is left out when there was none, as with a meter that did not read. When an item moves between an actor and a place, both counts are in `changes`, so `spook play` reads the take below as `You picked up the Lamp oil.` `spook play` words only meters, items and places, so a move reads like `Your place is now Docks Street.`, and prints nothing for the rest. An NPC's roll or refused habit sends no player message.
 
@@ -459,9 +459,9 @@ Each seated player gets, in order: the `round`, a `check` for each of their own 
 {"seq":10,"body":{"kind":"round","round_index":1,"world_time":1085}}
 ```
 
-<!-- example: player-check -->
+<!-- example: player-roll -->
 ```json
-{"seq":11,"body":{"kind":"check","outcome":"success"}}
+{"seq":11,"body":{"kind":"attempt_outcome","outcome":"success"}}
 ```
 
 <!-- example: player-changes -->
@@ -636,7 +636,7 @@ The MCP endpoint answers with an HTTP status before any seat: 400 for an `MCP-Pr
 
 - A client ignores a body `kind` and a field it does not know.
 - Changes only add. A field never changes meaning, and a new meaning gets a new name.
-- The hello announces `version` and the commands. A command is removed only after one release of being marked as going away. Version 8 has no such command and no marker yet. The marker is added to the hello before the first command needs it.
+- The hello announces `version` and the commands. A command is removed only after one release of being marked as going away. Version 9 has no such command and no marker yet. The marker is added to the hello before the first command needs it.
 - Version 2 broke version 1 once, on purpose: clocks left the wire with world clocks. `clocks` left `view` and `resume`, `pause` left `status`, `PAUSED_CLOCK` left the refusal codes, and `view.status` became `view.cant_act`. `view.world_meters` was added. The session recorded against version 1 was replaced by one recorded against version 2.
 - Version 2 dropped one field before any release, on purpose: `CHOOSE_PC` no longer lists the open PCs in `detail`, since the hello's `open` already does, so `detail` is always a string. The version stayed 2 because no build had shipped.
 - Version 2 renamed two things before any release, on purpose, when game time became ticks: an exit's `minutes` became `ticks`, and the changed key `live_acts_this_hour` became `live_acts_this_window`. The recording took the docks pack's new `pack_rev` with them. The version stayed 2 because no build had shipped.
@@ -660,5 +660,6 @@ The MCP endpoint answers with an HTTP status before any seat: 400 for an `MCP-Pr
 - Version 6 broke version 5 once, on purpose, so a key drops an `_id` suffix it reads clearly without and a player's verb is called `verb`: an exit's `path_id` and `place_id` became `path` and `place`, a `view` or `map` place's `place_id` became `place`, a note's `to_ids` and `place_id` became `to` and `place`, `view.wielded_item_id` became `wielded_item`, a change's `component_id`, `entity_id` and `entry_id` became `component`, `entity` and `entry`, a speech's `recipient_ids` became `recipients`, `commit`'s `session_id` became `session`, and `move` in `queue`, `queued` and `status.queued[]` became `verb`, with `UNKNOWN_MOVE` now `UNKNOWN_VERB`. There is no alias for an old key. The session recorded against version 5 was replaced by one recorded against version 6.
 - Version 7 broke version 6 once, on purpose, so the client schema names a pack verb's arguments with the concept map's word: `$defs/MoveArgs` in the client schema became `$defs/VerbArgs`. Its fields did not change. There is no alias for the old name. The session recorded against version 6 was replaced by one recorded against version 7.
 - Version 8 broke version 7 once, on purpose, so the wire drops a field and a code that nothing produced: `view.cant_act`, which nothing set, and `ENGINE_ON_PLAYER`, which nothing raised. A busy viewer is still shown by `view.busy`. `TRIGGER_LEAK` stays in the codes because `spook check` and the journal share them with the wire. There is no alias for either. The session recorded against version 7 was replaced by one recorded against version 8, which differs only in the hello's `version`.
+- Version 9 broke version 8 once, on purpose, so check only means comparing fixed data against a rule: a rule's `check:` became `attempt:`, and the player's `check` message became `attempt_outcome`. The attempt's result is still a `Roll` in `committed.rolls`. Its fields did not change. There is no alias for the old kind or key. The session recorded against version 8 was replaced by one recorded against version 9, which also takes the docks pack's new `pack_rev`.
 - The recorded session must still replay. Each message it got must still arrive at that seat, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

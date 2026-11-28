@@ -454,7 +454,7 @@ fn attack_targets_defense(world: &mut World) {
     when:
       verb: attack
       target: actor
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: "target.defense + 10"
     success:
@@ -810,8 +810,8 @@ fn the_queued_target_is_that_item(world: &mut World) {
     assert_eq!(now.round_index, 0);
 }
 
-#[given(expr = "a verb with a time cost and a nested check")]
-fn a_verb_with_time_and_a_nested_check(world: &mut World) {
+#[given(expr = "a verb with a time cost and a nested attempt")]
+fn a_verb_with_time_and_a_nested_attempt(world: &mut World) {
     let pack = copy_pack("docks", "rules-unused");
     append(
         &pack.join("rules/verbs.yaml"),
@@ -822,7 +822,7 @@ fn a_verb_with_time_and_a_nested_check(world: &mut World) {
     cost:
       ticks: 10
     do:
-      - check:
+      - attempt:
           total: 2d6 + self.vigor
           success_at: 2
           success:
@@ -836,14 +836,14 @@ fn a_verb_with_time_and_a_nested_check(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[then(expr = "spook check is quiet about the time and the nested check")]
-async fn check_is_quiet_about_time_and_the_nested_check(world: &mut World) {
+#[then(expr = "spook check is quiet about the time and the nested attempt")]
+async fn check_is_quiet_about_time_and_the_nested_attempt(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     open(&pack);
     run(world, &["check"]).await;
     assert_eq!(world.code, Some(0), "{}\n{}", world.stdout, world.stderr);
     assert!(!world.stderr.contains("cost time"), "{}", world.stderr);
-    assert!(!world.stderr.contains("nested check"), "{}", world.stderr);
+    assert!(!world.stderr.contains("nested attempt"), "{}", world.stderr);
 }
 
 #[given(

@@ -1,5 +1,5 @@
 //! Take queued intents and habits, in the order this round will try them, and pick each one's
-//! rule. The gate runs at queue and start; the check rolls when the verb lands.
+//! rule. The gate runs at queue and start; the attempt rolls when the verb lands.
 
 use std::collections::BTreeSet;
 

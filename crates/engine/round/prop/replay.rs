@@ -5,13 +5,13 @@
 //!
 //!   Scenario: Random play replays to the same save
 //!     Given the docks pack
-//!     And a successful exert check adds one lamp oil
+//!     And a successful exert attempt adds one lamp oil
 //!     When random legal player verbs and habit rounds are played
 //!     Then replaying the journal yields the state hash stored on the last record
 //! ```
 //!
-//! The docks check has an empty effect list, so the roll is not in the save.
-//! The oil is what makes a replay that skipped the check roll end on a different save.
+//! The docks attempt has an empty effect list, so the roll is not in the save.
+//! The oil is what makes a replay that skipped the attempt roll end on a different save.
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 

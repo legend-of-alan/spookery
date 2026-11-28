@@ -2,7 +2,7 @@
 name: author-pack
 description: >
   Edit a Spookery pack and check it with spook check --json. Use when
-  asked to author a pack, add a move, meter, check, or habit, or make
+  asked to author a pack, add a verb, meter, attempt, or habit, or make
   a pack pass spook check.
 ---
 

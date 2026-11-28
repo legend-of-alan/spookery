@@ -46,7 +46,7 @@ Feature: A roll can partly succeed
     When the GM commits the round
     Then the player sees outcome "success" and no faces
     And the GM sees outcome "success" and the faces
-    And the check outcome is not "partial"
+    And the roll outcome is not "partial"
 
   Scenario: An NPC roll on a three-band row can be partial
     Given a docks table where Mira can partly notice
@@ -54,5 +54,5 @@ Feature: A roll can partly succeed
     And the GM commits the round
     Then Mira is touched and halfway
     And the GM sees outcome "partial" and the faces
-    And the player sees no check message
+    And the player sees no attempt outcome message
     And spook verify passes

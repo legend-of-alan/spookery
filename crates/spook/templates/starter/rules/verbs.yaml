@@ -16,7 +16,7 @@ rules:
   - id: steady
     when:
       verb: steady
-    check:
+    attempt:
       total: 2d6 + self.nerve
       success_at: 0
     do: []

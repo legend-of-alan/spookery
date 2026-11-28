@@ -14,7 +14,7 @@ The pack is a waystation with two places, so travel has somewhere to go.
 - `ada` is the player character. The cast file `cast/pc-ada.md` is a `pc_template`, and `state/save.yaml` has a live `ada` actor. A template alone does not seat a player.
 - `keeper` is an NPC in the lane. One habit, `tend_the_yard`, runs while every seat is empty and sets the flag `tended`.
 
-`rules/meters.yaml` defines the meter the check uses:
+`rules/meters.yaml` defines the meter the attempt uses:
 
 ```yaml
 schema: meters
@@ -28,7 +28,7 @@ meters:
 
 `min` is the floor, `base_cap` is the trained cap, and `max` is as high as current can go. `base` is the base a new actor stores. Current is base plus offset, and it is not a field in the save.
 
-`rules/verbs.yaml` has `wait`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `travel` follows an exit of the current place: `travel lane` uses the exit `lane`. `steady` checks `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.md`, with `when: habit`.
+`rules/verbs.yaml` has `wait`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `travel` follows an exit of the current place: `travel lane` uses the exit `lane`. `steady` rolls `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.md`, with `when: habit`.
 
 `rules/budget.yaml` uses the same counters as the docks pack and sets `idle: on`, so the host still wakes with every seat empty.
 
@@ -68,15 +68,15 @@ Append a yield to `rules/verbs.yaml`. A yield commits a round and changes no num
 
 `say` is speech, not a rule. Do not add a rule named `say`.
 
-## Add a check with partial_at
+## Add an attempt with partial_at
 
-`partial_at` is an absolute total, strictly below `success_at`. The rule needs `check` and a `partial` list. A total at or above `success_at` takes `success`. A total at or above `partial_at` and below `success_at` takes `partial`. A lower total is a miss. This rule rolls the same `2d6 + self.nerve` as `steady`. `success_at` is 8 and `partial_at` is 4, so the total can land in either band.
+`partial_at` is an absolute total, strictly below `success_at`. The rule needs `attempt` and a `partial` list. A total at or above `success_at` takes `success`. A total at or above `partial_at` and below `success_at` takes `partial`. A lower total is a miss. This rule rolls the same `2d6 + self.nerve` as `steady`. `success_at` is 8 and `partial_at` is 4, so the total can land in either band.
 
 ```yaml path=rules/verbs.yaml mode=append
   - id: press
     when:
       verb: press
-    check:
+    attempt:
       total: 2d6 + self.nerve
       success_at: 8
       partial_at: 4

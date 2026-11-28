@@ -341,7 +341,7 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a save by target with none" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "      verb: wait\n    do: []\n",
-            "      verb: wait\n    do:\n      - check: { by: target, total: 1d20, success_at: 12 }\n",
+            "      verb: wait\n    do:\n      - attempt: { by: target, total: 1d20, success_at: 12 }\n",
         ),
         "target on an exit" => replace_in_file(
             &pack.join("world/map.yaml"),
@@ -370,9 +370,9 @@ fn break_pack(pack: &Path, breakage: &str) {
             let fields = "    do:\n      - flag: { of: self, id: saw_tide, value: true }\n";
             write_tide_story(pack, fields);
         }
-        "a check in a world change rule" => {
+        "an attempt in a world change rule" => {
             add_verb_rule(pack, "turn_tide", TURN_TIDE);
-            write_tide_story(pack, "    check:\n      total: 2d6\n      success_at: 7\n");
+            write_tide_story(pack, "    attempt:\n      total: 2d6\n      success_at: 7\n");
         }
         "a narrate with no to" => add_verb_rule(
             pack,
@@ -453,24 +453,24 @@ fn break_pack(pack: &Path, breakage: &str) {
         "partial_at without partial" => add_verb_rule(
             pack,
             "press",
-            "    check:\n      total: 2d6 + self.vigor\n      success_at: 10\n      partial_at: 7\n    do:\n      - flag: { of: self, id: touched, value: true }\n",
+            "    attempt:\n      total: 2d6 + self.vigor\n      success_at: 10\n      partial_at: 7\n    do:\n      - flag: { of: self, id: touched, value: true }\n",
         ),
         "partial without partial_at" => add_verb_rule(
             pack,
             "press",
-            "    check:\n      total: 2d6 + self.vigor\n      success_at: 10\n    partial:\n      - flag: { of: self, id: halfway, value: true }\n",
+            "    attempt:\n      total: 2d6 + self.vigor\n      success_at: 10\n    partial:\n      - flag: { of: self, id: halfway, value: true }\n",
         ),
         "partial_at above success_at" => add_verb_rule(
             pack,
             "press",
-            "    check:\n      total: 2d6 + self.vigor\n      success_at: 10\n      partial_at: 10\n    success:\n      - flag: { of: self, id: touched, value: true }\n    partial:\n      - flag: { of: self, id: halfway, value: true }\n",
+            "    attempt:\n      total: 2d6 + self.vigor\n      success_at: 10\n      partial_at: 10\n    success:\n      - flag: { of: self, id: touched, value: true }\n    partial:\n      - flag: { of: self, id: halfway, value: true }\n",
         ),
         "a nested partial_at without partial" => add_verb_rule(
             pack,
             "press",
-            "    do:\n      - check:\n          total: 2d6 + self.vigor\n          success_at: 10\n          partial_at: 7\n          success:\n            - flag: { of: self, id: touched, value: true }\n",
+            "    do:\n      - attempt:\n          total: 2d6 + self.vigor\n          success_at: 10\n          partial_at: 7\n          success:\n            - flag: { of: self, id: touched, value: true }\n",
         ),
-        "partial without a check" => add_verb_rule(
+        "partial without an attempt" => add_verb_rule(
             pack,
             "press",
             "    partial:\n      - flag: { of: self, id: halfway, value: true }\n",
@@ -478,7 +478,7 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a miss without success" => add_verb_rule(
             pack,
             "press",
-            "    check:\n      total: 2d6 + self.vigor\n      success_at: 10\n    miss:\n      - flag: { of: self, id: halfway, value: true }\n",
+            "    attempt:\n      total: 2d6 + self.vigor\n      success_at: 10\n    miss:\n      - flag: { of: self, id: halfway, value: true }\n",
         ),
         "a change rule with a cooldown" => replace_in_file(
             &pack.join("story/ending.yaml"),
