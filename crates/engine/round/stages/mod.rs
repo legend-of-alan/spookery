@@ -1,11 +1,11 @@
-//! The stages of one round, in the order `round::stage` runs them, except `sight`. `record::take_output` runs `sight`.
+//! The stages of one round, in the order `round::stage` runs them, except `recipient_filter`. `record::take_output` runs `recipient_filter`.
 
 pub(crate) mod advance;
 pub(crate) mod apply;
 pub(crate) mod end;
 pub(crate) mod pick;
+pub(crate) mod recipient_filter;
 pub(crate) mod record;
-pub(crate) mod sight;
 pub(crate) mod triggers;
 
 use crate::ecs;

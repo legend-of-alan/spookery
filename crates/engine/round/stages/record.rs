@@ -8,7 +8,7 @@ use crate::Reason;
 
 use crate::ecs;
 use crate::ecs::Presence;
-use crate::round::stages::{self, sight};
+use crate::round::stages::{self, recipient_filter};
 use crate::round::{self, Ledger};
 
 /// What the round showed. A live round adds its commit outcome.
@@ -27,7 +27,7 @@ pub(crate) fn take_output(
         effects: ledger.effects.clone(),
         commit: None,
     };
-    sight::run(
+    recipient_filter::run(
         canon,
         world,
         presence,
