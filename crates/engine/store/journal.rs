@@ -269,7 +269,7 @@ pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<CheckpointRecord> 
 
 /// The checkpoint hash is already in `save.yaml`, so the bundle is complete.
 /// Until then it stays the live file and startup can still replay it.
-pub(crate) fn save_has_checkpoint(pack: &Path, path: &Path) -> bool {
+pub(crate) fn has_saved_checkpoint(pack: &Path, path: &Path) -> bool {
     read_trailing_checkpoint(path)
         .is_some_and(|checkpoint| hashes_to(&pack.join(save::FILE), &checkpoint.state_hash))
 }
@@ -283,7 +283,7 @@ pub(crate) fn hashes_to(path: &Path, hash: &str) -> bool {
 /// An uncompressed bundle that already ends in a checkpoint the save has is skipped, so a
 /// gzip that did not finish cannot take the next round.
 pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
-    if let Some(path) = find_live_bundle(pack).filter(|path| !save_has_checkpoint(pack, path)) {
+    if let Some(path) = find_live_bundle(pack).filter(|path| !has_saved_checkpoint(pack, path)) {
         return path;
     }
     let files = list_bundles(pack).unwrap_or_default();

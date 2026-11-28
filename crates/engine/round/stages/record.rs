@@ -1,25 +1,41 @@
 //! Write the round line and commit a live round.
 
+use crate::canon::Canon;
 use crate::session;
 use crate::store::records::RoundRecord;
 use crate::store::{self, RULES_REV};
 use crate::Reason;
 
+use crate::ecs;
 use crate::ecs::Presence;
-use crate::round::stages::{self, sight::Sights};
+use crate::round::stages::{self, sight};
 use crate::round::{self, Ledger};
 
 /// What the round showed. A live round adds its commit outcome.
-pub(crate) fn take_output(ledger: &mut Ledger, sights: Sights) -> round::Output {
-    round::Output {
+pub(crate) fn take_output(
+    canon: &Canon,
+    world: &ecs::World,
+    presence: &Presence,
+    ledger: &mut Ledger,
+) -> round::Output {
+    let mut output = round::Output {
         reports: std::mem::take(&mut ledger.reports),
         dice: ledger.dice.clone(),
-        changed_keys: sights.changed_keys,
-        lines: sights.lines,
-        seen: sights.seen,
+        changed_keys: Vec::new(),
+        lines: Vec::new(),
+        seen: Vec::new(),
         effects: ledger.effects.clone(),
         commit: None,
-    }
+    };
+    sight::run(
+        canon,
+        world,
+        presence,
+        &ledger.changes,
+        &ledger.effects,
+        &mut output,
+    );
+    output
 }
 
 /// Write the round line and commit it. The session owns the pack lock.
@@ -34,9 +50,8 @@ pub(crate) fn run(
         world,
         clock,
         mut ledger,
-        sights,
     } = staged;
-    let mut output = take_output(&mut ledger, sights);
+    let mut output = take_output(world.canon().as_ref(), &world, presence, &mut ledger);
     let record = RoundRecord {
         round_index: clock.round_index,
         rules_rev: RULES_REV,

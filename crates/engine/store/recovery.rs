@@ -39,7 +39,7 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     if gz_matches(&gz, &bytes) {
         return remove_uncompressed(bundle);
     }
-    if !journal::save_has_checkpoint(root, bundle) || !snapshot_matches(root, bundle) {
+    if !journal::has_saved_checkpoint(root, bundle) || !snapshot_matches(root, bundle) {
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");
