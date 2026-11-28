@@ -71,7 +71,7 @@ pub(crate) fn read_latest_checkpoint_ref(
     if let Err(reason) = store::check_rules_rev(rules_rev.unwrap_or(0)) {
         return Err(Error::new(&path, reason, "written by older rules"));
     }
-    Ok(Some(parse_json("latest_checkpoint_ref.json", &text)?))
+    Ok(Some(parse_json(LATEST_CHECKPOINT_REF, &text)?))
 }
 
 /// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
@@ -474,10 +474,10 @@ pub fn gunzip_bytes(bytes: &[u8]) -> Result<Vec<u8>, Reason> {
     Ok(out)
 }
 
-fn parse_json<T: DeserializeOwned>(bundle: &str, text: &str) -> Result<T, Error> {
+fn parse_json<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Error> {
     let mut de = serde_json::Deserializer::from_str(text.trim_end());
     serde_path_to_error::deserialize(&mut de)
-        .map_err(|err| Error::new(Path::new(bundle), Reason::JournalDiverged, &err.to_string()))
+        .map_err(|err| Error::new(Path::new(file), Reason::JournalDiverged, &err.to_string()))
 }
 
 #[cfg(test)]
@@ -500,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_and_latest_checkpoint_ref_from_older_rules_are_refused() {
+    fn old_unknown_and_torn_records_and_an_old_latest_checkpoint_ref_are_refused() {
         for old in [
             r#"{"round_index":1,"rules_rev":7,"state_rev_before":0}"#,
             r#"{"kind":"round","round_index":1,"rules_rev":7,"state_rev_before":0}"#,

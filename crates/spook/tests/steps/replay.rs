@@ -339,9 +339,7 @@ fn one_record_in_a_closed_bundle_is_changed(world: &mut World) {
         .into_iter()
         .find(|(bundle, _)| bundle.ends_with(".gz"))
         .unwrap_or_else(|| panic!("no closed bundle"));
-    let compressed = fs::read(&path).unwrap();
-    let uncompressed = spookery_engine::testing::journal::gunzip_bytes(&compressed)
-        .unwrap_or_else(|err| panic!("gunzip: {err}"));
+    let uncompressed = gunzip_file(&path);
     let text = String::from_utf8(uncompressed).unwrap_or_else(|err| panic!("{err}"));
     let next = spookery_engine::testing::journal::gzip_bytes(&change_payload(&text))
         .unwrap_or_else(|err| panic!("gzip: {err}"));
@@ -459,8 +457,8 @@ async fn the_operator_plays_a_round(world: &mut World) {
 
 #[when(expr = "the closed bundle is expanded back to uncompressed JSONL")]
 fn the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world: &mut World) {
-    let (bundle, path) = only_closed_bundle(world);
-    let uncompressed = gunzip_closed(&path);
+    let (bundle, path) = find_closed_bundle(world);
+    let uncompressed = gunzip_file(&path);
     fs::write(
         path.with_file_name(bundle.trim_end_matches(".gz")),
         uncompressed,
@@ -471,8 +469,8 @@ fn the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world: &mut World) {
 
 #[when(expr = "the closed bundle is copied back beside its gzip")]
 fn the_closed_bundle_is_copied_back_beside_its_gzip(world: &mut World) {
-    let (bundle, path) = only_closed_bundle(world);
-    let uncompressed = gunzip_closed(&path);
+    let (bundle, path) = find_closed_bundle(world);
+    let uncompressed = gunzip_file(&path);
     fs::write(
         path.with_file_name(bundle.trim_end_matches(".gz")),
         uncompressed,
@@ -539,7 +537,7 @@ fn the_uncompressed_bundle_file_is_gone(world: &mut World) {
     assert!(uncompressed.is_empty(), "{uncompressed:?}");
 }
 
-fn only_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
+fn find_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
     let bundles = spookery_engine::testing::journal::list_bundles(host::pack(world))
         .unwrap_or_else(|err| panic!("{}", err.detail));
     let mut closed: Vec<_> = bundles
@@ -550,7 +548,7 @@ fn only_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
     closed.pop().unwrap()
 }
 
-fn gunzip_closed(path: &std::path::Path) -> Vec<u8> {
+fn gunzip_file(path: &std::path::Path) -> Vec<u8> {
     let compressed = fs::read(path).unwrap_or_else(|err| panic!("read gzip: {err}"));
     spookery_engine::testing::journal::gunzip_bytes(&compressed)
         .unwrap_or_else(|err| panic!("gunzip: {err}"))

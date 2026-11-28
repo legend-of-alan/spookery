@@ -334,7 +334,7 @@ mod tests {
         let mut world = session.start_round();
         world.round_index = 1;
         durability::injected_fault::arm(".jsonl.gz.tmp");
-        commit_round(&mut session, world, round_line(1)).unwrap();
+        commit_round(&mut session, world, build_round_record(1)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let round_rev = live.iter().rev().find_map(|entry| match entry {
             crate::store::records::Record::Round(record) => Some(record.state_rev_after),
@@ -348,7 +348,7 @@ mod tests {
 
         let mut again = session.start_round();
         again.round_index = 2;
-        commit_round(&mut session, again, round_line(2)).unwrap();
+        commit_round(&mut session, again, build_round_record(2)).unwrap();
         let bundles = crate::store::journal::read_bundle_records(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         for (bundle, entries) in &bundles {
@@ -372,19 +372,19 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         let mut first = session.start_round();
         first.round_index = 1;
-        commit_round(&mut session, first, round_line(1)).unwrap();
+        commit_round(&mut session, first, build_round_record(1)).unwrap();
 
         let mut second = session.start_round();
         second.round_index = 2;
         durability::injected_fault::arm("save.yaml.tmp");
-        commit_round(&mut session, second, round_line(2)).unwrap();
+        commit_round(&mut session, second, build_round_record(2)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         let mut third = session.start_round();
         third.round_index = 3;
-        commit_round(&mut session, third, round_line(3)).unwrap();
+        commit_round(&mut session, third, build_round_record(3)).unwrap();
         let bundles = crate::store::journal::read_bundle_records(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         let (first_bundle, first_entries) = &bundles[0];
@@ -419,7 +419,7 @@ mod tests {
         fs::write(path, text).unwrap();
     }
 
-    fn round_line(round_index: u64) -> RoundRecord {
+    fn build_round_record(round_index: u64) -> RoundRecord {
         RoundRecord {
             round_index,
             rules_rev: crate::store::RULES_REV,

@@ -24,7 +24,7 @@ use crate::Reason;
 
 pub(crate) const FILE: &str = "state/save.yaml";
 
-pub(crate) fn build_emit_options() -> SerializerOptions {
+fn build_emit_options() -> SerializerOptions {
     serde_saphyr::ser_options! {
         indent_step: 2,
         compact_list_indent: false,
@@ -429,10 +429,10 @@ pub(crate) fn load(
             ),
             Err(err) => diagnostics.push(
                 error(
-                    "state/journal/latest_checkpoint_ref.json",
+                    journal::LATEST_CHECKPOINT_REF,
                     err.reason,
                     "the latest checkpoint could not be read",
-                    "check that state/journal/latest_checkpoint_ref.json is readable",
+                    &format!("check that {} is readable", journal::LATEST_CHECKPOINT_REF),
                 )
                 .at_key_path("schema"),
             ),
@@ -549,7 +549,7 @@ mod tests {
         }
     }
 
-    fn save_text(tag: &str) -> String {
+    fn build_save_text(tag: &str) -> String {
         format!(
             "\
 schema: {tag}
@@ -568,7 +568,7 @@ actors: {{}}
 
     #[test]
     fn emit_writes_the_save_tag() {
-        let mut save = parse(&save_text("save")).unwrap();
+        let mut save = parse(&build_save_text("save")).unwrap();
         save.schema = concat!("save/", "v0").to_string();
         let emitted = emit(&save).unwrap();
         assert!(emitted.starts_with("schema: save\n"), "{emitted}");

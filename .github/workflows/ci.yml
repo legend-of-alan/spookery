@@ -113,8 +113,8 @@ jobs:
               } END { if (pending) { print pending; bad = 1 } exit bad }' "$f" || repeats=1
           done
           [ -z "$repeats" ] || { echo "Rename each one, or end its line with '// repeats module: <reason>' (CONTRIBUTING.md Naming rule 8)."; exit 1; }
-          # Concept map: mark is a Never word. The newest checkpoint is the latest checkpoint.
-          (! grep -rnE '\b[Mm]arks?\b|\bMARK\b|_mark\b' crates --include='*.rs' --exclude-dir=tests)
+          # Concept map: mark is a Never word. The newest checkpoint is the latest checkpoint. mark_cycles is the verb.
+          (! grep -rnE '(\b|_)([Mm]arks?|MARKS?)(_|\b)|[a-z0-9]Marks?([A-Z]|\b)|\bMarks?[A-Z]' crates --include='*.rs' --exclude-dir=tests | grep -v '\bmark_cycles\b')
           # protocol, agent and client are MIT: every AND term of every license in their
           # trees must offer a permissive choice.
           for crate in spookery-protocol spookery-agent spookery-client; do
