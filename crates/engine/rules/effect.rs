@@ -1,5 +1,7 @@
 //! One effect: its kind, and the fields that kind carries.
 
+use std::fmt;
+
 use serde::de::Error as _;
 use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -24,6 +26,13 @@ pub struct Effect {
     /// The actor the effect was written as, or `None` for a change rule on a world change.
     pub actor_id: Option<ActorId>,
     pub intent_id: String,
+}
+
+/// JSON with key order `kind`, `as`, `intent`, then payload fields.
+impl fmt::Display for Effect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&serde_json::to_string(self).expect("effect json"))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

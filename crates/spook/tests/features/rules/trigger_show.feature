@@ -1,4 +1,4 @@
-Feature: Trigger delivery
+Feature: Trigger show
 
   Scenario: Narrate reaches the people in the room
     When nell travels into the shop and the bell narrates

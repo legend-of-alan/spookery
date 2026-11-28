@@ -6,17 +6,17 @@ use crate::store::{self, RULES_REV};
 use crate::Reason;
 
 use crate::ecs::Presence;
-use crate::round::stages::{self, deliver::Deliveries};
+use crate::round::stages::{self, show::Shown};
 use crate::round::{self, Ledger};
 
 /// What the round showed. A live round adds its commit outcome.
-pub(crate) fn take_output(ledger: &mut Ledger, delivered: Deliveries) -> round::Output {
+pub(crate) fn take_output(ledger: &mut Ledger, shown: Shown) -> round::Output {
     round::Output {
         reports: std::mem::take(&mut ledger.reports),
         dice: ledger.dice.clone(),
-        changed_keys: delivered.changed_keys,
-        lines: delivered.lines,
-        seen: delivered.seen,
+        changed_keys: shown.changed_keys,
+        lines: shown.lines,
+        seen: shown.seen,
         effects: ledger.effects.clone(),
         commit: None,
     }
@@ -34,9 +34,9 @@ pub(crate) fn run(
         world,
         clock,
         mut ledger,
-        delivered,
+        shown,
     } = staged;
-    let mut output = take_output(&mut ledger, delivered);
+    let mut output = take_output(&mut ledger, shown);
     let record = RoundRecord {
         round_index: clock.round_index,
         rules_rev: RULES_REV,

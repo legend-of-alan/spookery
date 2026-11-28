@@ -22,7 +22,7 @@ pub(crate) fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Re
     choose_seed(pack, guard)?;
     rebuild_save(pack, guard)?;
     let session = peek_tip(pack)?;
-    crate::store::publish_last_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
+    crate::store::write_last_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
     Ok(session)
 }
 
@@ -46,7 +46,7 @@ fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
 /// The journal tip in memory. Writes nothing.
 pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
     let mut session = Session::open(pack)?;
-    if apply_live(&mut session)? {
+    if replay_live_records(&mut session)? {
         save::check(session.world())?;
     }
     Ok(session)
@@ -86,13 +86,13 @@ fn load_tip_unchecked(pack: &Path, guard: &PackGuard) -> Result<Session<()>, rep
     rebuild_save(pack, guard)?;
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let mut session = replay::open_at(pack, &bytes)?;
-    apply_live(&mut session)?;
-    crate::store::publish_last_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
+    replay_live_records(&mut session)?;
+    crate::store::write_last_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
     Ok(session)
 }
 
 /// Replay the live records past the save. `true` when any record was replayed.
-fn apply_live(session: &mut Session<()>) -> Result<bool, replay::Error> {
+fn replay_live_records(session: &mut Session<()>) -> Result<bool, replay::Error> {
     let entries = journal::read_live_records(session.root())?;
     let base_rev = session.world().state_rev;
     let mut replayed = false;

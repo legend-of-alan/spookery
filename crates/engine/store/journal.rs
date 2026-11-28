@@ -26,13 +26,13 @@ use crate::Reason;
 pub(crate) const BASE: &str = "state/journal/base.yaml";
 pub(crate) const MARK: &str = "state/journal/mark.json";
 
-/// The snapshot a checkpoint at `state_rev` publishes.
+/// The snapshot file a checkpoint at `state_rev` writes.
 pub(crate) fn build_checkpoint_path(pack: &Path, state_rev: u64) -> PathBuf {
     pack.join("state/checkpoints")
         .join(format!("{state_rev}.yaml"))
 }
 
-/// Read a save or base snapshot. A missing one is `NOT_IN_SPEC`; any other failure is the disk's.
+/// Read a save or base snapshot. A missing one is `NOT_IN_SPEC`; any other error is the disk's.
 pub(crate) fn read_save(path: &Path) -> Result<Vec<u8>, Reason> {
     fs::read(path).map_err(|err| match err.kind() {
         ErrorKind::NotFound => Reason::NotInSpec,
@@ -174,13 +174,13 @@ pub(crate) fn read_chain(line: &str) -> Result<String, Error> {
 
 /// `prev` is the chain to continue. The returned line ends with a newline.
 pub(crate) fn commit(entry: &records::Record, prev: &str) -> String {
-    let mut committed = entry.clone();
-    committed.set_prev(prev.to_string());
-    committed.set_chain(String::new());
-    let body = emit_record(&committed);
+    let mut record = entry.clone();
+    record.set_prev(prev.to_string());
+    record.set_chain(String::new());
+    let body = emit_record(&record);
     let chain = hash_chain(prev, body.trim_end());
-    committed.set_chain(chain);
-    emit_record(&committed)
+    record.set_chain(chain);
+    emit_record(&record)
 }
 
 /// Chain of the last live record, or of the checkpoint mark when the live bundle is empty.
@@ -269,7 +269,7 @@ pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<CheckpointRecord> 
 
 /// The checkpoint hash is already in `save.yaml`, so the bundle is complete.
 /// Until then it stays the live file and startup can still replay it.
-pub(crate) fn is_published(pack: &Path, path: &Path) -> bool {
+pub(crate) fn save_has_checkpoint(pack: &Path, path: &Path) -> bool {
     read_trailing_checkpoint(path)
         .is_some_and(|checkpoint| hashes_to(&pack.join(save::FILE), &checkpoint.state_hash))
 }
@@ -280,10 +280,10 @@ pub(crate) fn hashes_to(path: &Path, hash: &str) -> bool {
 }
 
 /// Next append lands here. The file may not exist yet.
-/// An uncompressed bundle that already ends in a published checkpoint is skipped, so a
-/// failed gzip cannot take the next round.
+/// An uncompressed bundle that already ends in a checkpoint the save has is skipped, so a
+/// gzip that did not finish cannot take the next round.
 pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
-    if let Some(path) = find_live_bundle(pack).filter(|path| !is_published(pack, path)) {
+    if let Some(path) = find_live_bundle(pack).filter(|path| !save_has_checkpoint(pack, path)) {
         return path;
     }
     let files = list_bundles(pack).unwrap_or_default();

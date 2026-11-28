@@ -45,7 +45,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | claim: a hold on a role. connection: a hold on a network resource. Role: Pc(ActorId) or Gm. | seat, table |
 | Rules: the list of rules | Table |
 | notify | deliver, delivery |
-| save, checkpoint | snapshot |
+| save: the live world file, `state/save.yaml`. checkpoint: a journal record that stamps a durable snapshot of that world, the snapshot file under `state/checkpoints/`, and the mark that points at the latest one. | snapshot |
 | uncompressed: a journal bundle not gzipped yet. plain: unstyled output only, as in `spook play --plain`. | plain (for compression) |
 | tick | clock |
 | source: where an intent came from | origin |
@@ -53,7 +53,8 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | call: a request to an outside API or model. Std's Fn::call is exempt. | invoke |
 | run: executing our own code, including a check or a verification. | invoke |
 | start, end: the two ends of a span, such as a bundle, a round, a file, or a timed action. init: setting up a singleton, or a value after it is created. | finish, begin, initialize |
-| tip: the newest record of the hash-chained journal. base: the save the replay starts from, `state/journal/base.yaml`. mark: the latest published checkpoint stamp, `state/journal/mark.json`. Meter base is a different concept. | head (for the journal) |
+| poll: one non-blocking check for a ready value, as in std and tokio Poll. wait: loop until a condition holds, as in `wait_until`. | |
+| tip: the newest record of the hash-chained journal. base: the save the replay starts from, `state/journal/base.yaml`. mark: the latest checkpoint stamp, `state/journal/mark.json`, so startup can skip older bundles. Meter base is a different concept. | head (for the journal) |
 | commit | seal, settle |
 | read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `canon::load`. | |
 | emit, write, render | convert, dump |

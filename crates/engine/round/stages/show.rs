@@ -7,15 +7,15 @@ use crate::ecs::{self, Presence};
 use crate::rules::effect::Effect;
 use crate::rules::visibility::{self, Recipient, RecipientLine, ViewerChanges};
 
-/// What the GM and each viewer may see and hear. Passed from the deliver stage to `record`,
+/// What the GM and each viewer may see and hear. Passed from the show stage to `record`,
 /// which puts it on the `round::Output`.
-pub(crate) struct Deliveries {
+pub(crate) struct Shown {
     pub changed_keys: Vec<String>,
     pub lines: Vec<RecipientLine>,
     pub seen: Vec<ViewerChanges>,
 }
 
-/// Deliver narrate lines and build each viewer's change summary.
+/// Show narrate lines and build each viewer's change summary.
 /// An empty table gets only the GM summary.
 pub(crate) fn run(
     canon: &Canon,
@@ -23,37 +23,37 @@ pub(crate) fn run(
     presence: &Presence,
     changes: &[Change],
     effects: &[Effect],
-) -> Deliveries {
+) -> Shown {
     let gm = visibility::show_to(canon, world, &Recipient::Gm, changes, effects);
-    let mut delivered = Deliveries {
+    let mut shown = Shown {
         changed_keys: gm.changed_keys,
         lines: Vec::new(),
         seen: Vec::new(),
     };
     if presence.players == 0 {
-        return delivered;
+        return shown;
     }
     for id in world.actors().query::<ActorId>().iter().cloned() {
-        let delivery = visibility::show_to(
+        let for_actor = visibility::show_to(
             canon,
             world,
             &Recipient::Actor(id.clone()),
             changes,
             effects,
         );
-        for text in delivery.narrations {
-            delivered.lines.push(RecipientLine {
+        for text in for_actor.narrations {
+            shown.lines.push(RecipientLine {
                 to: id.clone(),
                 text,
             });
         }
-        if !delivery.changed_keys.is_empty() {
-            delivered.seen.push(ViewerChanges {
+        if !for_actor.changed_keys.is_empty() {
+            shown.seen.push(ViewerChanges {
                 viewer: id,
-                changed_keys: delivery.changed_keys,
-                changes: delivery.changes,
+                changed_keys: for_actor.changed_keys,
+                changes: for_actor.changes,
             });
         }
     }
-    delivered
+    shown
 }

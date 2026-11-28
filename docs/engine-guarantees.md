@@ -25,9 +25,9 @@ as long as they have the pack open, and a second one is refused with
 that lock: a torn last line in the live bundle is cut off, and a stray temp file
 is removed.
 The save on disk stays. A write also holds `state/.pack.rw.lock` while it
-publishes. `spook status` only reads. It holds a shared lock on that file
+writes. `spook status` only reads. It holds a shared lock on that file
 while it builds the world and reads the journal, so it waits out a write in
-progress and never sees a round or checkpoint halfway published. It does not
+progress and never sees a round or checkpoint halfway written. It does not
 take `state/.pack.lock`.
 Apart from creating an empty `state/.pack.rw.lock` when it is missing, it
 writes nothing under `state/`, and it leaves a running host's commit alone.
@@ -54,7 +54,7 @@ bytes and the previous record's hash. Closed bundles stay, gzip-compressed. An
 uncompressed bundle whose checkpoint matches `save.yaml` is closed on the next open
 or the next commit, and the next round starts a new bundle. If `save.yaml` or
 the gzip does not land, the round stays committed and the engine logs a
-warning. The next commit publishes that checkpoint and then starts a new
+warning. The next commit writes that checkpoint and then starts a new
 bundle. An uncompressed copy beside a complete gzip is removed. `save.yaml` is the latest
 checkpoint, taken every `checkpoint_every` rounds (100 when the pack omits it;
 the scenario "A pack that does not set checkpoint_every checkpoints every 100
@@ -186,7 +186,7 @@ rules.
 
 Tested in `features/rules/triggers.feature`,
 `features/rules/change_rules_fire_after_each_action.feature`,
-`features/rules/trigger_delivery.feature`, and
+`features/rules/trigger_show.feature`, and
 `features/rules/a_world_change_rule_runs_once.feature`.
 
 ## Meters

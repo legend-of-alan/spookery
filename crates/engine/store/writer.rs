@@ -1,4 +1,4 @@
-//! Publish a round or a migrate: the journal record, then at a checkpoint the save.
+//! Commit a round or a migrate: the journal record, then at a checkpoint the save.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -26,7 +26,7 @@ pub struct Outcome {
 }
 
 /// Commit one played round, append it, end a due checkpoint, and clear the queue. `world` is
-/// the round's working copy of the save, published only once the round is on disk.
+/// the round's working copy of the save, written only once the round is on disk.
 pub(crate) fn commit_round(
     session: &mut session::Session,
     mut world: ecs::World,
@@ -34,7 +34,7 @@ pub(crate) fn commit_round(
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
     let write = lock::take_write(session.root(), session.lock())?;
-    publish_last_checkpoint(session, &write)?;
+    write_last_checkpoint(session, &write)?;
     bump_state_rev(&mut world)?;
     let now_bytes = save::emit(&world)?.into_bytes();
     let line = build_round_line(
@@ -280,9 +280,9 @@ fn warn_if_left_open(closed: Result<(), Reason>) -> bool {
     closed.is_ok()
 }
 
-/// Publish `save.yaml` and the snapshot for a checkpoint that is already in the
+/// Write `save.yaml` and the snapshot for a checkpoint that is already in the
 /// journal, then close that bundle. The next round can then start a new file.
-pub(crate) fn publish_last_checkpoint<Lock>(
+pub(crate) fn write_last_checkpoint<Lock>(
     session: &session::Session<Lock>,
     write: &WriteGuard,
 ) -> Result<(), Reason> {
@@ -328,12 +328,12 @@ mod tests {
     #[test]
     fn a_failed_gzip_keeps_the_round_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "gzip-fail");
-        let _clear = FailGuard;
+        let _clear = ErrorNextGuard;
         set_checkpoint_every(&root, 1);
         let mut session = crate::testing::resume(&root);
         let mut world = session.start_round();
         world.round_index = 1;
-        durability::fail_next(".jsonl.gz.tmp");
+        durability::error_next_write(".jsonl.gz.tmp");
         commit_round(&mut session, world, round_line(1)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let round_rev = live.iter().rev().find_map(|entry| match entry {
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn a_failed_save_stays_committed_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "save-fail");
-        let _clear = FailGuard;
+        let _clear = ErrorNextGuard;
         set_checkpoint_every(&root, 2);
         let mut session = crate::testing::resume(&root);
         let mut first = session.start_round();
@@ -376,7 +376,7 @@ mod tests {
 
         let mut second = session.start_round();
         second.round_index = 2;
-        durability::fail_next("save.yaml.tmp");
+        durability::error_next_write("save.yaml.tmp");
         commit_round(&mut session, second, round_line(2)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
@@ -409,11 +409,11 @@ mod tests {
             .count()
     }
 
-    struct FailGuard;
+    struct ErrorNextGuard;
 
-    impl Drop for FailGuard {
+    impl Drop for ErrorNextGuard {
         fn drop(&mut self) {
-            durability::clear_fail();
+            durability::clear_error_next();
         }
     }
 

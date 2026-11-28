@@ -1,8 +1,8 @@
 //! An open pack, and the verbs and speech its seats send it.
 
-pub(crate) mod open;
+pub(crate) mod startup;
 
-pub use open::migrate_pack;
+pub use startup::migrate_pack;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ impl Session {
             world,
             queue,
             lock: (),
-        } = open::load_tip(root, &lock)?;
+        } = startup::load_tip(root, &lock)?;
         tracing::info!(
             pack_rev = world.pack_rev.as_str(),
             state_rev = world.state_rev,
@@ -98,7 +98,7 @@ impl Session {
 
     /// Play the rounds an absence earns. Only an empty table plays them.
     pub fn play_idle(&mut self, now_wall: &str, downtime_hours: u64) -> Result<(), Reason> {
-        crate::round::play_idle(self, now_wall, downtime_hours)
+        crate::round::run_idle(self, now_wall, downtime_hours)
     }
 
     /// Append a player's speech. `presence` is who can hear it. Speech to an actor reads
@@ -543,14 +543,14 @@ impl Session<()> {
     /// ```
     pub fn peek(root: &Path) -> Result<Session<()>, Reason> {
         let _read = crate::store::lock::take_read(root)?;
-        Ok(open::peek_tip(root)?)
+        Ok(startup::peek_tip(root)?)
     }
 
     /// The host text at the journal tip: effect rows from the journal, then the meter rows.
     /// One read guard covers the session and the journal read, so both come from one save.
     pub fn peek_digest(root: &Path) -> Result<String, Reason> {
         let _read = crate::store::lock::take_read(root)?;
-        open::peek_tip(root)?.read_digest()
+        startup::peek_tip(root)?.read_digest()
     }
 
     /// Open the pack. A save that later journal records continue is a checkpoint,

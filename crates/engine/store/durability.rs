@@ -38,7 +38,7 @@ pub(crate) fn add_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
-    if take_fail(path) {
+    if take_error_next(path) {
         return Err(Reason::StoreIo);
     }
     let file = OpenOptions::new()
@@ -51,12 +51,12 @@ pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
 }
 
 #[cfg(test)]
-fn take_fail(path: &Path) -> bool {
-    fail::take_fail(path)
+fn take_error_next(path: &Path) -> bool {
+    error_next::take_error_next(path)
 }
 
 #[cfg(not(test))]
-fn take_fail(_: &Path) -> bool {
+fn take_error_next(_: &Path) -> bool {
     false
 }
 
@@ -87,28 +87,28 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
 }
 
 #[cfg(test)]
-pub(crate) use fail::{clear_fail, fail_next};
+pub(crate) use error_next::{clear_error_next, error_next_write};
 
 #[cfg(test)]
-mod fail {
+mod error_next {
     use std::cell::RefCell;
     use std::path::Path;
 
     thread_local! {
-        static FAIL: RefCell<Option<&'static str>> = const { RefCell::new(None) };
+        static NEXT_WRITE: RefCell<Option<&'static str>> = const { RefCell::new(None) };
     }
 
-    pub(crate) fn fail_next(suffix: &'static str) {
-        FAIL.with(|fail| *fail.borrow_mut() = Some(suffix));
+    pub(crate) fn error_next_write(suffix: &'static str) {
+        NEXT_WRITE.with(|slot| *slot.borrow_mut() = Some(suffix));
     }
 
-    pub(crate) fn clear_fail() {
-        FAIL.with(|fail| *fail.borrow_mut() = None);
+    pub(crate) fn clear_error_next() {
+        NEXT_WRITE.with(|slot| *slot.borrow_mut() = None);
     }
 
-    pub(super) fn take_fail(path: &Path) -> bool {
-        FAIL.with(|fail| {
-            let mut slot = fail.borrow_mut();
+    pub(super) fn take_error_next(path: &Path) -> bool {
+        NEXT_WRITE.with(|cell| {
+            let mut slot = cell.borrow_mut();
             let Some(suffix) = *slot else {
                 return false;
             };

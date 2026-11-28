@@ -1,11 +1,11 @@
-//! The stages of one round, in the order `round::stage` runs them.
+//! The stages of one round, in the order `round::run` runs them.
 
 pub(crate) mod advance;
 pub(crate) mod apply;
-pub(crate) mod deliver;
 pub(crate) mod end;
 pub(crate) mod pick;
 pub(crate) mod record;
+pub(crate) mod show;
 pub(crate) mod triggers;
 
 use crate::ecs;
@@ -17,5 +17,5 @@ pub(crate) struct Output {
     pub(crate) world: ecs::World,
     pub(crate) clock: Time,
     pub(crate) ledger: Ledger,
-    pub(crate) delivered: deliver::Deliveries,
+    pub(crate) shown: show::Shown,
 }

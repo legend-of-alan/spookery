@@ -26,7 +26,7 @@ use crate::session;
 use crate::store;
 use crate::Reason;
 
-use crate::round::stages::{advance, apply, deliver, end, pick, record, triggers};
+use crate::round::stages::{advance, apply, end, pick, record, show, triggers};
 
 /// What one round showed. Returned from the engine's round to the host table, which sends it on
 /// to players, the GM and the digest. `lines` and `seen` are empty when no human was seated.
@@ -42,7 +42,7 @@ pub struct Output {
 }
 
 /// Play the rounds `real_hours` of absence earn, at an empty table. A short absence plays one.
-pub(crate) fn play_idle(
+pub(crate) fn run_idle(
     session: &mut session::Session,
     wall: &str,
     real_hours: u64,
@@ -137,10 +137,10 @@ pub(crate) fn replay(
     let stages::Output {
         world,
         mut ledger,
-        delivered,
+        shown,
         ..
     } = stage(&canon, world, presence, wall, queue)?;
-    let output = record::take_output(&mut ledger, delivered);
+    let output = record::take_output(&mut ledger, shown);
     store::keep_in_memory(session, world)?;
     Ok(output)
 }
@@ -172,11 +172,11 @@ fn stage(
     travel::open_conditional_paths(canon, &mut world, presence, &mut ledger);
     triggers::run(canon, &mut world, presence, &mut dice, &mut ledger);
     travel::note_exits(canon, &mut world)?;
-    let delivered = deliver::run(canon, &world, presence, &ledger.changes, &ledger.effects);
+    let shown = show::run(canon, &world, presence, &ledger.changes, &ledger.effects);
     Ok(stages::Output {
         world,
         clock,
         ledger,
-        delivered,
+        shown,
     })
 }

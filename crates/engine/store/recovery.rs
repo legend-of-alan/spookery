@@ -17,7 +17,7 @@ pub(crate) fn recover(root: &Path, write: &WriteGuard) -> Result<(), Reason> {
     Ok(())
 }
 
-/// Gzip every uncompressed bundle that ends in a published checkpoint.
+/// Gzip every uncompressed bundle that ends in a checkpoint the save has.
 /// When the gzip is already complete, only the uncompressed file is removed. A bundle whose
 /// snapshot is missing stays open, and the next commit writes the snapshot and closes it.
 pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(), Reason> {
@@ -39,7 +39,7 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     if gz_matches(&gz, &bytes) {
         return remove_uncompressed(bundle);
     }
-    if !journal::is_published(root, bundle) || !snapshot_matches(root, bundle) {
+    if !journal::save_has_checkpoint(root, bundle) || !snapshot_matches(root, bundle) {
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");

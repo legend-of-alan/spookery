@@ -79,7 +79,7 @@ Feature: Startup repairs the journal and verify finds any edit
     When the operator runs verify
     Then the command exits 0
 
-  Scenario: A checkpoint whose save did not land is published by the next round
+  Scenario: A checkpoint whose save did not land is written by the next round
     Given a docks table
     And checkpoints are taken every 2 rounds
     When the operator plays a round

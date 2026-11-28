@@ -179,8 +179,3 @@ impl Record {
         !matches!(self, Self::Checkpoint(_))
     }
 }
-
-/// Flat effect object. Key order is `kind`, `as`, `intent`, then payload fields.
-pub(crate) fn emit_effect(effect: &Effect) -> String {
-    serde_json::to_string(effect).expect("effect json")
-}

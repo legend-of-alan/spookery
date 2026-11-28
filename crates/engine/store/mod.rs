@@ -13,7 +13,7 @@ mod writer;
 
 pub use lock::PackGuard;
 pub(crate) use writer::{
-    commit_migrate, commit_round, keep_in_memory, publish_last_checkpoint, Outcome,
+    commit_migrate, commit_round, keep_in_memory, write_last_checkpoint, Outcome,
 };
 
 /// Rules version stamped on every save and every round.

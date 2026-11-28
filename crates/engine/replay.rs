@@ -13,7 +13,7 @@ use crate::rules::effect::Effect;
 use crate::session;
 use crate::store;
 use crate::store::journal;
-use crate::store::records::{self, emit_effect, MigrateRecord, RoundRecord};
+use crate::store::records::{self, MigrateRecord, RoundRecord};
 use crate::store::save;
 use crate::Reason;
 
@@ -427,18 +427,14 @@ pub(crate) fn find_effect_diff(logged: &[Effect], replayed: &[Effect]) -> Option
         }
         return Some(format!(
             "effect {index} differed: logged {} replayed {}",
-            format_effect(left),
-            format_effect(right)
+            left.map(ToString::to_string)
+                .unwrap_or_else(|| "none".into()),
+            right
+                .map(ToString::to_string)
+                .unwrap_or_else(|| "none".into()),
         ));
     }
     None
-}
-
-fn format_effect(effect: Option<&Effect>) -> String {
-    match effect {
-        Some(effect) => emit_effect(effect),
-        None => "none".to_string(),
-    }
 }
 
 fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> Result<(), Error> {

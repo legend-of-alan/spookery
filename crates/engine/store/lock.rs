@@ -74,7 +74,7 @@ impl PackGuard {
     }
 }
 
-/// Held while the writer publishes, so no reader sees a write halfway done.
+/// Held while the writer writes, so no reader sees a write halfway done.
 /// The inner write helpers take `&WriteGuard`, so a write without one does not compile.
 pub struct WriteGuard {
     _file: LockedFile,
@@ -89,7 +89,7 @@ pub(crate) struct ReadGuard {
 /// The lock makes this process the pack's writer, so only it repairs the pack.
 /// A path with no `state/` is `NOT_IN_SPEC`. A second writer is refused with `COMMIT_CONFLICT`.
 pub fn take(root: &Path) -> Result<PackGuard, Reason> {
-    let file = open(root, "state/.pack.lock")?;
+    let file = open_lock_file(root, "state/.pack.lock")?;
     let lock = PackGuard {
         _file: LockedFile::try_lock(file)?,
     };
@@ -101,7 +101,7 @@ pub fn take(root: &Path) -> Result<PackGuard, Reason> {
 /// Only the pack's writer takes it, and never inside another write guard.
 pub(crate) fn take_write(root: &Path, _lock: &PackGuard) -> Result<WriteGuard, Reason> {
     Ok(WriteGuard {
-        _file: LockedFile::lock(open(root, RW_LOCK)?)?,
+        _file: LockedFile::lock(open_lock_file(root, RW_LOCK)?)?,
     })
 }
 
@@ -110,7 +110,7 @@ pub(crate) fn take_write(root: &Path, _lock: &PackGuard) -> Result<WriteGuard, R
 pub(crate) fn take_read(root: &Path) -> Result<ReadGuard, Reason> {
     let file = match File::open(root.join(RW_LOCK)) {
         Ok(file) => file,
-        Err(_) => open(root, RW_LOCK)?,
+        Err(_) => open_lock_file(root, RW_LOCK)?,
     };
     Ok(ReadGuard {
         _file: LockedFile::lock_shared(file, || {
@@ -143,7 +143,7 @@ pub fn set_read_wait_handler(root: &Path, handler: impl FnOnce() + Send + 'stati
     handlers.push((root.to_path_buf(), Box::new(handler)));
 }
 
-fn open(root: &Path, rel: &str) -> Result<File, Reason> {
+fn open_lock_file(root: &Path, rel: &str) -> Result<File, Reason> {
     OpenOptions::new()
         .read(true)
         .write(true)
