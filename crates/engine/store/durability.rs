@@ -38,7 +38,8 @@ pub(crate) fn add_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
-    if take_error_next(path) {
+    #[cfg(test)]
+    if fault::take(path) {
         return Err(Reason::StoreIo);
     }
     let file = OpenOptions::new()
@@ -48,16 +49,6 @@ pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
         .map_err(refuse_io)?;
     file.sync_all().map_err(refuse_io)?;
     Ok(())
-}
-
-#[cfg(test)]
-fn take_error_next(path: &Path) -> bool {
-    error_next::take_error_next(path)
-}
-
-#[cfg(not(test))]
-fn take_error_next(_: &Path) -> bool {
-    false
 }
 
 pub(crate) fn fsync_dir(path: &Path) -> Result<(), Reason> {
@@ -86,11 +77,9 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
     std::fs::rename(from, to).map_err(refuse_io)
 }
 
+/// Test-only. The next fsync of a path ending in the armed suffix returns a store IO error.
 #[cfg(test)]
-pub(crate) use error_next::{clear_error_next, error_next_write};
-
-#[cfg(test)]
-mod error_next {
+pub(crate) mod fault {
     use std::cell::RefCell;
     use std::path::Path;
 
@@ -98,15 +87,15 @@ mod error_next {
         static NEXT_WRITE: RefCell<Option<&'static str>> = const { RefCell::new(None) };
     }
 
-    pub(crate) fn error_next_write(suffix: &'static str) {
+    pub(crate) fn arm(suffix: &'static str) {
         NEXT_WRITE.with(|slot| *slot.borrow_mut() = Some(suffix));
     }
 
-    pub(crate) fn clear_error_next() {
+    pub(crate) fn clear() {
         NEXT_WRITE.with(|slot| *slot.borrow_mut() = None);
     }
 
-    pub(super) fn take_error_next(path: &Path) -> bool {
+    pub(crate) fn take(path: &Path) -> bool {
         NEXT_WRITE.with(|cell| {
             let mut slot = cell.borrow_mut();
             let Some(suffix) = *slot else {

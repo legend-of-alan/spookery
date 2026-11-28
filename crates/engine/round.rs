@@ -26,7 +26,7 @@ use crate::session;
 use crate::store;
 use crate::Reason;
 
-use crate::round::stages::{advance, apply, end, pick, record, show, triggers};
+use crate::round::stages::{advance, apply, end, pick, record, sight, triggers};
 
 /// What one round showed. Returned from the engine's round to the host table, which sends it on
 /// to players, the GM and the digest. `lines` and `seen` are empty when no human was seated.
@@ -137,10 +137,10 @@ pub(crate) fn replay(
     let stages::Output {
         world,
         mut ledger,
-        shown,
+        sights,
         ..
     } = stage(&canon, world, presence, wall, queue)?;
-    let output = record::take_output(&mut ledger, shown);
+    let output = record::take_output(&mut ledger, sights);
     store::keep_in_memory(session, world)?;
     Ok(output)
 }
@@ -172,11 +172,11 @@ fn stage(
     travel::open_conditional_paths(canon, &mut world, presence, &mut ledger);
     triggers::run(canon, &mut world, presence, &mut dice, &mut ledger);
     travel::note_exits(canon, &mut world)?;
-    let shown = show::run(canon, &world, presence, &ledger.changes, &ledger.effects);
+    let sights = sight::run(canon, &world, presence, &ledger.changes, &ledger.effects);
     Ok(stages::Output {
         world,
         clock,
         ledger,
-        shown,
+        sights,
     })
 }

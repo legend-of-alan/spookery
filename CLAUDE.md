@@ -49,7 +49,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 
 ## Engine
 
-- **One writer.** State changes only inside a round, which `round.rs` runs as the stages in `round/stages/`: advance, pick, apply, end, triggers, show, record. Stages write into the round's working copy of the save, and nothing is written until `record` commits. The one exception is `spook migrate`.
+- **One writer.** State changes only inside a round, which `round.rs` runs as the stages in `round/stages/`: advance, pick, apply, end, triggers, sight, record. Stages write into the round's working copy of the save, and nothing is written until `record` commits. The one exception is `spook migrate`.
 - **Live and replay share the path.** `replay.rs` runs the same stages on a lockless session, and `round/verification.rs` compares the result byte for byte. Keep a new mechanic inside this path. Dice come from `round/dice.rs`, never from ambient randomness or the model.
 - **Versions.** `store::RULES_REV` is stamped on every save and round, and a mismatch is refused, never migrated. Bump it only when the save or round format changes. After canon edits, `spook check` reports `PACK_REV_MISMATCH` until `spook migrate`.
 - **Visibility.** `rules/perceive.rs` and `rules/visibility.rs` decide what each viewer sees. Treat any change there as a privacy change.

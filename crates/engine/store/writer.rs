@@ -328,12 +328,12 @@ mod tests {
     #[test]
     fn a_failed_gzip_keeps_the_round_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "gzip-fail");
-        let _clear = ErrorNextGuard;
+        let _clear = FaultGuard;
         set_checkpoint_every(&root, 1);
         let mut session = crate::testing::resume(&root);
         let mut world = session.start_round();
         world.round_index = 1;
-        durability::error_next_write(".jsonl.gz.tmp");
+        durability::fault::arm(".jsonl.gz.tmp");
         commit_round(&mut session, world, round_line(1)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let round_rev = live.iter().rev().find_map(|entry| match entry {
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn a_failed_save_stays_committed_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "save-fail");
-        let _clear = ErrorNextGuard;
+        let _clear = FaultGuard;
         set_checkpoint_every(&root, 2);
         let mut session = crate::testing::resume(&root);
         let mut first = session.start_round();
@@ -376,7 +376,7 @@ mod tests {
 
         let mut second = session.start_round();
         second.round_index = 2;
-        durability::error_next_write("save.yaml.tmp");
+        durability::fault::arm("save.yaml.tmp");
         commit_round(&mut session, second, round_line(2)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
@@ -409,11 +409,11 @@ mod tests {
             .count()
     }
 
-    struct ErrorNextGuard;
+    struct FaultGuard;
 
-    impl Drop for ErrorNextGuard {
+    impl Drop for FaultGuard {
         fn drop(&mut self) {
-            durability::clear_error_next();
+            durability::fault::clear();
         }
     }
 

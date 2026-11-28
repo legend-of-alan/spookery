@@ -186,7 +186,7 @@ rules.
 
 Tested in `features/rules/triggers.feature`,
 `features/rules/change_rules_fire_after_each_action.feature`,
-`features/rules/trigger_show.feature`, and
+`features/rules/trigger_sight.feature`, and
 `features/rules/a_world_change_rule_runs_once.feature`.
 
 ## Meters
