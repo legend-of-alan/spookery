@@ -96,7 +96,7 @@ impl<'a> FileText<'a> {
         message: String,
         hint: &str,
     ) -> Diagnostic {
-        let at = Locator::FileLocation(file_location_of(rule_id));
+        let at = Locator::FileLocation(build_file_location(rule_id));
         self.refuse_at(&format!("rules[{index}].id"), at, message, hint)
     }
 
@@ -211,7 +211,7 @@ impl Extend<Diagnostic> for Diagnostics {
 }
 
 /// The line and column serde recorded for a value, or `None` when it has no line.
-pub(super) fn file_location_of<T>(span: &Spanned<T>) -> Option<FileLocation> {
+pub(super) fn build_file_location<T>(span: &Spanned<T>) -> Option<FileLocation> {
     let line = u32::try_from(span.referenced.line()).unwrap_or(0);
     let column = u32::try_from(span.referenced.column()).unwrap_or(0);
     (line > 0).then_some(FileLocation { line, column })

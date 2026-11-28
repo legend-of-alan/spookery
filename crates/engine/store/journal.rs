@@ -500,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_and_latest_checkpoint_ref_from_older_rules_are_rules_rev() {
+    fn a_record_and_latest_checkpoint_ref_from_older_rules_are_refused() {
         for old in [
             r#"{"round_index":1,"rules_rev":7,"state_rev_before":0}"#,
             r#"{"kind":"round","round_index":1,"rules_rev":7,"state_rev_before":0}"#,

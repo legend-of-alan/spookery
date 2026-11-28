@@ -28,7 +28,7 @@ fn the_pack_is_copied_before_the_round(world: &mut World) {
 }
 
 #[when(expr = "the replay base is removed")]
-fn the_replay_base_is_removed(world: &mut World) {
+fn the_base_is_removed(world: &mut World) {
     let path = host::pack(world).join("state/journal/base.yaml");
     if path.is_file() {
         fs::remove_file(&path).unwrap_or_else(|err| panic!("remove base: {err}"));
@@ -424,7 +424,7 @@ fn the_save_cannot_be_read(world: &mut World) {
 }
 
 #[when(expr = "the replay base cannot be read")]
-fn the_replay_base_cannot_be_read(world: &mut World) {
+fn the_base_cannot_be_read(world: &mut World) {
     make_unreadable(&host::pack(world).join("state/journal/base.yaml"));
 }
 

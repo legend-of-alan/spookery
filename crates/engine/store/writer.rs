@@ -231,7 +231,7 @@ fn store_checkpoint(
     chain: &str,
     _write: &WriteGuard,
 ) -> Result<(), Reason> {
-    let latest = serde_json::to_string(&journal::LatestCheckpointRef {
+    let json = serde_json::to_string(&journal::LatestCheckpointRef {
         rules_rev: crate::store::RULES_REV,
         state_rev,
         round_index,
@@ -239,10 +239,7 @@ fn store_checkpoint(
         chain: chain.to_string(),
     })
     .map_err(|_| Reason::Schema)?;
-    write_atomic(
-        &root.join(journal::LATEST_CHECKPOINT_REF),
-        latest.as_bytes(),
-    )?;
+    write_atomic(&root.join(journal::LATEST_CHECKPOINT_REF), json.as_bytes())?;
     let save = root.join(save::FILE);
     let base = root.join(journal::BASE);
     if !base.is_file() {

@@ -4,7 +4,7 @@ use serde_saphyr::Spanned;
 use spookery_protocol::{is_built_in, Seat};
 
 use crate::canon::lint;
-use crate::canon::refusal::{file_location_of, CompileError, Diagnostics, FileText, Locator};
+use crate::canon::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::diagnostic::{schema_error, Diagnostic, FileLocation};
 use crate::rules::cond::{self, Cond};
 use crate::rules::cost::Cost;
@@ -68,7 +68,7 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
         Err(message) => {
             diagnostics.push(file_text.refuse_at(
                 &format!("rules[{index}].when"),
-                Locator::FileLocation(file_location_of(&entry.when)),
+                Locator::FileLocation(build_file_location(&entry.when)),
                 message,
                 "set when to habit, a verb, or a change",
             ));
@@ -388,7 +388,7 @@ fn expr_without_dice(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
     if expr.needs_dice() {
         return Err(CompileError {
             message: "a condition or a cost cannot roll dice".into(),
-            file_location: file_location_of(yaml),
+            file_location: build_file_location(yaml),
         });
     }
     Ok(expr)
@@ -402,14 +402,14 @@ fn let_(id: &str, number: &Spanned<ExprYaml>) -> Result<(String, Expr), CompileE
                 "let: id '{id}' is not a word a number can read; use letters, digits and _, \
                  not starting with a digit, and not an owner word or min, max, high or low"
             ),
-            file_location: file_location_of(number),
+            file_location: build_file_location(number),
         });
     }
     Ok((id.to_string(), compile::expr(number)?))
 }
 
 fn expr(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
-    let file_location = file_location_of(yaml);
+    let file_location = build_file_location(yaml);
     match &yaml.value {
         ExprYaml::Literal(n) => Ok(Expr::Num(*n)),
         ExprYaml::Text(text) => {
@@ -547,7 +547,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
 fn object(yaml: &Spanned<String>) -> Result<grammar::Object, CompileError> {
     grammar::Object::parse(&yaml.value).map_err(|message| CompileError {
         message,
-        file_location: file_location_of(yaml),
+        file_location: build_file_location(yaml),
     })
 }
 
@@ -555,7 +555,7 @@ fn object(yaml: &Spanned<String>) -> Result<grammar::Object, CompileError> {
 fn actor(yaml: &Spanned<String>) -> Result<grammar::Actor, CompileError> {
     grammar::Actor::parse(&yaml.value).map_err(|message| CompileError {
         message,
-        file_location: file_location_of(yaml),
+        file_location: build_file_location(yaml),
     })
 }
 

@@ -24,7 +24,7 @@ use crate::Reason;
 
 pub(crate) const FILE: &str = "state/save.yaml";
 
-pub(crate) fn emit_options() -> SerializerOptions {
+pub(crate) fn build_emit_options() -> SerializerOptions {
     serde_saphyr::ser_options! {
         indent_step: 2,
         compact_list_indent: false,
@@ -61,7 +61,7 @@ pub fn emit(save: &Save) -> Result<String, Reason> {
     let mut canonical = save.clone();
     canonical.schema = crate::diagnostic::SAVE_SCHEMA.to_string();
     canonical.rules_rev = super::RULES_REV;
-    let text = serde_saphyr::to_string_with_options(&canonical, emit_options())
+    let text = serde_saphyr::to_string_with_options(&canonical, build_emit_options())
         .map_err(|_| Reason::Schema)?;
     Ok(ensure_trailing_lf(text))
 }
