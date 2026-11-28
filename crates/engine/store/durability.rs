@@ -95,6 +95,15 @@ pub(crate) mod injected_fault {
         NEXT_WRITE.with(|slot| *slot.borrow_mut() = None);
     }
 
+    /// Clears the armed injected fault on drop.
+    pub(crate) struct Guard;
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            clear();
+        }
+    }
+
     pub(crate) fn take(path: &Path) -> bool {
         NEXT_WRITE.with(|cell| {
             let mut slot = cell.borrow_mut();

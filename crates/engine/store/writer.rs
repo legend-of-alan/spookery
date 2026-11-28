@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn a_failed_gzip_keeps_the_round_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "gzip-fail");
-        let _clear = FaultGuard;
+        let _clear = durability::injected_fault::Guard;
         set_checkpoint_every(&root, 1);
         let mut session = crate::testing::resume(&root);
         let mut world = session.start_round();
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn a_failed_save_stays_committed_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "save-fail");
-        let _clear = FaultGuard;
+        let _clear = durability::injected_fault::Guard;
         set_checkpoint_every(&root, 2);
         let mut session = crate::testing::resume(&root);
         let mut first = session.start_round();
@@ -407,14 +407,6 @@ mod tests {
             .iter()
             .filter(|entry| matches!(entry, crate::store::records::Record::Checkpoint(_)))
             .count()
-    }
-
-    struct FaultGuard;
-
-    impl Drop for FaultGuard {
-        fn drop(&mut self) {
-            durability::injected_fault::clear();
-        }
     }
 
     fn set_checkpoint_every(root: &Path, every: u64) {

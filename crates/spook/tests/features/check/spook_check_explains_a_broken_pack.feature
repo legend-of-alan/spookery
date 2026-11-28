@@ -10,7 +10,7 @@ Feature: spook check explains a broken pack
 
   Scenario Outline: A broken copy names the error
     Given a docks table
-    When the copy is broken by "<error>"
+    When the copy is broken by "<breakage>"
     And the operator runs spook check
     Then the check exits 1
     And the report names "<file>"
@@ -21,7 +21,7 @@ Feature: spook check explains a broken pack
     And the pack bytes are unchanged
 
     Examples:
-      | error                               | file                       | code              | phrase                                                   |
+      | breakage                            | file                       | code              | phrase                                                   |
       | missing when                        | rules/verbs.yaml           | SCHEMA            | missing field 'when'                                     |
       | unknown field                       | rules/verbs.yaml           | SCHEMA            | unknown field                                            |
       | duplicate verb                      | rules/verbs.yaml           | SCHEMA            | listed twice                                             |

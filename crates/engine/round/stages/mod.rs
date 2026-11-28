@@ -1,4 +1,4 @@
-//! The stages of one round, in the order `round::run` runs them.
+//! The stages of one round, in the order `round::stage` runs them, except `sight`. `record::take_output` runs `sight`.
 
 pub(crate) mod advance;
 pub(crate) mod apply;

@@ -21,8 +21,6 @@ pub(crate) fn run(
 ) {
     let gm = visibility::show_to(canon, world, &Recipient::Gm, changes, effects);
     output.changed_keys = gm.changed_keys;
-    output.lines = Vec::new();
-    output.seen = Vec::new();
     if presence.players == 0 {
         return;
     }

@@ -35,11 +35,11 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | effect, change | mutation, modification, update |
 | Cond | condition |
 | refusal, with Refusal.message | reject, deny, fail, detail |
-| diagnostic | problem, fault, diag, diags |
+| diagnostic | problem, diag, diags |
 | fault: a failure underneath the engine, such as a disk or fsync failing. injected fault: a test-only fault armed on purpose, as in `durability::injected_fault::arm`. error: the value code returns for a fault or a bad input, a Rust Err or `Reason`. A fault causes an error. Neither is a refusal. | |
 | Reason: why something was refused or flagged. code: a number or an enum, never a string. | code as a string |
 | Severity: error or warning | error (as a severity) |
-| check (noun): a dice roll against a bar, as in the pack's `check:` key, `roll::Check` and the `check` message. check (verb, in function names): compare fixed data, such as a pack, save, journal or input, against a fixed rule, at load or at runtime. eval: resolve live values, then compute or judge a pack's expression or condition, such as `expr::eval` and `cond::eval_all`. lint: a pack rule. verification: replaying the journal against the save. | validate, evaluate |
+| check (noun): a dice roll against a bar, as in the pack's `check:` key, `roll::Check` and the `check` message. The `check` module and `spook check` are the pack check, the same verb used as a noun. check (verb, in function names): compare fixed data, such as a pack, save, journal or input, against a fixed rule, at load or at runtime. eval: resolve live values, then compute or judge a pack's expression or condition, such as `eval::roll_number` and `cond::eval_all`. lint: a pack rule. verify: replay the journal against the save and its checkpoints, as in `spook verify`. verification: that replay. | validate, evaluate |
 | stage | phase, beat |
 | message: one wire text. payload: what it carries. | packet, body, frame (as a message) |
 | host | server |
