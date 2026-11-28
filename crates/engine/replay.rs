@@ -257,15 +257,15 @@ pub(crate) fn open_at(pack: &Path, base: &[u8]) -> Result<session::Session<()>, 
 }
 
 impl From<crate::store::journal::Error> for Error {
-    fn from(fault: crate::store::journal::Error) -> Self {
-        if fault.reason != Reason::JournalDiverged {
-            return Error::Reason(fault.reason);
+    fn from(error: crate::store::journal::Error) -> Self {
+        if error.reason != Reason::JournalDiverged {
+            return Error::Reason(error.reason);
         }
         Divergence::new(
             DivergenceKind::Journal,
             0,
             None,
-            format!("{}: {}", fault.file, fault.detail),
+            format!("{}: {}", error.file, error.detail),
         )
         .into()
     }

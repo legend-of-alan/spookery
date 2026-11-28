@@ -349,12 +349,12 @@ mod tests {
 
     /// A stand-in for the host thread with one GM seat. It refuses a second
     /// claim while the seat is held, like the real host, and sends a seated
-    /// GM a hello. On a fault it tells the test, then holds the seat until the
+    /// GM a hello. On close it tells the test, then holds the seat until the
     /// test lets the release through. The thread ends when every sender to it
     /// is gone.
     fn spawn_fake_host(
         rx: mpsc::Receiver<Request>,
-        fault_seen: tokio::sync::mpsc::UnboundedSender<()>,
+        closed_seen: tokio::sync::mpsc::UnboundedSender<()>,
         let_go: mpsc::Receiver<()>,
     ) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || {
@@ -386,7 +386,7 @@ mod tests {
                         }
                     }
                     Request::Close { conn, ack, .. } => {
-                        let _ = fault_seen.send(());
+                        let _ = closed_seen.send(());
                         if let_go.recv().is_err() {
                             return;
                         }
@@ -538,11 +538,11 @@ mod tests {
             .unwrap_or_else(|err| panic!("addr: {err}"))
             .port();
         let (tx, rx) = mpsc::channel();
-        let (fault_tx, fault_seen) = tokio::sync::mpsc::unbounded_channel();
+        let (closed_tx, closed_seen) = tokio::sync::mpsc::unbounded_channel();
         let (let_go, stay) = mpsc::channel();
-        spawn_fake_host(rx, fault_tx, stay);
+        spawn_fake_host(rx, closed_tx, stay);
         tokio::spawn(serve(listener, tx, Arc::new(AtomicU64::new(1))));
-        (port, fault_seen, let_go)
+        (port, closed_seen, let_go)
     }
 
     /// Opens a session and completes its handshake. It holds no seat yet.
@@ -576,12 +576,12 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_gm_that_hangs_up_frees_the_seat() {
-        let (port, mut fault_seen, let_go) = bind_endpoint().await;
+        let (port, mut closed_seen, let_go) = bind_endpoint().await;
         let (_session, _version, events) = connect_gm(port).await;
 
         drop(events);
         assert!(
-            fault_seen.recv().await.is_some(),
+            closed_seen.recv().await.is_some(),
             "the seat was never released"
         );
         let_go
@@ -593,7 +593,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_quiet_gm_keeps_the_seat() {
-        let (port, mut fault_seen, _let_go) = bind_endpoint().await;
+        let (port, mut closed_seen, _let_go) = bind_endpoint().await;
         let (session, version, _events) = connect_gm(port).await;
 
         tokio::time::pause();
@@ -606,12 +606,15 @@ mod tests {
             reply.contains("\"tools\""),
             "the quiet GM lost its session\n{reply}"
         );
-        assert!(fault_seen.try_recv().is_err(), "the quiet GM lost the seat");
+        assert!(
+            closed_seen.try_recv().is_err(),
+            "the quiet GM lost the seat"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_gm_can_connect_again_as_soon_as_delete_answers() {
-        let (port, mut fault_seen, let_go) = bind_endpoint().await;
+        let (port, mut closed_seen, let_go) = bind_endpoint().await;
         let (session, version, _events) = connect_gm(port).await;
 
         let mut delete =
@@ -624,7 +627,7 @@ mod tests {
             reply = &mut delete => {
                 panic!("DELETE answered before the seat release was confirmed\n{reply:?}");
             }
-            seen = fault_seen.recv() => {
+            seen = closed_seen.recv() => {
                 assert!(seen.is_some(), "the seat was never released");
             }
         }

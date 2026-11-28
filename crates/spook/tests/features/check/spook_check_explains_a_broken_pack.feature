@@ -8,9 +8,9 @@ Feature: spook check explains a broken pack
     And stderr is empty
     And the pack bytes are unchanged
 
-  Scenario Outline: A broken copy names the fault
+  Scenario Outline: A broken copy names the error
     Given a docks table
-    When the copy is broken by "<fault>"
+    When the copy is broken by "<error>"
     And the operator runs spook check
     Then the check exits 1
     And the report names "<file>"
@@ -21,7 +21,7 @@ Feature: spook check explains a broken pack
     And the pack bytes are unchanged
 
     Examples:
-      | fault                               | file                       | code              | phrase                                                   |
+      | error                               | file                       | code              | phrase                                                   |
       | missing when                        | rules/verbs.yaml           | SCHEMA            | missing field 'when'                                     |
       | unknown field                       | rules/verbs.yaml           | SCHEMA            | unknown field                                            |
       | duplicate verb                      | rules/verbs.yaml           | SCHEMA            | listed twice                                             |

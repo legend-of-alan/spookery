@@ -232,8 +232,8 @@ fn stderr_names_the_record_and_unknown_effect(world: &mut World) {
 #[then(expr = "each journal record parses back to the bytes that were written")]
 fn each_journal_record_parses_back(world: &mut World) {
     let pack = host::pack(world);
-    let entries = spookery_engine::testing::journal::read_verified(pack).unwrap_or_else(|fault| {
-        panic!("{}: {}", fault.file, fault.detail);
+    let entries = spookery_engine::testing::journal::read_verified(pack).unwrap_or_else(|error| {
+        panic!("{}: {}", error.file, error.detail);
     });
     let rounds = entries
         .iter()

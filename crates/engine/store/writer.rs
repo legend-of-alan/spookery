@@ -128,7 +128,7 @@ pub(crate) fn commit_migrate(
     record.state_hash = blake2s_tagged(&emitted);
     let entry = records::Record::Migrate(record);
     let write = lock::take_write(root, lock)?;
-    let prev = journal::read_chain_tip(root).map_err(|fault| fault.reason)?;
+    let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let line = journal::commit(&entry, &prev);
     if edited {
         write_atomic(
@@ -165,14 +165,14 @@ fn commit_checkpoint(
     world: &ecs::World,
     now_bytes: &[u8],
 ) -> Result<(String, String), Reason> {
-    let prev = journal::read_chain(&line).map_err(|fault| fault.reason)?;
+    let prev = journal::read_chain(&line).map_err(|error| error.reason)?;
     let checkpoint = journal::build_checkpoint(
         world.round_index,
         world.state_rev,
         &blake2s_tagged(now_bytes),
     );
     let committed = journal::commit(&checkpoint, &prev);
-    let chain = journal::read_chain(&committed).map_err(|fault| fault.reason)?;
+    let chain = journal::read_chain(&committed).map_err(|error| error.reason)?;
     Ok((format!("{line}{committed}"), chain))
 }
 
@@ -187,7 +187,7 @@ fn build_round_line(
     record.state_rev_after = world.state_rev;
     record.memories = world.take_memories();
     record.state_hash = blake2s_tagged(now_bytes);
-    let prev = journal::read_chain_tip(root).map_err(|fault| fault.reason)?;
+    let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     Ok(journal::commit(&records::Record::Round(record), &prev))
 }
 
@@ -333,7 +333,7 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         let mut world = session.start_round();
         world.round_index = 1;
-        durability::fault::arm(".jsonl.gz.tmp");
+        durability::injected_fault::arm(".jsonl.gz.tmp");
         commit_round(&mut session, world, round_line(1)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let round_rev = live.iter().rev().find_map(|entry| match entry {
@@ -376,7 +376,7 @@ mod tests {
 
         let mut second = session.start_round();
         second.round_index = 2;
-        durability::fault::arm("save.yaml.tmp");
+        durability::injected_fault::arm("save.yaml.tmp");
         commit_round(&mut session, second, round_line(2)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
@@ -413,7 +413,7 @@ mod tests {
 
     impl Drop for FaultGuard {
         fn drop(&mut self) {
-            durability::fault::clear();
+            durability::injected_fault::clear();
         }
     }
 

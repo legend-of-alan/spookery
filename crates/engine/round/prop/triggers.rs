@@ -79,7 +79,7 @@ fn assert_triggers_stop(
         .budget()
         .max_trigger_depth;
     let entries = journal::read_records(pack)
-        .map_err(|fault| TestCaseError::fail(format!("{}: {}", fault.file, fault.detail)))?;
+        .map_err(|error| TestCaseError::fail(format!("{}: {}", error.file, error.detail)))?;
     let round_records: Vec<&RoundRecord> = entries
         .iter()
         .filter_map(|entry| match entry {

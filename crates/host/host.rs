@@ -111,7 +111,7 @@ impl Host {
         }
     }
 
-    /// Answer requests until `Stop`. A store fault ends the host.
+    /// Answer requests until `Stop`. A store error ends the host.
     pub(crate) fn run(mut self, rx: Receiver<Request>) -> Result<(), Error> {
         loop {
             let request = rx.recv().map_err(|_| Error::Reason(Reason::NotInSpec))?;

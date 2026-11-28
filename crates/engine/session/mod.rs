@@ -453,7 +453,7 @@ impl<Lock> Session<Lock> {
     }
 
     fn read_digest(&self) -> Result<String, Reason> {
-        let entries = journal::read_verified(&self.root).map_err(|fault| fault.reason)?;
+        let entries = journal::read_verified(&self.root).map_err(|error| error.reason)?;
         let mut effects = Vec::new();
         for entry in &entries {
             let records::Record::Round(record) = entry else {

@@ -41,7 +41,7 @@ fn running_a_round_again_matches_the_logged_effects() {
 
 fn replay_each_round(played: &Path) -> Result<(), TestCaseError> {
     let entries = journal::read_verified(played)
-        .map_err(|fault| TestCaseError::fail(format!("{}: {}", fault.file, fault.detail)))?;
+        .map_err(|error| TestCaseError::fail(format!("{}: {}", error.file, error.detail)))?;
     let round_records: Vec<_> = entries
         .into_iter()
         .filter_map(|entry| match entry {

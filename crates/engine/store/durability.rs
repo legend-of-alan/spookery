@@ -39,7 +39,7 @@ pub(crate) fn add_suffix(path: &Path, suffix: &str) -> PathBuf {
 
 pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
     #[cfg(test)]
-    if fault::take(path) {
+    if injected_fault::take(path) {
         return Err(Reason::StoreIo);
     }
     let file = OpenOptions::new()
@@ -79,7 +79,7 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
 
 /// Test-only. The next fsync of a path ending in the armed suffix returns a store IO error.
 #[cfg(test)]
-pub(crate) mod fault {
+pub(crate) mod injected_fault {
     use std::cell::RefCell;
     use std::path::Path;
 

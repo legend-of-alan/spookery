@@ -144,8 +144,8 @@ fn declare_ending_meter(pack: &Path, meter: &str) {
     replace_in_file(&pack.join("story/ending.yaml"), "id: ending\n", &meters);
 }
 
-fn break_pack(pack: &Path, fault: &str) {
-    match fault {
+fn break_pack(pack: &Path, error: &str) {
+    match error {
         "missing when" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "  - id: exert\n    when:\n      verb: exert\n",
@@ -491,7 +491,7 @@ fn break_pack(pack: &Path, fault: &str) {
             "---\nschema: cast\nid: world\ncontrol_type: npc\nname: World\nidle:\n  eligible: false\n---\nReserved.\n",
         ),
         "a saved actor world" => add_saved_actor(pack, "world"),
-        other => panic!("unknown fault {other}"),
+        other => panic!("unknown error {other}"),
     }
 }
 
@@ -650,9 +650,9 @@ async fn the_operator_runs_spook_check_json(world: &mut World) {
 }
 
 #[when(expr = "the copy is broken by {string}")]
-fn the_copy_is_broken_by(world: &mut World, fault: String) {
+fn the_copy_is_broken_by(world: &mut World, error: String) {
     let pack = host::pack(world).to_path_buf();
-    break_pack(&pack, &fault);
+    break_pack(&pack, &error);
     world.before = host::read_files(&pack);
 }
 

@@ -308,13 +308,13 @@ fn hash_record(entry: &records::Record) -> String {
 }
 
 fn parse_line(bundle: &str, line: &str) -> Result<records::Record, Error> {
-    parse_json(bundle, line).map_err(|fault| {
+    parse_json(bundle, line).map_err(|error| {
         let value: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
         let rules_rev = value.get("rules_rev").and_then(|rev| rev.as_u64());
         if let Some(Err(reason)) = rules_rev.map(store::check_rules_rev) {
             return Error::new(Path::new(bundle), reason, "written by older rules");
         }
-        name_the_field(bundle, line, &value).unwrap_or(fault)
+        name_the_field(bundle, line, &value).unwrap_or(error)
     })
 }
 
