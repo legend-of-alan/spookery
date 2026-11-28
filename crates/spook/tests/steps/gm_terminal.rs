@@ -71,12 +71,12 @@ fn the_gm_queues_for_and_commits(world: &mut World, verb_id: String, actor: Stri
     write_gm(world, "commit");
 }
 
-#[then(expr = "the GM terminal shows one check line and one dice line for {string}")]
-async fn the_gm_terminal_shows_one_check_and_one_dice(world: &mut World, shown: String) {
+#[then(expr = "the GM terminal shows one roll line and one dice line for {string}")]
+async fn the_gm_terminal_shows_one_roll_and_one_dice(world: &mut World, shown: String) {
     let queued = format!("{shown} queued:");
     wait_gm(world, "Roll:").await;
     let stdout = capture_gm_stdout(world);
-    let checks = stdout
+    let rolls = stdout
         .lines()
         .filter(|line| line.starts_with("Roll:"))
         .count();
@@ -84,7 +84,7 @@ async fn the_gm_terminal_shows_one_check_and_one_dice(world: &mut World, shown: 
         .lines()
         .filter(|line| line.starts_with("dice "))
         .count();
-    assert_eq!(checks, 1, "{stdout}");
+    assert_eq!(rolls, 1, "{stdout}");
     assert_eq!(dice, 1, "{stdout}");
     assert!(stdout.contains(&queued), "{stdout}");
 }

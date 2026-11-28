@@ -31,8 +31,8 @@ mod rules;
 #[path = "steps/items.rs"]
 mod items;
 
-#[path = "steps/checks.rs"]
-mod checks;
+#[path = "steps/rolls.rs"]
+mod rolls;
 
 #[path = "steps/expressions.rs"]
 mod expressions;

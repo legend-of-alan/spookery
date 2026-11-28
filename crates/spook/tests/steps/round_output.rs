@@ -98,13 +98,13 @@ async fn the_player_sends_a_verb(world: &mut World, actor: String) {
     host::actor_write(world, &actor, "wait");
 }
 
-#[then(expr = "the commit reply lists one check")]
-fn the_commit_reply_lists_one_check(world: &mut World) {
+#[then(expr = "the commit reply lists one roll")]
+fn the_commit_reply_lists_one_roll(world: &mut World) {
     let body = commit_body(world);
-    let checks = body["rolls"]
+    let rolls = body["rolls"]
         .as_array()
-        .unwrap_or_else(|| panic!("checks\n{}", world.stdout));
-    assert_eq!(checks.len(), 1, "checks\n{}", world.stdout);
+        .unwrap_or_else(|| panic!("rolls\n{}", world.stdout));
+    assert_eq!(rolls.len(), 1, "rolls\n{}", world.stdout);
 }
 
 #[then(expr = "the commit reply lists the committed round's dice line")]

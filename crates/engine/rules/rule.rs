@@ -14,9 +14,9 @@ pub(crate) struct Rule {
     pub kind: Kind,
     pub if_: Vec<Cond>,
     /// `let:`: each id and the number it stores, in the order written. They roll first, and
-    /// the rule's check, effects and later ids read them by id.
+    /// the rule's attempt, effects and later ids read them by id.
     pub lets: Vec<(String, Expr)>,
-    pub check: Option<roll::Check>,
+    pub attempt: Option<roll::Attempt>,
     /// The rule's `cost`, paid when the action starts. Its ticks are how long the action takes.
     pub start_cost: Option<Cost>,
     /// Paid when the action ends.
@@ -44,7 +44,7 @@ impl Rule {
     }
 
     /// Every effect the rule holds, in the order `visit_templates` walks them, with the effects
-    /// in its nested checks' lists.
+    /// in its nested attempts' lists.
     pub(crate) fn templates(&self) -> Vec<&EffectTemplate> {
         let mut templates = Vec::new();
         self.visit_templates(|effect| templates.push(effect));
@@ -59,18 +59,18 @@ impl Rule {
     }
 
     /// Every number the rule holds: its `let:` numbers first, in the order written, then its
-    /// check's total, success_at and partial_at, its costs, its conditions' numbers, and its
-    /// effects' amounts, caps, ticks and nested checks.
+    /// attempt's total, success_at and partial_at, its costs, its conditions' numbers, and its
+    /// effects' amounts, caps, ticks and nested attempts.
     pub(crate) fn exprs(&self) -> Vec<&Expr> {
         let mut exprs: Vec<&Expr> = self.lets.iter().map(|(_, expr)| expr).collect();
-        exprs.extend(self.check.iter().flat_map(roll::Check::exprs));
+        exprs.extend(self.attempt.iter().flat_map(roll::Attempt::exprs));
         exprs.extend(self.costs().flat_map(Cost::exprs));
         exprs.extend(self.if_.iter().flat_map(Cond::exprs));
         self.visit_templates(|effect| match effect {
             EffectTemplate::Modifier { add, ticks, .. } => exprs.extend([add, ticks]),
             EffectTemplate::Meter { add, set, .. } => exprs.extend(add.iter().chain(set)),
             EffectTemplate::Item { add, max, .. } => exprs.extend([add].into_iter().chain(max)),
-            EffectTemplate::Check { check, .. } => exprs.extend(check.exprs()),
+            EffectTemplate::Attempt { attempt, .. } => exprs.extend(attempt.exprs()),
             _ => {}
         });
         exprs
@@ -222,11 +222,11 @@ pub(crate) enum EffectTemplate {
     Unwield {
         subject: grammar::Actor,
     },
-    /// A save with its own outcome: `check` rolls on the rule's dice and is told to `by`, and
+    /// A save with its own outcome: `attempt` rolls on the rule's dice and is told to `by`, and
     /// its outcome picks the one list whose effects run. `self` is still the rule's actor.
-    Check {
+    Attempt {
         by: grammar::Actor,
-        check: roll::Check,
+        attempt: roll::Attempt,
         success: Vec<EffectTemplate>,
         partial: Vec<EffectTemplate>,
         miss: Vec<EffectTemplate>,
@@ -234,12 +234,12 @@ pub(crate) enum EffectTemplate {
 }
 
 impl EffectTemplate {
-    /// Calls `visit` on this effect, then on every effect in a nested check's lists, walking
-    /// into the nested checks they hold.
+    /// Calls `visit` on this effect, then on every effect in a nested attempt's lists, walking
+    /// into the nested attempts they hold.
     pub(crate) fn visit<'a>(&'a self, mut visit: impl FnMut(&'a EffectTemplate)) {
         fn walk<'a>(effect: &'a EffectTemplate, visit: &mut impl FnMut(&'a EffectTemplate)) {
             visit(effect);
-            if let EffectTemplate::Check {
+            if let EffectTemplate::Attempt {
                 success,
                 partial,
                 miss,

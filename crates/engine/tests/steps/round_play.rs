@@ -144,7 +144,7 @@ fn a_docks_row_spilled(world: &mut World, remove: i64) {
   - id: spilled
     when:
       verb: spilled
-    check:
+    attempt:
       total: 2d6 + self.vigor
       success_at: 0
     do:
@@ -406,7 +406,7 @@ fn a_docks_pack_with_a_broken_pick(world: &mut World) {
         "
   - id: pick
     when: { verb: pick }
-    check: { total: 2d6 + self.vigor, success_at: \"10 / (self.vigor - 1)\" }
+    attempt: { total: 2d6 + self.vigor, success_at: \"10 / (self.vigor - 1)\" }
     do: []
 ",
     );
@@ -460,7 +460,7 @@ fn a_docks_pack_with_two_rummage_rules(world: &mut World, shop: i64, shared: i64
         "  - id: rummage
     when: {{ verb: rummage }}
     cost: {{ meters: {{ rest: {shop} }} }}
-    check: {{ total: 2d6 + self.vigor, success_at: self.rest }}
+    attempt: {{ total: 2d6 + self.vigor, success_at: self.rest }}
     do: []"
     );
     add_place_rules(&pack, "docks_shop", &rule);
@@ -508,8 +508,8 @@ fn rowan_walks_and_rummages(world: &mut World) {
         .join(", ");
 }
 
-#[then(expr = "the GM sees Rowan's check against a bar of {int}")]
-fn the_gm_sees_rowans_check_against_a_bar_of(world: &mut World, bar: i64) {
+#[then(expr = "the GM sees Rowan's roll against a bar of {int}")]
+fn the_gm_sees_rowans_roll_against_a_bar_of(world: &mut World, bar: i64) {
     assert_eq!(world.seen, bar.to_string());
 }
 

@@ -16,7 +16,7 @@ rules:
   - id: exert
     when:
       verb: exert
-    check:
+    attempt:
       total: 2d6 + self.vigor
       success_at: 0
     do: []
@@ -25,7 +25,7 @@ rules:
     when:
       verb: strike
       target: actor
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: 38
       partial_at: 32

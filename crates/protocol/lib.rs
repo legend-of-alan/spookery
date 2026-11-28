@@ -1,4 +1,4 @@
-//! The message envelope, player and GM bodies, and the check band, refusal and speaker
+//! The message envelope, player and GM bodies, and the roll band, refusal and speaker
 //! they share.
 
 mod gm;
@@ -10,7 +10,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-/// A check band on the player wire, the GM wire, and the rolls in `committed`.
+/// A roll band on the player wire, the GM wire, and the rolls in `committed`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]

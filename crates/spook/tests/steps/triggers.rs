@@ -261,7 +261,7 @@ rules:
       change:
         arrive: here
         subject: pc
-    check:
+    attempt:
       total: 1d6 + self.vigor
       success_at: 100
     success:

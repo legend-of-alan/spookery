@@ -17,7 +17,7 @@ const EFFECT_KEYS: &[&str] = &[
     "- item:",
     "- wield:",
     "- unwield:",
-    "- check:",
+    "- attempt:",
     "add:",
     "set:",
 ];

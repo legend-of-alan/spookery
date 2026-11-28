@@ -34,7 +34,7 @@ fn the_player_line_is_queued(world: &mut World) {
         world.player_added
     );
     assert!(
-        !world.player_added.contains("\"kind\":\"check\""),
+        !world.player_added.contains("\"kind\":\"attempt_outcome\""),
         "{}",
         world.player_added
     );

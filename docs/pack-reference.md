@@ -359,9 +359,9 @@ A pack line reads as a clause. Each word keeps one part of speech and one role:
 | `from` | preposition | where something starts: a time or a place |
 | `at` | preposition | when or where: a time or a place |
 | `via` | preposition | the way through |
-| `by` | preposition | who makes a nested check's save and is told its outcome |
+| `by` | preposition | who makes a nested attempt's save and is told its outcome |
 
-**One role per preposition.** A preposition is used only for the role it fits, and a word never changes role from one line to the next. `for` is not used, and `by` names only who makes a nested check. The number a check has to reach is `success_at`, never `target`, because `target` is only ever the thing the verb acts on. `grammar::Object` in Rust is any grammatical object a line names, including but not limited to a direct object, an indirect object or the object of a preposition.
+**One role per preposition.** A preposition is used only for the role it fits, and a word never changes role from one line to the next. `for` is not used, and `by` names only who makes a nested attempt. The number an attempt has to reach is `success_at`, never `target`, because `target` is only ever the thing the verb acts on. `grammar::Object` in Rust is any grammatical object a line names, including but not limited to a direct object, an indirect object or the object of a preposition.
 
 The arrival in `tests/packs/docks/story/ending.yaml`:
 
@@ -388,7 +388,7 @@ The strike in `tests/packs/docks/rules/verbs.yaml`:
     when:
       verb: strike
       target: actor
-    check:
+    attempt:
       total: 1d20 + self.might
       success_at: 38
       partial_at: 32
@@ -433,21 +433,21 @@ Mira's restock in `tests/packs/docks/cast/mira.md`:
 
 reads as *while the day is from tick 480 to tick 960, add 4 lamp_oil of place:docks_shop.* A cycle window is `from` inclusive and `to` exclusive: tick 480 is inside it and tick 960 is not.
 
-In the `shrug` rule below, `check: { by: target, total: 2d6 + target.nerve, success_at: 4 }` reads as *the target saves: it rolls 2d6 plus its nerve, and succeeds at 4.* Its `success` list runs when the save succeeds, and its `miss` list, the nerve loss of self and the `shrugged` flag, when it fails. `by` is the actor who makes the save; omitted, it is `self`. `self` inside it is still the rule's actor.
+In the `shrug` rule below, `attempt: { by: target, total: 2d6 + target.nerve, success_at: 4 }` reads as *the target saves: it rolls 2d6 plus its nerve, and succeeds at 4.* Its `success` list runs when the save succeeds, and its `miss` list, the nerve loss of self and the `shrugged` flag, when it fails. `by` is the actor who makes the save; omitted, it is `self`. `self` inside it is still the rule's actor.
 
-In the `give_oil` rule below, the nested check's `success_at: "self.nerve + 2"` reads as *nerve of self, plus 2*: in an [expression](spec.md) the owner comes first, then its meter.
+In the `give_oil` rule below, the nested attempt's `success_at: "self.nerve + 2"` reads as *nerve of self, plus 2*: in an [expression](spec.md) the owner comes first, then its meter.
 
-A check's `total`, `success_at` and `partial_at` are each a number, and each may roll dice (`crates/engine/rules/roll.rs`):
+An attempt's `total`, `success_at` and `partial_at` are each a number, and each may roll dice (`crates/engine/rules/roll.rs`):
 
 - `total >= success_at` is a success.
-- `partial_at <= total < success_at` is a partial, only when the check sets `partial_at`.
-- Any lower total is a miss. A check without `partial_at` is a success or a miss.
+- `partial_at <= total < success_at` is a partial, only when the attempt sets `partial_at`.
+- Any lower total is a miss. An attempt without `partial_at` is a success or a miss.
 
-The check rolls when the verb lands, after the gate admits it, its start cost is paid and its `let` has rolled: `total`, then `success_at`, then `partial_at`, each writing its own dice line. A contested defense is a `let` value that reads the target's stats, used as `success_at`, not a nested check (see `lunge` below). A nested check is a save with its own outcome: it rolls when the effects reach it, on the rule's own dice, and may have a partial band.
+The attempt rolls when the verb lands, after the gate admits it, its start cost is paid and its `let` has rolled: `total`, then `success_at`, then `partial_at`, each writing its own dice line. A contested defense is a `let` value that reads the target's stats, used as `success_at`, not a nested attempt (see `lunge` below). A nested attempt is a save with its own outcome: it rolls when the effects reach it, on the rule's own dice, and may have a partial band.
 
 ### Rule fields
 
-A rule has `id`, `when`, and `do`. It may have `if`, `cost`, `start`, `end`, `cooldown_ticks`, `cancellable`, `let`, `check`, `success`, `partial`, and `miss`.
+A rule has `id`, `when`, and `do`. It may have `if`, `cost`, `start`, `end`, `cooldown_ticks`, `cancellable`, `let`, `attempt`, `success`, `partial`, and `miss`.
 
 `when` is `habit`, a map with `verb` and `target`, or a map with `change`. `target` is `none`, `actor`, `place`, `path`, or `item`. An omitted `target` means `none`. `say` is speech, so that id is not a rule. A built-in player command, such as `say` or `look`, cannot be a verb. `when` has one of `verb` or `change`, not both.
 
@@ -461,9 +461,9 @@ A change rule fires when its watch becomes true. It does not fire again while th
 | Flag | `flag` is the flag id. `becomes` is `true` or `false`. |
 | Item | `item` is an item id, with `gained: true` or `lost: true`. |
 
-A change rule has no `cost`, `start`, `end`, `cooldown_ticks`, or `cancellable`. Check rejects them. It may have `if`, `check`, and the outcome lists. `if` is read after the change.
+A change rule has no `cost`, `start`, `end`, `cooldown_ticks`, or `cancellable`. Check rejects them. It may have `if`, `attempt`, and the outcome lists. `if` is read after the change.
 
-Matching change rules run in owner order (shared verbs, then place, item, cast, story), then by file path, then by position in the file. They run again on the changes they just wrote, until a pass matches nothing. In one pass a rule runs at most once for each subject. The subject is the actor whose value changed. A flag or meter of the world, a place, a story or an exit has no subject, so a rule watching one runs once per change, whoever is seated, and check refuses `self`, `here`, `location`, and `check` in it: name the actor, or `world`. A flag counts as the world's when a rule sets it on the world, a place, a story or an exit; a flag only the save sets is not checked, and a `self` there is refused when the rule runs. A flag or meter id the world and an actor both carry fires the rule for each, and `TRIGGER_LEAK` reads it as an actor's change. Change rules run right after each action starts and right after each one ends, so a rule sees every action's change and can change the world before the next action in the round. A walk fires a `leave` watch at its start and an `arrive` watch at its end. Two changes to one key inside one action count as one. They run once more at the end of the round, after locked exits open. `max_trigger_depth` in `rules/budget.yaml` caps the passes each time they run. Omitted, it is 4. The next pass is recorded and does not run. Check warns when change rules set each other's watched values. A `narrate` or `note` on a change rule that can reach a viewer who cannot see that change is `TRIGGER_LEAK`.
+Matching change rules run in owner order (shared verbs, then place, item, cast, story), then by file path, then by position in the file. They run again on the changes they just wrote, until a pass matches nothing. In one pass a rule runs at most once for each subject. The subject is the actor whose value changed. A flag or meter of the world, a place, a story or an exit has no subject, so a rule watching one runs once per change, whoever is seated, and check refuses `self`, `here`, `location`, and `attempt` in it: name the actor, or `world`. A flag counts as the world's when a rule sets it on the world, a place, a story or an exit; a flag only the save sets is not checked, and a `self` there is refused when the rule runs. A flag or meter id the world and an actor both carry fires the rule for each, and `TRIGGER_LEAK` reads it as an actor's change. Change rules run right after each action starts and right after each one ends, so a rule sees every action's change and can change the world before the next action in the round. A walk fires a `leave` watch at its start and an `arrive` watch at its end. Two changes to one key inside one action count as one. They run once more at the end of the round, after locked exits open. `max_trigger_depth` in `rules/budget.yaml` caps the passes each time they run. Omitted, it is 4. The next pass is recorded and does not run. Check warns when change rules set each other's watched values. A `narrate` or `note` on a change rule that can reach a viewer who cannot see that change is `TRIGGER_LEAK`.
 
 `if` is a list. Each dash is one condition. `all` is and, `any` is or, and `not` negates one condition. Two conditions under one dash are rejected. `subject` on `has_item`, `at`, and `wielding` is the subject of that verb: `has_item: { subject: self, id: key }` reads as *self has the key*. It is an actor: `self`, `target`, or an actor id; check refuses any other owner on that word's line. `place` on `at` is a place id, or `path:<id>` for anyone walking that path. `of` on a meter, flag, or item is the owner whose value or count the line reads or changes: `self`, `target`, `here`, `world`, `place:<id>`, `path:<id>`, `story:<id>`, or an actor id. A path holds only its flag `open`. An owner `target`, in a slot or a number such as `target.hp`, is the intent's target, and check refuses it unless the rule targets an actor, or, on a flag, an exit, whose path it then names. On `has_item`, `wielding`, an item effect, `wield`, and a cost's `items`, `id: target` is the intent's target, and check refuses it unless the rule targets an item. A habit and a change rule target nothing, and a path's `if` and `cost` cannot say `target`. The habit on `cast/keeper.md` uses each condition. `op` is `<`, `<=`, `==`, `>=`, or `>`. `cycle` holds while the tick of the cycle `id`, world time modulo that cycle's length in `cycles`, is in `from..to`. When `from` is above `to` the window wraps past the cycle's end. `from` and `to` are ticks below the cycle's length and they differ; check compares them when they are integers, and a bound read from a meter that falls outside the cycle refuses the verb `OUT_OF_RANGE`.
 
@@ -471,11 +471,11 @@ Every verb is an action that starts and ends. `cost` is what the start costs, an
 
 `start.counts_as_act` says whether the start uses the actor's act this round. Omitted, it is `true`. An NPC that has used its act skips its habits that round, so a drink with `counts_as_act: false` leaves the act for one. `end` may have `cost`, in `meters` and `items`, paid when the action ends, and `counts_as_act`, which is `false` when omitted. An end cost with `ticks` is rejected. Every effect lands at the end, a timed walk's arrival and a timed teleport among them. `cooldown_ticks` is the ticks the actor stays busy after the end. Omitted, it is 0. `cancellable: true` lets a player send the built-in command `cancel` while the action is under way: the action is dropped, its start cost is not refunded, and it never ends. Omitted, it is `false`, and `cancel` is refused `INELIGIBLE`. A walk is never cancelled, whatever its rule says. The `chant` rule below takes five ticks, then three more to recover, and may be cancelled.
 
-`check` has a `total` and a `success_at`. `partial_at` is an absolute total, strictly below `success_at` when both are integers, and it needs a `partial` list. Outcome lists need a `check`, and a `partial` or `miss` list needs a `success` list. `do` runs on every band. `success`, `partial`, and `miss` run on that band. A yield is `do: []` with no outcome lists.
+`attempt` has a `total` and a `success_at`. `partial_at` is an absolute total, strictly below `success_at` when both are integers, and it needs a `partial` list. Outcome lists need an `attempt`, and a `partial` or `miss` list needs a `success` list. `do` runs on every band. `success`, `partial`, and `miss` run on that band. A yield is `do: []` with no outcome lists.
 
 A number is an integer or an [expression](spec.md). A number in a condition or a cost cannot roll dice: check refuses it on its line.
 
-`let` is a map of ids to numbers that the rule rolls once and reads by id. It runs first, after the gate: once the verb is admitted and its start cost is paid, each id rolls in the order written, then the check, then the effects. A verb that takes time rolls its `let` at its end, where its check rolls. A number reads an id as a bare word, `total: attack`, and a `let` number reads only the ids written above it. An id is letters, digits and `_`, not starting with a digit. It is not an owner word, such as `self` or `world`, and not `min`, `max`, `high` or `low`. Check refuses any other id at its line. An id written twice, or a second `let` in one rule, fails check at the second one's line with `'attack' is listed twice; keep one`. A roll used in more than one place goes in `let`. Dice written inline roll where they are written, so each list rolls its own inline dice, and a list that does not run rolls nothing. Each id that rolls writes one dice line with its id in front, `attack: 2d6 → 5, 2 = 7 + 1`. `high(dmg)` and `low(dmg)` read the higher and lower face of an id whose number is one dice group with no keep, such as `dmg: 2d4`. A contested defense is a `let` value that reads the target's stats, used as `success_at` and for `partial_at`, as in `lunge` below. A condition or a cost cannot read an id, since the gate reads them before `let` rolls: check refuses the read as dice. Check also refuses, at the rule's line, an id the rule's `let` does not hold, an id a `let` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep. A number with a comma, such as `"-max(1, high(dmg) - 1)"`, needs quotes.
+`let` is a map of ids to numbers that the rule rolls once and reads by id. It runs first, after the gate: once the verb is admitted and its start cost is paid, each id rolls in the order written, then the attempt, then the effects. A verb that takes time rolls its `let` at its end, where its attempt rolls. A number reads an id as a bare word, `total: attack`, and a `let` number reads only the ids written above it. An id is letters, digits and `_`, not starting with a digit. It is not an owner word, such as `self` or `world`, and not `min`, `max`, `high` or `low`. Check refuses any other id at its line. An id written twice, or a second `let` in one rule, fails check at the second one's line with `'attack' is listed twice; keep one`. A roll used in more than one place goes in `let`. Dice written inline roll where they are written, so each list rolls its own inline dice, and a list that does not run rolls nothing. Each id that rolls writes one dice line with its id in front, `attack: 2d6 → 5, 2 = 7 + 1`. `high(dmg)` and `low(dmg)` read the higher and lower face of an id whose number is one dice group with no keep, such as `dmg: 2d4`. A contested defense is a `let` value that reads the target's stats, used as `success_at` and for `partial_at`, as in `lunge` below. A condition or a cost cannot read an id, since the gate reads them before `let` rolls: check refuses the read as dice. Check also refuses, at the rule's line, an id the rule's `let` does not hold, an id a `let` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep. A number with a comma, such as `"-max(1, high(dmg) - 1)"`, needs quotes.
 
 The flag id `busy` is rejected. An actor is busy from the start of a timed action until it ends, and then through its cooldown. A verb from a busy actor is refused `BUSY`, except `cancel`.
 
@@ -533,7 +533,7 @@ rules:
         nerve: 1
       items:
         oil: 1
-    check:
+    attempt:
       total: 2d6 + self.nerve
       success_at: "6 + 2"
       partial_at: 4
@@ -596,7 +596,7 @@ rules:
       verb: shrug
       target: actor
     do:
-      - check:
+      - attempt:
           by: target
           total: 2d6 + target.nerve
           success_at: 4
@@ -622,7 +622,7 @@ rules:
       attack: 2d6 + self.nerve
       dodge: 2d6 + target.nerve
       dmg: 2d4
-    check:
+    attempt:
       total: attack
       success_at: dodge
       partial_at: dodge - 2
@@ -686,7 +686,7 @@ rules:
     when:
       verb: give_oil
     do:
-      - check:
+      - attempt:
           total: 2d6 + self.nerve
           success_at: "self.nerve + 2"
           miss:
@@ -825,7 +825,7 @@ max_trigger_depth: 4
 
 One effect under each dash. The rules in `rules/verbs.yaml` are the examples. `step_through` on the yard is the `location.to` example.
 
-`check` under a dash is a nested check: a save with its own outcome. It has `total`, `success_at`, an optional `partial_at`, and `success`, `partial` and `miss` lists, any of which may be left out. Its outcome runs one list, which may hold further nested checks. `by` is the actor who makes the save and is told its outcome; omitted, it is `self`, and check refuses `by: target` unless the rule targets an actor. `self` inside it is still the rule's actor, and its dice are the rule's own, taken in order. `partial_at` and a `partial` list need each other, and a constant `partial_at` is below a constant `success_at`, as on a rule's check. A contested defense is not a nested check: it is a `let` value that reads the target's stats, used as `success_at`.
+`attempt` under a dash is a nested attempt: a save with its own outcome. It has `total`, `success_at`, an optional `partial_at`, and `success`, `partial` and `miss` lists, any of which may be left out. Its outcome runs one list, which may hold further nested attempts. `by` is the actor who makes the save and is told its outcome; omitted, it is `self`, and check refuses `by: target` unless the rule targets an actor. `self` inside it is still the rule's actor, and its dice are the rule's own, taken in order. `partial_at` and a `partial` list need each other, and a constant `partial_at` is below a constant `success_at`, as on a rule's attempt. A contested defense is not a nested attempt: it is a `let` value that reads the target's stats, used as `success_at`.
 
 `location.via` names a path id, walked as an exit from the actor's current place. `travel` uses `via: target`, which needs a rule with `target: path`. `location.to` names a place, or `target`, which needs a rule that targets a place. Playing `to` without `teleport: true` is refused. `teleport: true` in `rules/verbs.yaml` is a warning.
 

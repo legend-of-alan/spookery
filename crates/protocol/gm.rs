@@ -135,7 +135,7 @@ pub struct CommitBody {
     pub dice: Vec<String>,
 }
 
-/// One check roll in `CommitBody`, sent from the host to a GM client. Its dice are in the
+/// One roll in `CommitBody`, sent from the host to a GM client. Its dice are in the
 /// body's `dice` lines.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

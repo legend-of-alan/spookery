@@ -26,7 +26,7 @@ pub(crate) enum Cause {
     Trigger,
 }
 
-/// What a rule's effects came to: the effects, the roll that picked them, the nested checks'
+/// What a rule's effects came to: the effects, the roll that picked them, the nested attempts'
 /// rolls made on the way, each told to its `by` actor, and why.
 pub(crate) struct Expansion {
     pub effects: Vec<Effect>,
@@ -35,8 +35,8 @@ pub(crate) struct Expansion {
     pub cause: Cause,
 }
 
-/// Roll the rule's `let:`, then its `check:`, then expand the lists its band picks, rolling
-/// each nested check on the way, all on `roller`. More effects than `max_effects_per_intent` is
+/// Roll the rule's `let:`, then its `attempt:`, then expand the lists its band picks, rolling
+/// each nested attempt on the way, all on `roller`. More effects than `max_effects_per_intent` is
 /// `BUDGET`.
 pub(crate) fn expand(
     context: &Context,
@@ -46,8 +46,8 @@ pub(crate) fn expand(
 ) -> Result<Expansion, Reason> {
     let lets = eval::roll_lets(context, &rule.lets, &mut roller)?;
     let context = &context.bind(&lets);
-    let rolled = match &rule.check {
-        Some(check) => Some(check.roll(context, &mut roller)?),
+    let rolled = match &rule.attempt {
+        Some(attempt) => Some(attempt.roll(context, &mut roller)?),
         None => None,
     };
     let outcome = rolled.as_ref().map(|out| out.outcome);
@@ -64,7 +64,7 @@ pub(crate) fn expand(
     })
 }
 
-/// The effects the rule's `do` list makes, with faces of 1 and its `let:` and nested checks
+/// The effects the rule's `do` list makes, with faces of 1 and its `let:` and nested attempts
 /// rolled on them, told to nobody: their shapes are what the pick stage and habits read before
 /// the round rolls.
 pub(crate) fn preview(context: &Context, rule: &Rule) -> Result<Vec<Effect>, Reason> {
@@ -74,7 +74,7 @@ pub(crate) fn preview(context: &Context, rule: &Rule) -> Result<Vec<Effect>, Rea
 }
 
 /// `do`, then the list `outcome` picks: `success`, `partial` or `miss`. `None` means the
-/// rule did not roll. Each nested check's roll goes on `reports`.
+/// rule did not roll. Each nested attempt's roll goes on `reports`.
 fn build_effects(
     context: &Context,
     rule: &Rule,
@@ -253,15 +253,15 @@ fn push_effects(
                 },
             ));
         }
-        EffectTemplate::Check {
+        EffectTemplate::Attempt {
             by,
-            check,
+            attempt,
             success,
             partial,
             miss,
         } => {
             let actor_id = by.actor_id(context)?.clone();
-            let roll = check.roll(context, dice)?;
+            let roll = attempt.roll(context, dice)?;
             let picked = select_list(roll.outcome, success, partial, miss);
             reports.push(roll::Report::Rolled { actor_id, roll });
             for template in picked {

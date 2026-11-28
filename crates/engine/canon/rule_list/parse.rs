@@ -28,7 +28,7 @@ pub(in crate::canon) struct RuleYaml {
     /// numbers by where they are written; an id written twice is the YAML's duplicate key.
     #[serde(rename = "let", default)]
     pub(super) lets: std::collections::BTreeMap<String, Spanned<ExprYaml>>,
-    pub(super) check: Option<CheckYaml>,
+    pub(super) attempt: Option<AttemptYaml>,
     #[serde(rename = "do", default)]
     pub(super) do_: Vec<EffectYaml>,
     #[serde(default)]
@@ -224,7 +224,7 @@ pub(super) struct ActionEndYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct CheckYaml {
+pub(super) struct AttemptYaml {
     pub total: Spanned<ExprYaml>,
     pub success_at: Spanned<ExprYaml>,
     pub partial_at: Option<Spanned<ExprYaml>>,
@@ -252,7 +252,7 @@ pub(super) enum EffectYaml {
     Item(ItemEffectYaml),
     Wield(WieldYaml),
     Unwield(UnwieldYaml),
-    Check(CheckEffectYaml),
+    Attempt(AttemptEffectYaml),
 }
 
 #[derive(Deserialize)]
@@ -338,11 +338,11 @@ pub(super) struct UnwieldYaml {
     pub subject: Spanned<String>,
 }
 
-/// A nested `check:`: `by` (`self` when left out) rolls `total` against `success_at`, and the
+/// A nested `attempt:`: `by` (`self` when left out) rolls `total` against `success_at`, and the
 /// outcome picks one of the lists, any of which may be left out.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct CheckEffectYaml {
+pub(super) struct AttemptEffectYaml {
     pub by: Option<Spanned<String>>,
     pub total: Spanned<ExprYaml>,
     pub success_at: Spanned<ExprYaml>,

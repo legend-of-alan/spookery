@@ -80,7 +80,7 @@ fn refused_no_exit_and_stays(world: &mut World, place: String) {
 }
 
 #[given(
-    regex = r"^rowan stands in (docks_shop|mira_rooms), the stairs exit needs brass_key, rowan has none, and travel walks (at once|inside a nested check)$"
+    regex = r"^rowan stands in (docks_shop|mira_rooms), the stairs exit needs brass_key, rowan has none, and travel walks (at once|inside a nested attempt)$"
 )]
 async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
     let pack = copy_pack("docks", "locked");
@@ -92,11 +92,11 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
                 .unwrap();
         });
     }
-    if walk == "inside a nested check" {
+    if walk == "inside a nested attempt" {
         super::common::replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "    do:\n      - location:\n          via: target\n",
-            "    do:\n      - check:\n          total: 1\n          success_at: 1\n          success:\n            - location:\n                via: target\n",
+            "    do:\n      - attempt:\n          total: 1\n          success_at: 1\n          success:\n            - location:\n                via: target\n",
         );
         support::stamp_pack_rev(&pack);
     }

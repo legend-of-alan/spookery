@@ -9,7 +9,7 @@ Feature: A rule stores a roll in let
     And the player text has no dice faces
     And spook verify passes
 
-  Scenario Outline: high and low read one face of a stored pool, also from a nested check under by: target
+  Scenario Outline: high and low read one face of a stored pool, also from a nested attempt under by: target
     Given a docks table
     When the pack's hit stores "dmg: 2d8" and has "<read>" as <field>
     And the player <hits> and the GM commits
@@ -17,14 +17,14 @@ Feature: A rule stores a roll in let
     And the GM commit reply holds dice lines for "dmg: 2d8"
 
     Examples:
-      | read      | kept   | field                      | hits        |
-      | high(dmg) | higher | its vigor add              | hits        |
-      | low(dmg)  | lower  | its vigor add              | hits        |
-      | high(dmg) | higher | a nested check's vigor add | hits Aldric |
+      | read      | kept   | field                        | hits        |
+      | high(dmg) | higher | its vigor add                | hits        |
+      | low(dmg)  | lower  | its vigor add                | hits        |
+      | high(dmg) | higher | a nested attempt's vigor add | hits Aldric |
 
   Scenario Outline: A rule's dice roll in the order the rule reads and an effect that does not run rolls nothing
     Given a docks table
-    When the pack's hit stores "attack: 1d20", checks "attack + 1d4" against <success_at>, and adds "1d6" to vigor on a success
+    When the pack's hit stores "attack: 1d20", attempts "attack + 1d4" against <success_at>, and adds "1d6" to vigor on a success
     And the player hits and the GM commits
     Then the GM commit reply holds dice lines for "<lines>"
     And spook verify passes

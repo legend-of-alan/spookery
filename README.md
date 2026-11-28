@@ -12,7 +12,7 @@ You write a world as a pack of plain YAML rules and Markdown pages for places an
 Bring a friend to GM or bring your own model key. Either way, the engine is the only thing that changes the world. The GM tells the story and asks the engine to commit.
 
 - ⚙️ Play runs in rounds. Everyone queues a verb, and the engine resolves them.
-- 🎲 Dice are seeded. A d20 check can partly succeed, and NPCs roll their own checks.
+- 🎲 Dice are seeded. A d20 attempt can partly succeed, and NPCs roll their own attempts.
 - 📙 Every commit goes in a hash-chained journal. You can replay a game and check every roll.
 - ⚡ Triggers fire for in-round changes.
 - 🕰️ A world clock keeps time, and NPCs keep habits, like restocking the shop.
@@ -80,7 +80,7 @@ Type `help` any time. It lists the commands you can type here and now, and what 
 
 > NOTE: CI checks that it loads. No test plays it, so its story can change without breaking a test.
 
-Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and seat tests use. It has three player characters at the docks, and a yard behind the street with a fight, a d20 strike beside a 2d6 check, and a lane that ends the story.
+Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and seat tests use. It has three player characters at the docks, and a yard behind the street with a fight, a d20 strike beside a 2d6 attempt, and a lane that ends the story.
 
 > NOTE: Test packs are fixtures, not games.
 

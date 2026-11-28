@@ -66,7 +66,7 @@ pub fn render(body: &ServerBody) -> String {
     match body {
         ServerBody::Say(speech) => render_speech(speech),
         ServerBody::Queued { .. } => "Your action is queued.".to_string(),
-        ServerBody::Check { outcome } => match outcome {
+        ServerBody::AttemptOutcome { outcome } => match outcome {
             Outcome::Success => "Your roll succeeded.".to_string(),
             Outcome::Partial => "Your roll partly succeeded.".to_string(),
             Outcome::Miss => "Your roll missed.".to_string(),
@@ -468,7 +468,7 @@ fn render_commit(body: &CommitBody) -> String {
     } else {
         format!("Changed:\n{}", body.changed_keys.join("\n"))
     }];
-    lines.extend(body.rolls.iter().map(render_check));
+    lines.extend(body.rolls.iter().map(render_roll));
     lines.extend(body.dice.iter().map(|line| format!("dice {line}")));
     lines.join("\n")
 }
@@ -508,7 +508,7 @@ pub fn render_gm(body: &ServerBody) -> String {
         | ServerBody::Presence { .. }
         | ServerBody::Refused(_)
         | ServerBody::Round { .. }
-        | ServerBody::Check { .. }
+        | ServerBody::AttemptOutcome { .. }
         | ServerBody::Resume { .. }
         | ServerBody::Lines { .. }
         | ServerBody::Changes { .. }
@@ -517,7 +517,7 @@ pub fn render_gm(body: &ServerBody) -> String {
     }
 }
 
-pub fn render_check(roll: &Roll) -> String {
+pub fn render_roll(roll: &Roll) -> String {
     let Roll {
         total,
         success_at,

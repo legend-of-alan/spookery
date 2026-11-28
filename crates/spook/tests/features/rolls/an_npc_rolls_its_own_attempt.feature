@@ -1,4 +1,4 @@
-Feature: An NPC rolls its own check
+Feature: An NPC rolls its own attempt
 
   Scenario: A GM-queued NPC notice succeeds
     Given a docks table where Mira can notice
@@ -6,7 +6,7 @@ Feature: An NPC rolls its own check
     And the GM commits the round
     Then Mira is braced
     And the GM sees Mira's sure notice
-    And the player sees no check message
+    And the player sees no attempt outcome message
     And spook verify passes
 
   Scenario: A GM-queued NPC notice fails
@@ -15,11 +15,11 @@ Feature: An NPC rolls its own check
     And the GM commits the round
     Then Mira slipped
     And the GM sees Mira's failed notice
-    And the player sees no check message
+    And the player sees no attempt outcome message
     And spook verify passes
 
-  Scenario: An engine habit rolls its NPC's check
-    When an engine habit rolls a check for Mira
+  Scenario: An engine habit rolls its NPC's attempt
+    When an engine habit rolls an attempt for Mira
     Then Mira slipped
     And spook verify passes
 
@@ -29,7 +29,7 @@ Feature: An NPC rolls its own check
     Then the player line is queued
     When the GM commits the round
     Then the mark missed Mira
-    And the player sees only their own check
+    And the player sees only their own roll
     And the GM sees one roll read from the attack and dodge dice lines
     And spook verify passes
 

@@ -241,7 +241,7 @@
           ]
         },
         {
-          "description": "A player's own check. No faces: the GM reads those in `committed`.",
+          "description": "A player's own attempt outcome. No faces: the GM reads those in `committed`.",
           "type": "object",
           "properties": {
             "outcome": {
@@ -249,7 +249,7 @@
             },
             "kind": {
               "type": "string",
-              "const": "check"
+              "const": "attempt_outcome"
             }
           },
           "required": [
@@ -530,7 +530,7 @@
       ]
     },
     "Outcome": {
-      "description": "A check band on the player wire, the GM wire, and the rolls in `committed`.",
+      "description": "A roll band on the player wire, the GM wire, and the rolls in `committed`.",
       "type": "string",
       "enum": [
         "success",
@@ -539,7 +539,7 @@
       ]
     },
     "Roll": {
-      "description": "One check roll in `CommitBody`, sent from the host to a GM client. Its dice are in the\nbody's `dice` lines.",
+      "description": "One roll in `CommitBody`, sent from the host to a GM client. Its dice are in the\nbody's `dice` lines.",
       "type": "object",
       "properties": {
         "total": {
