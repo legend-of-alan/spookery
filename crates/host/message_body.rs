@@ -54,7 +54,7 @@ pub(super) fn build_claim_reply(
 }
 
 /// The `attempt_outcome` and `refused` bodies of this actor's verbs.
-pub(super) fn build_attempt_bodies(
+pub(super) fn build_for_attempts(
     reports: &[engine::roll::Report],
     actor_id: &ActorId,
 ) -> Vec<ServerBody> {
