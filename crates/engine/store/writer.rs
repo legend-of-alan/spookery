@@ -34,7 +34,7 @@ pub(crate) fn commit_round(
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
     let write = lock::take_write(session.root(), session.lock())?;
-    write_last_checkpoint(session, &write)?;
+    write_latest_checkpoint(session, &write)?;
     bump_state_rev(&mut world)?;
     let now_bytes = save::emit(&world)?.into_bytes();
     let line = build_round_line(
@@ -93,7 +93,7 @@ fn bump_state_rev(world: &mut ecs::World) -> Result<(), Reason> {
 }
 
 /// Commit a migrate record for `world`, which is already the journal tip or the on-disk save.
-/// `edited` means `world` is a hand edit of the checkpoint mark. The journal does not hold
+/// `edited` means `world` is a hand edit of the latest checkpoint. The journal does not hold
 /// that edit, so a checkpoint of the migrated save follows the record and replay restarts
 /// from it. Its snapshot is on disk before the record, so a crash after the append still
 /// replays. The caller holds the pack lock.
@@ -231,7 +231,7 @@ fn store_checkpoint(
     chain: &str,
     _write: &WriteGuard,
 ) -> Result<(), Reason> {
-    let mark = serde_json::to_string(&journal::Mark {
+    let json = serde_json::to_string(&journal::LatestCheckpointRef {
         rules_rev: crate::store::RULES_REV,
         state_rev,
         round_index,
@@ -239,7 +239,7 @@ fn store_checkpoint(
         chain: chain.to_string(),
     })
     .map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(journal::MARK), mark.as_bytes())?;
+    write_atomic(&root.join(journal::LATEST_CHECKPOINT_REF), json.as_bytes())?;
     let save = root.join(save::FILE);
     let base = root.join(journal::BASE);
     if !base.is_file() {
@@ -282,7 +282,7 @@ fn warn_if_left_open(closed: Result<(), Reason>) -> bool {
 
 /// Write `save.yaml` and the snapshot for a checkpoint that is already in the
 /// journal, then close that bundle. The next round can then start a new file.
-pub(crate) fn write_last_checkpoint<Lock>(
+pub(crate) fn write_latest_checkpoint<Lock>(
     session: &session::Session<Lock>,
     write: &WriteGuard,
 ) -> Result<(), Reason> {
@@ -334,7 +334,7 @@ mod tests {
         let mut world = session.start_round();
         world.round_index = 1;
         durability::injected_fault::arm(".jsonl.gz.tmp");
-        commit_round(&mut session, world, round_line(1)).unwrap();
+        commit_round(&mut session, world, build_round_record(1)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let round_rev = live.iter().rev().find_map(|entry| match entry {
             crate::store::records::Record::Round(record) => Some(record.state_rev_after),
@@ -348,7 +348,7 @@ mod tests {
 
         let mut again = session.start_round();
         again.round_index = 2;
-        commit_round(&mut session, again, round_line(2)).unwrap();
+        commit_round(&mut session, again, build_round_record(2)).unwrap();
         let bundles = crate::store::journal::read_bundle_records(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         for (bundle, entries) in &bundles {
@@ -372,19 +372,19 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         let mut first = session.start_round();
         first.round_index = 1;
-        commit_round(&mut session, first, round_line(1)).unwrap();
+        commit_round(&mut session, first, build_round_record(1)).unwrap();
 
         let mut second = session.start_round();
         second.round_index = 2;
         durability::injected_fault::arm("save.yaml.tmp");
-        commit_round(&mut session, second, round_line(2)).unwrap();
+        commit_round(&mut session, second, build_round_record(2)).unwrap();
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         let mut third = session.start_round();
         third.round_index = 3;
-        commit_round(&mut session, third, round_line(3)).unwrap();
+        commit_round(&mut session, third, build_round_record(3)).unwrap();
         let bundles = crate::store::journal::read_bundle_records(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         let (first_bundle, first_entries) = &bundles[0];
@@ -419,7 +419,7 @@ mod tests {
         fs::write(path, text).unwrap();
     }
 
-    fn round_line(round_index: u64) -> RoundRecord {
+    fn build_round_record(round_index: u64) -> RoundRecord {
         RoundRecord {
             round_index,
             rules_rev: crate::store::RULES_REV,

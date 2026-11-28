@@ -24,7 +24,7 @@ use crate::store::save;
 use crate::Reason;
 
 pub(crate) const BASE: &str = "state/journal/base.yaml";
-pub(crate) const MARK: &str = "state/journal/mark.json";
+pub(crate) const LATEST_CHECKPOINT_REF: &str = "state/journal/latest_checkpoint_ref.json";
 
 /// The snapshot file a checkpoint at `state_rev` writes.
 pub(crate) fn build_checkpoint_path(pack: &Path, state_rev: u64) -> PathBuf {
@@ -42,8 +42,8 @@ pub(crate) fn read_save(path: &Path) -> Result<Vec<u8>, Reason> {
 
 /// The latest checkpoint, written beside the bundles so startup can skip them.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Mark {
-    /// A mark without it is refused.
+pub(crate) struct LatestCheckpointRef {
+    /// A file without `rules_rev` is refused.
     pub rules_rev: u64,
     pub state_rev: u64,
     pub round_index: u64,
@@ -51,8 +51,10 @@ pub(crate) struct Mark {
     pub chain: String,
 }
 
-pub(crate) fn read_mark(pack: &Path) -> Result<Option<Mark>, Error> {
-    let path = pack.join(MARK);
+pub(crate) fn read_latest_checkpoint_ref(
+    pack: &Path,
+) -> Result<Option<LatestCheckpointRef>, Error> {
+    let path = pack.join(LATEST_CHECKPOINT_REF);
     if !path.is_file() {
         return Ok(None);
     }
@@ -60,7 +62,7 @@ pub(crate) fn read_mark(pack: &Path) -> Result<Option<Mark>, Error> {
         Error::new(
             &path,
             Reason::StoreIo,
-            "the checkpoint mark could not be read",
+            "the latest checkpoint could not be read",
         )
     })?;
     let value: serde_json::Value = serde_json::from_str(&text)
@@ -69,14 +71,18 @@ pub(crate) fn read_mark(pack: &Path) -> Result<Option<Mark>, Error> {
     if let Err(reason) = store::check_rules_rev(rules_rev.unwrap_or(0)) {
         return Err(Error::new(&path, reason, "written by older rules"));
     }
-    Ok(Some(parse_json("mark.json", &text)?))
+    Ok(Some(parse_json(LATEST_CHECKPOINT_REF, &text)?))
 }
 
-/// `true` when a save at `state_rev` claims the checkpoint mark's `state_rev` but not its
-/// `bytes`. A save from before the mark is a checkpoint that did not land, not an edit.
-pub(crate) fn edits_mark(pack: &Path, state_rev: u64, bytes: &[u8]) -> Result<bool, Error> {
-    Ok(read_mark(pack)?.is_some_and(|mark| {
-        mark.state_rev == state_rev && mark.state_hash != blake2s_tagged(bytes)
+/// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
+/// `bytes`. A save from before that checkpoint is one that did not land, not an edit.
+pub(crate) fn edits_latest_checkpoint_ref(
+    pack: &Path,
+    state_rev: u64,
+    bytes: &[u8],
+) -> Result<bool, Error> {
+    Ok(read_latest_checkpoint_ref(pack)?.is_some_and(|latest| {
+        latest.state_rev == state_rev && latest.state_hash != blake2s_tagged(bytes)
     }))
 }
 
@@ -183,15 +189,15 @@ pub(crate) fn commit(entry: &records::Record, prev: &str) -> String {
     emit_record(&record)
 }
 
-/// Chain of the last live record, or of the checkpoint mark when the live bundle is empty.
+/// Chain of the last live record, or of the latest checkpoint when the live bundle is empty.
 pub(crate) fn read_chain_tip(pack: &Path) -> Result<String, Error> {
     if let Some((bundle, text)) = read_live_bundle(pack)? {
         if let Some(line) = find_last_line(&text) {
             return check_line_chain(&bundle, line);
         }
     }
-    if let Some(mark) = read_mark(pack)? {
-        return Ok(mark.chain);
+    if let Some(latest) = read_latest_checkpoint_ref(pack)? {
+        return Ok(latest.chain);
     }
     hash_base(pack)
 }
@@ -468,10 +474,10 @@ pub fn gunzip_bytes(bytes: &[u8]) -> Result<Vec<u8>, Reason> {
     Ok(out)
 }
 
-fn parse_json<T: DeserializeOwned>(bundle: &str, text: &str) -> Result<T, Error> {
+fn parse_json<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Error> {
     let mut de = serde_json::Deserializer::from_str(text.trim_end());
     serde_path_to_error::deserialize(&mut de)
-        .map_err(|err| Error::new(Path::new(bundle), Reason::JournalDiverged, &err.to_string()))
+        .map_err(|err| Error::new(Path::new(file), Reason::JournalDiverged, &err.to_string()))
 }
 
 #[cfg(test)]
@@ -494,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn a_record_and_mark_from_older_rules_are_rules_rev() {
+    fn old_unknown_and_torn_records_and_an_old_latest_checkpoint_ref_are_refused() {
         for old in [
             r#"{"round_index":1,"rules_rev":7,"state_rev_before":0}"#,
             r#"{"kind":"round","round_index":1,"rules_rev":7,"state_rev_before":0}"#,
@@ -519,16 +525,16 @@ mod tests {
             let refused = parse_line("bundle-0000.jsonl", torn).unwrap_err();
             assert_eq!(refused.reason, Reason::JournalDiverged, "{torn}");
         }
-        let pack = crate::testing::copy_pack("docks", "old-mark");
-        let mark = pack.join(MARK);
-        fs::create_dir_all(mark.parent().unwrap()).unwrap();
+        let pack = crate::testing::copy_pack("docks", "old-latest-checkpoint-ref");
+        let path = pack.join(LATEST_CHECKPOINT_REF);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
-            &mark,
+            &path,
             r#"{"state_rev":1,"round_index":1,"state_hash":"","chain":""}"#,
         )
         .unwrap();
         assert_eq!(
-            read_mark(&pack).unwrap_err().reason,
+            read_latest_checkpoint_ref(&pack).unwrap_err().reason,
             Reason::RulesRevMismatch
         );
         let _ = fs::remove_dir_all(&pack);

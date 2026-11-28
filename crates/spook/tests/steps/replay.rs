@@ -28,7 +28,7 @@ fn the_pack_is_copied_before_the_round(world: &mut World) {
 }
 
 #[when(expr = "the replay base is removed")]
-fn the_replay_base_is_removed(world: &mut World) {
+fn the_base_is_removed(world: &mut World) {
     let path = host::pack(world).join("state/journal/base.yaml");
     if path.is_file() {
         fs::remove_file(&path).unwrap_or_else(|err| panic!("remove base: {err}"));
@@ -339,9 +339,7 @@ fn one_record_in_a_closed_bundle_is_changed(world: &mut World) {
         .into_iter()
         .find(|(bundle, _)| bundle.ends_with(".gz"))
         .unwrap_or_else(|| panic!("no closed bundle"));
-    let compressed = fs::read(&path).unwrap();
-    let uncompressed = spookery_engine::testing::journal::gunzip_bytes(&compressed)
-        .unwrap_or_else(|err| panic!("gunzip: {err}"));
+    let uncompressed = gunzip_file(&path);
     let text = String::from_utf8(uncompressed).unwrap_or_else(|err| panic!("{err}"));
     let next = spookery_engine::testing::journal::gzip_bytes(&change_payload(&text))
         .unwrap_or_else(|err| panic!("gzip: {err}"));
@@ -424,7 +422,7 @@ fn the_save_cannot_be_read(world: &mut World) {
 }
 
 #[when(expr = "the replay base cannot be read")]
-fn the_replay_base_cannot_be_read(world: &mut World) {
+fn the_base_cannot_be_read(world: &mut World) {
     make_unreadable(&host::pack(world).join("state/journal/base.yaml"));
 }
 
@@ -443,12 +441,12 @@ fn the_save_hash_matches_the_latest_checkpoint(world: &mut World) {
     let pack = host::pack(world);
     let entries = spookery_engine::testing::journal::read_records(pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
-    let mark = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
+    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
         .unwrap_or_else(|| panic!("no checkpoint"));
     let save = fs::read(pack.join("state/save.yaml")).unwrap();
     assert_eq!(
         spookery_engine::testing::journal::blake2s_tagged(&save),
-        mark.state_hash
+        checkpoint.state_hash
     );
 }
 
@@ -459,8 +457,8 @@ async fn the_operator_plays_a_round(world: &mut World) {
 
 #[when(expr = "the closed bundle is expanded back to uncompressed JSONL")]
 fn the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world: &mut World) {
-    let (bundle, path) = only_closed_bundle(world);
-    let uncompressed = gunzip_closed(&path);
+    let (bundle, path) = find_closed_bundle(world);
+    let uncompressed = gunzip_file(&path);
     fs::write(
         path.with_file_name(bundle.trim_end_matches(".gz")),
         uncompressed,
@@ -471,8 +469,8 @@ fn the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world: &mut World) {
 
 #[when(expr = "the closed bundle is copied back beside its gzip")]
 fn the_closed_bundle_is_copied_back_beside_its_gzip(world: &mut World) {
-    let (bundle, path) = only_closed_bundle(world);
-    let uncompressed = gunzip_closed(&path);
+    let (bundle, path) = find_closed_bundle(world);
+    let uncompressed = gunzip_file(&path);
     fs::write(
         path.with_file_name(bundle.trim_end_matches(".gz")),
         uncompressed,
@@ -493,11 +491,11 @@ fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
     let pack = host::pack(world).to_path_buf();
     let entries = spookery_engine::testing::journal::read_records(&pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
-    let mark = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
+    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
         .unwrap_or_else(|| panic!("no checkpoint"));
     let snap = pack
         .join("state/checkpoints")
-        .join(format!("{}.yaml", mark.state_rev));
+        .join(format!("{}.yaml", checkpoint.state_rev));
     fs::remove_file(snap).unwrap_or_else(|err| panic!("remove snapshot: {err}"));
     fs::write(pack.join("state/save.yaml"), &world.scratch).unwrap();
     the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world);
@@ -539,7 +537,7 @@ fn the_uncompressed_bundle_file_is_gone(world: &mut World) {
     assert!(uncompressed.is_empty(), "{uncompressed:?}");
 }
 
-fn only_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
+fn find_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
     let bundles = spookery_engine::testing::journal::list_bundles(host::pack(world))
         .unwrap_or_else(|err| panic!("{}", err.detail));
     let mut closed: Vec<_> = bundles
@@ -550,7 +548,7 @@ fn only_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
     closed.pop().unwrap()
 }
 
-fn gunzip_closed(path: &std::path::Path) -> Vec<u8> {
+fn gunzip_file(path: &std::path::Path) -> Vec<u8> {
     let compressed = fs::read(path).unwrap_or_else(|err| panic!("read gzip: {err}"));
     spookery_engine::testing::journal::gunzip_bytes(&compressed)
         .unwrap_or_else(|err| panic!("gunzip: {err}"))

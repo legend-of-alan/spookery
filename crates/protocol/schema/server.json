@@ -1006,7 +1006,7 @@
       ]
     },
     "ChangeValue": {
-      "description": "One side of a `ChangeView`, written as the JSON value it is: a number, text, a mark or a list.",
+      "description": "One side of a `ChangeView`, written as the JSON value it is: a number, text, a true or false value or a list.",
       "anyOf": [
         {
           "type": "integer",

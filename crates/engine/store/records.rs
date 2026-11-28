@@ -174,7 +174,7 @@ impl Record {
         }
     }
 
-    /// A round or migrate moves `state_rev`. A checkpoint marks the state just written.
+    /// A round or migrate moves `state_rev`. A checkpoint stamps the state just written.
     pub fn changes_state(&self) -> bool {
         !matches!(self, Self::Checkpoint(_))
     }

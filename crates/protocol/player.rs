@@ -122,7 +122,7 @@ pub struct ChangeView {
     pub after: Option<ChangeValue>,
 }
 
-/// One side of a `ChangeView`, written as the JSON value it is: a number, text, a mark or a list.
+/// One side of a `ChangeView`, written as the JSON value it is: a number, text, a true or false value or a list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
