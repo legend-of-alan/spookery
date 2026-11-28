@@ -22,14 +22,16 @@ pub(crate) fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Re
     choose_seed(pack, guard)?;
     rebuild_save(pack, guard)?;
     let session = peek_tip(pack)?;
-    crate::store::write_last_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
+    crate::store::write_latest_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
     Ok(session)
 }
 
 /// Write a fresh dice seed into `save.yaml` when it has none and the journal is still empty,
 /// so the first round, and replay from the base save, roll from it. A seed already there stays.
 fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    if journal::read_mark(pack)?.is_some() || journal::find_live_bundle(pack).is_some() {
+    if journal::read_latest_checkpoint_ref(pack)?.is_some()
+        || journal::find_live_bundle(pack).is_some()
+    {
         return Ok(());
     }
     let save_path = pack.join(save::FILE);
@@ -61,12 +63,12 @@ pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
     Ok(())
 }
 
-/// The world to migrate, and whether it is a hand edit of the checkpoint mark. A hand edit
+/// The world to migrate, and whether it is a hand edit of the latest checkpoint. A hand edit
 /// with live rounds past it is refused, because the tip does not hold it.
 fn load_migrate_tip(pack: &Path, guard: &PackGuard) -> Result<(ecs::World, bool), replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = replay::parse_save_bytes(&bytes)?;
-    let edited = journal::edits_mark(pack, file_save.state_rev, &bytes)?;
+    let edited = journal::edits_latest_checkpoint_ref(pack, file_save.state_rev, &bytes)?;
     let ahead = journal::read_live_records(pack)?.iter().any(|record| {
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
@@ -87,7 +89,7 @@ fn load_tip_unchecked(pack: &Path, guard: &PackGuard) -> Result<Session<()>, rep
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let mut session = replay::open_at(pack, &bytes)?;
     replay_live_records(&mut session)?;
-    crate::store::write_last_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
+    crate::store::write_latest_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
     Ok(session)
 }
 
@@ -107,18 +109,18 @@ fn replay_live_records(session: &mut Session<()>) -> Result<bool, replay::Error>
 }
 
 fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    let Some(mark) = journal::read_mark(pack)? else {
+    let Some(latest) = journal::read_latest_checkpoint_ref(pack)? else {
         return Ok(());
     };
     let save_path = pack.join(save::FILE);
     match journal::read_save(&save_path) {
         Ok(bytes) => {
-            if blake2s_tagged(&bytes) == mark.state_hash {
+            if blake2s_tagged(&bytes) == latest.state_hash {
                 return Ok(());
             }
             if let Ok(text) = std::str::from_utf8(&bytes) {
                 if let Ok(file_save) = save::parse(text) {
-                    if file_save.state_rev == mark.state_rev
+                    if file_save.state_rev == latest.state_rev
                         || save::emit(&file_save)
                             .map(|emitted| emitted.into_bytes())
                             .ok()
@@ -134,11 +136,11 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
         Err(reason) => return Err(reason.into()),
     }
     let entries = journal::read_records(pack)?;
-    let report = replay::apply_journal(pack, &entries, None, Some(mark.state_rev))?;
-    if blake2s_tagged(&report.now_yaml) != mark.state_hash {
+    let report = replay::apply_journal(pack, &entries, None, Some(latest.state_rev))?;
+    if blake2s_tagged(&report.now_yaml) != latest.state_hash {
         return Err(replay::build_checkpoint_divergence(
-            mark.state_rev,
-            mark.round_index,
+            latest.state_rev,
+            latest.round_index,
             "state hash differed",
         )
         .with_replayed_bytes(report.now_yaml)

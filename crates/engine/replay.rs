@@ -278,7 +278,7 @@ fn check_sequence(
     engine_base: bool,
     base_bytes: &[u8],
 ) -> Result<(), Error> {
-    let mut marks: Vec<(u64, u64, usize)> = Vec::new();
+    let mut changes: Vec<(u64, u64, usize)> = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
         if !entry.changes_state() {
             continue;
@@ -287,15 +287,15 @@ fn check_sequence(
         if rev > cap {
             continue;
         }
-        marks.push((rev, entry.state_rev_before(), index));
+        changes.push((rev, entry.state_rev_before(), index));
     }
-    marks.sort_by_key(|mark| mark.0);
+    changes.sort_by_key(|change| change.0);
     let missing = |expected| {
         Divergence::new(DivergenceKind::Missing, expected, None, "no journal record")
             .with_replayed_bytes(base_bytes.to_vec())
     };
     let mut expected = 1u64;
-    for (rev, before, index) in marks {
+    for (rev, before, index) in changes {
         if rev != expected {
             return Err(missing(expected).into());
         }
@@ -327,7 +327,7 @@ fn check_base_migrate(entry: &records::Record, base_bytes: &[u8]) -> Result<(), 
             entry.into(),
             entry.state_rev_after(),
             entry.round_index(),
-            "base mark is not a migrate",
+            "base record is not a migrate",
         )
         .with_replayed_bytes(base_bytes.to_vec())
         .into());

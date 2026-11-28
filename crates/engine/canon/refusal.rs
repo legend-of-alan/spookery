@@ -226,11 +226,11 @@ fn find_entry_field(text: &str, list: &str, index: usize, field: &str) -> Option
         .iter()
         .position(|line| ends_list(line))
         .map_or(lines.len(), |end| first + end);
-    let marks: Vec<usize> = (first..last)
+    let id_lines: Vec<usize> = (first..last)
         .filter(|&line_index| is_id_key(lines[line_index]))
         .collect();
-    let start = *marks.get(index)?;
-    let end = marks.get(index + 1).copied().unwrap_or(last);
+    let start = *id_lines.get(index)?;
+    let end = id_lines.get(index + 1).copied().unwrap_or(last);
     (start..end).find_map(|line_index| {
         let column = lines[line_index].find(field)?;
         Some(FileLocation {

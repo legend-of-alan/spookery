@@ -34,7 +34,7 @@ pub(crate) fn commit_round(
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
     let write = lock::take_write(session.root(), session.lock())?;
-    write_last_checkpoint(session, &write)?;
+    write_latest_checkpoint(session, &write)?;
     bump_state_rev(&mut world)?;
     let now_bytes = save::emit(&world)?.into_bytes();
     let line = build_round_line(
@@ -93,7 +93,7 @@ fn bump_state_rev(world: &mut ecs::World) -> Result<(), Reason> {
 }
 
 /// Commit a migrate record for `world`, which is already the journal tip or the on-disk save.
-/// `edited` means `world` is a hand edit of the checkpoint mark. The journal does not hold
+/// `edited` means `world` is a hand edit of the latest checkpoint. The journal does not hold
 /// that edit, so a checkpoint of the migrated save follows the record and replay restarts
 /// from it. Its snapshot is on disk before the record, so a crash after the append still
 /// replays. The caller holds the pack lock.
@@ -231,7 +231,7 @@ fn store_checkpoint(
     chain: &str,
     _write: &WriteGuard,
 ) -> Result<(), Reason> {
-    let mark = serde_json::to_string(&journal::Mark {
+    let latest = serde_json::to_string(&journal::LatestCheckpointRef {
         rules_rev: crate::store::RULES_REV,
         state_rev,
         round_index,
@@ -239,7 +239,10 @@ fn store_checkpoint(
         chain: chain.to_string(),
     })
     .map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(journal::MARK), mark.as_bytes())?;
+    write_atomic(
+        &root.join(journal::LATEST_CHECKPOINT_REF),
+        latest.as_bytes(),
+    )?;
     let save = root.join(save::FILE);
     let base = root.join(journal::BASE);
     if !base.is_file() {
@@ -282,7 +285,7 @@ fn warn_if_left_open(closed: Result<(), Reason>) -> bool {
 
 /// Write `save.yaml` and the snapshot for a checkpoint that is already in the
 /// journal, then close that bundle. The next round can then start a new file.
-pub(crate) fn write_last_checkpoint<Lock>(
+pub(crate) fn write_latest_checkpoint<Lock>(
     session: &session::Session<Lock>,
     write: &WriteGuard,
 ) -> Result<(), Reason> {

@@ -416,23 +416,23 @@ pub(crate) fn load(
     if migrate_follows {
         diagnostics.retain(|diagnostic| !is_hand_edit(diagnostic));
     } else if !diagnostics.iter().any(is_hand_edit) {
-        match journal::edits_mark(root, save.state_rev, bytes) {
+        match journal::edits_latest_checkpoint_ref(root, save.state_rev, bytes) {
             Ok(false) => {}
             Ok(true) => diagnostics.push(
                 error(
                     FILE,
                     Reason::HandEdit,
-                    "this save differs from the checkpoint mark it claims",
+                    "this save differs from the latest checkpoint it claims",
                     "restore the file, or run spook migrate to keep the edit if no round follows it",
                 )
                 .at_key_path("save"),
             ),
             Err(err) => diagnostics.push(
                 error(
-                    "state/journal/mark.json",
+                    "state/journal/latest_checkpoint_ref.json",
                     err.reason,
-                    "the checkpoint mark could not be read",
-                    "check that state/journal/mark.json is readable",
+                    "the latest checkpoint could not be read",
+                    "check that state/journal/latest_checkpoint_ref.json is readable",
                 )
                 .at_key_path("schema"),
             ),

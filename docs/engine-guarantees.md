@@ -63,7 +63,7 @@ checkpoints the current state is the journal replayed from that snapshot. A
 missing snapshot is rebuilt from the bundles. History is not deleted.
 
 Full verification (`spook verify`) replays the journal once from round 0 and
-checks every closed bundle's checkpoint snapshot against its mark. Quick
+checks every closed bundle's checkpoint snapshot against its checkpoint record. Quick
 verification (`spook verify --quick`)
 checks the chain and replays only the latest bundle from the snapshot it starts
 at. Startup uses that same snapshot and the live bundle, and does not open a
