@@ -1,43 +1,57 @@
 //! Write the round line and commit a live round.
 
+use crate::canon::Canon;
 use crate::session;
 use crate::store::records::RoundRecord;
-use crate::store::{commit, RULES_REV};
+use crate::store::{self, RULES_REV};
 use crate::Reason;
 
+use crate::ecs;
 use crate::ecs::Presence;
-use crate::round::play::StagedRound;
-use crate::round::stage::deliver::Deliveries;
+use crate::round::stages::{self, recipient_filter};
 use crate::round::{self, Ledger};
 
 /// What the round showed. A live round adds its commit outcome.
-pub(crate) fn take_output(ledger: &mut Ledger, delivered: Deliveries) -> round::Output {
-    round::Output {
+pub(crate) fn take_output(
+    canon: &Canon,
+    world: &ecs::World,
+    presence: &Presence,
+    ledger: &mut Ledger,
+) -> round::Output {
+    let mut output = round::Output {
         reports: std::mem::take(&mut ledger.reports),
         dice: ledger.dice.clone(),
-        changed_keys: delivered.changed_keys,
-        lines: delivered.lines,
-        seen: delivered.seen,
+        changed_keys: Vec::new(),
+        lines: Vec::new(),
+        seen: Vec::new(),
         effects: ledger.effects.clone(),
         commit: None,
-    }
+    };
+    recipient_filter::run(
+        canon,
+        world,
+        presence,
+        &ledger.changes,
+        &ledger.effects,
+        &mut output,
+    );
+    output
 }
 
 /// Write the round line and commit it. The session owns the pack lock.
 pub(crate) fn run(
     session: &mut session::Session,
-    staged: StagedRound,
+    staged: stages::Output,
     presence: &Presence,
     wall: &str,
     fast_forward: bool,
 ) -> Result<round::Output, Reason> {
-    let StagedRound {
+    let stages::Output {
         world,
         clock,
         mut ledger,
-        delivered,
     } = staged;
-    let mut output = take_output(&mut ledger, delivered);
+    let mut output = take_output(world.canon().as_ref(), &world, presence, &mut ledger);
     let record = RoundRecord {
         round_index: clock.round_index,
         rules_rev: RULES_REV,
@@ -59,6 +73,6 @@ pub(crate) fn run(
         prev: String::new(),
         chain: String::new(),
     };
-    output.commit = Some(commit::commit(session, world, record)?);
+    output.commit = Some(store::commit_round(session, world, record)?);
     Ok(output)
 }

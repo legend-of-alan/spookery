@@ -38,7 +38,8 @@ pub(crate) fn add_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
-    if take_fail(path) {
+    #[cfg(test)]
+    if injected_fault::take(path) {
         return Err(Reason::StoreIo);
     }
     let file = OpenOptions::new()
@@ -48,16 +49,6 @@ pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
         .map_err(refuse_io)?;
     file.sync_all().map_err(refuse_io)?;
     Ok(())
-}
-
-#[cfg(test)]
-fn take_fail(path: &Path) -> bool {
-    fail_hook::take_fail(path)
-}
-
-#[cfg(not(test))]
-fn take_fail(_: &Path) -> bool {
-    false
 }
 
 pub(crate) fn fsync_dir(path: &Path) -> Result<(), Reason> {
@@ -86,29 +77,36 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
     std::fs::rename(from, to).map_err(refuse_io)
 }
 
+/// Test-only. The next fsync of a path ending in the armed suffix returns a store IO error.
 #[cfg(test)]
-pub(crate) use fail_hook::{clear_fail, fail_next};
-
-#[cfg(test)]
-mod fail_hook {
+pub(crate) mod injected_fault {
     use std::cell::RefCell;
     use std::path::Path;
 
     thread_local! {
-        static FAIL: RefCell<Option<&'static str>> = const { RefCell::new(None) };
+        static NEXT_WRITE: RefCell<Option<&'static str>> = const { RefCell::new(None) };
     }
 
-    pub(crate) fn fail_next(suffix: &'static str) {
-        FAIL.with(|fail| *fail.borrow_mut() = Some(suffix));
+    pub(crate) fn arm(suffix: &'static str) {
+        NEXT_WRITE.with(|slot| *slot.borrow_mut() = Some(suffix));
     }
 
-    pub(crate) fn clear_fail() {
-        FAIL.with(|fail| *fail.borrow_mut() = None);
+    pub(crate) fn clear() {
+        NEXT_WRITE.with(|slot| *slot.borrow_mut() = None);
     }
 
-    pub(super) fn take_fail(path: &Path) -> bool {
-        FAIL.with(|fail| {
-            let mut slot = fail.borrow_mut();
+    /// Clears the armed injected fault on drop.
+    pub(crate) struct Guard;
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            clear();
+        }
+    }
+
+    pub(crate) fn take(path: &Path) -> bool {
+        NEXT_WRITE.with(|cell| {
+            let mut slot = cell.borrow_mut();
             let Some(suffix) = *slot else {
                 return false;
             };

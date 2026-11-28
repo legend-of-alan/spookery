@@ -57,7 +57,7 @@ impl Config {
 
 /// Bind both ports, report them and serve on the caller's runtime until
 /// `shutdown` resolves. `session` owns the pack lock until the host ends.
-/// Returns the host's result. A host that ends on its own, on a store fault, ends `serve` too.
+/// Returns the host's result. A host that ends on its own, on a store error, ends `serve` too.
 pub async fn serve(
     session: spookery_engine::Session,
     mut config: Config,
