@@ -271,7 +271,7 @@ fn narrates_to_present(rule: &Rule) -> bool {
 }
 
 /// Whether `rule` needs a subject: `self` or `here` named as `of`, `subject` or `to`, a
-/// nested attempt's `by`, a narrate's `to`, a move effect, which moves the subject, or an
+/// nested attempt's `by`, a narrate's `to`, a `location` effect, which moves the subject, or an
 /// attempt, which is the subject's.
 fn needs_subject(rule: &Rule) -> bool {
     let mut needs = rule.attempt.is_some();
