@@ -141,7 +141,7 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
     let open_at = |world: &ecs::World| Open {
         point: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
-        keys: world.count_keys(),
+        keys: world.read_key_count(),
     };
     let mut open = vec![open_at(&world)];
     let mut taken = parse_world(start_save, canon);
@@ -221,10 +221,10 @@ fn roll_back(world: &mut ecs::World, at: Open) -> Result<(), TestCaseError> {
             at.saved
         )));
     }
-    if world.count_keys() != at.keys {
+    if world.read_key_count() != at.keys {
         return Err(TestCaseError::fail(format!(
             "the rollback left {} keys counted instead of {}",
-            world.count_keys(),
+            world.read_key_count(),
             at.keys
         )));
     }

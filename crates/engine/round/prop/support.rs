@@ -157,13 +157,13 @@ fn queue_verb(session: &mut session::Session, plan: &VerbPlan) {
     }
     let actor = &pcs[plan.pc % pcs.len()];
     let verb = VERBS[plan.verb % VERBS.len()];
-    let Some(target) = target_for(session, actor, verb, plan.token) else {
+    let Some(target) = build_target(session, actor, verb, plan.token) else {
         return;
     };
     let _ = session.queue_player_verb(&Presence::default(), actor, verb, target.token());
 }
 
-fn target_for(
+fn build_target(
     session: &session::Session,
     actor: &ActorId,
     verb: &str,

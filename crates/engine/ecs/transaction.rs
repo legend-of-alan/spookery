@@ -246,7 +246,7 @@ impl ecs::World {
 #[cfg(test)]
 impl ecs::World {
     /// How many keys the round has counted toward the budget.
-    pub(crate) fn count_keys(&self) -> usize {
+    pub(crate) fn read_key_count(&self) -> usize {
         self.transaction.key_order.len()
     }
 }
@@ -297,7 +297,7 @@ mod tests {
             [],
             "the key that came back is dropped"
         );
-        assert_eq!(world.count_keys(), 1, "and still counted");
+        assert_eq!(world.read_key_count(), 1, "and still counted");
         let lowers = Modifier {
             meter: "rest".to_string(),
             until: 99,
@@ -312,7 +312,7 @@ mod tests {
         let changes = world.take_changes();
         assert_eq!(changes, [], "the meter and the modifier are dropped");
         assert_eq!(
-            world.count_keys(),
+            world.read_key_count(),
             2,
             "the meter's key was counted already; the modifier's key is new"
         );
