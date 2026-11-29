@@ -38,7 +38,7 @@ pub(super) fn find_unknown_path_ids(
                 format!("path '{path_text}' names '{end_place_id}', which is not a place");
             refuse(".path", message, "name a place from world/places");
         }
-        for id in path_def.collect_named().item_ids {
+        for id in path_def.collect_mentions().item_ids {
             if !items.contains_key(id) {
                 let message = format!("path '{path_text}' names unknown item '{id}'");
                 refuse("", message, &format!("add world/items/{id}.md"));
@@ -54,7 +54,7 @@ pub(super) fn find_unknown_rule_items(
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
-        for id in rule.collect_named().item_ids {
+        for id in rule.collect_mentions().item_ids {
             if items.contains_key(id) {
                 continue;
             }

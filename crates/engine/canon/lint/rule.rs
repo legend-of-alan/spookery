@@ -76,7 +76,7 @@ pub(in crate::canon) fn find_misplaced_target(
     rule_id: &Spanned<String>,
 ) -> Vec<Diagnostic> {
     let target_kind = rule.kind.target_kind();
-    let Some((key, needs)) = rule.collect_named().find_misplaced_target(target_kind) else {
+    let Some((key, needs)) = rule.collect_mentions().find_misplaced_target(target_kind) else {
         return Vec::new();
     };
     let (needs, rule_target) = (needs.as_str(), target_kind.as_str());

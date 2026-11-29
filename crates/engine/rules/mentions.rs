@@ -106,7 +106,7 @@ impl Rule {
     /// The entities, item ids and `target`s the rule's lines name: its conditions', costs' and
     /// numbers', then on its effects `of:`, `subject:`, `to:`, a nested attempt's `by:`, `id:`, and
     /// `location to:` or `location via:` when it says `target`.
-    pub(crate) fn collect_named(&self) -> Mentions<'_> {
+    pub(crate) fn collect_mentions(&self) -> Mentions<'_> {
         let mut mentions = Mentions::of(&self.if_, self.costs(), self.collect_exprs());
         self.visit_templates(|effect| {
             match effect {

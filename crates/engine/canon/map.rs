@@ -88,7 +88,7 @@ fn compile(index: usize, entry: &PathYaml) -> Result<PathDef, Vec<Diagnostic>> {
         revealed_by: entry.revealed_by.clone(),
     };
     if let Some((key, _)) = path_def
-        .collect_named()
+        .collect_mentions()
         .find_misplaced_target(TargetKind::None)
     {
         let message = format!(
@@ -175,7 +175,7 @@ impl PathDef {
     }
 
     /// The entities, item ids and `target`s the path's conds, cost and numbers name.
-    pub(super) fn collect_named(&self) -> mentions::Mentions<'_> {
+    pub(super) fn collect_mentions(&self) -> mentions::Mentions<'_> {
         mentions::Mentions::of(&self.if_, [&self.cost], self.collect_exprs())
     }
 

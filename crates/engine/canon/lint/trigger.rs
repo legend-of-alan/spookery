@@ -286,7 +286,7 @@ fn needs_subject(rule: &Rule) -> bool {
         grammar::Object::Actor(grammar::Actor::Self_),
         grammar::Object::Here,
     ];
-    let entities = rule.collect_named().entities;
+    let entities = rule.collect_mentions().entities;
     needs || self_or_here.iter().any(|of| entities.contains(of))
 }
 
