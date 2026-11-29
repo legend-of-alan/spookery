@@ -5,7 +5,7 @@ use spookery_protocol::{is_built_in, Seat};
 
 use crate::canon::lint;
 use crate::canon::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
-use crate::diagnostic::{build_schema_error, Diagnostic, FileLocation};
+use crate::diagnostic::{Diagnostic, FileLocation};
 use crate::rules::cond::{self, Cond};
 use crate::rules::cost::Cost;
 use crate::rules::expr::{self, stamp_file_locations, Expr};
@@ -92,7 +92,7 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
     let end_cost_yaml = entry.end.as_ref().and_then(|end| end.cost.as_ref());
     let end_cost = match end_cost_yaml.map(compile::cost).transpose() {
         Ok(Some(_)) if end_cost_yaml.is_some_and(|cost| cost.ticks.is_some()) => {
-            diagnostics.push(build_schema_error(
+            diagnostics.push(Diagnostic::schema_error(
                 file,
                 &format!("rule '{local_id}' has ticks in its end cost"),
                 "put the action's ticks in cost; the end takes no time",

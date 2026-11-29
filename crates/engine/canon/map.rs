@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::canon::refusal::{Diagnostics, FileText};
 use crate::canon::rule_list;
 use crate::canon::Canon;
-use crate::diagnostic::{build_schema_error, parse_tagged, Diagnostic};
+use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::ecs::component::ActorLocation;
 use crate::ecs::id::{PathId, PlaceId};
 use crate::rules::cond::Cond;
@@ -35,7 +35,8 @@ pub(super) fn load(text: &str) -> Result<Vec<PathDef>, Vec<Diagnostic>> {
 fn compile(index: usize, entry: &PathYaml) -> Result<PathDef, Vec<Diagnostic>> {
     let file_text = FileText::without_text(FILE);
     let refuse = |field: &str, message: &str, hint: &str| {
-        vec![build_schema_error(FILE, message, hint).at_key_path(format!("paths[{index}]{field}"))]
+        vec![Diagnostic::schema_error(FILE, message, hint)
+            .at_key_path(format!("paths[{index}]{field}"))]
     };
     let Some((end_place_ids, bidirectional)) = split_ends(&entry.path) else {
         let message = format!(
@@ -252,7 +253,8 @@ impl Paths {
                 let message = format!("path id '{}' is used twice", path_def.id);
                 let key_path = format!("paths[{index}]{field}");
                 let hint = "give one of these paths its own id";
-                diagnostics.push(build_schema_error(FILE, &message, hint).at_key_path(key_path));
+                diagnostics
+                    .push(Diagnostic::schema_error(FILE, &message, hint).at_key_path(key_path));
             }
             let ends = path_def.end_place_ids.iter();
             for from_place_id in ends.take(if path_def.bidirectional { 2 } else { 1 }) {

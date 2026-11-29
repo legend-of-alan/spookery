@@ -91,6 +91,18 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+    pub(crate) fn schema_error(file: &str, message: &str, hint: &str) -> Self {
+        Self::error(file, Reason::Schema, message, hint)
+    }
+
+    pub(crate) fn error(file: &str, code: Reason, message: &str, hint: &str) -> Self {
+        Self::new(file, Code::Error(code), message, hint)
+    }
+
+    pub(crate) fn warning(file: &str, message: &str, hint: &str) -> Self {
+        Self::new(file, Code::Warning, message, hint)
+    }
+
     /// An empty `hint` leaves `message` alone.
     pub fn new(file: &str, code: Code, message: &str, hint: &str) -> Self {
         let (message, hint) = match hint {
@@ -154,18 +166,6 @@ pub fn find_reason(diagnostics: &[Diagnostic]) -> Reason {
         .unwrap_or(Reason::Schema)
 }
 
-pub(crate) fn build_schema_error(file: &str, message: &str, hint: &str) -> Diagnostic {
-    build_error(file, Reason::Schema, message, hint)
-}
-
-pub(crate) fn build_error(file: &str, code: Reason, message: &str, hint: &str) -> Diagnostic {
-    Diagnostic::new(file, Code::Error(code), message, hint)
-}
-
-pub(crate) fn build_warning(file: &str, message: &str, hint: &str) -> Diagnostic {
-    Diagnostic::new(file, Code::Warning, message, hint)
-}
-
 /// Line and column of the `nth` match of `needle` in `text`. Both are 1-based.
 pub(crate) fn find_nth(text: &str, needle: &str, nth: usize) -> Option<FileLocation> {
     if needle.is_empty() {
@@ -192,7 +192,7 @@ pub(crate) fn diagnose_schema_tag(text: &str, expected: &str, file: &str) -> Opt
     let hint = format!("write 'schema: {expected}'");
     let Some(found) = find_schema(text) else {
         return Some(
-            build_schema_error(file, "the schema tag is missing", &hint)
+            Diagnostic::schema_error(file, "the schema tag is missing", &hint)
                 .at_key_path("schema")
                 .at_line(1, Some(1)),
         );
@@ -202,7 +202,7 @@ pub(crate) fn diagnose_schema_tag(text: &str, expected: &str, file: &str) -> Opt
     }
     let message = format!("schema is '{}', which this file does not use", found.value);
     Some(
-        build_schema_error(file, &message, &hint)
+        Diagnostic::schema_error(file, &message, &hint)
             .at_key_path("schema")
             .at_line(found.line, Some(1)),
     )
@@ -306,7 +306,7 @@ pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool)
             "fix the syntax at this spot and try again".to_string(),
         ),
     };
-    let mut diagnostic = build_schema_error(file, &message, &hint);
+    let mut diagnostic = Diagnostic::schema_error(file, &message, &hint);
     if let Some(key_path) = key_path {
         diagnostic = diagnostic.at_key_path(key_path);
     }
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn a_diagnostic_serializes_and_prints_the_line_form() {
-        let diagnostic = build_schema_error(
+        let diagnostic = Diagnostic::schema_error(
             "rules/verbs.yaml",
             "rule 'exert' is missing when",
             "add when",
@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_path_is_the_location_when_the_line_is_unknown() {
-        let diagnostic = build_error(
+        let diagnostic = Diagnostic::error(
             "state/save.yaml",
             Reason::PackRevMismatch,
             "pack_rev does not match the canon hash",
