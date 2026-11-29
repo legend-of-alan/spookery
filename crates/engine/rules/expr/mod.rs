@@ -128,7 +128,7 @@ impl Expr {
     }
 
     /// Every variable in the number, left to right: each meter and `let:` id, whose value eval
-    /// resolves at runtime.
+    /// reads at runtime.
     pub(crate) fn collect_variables(&self) -> Vec<&Expr> {
         match self {
             Expr::Meter { .. } | Expr::Let { .. } => vec![self],

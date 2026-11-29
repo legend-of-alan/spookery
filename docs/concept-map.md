@@ -68,7 +68,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | Def: what the pack says about one thing | Descriptor |
 | get: one value by key. find: a search by predicate. resolve: a name into an id. | lookup, search, locate, scan |
 | mention: an entity, actor, item id or `target` key that a rule's or path's lines name, as written and before it is resolved. | reference, named |
-| variable: a value in a pack number that eval resolves at runtime, from live state or the rule's own lines, such as a meter or a `let:` id. A constant is fixed when the pack loads, as in `eval_constant`. | lookup, reference (for a variable) |
+| variable: a value in a pack number that eval reads at runtime, from live state or the rule's own lines, such as a meter or a `let:` id. A constant is fixed when the pack loads, as in `eval_constant`. | reference (for a variable) |
 
 A bare path is a map link, and a file on disk ends in _path, _file or _dir. A key path inside a pack file, such as rules[0].when, is key_path. The MCP session is mcp_session. A token says which, such as claim_token.
 
