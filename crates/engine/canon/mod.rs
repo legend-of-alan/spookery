@@ -135,7 +135,7 @@ impl Canon {
 
     /// The name a player reads for the cast member, place, item or story `id`, or `None` when
     /// the pack has no such id.
-    pub fn name(&self, id: &str) -> Option<&str> {
+    pub fn get_name(&self, id: &str) -> Option<&str> {
         let cast = self.cast.get(id).map(|cast| &cast.name);
         let place = || self.places.get(id).map(|place| &place.name);
         let item = || self.items.get(id).map(|item| &item.name);

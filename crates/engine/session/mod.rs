@@ -196,7 +196,10 @@ impl Session {
         };
         let recipient_ids = list_recipient_ids(&self.world, presence, speaker, &to);
         let from_name = match speaker {
-            Some(id) => self.canon().name(id.as_str()).ok_or(Reason::UnknownId)?,
+            Some(id) => self
+                .canon()
+                .get_name(id.as_str())
+                .ok_or(Reason::UnknownId)?,
             None => "",
         };
         let record = tape::Record {
@@ -244,7 +247,10 @@ impl<Lock> Session<Lock> {
     /// has that id or name, and `AMBIGUOUS_NAME` when two do.
     pub fn find_pc(&self, text: &str) -> Result<Option<ActorId>, Reason> {
         let pcs = self.pcs().map(|id| {
-            let name = self.canon().name(id.as_str()).ok_or(Reason::UnknownId)?;
+            let name = self
+                .canon()
+                .get_name(id.as_str())
+                .ok_or(Reason::UnknownId)?;
             Ok(gate::NamedId::new(id.as_str(), name.to_string()))
         });
         let pcs = pcs.collect::<Result<Vec<_>, Reason>>()?;

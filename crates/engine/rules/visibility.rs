@@ -86,10 +86,10 @@ fn to_change_view(canon: &Canon, change: &Change) -> Option<ChangeView> {
         return None;
     }
     let entity_name = match &key.entity_id {
-        entity::Id::Actor(id) => canon.name(id.as_str()).map(str::to_string),
+        entity::Id::Actor(id) => canon.get_name(id.as_str()).map(str::to_string),
         entity::Id::Place(id) => crate::rules::lines::find_place_name(canon, id.as_str()),
         entity::Id::Path(_) => None,
-        entity::Id::Story(id) => canon.name(id.as_str()).map(str::to_string),
+        entity::Id::Story(id) => canon.get_name(id.as_str()).map(str::to_string),
         entity::Id::Global => None,
     };
     let entry_id = key.entry_id.clone().unwrap_or_default();
@@ -98,7 +98,7 @@ fn to_change_view(canon: &Canon, change: &Change) -> Option<ChangeView> {
             let before_id = change.before.as_ref().and_then(ChangeValue::as_text);
             find_place_change_name(canon, before_id, after_id)
         }
-        (Item::ID, _) => canon.name(&entry_id).map(str::to_string),
+        (Item::ID, _) => canon.get_name(&entry_id).map(str::to_string),
         (Meter::ID, _) => {
             (canon.get_meter_def(key.entity_id.as_ref(), &entry_id)).map(|def| def.name.clone())
         }

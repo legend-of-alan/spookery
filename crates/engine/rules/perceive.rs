@@ -110,7 +110,7 @@ pub(crate) fn build_view(
     let nearby = crate::rules::lines::map(canon, world, viewer_id, is_past_an_exit)?;
     let actor_names = visible_actors
         .iter()
-        .map(|id| canon.name(id.as_str()).map(str::to_string))
+        .map(|id| canon.get_name(id.as_str()).map(str::to_string))
         .collect::<Option<_>>()
         .ok_or(Reason::UnknownId)?;
     let place_name = position.find_name(canon).ok_or(Reason::UnknownId)?;
@@ -149,7 +149,7 @@ fn build_item_stacks<'a>(
             Ok(ItemStack {
                 id: id.to_string(),
                 count: *count,
-                name: canon.name(id).ok_or(Reason::UnknownId)?.to_string(),
+                name: canon.get_name(id).ok_or(Reason::UnknownId)?.to_string(),
             })
         })
         .collect()

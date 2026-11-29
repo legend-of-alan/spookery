@@ -753,7 +753,7 @@ async fn world_time_is_1085(world: &mut World) {
 pub(crate) fn resolve_id(canon: &spookery_engine::testing::Canon, text: &str) -> String {
     let cast = canon.cast.keys().map(spookery_engine::ActorId::as_str);
     let mut ids = cast.chain(canon.places.keys().map(spookery_engine::PlaceId::as_str));
-    let named = ids.find(|id| canon.name(id) == Some(text));
+    let named = ids.find(|id| canon.get_name(id) == Some(text));
     named.unwrap_or(text).to_string()
 }
 
