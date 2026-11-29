@@ -21,7 +21,7 @@ pub(super) fn load(text: &str) -> Result<Yaml, Vec<Diagnostic>> {
 
 impl Yaml {
     /// Rounds between checkpoints: 100 when unset, refused when 0.
-    pub(super) fn checkpoint_every(&self) -> Result<u64, Vec<Diagnostic>> {
+    pub(super) fn read_checkpoint_every(&self) -> Result<u64, Vec<Diagnostic>> {
         match self.checkpoint_every {
             None => Ok(100),
             Some(0) => Err(vec![schema_error(

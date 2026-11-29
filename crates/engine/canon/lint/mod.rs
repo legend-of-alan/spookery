@@ -38,7 +38,7 @@ pub(super) fn find_unknown_path_ids(
                 format!("path '{path_text}' names '{end_place_id}', which is not a place");
             refuse(".path", message, "name a place from world/places");
         }
-        for id in path_def.mentions().item_ids {
+        for id in path_def.collect_mentions().item_ids {
             if !items.contains_key(id) {
                 let message = format!("path '{path_text}' names unknown item '{id}'");
                 refuse("", message, &format!("add world/items/{id}.md"));
@@ -54,7 +54,7 @@ pub(super) fn find_unknown_rule_items(
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
-        for id in rule.mentions().item_ids {
+        for id in rule.collect_mentions().item_ids {
             if items.contains_key(id) {
                 continue;
             }
@@ -119,7 +119,7 @@ pub(crate) fn run(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic
 }
 
 /// Each rule's and each path's conds, with the file and key path that hold them.
-fn rule_and_path_conds(canon: &Canon) -> impl Iterator<Item = (&str, String, &[Cond])> {
+fn list_rule_and_path_conds(canon: &Canon) -> impl Iterator<Item = (&str, String, &[Cond])> {
     let rules = (canon.rules.iter()).map(|rule| {
         (
             rule.file.as_str(),
@@ -143,7 +143,7 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
     let hint = "set the flag in a rule or the save, or name a flag that is set";
     let unset_message =
         |id: &str| format!("names flag '{id}', which no rule sets and no save holds");
-    for (file, key_path, conds) in rule_and_path_conds(canon) {
+    for (file, key_path, conds) in list_rule_and_path_conds(canon) {
         for cond in conds {
             cond.visit(|cond| {
                 let Cond::Flag { id, .. } = cond else {
@@ -204,12 +204,12 @@ fn find_long_gm_notes(canon: &Canon) -> Option<Diagnostic> {
 /// at or past the cycle's length.
 fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for (file, key_path, conds) in rule_and_path_conds(canon) {
+    for (file, key_path, conds) in list_rule_and_path_conds(canon) {
         let mut cycles = Vec::new();
         for cond in conds {
             cond.visit(|cond| {
                 if let Cond::Cycle { id, from, to } = cond {
-                    cycles.push((id.as_str(), [from.constant(), to.constant()]));
+                    cycles.push((id.as_str(), [from.eval_constant(), to.eval_constant()]));
                 }
             });
         }
@@ -225,7 +225,7 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
                 );
                 continue;
             };
-            let is_outside = |bound| cond::cycle_tick_of(bound, length).is_none();
+            let is_outside = |bound| cond::build_cycle_tick(bound, length).is_none();
             if constant_bounds.into_iter().flatten().any(is_outside) {
                 diagnostics.push(
                     schema_error(
@@ -249,7 +249,7 @@ fn find_unreachable_places(canon: &Canon) -> Vec<Diagnostic> {
         if !seen.insert(place_id.clone()) {
             continue;
         }
-        let exits = canon.paths.exits(&place_id);
+        let exits = canon.paths.list_exits(&place_id);
         queue.extend(exits.map(|exit| exit.to_place_id().to_string()));
     }
     let mut diagnostics = Vec::new();
@@ -277,7 +277,7 @@ fn find_teleport_verbs(canon: &Canon) -> Vec<Diagnostic> {
         .filter(|rule| {
             rule.scope == Scope::Verb
                 && rule
-                    .templates()
+                    .collect_templates()
                     .into_iter()
                     .any(|effect| matches!(effect, EffectTemplate::Move { teleport: true, .. }))
         })

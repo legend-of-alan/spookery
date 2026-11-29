@@ -12,18 +12,18 @@ use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
-use crate::rules::lines::find_place_name;
+use crate::rules::lines::get_place_name;
 use crate::rules::rule::{EffectTemplate, MoveTo, Rule};
 use crate::Reason;
 use spookery_protocol::ExitView;
 
 /// The exit this rule travels by: the one its first `location via` that is not a teleport
 /// names, in a nested attempt too. `None` when the rule does not travel.
-pub(crate) fn exit_of<'c>(
+pub(crate) fn find_exit<'c>(
     context: &Context<'c, '_>,
     rule: &Rule,
 ) -> Result<Option<Exit<'c>>, gate::Refusal> {
-    let via = (rule.templates().into_iter()).find_map(|effect| match effect {
+    let via = (rule.collect_templates().into_iter()).find_map(|effect| match effect {
         EffectTemplate::Move {
             to: MoveTo::Via(via),
             teleport: false,
@@ -32,7 +32,7 @@ pub(crate) fn exit_of<'c>(
     });
     match via {
         Some(via) => {
-            exit_via(context, via).map_err(|code| gate::Refusal::new(context.intent, code))
+            find_exit_via(context, via).map_err(|code| gate::Refusal::new(context.intent, code))
         }
         None => Ok(None),
     }
@@ -40,7 +40,7 @@ pub(crate) fn exit_of<'c>(
 
 /// The exit `via` names from the actor's place, or `NO_EXIT`. `via: target` is the intent's
 /// path target, and `None` when the target is not a path; any other word is a path id.
-pub(crate) fn exit_via<'c>(
+pub(crate) fn find_exit_via<'c>(
     context: &Context<'c, '_>,
     via: &str,
 ) -> Result<Option<Exit<'c>>, Reason> {
@@ -58,7 +58,7 @@ pub(crate) fn exit_via<'c>(
 
 /// Refuse a missing, hidden, locked, or unpaid exit. A clear exit is `Ok`.
 pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal> {
-    let Some(exit) = exit_of(context, rule)? else {
+    let Some(exit) = find_exit(context, rule)? else {
         return Ok(());
     };
     let (world, intent) = (context.world, context.intent);
@@ -128,7 +128,7 @@ pub(crate) fn open_conditional_paths(
         let meets_if = from_place_ids.any(|from_place_id| {
             (world.actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
-                cond::if_holds(canon, world, presence, actor_id, "travel", target, if_)
+                cond::eval_if(canon, world, presence, actor_id, "travel", target, if_)
             })
         });
         if !meets_if {
@@ -155,24 +155,24 @@ pub(crate) fn open_conditional_paths(
     }
 }
 
-/// The exits of `place` this actor is allowed to see. An exit not yet revealed to them stays
+/// The exits of `place_id` this actor is allowed to see. An exit not yet revealed to them stays
 /// off the list.
-pub(crate) fn exits_at(
+pub(crate) fn list_exits_at(
     canon: &Canon,
     world: &ecs::World,
     actor_id: &ActorId,
-    place: &str,
+    place_id: &str,
 ) -> Vec<ExitView> {
-    (canon.paths.exits(place))
+    (canon.paths.list_exits(place_id))
         .filter(|exit| is_revealed(world, actor_id, *exit))
-        .map(|exit| exit_view(canon, world, actor_id, exit))
+        .map(|exit| build_exit_view(canon, world, actor_id, exit))
         .collect()
 }
 
 /// `exit` as `actor_id` sees it now: where it goes, its ticks read for their walk (0 when they
 /// cannot be read), and whether it is locked. The ticks are read against a travel intent with no
 /// id, with no one seated, since a number reads no presence.
-pub(crate) fn exit_view(
+pub(crate) fn build_exit_view(
     canon: &Canon,
     world: &ecs::World,
     actor_id: &ActorId,
@@ -192,7 +192,7 @@ pub(crate) fn exit_view(
         path_id: exit.path_def.id.to_string(),
         name: exit.name(canon).to_string(),
         place_id: exit.to_place_id().to_string(),
-        place_name: find_place_name(canon, exit.to_place_id().as_str()).unwrap_or_default(),
+        place_name: get_place_name(canon, exit.to_place_id().as_str()).unwrap_or_default(),
         ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
         locked: is_locked(world, exit.path_def),
     }
@@ -206,7 +206,7 @@ pub(crate) fn note_exits(canon: &Canon, world: &mut ecs::World) -> Result<(), Re
         .filter_map(|(actor_id, location)| Some((actor_id, location.place_id()?)))
         .filter(|(_, place_id)| canon.places.contains_key(*place_id))
         .map(|(actor_id, place_id)| {
-            let exits = visible_exits(canon, world, actor_id);
+            let exits = list_visible_exits(canon, world, actor_id);
             let path_ids = exits.into_iter().map(|exit| exit.path_id).collect();
             (actor_id.clone(), place_id.clone(), path_ids)
         })
@@ -219,23 +219,23 @@ pub(crate) fn note_exits(canon: &Canon, world: &mut ecs::World) -> Result<(), Re
 }
 
 /// The exits of this actor's place that they are allowed to see.
-pub(crate) fn visible_exits(
+pub(crate) fn list_visible_exits(
     canon: &Canon,
     world: &ecs::World,
     actor_id: &ActorId,
 ) -> Vec<ExitView> {
     let place = world.actors().get::<component::Place>(actor_id).place_id();
     place.map_or(Vec::new(), |place| {
-        exits_at(canon, world, actor_id, place.as_str())
+        list_exits_at(canon, world, actor_id, place.as_str())
     })
 }
 
 /// Ticks until the rule and its exit end, read for the acting actor. Zero means it
 /// ends now. A negative count is `OUT_OF_RANGE`.
-pub(crate) fn span(context: &Context, rule: &Rule) -> Result<u64, Reason> {
+pub(crate) fn count_span(context: &Context, rule: &Rule) -> Result<u64, Reason> {
     let start_cost = rule.start_cost.as_ref();
     let mut ticks = start_cost.map_or(Ok(0), |cost| cost::read_ticks(context, cost))?;
-    if let Ok(Some(exit)) = exit_of(context, rule) {
+    if let Ok(Some(exit)) = find_exit(context, rule) {
         ticks = ticks.saturating_add(cost::read_ticks(context, &exit.path_def.cost)?);
     }
     Ok(ticks)

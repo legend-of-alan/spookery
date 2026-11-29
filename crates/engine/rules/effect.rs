@@ -184,7 +184,7 @@ impl Effect {
         presence: &Presence,
         intent: &Intent,
     ) -> Result<(), Reason> {
-        if !viewer_matches(intent, &self) {
+        if !matches_viewer(intent, &self) {
             return Err(Reason::ViewerMismatch);
         }
         match self.kind {
@@ -294,7 +294,7 @@ pub(crate) fn to_json(effect: &Effect) -> String {
     serde_json::to_string(&fields).expect("effect payload")
 }
 
-fn viewer_matches(intent: &Intent, effect: &Effect) -> bool {
+fn matches_viewer(intent: &Intent, effect: &Effect) -> bool {
     effect.actor_id == intent.actor_id
 }
 
@@ -309,7 +309,7 @@ fn stack_modifier(
     ticks: u64,
 ) -> Result<(), Reason> {
     let def = canon.modifiers.get(id).ok_or(Reason::UnknownId)?;
-    let carried = canon.meter_def(entity::IdRef::Actor(actor_id), &def.meter);
+    let carried = canon.get_meter_def(entity::IdRef::Actor(actor_id), &def.meter);
     carried.ok_or(Reason::UnknownId)?;
     let now = world.world_time;
     let modifier = world.actors().get::<Modifier>(actor_id).get(id);

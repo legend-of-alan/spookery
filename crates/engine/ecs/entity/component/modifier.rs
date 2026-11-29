@@ -126,7 +126,7 @@ pub(in crate::ecs) fn value_with(
     key: &str,
     modifiers: Result<i64, Reason>,
 ) -> Result<i64, Reason> {
-    let def = actors.canon.meter_def(entity::IdRef::Actor(actor), key);
+    let def = actors.canon.get_meter_def(entity::IdRef::Actor(actor), key);
     let meter = actors.get::<Meter>(actor).get_or_base(key);
     let meter = meter.ok_or(Reason::UnknownId);
     meter::value(def.ok_or(Reason::UnknownId)?, &meter?, modifiers?)

@@ -10,17 +10,17 @@ use crate::rules::expand;
 use crate::rules::gate;
 
 /// One habit intent per NPC whose habit the gate admits, its target not yet stamped.
-pub(crate) fn intents(canon: &Canon, world: &ecs::World, presence: &Presence) -> Vec<Intent> {
+pub(crate) fn build_intents(canon: &Canon, world: &ecs::World, presence: &Presence) -> Vec<Intent> {
     let actors = world.actors().query::<ActorId>();
     let intents = actors
         .iter()
-        .filter_map(|actor_id| intent_of(canon, world, presence, actor_id));
+        .filter_map(|actor_id| find_intent(canon, world, presence, actor_id));
     intents.collect()
 }
 
 /// For an NPC the engine may move now, the first habit, in file order, that the gate admits
 /// and whose effects expand.
-fn intent_of(
+fn find_intent(
     canon: &Canon,
     world: &ecs::World,
     presence: &Presence,
@@ -29,7 +29,7 @@ fn intent_of(
     if !is_eligible(canon, world, presence, actor_id) {
         return None;
     }
-    let habits = canon.rules.habits_of(actor_id);
+    let habits = canon.rules.list_habits(actor_id);
     habits.into_iter().find_map(|rule| {
         let intent = Intent::habit(world, actor_id, &rule.local_id);
         let context = Context::new(canon, world, presence, &intent);
@@ -46,11 +46,11 @@ pub(crate) fn list_whose_if_holds(
     presence: &Presence,
     npc_id: &ActorId,
 ) -> Vec<String> {
-    let habits = canon.rules.habits_of(npc_id).into_iter();
+    let habits = canon.rules.list_habits(npc_id).into_iter();
     habits
         .filter(|rule| {
             let (verb, conds) = (&rule.local_id, &rule.if_);
-            cond::if_holds(canon, world, presence, npc_id, verb, Target::Empty, conds)
+            cond::eval_if(canon, world, presence, npc_id, verb, Target::Empty, conds)
         })
         .map(|rule| rule.local_id.clone())
         .collect()
@@ -62,7 +62,7 @@ fn is_eligible(canon: &Canon, world: &ecs::World, presence: &Presence, npc_id: &
     if world.actors().get::<component::ControlType>(npc_id).is_pc() {
         return false;
     }
-    let Some(profile) = canon.idle_profile(npc_id) else {
+    let Some(profile) = canon.get_idle_profile(npc_id) else {
         return false;
     };
     if !profile.eligible {

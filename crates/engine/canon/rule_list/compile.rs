@@ -171,7 +171,7 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
     }
     let kind = diagnostics.into_result(kind)?.expect("kind checked");
     let rule = Rule {
-        id: scope.rule_id(&local_id),
+        id: scope.build_id(&local_id),
         local_id,
         scope: scope.clone(),
         kind,
@@ -197,7 +197,7 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
     };
     let mut refusals = lint::rule::find_misplaced_target(&rule, &entry.id);
     if refusals.is_empty() {
-        refusals = lint::rule::find_failing_let_read(&rule, &entry.id);
+        refusals = lint::rule::find_failing_let_variable(&rule, &entry.id);
     }
     if refusals.is_empty() {
         Ok(rule)
@@ -270,7 +270,7 @@ fn change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch, String>
             .crosses
             .as_deref()
             .ok_or_else(|| "a meter change needs crosses".to_string())?;
-        let (op, bound) = compile::crosses(crosses)?;
+        let (op, bound) = compile::parse_crosses(crosses)?;
         return Ok(ChangeWatch::Meter {
             id: id.clone(),
             op,
@@ -310,29 +310,29 @@ fn conds(yaml: &IfYaml) -> Result<Vec<Cond>, CompileError> {
 pub(in crate::canon) fn cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
     Ok(match yaml {
         CondYaml::HasItem(item) => Cond::HasItem {
-            subject: compile::actor(&item.subject)?,
+            subject: compile::parse_actor(&item.subject)?,
             id: item.id.clone(),
             count: (item.count.as_ref()).map_or(Ok(Expr::Num(1)), compile::expr_without_dice)?,
         },
         CondYaml::Meter(meter) => Cond::Meter {
-            of: compile::object(&meter.of)?,
+            of: compile::parse_object(&meter.of)?,
             id: meter.id.clone(),
-            op: compile::op(&meter.op)?,
+            op: compile::parse_op(&meter.op)?,
             value: compile::expr_without_dice(&meter.value)?,
         },
         CondYaml::Flag(flag) => Cond::Flag {
-            of: compile::object(&flag.of)?,
+            of: compile::parse_object(&flag.of)?,
             id: flag.id.clone(),
             is: flag.is_,
         },
         CondYaml::At(at) => Cond::At {
-            subject: compile::actor(&at.subject)?,
+            subject: compile::parse_actor(&at.subject)?,
             place_id: at.place_id.clone(),
         },
         CondYaml::Cycle(cycle) => {
             let from = compile::expr_without_dice(&cycle.from)?;
             let to = compile::expr_without_dice(&cycle.to)?;
-            if from.constant().is_some() && from.constant() == to.constant() {
+            if from.eval_constant().is_some() && from.eval_constant() == to.eval_constant() {
                 return Err("cycle needs from and to that differ".into());
             }
             Cond::Cycle {
@@ -342,12 +342,12 @@ pub(in crate::canon) fn cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
             }
         }
         CondYaml::Players(players) => Cond::Players {
-            op: compile::op(&players.op)?,
+            op: compile::parse_op(&players.op)?,
             value: compile::expr_without_dice(&players.value)?,
         },
         CondYaml::NoteExists(id) => Cond::NoteExists(id.clone()),
         CondYaml::Wielding(wielding) => Cond::Wielding {
-            subject: compile::actor(&wielding.subject)?,
+            subject: compile::parse_actor(&wielding.subject)?,
             id: wielding.id.clone(),
         },
         CondYaml::All(all) => Cond::All(all.iter().map(compile::cond).collect::<Result<_, _>>()?),
@@ -447,7 +447,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             return Err("a meter effect needs add or set, not both".into());
         }
         EffectYaml::Meter(meter) => EffectTemplate::Meter {
-            of: compile::object(&meter.of)?,
+            of: compile::parse_object(&meter.of)?,
             id: meter.id.clone(),
             add: meter.add.as_ref().map(compile::expr).transpose()?,
             set: meter.set.as_ref().map(compile::expr).transpose()?,
@@ -456,19 +456,19 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             return Err("flag id busy is not a flag".into());
         }
         EffectYaml::Flag(flag) => EffectTemplate::Flag {
-            of: compile::object(&flag.of)?,
+            of: compile::parse_object(&flag.of)?,
             id: flag.id.clone(),
             value: flag.value,
         },
         EffectYaml::Modifier(modifier) => {
             let ticks = compile::expr(&modifier.ticks)?;
-            if ticks.constant().is_some_and(|ticks| ticks < 1) {
+            if ticks.eval_constant().is_some_and(|ticks| ticks < 1) {
                 return Err(
                     "a modifier effect has ticks below 1, so set ticks to 1 or more".into(),
                 );
             }
             EffectTemplate::Modifier {
-                to: compile::actor(&modifier.to)?,
+                to: compile::parse_actor(&modifier.to)?,
                 id: modifier.id.clone(),
                 add: compile::expr(&modifier.add)?,
                 ticks,
@@ -504,21 +504,21 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             text: narrate.text.clone(),
         },
         EffectYaml::Memory(memory) => EffectTemplate::Memory {
-            to: compile::actor(&memory.to)?,
+            to: compile::parse_actor(&memory.to)?,
             text: memory.text.clone(),
         },
         EffectYaml::Item(item) => EffectTemplate::Item {
-            of: compile::object(&item.of)?,
+            of: compile::parse_object(&item.of)?,
             id: item.id.clone(),
             add: compile::expr(&item.add)?,
             max: item.max.as_ref().map(compile::expr).transpose()?,
         },
         EffectYaml::Wield(wield) => EffectTemplate::Wield {
-            subject: compile::actor(&wield.subject)?,
+            subject: compile::parse_actor(&wield.subject)?,
             id: wield.id.clone(),
         },
         EffectYaml::Unwield(unwield) => EffectTemplate::Unwield {
-            subject: compile::actor(&unwield.subject)?,
+            subject: compile::parse_actor(&unwield.subject)?,
         },
         EffectYaml::Attempt(nested) => {
             let list_of = |list: &[EffectYaml]| {
@@ -528,7 +528,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             };
             EffectTemplate::Attempt {
                 by: match &nested.by {
-                    Some(by) => compile::actor(by)?,
+                    Some(by) => compile::parse_actor(by)?,
                     None => grammar::Actor::Self_,
                 },
                 attempt: compile::attempt(
@@ -544,7 +544,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
     })
 }
 
-fn object(yaml: &Spanned<String>) -> Result<grammar::Object, CompileError> {
+fn parse_object(yaml: &Spanned<String>) -> Result<grammar::Object, CompileError> {
     grammar::Object::parse(&yaml.value).map_err(|message| CompileError {
         message,
         file_location: build_file_location(yaml),
@@ -552,18 +552,18 @@ fn object(yaml: &Spanned<String>) -> Result<grammar::Object, CompileError> {
 }
 
 /// The actor a slot that needs one names, refused on the word's line when it is another entity.
-fn actor(yaml: &Spanned<String>) -> Result<grammar::Actor, CompileError> {
+fn parse_actor(yaml: &Spanned<String>) -> Result<grammar::Actor, CompileError> {
     grammar::Actor::parse(&yaml.value).map_err(|message| CompileError {
         message,
         file_location: build_file_location(yaml),
     })
 }
 
-fn op(word: &str) -> Result<cond::Op, String> {
+fn parse_op(word: &str) -> Result<cond::Op, String> {
     cond::Op::parse(word).ok_or_else(|| format!("op '{word}' is not <, <=, ==, >=, or >"))
 }
 
-fn crosses(text: &str) -> Result<(cond::Op, i64), String> {
+fn parse_crosses(text: &str) -> Result<(cond::Op, i64), String> {
     let text = text.trim();
     let split = text.find(|ch| !matches!(ch, '<' | '=' | '>'));
     let (op, bound) = text.split_at(split.unwrap_or(text.len()));

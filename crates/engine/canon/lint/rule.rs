@@ -1,5 +1,5 @@
 //! Lints that compile runs on one rule: a change rule with action fields, an outcome without
-//! an attempt, an attempt without a success list, a misplaced target, a `let:` read that fails, and
+//! an attempt, an attempt without a success list, a misplaced target, a `let:` variable that fails, and
 //! a broken partial band.
 
 use serde_saphyr::Spanned;
@@ -76,7 +76,7 @@ pub(in crate::canon) fn find_misplaced_target(
     rule_id: &Spanned<String>,
 ) -> Vec<Diagnostic> {
     let target_kind = rule.kind.target_kind();
-    let Some((key, needs)) = rule.mentions().find_misplaced_target(target_kind) else {
+    let Some((key, needs)) = rule.collect_mentions().find_misplaced_target(target_kind) else {
         return Vec::new();
     };
     let (needs, rule_target) = (needs.as_str(), target_kind.as_str());
@@ -89,20 +89,21 @@ pub(in crate::canon) fn find_misplaced_target(
     vec![file_text.refuse_at_rule_id(rule.index, rule_id, message, &hint)]
 }
 
-/// The first `let:` read in `rule` that fails, refused on the line of `rule_id`: an id its
+/// The first `let:` variable in `rule` that fails, refused on the line of `rule_id`: an id its
 /// `let:` does not hold, an id a `let:` number reads at or above the line that holds it, or
 /// `high` or `low` of an id whose number is not one dice group with no keep. The `let:`
-/// numbers come first in `Rule::exprs`, so the one at `expr_index` reads only the ids above it.
-pub(in crate::canon) fn find_failing_let_read(
+/// numbers come first in `Rule::collect_exprs`, so the one at `expr_index` reads only the ids
+/// above it.
+pub(in crate::canon) fn find_failing_let_variable(
     rule: &Rule,
     rule_id: &Spanned<String>,
 ) -> Vec<Diagnostic> {
     let file_text = FileText::without_text(&rule.file);
     let lets = rule.lets.as_slice();
-    for (expr_index, expr) in rule.exprs().into_iter().enumerate() {
+    for (expr_index, expr) in rule.collect_exprs().into_iter().enumerate() {
         let readable = lets.get(..expr_index).unwrap_or(lets);
-        for read in expr.reads() {
-            let Expr::Let { id, keep } = read else {
+        for variable in expr.collect_variables() {
+            let Expr::Let { id, keep } = variable else {
                 continue;
             };
             let (message, hint) = match (readable.iter().find(|(bound, _)| bound == id), keep) {
@@ -149,7 +150,7 @@ pub(in crate::canon) fn find_broken_partial_band(
         });
     }
     let band_message = (attempts.into_iter())
-        .find_map(|(attempt, partial)| partial_band_message(attempt, partial));
+        .find_map(|(attempt, partial)| find_partial_band_message(attempt, partial));
     let Some((message, hint)) = band_message else {
         return Vec::new();
     };
@@ -160,7 +161,7 @@ pub(in crate::canon) fn find_broken_partial_band(
 /// What is wrong with `attempt`'s partial band, given `partial`, the list its partial outcome
 /// runs, as the words after the rule's id and the hint: a `partial_at` with no list, a list
 /// with no `partial_at`, or a constant `partial_at` at or above a constant `success_at`.
-fn partial_band_message(
+fn find_partial_band_message(
     attempt: &roll::Attempt,
     partial: &[EffectTemplate],
 ) -> Option<(&'static str, &'static str)> {
@@ -178,8 +179,8 @@ fn partial_band_message(
         ));
     }
     let constants = band
-        .and_then(Expr::constant)
-        .zip(attempt.success_at.constant());
+        .and_then(Expr::eval_constant)
+        .zip(attempt.success_at.eval_constant());
     constants
         .is_some_and(|(partial_at, success_at)| partial_at >= success_at)
         .then_some((

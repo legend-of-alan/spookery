@@ -1,4 +1,4 @@
-//! Which change rules set each other's watched values, and who their narrates and notes reach.
+//! Which change rules set each other's watched values, and who their narrates and notes address.
 
 use crate::canon::map::{PathDef, OPEN};
 use crate::canon::Canon;
@@ -54,19 +54,18 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
         .collect()
 }
 
-/// Narrate and note on a change rule that can reach a viewer who cannot see the change.
+/// Narrate and note on a change rule that address an audience wider than its recipients.
 pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in canon.rules.iter() {
         let rule::Kind::Change(watch) = &rule.kind else {
             continue;
         };
-        let sight = sight_of(canon, watch);
+        let recipients = classify_recipients(canon, watch);
         let mut leak = false;
         rule.visit_templates(|effect| {
-            if reach_of(effect).is_some_and(|reach| is_too_wide(&sight, &reach)) {
-                leak = true;
-            }
+            leak |= classify_audience(effect)
+                .is_some_and(|audience| is_too_wide(&recipients, &audience));
         });
         if !leak {
             continue;
@@ -96,17 +95,17 @@ enum EffectWrite {
     Arrive(String),
 }
 
-/// Who a narrate or note reaches: the subject, the place, or anyone else it names.
-enum Reach {
+/// Who a narrate or note addresses: the subject, the place, or anyone else it names.
+enum Audience {
     Subject,
     Place,
     Others,
 }
 
-/// Who may see a watched change. A meter or flag change on a watch counts as the place's,
-/// because a rule that narrates it is the pack choosing to tell the place. A world change has
-/// no place, so the pack tells whoever it names.
-enum Sight {
+/// Who gets a watched change: its place or the whole world. A meter or flag change on a watch
+/// counts as the place's, because a rule that narrates it is the pack choosing to tell the
+/// place. A world change has no place, so the pack tells whoever it names.
+enum Recipients {
     Place,
     World,
 }
@@ -126,7 +125,7 @@ fn push_writes(canon: &Canon, effect: &EffectTemplate, out: &mut Vec<EffectWrite
         }
         EffectTemplate::Meter { id, .. } => out.push(EffectWrite::Meter(id.clone())),
         EffectTemplate::Item { id, add, .. } => {
-            let constant_sign = add.constant().map(i64::signum);
+            let constant_sign = add.eval_constant().map(i64::signum);
             for (gained, sign) in [(true, 1), (false, -1)] {
                 if constant_sign.is_none_or(|constant| constant == sign) {
                     out.push(EffectWrite::Item {
@@ -162,30 +161,31 @@ fn sets_watch(watch: &ChangeWatch, write: &EffectWrite) -> bool {
     }
 }
 
-fn sight_of(canon: &Canon, watch: &ChangeWatch) -> Sight {
+fn classify_recipients(canon: &Canon, watch: &ChangeWatch) -> Recipients {
     if watches_world(canon, watch) && !watches_actor(canon, watch) {
-        Sight::World
+        Recipients::World
     } else {
-        Sight::Place
+        Recipients::Place
     }
 }
 
-fn reach_of(effect: &EffectTemplate) -> Option<Reach> {
+fn classify_audience(effect: &EffectTemplate) -> Option<Audience> {
     match effect {
         EffectTemplate::Narrate { to, .. } => Some(match to {
-            NarrateTo::Self_ => Reach::Subject,
-            NarrateTo::Here => Reach::Place,
-            NarrateTo::Actors(_) | NarrateTo::Present => Reach::Others,
+            NarrateTo::Self_ => Audience::Subject,
+            NarrateTo::Here => Audience::Place,
+            NarrateTo::Actors(_) | NarrateTo::Present => Audience::Others,
         }),
-        EffectTemplate::Note { .. } => Some(Reach::Others),
+        EffectTemplate::Note { .. } => Some(Audience::Others),
         _ => None,
     }
 }
 
-fn is_too_wide(sight: &Sight, reach: &Reach) -> bool {
-    match sight {
-        Sight::Place => !matches!(reach, Reach::Subject | Reach::Place),
-        Sight::World => false,
+/// Whether the rule addresses an audience wider than the change's recipients.
+fn is_too_wide(recipients: &Recipients, audience: &Audience) -> bool {
+    match recipients {
+        Recipients::Place => !matches!(audience, Audience::Subject | Audience::Place),
+        Recipients::World => false,
     }
 }
 
@@ -286,7 +286,7 @@ fn needs_subject(rule: &Rule) -> bool {
         grammar::Object::Actor(grammar::Actor::Self_),
         grammar::Object::Here,
     ];
-    let entities = rule.mentions().entities;
+    let entities = rule.collect_mentions().entities;
     needs || self_or_here.iter().any(|of| entities.contains(of))
 }
 

@@ -18,7 +18,7 @@ pub struct Cost {
 
 impl Cost {
     /// The ticks, the meter amounts, then the item counts.
-    pub(crate) fn exprs(&self) -> impl Iterator<Item = &Expr> {
+    pub(crate) fn collect_exprs(&self) -> impl Iterator<Item = &Expr> {
         let amounts = self.meters.iter().chain(&self.items).map(|(_, expr)| expr);
         std::iter::once(&self.ticks).chain(amounts)
     }
@@ -49,7 +49,7 @@ pub(crate) fn afford(context: &Context, cost: &Cost) -> Result<(), gate::Refusal
     }
     for (id, expr) in &cost.items {
         let amount = eval::eval(context, expr).map_err(|_| cant_afford(id))?;
-        let count = item_count(amount).map_err(|_| cant_afford(id))?;
+        let count = build_item_count(amount).map_err(|_| cant_afford(id))?;
         let items = world.actors().get::<component::Item>(actor_id);
         if items.get(id).copied().unwrap_or(0) < count {
             return Err(cant_afford(id));
@@ -58,7 +58,7 @@ pub(crate) fn afford(context: &Context, cost: &Cost) -> Result<(), gate::Refusal
     Ok(())
 }
 
-fn item_count(amount: i64) -> Result<u32, Reason> {
+fn build_item_count(amount: i64) -> Result<u32, Reason> {
     u32::try_from(amount).map_err(|_| Reason::CantAfford)
 }
 
@@ -94,7 +94,7 @@ pub(crate) fn pay(
     }
     for (id, expr) in &cost.items {
         let context = Context::new(canon, world, presence, intent);
-        let count = item_count(eval::eval(&context, expr)?)?;
+        let count = build_item_count(eval::eval(&context, expr)?)?;
         let taken = -i64::from(count);
         match (world.actors_mut().get_mut::<component::Item>(actor_id)).shift(id, taken, None) {
             Err(Reason::Budget) => return Err(Reason::Budget),

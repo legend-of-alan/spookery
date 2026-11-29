@@ -602,7 +602,7 @@ Rowan";
     write_text(&path, &text.replacen("---\nRowan", rule, 1));
     stamp_pack_rev(pack);
     let canon = canon::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let rules = canon.rules.ids_in_order();
+    let rules = canon.rules.list_ids_in_order();
     assert!(rules.contains(&"cast:rowan/debt_grows"), "{rules:?}");
 }
 

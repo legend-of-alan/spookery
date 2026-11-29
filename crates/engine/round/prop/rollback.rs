@@ -110,7 +110,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let opened_save = save::emit(opened.world()).expect("the docks save writes");
     let mut world = parse_world(&opened_save, &Arc::new(canon));
     for (entity_id, key) in &carried {
-        let def = world.canon().meter_def(entity_id.as_ref(), key);
+        let def = world.canon().get_meter_def(entity_id.as_ref(), key);
         let base = Meter::at_base(def.expect("the meter's def"));
         let put = (world.entities_mut().get_mut::<Meter>(entity_id)).set(key, Some(base));
         put.expect("the meter goes on");

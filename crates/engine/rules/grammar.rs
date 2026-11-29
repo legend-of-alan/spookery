@@ -40,7 +40,10 @@ impl Actor {
     /// The actor this word names for `context`'s intent: the one acting, the verb's target, or
     /// an actor by id. A target that is a place, a path or an item names no actor, so it is
     /// `UNKNOWN_ID`.
-    pub(crate) fn actor_id<'a>(&'a self, context: &Context<'_, 'a>) -> Result<&'a ActorId, Reason> {
+    pub(crate) fn resolve_actor_id<'a>(
+        &'a self,
+        context: &Context<'_, 'a>,
+    ) -> Result<&'a ActorId, Reason> {
         match self {
             Actor::Self_ => context.intent.actor_id.as_ref().ok_or(Reason::Schema),
             Actor::Target => match &context.intent.target {
@@ -109,18 +112,20 @@ impl Object {
     /// Who holds the meter, flag or item this entity word names for `context`'s intent: `here` and
     /// `place:` are a place, `path:` is a path, `story:` is a story, `world` is the world,
     /// `target` on a verb whose target is a path is that path, and anyone else is an actor.
-    pub(crate) fn entity_id(&self, context: &Context) -> Result<entity::Id, Reason> {
+    pub(crate) fn resolve_entity_id(&self, context: &Context) -> Result<entity::Id, Reason> {
         match self {
             Object::Global => Ok(entity::Id::Global),
             Object::Story(id) => Ok(entity::Id::Story(id.clone())),
             Object::Path(id) => Ok(entity::Id::Path(id.clone())),
             Object::Place(id) => Ok(entity::Id::Place(id.clone())),
-            Object::Here => Ok(entity::Id::Place(context.actor_place_id()?.into())),
+            Object::Here => Ok(entity::Id::Place(context.resolve_actor_place_id()?.into())),
             Object::Actor(Actor::Target) => match &context.intent.target {
                 Target::Path(id) => Ok(entity::Id::Path(id.clone())),
-                _ => Ok(entity::Id::Actor(Actor::Target.actor_id(context)?.clone())),
+                _ => Ok(entity::Id::Actor(
+                    Actor::Target.resolve_actor_id(context)?.clone(),
+                )),
             },
-            Object::Actor(actor) => Ok(entity::Id::Actor(actor.actor_id(context)?.clone())),
+            Object::Actor(actor) => Ok(entity::Id::Actor(actor.resolve_actor_id(context)?.clone())),
         }
     }
 }
