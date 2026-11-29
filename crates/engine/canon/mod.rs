@@ -35,7 +35,6 @@ use map::Paths;
 use pack_files::{collect_files, collect_markdown_files, read_text};
 use refusal::{Diagnostics, FileText, Locator};
 
-#[derive(Debug)]
 pub struct Canon {
     pub pack_id: String,
     pub title: String,
