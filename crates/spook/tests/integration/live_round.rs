@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::support::{copy_pack, drain, fresh_dir, pack_arg, text_of, Process, WAIT_LIMIT};
+use crate::support::{copy_pack, create_fresh_dir, drain, pack_arg, text_of, Process, WAIT_LIMIT};
 
 /// Long enough for one call, one retry, and a slow CPU-only model.
 const ROUND_BOUND: Duration = Duration::from_secs(240);
@@ -52,7 +52,7 @@ fn a_live_model_plays_one_round() {
     wait_port(&addr, &mut host);
 
     let (proxy, calls) = start_proxy(upstream);
-    let gm_dir = fresh_dir("live-round-ai-gm");
+    let gm_dir = create_fresh_dir("live-round-ai-gm");
     let mut ai_gm = spawn_ai_gm(&gm_dir, &addr, &key, &format!("http://{proxy}"), &model);
     wait_text(&ai_gm, &ai_gm.stderr, "listening");
 

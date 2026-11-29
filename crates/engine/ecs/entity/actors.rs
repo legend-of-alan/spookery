@@ -49,7 +49,7 @@ impl entity::Collection for Actors {
         self.control_type.contains_key(id)
     }
 
-    fn ids<'a>(&'a self, _: &'a Canon) -> entity::query::Ids<'a, Self> {
+    fn list_ids<'a>(&'a self, _: &'a Canon) -> entity::query::Ids<'a, Self> {
         Box::new(self.control_type.keys())
     }
 }
@@ -67,7 +67,7 @@ entity::has!(Actors, Act, acts: undo::Store<BTreeMap<ActorId, Act>>);
 impl Reader<'_, Actors> {
     /// Each store's key, as the save writes it, with each actor id that store lists. The
     /// control type is left out: an actor exists when it has one.
-    pub(crate) fn ids_by_store(&self) -> BTreeSet<(&'static str, &ActorId)> {
+    pub(crate) fn list_ids_by_store(&self) -> BTreeSet<(&'static str, &ActorId)> {
         let Actors {
             control_type: _,
             place,

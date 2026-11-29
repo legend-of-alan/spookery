@@ -1,4 +1,4 @@
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, replay_world};
 use spookery_engine::{component, entity, ActorId};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -94,11 +94,11 @@ fn the_pack_adds_meter(world: &mut World, id: String, base: i64) {
 #[then(expr = "every actor reads {string} at {int} with no row in the save")]
 fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64) {
     let pack = host::pack(world);
-    let (now, saved) = (world_of(pack), support::save_of(pack));
+    let (now, saved) = (replay_world(pack), support::read_save_json(pack));
     for actor in now.actors().query::<ActorId>().iter() {
         let entity_id = entity::Id::Actor(actor.clone());
         let meter = now.entities().get::<component::Meter>(&entity_id);
-        assert_eq!(meter.value(&id), Ok(value), "{actor} {id}");
+        assert_eq!(meter.read_value(&id), Ok(value), "{actor} {id}");
         let row = &saved["actors"]["meters"][actor.as_str()][&id];
         assert!(row.is_null(), "{actor} {id}: {row}");
     }
@@ -152,10 +152,10 @@ async fn the_host_refuses_to_start(world: &mut World, code: String) {
 
 #[then(expr = "state_rev is 2")]
 fn state_rev_is_2(world: &mut World) {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     assert_eq!(now.state_rev, 2);
     assert_eq!(now.pack_rev, docks_pack_rev());
-    assert_eq!(place_of(&now, "rowan"), "docks_shop");
+    assert_eq!(read_place(&now, "rowan"), "docks_shop");
     assert_eq!(
         now.places()
             .get::<component::Item>(&"docks_shop".into())
@@ -171,13 +171,13 @@ fn keeps_the_hand_edit(world: &mut World) {
     let pack = host::pack(world);
     let rev = spookery_engine::canon::hash(pack).unwrap();
     assert_ne!(rev, docks_pack_rev());
-    let now = world_of(pack);
+    let now = replay_world(pack);
     assert_eq!(now.pack_rev, rev);
     assert_eq!(now.state_rev, 1);
     assert_eq!(now.world_time, 7);
     assert_eq!(now.round_index, 0);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
-    assert_eq!(place_of(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
 
 #[when(expr = "the shop's lamp oil is hand edited to {int}")]
@@ -197,7 +197,7 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
 
 #[then(expr = "the shop has {int} lamp oil")]
 fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     let shop = "docks_shop".into();
     let stock = now.places().get::<component::Item>(&shop);
     assert_eq!(stock.get("lamp_oil").copied(), Some(count));
@@ -229,7 +229,7 @@ fn rowan_moves_vigor_and_nell_joins(world: &mut World, offset: i64) {
 
 #[then(expr = "{word}'s vigor is at base {int} and offset {int}")]
 fn vigor_is_at(world: &mut World, actor: String, base: i64, offset: i64) {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     let id = actor.as_str().into();
     let vigor = now.actors().get::<component::Meter>(&id).get("vigor");
     let got = vigor.map(|vigor| (vigor.base, vigor.offset));

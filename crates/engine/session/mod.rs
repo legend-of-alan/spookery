@@ -235,7 +235,7 @@ impl<Lock> Session<Lock> {
     }
 
     /// Every PC in the cast.
-    pub fn pcs(&self) -> impl Iterator<Item = &ActorId> {
+    pub fn list_pcs(&self) -> impl Iterator<Item = &ActorId> {
         let actors = self.world.actors();
         let pcs = actors.query::<(ActorId, &component::ControlType)>();
         (pcs.iter())
@@ -246,7 +246,7 @@ impl<Lock> Session<Lock> {
     /// The PC `text` names, by id or name, ignoring case and outer spaces. `None` when no PC
     /// has that id or name, and `AMBIGUOUS_NAME` when two do.
     pub fn find_pc(&self, text: &str) -> Result<Option<ActorId>, Reason> {
-        let pcs = self.pcs().map(|id| {
+        let pcs = self.list_pcs().map(|id| {
             let name = self
                 .canon()
                 .get_name(id.as_str())
@@ -271,7 +271,7 @@ impl<Lock> Session<Lock> {
         play: impl FnOnce(&mut ecs::World, &[Intent]) -> Result<T, Reason>,
     ) -> Result<T, Reason> {
         self.world.open_round();
-        let point = self.world.savepoint();
+        let point = self.world.build_savepoint();
         let played = play(&mut self.world, &self.queue);
         match &played {
             Ok(_) => self.queue.clear(),
@@ -365,7 +365,7 @@ impl<Lock> Session<Lock> {
             verb,
             token,
         )?;
-        let target = target_for(rule, token)?;
+        let target = build_target(rule, token)?;
         if self.queue.iter().any(|queued| queued.id == line.id) {
             return Err(Reason::Schema);
         }
@@ -395,7 +395,7 @@ impl<Lock> Session<Lock> {
         let token = spec.target.as_deref().filter(|t| !t.is_empty());
         let (canon, world) = (self.canon(), &self.world);
         let rule = gate::pick(canon, world, &actor_id, Source::Gm, &verb_id, token)?;
-        let target = target_for(rule, token)?;
+        let target = build_target(rule, token)?;
         let id = match spec.id {
             Some(id) if !id.is_empty() => id,
             Some(_) => return Err(Reason::Schema),
@@ -437,7 +437,7 @@ impl<Lock> Session<Lock> {
         })
     }
 
-    pub fn player_scrollback(&self, actor_id: &ActorId) -> Result<Vec<tape::Record>, Reason> {
+    pub fn read_player_scrollback(&self, actor_id: &ActorId) -> Result<Vec<tape::Record>, Reason> {
         tape::read_recent(&self.root, actor_id.as_str())
     }
 
@@ -491,7 +491,7 @@ impl<Lock> Session<Lock> {
 
     /// One row per meter that one actor, place or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
-    fn carried_meter_rows(&self) -> Vec<String> {
+    fn format_carried_meter_rows(&self) -> Vec<String> {
         let carried = self
             .canon()
             .meters
@@ -506,7 +506,7 @@ impl<Lock> Session<Lock> {
             .chain(world_meters)
             .filter_map(|(entity_id, id)| {
                 let meter = self.world.entities().get::<component::Meter>(&entity_id);
-                let value = meter.value(id).ok()?;
+                let value = meter.read_value(id).ok()?;
                 let max = self.canon().get_meter_def(entity_id.as_ref(), id)?.max;
                 Some(format!("meter {entity_id} {id} {value} {max}"))
             })
@@ -535,7 +535,7 @@ impl<Lock> Session<Lock> {
                 effect::to_json(effect)
             ));
         }
-        rows.extend(self.carried_meter_rows());
+        rows.extend(self.format_carried_meter_rows());
         if rows.is_empty() {
             String::new()
         } else {
@@ -614,7 +614,7 @@ fn list_recipient_ids(
             ids.extend(seated.iter().map(ActorId::to_string));
         }
         Audience::Place(place) => {
-            let here = world.actors_at(place);
+            let here = world.list_actors_at(place);
             ids.extend(
                 seated
                     .iter()
@@ -637,7 +637,7 @@ fn list_recipient_ids(
 /// The target a typed token is for `rule`: none for a habit or a verb that takes none, else
 /// the token as the kind the verb takes. A token where none fits, or none where one is
 /// needed, is `SCHEMA`.
-fn target_for(rule: &Rule, token: Option<&str>) -> Result<Target, Reason> {
+fn build_target(rule: &Rule, token: Option<&str>) -> Result<Target, Reason> {
     match (rule.kind.target_kind(), token) {
         (TargetKind::None, None) => Ok(Target::Empty),
         (TargetKind::None, Some(_)) | (_, None) => Err(Reason::Schema),

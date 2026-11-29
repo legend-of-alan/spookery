@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::canon;
-use crate::diagnostic::{error, Diagnostic};
+use crate::diagnostic::Diagnostic;
 use crate::ecs;
 use crate::store::journal;
 use crate::store::save;
@@ -28,7 +28,7 @@ pub fn run(root: &Path) -> Vec<Diagnostic> {
         },
         Err(Reason::NotInSpec) => {}
         Err(reason) => diagnostics.push(
-            error(
+            Diagnostic::error(
                 "state/save.yaml",
                 reason,
                 "state/save.yaml could not be read",

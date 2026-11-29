@@ -1,4 +1,4 @@
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, replay_world};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -159,7 +159,11 @@ async fn play_and_ai_gm_and_a_stub(world: &mut World) {
     writeln!(play_in, "say hello").unwrap();
     play_in.flush().unwrap();
     wait_stub(&seen, 1, 0).await;
-    assert_eq!(world_of(&pack).world_time, 1080, "speech played a round");
+    assert_eq!(
+        replay_world(&pack).world_time,
+        1080,
+        "speech played a round"
+    );
     let first = seen.lock().unwrap().posts[0].clone();
     assert!(first.contains("end_turn"), "{first}");
     assert_chat_post(&first);
@@ -168,7 +172,7 @@ async fn play_and_ai_gm_and_a_stub(world: &mut World) {
     play_in.flush().unwrap();
     wait_stub(&seen, 2, 0).await;
     host::wait_suffix(&play.stdout, mark, "You are in Docks Street.").await;
-    assert_eq!(place_of(&world_of(&pack), "rowan"), "docks_street");
+    assert_eq!(read_place(&replay_world(&pack), "rowan"), "docks_street");
     let second = seen.lock().unwrap().posts[1].clone();
     assert!(second.contains("end_turn"), "{second}");
     assert_chat_post(&second);
@@ -176,7 +180,11 @@ async fn play_and_ai_gm_and_a_stub(world: &mut World) {
     writeln!(play_in, "look").unwrap();
     play_in.flush().unwrap();
     host::wait_suffix(&play.stdout, mark, "Exits:").await;
-    assert_eq!(world_of(&pack).world_time, 1085, "travel played two rounds");
+    assert_eq!(
+        replay_world(&pack).world_time,
+        1085,
+        "travel played two rounds"
+    );
     assert_eq!(seen.lock().unwrap().posts.len(), 2);
     assert!(
         support::text_of(&ai_gm_stdout).is_empty(),
@@ -195,7 +203,7 @@ async fn a_docks_table_with_the_scripted_ai_gm_and_a_seated_player(world: &mut W
     host::listen(world, &pack).await;
     world.ai_gm = Some(start_ai_gm(world, world.model.clone()).await);
     host::seat_rowan(world, &pack).await;
-    world.start_ticks = world_of(&pack).world_time;
+    world.start_ticks = replay_world(&pack).world_time;
     world.pack = Some(pack);
 }
 
@@ -242,7 +250,7 @@ async fn the_player_tries_exert(world: &mut World) {
 
 #[then(expr = "world time moved one round")]
 fn world_time_moved_one_round(world: &mut World) {
-    let world_time = world_of(host::pack(world)).world_time;
+    let world_time = replay_world(host::pack(world)).world_time;
     assert_eq!(
         world_time,
         world.start_ticks + 5,
@@ -297,7 +305,7 @@ async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut Wo
     model.hold_next();
     let gm = start_ai_gm(world, model.clone()).await;
     host::seat_rowan(world, &pack).await;
-    world.start_ticks = world_of(&pack).world_time;
+    world.start_ticks = replay_world(&pack).world_time;
     host::player_send(world, "say hello", "\"kind\":\"say\"").await;
     host::poll_until("the say's model call", async || match model.calls().len() {
         1 => Ok(()),
@@ -458,12 +466,12 @@ pub(crate) async fn queued_travel(world: &mut World, label: &str) -> (PathBuf, u
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
     host::seat_rowan(world, &pack).await;
-    world.start_ticks = world_of(&pack).world_time;
+    world.start_ticks = replay_world(&pack).world_time;
     world.mark = host::player_send(world, "travel docks_street", "\"kind\":\"queued\"")
         .await
         .0;
     assert_eq!(
-        world_of(&pack).world_time,
+        replay_world(&pack).world_time,
         world.start_ticks,
         "travel committed before the host"
     );

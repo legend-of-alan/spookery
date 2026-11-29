@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::hash::blake2s_tagged;
+use crate::hash::compute_blake2s_tagged;
 use crate::store::journal;
 use crate::store::records;
 use crate::store::save;
@@ -123,7 +123,7 @@ fn check_bundle_starts<'a>(
         };
         current = fs::read(journal::build_checkpoint_path(pack, checkpoint.state_rev))
             .map_err(|_| diverged("missing snapshot"))?;
-        if blake2s_tagged(&current) != checkpoint.state_hash {
+        if compute_blake2s_tagged(&current) != checkpoint.state_hash {
             return Err(diverged("state hash differed")
                 .with_replayed_bytes(current)
                 .into());
@@ -140,7 +140,7 @@ fn check_bundle_end(
 ) -> Result<Vec<u8>, replay::Error> {
     let end = end.map_err(|err| read_first_diverged_line(pack, err))?;
     if let Some(checkpoint) = journal::find_latest_checkpoint(entries) {
-        if blake2s_tagged(&end) != checkpoint.state_hash {
+        if compute_blake2s_tagged(&end) != checkpoint.state_hash {
             let detail = format!("{bundle}: state hash differed");
             return Err(replay::build_checkpoint_divergence(
                 checkpoint.state_rev,
@@ -173,7 +173,7 @@ fn check_save(pack: &Path, entries: &[records::Record], base: &[u8]) -> Result<(
         }
     }
     if let Some(checkpoint) = journal::find_latest_checkpoint(entries) {
-        if blake2s_tagged(&live) != checkpoint.state_hash {
+        if compute_blake2s_tagged(&live) != checkpoint.state_hash {
             let snap = fs::read(journal::build_checkpoint_path(pack, checkpoint.state_rev)).ok();
             let diverged = replay::Divergence {
                 replayed_bytes: snap,

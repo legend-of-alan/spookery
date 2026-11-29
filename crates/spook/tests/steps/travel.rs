@@ -1,4 +1,4 @@
-use spookery_engine::testing::{is_busy, place_of, world_of};
+use spookery_engine::testing::{is_busy, read_place, replay_world};
 use std::fs;
 use std::path::Path;
 
@@ -74,8 +74,8 @@ fn refused_no_exit_and_stays(world: &mut World, place: String) {
         "{}",
         world.player_added
     );
-    let now = world_of(host::pack(world));
-    assert_eq!(place_of(&now, "rowan"), place);
+    let now = replay_world(host::pack(world));
+    assert_eq!(read_place(&now, "rowan"), place);
     assert_eq!(now.world_time, 1080);
 }
 
@@ -107,12 +107,12 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
 
 #[when(expr = "rowan travels via stairs")]
 async fn rowan_travels_via_stairs(world: &mut World) {
-    let before = world_of(host::pack(world));
+    let before = replay_world(host::pack(world));
     world.scratch = format!(
         "{} {} {}",
         before.world_time,
         before.round_index,
-        place_of(&before, "rowan")
+        read_place(&before, "rowan")
     );
     let (_mark, added) = host::player_send(world, "travel stairs", "locked").await;
     world.player_added = added;
@@ -121,11 +121,11 @@ async fn rowan_travels_via_stairs(world: &mut World) {
 #[then(expr = "rowan sees {string} and no state changes")]
 fn rowan_sees_locked_and_nothing_changes(world: &mut World, text: String) {
     assert!(world.player_added.contains(&text), "{}", world.player_added);
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     let mut parts = world.scratch.split(' ');
     assert_eq!(now.world_time.to_string(), parts.next().unwrap());
     assert_eq!(now.round_index.to_string(), parts.next().unwrap());
-    assert_eq!(place_of(&now, "rowan"), parts.next().unwrap());
+    assert_eq!(read_place(&now, "rowan"), parts.next().unwrap());
     assert_eq!(
         now.actors()
             .get::<component::Item>(&"rowan".into())
@@ -156,7 +156,7 @@ async fn a_place_rule_teleports(world: &mut World) {
 async fn the_pc_reaches_the_cellar(world: &mut World) {
     let (_mark, added) = host::player_send(world, "slip", "cellar").await;
     assert_eq!(
-        place_of(&world_of(host::pack(world)), "rowan"),
+        read_place(&replay_world(host::pack(world)), "rowan"),
         "cellar",
         "{added}"
     );
@@ -164,9 +164,9 @@ async fn the_pc_reaches_the_cellar(world: &mut World) {
 
 #[then(expr = "the world is at tick 1300 and rowan is in mira_rooms")]
 fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     assert_eq!(now.world_time, EVENING + 10);
-    assert_eq!(place_of(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
 
 #[then(expr = "rowan's line shows {string}")]
@@ -213,14 +213,14 @@ async fn rowan_travels_in_the_evening_round(world: &mut World) {
 
 #[then(expr = "the round still ends at tick 1295")]
 fn the_round_still_ends_at_tick_1295(world: &mut World) {
-    assert_eq!(world_of(host::pack(world)).world_time, EVENING + 5);
+    assert_eq!(replay_world(host::pack(world)).world_time, EVENING + 5);
 }
 
 #[then(expr = "a verb from rowan is accepted from the round starting at tick 1295")]
 async fn the_next_round_accepts_a_verb(world: &mut World) {
     let (_mark, added) = host::player_send(world, "wait", "\"kind\":").await;
     assert!(!added.contains("BUSY"), "{added}");
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     assert_eq!(now.world_time, EVENING + 10);
     assert!(!is_busy(&now, "rowan"));
 }
@@ -238,9 +238,9 @@ fn rounds_never_shorten(_world: &mut World) {
     drop(seated_session);
     let idle = copy_pack("docks", "idle-length");
     spookery_engine::testing::play_empty_round(&idle);
-    let start = world_of(&copy_pack("docks", "start-time")).world_time;
-    assert_eq!(world_of(&seated).world_time - start, 5);
-    assert_eq!(world_of(&idle).world_time - start, 60);
+    let start = replay_world(&copy_pack("docks", "start-time")).world_time;
+    assert_eq!(replay_world(&seated).world_time - start, 5);
+    assert_eq!(replay_world(&idle).world_time - start, 60);
 }
 
 #[given(expr = "rowan and nell are seated and both busy, with no GM")]
@@ -279,9 +279,9 @@ async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
     let (mark, _added) = host::player_send(world, "wait", "BUSY").await;
     let rounds = host::wait_rounds_to_view(world, mark).await;
     assert_eq!(rounds, [EVENING + 5, EVENING + 10]);
-    let now = world_of(host::pack(world));
-    assert_eq!(place_of(&now, "nell"), "docks_street");
-    assert_eq!(place_of(&now, "rowan"), "mira_rooms");
+    let now = replay_world(host::pack(world));
+    assert_eq!(read_place(&now, "nell"), "docks_street");
+    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
 
 #[given(expr = "a GM is seated and both PCs are busy")]
@@ -293,12 +293,12 @@ async fn a_gm_and_two_busy_pcs(world: &mut World) {
 #[then(expr = "nothing advances until the GM commits")]
 async fn nothing_advances_until_commit(world: &mut World) {
     let pack = host::pack(world).to_path_buf();
-    let before = world_of(&pack).world_time;
+    let before = replay_world(&pack).world_time;
     let (_mark, added) = host::player_send(world, "wait", "BUSY").await;
     assert!(added.contains("BUSY"), "{added}");
-    assert_eq!(world_of(&pack).world_time, before);
+    assert_eq!(replay_world(&pack).world_time, before);
     let _ = host::gm_tool_call(world, 9, "commit", r#"{"include_round":true}"#).await;
-    assert!(world_of(&pack).world_time > before);
+    assert!(replay_world(&pack).world_time > before);
 }
 
 #[given(expr = "busy_until is 200 rounds away and max_fastforward_rounds is 12")]
@@ -323,9 +323,9 @@ async fn twelve_rounds_then_more(world: &mut World) {
         12,
         "first burst"
     );
-    let mid = world_of(&pack).world_time;
+    let mid = replay_world(&pack).world_time;
     assert_eq!(mid, EVENING + 12 * 5);
-    assert!(is_busy(&world_of(&pack), "rowan"));
+    assert!(is_busy(&replay_world(&pack), "rowan"));
     let (mark, added) = host::player_send(world, "wait", "BUSY").await;
     assert!(added.contains("BUSY"), "{added}");
     assert_eq!(
@@ -333,7 +333,7 @@ async fn twelve_rounds_then_more(world: &mut World) {
         12,
         "second burst"
     );
-    assert_eq!(world_of(&pack).world_time, mid + 12 * 5);
+    assert_eq!(replay_world(&pack).world_time, mid + 12 * 5);
 }
 
 #[given(expr = "rowan visited the shop and mira_rooms in an earlier session")]
@@ -426,7 +426,7 @@ async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
     for line in way {
         commit_line(world, line).await;
     }
-    world.start_ticks = world_of(&pack).world_time;
+    world.start_ticks = replay_world(&pack).world_time;
     commit_line(world, lane).await;
 }
 
@@ -439,8 +439,8 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
         .find(|exit| exit.path_id == "gate_yard.mill_lane");
     let lane_ticks = lane.unwrap().ticks;
     assert!(lane_ticks > 0);
-    let now = world_of(&pack);
-    assert_eq!(place_of(&now, "harbormouse"), "mill_lane");
+    let now = replay_world(&pack);
+    assert_eq!(read_place(&now, "harbormouse"), "mill_lane");
     assert_eq!(now.world_time - world.start_ticks, lane_ticks);
     let flags = now
         .entities()

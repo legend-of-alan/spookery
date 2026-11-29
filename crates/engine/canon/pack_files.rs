@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::canon::refusal::{FileText, Locator};
-use crate::diagnostic::{error, schema_error, Diagnostic};
+use crate::diagnostic::Diagnostic;
 use crate::Reason;
 
 /// A Markdown file split at its frontmatter fence. `text` is the whole file, and
@@ -30,7 +30,7 @@ pub(super) fn collect_markdown_files(root: &Path, dir: &str) -> Vec<Result<Page,
             continue;
         }
         let Ok(text) = String::from_utf8(bytes) else {
-            pages.push(Err(vec![schema_error(
+            pages.push(Err(vec![Diagnostic::schema_error(
                 &file,
                 "this file is not UTF-8 text",
                 "save it as UTF-8",
@@ -62,7 +62,7 @@ pub(super) fn refuse_unreadable_dir(dir: &str) -> Diagnostic {
 pub(super) fn read_text(root: &Path, file: &str) -> Result<String, Vec<Diagnostic>> {
     let file_path = root.join(file);
     if !file_path.is_file() {
-        return Err(vec![error(
+        return Err(vec![Diagnostic::error(
             file,
             Reason::NotInSpec,
             &format!("{file} is missing"),
@@ -71,7 +71,7 @@ pub(super) fn read_text(root: &Path, file: &str) -> Result<String, Vec<Diagnosti
         .at_key_path("schema")]);
     }
     fs::read_to_string(&file_path).map_err(|_| {
-        vec![error(
+        vec![Diagnostic::error(
             file,
             Reason::Schema,
             "this file could not be read as UTF-8 text",
@@ -120,7 +120,7 @@ fn split_frontmatter<'a>(file: &str, text: &'a str) -> Result<(&'a str, &'a str)
     {
         Some(rest) => rest,
         None => {
-            return Err(vec![schema_error(
+            return Err(vec![Diagnostic::schema_error(
                 file,
                 "this file has no YAML frontmatter",
                 "start with a --- line and close the header with ---",
@@ -138,7 +138,7 @@ fn split_frontmatter<'a>(file: &str, text: &'a str) -> Result<(&'a str, &'a str)
     if rest.ends_with("\n---") {
         return Ok((&text[..text.len() - 4], ""));
     }
-    Err(vec![schema_error(
+    Err(vec![Diagnostic::schema_error(
         file,
         "this file has no closing frontmatter fence",
         "close the header with a --- line",

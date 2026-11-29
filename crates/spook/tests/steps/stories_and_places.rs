@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, replay_world};
 use spookery_engine::{component, entity, Presence};
 
 use super::common::{add_verb, format_meter_row};
@@ -104,8 +104,8 @@ fn story_declares_a_shown_meter(world: &mut World, story: String, key: String) {
 fn rowan_and_wren_are_seated_apart(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_table(world, &pack, |now, seated| {
-        assert_eq!(place_of(now, "rowan"), "docks_shop");
-        assert_eq!(place_of(now, "wren"), "docks_street");
+        assert_eq!(read_place(now, "rowan"), "docks_shop");
+        assert_eq!(read_place(now, "wren"), "docks_street");
         set_present(seated, &["rowan", "wren"]);
     });
 }
@@ -156,7 +156,7 @@ fn the_rule_runs(world: &mut World) {
 #[then(expr = "the GM sees dread change on the ending story")]
 fn the_gm_sees_dread(world: &mut World) {
     assert_gm_saw(world, "story_meter ending dread");
-    let now = world_of(world.pack.as_deref().unwrap());
+    let now = replay_world(world.pack.as_deref().unwrap());
     let ending = "ending".into();
     let meters = now.stories().get::<component::Meter>(&ending);
     assert_eq!(meters.get("dread").unwrap().offset, 1);
@@ -186,7 +186,7 @@ fn a_rule_tests_the_flag(world: &mut World, id: String, of: String) {
         ),
     );
     migrate_and_play(world, vec![intent("test", "rowan", "test_mark", None)]);
-    assert!(world_of(&pack)
+    assert!(replay_world(&pack)
         .entities()
         .get::<component::Flag>(&entity::Id::Global)
         .contains("mark_seen"));
@@ -282,7 +282,7 @@ fn a_rule_gives_lamp_oil(world: &mut World, of: String) {
 
 #[then(expr = "the attic holds 1 lamp_oil")]
 fn the_attic_holds_lamp_oil(world: &mut World) {
-    let now = world_of(world.pack.as_deref().unwrap());
+    let now = replay_world(world.pack.as_deref().unwrap());
     let attic = "attic".into();
     let oil = now.places().get::<component::Item>(&attic).get("lamp_oil");
     assert_eq!(oil, Some(&1));

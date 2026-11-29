@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The key `id` has under `parent`. It clones both: std's maps look a key up by a borrowed
 /// form only through `Borrow`, which a pair of owned strings cannot give to `(&Id, &str)`.
-fn key_of<Id: Clone>(parent: &Id, id: &str) -> (Id, String) {
+fn build_key<Id: Clone>(parent: &Id, id: &str) -> (Id, String) {
     (parent.clone(), id.to_string())
 }
 
@@ -18,15 +18,15 @@ pub(crate) fn get<'a, Id: Ord + Clone, V>(
     parent: &Id,
     id: &str,
 ) -> Option<&'a V> {
-    map.get(&key_of(parent, id))
+    map.get(&build_key(parent, id))
 }
 
 /// The entries `parent` holds in a map keyed by `(parent, id)`, in id order.
-pub(crate) fn entries_of<'a, Id: Ord + Clone, V>(
+pub(crate) fn list_entries<'a, Id: Ord + Clone, V>(
     map: &'a BTreeMap<(Id, String), V>,
     parent: &'a Id,
 ) -> impl Iterator<Item = (&'a str, &'a V)> {
-    map.range(key_of(parent, "")..)
+    map.range(build_key(parent, "")..)
         .take_while(move |((held_by, _), _)| held_by == parent)
         .map(|((_, id), value)| (id.as_str(), value))
 }

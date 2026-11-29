@@ -7,7 +7,7 @@ use spookery_engine::{component, entity, Presence};
 
 use super::rules::open;
 use super::triggers::world_flags;
-use crate::support::{append, copy_pack, edit_save, stamp_pack_rev, world_of};
+use crate::support::{append, copy_pack, edit_save, replay_world, stamp_pack_rev};
 use crate::World;
 
 const PCS: [&str; 3] = ["rowan", "wren", "harbormouse"];
@@ -104,12 +104,12 @@ fn open_close_open(world: &mut World) {
 
 #[then(expr = "the bell rings twice this round, raising Rowan's vigor by 2")]
 fn the_bell_rings_twice(world: &mut World) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let rowan = entity::Id::Actor("rowan".into());
     assert_eq!(
         now.entities()
             .get::<component::Meter>(&rowan)
-            .value("vigor"),
+            .read_value("vigor"),
         Ok(3)
     );
 }
@@ -130,8 +130,8 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 #[then(expr = "Wren is refused because the gate is locked")]
 fn wren_is_refused(world: &mut World) {
     assert_eq!(world.scratch, "wren NOT_IN_SPEC");
-    let now = world_of(world.pack.as_ref().unwrap());
-    assert_eq!(crate::support::place_of(&now, "rowan"), "docks_street");
+    let now = replay_world(world.pack.as_ref().unwrap());
+    assert_eq!(crate::support::read_place(&now, "rowan"), "docks_street");
     let world_flags = now.entities();
     assert!(world_flags
         .get::<component::Flag>(&entity::Id::Global)
@@ -157,7 +157,7 @@ fn two_chains_at_depth_one(world: &mut World) {
 
 #[then(expr = "both rules ran")]
 fn both_chains_ran(world: &mut World) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     for flag in ["rang", "echoed"] {
         assert!(flags.contains(flag), "{:?}", world_flags(&now));

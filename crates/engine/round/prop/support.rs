@@ -92,7 +92,7 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
         for plan in &round.verbs {
             queue_verb(&mut session, plan);
         }
-        let pcs = pc_count(&session);
+        let pcs = count_pcs(&session);
         for pc in 0..pcs {
             queue_verb(
                 &mut session,
@@ -110,7 +110,7 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
     Ok(())
 }
 
-fn pc_count(session: &session::Session) -> usize {
+fn count_pcs(session: &session::Session) -> usize {
     session
         .world()
         .actors()
@@ -157,13 +157,13 @@ fn queue_verb(session: &mut session::Session, plan: &VerbPlan) {
     }
     let actor = &pcs[plan.pc % pcs.len()];
     let verb = VERBS[plan.verb % VERBS.len()];
-    let Some(target) = target_for(session, actor, verb, plan.token) else {
+    let Some(target) = choose_target(session, actor, verb, plan.token) else {
         return;
     };
     let _ = session.queue_player_verb(&Presence::default(), actor, verb, target.token());
 }
 
-fn target_for(
+fn choose_target(
     session: &session::Session,
     actor: &ActorId,
     verb: &str,
@@ -181,7 +181,7 @@ fn target_for(
             ))
         }
         "take" | "drop" | "use" | "wield" => {
-            let items = item_tokens(session, actor);
+            let items = list_item_tokens(session, actor);
             if items.is_empty() {
                 return None;
             }
@@ -191,7 +191,7 @@ fn target_for(
     }
 }
 
-fn item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> {
+fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> {
     let mut ids: Vec<String> = session.canon().items.keys().cloned().collect();
     let world = session.world();
     if let Some(place) = world.actors().get::<component::Place>(actor).place_id() {
@@ -216,8 +216,8 @@ pub(crate) fn assert_replay_matches(pack: &Path) -> Result<(), TestCaseError> {
             "the rounds wrote no record".to_string(),
         ));
     };
-    let replayed = crate::hash::blake2s_tagged(&report.now_yaml);
-    let recorded = crate::testing::journal::state_hash(last);
+    let replayed = crate::hash::compute_blake2s_tagged(&report.now_yaml);
+    let recorded = crate::testing::journal::read_state_hash(last);
     if replayed == recorded {
         return Ok(());
     }

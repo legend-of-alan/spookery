@@ -42,7 +42,7 @@ pub(crate) fn afford(context: &Context, cost: &Cost) -> Result<(), gate::Refusal
             return Err(cant_afford(key));
         }
         let current =
-            modifier::value(world.actors(), actor_id, key).map_err(|_| cant_afford(key))?;
+            modifier::read_value(world.actors(), actor_id, key).map_err(|_| cant_afford(key))?;
         if current < amount {
             return Err(cant_afford(key));
         }

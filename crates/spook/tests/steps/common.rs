@@ -1,6 +1,6 @@
 //! Steps used by more than one cucumber program.
 
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, replay_world};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -576,7 +576,7 @@ pub(crate) fn set_busy(
 ) {
     let canon = now.canon().clone();
     let path_def = canon.paths.get(&path_id.into());
-    let exit = path_def.and_then(|path_def| path_def.exit_from(from_place_id));
+    let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
     let (mut actors, actor_id) = (now.actors_mut(), actor_id.into());
     actors
@@ -740,7 +740,7 @@ fn stdout_is_empty(world: &mut World) {
 
 #[then(expr = "world_time is 1080")]
 fn world_time_is_1080(world: &mut World) {
-    assert_eq!(world_of(host::pack(world)).world_time, 1080);
+    assert_eq!(replay_world(host::pack(world)).world_time, 1080);
 }
 
 #[then(expr = "world_time is 1085")]
@@ -760,15 +760,15 @@ pub(crate) fn resolve_id(canon: &spookery_engine::testing::Canon, text: &str) ->
 #[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 #[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 fn is_in(world: &mut World, actor: String, place: String) {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     let [actor, place] =
         [&actor, &place].map(|text| resolve_id(now.canon(), text.trim_matches('"')));
-    assert_eq!(place_of(&now, &actor), place);
+    assert_eq!(read_place(&now, &actor), place);
 }
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]
 fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     let actor = resolve_id(now.canon(), &actor);
     let flags = flags_of(&now, &actor);
     assert_eq!(flags.contains(&flag), has == "has", "{actor}: {flags:?}");
@@ -816,12 +816,12 @@ async fn the_gm_commits_the_round(world: &mut World) {
 
 #[then(expr = "one round was played")]
 fn one_round_was_played(world: &mut World) {
-    assert_eq!(world_of(host::pack(world)).round_index, 1);
+    assert_eq!(replay_world(host::pack(world)).round_index, 1);
 }
 
 #[then(expr = "no round was played")]
 fn no_round_was_played(world: &mut World) {
-    assert_eq!(world_of(host::pack(world)).round_index, 0);
+    assert_eq!(replay_world(host::pack(world)).round_index, 0);
 }
 
 #[then(expr = "save.yaml is unchanged since the seat")]
@@ -889,7 +889,7 @@ async fn the_stairs_cost_ten_ticks(world: &mut World) {
 
 #[when(expr = "rowan travels via stairs at tick {int}")]
 async fn rowan_travels_via_stairs(world: &mut World, tick: u64) {
-    assert_eq!(world_of(host::pack(world)).world_time, tick);
+    assert_eq!(replay_world(host::pack(world)).world_time, tick);
     let (mark, added) = host::player_send(world, "travel stairs", "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;

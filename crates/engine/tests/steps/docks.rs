@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use spookery_engine::testing::{
-    self as support, act_of, place_of, play_empty_round, resume, stamp_pack_rev, world_of,
+    self as support, play_empty_round, read_act, read_place, replay_world, resume, stamp_pack_rev,
     write_save, Canon,
 };
 use spookery_engine::{
@@ -40,7 +40,7 @@ fn write_text(path: &Path, text: &str) {
     fs::write(path, text).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
 
-fn lamp_oil(world: &ecs::World) -> u32 {
+fn count_lamp_oil(world: &ecs::World) -> u32 {
     let shop = PlaceId::from("docks_shop");
     let items = world.places().get::<component::Item>(&shop);
     *items.get("lamp_oil").expect("lamp_oil missing")
@@ -109,9 +109,9 @@ fn rowan() -> Presence {
 fn evening_note() {
     let pack = support::copy_pack("docks", "evening");
     play_empty_round(&pack);
-    let world = world_of(&pack);
-    assert_eq!(lamp_oil(&world), 4);
-    assert_eq!(place_of(&world, "mira"), "mira_rooms");
+    let world = replay_world(&pack);
+    assert_eq!(count_lamp_oil(&world), 4);
+    assert_eq!(read_place(&world, "mira"), "mira_rooms");
     let notes = world.globals().get::<Note>(&globals::Id);
     let door = notes.get("note_mira_door").expect("the door note");
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
@@ -122,7 +122,7 @@ fn evening_note() {
 fn morning_restock() {
     let pack = support::copy_pack("docks", "morning");
     {
-        let mut world = world_of(&pack);
+        let mut world = replay_world(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -132,11 +132,11 @@ fn morning_restock() {
             .unwrap();
         write_save(&pack, &world);
     }
-    assert_eq!(place_of(&world_of(&pack), "mira"), "mira_rooms");
+    assert_eq!(read_place(&replay_world(&pack), "mira"), "mira_rooms");
     play_empty_round(&pack);
-    let world = world_of(&pack);
-    assert_eq!(lamp_oil(&world), 8);
-    assert_eq!(place_of(&world, "mira"), "mira_rooms");
+    let world = replay_world(&pack);
+    assert_eq!(count_lamp_oil(&world), 8);
+    assert_eq!(read_place(&world, "mira"), "mira_rooms");
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
     let _ = fs::remove_dir_all(&pack);
 }
@@ -144,7 +144,7 @@ fn morning_restock() {
 fn capped_restock() -> u32 {
     let pack = support::copy_pack("docks", "capped");
     {
-        let mut world = world_of(&pack);
+        let mut world = replay_world(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -161,7 +161,7 @@ fn capped_restock() -> u32 {
         write_save(&pack, &world);
     }
     play_empty_round(&pack);
-    let oil = lamp_oil(&world_of(&pack));
+    let oil = count_lamp_oil(&replay_world(&pack));
     let _ = fs::remove_dir_all(&pack);
     oil
 }
@@ -169,13 +169,13 @@ fn capped_restock() -> u32 {
 fn off_hours_hold() {
     let pack = support::copy_pack("docks", "off-hours");
     {
-        let mut world = world_of(&pack);
+        let mut world = replay_world(&pack);
         leave_door_note(&mut world);
         write_save(&pack, &world);
     }
     play_empty_round(&pack);
-    let world = world_of(&pack);
-    assert_eq!(lamp_oil(&world), 4);
+    let world = replay_world(&pack);
+    assert_eq!(count_lamp_oil(&world), 4);
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
     let _ = fs::remove_dir_all(&pack);
 }
@@ -183,7 +183,7 @@ fn off_hours_hold() {
 fn player_in_the_shop() {
     let pack = support::copy_pack("docks", "present");
     {
-        let mut world = world_of(&pack);
+        let mut world = replay_world(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -198,10 +198,10 @@ fn player_in_the_shop() {
     opened
         .play(&rowan(), &wall)
         .unwrap_or_else(|err| panic!("round: {err}"));
-    let world = world_of(&pack);
-    assert_eq!(lamp_oil(&world), 4);
+    let world = replay_world(&pack);
+    assert_eq!(count_lamp_oil(&world), 4);
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
-    assert_eq!(act_of(&world, "mira").last_act_round, 0);
+    assert_eq!(read_act(&world, "mira").last_act_round, 0);
     let _ = fs::remove_dir_all(&pack);
 }
 
@@ -226,7 +226,7 @@ fn queue_gm_intent(opened: &mut spookery_engine::Session, id: &str, actor: &str,
 fn gm_restocks() {
     let pack = support::copy_pack("docks", "gm-restock");
     {
-        let mut world = world_of(&pack);
+        let mut world = replay_world(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -240,7 +240,7 @@ fn gm_restocks() {
     let wall = opened.world().last_round_at.clone();
     queue_gm_intent(&mut opened, "gm-1", "mira", "restock_lamp_oil");
     opened.play(&rowan(), &wall).unwrap();
-    assert_eq!(lamp_oil(opened.world()), 8);
+    assert_eq!(count_lamp_oil(opened.world()), 8);
     assert_eq!(
         note_ids(opened.world()),
         ["note_ledger_short", "note_mira_door"]
@@ -260,7 +260,7 @@ fn claimed_note_sorts_first() {
     .unwrap();
     stamp_pack_rev(&pack);
     {
-        let mut world = world_of(&pack);
+        let mut world = replay_world(&pack);
         world
             .actors_mut()
             .get_mut::<component::Place>(&"mira".into())
@@ -282,7 +282,7 @@ fn claimed_note_sorts_first() {
     let door = notes.get("note_mira_door").expect("the door note");
     assert_eq!(door.to_ids, BTreeSet::from(["rowan".into()]));
     assert_eq!(
-        act_of(world, "bram").last_act_round,
+        read_act(world, "bram").last_act_round,
         0,
         "bram's wait landed"
     );
@@ -296,7 +296,7 @@ fn play_idle_to_cap() {
 
 fn play_idle_for(hours: u64, rounds: u64) {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let pack = support::fresh_dir("play_idle");
+    let pack = support::create_fresh_dir("play_idle");
     let _ = fs::remove_dir_all(&pack);
     let rules = manifest.join("../../tests/packs/docks/rules");
     write_text(
@@ -375,7 +375,7 @@ Rowan.
 fn a_busy_npc_skips() {
     let pack = support::copy_pack("docks", "busy");
     {
-        let mut world = world_of(&pack);
+        let mut world = replay_world(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         let mut actors = world.actors_mut();
@@ -391,16 +391,16 @@ fn a_busy_npc_skips() {
         write_save(&pack, &world);
     }
     play_empty_round(&pack);
-    let world = world_of(&pack);
-    assert_eq!(lamp_oil(&world), 4);
-    assert_eq!(act_of(&world, "mira").last_act_round, 0);
-    assert_eq!(act_of(&world, "bram").last_act_round, 0);
+    let world = replay_world(&pack);
+    assert_eq!(count_lamp_oil(&world), 4);
+    assert_eq!(read_act(&world, "mira").last_act_round, 0);
+    assert_eq!(read_act(&world, "bram").last_act_round, 0);
     let _ = fs::remove_dir_all(&pack);
 }
 
 fn budget_caps() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let pack = support::fresh_dir("budget");
+    let pack = support::create_fresh_dir("budget");
     let _ = fs::remove_dir_all(&pack);
     let rules = manifest.join("../../tests/packs/docks/rules");
     write_text(
@@ -467,7 +467,7 @@ rules:
     }
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     play_empty_round(&pack);
-    let world = world_of(&pack);
+    let world = replay_world(&pack);
     assert_eq!(world.round_index, 1);
     assert_eq!(
         world
@@ -522,7 +522,7 @@ fn play_mark(pack: &Path) -> ecs::World {
         .unwrap();
     let played = opened.commit_then_fast_forward(&rowan(), &wall).unwrap();
     assert!(!played.is_empty(), "mark mira did not commit");
-    world_of(pack)
+    replay_world(pack)
 }
 
 fn effects_run_on_both_outcomes_and_lists_run_on_one() {
@@ -563,10 +563,10 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
 
 fn rowans_debt(pack: &Path) -> i64 {
     let rowan = entity::Id::Actor("rowan".into());
-    world_of(pack)
+    replay_world(pack)
         .entities()
         .get::<component::Meter>(&rowan)
-        .value("assassination_debt")
+        .read_value("assassination_debt")
         .unwrap_or_else(|err| panic!("assassination_debt: {err}"))
 }
 
@@ -612,7 +612,7 @@ fn twelve_empty_rounds_pass(world: &mut World) {
         play_empty_round(world.pack());
     }
     assert_eq!(
-        world_of(world.pack()).round_index,
+        replay_world(world.pack()).round_index,
         12,
         "twelve empty-table rounds commit"
     );
@@ -717,7 +717,7 @@ fn the_next_host_opens_at_the_same_state(world: &mut World) {
     let host = resume(world.pack());
     assert_eq!(host.world().state_rev, before.state_rev);
     let before = ecs::World::new(before, host.world().canon().clone());
-    assert_eq!(lamp_oil(host.world()), lamp_oil(&before));
+    assert_eq!(count_lamp_oil(host.world()), count_lamp_oil(&before));
 }
 
 #[then(expr = "no .tmp file remains under state\\/")]

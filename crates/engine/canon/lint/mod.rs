@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::canon::map::{self, PathDef, OPEN};
 use crate::canon::{item, place, Canon};
-use crate::diagnostic::{schema_error, warning, Diagnostic};
+use crate::diagnostic::Diagnostic;
 use crate::ecs::component::modifier;
 use crate::ecs::id::PlaceId;
 use crate::rules::cond::{self, Cond};
@@ -31,7 +31,8 @@ pub(super) fn find_unknown_path_ids(
         );
         let mut refuse = |field: &str, message: String, hint: &str| {
             let key_path = format!("paths[{index}]{field}");
-            diagnostics.push(schema_error(map::FILE, &message, hint).at_key_path(key_path));
+            diagnostics
+                .push(Diagnostic::schema_error(map::FILE, &message, hint).at_key_path(key_path));
         };
         for end_place_id in (path_def.end_place_ids.iter()).filter(|id| !places.contains_key(*id)) {
             let message =
@@ -78,7 +79,7 @@ pub(super) fn find_unknown_modifiers(
         rule.visit_templates(|effect| match effect {
             EffectTemplate::Modifier { id, .. } if !modifiers.contains_key(id) => {
                 diagnostics.push(
-                    schema_error(
+                    Diagnostic::schema_error(
                         &rule.file,
                         &format!(
                             "rule '{}' applies modifier '{id}', which is not in rules/modifiers.yaml",
@@ -96,7 +97,7 @@ pub(super) fn find_unknown_modifiers(
 }
 
 pub(crate) fn refuse_unknown_item(file: &str, id: &str, key_path: &str) -> Diagnostic {
-    schema_error(
+    Diagnostic::schema_error(
         file,
         &format!("unknown item '{id}'"),
         &format!("add world/items/{id}.md"),
@@ -152,8 +153,10 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
                 if id == OPEN || is_ever_set(id.as_str()) {
                     return;
                 }
-                diagnostics
-                    .push(warning(file, &unset_message(id), hint).at_key_path(key_path.clone()));
+                diagnostics.push(
+                    Diagnostic::warning(file, &unset_message(id), hint)
+                        .at_key_path(key_path.clone()),
+                );
             });
         }
     }
@@ -163,7 +166,9 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
         };
         if id != OPEN && !is_ever_set(id) {
             let key_path = format!("rules[{}].when", rule.index);
-            diagnostics.push(warning(&rule.file, &unset_message(id), hint).at_key_path(key_path));
+            diagnostics.push(
+                Diagnostic::warning(&rule.file, &unset_message(id), hint).at_key_path(key_path),
+            );
         }
     }
     for (index, path_def) in canon.paths.iter().enumerate() {
@@ -175,7 +180,8 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
             continue;
         };
         let key_path = format!("paths[{index}].revealed_by");
-        diagnostics.push(warning(map::FILE, &unset_message(id), hint).at_key_path(key_path));
+        diagnostics
+            .push(Diagnostic::warning(map::FILE, &unset_message(id), hint).at_key_path(key_path));
     }
     diagnostics
 }
@@ -189,7 +195,7 @@ const MAX_GM_NOTES_CHARS: usize = 1000;
 fn find_long_gm_notes(canon: &Canon) -> Option<Diagnostic> {
     let chars = canon.gm_notes.chars().count();
     (chars > MAX_GM_NOTES_CHARS).then(|| {
-        warning(
+        Diagnostic::warning(
             "pack.yaml",
             &format!(
                 "gm_notes is {chars} characters, over the cap of {MAX_GM_NOTES_CHARS} characters"
@@ -216,7 +222,7 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
         for (id, constant_bounds) in cycles {
             let Some(&length) = canon.budget.cycles.get(id) else {
                 diagnostics.push(
-                    schema_error(
+                    Diagnostic::schema_error(
                         file,
                         &format!("there is no cycle {id}"),
                         "name a cycle from cycles in rules/budget.yaml, or add it there",
@@ -228,7 +234,7 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
             let is_outside = |bound| cond::build_cycle_tick(bound, length).is_none();
             if constant_bounds.into_iter().flatten().any(is_outside) {
                 diagnostics.push(
-                    schema_error(
+                    Diagnostic::schema_error(
                         file,
                         &format!("cycle bound is not below cycle {id}, which is {length} ticks"),
                         "set from and to to ticks of the cycle, below its length",
@@ -258,7 +264,7 @@ fn find_unreachable_places(canon: &Canon) -> Vec<Diagnostic> {
             continue;
         }
         diagnostics.push(
-            warning(
+            Diagnostic::warning(
                 "world/places",
                 &format!("place '{id}' has no path from {}", canon.start_place),
                 "add a path in world/map.yaml that reaches it",
@@ -282,7 +288,7 @@ fn find_teleport_verbs(canon: &Canon) -> Vec<Diagnostic> {
                     .any(|effect| matches!(effect, EffectTemplate::Move { teleport: true, .. }))
         })
         .map(|rule| {
-            warning(
+            Diagnostic::warning(
                 &rule.file,
                 &format!("verb '{}' teleports", rule.local_id),
                 "teleport belongs on an author rule, not in verbs.yaml",

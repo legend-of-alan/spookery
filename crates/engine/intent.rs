@@ -240,5 +240,7 @@ impl TryFrom<TargetWire> for Target {
 /// Blake2s of `world|round|actor|line`: a player's line for the round after the save's,
 /// or a habit's local id for the save's round.
 fn hash(world_id: &str, round_index: u64, actor_id: &str, line: &str) -> String {
-    crate::hash::blake2s_hex(format!("{world_id}|{round_index}|{actor_id}|{line}").as_bytes())
+    crate::hash::compute_blake2s_hex(
+        format!("{world_id}|{round_index}|{actor_id}|{line}").as_bytes(),
+    )
 }

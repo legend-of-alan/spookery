@@ -10,7 +10,7 @@ use crate::canon::meters::{self, MeterYaml};
 use crate::canon::pack_files::{collect_files, refuse_unreadable_dir};
 use crate::canon::refusal::{Diagnostics, FileText, Locator};
 use crate::canon::rule_list::{self, parse::RuleYaml};
-use crate::diagnostic::{parse_tagged, schema_error};
+use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::ecs::component::meter;
 use crate::ecs::id::StoryId;
 use crate::entity;
@@ -45,7 +45,7 @@ pub(super) fn load_dir(
             continue;
         }
         let Ok(text) = std::str::from_utf8(&bytes) else {
-            diagnostics.push(schema_error(
+            diagnostics.push(Diagnostic::schema_error(
                 &file,
                 "this file is not UTF-8 text",
                 "save it as UTF-8",

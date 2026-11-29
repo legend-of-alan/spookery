@@ -15,7 +15,7 @@ use super::host;
 #[when(expr = "the table listens on port 0")]
 async fn the_table_listens_on_port_0(world: &mut World) {
     let pack = host::pack(world).to_path_buf();
-    let dir = support::fresh_dir("host-start");
+    let dir = support::create_fresh_dir("host-start");
     host::run_with_flags(world, &dir, &pack, &["--addr", "127.0.0.1:0"]).await;
     world.scratch = dir.to_string_lossy().into_owned();
 }

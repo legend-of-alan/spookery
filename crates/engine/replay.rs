@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::canon;
 use crate::diagnostic::{self, Diagnostic};
 use crate::ecs::{self, Presence, Save};
-use crate::hash::blake2s_tagged;
+use crate::hash::compute_blake2s_tagged;
 use crate::round;
 use crate::rules::effect::Effect;
 use crate::session;
@@ -341,7 +341,7 @@ fn check_base_migrate(entry: &records::Record, base_bytes: &[u8]) -> Result<(), 
         )
         .with_replayed_bytes(base_bytes.to_vec())
     };
-    if record.state_hash != blake2s_tagged(base_bytes) {
+    if record.state_hash != compute_blake2s_tagged(base_bytes) {
         return Err(migrate_diverged("state_hash differed").into());
     }
     let base_state = parse_save_bytes(base_bytes)?;
@@ -360,7 +360,7 @@ pub(crate) fn apply_record(
         records::Record::Migrate(record) => apply_migrate(session, record),
         records::Record::Checkpoint(record) => {
             let written = emit_save_bytes(session)?;
-            if blake2s_tagged(&written) != record.state_hash {
+            if compute_blake2s_tagged(&written) != record.state_hash {
                 return Err(build_checkpoint_divergence(
                     record.state_rev,
                     record.round_index,
@@ -405,7 +405,7 @@ fn apply_recorded_round(
         .into());
     }
     let written = emit_save_bytes(session)?;
-    if blake2s_tagged(&written) != record.state_hash {
+    if compute_blake2s_tagged(&written) != record.state_hash {
         let detail = effect_diff.unwrap_or_else(|| "state_hash differed".to_string());
         return Err(build_round_divergence(record, detail)
             .with_replayed_bytes(written)
@@ -452,7 +452,7 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
     if record.edited {
         let path = journal::build_checkpoint_path(session.root(), record.state_rev_after);
         let bytes = fs::read(path).map_err(|_| diverged("missing snapshot"))?;
-        if blake2s_tagged(&bytes) != record.state_hash {
+        if compute_blake2s_tagged(&bytes) != record.state_hash {
             return Err(diverged("state_hash differed")
                 .with_replayed_bytes(bytes)
                 .into());
@@ -467,7 +467,7 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
     }
     session.migrate(record)?;
     let bytes = save::emit(session.world())?.into_bytes();
-    if blake2s_tagged(&bytes) != record.state_hash {
+    if compute_blake2s_tagged(&bytes) != record.state_hash {
         return Err(diverged("state_hash differed")
             .with_replayed_bytes(bytes)
             .into());

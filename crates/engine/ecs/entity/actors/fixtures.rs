@@ -94,7 +94,7 @@ fn collect_entries<V: Clone>(
     map: &BTreeMap<(ActorId, String), V>,
     actor: &ActorId,
 ) -> Vec<(String, V)> {
-    let entries = nested_map::entries_of(map, actor);
+    let entries = nested_map::list_entries(map, actor);
     entries
         .map(|(id, value)| (id.to_owned(), value.clone()))
         .collect()

@@ -35,7 +35,7 @@ pub trait Collection {
     fn contains(&self, canon: &Canon, id: &Self::Id) -> bool;
 
     /// Every one of this collection's entities, in id order, as `contains` lists them.
-    fn ids<'a>(&'a self, canon: &'a Canon) -> query::Ids<'a, Self>;
+    fn list_ids<'a>(&'a self, canon: &'a Canon) -> query::Ids<'a, Self>;
 }
 
 /// How a collection keeps each component's store. Its module is private, so only the
@@ -69,7 +69,7 @@ macro_rules! has {
         impl entity::QueryData<$entities> for &$component {
             type Item<'a> = &'a <$component as component::Component>::Value;
 
-            fn entity_ids<'a>(entities: Reader<'a, $entities>) -> Option<entity::query::Ids<'a, $entities>> {
+            fn list_candidate_ids<'a>(entities: Reader<'a, $entities>) -> Option<entity::query::Ids<'a, $entities>> {
                 Some(Box::new(entities.components.$store.keys()))
             }
 
@@ -124,7 +124,7 @@ impl Collection for Save {
     }
 
     /// None: an `entity::Id` is built from a collection's id, not stored, so no query walks it.
-    fn ids<'a>(&'a self, _: &'a Canon) -> query::Ids<'a, Self> {
+    fn list_ids<'a>(&'a self, _: &'a Canon) -> query::Ids<'a, Self> {
         Box::new(std::iter::empty())
     }
 }

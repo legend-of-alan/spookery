@@ -98,7 +98,7 @@ impl ecs::World {
         });
     }
 
-    pub(crate) fn savepoint(&self) -> Savepoint {
+    pub(crate) fn build_savepoint(&self) -> Savepoint {
         let (save, transaction) = (&self.save, &self.transaction);
         Savepoint {
             round_index: save.round_index,
@@ -201,7 +201,7 @@ impl ecs::World {
         };
         let reading = |meter: Option<&Meter>, sum: Result<i64, Reason>| {
             let value = (def.zip(meter).ok_or(Reason::UnknownId))
-                .and_then(|(def, meter)| meter::value(def, meter, sum?));
+                .and_then(|(def, meter)| meter::clamp_value(def, meter, sum?));
             value.ok().map(ChangeValue::Number)
         };
         let before = reading(previous.unwrap_or(now.as_ref()), sum.unwrap_or(sum_now));
@@ -246,7 +246,7 @@ impl ecs::World {
 #[cfg(test)]
 impl ecs::World {
     /// How many keys the round has counted toward the budget.
-    pub(crate) fn keys_counted(&self) -> usize {
+    pub(crate) fn read_key_count(&self) -> usize {
         self.transaction.key_order.len()
     }
 }
@@ -291,13 +291,13 @@ mod tests {
                 .shift("rest", delta);
             shifted.expect("rest moves");
         }
-        assert_eq!(modifier::value(world.actors(), &mira, "rest"), Ok(3));
+        assert_eq!(modifier::read_value(world.actors(), &mira, "rest"), Ok(3));
         assert_eq!(
             world.take_changes(),
             [],
             "the key that came back is dropped"
         );
-        assert_eq!(world.keys_counted(), 1, "and still counted");
+        assert_eq!(world.read_key_count(), 1, "and still counted");
         let lowers = Modifier {
             meter: "rest".to_string(),
             until: 99,
@@ -306,13 +306,13 @@ mod tests {
         };
         let put = (world.actors_mut().get_mut::<Modifier>(&mira)).set("fatigue", Some(lowers));
         put.unwrap();
-        assert_eq!(modifier::value(world.actors(), &mira, "rest"), Ok(1));
+        assert_eq!(modifier::read_value(world.actors(), &mira, "rest"), Ok(1));
         let taken = (world.actors_mut().get_mut::<Modifier>(&mira)).set("fatigue", None);
         taken.unwrap();
         let changes = world.take_changes();
         assert_eq!(changes, [], "the meter and the modifier are dropped");
         assert_eq!(
-            world.keys_counted(),
+            world.read_key_count(),
             2,
             "the meter's key was counted already; the modifier's key is new"
         );
@@ -323,7 +323,7 @@ mod tests {
         let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
-        let point = world.savepoint();
+        let point = world.build_savepoint();
         let nell = ActorId::from("nell");
         world
             .actors_mut()

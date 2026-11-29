@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::canon;
 use crate::diagnostic;
 use crate::ecs::{self, sort_unique};
-use crate::hash::blake2s_tagged;
+use crate::hash::compute_blake2s_tagged;
 use crate::session;
 use crate::store::durability::{fsync_dir, fsync_file, refuse_io, write_atomic};
 use crate::store::journal;
@@ -103,7 +103,7 @@ pub(crate) fn commit_migrate(
     save::migrate(&mut world, &record)?;
     save::check(&world).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let emitted = save::emit(&world)?.into_bytes();
-    record.state_hash = blake2s_tagged(&emitted);
+    record.state_hash = compute_blake2s_tagged(&emitted);
     let entry = records::Record::Migrate(record);
     let write = lock::take_write(root, lock)?;
     let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
@@ -147,7 +147,7 @@ fn commit_checkpoint(
     let checkpoint = journal::build_checkpoint(
         world.round_index,
         world.state_rev,
-        &blake2s_tagged(now_bytes),
+        &compute_blake2s_tagged(now_bytes),
     );
     let committed = journal::commit(&checkpoint, &prev);
     let chain = journal::read_chain(&committed).map_err(|error| error.reason)?;
@@ -164,7 +164,7 @@ fn build_round_line(
     record.state_rev_before = state_rev_before;
     record.state_rev_after = world.state_rev;
     record.memories = world.take_memories();
-    record.state_hash = blake2s_tagged(now_bytes);
+    record.state_hash = compute_blake2s_tagged(now_bytes);
     journal::commit(&records::Record::Round(record), prev)
 }
 
@@ -212,7 +212,7 @@ fn store_checkpoint(
         rules_rev: crate::store::RULES_REV,
         state_rev,
         round_index,
-        state_hash: blake2s_tagged(now_bytes),
+        state_hash: compute_blake2s_tagged(now_bytes),
         chain: chain.to_string(),
     })
     .map_err(|_| Reason::Schema)?;
@@ -271,7 +271,7 @@ pub(crate) fn write_latest_checkpoint<Lock>(
         return Ok(());
     };
     let now_bytes = save::emit(session.world())?.into_bytes();
-    if blake2s_tagged(&now_bytes) != checkpoint.state_hash {
+    if compute_blake2s_tagged(&now_bytes) != checkpoint.state_hash {
         return Ok(());
     }
     let save = session.root().join(save::FILE);
@@ -363,7 +363,7 @@ mod tests {
         }));
         let saved = fs::read(root.join("state/save.yaml")).unwrap();
         let kept = crate::store::journal::find_latest_checkpoint(first_entries).unwrap();
-        assert_eq!(crate::hash::blake2s_tagged(&saved), kept.state_hash);
+        assert_eq!(crate::hash::compute_blake2s_tagged(&saved), kept.state_hash);
         let snap = crate::store::journal::build_checkpoint_path(&root, kept.state_rev);
         assert_eq!(fs::read(snap).unwrap(), saved);
         let _ = fs::remove_dir_all(&root);

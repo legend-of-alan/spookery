@@ -223,5 +223,5 @@ fn show_neg(text: &str) -> String {
 
 fn read_meter(context: &Context, of: &grammar::Object, meter_id: &str) -> Result<i64, Reason> {
     let entity_id = of.resolve_entity_id(context)?;
-    (context.world.entities().get::<component::Meter>(&entity_id)).value(meter_id)
+    (context.world.entities().get::<component::Meter>(&entity_id)).read_value(meter_id)
 }

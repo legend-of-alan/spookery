@@ -64,7 +64,7 @@ async fn ci_replays_it(world: &mut World) {
         }
     }
     world.own_recording_path =
-        support::fresh_dir("recorded-session").join("spook-recorded-session.jsonl");
+        support::create_fresh_dir("recorded-session").join("spook-recorded-session.jsonl");
     std::fs::write(&world.own_recording_path, own_recording).unwrap_or_else(|err| panic!("{err}"));
     world.replayed = seats;
 }

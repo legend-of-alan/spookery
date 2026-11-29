@@ -61,7 +61,7 @@ pub mod testing {
     }
 
     /// Where `actor` stands, read through `Reader::get`. Panics when they stand nowhere.
-    pub fn place_of(world: &crate::ecs::World, actor: &str) -> String {
+    pub fn read_place(world: &crate::ecs::World, actor: &str) -> String {
         let actors = world.actors();
         let place = actors
             .get::<Place>(&actor.into())
@@ -71,7 +71,7 @@ pub mod testing {
     }
 
     /// What `actor` is doing, read through `Reader::get`.
-    pub fn act_of(world: &crate::ecs::World, actor: &str) -> Act {
+    pub fn read_act(world: &crate::ecs::World, actor: &str) -> Act {
         world.actors().get::<Act>(&actor.into()).get().clone()
     }
 
@@ -101,7 +101,7 @@ pub mod testing {
         use crate::store::journal::{read_bundle_records, Error};
         use crate::Reason;
 
-        pub use crate::hash::blake2s_tagged;
+        pub use crate::hash::compute_blake2s_tagged;
         pub use crate::store::journal::{
             emit_record, find_latest_checkpoint, find_live_bundle, gunzip_bytes, gzip_bytes,
             list_bundles, read_records, read_verified,
@@ -161,7 +161,7 @@ pub mod testing {
             }
         }
 
-        pub fn state_hash(entry: &Record) -> &str {
+        pub fn read_state_hash(entry: &Record) -> &str {
             match entry {
                 Record::Round(record) => &record.state_hash,
                 Record::Migrate(record) => &record.state_hash,
@@ -186,7 +186,7 @@ pub mod testing {
         }
     }
 
-    pub fn fresh_dir(label: &str) -> PathBuf {
+    pub fn create_fresh_dir(label: &str) -> PathBuf {
         let thread: String = format!("{:?}", std::thread::current().id())
             .chars()
             .filter(|c| c.is_ascii_alphanumeric())
@@ -210,7 +210,7 @@ pub mod testing {
     /// Copy a test pack from `tests/packs` with its dice pinned: the save's seed is its world id.
     pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
         let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let pack = fresh_dir(label);
+        let pack = create_fresh_dir(label);
         copy_dir(&manifest.join("../../tests/packs").join(dir), &pack);
         let text = fs::read_to_string(pack.join(crate::store::save::FILE))
             .unwrap_or_else(|err| panic!("read {dir} save: {err}"));
@@ -244,7 +244,7 @@ pub mod testing {
     }
 
     /// The ECS world the pack's journal replays to, read against the pack's canon.
-    pub fn world_of(pack: &Path) -> crate::ecs::World {
+    pub fn replay_world(pack: &Path) -> crate::ecs::World {
         let report =
             replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
         let yaml = std::str::from_utf8(&report.now_yaml)

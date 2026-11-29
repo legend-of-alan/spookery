@@ -8,7 +8,7 @@ use spookery_engine::{component, entity, roll, Presence};
 use super::common::give_key;
 use super::rules::{open, split_line};
 use super::triggers::world_flags;
-use crate::support::{act_of, append, copy_pack, edit_save, stamp_pack_rev, world_of};
+use crate::support::{append, copy_pack, edit_save, read_act, replay_world, stamp_pack_rev};
 use crate::World;
 
 fn seated() -> Presence {
@@ -160,11 +160,11 @@ fn travel_is_cancellable(world: &mut World) {
 
 #[then(expr = "{string} never ended and Rowan paid {int} rest")]
 fn never_ended(world: &mut World, verb: String, rest: i64) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     let done = format!("{verb}_done");
     assert!(!flags.contains(&done), "{:?}", world_flags(&now));
-    let act = act_of(&now, "rowan");
+    let act = read_act(&now, "rowan");
     assert_eq!(act.pending, None);
     assert_eq!(act.busy_until, None);
     let rowan = "rowan".into();
@@ -175,7 +175,7 @@ fn never_ended(world: &mut World, verb: String, rest: i64) {
 
 #[then(expr = "{string} ended")]
 fn ended(world: &mut World, verb: String) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     let done = format!("{verb}_done");
     assert!(flags.contains(&done), "{:?}", world_flags(&now));
@@ -209,7 +209,7 @@ fn rounds_pass_until(world: &mut World, tick: u64) {
 
 #[then(expr = "Rowan holds {int} {word}")]
 fn rowan_holds(world: &mut World, count: u32, id: String) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let rowan = "rowan".into();
     let count_now = now.actors().get::<component::Item>(&rowan).get(&id);
     assert_eq!(count_now.copied().unwrap_or(0), count);
@@ -217,14 +217,14 @@ fn rowan_holds(world: &mut World, count: u32, id: String) {
 
 #[then(expr = "Rowan has used no act")]
 fn rowan_used_no_act(world: &mut World) {
-    let now = world_of(world.pack.as_ref().unwrap());
-    assert_eq!(act_of(&now, "rowan").last_act_round, 0);
+    let now = replay_world(world.pack.as_ref().unwrap());
+    assert_eq!(read_act(&now, "rowan").last_act_round, 0);
 }
 
 #[then(expr = "Rowan has used the act of round {int}")]
 fn rowan_used_the_act(world: &mut World, round: u64) {
-    let now = world_of(world.pack.as_ref().unwrap());
-    assert_eq!(act_of(&now, "rowan").last_act_round, round);
+    let now = replay_world(world.pack.as_ref().unwrap());
+    assert_eq!(read_act(&now, "rowan").last_act_round, round);
 }
 
 #[then(expr = "Wren's look does not show Rowan")]

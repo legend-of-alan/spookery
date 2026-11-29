@@ -52,7 +52,7 @@ pub(crate) fn find_exit_via<'c>(
     let actors = context.world.actors();
     let location =
         (context.intent.actor_id.as_ref()).and_then(|id| actors.get::<component::Place>(id).get());
-    let exit = location.and_then(|location| location.find_exit(context.canon, &path_id));
+    let exit = location.and_then(|location| location.get_exit(context.canon, &path_id));
     exit.map(Some).ok_or(Reason::NoExit)
 }
 
@@ -124,9 +124,9 @@ pub(crate) fn open_conditional_paths(
     for path_def in locked_path_defs {
         let target = Target::Path(path_def.id.clone());
         let mut from_place_ids = (path_def.end_place_ids.iter())
-            .filter(|place_id| path_def.exit_from(place_id.as_str()).is_some());
+            .filter(|place_id| path_def.get_exit_from(place_id.as_str()).is_some());
         let meets_if = from_place_ids.any(|from_place_id| {
-            (world.actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
+            (world.list_actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
                 cond::eval_if(canon, world, presence, actor_id, "travel", target, if_)
             })
@@ -144,7 +144,7 @@ pub(crate) fn open_conditional_paths(
         opens.push((Effect::new(None, &intent.id, kind), intent));
     }
     for (effect, intent) in opens {
-        let point = world.savepoint();
+        let point = world.build_savepoint();
         match effect.clone().apply(canon, world, presence, &intent) {
             Ok(()) => ledger.effects.push(effect),
             Err(code) => {
@@ -232,7 +232,7 @@ pub(crate) fn list_visible_exits(
 
 /// Ticks until the rule and its exit end, read for the acting actor. Zero means it
 /// ends now. A negative count is `OUT_OF_RANGE`.
-pub(crate) fn count_span(context: &Context, rule: &Rule) -> Result<u64, Reason> {
+pub(crate) fn read_span_ticks(context: &Context, rule: &Rule) -> Result<u64, Reason> {
     let start_cost = rule.start_cost.as_ref();
     let mut ticks = start_cost.map_or(Ok(0), |cost| cost::read_ticks(context, cost))?;
     if let Ok(Some(exit)) = find_exit(context, rule) {

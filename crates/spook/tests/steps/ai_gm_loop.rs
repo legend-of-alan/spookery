@@ -8,7 +8,7 @@ use std::time::Duration;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery::agent::{model, MAX_MODEL_CALLS};
-use spookery_engine::testing::{act_of, world_of};
+use spookery_engine::testing::{read_act, replay_world};
 
 use crate::support::copy_pack;
 use crate::World;
@@ -49,7 +49,7 @@ async fn start_docks_table_with_mira(world: &mut World, notes: Option<&str>) {
             .set("docks_shop")
             .unwrap();
     });
-    let ecs_world = world_of(&pack);
+    let ecs_world = replay_world(&pack);
     for npc in ["mira", "aldric"] {
         let npc = npc.into();
         let place = ecs_world.actors().get::<component::Place>(&npc).place_id();
@@ -306,10 +306,10 @@ async fn one_round_is_committed(world: &mut World) {
 #[then(expr = "the round resolves the player's, Mira's and Aldric's verbs together")]
 async fn the_round_resolves_three_verbs(world: &mut World) {
     assert_eq!(host::wait_rounds_to_view(world, world.mark).await.len(), 1);
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     for actor in ["rowan", "mira", "aldric"] {
         assert_eq!(
-            act_of(&now, actor).last_act_round,
+            read_act(&now, actor).last_act_round,
             now.round_index,
             "{actor}"
         );

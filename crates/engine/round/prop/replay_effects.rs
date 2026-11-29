@@ -25,7 +25,7 @@ use super::support::{arb_rounds, play_rounds, runner_config, TempPack};
 use crate::ecs::Presence;
 use crate::replay;
 use crate::round;
-use crate::testing::{copy_dir, copy_pack, fresh_dir};
+use crate::testing::{copy_dir, copy_pack, create_fresh_dir};
 
 #[test]
 fn running_a_round_again_matches_the_logged_effects() {
@@ -61,7 +61,7 @@ fn replay_each_round(played: &Path) -> Result<(), TestCaseError> {
         fs::read(played.join(save::FILE))
     }
     .map_err(|err| TestCaseError::fail(err.to_string()))?;
-    let pack = TempPack(fresh_dir("prop-rerun-again"));
+    let pack = TempPack(create_fresh_dir("prop-rerun-again"));
     copy_dir(played, &pack.0);
     fs::write(pack.0.join(save::FILE), snapshot)
         .map_err(|err| TestCaseError::fail(err.to_string()))?;

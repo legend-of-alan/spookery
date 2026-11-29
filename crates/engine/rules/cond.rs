@@ -147,7 +147,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
         }
         Cond::Meter { of, id, op, value } => {
             let entity = of.resolve_entity_id(context)?;
-            let current = (world.entities().get::<component::Meter>(&entity)).value(id)?;
+            let current = (world.entities().get::<component::Meter>(&entity)).read_value(id)?;
             let right = eval::eval(context, value)?;
             Ok(op.holds(current, right))
         }

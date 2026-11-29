@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use crate::canon::refusal::{FileText, Locator};
-use crate::diagnostic::{parse_tagged, schema_error, Diagnostic};
+use crate::diagnostic::{parse_tagged, Diagnostic};
 
 const SCHEMA: &str = "pack";
 
@@ -24,7 +24,7 @@ impl Yaml {
     pub(super) fn read_checkpoint_every(&self) -> Result<u64, Vec<Diagnostic>> {
         match self.checkpoint_every {
             None => Ok(100),
-            Some(0) => Err(vec![schema_error(
+            Some(0) => Err(vec![Diagnostic::schema_error(
                 "pack.yaml",
                 "checkpoint_every is 0",
                 "set checkpoint_every to a positive number of rounds, or omit it",

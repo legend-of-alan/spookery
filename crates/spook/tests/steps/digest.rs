@@ -1,4 +1,4 @@
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use std::fs;
 use std::path::Path;
 
@@ -51,7 +51,7 @@ fn the_host_text_lists_the_meters(world: &mut World) {
 #[then(expr = "the host text lists the door note")]
 fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(world.stdout, HOST);
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     assert_eq!(now.round_index, 13);
     assert_eq!(now.world_time, 1860);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
@@ -200,7 +200,7 @@ async fn the_player_resume_lists_the_door_message(world: &mut World) {
 #[then(expr = "the player resume for {string} does not list {string}")]
 async fn the_player_resume_for_does_not_list(world: &mut World, actor: String, note: String) {
     let pack = host::pack(world);
-    let now = world_of(pack);
+    let now = replay_world(pack);
     let notes = now.globals().get::<Note>(&globals::Id);
     assert!(notes.contains(&note), "the save has no {note}");
     let resume = read_player_resume(world, &actor).await;

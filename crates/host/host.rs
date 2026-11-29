@@ -226,12 +226,15 @@ impl Host {
     /// The hello's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
     fn open_and_taken(&self) -> (Vec<String>, Vec<String>) {
         let presence = self.seats.build_presence();
-        self.session.pcs().map(ActorId::to_string).partition(|id| {
-            !presence
-                .actors_present
-                .iter()
-                .any(|actor_id| actor_id == id.as_str())
-        })
+        self.session
+            .list_pcs()
+            .map(ActorId::to_string)
+            .partition(|id| {
+                !presence
+                    .actors_present
+                    .iter()
+                    .any(|actor_id| actor_id == id.as_str())
+            })
     }
 
     fn handle_message(&mut self, conn: ConnId, received: Result<ClientMessage, Rejection>) {
@@ -363,7 +366,7 @@ impl Host {
         if presence.actors_present.contains(&actor_id) {
             return Err(Reason::SeatTaken);
         }
-        let scrollback = self.session.player_scrollback(&actor_id)?;
+        let scrollback = self.session.read_player_scrollback(&actor_id)?;
         let claim = Claim::new(uuid::Uuid::new_v4().simple().to_string(), actor_id.clone());
         let claim_reply =
             message_body::build_claim_reply(self.session.world(), &claim, &scrollback, 0);

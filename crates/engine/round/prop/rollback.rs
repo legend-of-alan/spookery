@@ -139,9 +139,9 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
     let intent = mira_intent();
     let mira = ActorId::from("mira");
     let open_at = |world: &ecs::World| Open {
-        point: world.savepoint(),
+        point: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
-        keys: world.keys_counted(),
+        keys: world.read_key_count(),
     };
     let mut open = vec![open_at(&world)];
     let mut taken = parse_world(start_save, canon);
@@ -221,10 +221,10 @@ fn roll_back(world: &mut ecs::World, at: Open) -> Result<(), TestCaseError> {
             at.saved
         )));
     }
-    if world.keys_counted() != at.keys {
+    if world.read_key_count() != at.keys {
         return Err(TestCaseError::fail(format!(
             "the rollback left {} keys counted instead of {}",
-            world.keys_counted(),
+            world.read_key_count(),
             at.keys
         )));
     }
@@ -239,7 +239,7 @@ fn every_moved_meter_is_reported(
     changes: &[Change],
 ) -> Result<(), TestCaseError> {
     let read = |world: &ecs::World, actor_id: &ActorId, key: &str| {
-        let value = modifier::value(world.actors(), actor_id, key);
+        let value = modifier::read_value(world.actors(), actor_id, key);
         value.ok().map(ChangeValue::Number)
     };
     let meters = now.actors().query::<&Meter>();

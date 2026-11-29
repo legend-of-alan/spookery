@@ -63,13 +63,13 @@ pub enum Write {
 }
 
 /// `base` is inside `[min, base_cap]`, and `base + offset` fits in `i64`.
-/// A sum outside `[min, max]` still returns true. `value` clamps that.
+/// A sum outside `[min, max]` still returns true. `clamp_value` clamps that.
 pub(crate) fn is_storable(def: &Def, base: i64, offset: i64) -> bool {
     (def.min..=def.base_cap).contains(&base) && base.checked_add(offset).is_some()
 }
 
 /// `base + offset`, plus what the entity's modifiers add to this meter, clamped to the bounds.
-pub(crate) fn value(def: &Def, meter: &Meter, modifiers: i64) -> Result<i64, Reason> {
+pub(crate) fn clamp_value(def: &Def, meter: &Meter, modifiers: i64) -> Result<i64, Reason> {
     let sum = meter
         .base
         .checked_add(meter.offset)
@@ -114,7 +114,7 @@ impl<E: entity::Has<Meter, Store = entity::MapStore<E, Meter>>> Mut<'_, E, Meter
         let entry = (self.id.clone(), entry_id.to_string());
         let meter = self.store().get(&entry).copied().unwrap_or(pack_base);
         let next = shift(meter, def, delta)?;
-        let report = change::Report::Meter(self.key(Some(entry_id)), Some(meter));
+        let report = change::Report::Meter(self.build_change_key(Some(entry_id)), Some(meter));
         let next = (next != pack_base).then_some(next);
         let (store, transaction) = self.store_mut();
         store.set(transaction, entry, next, [report])
@@ -129,7 +129,7 @@ impl<E: entity::Has<Meter, Store = entity::MapStore<E, Meter>>> Mut<'_, E, Meter
         }
         let entry = (self.id.clone(), entry_id.to_string());
         let previous = self.store().get(&entry).copied();
-        let report = change::Report::Meter(self.key(Some(entry_id)), previous);
+        let report = change::Report::Meter(self.build_change_key(Some(entry_id)), previous);
         let (store, transaction) = self.store_mut();
         store.set(transaction, entry, meter, [report])
     }
@@ -137,13 +137,13 @@ impl<E: entity::Has<Meter, Store = entity::MapStore<E, Meter>>> Mut<'_, E, Meter
 
 impl Ref<'_, Save, Meter> {
     /// Meter `entry_id` as rolls, conditions and views read it: the stored meter inside the pack's
-    /// bounds, plus an actor's modifiers (`modifier::value`). `UNKNOWN_ID` when the entity does
-    /// not carry the meter.
-    pub fn value(&self, entry_id: &str) -> Result<i64, Reason> {
+    /// bounds, plus an actor's modifiers (`modifier::read_value`). `UNKNOWN_ID` when the entity
+    /// does not carry the meter.
+    pub fn read_value(&self, entry_id: &str) -> Result<i64, Reason> {
         let (save, canon) = (self.entities.components, self.entities.canon);
         match self.id {
             entity::Id::Actor(actor_id) => {
-                modifier::value(Reader::new(&save.actors, canon), actor_id, entry_id)
+                modifier::read_value(Reader::new(&save.actors, canon), actor_id, entry_id)
             }
             id => {
                 let def = canon
@@ -154,7 +154,7 @@ impl Ref<'_, Save, Meter> {
                         .get::<Meter>(id)
                         .get_or_base(entry_id)
                 });
-                value(def?, &meter.ok_or(Reason::UnknownId)?, 0)
+                clamp_value(def?, &meter.ok_or(Reason::UnknownId)?, 0)
             }
         }
     }
@@ -186,7 +186,7 @@ impl Mut<'_, Save, Meter> {
 mod tests {
     use super::*;
 
-    fn vigor() -> Def {
+    fn build_vigor() -> Def {
         Def {
             name: String::new(),
             min: 0,
@@ -200,18 +200,18 @@ mod tests {
 
     #[test]
     fn stored_accepts_a_sum_past_max_and_current_clamps() {
-        let def = vigor();
+        let def = build_vigor();
         assert!(is_storable(&def, 100, 20));
         let meter = Meter {
             base: 100,
             offset: 20,
         };
-        assert_eq!(value(&def, &meter, 0).unwrap(), 110);
-        assert_eq!(value(&def, &meter, -15).unwrap(), 105);
+        assert_eq!(clamp_value(&def, &meter, 0).unwrap(), 110);
+        assert_eq!(clamp_value(&def, &meter, -15).unwrap(), 105);
     }
 
     #[test]
     fn stored_rejects_a_sum_that_does_not_fit() {
-        assert!(!is_storable(&vigor(), 3, i64::MAX));
+        assert!(!is_storable(&build_vigor(), 3, i64::MAX));
     }
 }

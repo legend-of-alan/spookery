@@ -78,7 +78,8 @@ async fn the_seat_page_matches_a_live_table() {
     if messages.is_empty() {
         return;
     }
-    let capture_path = crate::support::fresh_dir("seat-protocol").join("seat-protocol-capture.md");
+    let capture_path =
+        crate::support::create_fresh_dir("seat-protocol").join("seat-protocol-capture.md");
     std::fs::write(&capture_path, render(&captured))
         .unwrap_or_else(|err| panic!("write capture: {err}"));
     panic!(

@@ -1,5 +1,5 @@
 use spookery_engine::component;
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use std::fs;
 use std::path::Path;
 
@@ -257,8 +257,8 @@ async fn hp_is(world: &mut World, actor: String, expected: i64) {
     let pack = host::pack(world).to_path_buf();
     let id = spookery_engine::entity::Id::Actor(actor.as_str().into());
     host::poll_until(&format!("{actor} hp {expected}"), async || {
-        let now = world_of(&pack);
-        match now.entities().get::<component::Meter>(&id).value("hp") {
+        let now = replay_world(&pack);
+        match now.entities().get::<component::Meter>(&id).read_value("hp") {
             Ok(hp) if hp == expected => Ok(()),
             got => Err(format!("hp {got:?}")),
         }
@@ -299,7 +299,7 @@ fn set_vigor(pack: &Path, actor: &str, base: i64) {
 }
 
 fn flags_of(world: &World, id: &str) -> Vec<String> {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     assert!(now.actors().contains(&id.into()), "{id} missing");
     let id = id.into();
     let flags = now.actors().get::<component::Flag>(&id);

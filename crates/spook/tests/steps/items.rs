@@ -1,4 +1,4 @@
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use std::fs;
 use std::path::Path;
 
@@ -21,16 +21,16 @@ fn give(now: &mut ecs::World, actor: &str, item: &str) {
 }
 
 fn hp(pack: &Path, actor: &str) -> i64 {
-    let now = support::world_of(pack);
+    let now = support::replay_world(pack);
     let id = spookery_engine::entity::Id::Actor(actor.into());
     now.entities()
         .get::<component::Meter>(&id)
-        .value("hp")
+        .read_value("hp")
         .unwrap()
 }
 
 fn count(pack: &Path, actor: &str, item: &str) -> u32 {
-    support::world_of(pack)
+    support::replay_world(pack)
         .actors()
         .get::<component::Item>(&actor.into())
         .get(item)
@@ -39,7 +39,7 @@ fn count(pack: &Path, actor: &str, item: &str) -> u32 {
 }
 
 fn wielded(pack: &Path, actor: &str) -> Option<String> {
-    let (now, actor) = (support::world_of(pack), actor.into());
+    let (now, actor) = (support::replay_world(pack), actor.into());
     let wielded = now.actors().get::<component::WieldedItem>(&actor).get();
     wielded.map(String::from)
 }
@@ -204,7 +204,7 @@ fn again_is_refused(world: &mut World, line: String, code: String) {
     assert_eq!(hp(pack, "harbormouse"), 7);
     assert_eq!(count(pack, "harbormouse", "tonic"), 0);
     assert_eq!(
-        support::world_of(pack).round_index,
+        support::replay_world(pack).round_index,
         1,
         "the refusal committed another round"
     );
@@ -230,7 +230,7 @@ fn rowan_takes_oil(world: &mut World) {
 #[then(expr = "docks_shop has 2 and rowan has 1")]
 fn the_oil_moved(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
-    let now = support::world_of(pack);
+    let now = support::replay_world(pack);
     assert_eq!(
         now.places()
             .get::<component::Item>(&"docks_shop".into())
@@ -259,7 +259,7 @@ async fn harbormouse_holds_a_latch_at_a_table(world: &mut World) {
 
 #[when(expr = "harbormouse plays {string}")]
 async fn harbormouse_plays(world: &mut World, line: String) {
-    let before = world_of(world.pack.as_ref().unwrap());
+    let before = replay_world(world.pack.as_ref().unwrap());
     world.scratch = format!("{} {}", before.world_time, before.round_index);
     let (_mark, added) = host::player_send(world, &line, "\"kind\":\"refused\"").await;
     world.player_added = added;
@@ -281,7 +281,7 @@ fn harbormouse_is_refused(world: &mut World, code: String) {
 #[then(expr = "no round was spent and harbormouse still holds 1 latch")]
 fn no_round_was_spent(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
-    let now = world_of(pack);
+    let now = replay_world(pack);
     assert_eq!(
         format!("{} {}", now.world_time, now.round_index),
         world.scratch,
@@ -301,7 +301,7 @@ fn no_round_was_spent(world: &mut World) {
 fn the_line_is_refused_and_quiet(world: &mut World, code: String) {
     assert_eq!(world.scratch, code);
     let pack = world.pack.as_ref().unwrap();
-    assert_eq!(support::world_of(pack).round_index, 0);
+    assert_eq!(support::replay_world(pack).round_index, 0);
 }
 
 #[when(expr = "rowan drops lamp_oil")]
@@ -316,7 +316,7 @@ fn rowan_drops_oil(world: &mut World) {
 fn the_drop_was_missing(world: &mut World) {
     assert_eq!(world.scratch, "rowan MISSING_ITEM");
     let pack = world.pack.as_ref().unwrap();
-    let now = support::world_of(pack);
+    let now = support::replay_world(pack);
     assert_eq!(
         now.actors()
             .get::<component::Item>(&"rowan".into())
@@ -397,7 +397,7 @@ fn harbormouse_drops_poisoned_dagger(world: &mut World) {
 #[then(expr = "harbormouse's wielded slot is empty in the same round")]
 fn the_slot_clears_in_the_round(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
-    let now = support::world_of(pack);
+    let now = support::replay_world(pack);
     assert_eq!(now.round_index, 1);
     assert_eq!(wielded(pack, "harbormouse"), None);
     assert_eq!(
@@ -524,7 +524,7 @@ async fn wren_is_told_her_nested_attempt_succeeded(world: &mut World) {
 async fn the_poison_fades(world: &mut World, text: String) {
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(hp(pack, "wren"), 7);
-    assert!(!support::world_of(pack)
+    assert!(!support::replay_world(pack)
         .actors()
         .get::<component::Flag>(&"wren".into())
         .contains("poisoned"));

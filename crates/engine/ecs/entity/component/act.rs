@@ -87,7 +87,7 @@ impl Mut<'_, entity::Actors, Act> {
     /// Keep the actor busy until `until`, on `pending` while an action is under way and on
     /// `None` through a cooldown.
     pub fn set_busy(&mut self, until: u64, pending: Option<PendingAction>) -> Result<(), Reason> {
-        self.write(Act::BUSY, busy_value, |act| {
+        self.write(Act::BUSY, build_busy_value, |act| {
             (act.busy_until, act.pending) = (Some(until), pending);
         })
     }
@@ -96,7 +96,7 @@ impl Mut<'_, entity::Actors, Act> {
     /// `end` see it.
     pub fn take_pending(&mut self) -> Result<Option<PendingAction>, Reason> {
         let mut taken = None;
-        self.write(Act::BUSY, busy_value, |act| {
+        self.write(Act::BUSY, build_busy_value, |act| {
             taken = act.pending.take();
             act.busy_until = None;
         })?;
@@ -106,7 +106,7 @@ impl Mut<'_, entity::Actors, Act> {
     /// Count one act for the actor in round `round_index`, in the act window the table is in:
     /// the idle one when no player is seated. Only the keys whose values move are reported.
     pub fn count(&mut self, round_index: u64, players: u32) -> Result<(), Reason> {
-        let read = |act: &Act| Some(count_value(act.last_act_round));
+        let read = |act: &Act| Some(build_count_value(act.last_act_round));
         self.write(Act::LAST_ACT_ROUND, read, |act| {
             act.last_act_round = round_index
         })?;
@@ -114,7 +114,7 @@ impl Mut<'_, entity::Actors, Act> {
             0 => WindowCount::Idle,
             _ => WindowCount::Live,
         };
-        let read = |act: &Act| Some(count_value(counter.get(act).into()));
+        let read = |act: &Act| Some(build_count_value(counter.get(act).into()));
         self.write(counter.id(), read, |act| {
             let count = counter.get_mut(act);
             *count = count.saturating_add(1);
@@ -128,7 +128,7 @@ impl Writer<'_, entity::Actors> {
         let actors = Reader::new(&*self.components, self.canon).query::<ActorId>();
         let actors: Vec<ActorId> = actors.iter().cloned().collect();
         for actor in &actors {
-            let read = |act: &Act| Some(count_value(window.get(act).into()));
+            let read = |act: &Act| Some(build_count_value(window.get(act).into()));
             let mut action_state = self.get_mut::<Act>(actor);
             action_state.write(window.id(), read, |act| *window.get_mut(act) = 0)?;
         }
@@ -137,12 +137,12 @@ impl Writer<'_, entity::Actors> {
 }
 
 /// The tick the actor is busy until, as a change value.
-fn busy_value(act: &Act) -> Option<ChangeValue> {
-    act.busy_until.map(count_value)
+fn build_busy_value(act: &Act) -> Option<ChangeValue> {
+    act.busy_until.map(build_count_value)
 }
 
 /// A count as a change value.
-fn count_value(count: u64) -> ChangeValue {
+fn build_count_value(count: u64) -> ChangeValue {
     ChangeValue::Number(count.try_into().unwrap_or(i64::MAX))
 }
 

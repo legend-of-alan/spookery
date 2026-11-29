@@ -1,5 +1,5 @@
 use spookery::protocol::{ServerBody, ServerMessage, VERSION};
-use spookery_engine::testing::{act_of, world_of};
+use spookery_engine::testing::{read_act, replay_world};
 use spookery_engine::{component, globals, Note};
 use std::fs;
 use std::io::ErrorKind;
@@ -77,7 +77,7 @@ async fn the_present_actor_is(world: &mut World, actor: String) {
 
 #[then(expr = "state_rev is 0")]
 fn state_rev_is_0(world: &mut World) {
-    assert_eq!(world_of(host::pack(world)).state_rev, 0);
+    assert_eq!(replay_world(host::pack(world)).state_rev, 0);
 }
 
 #[when(expr = "the state directory is remembered")]
@@ -290,10 +290,10 @@ async fn both_players_wait(world: &mut World) {
 #[then(expr = "each wait committed its own round")]
 async fn each_wait_committed_its_own_round(world: &mut World) {
     host::wait_round(world, 1090).await;
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     assert_eq!(now.round_index, 2);
-    assert_eq!(act_of(&now, "rowan").last_act_round, 1);
-    assert_eq!(act_of(&now, "harbormouse").last_act_round, 2);
+    assert_eq!(read_act(&now, "rowan").last_act_round, 1);
+    assert_eq!(read_act(&now, "harbormouse").last_act_round, 2);
 }
 
 #[given(expr = "a docks table with two PCs in the shop")]
@@ -419,15 +419,15 @@ async fn a_round_commits(world: &mut World) {
         host::seat_gm(world).await;
     }
     let pack = host::pack(world).to_path_buf();
-    let before = world_of(&pack).round_index;
+    let before = replay_world(&pack).round_index;
     let queued = host::gm_tool_call(world, 5, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
     assert!(queued.contains("\"id\""), "{queued}");
     let committed = host::gm_tool_call(world, 6, "commit", r#"{"include_round":true}"#).await;
-    assert_eq!(world_of(&pack).round_index, before + 1, "{committed}");
+    assert_eq!(replay_world(&pack).round_index, before + 1, "{committed}");
 }
 
 fn street_oil(world: &World) -> u32 {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     now.places()
         .get::<component::Item>(&"docks_street".into())
         .get(HUMMED_OIL)

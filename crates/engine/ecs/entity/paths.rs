@@ -25,8 +25,8 @@ impl entity::Collection for Paths {
         canon.paths.get(id).is_some()
     }
 
-    fn ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
-        Box::new(canon.paths.ids())
+    fn list_ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
+        Box::new(canon.paths.list_ids())
     }
 }
 

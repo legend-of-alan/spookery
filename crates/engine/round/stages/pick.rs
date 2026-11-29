@@ -15,7 +15,7 @@ use crate::rules::habits::{self, is_player_at};
 use crate::rules::rule::{self, Rule, TargetKind};
 use crate::Reason;
 
-use crate::round::dice::shuffle_key;
+use crate::round::dice::build_shuffle_key;
 use crate::round::stages::apply::refuse;
 use crate::round::Ledger;
 
@@ -50,7 +50,7 @@ pub(crate) fn run<'c>(
     for intent in &mut intents {
         stamp_target(canon, world, presence, intent);
     }
-    intents.sort_by_cached_key(|intent| priority(canon, world, presence, intent));
+    intents.sort_by_cached_key(|intent| build_priority(canon, world, presence, intent));
     check_unique_ids(&intents)?;
     let limit = (canon.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
@@ -151,13 +151,18 @@ enum SeatedRank {
 }
 
 /// Player lines that share a priority keep the queue order. NPC ties shuffle.
-fn priority(canon: &Canon, world: &ecs::World, presence: &Presence, intent: &Intent) -> Priority {
+fn build_priority(
+    canon: &Canon,
+    world: &ecs::World,
+    presence: &Presence,
+    intent: &Intent,
+) -> Priority {
     let is_pc = |id: &ActorId| world.actors().get::<component::ControlType>(id).is_pc();
     let (actor, shuffle) = match &intent.actor_id {
         Some(id) if is_pc(id) => (ActorRank::Player, [0u8; 32]),
         Some(id) => (
             ActorRank::Npc,
-            shuffle_key(&world.seed, world.round_index, id),
+            build_shuffle_key(&world.seed, world.round_index, id),
         ),
         None => (ActorRank::Npc, [0u8; 32]),
     };
@@ -188,7 +193,7 @@ fn touches_seated_player(
             .actor_id
             .as_ref()
             .and_then(|actor_id| world.actors().get::<component::Place>(actor_id).place_id())
-            .and_then(|place_id| canon.paths.get(path_id)?.exit_from(place_id.as_str()))
+            .and_then(|place_id| canon.paths.get(path_id)?.get_exit_from(place_id.as_str()))
             .is_some_and(|exit| is_player_at(world, presence, exit.to_place_id().as_str())),
         _ => false,
     };

@@ -70,7 +70,7 @@ pub(crate) fn build_view(
     let position = world.actors().get::<component::Place>(viewer_id).get();
     let position = position.ok_or(Reason::UnknownId)?;
     let (position_id, place_id) = (position.to_string(), position.place_id());
-    let mut visible_actors: Vec<ActorId> = world.actors_at(&position_id);
+    let mut visible_actors: Vec<ActorId> = world.list_actors_at(&position_id);
     visible_actors.sort();
 
     let mut notes = Vec::new();
@@ -113,7 +113,7 @@ pub(crate) fn build_view(
         .map(|id| canon.get_name(id.as_str()).map(str::to_string))
         .collect::<Option<_>>()
         .ok_or(Reason::UnknownId)?;
-    let place_name = position.find_name(canon).ok_or(Reason::UnknownId)?;
+    let place_name = position.get_name(canon).ok_or(Reason::UnknownId)?;
     let place_prose = crate::rules::lines::build_place_prose(canon, world, viewer_id);
     let busy = crate::rules::lines::build_busy_line(canon, world, viewer_id).unwrap_or_default();
 
@@ -167,7 +167,11 @@ fn list_shown_meters(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) 
             let def = canon
                 .get_meter_def(entity_id.as_ref(), id)
                 .filter(|def| !def.hidden)?;
-            let value = world.entities().get::<Meter>(entity_id).value(id).ok()?;
+            let value = world
+                .entities()
+                .get::<Meter>(entity_id)
+                .read_value(id)
+                .ok()?;
             Some(MeterView {
                 id: id.to_string(),
                 name: def.name.clone(),

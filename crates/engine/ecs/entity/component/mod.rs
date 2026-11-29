@@ -88,7 +88,7 @@ where
 
     /// Each id the entity holds with its value, in id order.
     pub fn iter(&self) -> impl Iterator<Item = (&'a str, &'a C::Value)> {
-        nested_map::entries_of(self.store(), self.id)
+        nested_map::list_entries(self.store(), self.id)
     }
 
     /// The same, each after the entity's id: a query's entities, walked one value at a time.
@@ -117,7 +117,7 @@ impl<'a, E: entity::Collection, C: Component> Mut<'a, E, C> {
     }
 
     /// The key a write of the entity's `entry_id` reports: `None` when it holds one value of `C`.
-    fn key(&self, entry_id: Option<&str>) -> change::Key {
+    fn build_change_key(&self, entry_id: Option<&str>) -> change::Key {
         change::Key::new(C::ID, self.id.as_id_ref(), entry_id)
     }
 
@@ -150,7 +150,7 @@ where
     pub fn set(&mut self, entry_id: &str, on: bool) -> Result<(), Reason> {
         self.check_exists()?;
         let (before, after) = (Some(ChangeValue::Bool(!on)), Some(ChangeValue::Bool(on)));
-        let change = Change::new(self.key(Some(entry_id)), before, after);
+        let change = Change::new(self.build_change_key(Some(entry_id)), before, after);
         let entry = (self.id.clone(), entry_id.to_string());
         let (store, transaction) = self.store_mut();
         store.set(transaction, entry, on.then_some(()), [change.into()])
@@ -158,6 +158,6 @@ where
 }
 
 /// A component's text as a change value, `None` when there is none.
-fn text_value(value: Option<impl AsRef<str>>) -> Option<ChangeValue> {
+fn build_text_value(value: Option<impl AsRef<str>>) -> Option<ChangeValue> {
     value.map(|value| ChangeValue::Text(value.as_ref().to_string()))
 }
