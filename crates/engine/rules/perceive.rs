@@ -165,7 +165,7 @@ fn list_shown_meters(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) 
     defs.keys()
         .filter_map(|id| {
             let def = canon
-                .meter_def(entity_id.as_ref(), id)
+                .get_meter_def(entity_id.as_ref(), id)
                 .filter(|def| !def.hidden)?;
             let value = world.entities().get::<Meter>(entity_id).value(id).ok()?;
             Some(MeterView {

@@ -120,8 +120,9 @@ pub(crate) fn find_saved_flags(world: &ecs::World) -> BTreeSet<&str> {
 
 /// Meters an actor, place, story or the world lists that the pack no longer gives it.
 pub(crate) fn find_stale_meters(world: &ecs::World) -> Vec<DroppedMeter> {
+    let canon = world.canon();
     find_saved_meters(world)
-        .filter(|(entity_id, id, _)| world.canon().meter_def(entity_id.as_ref(), id).is_none())
+        .filter(|(entity_id, id, _)| canon.get_meter_def(entity_id.as_ref(), id).is_none())
         .map(|(entity_id, id, _)| DroppedMeter {
             id: id.to_string(),
             entity_id,
@@ -215,7 +216,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
         ));
     }
     for (entity_id, key, meter) in find_saved_meters(world) {
-        let def = canon.meter_def(entity_id.as_ref(), key);
+        let def = canon.get_meter_def(entity_id.as_ref(), key);
         if def.is_some_and(|def| !meter::is_storable(def, meter.base, meter.offset)) {
             let message = format!("meter '{key}' is outside the rules");
             let hint = "set base and offset so the stored pair fits the meter";

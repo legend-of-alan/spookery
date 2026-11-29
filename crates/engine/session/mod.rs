@@ -492,7 +492,7 @@ impl<Lock> Session<Lock> {
             .filter_map(|(entity_id, id)| {
                 let meter = self.world.entities().get::<component::Meter>(&entity_id);
                 let value = meter.value(id).ok()?;
-                let max = self.canon().meter_def(entity_id.as_ref(), id)?.max;
+                let max = self.canon().get_meter_def(entity_id.as_ref(), id)?.max;
                 Some(format!("meter {entity_id} {id} {value} {max}"))
             })
             .collect()

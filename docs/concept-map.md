@@ -66,7 +66,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | build: assemble any other value, as a builder does | |
 | Yaml: the typed YAML of one pack file. A part of it ends in Yaml, as in CondYaml. | Doc |
 | Def: what the pack says about one thing | Descriptor |
-| get: one value by key. find: a search by predicate. resolve: a name into an id. | lookup, search, locate, scan |
+| get: a keyed lookup into loaded data, returning Option<&T>, as HashMap::get. Not a field getter, which stays a noun. find: a search by predicate. resolve: a name into an id. | lookup, search, locate, scan |
 | mention: an entity, actor, item id or `target` key that a rule's or path's lines name, as written and before it is resolved. | reference, named |
 | variable: a value in a pack number that eval reads at runtime, from live state or the rule's own lines, such as a meter or a `let:` id. A constant is fixed when the pack loads, as in `eval_constant`. | reference (for a variable) |
 
