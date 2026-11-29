@@ -97,19 +97,19 @@ fn div_floor(left: i64, right: i64) -> Result<i64, Reason> {
 
 impl Expr {
     /// A value with no dice and no meter reads. Overflow is not a value.
-    pub(crate) fn eval_constant(&self) -> Option<i64> {
+    pub(crate) fn fold_constant(&self) -> Option<i64> {
         match self {
             Expr::Num(n) => Some(*n),
             Expr::Dice { .. } | Expr::Meter { .. } | Expr::Let { .. } => None,
-            Expr::Neg(inner) => inner.eval_constant().and_then(|n| n.checked_neg()),
+            Expr::Neg(inner) => inner.fold_constant().and_then(|n| n.checked_neg()),
             Expr::Binary { op, left, right } => {
-                let left = left.eval_constant()?;
-                let right = right.eval_constant()?;
+                let left = left.fold_constant()?;
+                let right = right.fold_constant()?;
                 op.eval(left, right).ok()
             }
             Expr::Call { func, left, right } => {
-                let left = left.eval_constant()?;
-                let right = right.eval_constant()?;
+                let left = left.fold_constant()?;
+                let right = right.fold_constant()?;
                 Some(func.eval(left, right))
             }
         }

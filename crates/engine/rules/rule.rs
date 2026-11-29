@@ -45,7 +45,7 @@ impl Rule {
 
     /// Every effect the rule holds, in the order `visit_templates` walks them, with the effects
     /// in its nested attempts' lists.
-    pub(crate) fn templates(&self) -> Vec<&EffectTemplate> {
+    pub(crate) fn collect_templates(&self) -> Vec<&EffectTemplate> {
         let mut templates = Vec::new();
         self.visit_templates(|effect| templates.push(effect));
         templates

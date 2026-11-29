@@ -89,7 +89,7 @@ impl Cond {
 pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> {
     for cond in conds {
         if !holds(context, cond)? {
-            return Err(pick_refusal_code(cond));
+            return Err(classify_refusal(cond));
         }
     }
     Ok(())
@@ -118,14 +118,14 @@ pub(crate) fn eval_if(
     eval_all(&Context::new(canon, world, presence, &probe), conds).is_ok()
 }
 
-fn pick_refusal_code(cond: &Cond) -> Reason {
+fn classify_refusal(cond: &Cond) -> Reason {
     match cond {
         Cond::HasItem { .. } => Reason::MissingItem,
         Cond::All(inner) | Cond::Any(inner) => inner
             .first()
-            .map(pick_refusal_code)
+            .map(classify_refusal)
             .unwrap_or(Reason::NotInSpec),
-        Cond::Not(inner) => pick_refusal_code(inner),
+        Cond::Not(inner) => classify_refusal(inner),
         _ => Reason::NotInSpec,
     }
 }

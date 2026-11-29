@@ -108,7 +108,7 @@ impl Parser<'_> {
             return self.read_number_or_dice();
         }
         if self.peek().is_ascii_alphabetic() || self.peek() == '_' {
-            return self.call_or_read();
+            return self.read_call_or_meter();
         }
         Err(self.build_not_a_number_message())
     }
@@ -117,7 +117,7 @@ impl Parser<'_> {
         let n = self.read_digits()?;
         if self.eat('d') {
             let sides = self.read_digits()?;
-            let keep = self.keep()?;
+            let keep = self.read_keep()?;
             if n == 0 || sides == 0 || sides > u64::from(u32::MAX) {
                 return Err(format!("expression '{}' rolls no dice", self.src));
             }
@@ -139,7 +139,7 @@ impl Parser<'_> {
         Ok(Expr::Num(n as i64))
     }
 
-    fn keep(&mut self) -> Result<Option<Keep>, String> {
+    fn read_keep(&mut self) -> Result<Option<Keep>, String> {
         if self.starts_with("kh1") {
             self.pos += 3;
             Ok(Some(Keep::High))
@@ -153,7 +153,7 @@ impl Parser<'_> {
         }
     }
 
-    fn call_or_read(&mut self) -> Result<Expr, String> {
+    fn read_call_or_meter(&mut self) -> Result<Expr, String> {
         let start = self.pos;
         let word = self.read_ident()?;
         self.skip_whitespace();

@@ -93,7 +93,7 @@ fn start(
     ledger: &mut Ledger,
 ) -> Landing {
     let context = Context::new(canon, world, presence, intent);
-    let exit = travel::exit_of(&context, rule).ok().flatten();
+    let exit = travel::find_exit(&context, rule).ok().flatten();
     let ticks = match travel::count_span(&context, rule) {
         Ok(ticks) => ticks,
         Err(code) => {
@@ -168,7 +168,7 @@ fn pend(
         let kind = effect::Kind::Move {
             actor_id: actor_id.clone(),
             from: from.ok_or(Reason::UnknownId)?.clone(),
-            to: exit.build_walker_location(),
+            to: exit.build_walker_position(),
             arrived_at: None,
         };
         let effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);

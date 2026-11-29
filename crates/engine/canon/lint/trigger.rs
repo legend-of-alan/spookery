@@ -61,10 +61,10 @@ pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
         let rule::Kind::Change(watch) = &rule.kind else {
             continue;
         };
-        let sight = pick_sight(canon, watch);
+        let sight = classify_sight(canon, watch);
         let mut leak = false;
         rule.visit_templates(|effect| {
-            if reach_of(effect).is_some_and(|reach| is_too_wide(&sight, &reach)) {
+            if find_reach(effect).is_some_and(|reach| is_too_wide(&sight, &reach)) {
                 leak = true;
             }
         });
@@ -126,7 +126,7 @@ fn push_writes(canon: &Canon, effect: &EffectTemplate, out: &mut Vec<EffectWrite
         }
         EffectTemplate::Meter { id, .. } => out.push(EffectWrite::Meter(id.clone())),
         EffectTemplate::Item { id, add, .. } => {
-            let constant_sign = add.eval_constant().map(i64::signum);
+            let constant_sign = add.fold_constant().map(i64::signum);
             for (gained, sign) in [(true, 1), (false, -1)] {
                 if constant_sign.is_none_or(|constant| constant == sign) {
                     out.push(EffectWrite::Item {
@@ -162,7 +162,7 @@ fn sets_watch(watch: &ChangeWatch, write: &EffectWrite) -> bool {
     }
 }
 
-fn pick_sight(canon: &Canon, watch: &ChangeWatch) -> Sight {
+fn classify_sight(canon: &Canon, watch: &ChangeWatch) -> Sight {
     if watches_world(canon, watch) && !watches_actor(canon, watch) {
         Sight::World
     } else {
@@ -170,7 +170,7 @@ fn pick_sight(canon: &Canon, watch: &ChangeWatch) -> Sight {
     }
 }
 
-fn reach_of(effect: &EffectTemplate) -> Option<Reach> {
+fn find_reach(effect: &EffectTemplate) -> Option<Reach> {
     match effect {
         EffectTemplate::Narrate { to, .. } => Some(match to {
             NarrateTo::Self_ => Reach::Subject,

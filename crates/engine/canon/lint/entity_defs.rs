@@ -72,7 +72,7 @@ pub(in crate::canon) fn find_missing_components(
         for (component, of, id) in named {
             let reason = match component {
                 "meter" => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
-                _ => entity_defs.path_lacks_flag_reason(of, id, target),
+                _ => entity_defs.find_flag_not_carried_reason(of, id, target),
             };
             let Some(reason) = reason else {
                 continue;
@@ -136,7 +136,7 @@ impl EntityDefs<'_> {
     /// The reason flag `flag_id` of the path `of` names can never be set or tested, or `None`
     /// when it may be or `of` names no path. `target` is the kind of thing the rule's verb
     /// targets, so `of: target` names a path only on a verb that targets one.
-    fn path_lacks_flag_reason(
+    fn find_flag_not_carried_reason(
         &self,
         of: &grammar::Object,
         flag_id: &str,

@@ -56,7 +56,7 @@ impl<'c, 'a> Context<'c, 'a> {
 
     /// The place the acting actor stands in, which `here` names. A walker is in no place, so it
     /// is `UNKNOWN_ID`.
-    pub(crate) fn read_actor_place_id(&self) -> Result<&'a str, Reason> {
+    pub(crate) fn resolve_actor_place_id(&self) -> Result<&'a str, Reason> {
         let actor_id = self.intent.actor_id.as_ref().ok_or(Reason::Schema)?;
         let place = self.world.actors().get::<component::Place>(actor_id);
         place

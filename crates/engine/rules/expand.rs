@@ -139,7 +139,7 @@ fn push_effects(
         EffectTemplate::Move { to, teleport } => {
             let place_id = match to {
                 MoveTo::Via(via) => {
-                    let exit = crate::rules::travel::exit_via(context, via)?;
+                    let exit = crate::rules::travel::find_exit_via(context, via)?;
                     exit.ok_or(Reason::Schema)?.to_place_id().clone()
                 }
                 MoveTo::Place(id) if *teleport => id.as_str().into(),
@@ -149,7 +149,7 @@ fn push_effects(
                 },
                 MoveTo::Place(_) | MoveTo::Target => return Err(Reason::NotInSpec),
             };
-            effects.push(move_effect(context, ActorLocation::Place(place_id))?);
+            effects.push(build_move_effect(context, ActorLocation::Place(place_id))?);
         }
         EffectTemplate::Meter { of, id, add, set } => {
             let entity = of.resolve_entity_id(context)?;
@@ -225,7 +225,7 @@ fn push_effects(
         }
         EffectTemplate::Narrate { to, text } => {
             let to = match to {
-                NarrateTo::Here => world.actors_at(context.read_actor_place_id()?),
+                NarrateTo::Here => world.actors_at(context.resolve_actor_place_id()?),
                 NarrateTo::Self_ => {
                     vec![grammar::Actor::Self_.resolve_actor_id(context)?.clone()]
                 }
@@ -292,7 +292,7 @@ fn eval_meter_offset(
     ))
 }
 
-fn move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Reason> {
+fn build_move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Reason> {
     let intent = context.intent;
     let actor_id = grammar::Actor::Self_.resolve_actor_id(context)?.clone();
     let from = context

@@ -9,7 +9,7 @@ use crate::intent::Target;
 use crate::rules::cond;
 use crate::rules::gate::{find_verb_rule, list_ids, NamedId};
 use crate::rules::rule::{Scope, TargetKind};
-use crate::rules::travel::{exit_view, list_exits_at};
+use crate::rules::travel::{build_exit_view, list_exits_at};
 use crate::Reason;
 
 /// `help`: the built-in player commands but `claim`, then each pack verb `find_verb_rule` reaches
@@ -150,7 +150,7 @@ pub(crate) fn map(
                         .iter()
                         .any(|path_id| exit.path_def.id == **path_id)
                 })
-                .map(|exit| exit_view(canon, world, actor_id, exit))
+                .map(|exit| build_exit_view(canon, world, actor_id, exit))
                 .collect(),
         })
     });

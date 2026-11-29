@@ -118,7 +118,7 @@ impl Object {
             Object::Story(id) => Ok(entity::Id::Story(id.clone())),
             Object::Path(id) => Ok(entity::Id::Path(id.clone())),
             Object::Place(id) => Ok(entity::Id::Place(id.clone())),
-            Object::Here => Ok(entity::Id::Place(context.read_actor_place_id()?.into())),
+            Object::Here => Ok(entity::Id::Place(context.resolve_actor_place_id()?.into())),
             Object::Actor(Actor::Target) => match &context.intent.target {
                 Target::Path(id) => Ok(entity::Id::Path(id.clone())),
                 _ => Ok(entity::Id::Actor(

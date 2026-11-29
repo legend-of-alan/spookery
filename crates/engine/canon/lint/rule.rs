@@ -179,8 +179,8 @@ fn find_partial_band_message(
         ));
     }
     let constants = band
-        .and_then(Expr::eval_constant)
-        .zip(attempt.success_at.eval_constant());
+        .and_then(Expr::fold_constant)
+        .zip(attempt.success_at.fold_constant());
     constants
         .is_some_and(|(partial_at, success_at)| partial_at >= success_at)
         .then_some((
