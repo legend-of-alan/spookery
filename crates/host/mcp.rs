@@ -41,7 +41,7 @@ pub(super) async fn serve(
     let service = StreamableHttpService::new(
         move || Ok(Handler::new(tx.clone())),
         Arc::clone(&sessions),
-        http_config(),
+        build_http_config(),
     );
     let app = axum::Router::new().route_service("/mcp", service);
     tokio::select! {
@@ -56,7 +56,7 @@ pub(super) async fn serve(
     }
 }
 
-fn http_config() -> StreamableHttpServerConfig {
+fn build_http_config() -> StreamableHttpServerConfig {
     let mut config = StreamableHttpServerConfig::default()
         .with_allowed_hosts(["127.0.0.1"])
         .with_allowed_origins(["http://127.0.0.1:*"]);

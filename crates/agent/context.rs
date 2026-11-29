@@ -127,7 +127,7 @@ impl ClientState {
         self.causes.retain(|cause| *cause == TurnCause::QueuedVerb);
         let conversation = vec![
             model::Message::System {
-                content: self.system_text(),
+                content: self.build_system_text(),
             },
             model::Message::User { content: prompt },
         ];
@@ -135,7 +135,7 @@ impl ClientState {
     }
 
     /// `GM_INSTRUCTIONS`, then the pack's `gm_notes` after a blank line when it has one.
-    fn system_text(&self) -> String {
+    fn build_system_text(&self) -> String {
         match self.pack.gm_notes.as_str() {
             "" => GM_INSTRUCTIONS.to_string(),
             notes => format!("{GM_INSTRUCTIONS}\n\n{notes}"),

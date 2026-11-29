@@ -37,7 +37,7 @@ impl Terminal {
             surface: Surface::Plain(Plain {
                 renderer: text::Renderer::new(),
                 is_raw: raw,
-                stdin_lines: crate::stdin_lines(),
+                stdin_lines: crate::spawn_stdin_reader(),
             }),
             last_seq: 0,
         }
@@ -100,7 +100,7 @@ impl Plain {
                 taken,
                 pc_names,
                 ..
-            } => text::render_pc_picker(&text::pc_picker_rows(open, taken, pc_names)),
+            } => text::render_pc_picker(&text::build_pc_picker_rows(open, taken, pc_names)),
             ServerBody::Refused(refusal) => {
                 eprintln!("{}", text::render_refusal(refusal, self.is_raw));
                 return;

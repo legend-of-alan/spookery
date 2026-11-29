@@ -49,7 +49,7 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
         _ => Vec::new(),
     };
     emit(HELP);
-    let mut input = crate::stdin_lines();
+    let mut input = crate::spawn_stdin_reader();
     let ctrl_c = tokio::signal::ctrl_c();
     tokio::pin!(ctrl_c);
     loop {

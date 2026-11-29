@@ -55,7 +55,7 @@ impl TabBox {
     /// How many rows the Stats tab needs: one per meter, then `The world` and one per world
     /// meter. Every tab gets this many in the compact layout, so switching tabs keeps the box's
     /// size. `None` while the box is hidden.
-    pub(super) fn content_rows(&self, view: Option<&protocol::View>) -> Option<u16> {
+    pub(super) fn count_content_rows(&self, view: Option<&protocol::View>) -> Option<u16> {
         self.open_tab?;
         let rows = view.map_or(0, |view| {
             let world_rows = match view.world_meters.len() {
