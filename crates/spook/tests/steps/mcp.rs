@@ -26,7 +26,7 @@ async fn agent_calls_over_http(world: &mut World) {
 
 #[when(expr = "the operator runs with an open MCP HTTP address")]
 async fn the_operator_runs_with_a_public_http_address(world: &mut World) {
-    let pack = support::pack_arg(host::pack(world));
+    let pack = support::build_pack_arg(host::find_pack(world));
     host::run(world, &["run", &pack, "--mcp-addr", "0.0.0.0:9"]).await;
 }
 
@@ -63,11 +63,11 @@ async fn an_http_request_arrives_with_host(world: &mut World, host: String) {
 
 #[when(expr = "a human GM connects on the game port")]
 async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
-    world.mark = usize::from(host::live_mut(world).mcp_port);
+    world.mark = usize::from(host::find_live_mut(world).mcp_port);
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
     super::common::wait_proc_until(
         gm,
@@ -79,7 +79,7 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
 
 #[when(expr = "a coding agent tries to connect at that MCP endpoint")]
 fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
-    let mut session = RawSession::open(port(world));
+    let mut session = RawSession::open(read_port(world));
     world.scratch = session.open_event_stream();
 }
 
@@ -108,15 +108,15 @@ fn the_human_gm_leaves(world: &mut World) {
 
 #[then(expr = "a coding agent can connect at that MCP endpoint")]
 async fn a_coding_agent_can_connect_at_that_endpoint(world: &mut World) {
-    let http = port(world);
+    let http = read_port(world);
     host::poll_until("the agent to connect", || try_connect_gm(http)).await;
 }
 
 #[when(expr = "spook run listens with no MCP flag")]
 async fn spook_run_listens_on_the_default_port(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    world.mark = usize::from(host::live_mut(world).mcp_port);
+    world.mark = usize::from(host::find_live_mut(world).mcp_port);
 }
 
 #[then(expr = "the reported MCP address serves \\/mcp")]
@@ -172,7 +172,7 @@ fn the_response_is_accepted(world: &mut World) {
     );
 }
 
-fn port(world: &World) -> u16 {
+fn read_port(world: &World) -> u16 {
     u16::try_from(world.mark).unwrap_or_else(|_| panic!("no MCP port"))
 }
 
@@ -180,7 +180,7 @@ fn port(world: &World) -> u16 {
 async fn a_docks_table_with_a_seated_player_and_an_open_endpoint(world: &mut World) {
     world.pack = Some(support::copy_pack("docks", "http-say"));
     let (_tcp, http) = listen_on_free_ports(world).await;
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::seat_rowan(world, &pack).await;
     world.mark = usize::from(http);
 }
@@ -213,10 +213,10 @@ async fn an_agent_opens_a_session(world: &mut World) {
         let (_tcp, http) = listen_on_free_ports(world).await;
         world.mark = usize::from(http);
     }
-    world.mcp_session = Some(RawSession::open(port(world)));
+    world.mcp_session = Some(RawSession::open(read_port(world)));
 }
 
-fn raw_session(world: &mut World) -> &mut RawSession {
+fn find_raw_session(world: &mut World) -> &mut RawSession {
     world
         .mcp_session
         .as_mut()
@@ -225,7 +225,7 @@ fn raw_session(world: &mut World) -> &mut RawSession {
 
 #[then(expr = "the MCP session opened")]
 fn the_session_opened(world: &mut World) {
-    let opened = &raw_session(world).opened;
+    let opened = &find_raw_session(world).opened;
     let status = opened.lines().next().unwrap_or_default();
     assert!(status.contains(" 200 "), "status: {status}\n{opened}");
     assert!(opened.contains("\"protocolVersion\""), "{opened}");
@@ -234,7 +234,7 @@ fn the_session_opened(world: &mut World) {
 
 #[when(expr = "that MCP session opens its event stream")]
 fn that_session_opens_its_event_stream(world: &mut World) {
-    world.scratch = raw_session(world).open_event_stream();
+    world.scratch = find_raw_session(world).open_event_stream();
 }
 
 #[then(expr = "the event stream opens with the hello")]
@@ -257,7 +257,7 @@ fn the_event_stream_is_refused_with(world: &mut World, code: String) {
 
 #[then(expr = "that MCP session's status call is refused with {string}")]
 fn that_sessions_status_call_is_refused_with(world: &mut World, code: String) {
-    let reply = raw_session(world).call("status");
+    let reply = find_raw_session(world).call("status");
     let needle = format!("\"kind\":\"refused\",\"code\":\"{code}\"");
     assert!(reply.contains("structuredContent"), "{reply}");
     assert!(reply.contains(&needle), "{reply}");
@@ -265,7 +265,7 @@ fn that_sessions_status_call_is_refused_with(world: &mut World, code: String) {
 
 #[then(expr = "that MCP session's status call is answered")]
 fn that_sessions_status_call_is_answered(world: &mut World) {
-    let reply = raw_session(world).call("status");
+    let reply = find_raw_session(world).call("status");
     assert!(reply.contains("structuredContent"), "{reply}");
     assert!(!reply.contains("\"kind\":\"refused\""), "{reply}");
 }
@@ -281,7 +281,7 @@ async fn the_http_gm_leaves(world: &mut World) {
 
 #[then(expr = "a GM can connect over HTTP")]
 async fn a_gm_can_connect_over_http(world: &mut World) {
-    if let Err(err) = try_connect_gm(port(world)).await {
+    if let Err(err) = try_connect_gm(read_port(world)).await {
         panic!("no GM could connect over HTTP: {err}");
     }
 }
@@ -366,14 +366,14 @@ async fn a_queue_call_with_to_is_accepted(world: &mut World) {
 
 #[then(expr = "world time moved forward")]
 fn world_time_moved_forward(world: &mut World) {
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     assert!(now.world_time > 1080, "world_time {}", now.world_time);
 }
 
 #[when(expr = "a coding agent says good evening over HTTP")]
 async fn agent_says_over_http(world: &mut World) {
-    let http = port(world);
-    let mark = host::player_mark(world);
+    let http = read_port(world);
+    let mark = host::read_player_mark(world);
     let mut gm = GmClient::connect(to_addr(http))
         .await
         .unwrap_or_else(|err| panic!("HTTP: {err}"));
@@ -408,9 +408,9 @@ fn the_unknown_tool_call_was_refused(world: &mut World) {
         panic!("not refused: {}", world.scratch);
     };
     assert_eq!(refused.code.as_str(), "SCHEMA", "{}", world.scratch);
-    let saved = std::fs::read(host::pack(world).join("state/save.yaml"))
+    let saved = std::fs::read(host::find_pack(world).join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save: {err}"));
-    assert_eq!(saved, host::live_mut(world).opened_save);
+    assert_eq!(saved, host::find_live_mut(world).opened_save);
 }
 
 async fn call_each_gm_tool(gm: &mut GmClient) {
@@ -449,7 +449,7 @@ fn to_addr(port: u16) -> std::net::SocketAddr {
 }
 
 async fn listen_on_free_ports(world: &mut World) -> (u16, u16) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::run_with_flags(
         world,
         env!("CARGO_TARGET_TMPDIR").as_ref(),
@@ -522,7 +522,7 @@ async fn an_http_gm_and_a_websocket_gm(world: &mut World) {
     .await;
     let gm = host::Seat::open(running.game.port(), "gm").await;
     host::wait_suffix(&gm.text, 0, "\"kind\":\"hello\"").await;
-    host::live_mut(world).ws_gm = Some(gm);
+    host::find_live_mut(world).ws_gm = Some(gm);
     world.ws_host = Some((running, ws_pack));
 }
 
@@ -542,7 +542,7 @@ async fn each_sends_travel_and_commits(world: &mut World) {
     let mut over_ws = Vec::new();
     for (command, args) in TRAVEL_THEN_COMMIT {
         let args: Value = serde_json::from_str(args).unwrap_or_else(|err| panic!("{err}"));
-        let live = host::live_mut(world);
+        let live = host::find_live_mut(world);
         let gm = live.gm.as_mut().unwrap_or_else(|| panic!("no GM on /mcp"));
         let messages = gm
             .call(command, &args)
@@ -556,7 +556,7 @@ async fn each_sends_travel_and_commits(world: &mut World) {
         let mark = gm.mark();
         let id = gm.send(command, args);
         gm.wait_reply(&id).await;
-        let text = support::text_of(&gm.text);
+        let text = support::read_text(&gm.text);
         over_ws.push(
             text[mark..]
                 .lines()
@@ -565,14 +565,14 @@ async fn each_sends_travel_and_commits(world: &mut World) {
         );
     }
     world.seen = vec![
-        ("/mcp".to_string(), lines_of(over_mcp)),
-        ("WebSocket".to_string(), lines_of(over_ws)),
+        ("/mcp".to_string(), list_lines(over_mcp)),
+        ("WebSocket".to_string(), list_lines(over_ws)),
     ];
 }
 
 /// Each call's messages as one line each, its reply last. The reply's `reply_to` and an
 /// intent's id are the client's and the host's own, so they are blanked.
-fn lines_of(calls: Vec<Vec<Value>>) -> Vec<String> {
+fn list_lines(calls: Vec<Vec<Value>>) -> Vec<String> {
     calls
         .into_iter()
         .map(|mut messages| {

@@ -9,12 +9,12 @@ use spookery_engine::{component, entity, Presence};
 
 use super::common::{add_verb, format_meter_row};
 use super::meters::migrate_and_play;
-use super::triggers::{edit_table, intent, seen_of, set_place, set_present};
+use super::triggers::{build_intent, edit_table, list_seen, set_place, set_present};
 use crate::support::copy_pack;
 use crate::World;
 
 /// The pack this scenario already set up, or a fresh docks copy.
-fn pack(world: &mut World) -> &Path {
+fn find_pack(world: &mut World) -> &Path {
     world
         .pack
         .get_or_insert_with(|| copy_pack("docks", "entities"))
@@ -22,7 +22,7 @@ fn pack(world: &mut World) -> &Path {
 
 /// Write `story/<id>.yaml` with these extra keys and an empty rule list to append to.
 fn write_story(world: &mut World, id: &str, keys: &str) {
-    let dir = pack(world).join("story");
+    let dir = find_pack(world).join("story");
     fs::create_dir_all(&dir).unwrap();
     let text = format!("schema: story\nid: {id}\n{keys}rules:\n");
     fs::write(dir.join(format!("{id}.yaml")), text).unwrap();
@@ -46,16 +46,16 @@ fn write_attic(world: &mut World, keys: &str) {
     let text = format!(
         "---\nschema: place\nid: attic\nname: Attic\n{keys}---\nThe attic is over the shop.\n"
     );
-    fs::write(pack(world).join("world/places/attic.md"), text).unwrap();
+    fs::write(find_pack(world).join("world/places/attic.md"), text).unwrap();
     let ladder = "  - path: attic -> docks_shop\n    id: ladder\n";
-    crate::support::append(&pack(world).join("world/map.yaml"), ladder);
+    crate::support::append(&find_pack(world).join("world/map.yaml"), ladder);
 }
 
-fn meter_effect(of: &str, id: &str) -> String {
+fn build_meter_effect(of: &str, id: &str) -> String {
     format!("      - meter:\n          of: {of}\n          id: {id}\n          add: 1\n")
 }
 
-fn flag_effect(of: &str, id: &str) -> String {
+fn build_flag_effect(of: &str, id: &str) -> String {
     format!("      - flag:\n          of: {of}\n          id: {id}\n          value: true\n")
 }
 
@@ -113,7 +113,7 @@ fn rowan_and_wren_are_seated_apart(world: &mut World) {
 #[then(expr = "rowan's and wren's change lines show dread")]
 fn rowan_and_wren_see_dread(world: &mut World) {
     for id in ["rowan", "wren"] {
-        let seen = seen_of(world, id);
+        let seen = list_seen(world, id);
         assert!(
             seen.contains(&"story_meter ending dread".to_string()),
             "{id}: {seen:?}"
@@ -130,26 +130,26 @@ fn the_gm_sees_light_and_draft(world: &mut World) {
 
 #[given(expr = "a rule in story\\/{word}.yaml adds 1 to meter {word} of {string}")]
 fn a_story_rule_adds(world: &mut World, story: String, id: String, of: String) {
-    append_story_rule(pack(world), &story, &meter_effect(&of, &id));
+    append_story_rule(find_pack(world), &story, &build_meter_effect(&of, &id));
 }
 
 #[given(expr = "a rule in story\\/{word}.yaml sets flag {word} of {string} to true")]
 fn a_story_rule_sets(world: &mut World, story: String, id: String, of: String) {
-    append_story_rule(pack(world), &story, &flag_effect(&of, &id));
+    append_story_rule(find_pack(world), &story, &build_flag_effect(&of, &id));
 }
 
 #[given(expr = "a rule sets flag {word} of {string} to true")]
 fn a_shared_rule_sets(world: &mut World, id: String, of: String) {
     let rule = format!(
         "\n  - id: on_oil\n    when:\n      change:\n        item: lamp_oil\n        gained: true\n    do:\n{}",
-        flag_effect(&of, &id)
+        build_flag_effect(&of, &id)
     );
-    add_verb(pack(world), &rule);
+    add_verb(find_pack(world), &rule);
 }
 
 #[when(expr = "the rule runs")]
 fn the_rule_runs(world: &mut World) {
-    let take = intent("take", "rowan", "take", Some("lamp_oil"));
+    let take = build_intent("take", "rowan", "take", Some("lamp_oil"));
     migrate_and_play(world, vec![take]);
 }
 
@@ -170,7 +170,7 @@ fn no_view_lists_dread(world: &mut World) {
         let view = opened.perceive(&Presence::default(), id).unwrap();
         let mut listed = view.meters.iter().chain(&view.world_meters);
         assert!(listed.all(|meter| meter.id != "dread"), "{id}");
-        let seen = seen_of(world, id);
+        let seen = list_seen(world, id);
         assert!(seen.iter().all(|key| !key.contains("dread")), "{seen:?}");
     }
 }
@@ -182,10 +182,13 @@ fn a_rule_tests_the_flag(world: &mut World, id: String, of: String) {
         &pack,
         &format!(
             "\n  - id: test_mark\n    when:\n      verb: test_mark\n    if:\n      - flag:\n          of: {of}\n          id: {id}\n          is: true\n    do:\n{}",
-            flag_effect("world", "mark_seen")
+            build_flag_effect("world", "mark_seen")
         ),
     );
-    migrate_and_play(world, vec![intent("test", "rowan", "test_mark", None)]);
+    migrate_and_play(
+        world,
+        vec![build_intent("test", "rowan", "test_mark", None)],
+    );
     assert!(replay_world(&pack)
         .entities()
         .get::<component::Flag>(&entity::Id::Global)
@@ -223,23 +226,26 @@ fn rowan_in_the_attic(world: &mut World) {
 #[when(expr = "a rule adds 1 to meters light and draft of {string}")]
 fn a_rule_adds_light_and_draft(world: &mut World, of: String) {
     let pack = world.pack.clone().unwrap();
-    let effects = meter_effect(&of, "light") + &meter_effect(&of, "draft");
+    let effects = build_meter_effect(&of, "light") + &build_meter_effect(&of, "draft");
     add_verb_doing(&pack, "air_out", &effects);
     edit_table(world, &pack, |_, seated| set_present(seated, &["rowan"]));
-    migrate_and_play(world, vec![intent("air", "rowan", "air_out", None)]);
+    migrate_and_play(world, vec![build_intent("air", "rowan", "air_out", None)]);
 }
 
 #[when(expr = "a rule sets flag {word} of {string} to true")]
 fn a_verb_sets_and_runs(world: &mut World, id: String, of: String) {
     let pack = world.pack.clone().unwrap();
-    add_verb_doing(&pack, "light_lamp", &flag_effect(&of, &id));
+    add_verb_doing(&pack, "light_lamp", &build_flag_effect(&of, &id));
     edit_table(world, &pack, |_, seated| set_present(seated, &["rowan"]));
-    migrate_and_play(world, vec![intent("light", "rowan", "light_lamp", None)]);
+    migrate_and_play(
+        world,
+        vec![build_intent("light", "rowan", "light_lamp", None)],
+    );
 }
 
 #[then(expr = "rowan's change line shows light and not draft")]
 fn rowan_sees_light_not_draft(world: &mut World) {
-    let seen = seen_of(world, "rowan");
+    let seen = list_seen(world, "rowan");
     assert!(
         seen.contains(&"place_meter attic light".to_string()),
         "{seen:?}"
@@ -249,7 +255,7 @@ fn rowan_sees_light_not_draft(world: &mut World) {
 
 #[then(expr = "Mira's change line shows neither")]
 fn mira_sees_neither(world: &mut World) {
-    let seen = seen_of(world, "mira");
+    let seen = list_seen(world, "mira");
     assert!(
         seen.iter().all(|key| !key.starts_with("place_meter")),
         "{seen:?}"
@@ -264,7 +270,7 @@ fn the_docks_pack_gains_the_attic(world: &mut World) {
 #[given(expr = "the docks pack gains world\\/places\\/attic.md and is migrated")]
 fn the_docks_pack_gains_the_attic_and_is_migrated(world: &mut World) {
     write_attic(world, "");
-    spookery_engine::migrate_pack(pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
+    spookery_engine::migrate_pack(find_pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
 }
 
 #[when(expr = "a rule adds 1 to item lamp_oil of {string}")]
@@ -276,8 +282,8 @@ fn a_rule_gives_lamp_oil(world: &mut World, of: String) {
           add: 1
 "
     );
-    add_verb_doing(pack(world), "stash", &effect);
-    migrate_and_play(world, vec![intent("stash", "rowan", "stash", None)]);
+    add_verb_doing(find_pack(world), "stash", &effect);
+    migrate_and_play(world, vec![build_intent("stash", "rowan", "stash", None)]);
 }
 
 #[then(expr = "the attic holds 1 lamp_oil")]
@@ -304,8 +310,8 @@ fn a_rule_leaves_a_note_in_the_attic(world: &mut World) {
     add_verb_doing(&pack, "scrawl", effect);
     let hatch = "  - path: docks_shop -> attic\n    id: hatch\n";
     crate::support::append(&pack.join("world/map.yaml"), hatch);
-    migrate_and_play(world, vec![intent("scrawl", "mira", "scrawl", None)]);
-    let climb = intent("climb", "rowan", "travel", Some("hatch"));
+    migrate_and_play(world, vec![build_intent("scrawl", "mira", "scrawl", None)]);
+    let climb = build_intent("climb", "rowan", "travel", Some("hatch"));
     migrate_and_play(world, vec![climb]);
 }
 
@@ -322,6 +328,6 @@ fn rowan_in_the_attic_perceives_the_note(world: &mut World) {
 #[then(expr = "rowan's change line does not show it")]
 fn rowan_does_not_see_the_flag(world: &mut World) {
     assert_gm_saw(world, "place_flag attic lamp_lit");
-    let seen = seen_of(world, "rowan");
+    let seen = list_seen(world, "rowan");
     assert!(seen.iter().all(|key| !key.contains("lamp_lit")), "{seen:?}");
 }

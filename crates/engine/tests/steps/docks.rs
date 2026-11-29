@@ -46,14 +46,14 @@ fn count_lamp_oil(world: &ecs::World) -> u32 {
     *items.get("lamp_oil").expect("lamp_oil missing")
 }
 
-fn flags_of(world: &ecs::World, id: &str) -> Vec<String> {
+fn read_flags(world: &ecs::World, id: &str) -> Vec<String> {
     assert!(world.actors().contains(&id.into()), "{id} missing");
     let id = id.into();
     let flags = world.actors().get::<component::Flag>(&id);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
-fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     fn walk(dir: &Path, root: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
         let mut entries: Vec<_> = fs::read_dir(dir)
             .unwrap()
@@ -75,7 +75,7 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-fn door_note() -> Note {
+fn build_door_note() -> Note {
     Note {
         to_ids: BTreeSet::from(["rowan".into()]),
         place_id: Some("docks_shop".into()),
@@ -88,18 +88,18 @@ fn leave_door_note(world: &mut ecs::World) {
     let mut globals = world.globals_mut();
     let left = globals
         .get_mut::<Note>(&globals::Id)
-        .leave("note_mira_door", door_note());
+        .leave("note_mira_door", build_door_note());
     left.unwrap();
 }
 
 /// The ids of the notes left in the world, in order.
-fn note_ids(world: &ecs::World) -> Vec<&str> {
+fn list_note_ids(world: &ecs::World) -> Vec<&str> {
     let notes = world.globals().get::<Note>(&globals::Id);
     notes.iter().map(|(id, _)| id).collect()
 }
 
 /// Rowan is the one seated player.
-fn rowan() -> Presence {
+fn build_rowan_presence() -> Presence {
     Presence {
         players: 1,
         actors_present: vec!["rowan".into()],
@@ -114,7 +114,10 @@ fn evening_note() {
     assert_eq!(read_place(&world, "mira"), "mira_rooms");
     let notes = world.globals().get::<Note>(&globals::Id);
     let door = notes.get("note_mira_door").expect("the door note");
-    assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
+    assert_eq!(
+        list_note_ids(&world),
+        ["note_ledger_short", "note_mira_door"]
+    );
     assert_eq!(door.place_id, Some("docks_shop".into()));
     let _ = fs::remove_dir_all(&pack);
 }
@@ -137,11 +140,14 @@ fn morning_restock() {
     let world = replay_world(&pack);
     assert_eq!(count_lamp_oil(&world), 8);
     assert_eq!(read_place(&world, "mira"), "mira_rooms");
-    assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
+    assert_eq!(
+        list_note_ids(&world),
+        ["note_ledger_short", "note_mira_door"]
+    );
     let _ = fs::remove_dir_all(&pack);
 }
 
-fn capped_restock() -> u32 {
+fn run_capped_restock() -> u32 {
     let pack = support::copy_pack("docks", "capped");
     {
         let mut world = replay_world(&pack);
@@ -176,7 +182,10 @@ fn off_hours_hold() {
     play_empty_round(&pack);
     let world = replay_world(&pack);
     assert_eq!(count_lamp_oil(&world), 4);
-    assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
+    assert_eq!(
+        list_note_ids(&world),
+        ["note_ledger_short", "note_mira_door"]
+    );
     let _ = fs::remove_dir_all(&pack);
 }
 
@@ -196,11 +205,14 @@ fn player_in_the_shop() {
     let mut opened = resume(&pack);
     let wall = opened.world().last_round_at.clone();
     opened
-        .play(&rowan(), &wall)
+        .play(&build_rowan_presence(), &wall)
         .unwrap_or_else(|err| panic!("round: {err}"));
     let world = replay_world(&pack);
     assert_eq!(count_lamp_oil(&world), 4);
-    assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
+    assert_eq!(
+        list_note_ids(&world),
+        ["note_ledger_short", "note_mira_door"]
+    );
     assert_eq!(read_act(&world, "mira").last_act_round, 0);
     let _ = fs::remove_dir_all(&pack);
 }
@@ -239,10 +251,10 @@ fn gm_restocks() {
     let mut opened = resume(&pack);
     let wall = opened.world().last_round_at.clone();
     queue_gm_intent(&mut opened, "gm-1", "mira", "restock_lamp_oil");
-    opened.play(&rowan(), &wall).unwrap();
+    opened.play(&build_rowan_presence(), &wall).unwrap();
     assert_eq!(count_lamp_oil(opened.world()), 8);
     assert_eq!(
-        note_ids(opened.world()),
+        list_note_ids(opened.world()),
         ["note_ledger_short", "note_mira_door"]
     );
     let _ = fs::remove_dir_all(&pack);
@@ -276,7 +288,7 @@ fn claimed_note_sorts_first() {
     ] {
         queue_gm_intent(&mut opened, id, actor, verb_id);
     }
-    opened.play(&rowan(), &wall).unwrap();
+    opened.play(&build_rowan_presence(), &wall).unwrap();
     let world = opened.world();
     let notes = world.globals().get::<Note>(&globals::Id);
     let door = notes.get("note_mira_door").expect("the door note");
@@ -348,7 +360,7 @@ Rowan.
         .unwrap_or_else(|err| panic!("copy {file}: {err}"));
     }
     let rev = spookery_engine::canon::hash(&pack).unwrap();
-    let mut world = empty_save(canon::load(&pack).unwrap(), "ex", &rev);
+    let mut world = build_empty_save(canon::load(&pack).unwrap(), "ex", &rev);
     add_actor(&mut world, "rowan", component::ControlType::Pc, "gate", 1);
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
@@ -398,7 +410,7 @@ fn a_busy_npc_skips() {
     let _ = fs::remove_dir_all(&pack);
 }
 
-fn budget_caps() {
+fn assert_budget_caps() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let pack = support::create_fresh_dir("budget");
     let _ = fs::remove_dir_all(&pack);
@@ -461,7 +473,7 @@ rules:
         fs::copy(rules.join(file), &dest).unwrap();
     }
     let rev = spookery_engine::canon::hash(&pack).unwrap();
-    let mut world = empty_save(canon::load(&pack).unwrap(), "crowd", &rev);
+    let mut world = build_empty_save(canon::load(&pack).unwrap(), "crowd", &rev);
     for id in &npcs {
         add_actor(&mut world, id, component::ControlType::Npc, "yard", 1);
     }
@@ -491,13 +503,13 @@ rules:
 /// A viewer that is no actor, such as `gm`, is refused, and the pack is not written.
 fn a_gm_perceive_is_refused_and_writes_nothing() {
     let pack = support::copy_pack("docks", "scope");
-    let before = snapshot(&pack);
+    let before = read_files(&pack);
     let opened = spookery_engine::Session::open(&pack).unwrap();
     opened.perceive(&Presence::default(), "mira").unwrap();
     let refused = opened.perceive(&Presence::default(), "gm").unwrap_err();
     assert_eq!(refused, spookery_engine::Reason::UnscopedPerceive);
     drop(opened);
-    assert_eq!(snapshot(&pack), before);
+    assert_eq!(read_files(&pack), before);
     let _ = fs::remove_dir_all(&pack);
 }
 
@@ -518,9 +530,16 @@ fn play_mark(pack: &Path) -> ecs::World {
     let mut opened = resume(pack);
     let wall = opened.world().last_round_at.clone();
     opened
-        .queue_player_verb(&rowan(), &"rowan".into(), "mark", Some("mira"))
+        .queue_player_verb(
+            &build_rowan_presence(),
+            &"rowan".into(),
+            "mark",
+            Some("mira"),
+        )
         .unwrap();
-    let played = opened.commit_then_fast_forward(&rowan(), &wall).unwrap();
+    let played = opened
+        .commit_then_fast_forward(&build_rowan_presence(), &wall)
+        .unwrap();
     assert!(!played.is_empty(), "mark mira did not commit");
     replay_world(pack)
 }
@@ -538,7 +557,7 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
         let world = play_mark(&pack);
         assert_eq!(world.world_time, 1085);
         assert_eq!(
-            flags_of(&world, "mira"),
+            read_flags(&world, "mira"),
             vec!["marked".to_string()],
             "{label} success {success}"
         );
@@ -555,13 +574,17 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
         put_mira_in_the_shop(&pack);
         stamp_pack_rev(&pack);
         let world = play_mark(&pack);
-        assert_eq!(flags_of(&world, "mira"), vec![flag.to_string()], "{label}");
+        assert_eq!(
+            read_flags(&world, "mira"),
+            vec![flag.to_string()],
+            "{label}"
+        );
         assert_eq!(world.world_time, 1085);
         let _ = fs::remove_dir_all(&pack);
     }
 }
 
-fn rowans_debt(pack: &Path) -> i64 {
+fn read_rowan_debt(pack: &Path) -> i64 {
     let rowan = entity::Id::Actor("rowan".into());
     replay_world(pack)
         .entities()
@@ -574,7 +597,7 @@ fn rowans_debt(pack: &Path) -> i64 {
 fn rowans_meter_is(world: &mut World, key: String, value: i64) {
     assert_eq!(key, "assassination_debt");
     let pack = support::copy_pack("docks", "debt");
-    assert_eq!(rowans_debt(&pack), value);
+    assert_eq!(read_rowan_debt(&pack), value);
     world.pack = Some(pack);
 }
 
@@ -620,7 +643,7 @@ fn twelve_empty_rounds_pass(world: &mut World) {
 
 #[then(expr = "assassination_debt is still {int}")]
 fn the_debt_is_still(world: &mut World, value: i64) {
-    assert_eq!(rowans_debt(world.pack()), value);
+    assert_eq!(read_rowan_debt(world.pack()), value);
 }
 
 #[when(expr = "the evening round runs with Rowan away")]
@@ -635,7 +658,7 @@ fn the_morning_round_runs(_world: &mut World) {
 
 #[when(expr = "the morning round runs and the shelf already holds 6 lamp oil")]
 fn the_morning_round_caps_the_shelf(world: &mut World) {
-    world.scratch = capped_restock().to_string();
+    world.scratch = run_capped_restock().to_string();
 }
 
 #[then(expr = "the shop holds 8 lamp oil")]
@@ -688,8 +711,13 @@ fn a_docks_table(world: &mut World) {
 #[when(expr = "a player queues take lamp_oil and the host stops before a round")]
 fn a_player_queues_take_and_the_host_stops(world: &mut World) {
     let mut host = resume(world.pack());
-    host.queue_player_verb(&rowan(), &"rowan".into(), "take", Some("lamp_oil"))
-        .unwrap();
+    host.queue_player_verb(
+        &build_rowan_presence(),
+        &"rowan".into(),
+        "take",
+        Some("lamp_oil"),
+    )
+    .unwrap();
     assert_eq!(host.queued_intents().len(), 1);
 }
 
@@ -722,7 +750,7 @@ fn the_next_host_opens_at_the_same_state(world: &mut World) {
 
 #[then(expr = "no .tmp file remains under state\\/")]
 fn no_tmp_file_remains_under_state(world: &mut World) {
-    let left: Vec<PathBuf> = snapshot(&world.pack().join("state"))
+    let left: Vec<PathBuf> = read_files(&world.pack().join("state"))
         .into_iter()
         .map(|(path, _)| path)
         .filter(|path| path.extension().is_some_and(|ext| ext == "tmp"))
@@ -732,7 +760,7 @@ fn no_tmp_file_remains_under_state(world: &mut World) {
 
 #[when(expr = "fifty NPCs share one round")]
 fn fifty_npcs_share_one_round(_world: &mut World) {
-    budget_caps();
+    assert_budget_caps();
 }
 
 #[when(expr = "the GM's own seat is perceived")]
@@ -746,7 +774,7 @@ fn effect_rows_and_outcome_lists_are_played(_world: &mut World) {
 }
 
 /// A save with no actors on `canon`, for world `world_id` at pack revision `rev`.
-fn empty_save(canon: Canon, world_id: &str, rev: &str) -> ecs::World {
+fn build_empty_save(canon: Canon, world_id: &str, rev: &str) -> ecs::World {
     let rules_rev = spookery_engine::testing::RULES_REV;
     let text = format!(
         "\

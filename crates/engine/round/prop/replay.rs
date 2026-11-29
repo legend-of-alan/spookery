@@ -17,12 +17,14 @@
 
 use proptest::test_runner::{TestCaseError, TestRunner};
 
-use super::support::{arb_rounds, assert_replay_matches, play_rounds, runner_config, TempPack};
+use super::support::{
+    arb_rounds, assert_replay_matches, build_runner_config, play_rounds, TempPack,
+};
 use crate::testing::copy_pack;
 
 #[test]
 fn random_play_replays_to_the_same_save() {
-    let mut runner = TestRunner::new(runner_config());
+    let mut runner = TestRunner::new(build_runner_config());
     runner
         .run(&arb_rounds(), |rounds| {
             let pack = TempPack(copy_pack("docks", "prop-replay"));

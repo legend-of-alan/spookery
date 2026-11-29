@@ -122,13 +122,13 @@ impl Process {
             .child
             .wait()
             .unwrap_or_else(|err| panic!("wait: {err}"));
-        (status, text_of(&self.stdout), text_of(&self.stderr))
+        (status, read_text(&self.stdout), read_text(&self.stderr))
     }
 }
 
 impl std::fmt::Display for Process {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (stdout, stderr) = (text_of(&self.stdout), text_of(&self.stderr));
+        let (stdout, stderr) = (read_text(&self.stdout), read_text(&self.stderr));
         let command_line = &self.command_line;
         write!(f, "{command_line}\nstdout:\n{stdout}\nstderr:\n{stderr}")
     }
@@ -200,7 +200,7 @@ pub(crate) fn drain(
     })
 }
 
-pub(crate) fn text_of(slot: &Arc<Mutex<String>>) -> String {
+pub(crate) fn read_text(slot: &Arc<Mutex<String>>) -> String {
     slot.lock().unwrap().clone()
 }
 
@@ -234,7 +234,7 @@ pub(crate) fn insert_before_fence(path: &Path, block: &str) {
     std::fs::write(path, next).unwrap();
 }
 
-pub(crate) fn pack_arg(pack: &Path) -> String {
+pub(crate) fn build_pack_arg(pack: &Path) -> String {
     pack.to_str()
         .unwrap_or_else(|| panic!("pack path is not utf-8"))
         .to_string()

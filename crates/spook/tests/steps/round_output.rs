@@ -67,7 +67,7 @@ async fn a_docks_table_with_two_players_and_no_gm(world: &mut World) {
 
 #[given(expr = "both players are travelling")]
 fn both_players_are_travelling(world: &mut World) {
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     for actor in ["rowan", "wren"] {
         assert!(is_busy(&now, actor), "{actor} is not travelling");
     }
@@ -89,13 +89,13 @@ async fn the_player_sends_a_verb(world: &mut World, actor: String) {
         text.matches(STATUS_LINE).count() >= 2
     })
     .await;
-    let host = host::stdout(world).len();
-    let rowan = host::actor_text(world, &actor).len();
-    let wren = host::actor_text(world, "wren").len();
+    let host = host::read_stdout(world).len();
+    let rowan = host::read_actor_text(world, &actor).len();
+    let wren = host::read_actor_text(world, "wren").len();
     world.mark = rowan;
     world.host_mark = host;
     world.wren_mark = wren;
-    host::actor_write(world, &actor, "wait");
+    host::write_actor_line(world, &actor, "wait");
 }
 
 #[then(expr = "the commit reply lists one roll")]
@@ -171,7 +171,7 @@ async fn queue_verb(world: &mut World, actor: &str, verb_id: &str, place: Option
         None => String::new(),
     };
     let args = format!(r#"{{"actor":"{actor}","verb":"{verb_id}"{target}}}"#);
-    let text = host::gm_tool_call(world, 4, "queue", &args).await;
+    let text = host::send_gm_tool_call(world, 4, "queue", &args).await;
     assert_eq!(
         host::read_reply(&text)["kind"],
         "queued",

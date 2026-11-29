@@ -55,7 +55,7 @@ pub(crate) fn parse_world(save_text: &str, canon: &Arc<Canon>) -> ecs::World {
     )
 }
 
-pub(crate) fn runner_config() -> Config {
+pub(crate) fn build_runner_config() -> Config {
     Config {
         cases: CASES,
         failure_persistence: None,

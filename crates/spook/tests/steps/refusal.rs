@@ -9,14 +9,14 @@ use super::common::{
     capture_play_stdout, edit_save, spawn_play, wait_play, wait_play_until, write_play,
 };
 use super::host;
-use crate::support::{self, text_of};
+use crate::support::{self, read_text};
 use crate::World;
 
 #[then(expr = "play's error shows {string} once")]
 async fn play_error_shows_once(world: &mut World, text: String) {
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
     host::poll_until(&text, async || {
-        let stderr = text_of(&play.stderr);
+        let stderr = read_text(&play.stderr);
         match stderr.matches(&text).count() {
             0 => Err(stderr),
             1 => Ok(()),
@@ -28,7 +28,7 @@ async fn play_error_shows_once(world: &mut World, text: String) {
     write_play(world, "look");
     wait_play_until(world, |stdout| stdout[mark..].contains("Exits:"), "look").await;
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
-    let stderr = text_of(&play.stderr);
+    let stderr = read_text(&play.stderr);
     let count = stderr.matches(&text).count();
     assert_eq!(count, 1, "saw {text} {count} times\n{stderr}");
 }
@@ -66,7 +66,7 @@ rules:
 
 #[when(expr = "the player waits for the resume")]
 async fn the_player_waits_for_the_resume(world: &mut World) {
-    let (mark, added) = host::player_send(world, "wait", "\"kind\":\"resume\"").await;
+    let (mark, added) = host::send_player_line(world, "wait", "\"kind\":\"resume\"").await;
     world.mark = mark;
     world.player_added = added;
 }
@@ -196,10 +196,10 @@ async fn one_effect_is_over_budget(world: &mut World) {
 
 #[when(expr = "the GM is seated and play joins")]
 async fn the_gm_is_seated_and_play_joins(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     world.play = Some(spawn_play(&addr, "harbormouse", &[]));
     wait_play(world, "You are in").await;
 }
@@ -220,7 +220,7 @@ async fn play_queues(world: &mut World, line: String) {
 
 #[when(expr = "Harbormouse queues {string}")]
 async fn harbormouse_queues(world: &mut World, line: String) {
-    let (mark, added) = host::player_send(world, &line, "\"kind\":\"queued\"").await;
+    let (mark, added) = host::send_player_line(world, &line, "\"kind\":\"queued\"").await;
     world.mark = mark;
     world.player_added = added;
 }
@@ -228,7 +228,7 @@ async fn harbormouse_queues(world: &mut World, line: String) {
 #[when(expr = "the GM sends Harbormouse's strike on {word}")]
 async fn the_gm_sends_harbormouses_strike(world: &mut World, target: String) {
     let args = format!(r#"{{"actor":"harbormouse","verb":"strike","target":"{target}"}}"#);
-    world.scratch = host::gm_tool_call(world, 4, "queue", &args).await;
+    world.scratch = host::send_gm_tool_call(world, 4, "queue", &args).await;
 }
 
 #[then(expr = "the GM's queue is refused {string}")]
@@ -306,7 +306,7 @@ rules:
 
 #[when(expr = "Harbormouse saps Bram")]
 async fn harbormouse_saps_bram(world: &mut World) {
-    let (mark, added) = host::player_send(world, "sap", "\"kind\":\"resume\"").await;
+    let (mark, added) = host::send_player_line(world, "sap", "\"kind\":\"resume\"").await;
     world.mark = mark;
     world.player_added = added;
 }

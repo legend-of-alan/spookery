@@ -138,13 +138,13 @@ fn assert_catalog(examples: &[Example]) {
 }
 
 fn assert_keys(examples: &[Example], file: &str, keys: &[&str]) {
-    let body = body_of(examples, file);
+    let body = find_body(examples, file);
     for key in keys {
         assert!(body.contains(key), "{file} is missing {key}");
     }
 }
 
-fn body_of(examples: &[Example], file: &str) -> String {
+fn find_body(examples: &[Example], file: &str) -> String {
     examples
         .iter()
         .find(|example| example.file == file)

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::mcp_client::{event_line, GmClient};
+use crate::mcp_client::{build_event_line, GmClient};
 use serde_json::{json, Value};
 use spookery::protocol::{self, ClientMessage};
 use spookery_engine::testing::journal::list_round_keys;
@@ -128,14 +128,14 @@ impl Seat {
     }
 
     pub fn mark(&self) -> usize {
-        support::text_of(&self.text).len()
+        support::read_text(&self.text).len()
     }
 
     /// Waits for the reply to the message `id` named, and returns its line.
     pub async fn wait_reply(&self, id: &str) -> String {
         let tag = format!("\"reply_to\":\"{id}\"");
         poll_until(&format!("the reply to {id}"), async || {
-            let text = support::text_of(&self.text);
+            let text = support::read_text(&self.text);
             text.lines()
                 .find(|line| line.contains(&tag))
                 .map(str::to_string)
@@ -255,7 +255,7 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
         Ok(report) => report,
         Err(got) => {
             let _ = thread.join();
-            let stderr = support::text_of(&stderr);
+            let stderr = support::read_text(&stderr);
             panic!("serve ended before it reported its ports\nstdout:\n{got}\nstderr:\n{stderr}");
         }
     };
@@ -274,11 +274,11 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
 /// fired when this returns; what they sent the host is queued, so the next
 /// `read_presence` is the barrier before reading the save or journal.
 pub(crate) async fn advance(world: &World, by: Duration) {
-    let host = live(world)
+    let host = find_live(world)
         .in_process
         .as_ref()
         .unwrap_or_else(|| panic!("the host is not in this process"));
-    let ended = || panic!("the host ended\n{}", support::text_of(&host.stderr));
+    let ended = || panic!("the host ended\n{}", support::read_text(&host.stderr));
     let (ack, acked) = tokio::sync::oneshot::channel();
     host.advance.send((by, ack)).unwrap_or_else(|_| ended());
     support::expect_within_limit("the host's clock advance", acked)
@@ -286,14 +286,14 @@ pub(crate) async fn advance(world: &World, by: Duration) {
         .unwrap_or_else(|_| ended());
 }
 
-pub(crate) fn live_mut(world: &mut World) -> &mut Host {
+pub(crate) fn find_live_mut(world: &mut World) -> &mut Host {
     world
         .live
         .as_mut()
         .unwrap_or_else(|| panic!("no host is listening"))
 }
 
-pub(crate) fn live(world: &World) -> &Host {
+pub(crate) fn find_live(world: &World) -> &Host {
     world
         .live
         .as_ref()
@@ -325,7 +325,7 @@ pub(crate) fn read_files(root: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     out
 }
 
-pub(crate) fn pack(world: &World) -> &Path {
+pub(crate) fn find_pack(world: &World) -> &Path {
     world
         .pack
         .as_deref()
@@ -435,12 +435,12 @@ pub(crate) async fn run_with_flags(
     ports
 }
 
-pub(crate) fn game_addr(world: &World) -> String {
-    format!("127.0.0.1:{}", live(world).game_port)
+pub(crate) fn read_game_addr(world: &World) -> String {
+    format!("127.0.0.1:{}", find_live(world).game_port)
 }
 
-pub(crate) fn mcp_addr(world: &World) -> String {
-    format!("127.0.0.1:{}", live(world).mcp_port)
+pub(crate) fn read_mcp_addr(world: &World) -> String {
+    format!("127.0.0.1:{}", find_live(world).mcp_port)
 }
 
 /// The listening line `spook run` wrote, as the addresses it bound.
@@ -453,7 +453,7 @@ pub(crate) fn parse_addrs(stdout: &str) -> (SocketAddr, SocketAddr) {
 
 /// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`.
 pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Pending {
-    let pack_arg = support::pack_arg(pack);
+    let pack_arg = support::build_pack_arg(pack);
     let args: Vec<&str> = ["run", pack_arg.as_str()]
         .into_iter()
         .chain(flags.iter().copied())
@@ -561,7 +561,7 @@ async fn expect_addrs(mut pending: Pending) -> (Pending, SocketAddr, SocketAddr,
             }
             panic!(
                 "spook run exited {status} before it reported its ports\nstdout:\n{got}\nstderr:\n{}",
-                support::text_of(&pending.stderr)
+                support::read_text(&pending.stderr)
             );
         }
     }
@@ -609,12 +609,12 @@ pub(crate) async fn seat_rowan(world: &mut World, pack: &Path) {
 }
 
 pub(crate) async fn seat_actor(world: &mut World, pack: &Path, actor_id: &str) {
-    let port = live(world).game_port;
+    let port = find_live(world).game_port;
     let seat = connect_actor(port, actor_id).await;
     let seated_now = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     let seated_rev = replay_world(pack).state_rev;
-    let live = live_mut(world);
+    let live = find_live_mut(world);
     live.players.push(PlayerClient {
         actor_id: actor_id.to_string(),
         seat,
@@ -624,49 +624,53 @@ pub(crate) async fn seat_actor(world: &mut World, pack: &Path, actor_id: &str) {
 }
 
 pub(crate) async fn seat_gm(world: &mut World) {
-    let mcp_addr = mcp_addr(world).parse().unwrap();
+    let mcp_addr = read_mcp_addr(world).parse().unwrap();
     let gm = GmClient::connect(mcp_addr)
         .await
         .unwrap_or_else(|err| panic!("seat GM: {err}"));
-    live_mut(world).gm = Some(gm);
+    find_live_mut(world).gm = Some(gm);
 }
 
 /// The first seated player.
-fn first_player(world: &World) -> &PlayerClient {
-    live(world)
+fn find_first_player(world: &World) -> &PlayerClient {
+    find_live(world)
         .players
         .first()
         .unwrap_or_else(|| panic!("no seated player"))
 }
 
-pub(crate) fn player_mark(world: &World) -> usize {
-    first_player(world).seat.mark()
+pub(crate) fn read_player_mark(world: &World) -> usize {
+    find_first_player(world).seat.mark()
 }
 
-pub(crate) fn player_text(world: &World) -> String {
-    support::text_of(first_player(world).text())
+pub(crate) fn read_player_text(world: &World) -> String {
+    support::read_text(find_first_player(world).text())
 }
 
 /// Sends one typed line from the first seated player and waits for its reply. Returns the
 /// text mark before the line and the text added through `needle`.
-pub(crate) async fn player_send(world: &mut World, line: &str, needle: &str) -> (usize, String) {
-    let actor_id = first_player(world).actor_id.clone();
-    let mark = player_mark(world);
-    (mark, actor_send(world, &actor_id, line, needle).await)
+pub(crate) async fn send_player_line(
+    world: &mut World,
+    line: &str,
+    needle: &str,
+) -> (usize, String) {
+    let actor_id = find_first_player(world).actor_id.clone();
+    let mark = read_player_mark(world);
+    (mark, send_actor_line(world, &actor_id, line, needle).await)
 }
 
 /// Sends one typed line from the first seated player and returns the text mark before it.
-pub(crate) fn player_write(world: &mut World, line: &str) -> usize {
-    let actor_id = first_player(world).actor_id.clone();
-    actor_write(world, &actor_id, line)
+pub(crate) fn write_player_line(world: &mut World, line: &str) -> usize {
+    let actor_id = find_first_player(world).actor_id.clone();
+    write_actor_line(world, &actor_id, line)
 }
 
 /// The world times of the rounds the first player hears after `mark`, read once a view
 /// follows them. One commit sends all its rounds before any player's view.
 pub(crate) async fn wait_rounds_to_view(world: &World, mark: usize) -> Vec<u64> {
-    let text = first_player(world).text();
+    let text = find_first_player(world).text();
     poll_until("a round and the view after it", async || {
-        let added = support::text_of(text)
+        let added = support::read_text(text)
             .get(mark..)
             .unwrap_or_default()
             .to_string();
@@ -687,7 +691,7 @@ pub(crate) async fn wait_rounds_to_view(world: &World, mark: usize) -> Vec<u64> 
 }
 
 pub(crate) async fn wait_player_from(world: &World, mark: usize, needle: &str) -> String {
-    wait_suffix(first_player(world).text(), mark, needle).await
+    wait_suffix(find_first_player(world).text(), mark, needle).await
 }
 
 pub(crate) async fn wait_actor_from(
@@ -696,36 +700,36 @@ pub(crate) async fn wait_actor_from(
     mark: usize,
     needle: &str,
 ) -> String {
-    wait_suffix(player_client(world, actor_id).text(), mark, needle).await
+    wait_suffix(find_player_client(world, actor_id).text(), mark, needle).await
 }
 
 /// The seated player for `actor_id`.
-pub(crate) fn player_client<'a>(world: &'a World, actor_id: &str) -> &'a PlayerClient {
-    live(world)
+pub(crate) fn find_player_client<'a>(world: &'a World, actor_id: &str) -> &'a PlayerClient {
+    find_live(world)
         .players
         .iter()
         .find(|player| player.actor_id == actor_id)
         .unwrap_or_else(|| panic!("no seat for {actor_id}"))
 }
 
-pub(crate) async fn gm_tool_call(
+pub(crate) async fn send_gm_tool_call(
     world: &mut World,
     id: u64,
     tool_id: &str,
     arguments: &str,
 ) -> String {
-    let live = live_mut(world);
+    let live = find_live_mut(world);
     let gm = live.gm.as_mut().unwrap_or_else(|| panic!("no seated GM"));
     send_tool_call(gm, &live.gm_text, id, tool_id, arguments).await
 }
 
 /// A tool call from the GM that called `release` and kept its session.
-pub(crate) async fn closed_gm_tool_call(
+pub(crate) async fn send_closed_gm_tool_call(
     world: &mut World,
     tool_id: &str,
     arguments: &str,
 ) -> String {
-    let live = live_mut(world);
+    let live = find_live_mut(world);
     let gm = live
         .closed_gm
         .as_mut()
@@ -748,7 +752,7 @@ async fn send_tool_call(
         .await
         .unwrap_or_else(|err| panic!("gm call: {err}"));
     for event in gm.drain_events() {
-        push_line(gm_text, &event_line(&event));
+        push_line(gm_text, &build_event_line(&event));
     }
     let body = json!(protocol::ToolResult { messages });
     let raw = serde_json::json!({
@@ -786,7 +790,7 @@ pub(crate) async fn wait_gm_until(
 /// `world_time`, and returns that line.
 pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
     let tag = format!("\"world_time\":{world_time}}}");
-    let live = live(world);
+    let live = find_live(world);
     let texts: Vec<&Arc<Mutex<String>>> = live
         .players
         .iter()
@@ -798,7 +802,7 @@ pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
         async || {
             let mut seen = String::new();
             for text in &texts {
-                let text = support::text_of(text);
+                let text = support::read_text(text);
                 if let Some(line) = text
                     .lines()
                     .find(|line| line.contains("\"kind\":\"round\"") && line.contains(&tag))
@@ -830,8 +834,8 @@ pub(crate) async fn poll_until<T, Seen: std::fmt::Display>(
     }
 }
 
-pub(crate) fn stdout(world: &World) -> String {
-    let live = live(world);
+pub(crate) fn read_stdout(world: &World) -> String {
+    let live = find_live(world);
     let process = live.process.as_ref().map(|process| &process.stdout);
     let in_process = live
         .in_process
@@ -839,13 +843,13 @@ pub(crate) fn stdout(world: &World) -> String {
         .map(|in_process| &in_process.stdout);
     process
         .or(in_process)
-        .map(support::text_of)
+        .map(support::read_text)
         .unwrap_or_default()
 }
 
 pub(crate) async fn wait_until(world: &World, want: &str, done: impl Fn(&str) -> bool) -> String {
     poll_until(want, async || {
-        let text = stdout(world);
+        let text = read_stdout(world);
         if done(&text) {
             Ok(text)
         } else {
@@ -856,17 +860,17 @@ pub(crate) async fn wait_until(world: &World, want: &str, done: impl Fn(&str) ->
 }
 
 pub(crate) fn drain_gm_text(world: &mut World) -> String {
-    let live = live_mut(world);
+    let live = find_live_mut(world);
     if let Some(gm) = live.gm.as_mut() {
         for received in gm.drain() {
             let line = match received {
-                Ok(event) => event_line(&event),
+                Ok(event) => build_event_line(&event),
                 Err(err) => err.to_string(),
             };
             push_line(&live.gm_text, &line);
         }
     }
-    support::text_of(&live.gm_text)
+    support::read_text(&live.gm_text)
 }
 
 fn push_line(slot: &Arc<Mutex<String>>, line: &str) {
@@ -877,19 +881,19 @@ fn push_line(slot: &Arc<Mutex<String>>, line: &str) {
     }
 }
 
-pub(crate) fn actor_text(world: &World, actor_id: &str) -> String {
-    support::text_of(player_client(world, actor_id).text())
+pub(crate) fn read_actor_text(world: &World, actor_id: &str) -> String {
+    support::read_text(find_player_client(world, actor_id).text())
 }
 
 /// Sends one typed line from `actor_id`, waits for its reply, then for `needle` after the
 /// mark. Returns the text added since the mark.
-pub(crate) async fn actor_send(
+pub(crate) async fn send_actor_line(
     world: &mut World,
     actor_id: &str,
     line: &str,
     needle: &str,
 ) -> String {
-    let player = player_client(world, actor_id);
+    let player = find_player_client(world, actor_id);
     let mark = player.seat.mark();
     let (command, args) = parse_command(line);
     let id = player.seat.send(command, args);
@@ -898,8 +902,8 @@ pub(crate) async fn actor_send(
 }
 
 /// Sends one typed line from `actor_id` and returns the text mark before it.
-pub(crate) fn actor_write(world: &mut World, actor_id: &str, line: &str) -> usize {
-    let player = player_client(world, actor_id);
+pub(crate) fn write_actor_line(world: &mut World, actor_id: &str, line: &str) -> usize {
+    let player = find_player_client(world, actor_id);
     let mark = player.seat.mark();
     let (command, args) = parse_command(line);
     player.seat.send(command, args);
@@ -907,7 +911,7 @@ pub(crate) fn actor_write(world: &mut World, actor_id: &str, line: &str) -> usiz
 }
 
 pub(crate) fn stop(world: &mut World) {
-    let live = live_mut(world);
+    let live = find_live_mut(world);
     live.players.clear();
     live.ws_gm.take();
     live.gm.take();
@@ -922,13 +926,13 @@ pub(crate) fn stop(world: &mut World) {
 /// Windows), and returns its exit status and stderr. Seats stay open. `None` when no
 /// child host is running.
 pub(crate) fn interrupt(world: &mut World) -> Option<(ExitStatus, String)> {
-    let mut process = live_mut(world).process.take()?;
+    let mut process = find_live_mut(world).process.take()?;
     send_interrupt(&process.child);
     let status = process
         .child
         .wait()
         .unwrap_or_else(|err| panic!("wait: {err}"));
-    Some((status, support::text_of(&process.stderr)))
+    Some((status, support::read_text(&process.stderr)))
 }
 
 /// Sends SIGINT, which is what Ctrl+C sends.
@@ -953,7 +957,7 @@ fn send_interrupt(child: &Child) {
 
 /// Releases the claim and waits until the host has let go of it.
 pub(crate) async fn close_actor(world: &mut World, actor_id: &str) {
-    let player = player_client(world, actor_id);
+    let player = find_player_client(world, actor_id);
     let id = player.seat.send("release", json!({}));
     player.seat.wait_reply(&id).await;
 }
@@ -969,12 +973,12 @@ pub(crate) async fn release_gm_keep_session(world: &mut World) -> String {
 }
 
 async fn close_gm(world: &mut World, keep_session: bool) -> String {
-    let text = gm_tool_call(world, 91, "release", "{}").await;
+    let text = send_gm_tool_call(world, 91, "release", "{}").await;
     assert!(
         text.contains("{\"kind\":\"released\"}"),
         "the host did not confirm the GM claim was released\n{text}"
     );
-    let live = live_mut(world);
+    let live = find_live_mut(world);
     let gm = live.gm.take();
     if keep_session {
         live.closed_gm = gm;
@@ -984,7 +988,7 @@ async fn close_gm(world: &mut World, keep_session: bool) -> String {
 }
 
 pub(crate) async fn release_probe_gm(world: &mut World) {
-    if live(world).gm_probe {
+    if find_live(world).gm_probe {
         let _ = release_gm(world).await;
     }
 }
@@ -1008,12 +1012,12 @@ pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
 }
 
 pub(crate) async fn call_status(world: &mut World) -> Value {
-    if live(world).gm.is_none() {
-        let mcp_addr = mcp_addr(world).parse().unwrap();
+    if find_live(world).gm.is_none() {
+        let mcp_addr = read_mcp_addr(world).parse().unwrap();
         let gm = GmClient::connect(mcp_addr)
             .await
             .unwrap_or_else(|err| panic!("status: {err}"));
-        let live = live_mut(world);
+        let live = find_live_mut(world);
         live.gm = Some(gm);
         live.gm_probe = true;
     }
@@ -1022,7 +1026,7 @@ pub(crate) async fn call_status(world: &mut World) -> Value {
 
 /// One GM tool call; the body of its reply.
 pub(crate) async fn call_gm_tool(world: &mut World, command: &str, arguments: &str) -> Value {
-    read_reply(&gm_tool_call(world, 1, command, arguments).await)
+    read_reply(&send_gm_tool_call(world, 1, command, arguments).await)
 }
 
 /// The body of the reply in a tool call's result line: the last message.
@@ -1062,7 +1066,7 @@ pub(crate) async fn wait_presence(
 
 /// A new player connection claims `actor`. Returns the claim's reply line.
 pub(crate) async fn claim(world: &World, actor: &str) -> String {
-    let seat = Seat::open(live(world).game_port, "player").await;
+    let seat = Seat::open(find_live(world).game_port, "player").await;
     let id = seat.send("claim", json!({ "actor": actor }));
     seat.wait_reply(&id).await
 }
@@ -1082,7 +1086,7 @@ async fn connect_actor(port: u16, actor_id: &str) -> Seat {
 
 pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, mark: usize, needle: &str) -> String {
     poll_until(needle, async || {
-        let text = support::text_of(slot);
+        let text = support::read_text(slot);
         let added = text.get(mark..).unwrap_or("").to_string();
         if added.contains(needle) {
             Ok(added)

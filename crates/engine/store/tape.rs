@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn an_appended_speech_keeps_the_tape_bytes() {
         let root = create_fresh_dir("tape-bytes");
-        let stored = tape::append(&root, sample(0, "rowan", "line0")).unwrap();
+        let stored = tape::append(&root, build_sample_record(0, "rowan", "line0")).unwrap();
         let bytes = fs::read(root.join("state/tape.jsonl")).unwrap();
         let line = "{\"seq\":1,\"from\":\"gm\",\"to\":{\"actor\":\"rowan\"},\"recipients\":[\"rowan\"],\"text\":\"line0\",\"round_index\":0,\"world_time\":1080}\n";
         assert_eq!(bytes, line.as_bytes());
@@ -171,7 +171,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    fn sample(seq: u64, player: &str, text: &str) -> tape::Record {
+    fn build_sample_record(seq: u64, player: &str, text: &str) -> tape::Record {
         tape::Record {
             seq,
             from: Speaker::Gm,

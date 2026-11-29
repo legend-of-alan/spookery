@@ -23,7 +23,7 @@ fn send_until_perceive(player: &mut Player, command: &str, args: serde_json::Val
 
 /// Serve `dir` on port 0 until the sender fires, and open a player seat on the game port
 /// that the `listening` line reports.
-fn host(
+fn start_host(
     dir: &Path,
 ) -> (
     Player,
@@ -51,9 +51,9 @@ fn host(
 async fn serve_on_port_zero_and_stop_independently() {
     let first_dir = copy_pack("docks", "2w-1");
     let second_dir = copy_pack("docks", "2w-2");
-    let (mut c1, stop1, first) = host(&first_dir);
+    let (mut c1, stop1, first) = start_host(&first_dir);
     assert_eq!(lock::take(&first_dir).err(), Some(Reason::CommitConflict));
-    let (mut c2, stop2, second) = host(&second_dir);
+    let (mut c2, stop2, second) = start_host(&second_dir);
     let rowan = serde_json::json!({ "actor": "rowan" });
     let none = serde_json::json!({});
     send_until_perceive(&mut c1, "claim", rowan.clone());

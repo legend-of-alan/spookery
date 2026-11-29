@@ -31,7 +31,9 @@ use crate::store::records::{self, RoundRecord, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
-use super::support::{arb_rounds, assert_replay_matches, play_rounds, runner_config, TempPack};
+use super::support::{
+    arb_rounds, assert_replay_matches, build_runner_config, play_rounds, TempPack,
+};
 use crate::testing::copy_pack;
 
 #[derive(Clone, Debug)]
@@ -50,7 +52,7 @@ struct RuleSpec {
 
 #[test]
 fn random_play_stops_trigger_chains_at_the_cap() {
-    let mut runner = TestRunner::new(runner_config());
+    let mut runner = TestRunner::new(build_runner_config());
     let rounds = arb_rounds();
     let chain = pick_chain();
     runner
@@ -95,14 +97,14 @@ fn assert_triggers_stop(
     }
     let mut flags = BTreeSet::new();
     for record in round_records {
-        flags = check_round(record, rules, max, flags, rowan_oil_gains(record))?;
+        flags = check_round(record, rules, max, flags, count_rowan_oil_gains(record))?;
     }
     assert_replay_matches(pack)
 }
 
 /// How many of the round's actions left rowan with more lamp oil, in order. A trigger pass
 /// runs after each action and sees that action's net write.
-fn rowan_oil_gains(record: &RoundRecord) -> usize {
+fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
     let mut nets: Vec<(&str, i64)> = Vec::new();
     for effect in &record.effects {
         let effect::Kind::Item {
@@ -183,7 +185,7 @@ fn check_chain(
     let mut armed = BTreeSet::new();
     let mut passes = 0u64;
     loop {
-        let ready = ready_rules(rules, oil, &armed);
+        let ready = list_ready_rules(rules, oil, &armed);
         if ready.is_empty() {
             return Ok((flags, false));
         }
@@ -219,7 +221,7 @@ fn check_chain(
     }
 }
 
-fn ready_rules<'a>(
+fn list_ready_rules<'a>(
     rules: &'a [RuleSpec],
     oil: bool,
     armed: &BTreeSet<String>,
@@ -295,7 +297,7 @@ fn push_rule(
     watch: Option<String>,
     effects: Vec<(String, bool)>,
 ) {
-    yaml.push_str(&rule_yaml(local, watch.as_deref(), &effects));
+    yaml.push_str(&build_rule_yaml(local, watch.as_deref(), &effects));
     rules.push(RuleSpec {
         id: format!("story:chain/{local}"),
         watch,
@@ -303,7 +305,7 @@ fn push_rule(
     });
 }
 
-fn rule_yaml(id: &str, watch: Option<&str>, effects: &[(String, bool)]) -> String {
+fn build_rule_yaml(id: &str, watch: Option<&str>, effects: &[(String, bool)]) -> String {
     let when = match watch {
         Some(flag_id) => format!("      change:\n        flag: {flag_id}\n        becomes: true\n"),
         None => "      change:\n        item: lamp_oil\n        gained: true\n    if:\n      - meter: { of: self, id: assassination_debt, op: \">=\", value: 0 }\n".to_string(),

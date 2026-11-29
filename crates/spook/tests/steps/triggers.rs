@@ -8,7 +8,7 @@ use spookery_engine::testing::replay_world;
 use spookery_engine::{self as engine, ecs, entity, Presence};
 use spookery_engine::{component, emit_save, parse_save};
 
-use super::common::{add_verb, flags_of, replace_in_file, write_tide_story};
+use super::common::{add_verb, read_flags, replace_in_file, write_tide_story};
 use super::meters::write_world_meter_rows;
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -29,7 +29,7 @@ fn nell_travels_via_door(world: &mut World) {
     play(
         world,
         &pack,
-        vec![intent("nell-door", "nell", "travel", Some("door"))],
+        vec![build_intent("nell-door", "nell", "travel", Some("door"))],
     );
     world.pack = Some(pack);
 }
@@ -40,13 +40,13 @@ fn wren_teleports_into_the_shop(world: &mut World) {
     play(
         world,
         &pack,
-        vec![intent("wren-blink", "wren", "blink", None)],
+        vec![build_intent("wren-blink", "wren", "blink", None)],
     );
 }
 
 #[given(expr = "briar has {int} hp and a story rule on hp crosses {word} sets flag downed")]
 fn briar_has_hp_and_a_downed_rule(world: &mut World, hp: i64, crosses: String) {
-    let pack = downed_pack(world, hp, &crosses);
+    let pack = build_downed_pack(world, hp, &crosses);
     world.pack = Some(pack);
 }
 
@@ -56,7 +56,7 @@ fn an_attack_removes_4_hp(world: &mut World) {
     play(
         world,
         &pack,
-        vec![intent("hit-briar", "rowan", "hit", Some("briar"))],
+        vec![build_intent("hit-briar", "rowan", "hit", Some("briar"))],
     );
 }
 
@@ -66,7 +66,7 @@ fn another_round_passes(world: &mut World) {
     play(
         world,
         &pack,
-        vec![intent("nick-briar", "rowan", "nick", Some("briar"))],
+        vec![build_intent("nick-briar", "rowan", "nick", Some("briar"))],
     );
 }
 
@@ -117,7 +117,7 @@ rules:
     play(
         world,
         &pack,
-        vec![intent("nell-rooms", "nell", "travel", Some("rooms"))],
+        vec![build_intent("nell-rooms", "nell", "travel", Some("rooms"))],
     );
     world.pack = Some(pack);
 }
@@ -209,7 +209,7 @@ fn a_round_stops_at_depth_4(world: &mut World) {
     let (now, _reports) = play(
         world,
         &pack,
-        vec![intent("raise-sun", "nell", "raise", None)],
+        vec![build_intent("raise-sun", "nell", "raise", None)],
     );
     let nell = entity::Id::Actor("nell".into());
     let vigor = now
@@ -289,7 +289,7 @@ The ground gives.
     let (_now, rolls) = play(
         world,
         &pack,
-        vec![intent(
+        vec![build_intent(
             "nell-bog",
             "nell",
             "travel",
@@ -331,7 +331,7 @@ fn nell_travels_and_the_bell_narrates(world: &mut World) {
     let played = play_round(
         world,
         &pack,
-        vec![intent("nell-door", "nell", "travel", Some("door"))],
+        vec![build_intent("nell-door", "nell", "travel", Some("door"))],
     );
     world.summary = played.changed_keys;
     world.seen = played.seen;
@@ -397,7 +397,7 @@ fn nell_uncovers_the_trapdoor(world: &mut World) {
     play(
         world,
         &pack,
-        vec![intent("nell-uncover", "nell", "uncover", None)],
+        vec![build_intent("nell-uncover", "nell", "uncover", None)],
     );
     world.pack = Some(pack);
 }
@@ -475,12 +475,12 @@ fn nell_sets_the_tide(world: &mut World) {
     play(
         world,
         &pack,
-        vec![intent("nell-tide", "nell", "turn_tide", None)],
+        vec![build_intent("nell-tide", "nell", "turn_tide", None)],
     );
 }
 
 /// The flags the world holds, in name order, for a failure message.
-pub(crate) fn world_flags(world: &ecs::World) -> Vec<String> {
+pub(crate) fn read_world_flags(world: &ecs::World) -> Vec<String> {
     let globals = world.globals().query::<&component::Flag>();
     let flags = globals.iter().flat_map(|entry| entry.iter_with_id());
     flags.map(|(_, flag, ())| flag.to_string()).collect()
@@ -490,7 +490,7 @@ pub(crate) fn world_flags(world: &ecs::World) -> Vec<String> {
 fn the_world_has_flag(world: &mut World, flag: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
-    assert!(flags.contains(&flag), "{:?}", world_flags(&now));
+    assert!(flags.contains(&flag), "{:?}", read_world_flags(&now));
 }
 
 #[then(expr = "the GM summary lists {string}")]
@@ -504,7 +504,7 @@ fn the_gm_summary_lists(world: &mut World, key: String) {
 
 #[then(expr = "{string}'s summary lists {string}")]
 fn the_viewer_summary_lists(world: &mut World, viewer: String, key: String) {
-    let changes = seen_of(world, &viewer);
+    let changes = list_seen(world, &viewer);
     assert!(
         changes.iter().any(|item| item == &key),
         "{viewer} missing {key}\n{changes:?}"
@@ -513,7 +513,7 @@ fn the_viewer_summary_lists(world: &mut World, viewer: String, key: String) {
 
 #[then(expr = "{string}'s summary does not list {string}")]
 fn the_viewer_summary_omits(world: &mut World, viewer: String, key: String) {
-    let changes = seen_of(world, &viewer);
+    let changes = list_seen(world, &viewer);
     assert!(
         changes.iter().all(|item| item != &key),
         "{viewer} saw {key}\n{changes:?}"
@@ -541,7 +541,7 @@ fn the_gm_summary_lists_a_round_counter(world: &mut World) {
 
 #[then(expr = "{string}'s summary lists no round counter change")]
 fn the_viewer_summary_omits_round_counters(world: &mut World, viewer: String) {
-    let changes = seen_of(world, &viewer);
+    let changes = list_seen(world, &viewer);
     assert!(
         changes.iter().all(|item| !is_act_counter(item)),
         "{viewer} saw a round counter\n{changes:?}"
@@ -557,7 +557,12 @@ fn an_item_is_taken_from_the_shop(world: &mut World) {
     play_and_keep_summaries(
         world,
         pack,
-        vec![intent("rowan-take", "rowan", "take", Some("lamp_oil"))],
+        vec![build_intent(
+            "rowan-take",
+            "rowan",
+            "take",
+            Some("lamp_oil"),
+        )],
     );
 }
 
@@ -572,7 +577,12 @@ fn rowan_takes_an_item_beside_nell(world: &mut World) {
     play_and_keep_summaries(
         world,
         pack,
-        vec![intent("rowan-take", "rowan", "take", Some("lamp_oil"))],
+        vec![build_intent(
+            "rowan-take",
+            "rowan",
+            "take",
+            Some("lamp_oil"),
+        )],
     );
 }
 
@@ -602,7 +612,11 @@ fn rowan_and_wren_are_seated_with_mira(world: &mut World) {
 #[when(expr = "the GM queues Mira's {string} habit and commits")]
 fn the_gm_queues_miras_habit(world: &mut World, habit: String) {
     let pack = world.pack.clone().unwrap();
-    play_and_keep_summaries(world, pack, vec![intent("gm-habit", "mira", &habit, None)]);
+    play_and_keep_summaries(
+        world,
+        pack,
+        vec![build_intent("gm-habit", "mira", &habit, None)],
+    );
 }
 
 #[when(expr = "an empty round passes")]
@@ -630,7 +644,7 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     play_and_keep_summaries(
         world,
         pack,
-        vec![intent(
+        vec![build_intent(
             "nell-shop",
             "nell",
             "travel",
@@ -654,7 +668,7 @@ fn a_message_hidden_from_wren_is_written(world: &mut World) {
     play_and_keep_summaries(
         world,
         pack,
-        vec![intent("nell-word", "nell", "pass_word", None)],
+        vec![build_intent("nell-word", "nell", "pass_word", None)],
     );
 }
 
@@ -674,7 +688,7 @@ fn the_empty_table_narrates_and_then_rowan_narrates(world: &mut World) {
     );
     edit_table(world, &pack, |_, _| {});
     let mut session = spookery_engine::testing::resume(&pack);
-    queue(&mut session, intent("quiet", "rowan", "quiet", None));
+    queue(&mut session, build_intent("quiet", "rowan", "quiet", None));
     let wall = session.world().last_round_at.clone();
     let quiet = session
         .play(&Presence::default(), &wall)
@@ -685,7 +699,7 @@ fn the_empty_table_narrates_and_then_rowan_narrates(world: &mut World) {
         players: 1,
         actors_present: vec!["rowan".into()],
     };
-    queue(&mut session, intent("back", "rowan", "back", None));
+    queue(&mut session, build_intent("back", "rowan", "back", None));
     let wall = session.world().last_round_at.clone();
     let back = session
         .play(&rowan, &wall)
@@ -699,7 +713,7 @@ fn the_empty_table_narrates_and_then_rowan_narrates(world: &mut World) {
     world.pack = Some(pack);
 }
 
-pub(crate) fn seen_of(world: &World, viewer: &str) -> Vec<String> {
+pub(crate) fn list_seen(world: &World, viewer: &str) -> Vec<String> {
     world
         .seen
         .iter()
@@ -746,7 +760,7 @@ fn add_bell_narrate(pack: &Path) {
     );
 }
 
-fn downed_pack(world: &mut World, hp: i64, crosses: &str) -> std::path::PathBuf {
+fn build_downed_pack(world: &mut World, hp: i64, crosses: &str) -> std::path::PathBuf {
     let pack = copy_pack("docks", "trigger-downed");
     add_verb(
         &pack,
@@ -826,7 +840,7 @@ fn insert_actor_copy(
 ) {
     let (from, to) = (from.into(), id.into());
     now.actors_mut().copy_actor(&from, &to, place).unwrap();
-    let flags = flags_of(now, id);
+    let flags = read_flags(now, id);
     let copy = entity::Id::Actor(to);
     let mut actors = now.entities_mut();
     for key in flags {
@@ -864,7 +878,7 @@ fn remember_presence(world: &mut World, pack: &Path, presence: Presence) {
     world.seated.push((pack.to_path_buf(), presence));
 }
 
-fn remembered_presence(world: &World, pack: &Path) -> Option<Presence> {
+fn get_presence(world: &World, pack: &Path) -> Option<Presence> {
     world
         .seated
         .iter()
@@ -897,7 +911,7 @@ pub(crate) fn play_round(
     intents: Vec<protocol::QueueArgs>,
 ) -> PlayedRound {
     let mut session = super::rules::open(pack);
-    let presence = remembered_presence(scenario, pack).unwrap_or_default();
+    let presence = get_presence(scenario, pack).unwrap_or_default();
     let wall = session.world().last_round_at.clone();
     for intent in intents {
         queue(&mut session, intent);
@@ -931,7 +945,7 @@ pub(crate) fn play_round(
 }
 
 /// The GM's `queue` command: `actor` plays `verb` at `target`, under the id `id`.
-pub(crate) fn intent(
+pub(crate) fn build_intent(
     id: &str,
     actor_id: &str,
     verb: &str,

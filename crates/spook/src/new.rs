@@ -184,7 +184,7 @@ mod tests {
         }
     }
 
-    fn must_fail(dir: &Path) -> String {
+    fn expect_write_error(dir: &Path) -> String {
         match write(dir) {
             Ok(next) => panic!("write succeeded: {next}"),
             Err(err) => err.to_string(),
@@ -195,7 +195,7 @@ mod tests {
     fn a_failed_write_leaves_an_existing_directory_empty() {
         let dir = create_fresh_dir("new-fail");
         let stop = StopBefore::arm(2);
-        let err = must_fail(&dir);
+        let err = expect_write_error(&dir);
         drop(stop);
         assert_eq!(err, "the starter write stopped");
         assert!(
@@ -215,7 +215,7 @@ mod tests {
         let root = create_fresh_dir("new-gone");
         let dir = root.join("pack");
         let stop = StopBefore::arm(2);
-        let err = must_fail(&dir);
+        let err = expect_write_error(&dir);
         drop(stop);
         assert_eq!(err, "the starter write stopped");
         assert!(!dir.exists(), "{}", dir.display());

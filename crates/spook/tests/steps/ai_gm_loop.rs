@@ -66,7 +66,7 @@ async fn start_docks_table_with_mira(world: &mut World, notes: Option<&str>) {
 
 #[given(expr = "a docks table with a seated player who has queued a verb")]
 async fn a_docks_table_with_a_queued_verb(world: &mut World) {
-    let (pack, _) = super::ai_gm::queued_travel(world, "ai-gm-stuck").await;
+    let (pack, _) = super::ai_gm::queue_travel(world, "ai-gm-stuck").await;
     world.pack = Some(pack);
 }
 
@@ -136,34 +136,34 @@ async fn start_ai_gm_once(world: &mut World) {
 
 #[when(expr = "the player says {string} in the shop")]
 async fn the_player_says(world: &mut World, text: String) {
-    player_says(world, &text).await;
+    say_as_player(world, &text).await;
 }
 
 /// The player's "say" starts the turn whose queue the host refuses.
 #[when(expr = "the table refuses the queue")]
 async fn the_table_refuses_the_queue(world: &mut World) {
-    player_says(world, "evening").await;
+    say_as_player(world, "evening").await;
 }
 
 /// Starts the AI GM, has the player say `text`, and waits until the turn it started is done.
-async fn player_says(world: &mut World, text: &str) {
+async fn say_as_player(world: &mut World, text: &str) {
     start_ai_gm_once(world).await;
-    world.mark = host::player_mark(world);
-    host::player_send(world, &format!("say {text}"), "\"kind\":\"say\"").await;
+    world.mark = host::read_player_mark(world);
+    host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
     world.model.wait_past_script().await;
 }
 
 #[when(expr = "the player queues travel")]
 async fn the_player_queues_travel(world: &mut World) {
     start_ai_gm_once(world).await;
-    world.mark = host::player_mark(world);
-    host::player_send(world, "travel docks_street", "\"kind\":\"queued\"").await;
+    world.mark = host::read_player_mark(world);
+    host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
     world.model.wait_past_script().await;
 }
 
 #[when(expr = "the GM's turn runs")]
 async fn the_gms_turn_runs(world: &mut World) {
-    world.mark = host::player_mark(world);
+    world.mark = host::read_player_mark(world);
     start_ai_gm_once(world).await;
     host::wait_rounds_to_view(world, world.mark).await;
 }
@@ -306,7 +306,7 @@ async fn one_round_is_committed(world: &mut World) {
 #[then(expr = "the round resolves the player's, Mira's and Aldric's verbs together")]
 async fn the_round_resolves_three_verbs(world: &mut World) {
     assert_eq!(host::wait_rounds_to_view(world, world.mark).await.len(), 1);
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     for actor in ["rowan", "mira", "aldric"] {
         assert_eq!(
             read_act(&now, actor).last_act_round,
@@ -351,6 +351,6 @@ fn the_ai_gm_is_still_connected(world: &mut World) {
     assert!(
         !gm.thread.is_finished(),
         "{}",
-        crate::support::text_of(&gm.err)
+        crate::support::read_text(&gm.err)
     );
 }

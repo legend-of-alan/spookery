@@ -41,11 +41,11 @@ fn plays(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
 }
 
 /// Where `actor` stands in the pack's saved state.
-fn saved_place_of(pack: &Path, actor: &str) -> String {
+fn read_saved_place(pack: &Path, actor: &str) -> String {
     support::read_place(spookery_engine::Session::peek(pack).unwrap().world(), actor)
 }
 
-fn stairs_open(pack: &Path) -> bool {
+fn is_stairs_open(pack: &Path) -> bool {
     let saved = spookery_engine::Session::peek(pack).unwrap();
     saved
         .world()
@@ -101,7 +101,7 @@ fn the_key_holder_is_in_miras_rooms(world: &mut World) {
         .set("mira_rooms")
         .unwrap();
     });
-    assert!(!stairs_open(world.pack()));
+    assert!(!is_stairs_open(world.pack()));
 }
 
 #[when(expr = "Aldric waits a round")]
@@ -111,9 +111,9 @@ fn aldric_waits_a_round(world: &mut World) {
 
 #[when(expr = "Mira arrives at the shop holding brass_key")]
 fn mira_arrives_with_the_key(world: &mut World) {
-    assert!(!stairs_open(world.pack()));
+    assert!(!is_stairs_open(world.pack()));
     plays(world, "mira", "travel", Some("docks_shop.docks_street"));
-    assert_eq!(saved_place_of(world.pack(), "mira"), "docks_shop");
+    assert_eq!(read_saved_place(world.pack(), "mira"), "docks_shop");
 }
 
 #[given(expr = "Mira opened the stair door")]
@@ -121,13 +121,13 @@ fn mira_opened_the_door(world: &mut World) {
     the_stair_door_needs_the_key(world);
     mira_arrives_with_the_key(world);
     plays(world, "mira", "travel", Some("docks_shop.docks_street"));
-    assert_eq!(saved_place_of(world.pack(), "mira"), "docks_street");
-    assert!(stairs_open(world.pack()));
+    assert_eq!(read_saved_place(world.pack(), "mira"), "docks_street");
+    assert!(is_stairs_open(world.pack()));
 }
 
 #[then(expr = "after that round the stair door is open")]
 fn the_door_is_open(world: &mut World) {
-    assert!(stairs_open(world.pack()));
+    assert!(is_stairs_open(world.pack()));
 }
 
 #[then(expr = "the GM sees {string} and {string} change")]
@@ -153,7 +153,7 @@ fn mira_drops_the_key(world: &mut World) {
 #[then(expr = "Mira can still take the stairs")]
 fn mira_takes_the_stairs(world: &mut World) {
     plays(world, "mira", "travel", Some("stairs"));
-    assert_eq!(saved_place_of(world.pack(), "mira"), "mira_rooms");
+    assert_eq!(read_saved_place(world.pack(), "mira"), "mira_rooms");
 }
 
 #[then(expr = "the stair door is open from Mira's rooms too")]
@@ -181,7 +181,7 @@ fn aldric_takes_the_stairs(world: &mut World) {
 
 #[then(expr = "Aldric reaches Mira's rooms")]
 fn aldric_reaches_the_rooms(world: &mut World) {
-    assert_eq!(saved_place_of(world.pack(), "aldric"), "mira_rooms");
+    assert_eq!(read_saved_place(world.pack(), "aldric"), "mira_rooms");
 }
 
 #[when(
@@ -189,7 +189,7 @@ fn aldric_reaches_the_rooms(world: &mut World) {
 )]
 fn a_rule_locks_the_door(world: &mut World) {
     plays(world, "aldric", "bolt", Some("stairs"));
-    assert!(!stairs_open(world.pack()));
+    assert!(!is_stairs_open(world.pack()));
 }
 
 #[then(expr = "the GM's travel for Aldric up the stairs is refused NO_EXIT at once")]
@@ -211,15 +211,18 @@ fn the_door_refuses_aldric(world: &mut World) {
     assert_eq!(queued.unwrap_err(), spookery_engine::Reason::NoExit);
     assert!(opened.queued_intents().is_empty());
     drop(opened);
-    assert_eq!(saved_place_of(world.pack(), "aldric"), "docks_shop");
+    assert_eq!(read_saved_place(world.pack(), "aldric"), "docks_shop");
 }
 
 #[then(expr = "it opens again only when someone holding brass_key is in the shop")]
 fn it_opens_again_with_the_key(world: &mut World) {
     plays(world, "aldric", "wait", None);
-    assert!(!stairs_open(world.pack()), "a round with no key opened it");
+    assert!(
+        !is_stairs_open(world.pack()),
+        "a round with no key opened it"
+    );
     plays(world, "mira", "travel", Some("docks_shop.docks_street"));
-    assert!(stairs_open(world.pack()));
+    assert!(is_stairs_open(world.pack()));
 }
 
 #[then(expr = "a change rule watching open has run in that round")]

@@ -19,7 +19,7 @@ pub(crate) use crate::support::edit_save;
 /// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
 /// shop would have left it.
 /// The flags `actor` holds, in name order.
-pub(crate) fn flags_of(world: &ecs::World, actor: &str) -> Vec<String> {
+pub(crate) fn read_flags(world: &ecs::World, actor: &str) -> Vec<String> {
     let actor = actor.into();
     let flags = world.actors().get::<component::Flag>(&actor);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
@@ -50,10 +50,10 @@ pub(crate) fn add_trapdoor(pack: &Path) {
 }
 
 pub(crate) async fn run_check_json(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::run(
         world,
-        &["check", "--json", &crate::support::pack_arg(&pack)],
+        &["check", "--json", &crate::support::build_pack_arg(&pack)],
     )
     .await;
 }
@@ -497,9 +497,9 @@ fn break_pack(pack: &Path, breakage: &str) {
 
 /// Hosts the pack and plays as `pc` with `flags`.
 pub(crate) async fn play_as_pc(world: &mut World, pc: &str, flags: &[&str]) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     world.play = Some(spawn_play(&addr, pc, flags));
     let first_view = if flags.contains(&"--raw") {
         "\"kind\":\"view\""
@@ -542,11 +542,11 @@ pub(crate) async fn wait_proc_until(
     label: &str,
 ) -> String {
     host::poll_until(label, async || {
-        let stdout = support::text_of(&proc.stdout);
+        let stdout = support::read_text(&proc.stdout);
         if ready(&stdout) {
             return Ok(stdout);
         }
-        let stderr = support::text_of(&proc.stderr);
+        let stderr = support::read_text(&proc.stderr);
         if let Some(status) = proc
             .child
             .try_wait()
@@ -561,7 +561,7 @@ pub(crate) async fn wait_proc_until(
 
 pub(crate) fn capture_play_stdout(world: &mut World) -> String {
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
-    let text = support::text_of(&play.stdout);
+    let text = support::read_text(&play.stdout);
     world.stdout = text.clone();
     text
 }
@@ -626,7 +626,7 @@ async fn a_docks_table_with_a_seated_gm(world: &mut World) {
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
-    host::live_mut(world).opened_save = opened;
+    host::find_live_mut(world).opened_save = opened;
     world.pack = Some(pack);
 }
 
@@ -640,7 +640,7 @@ async fn a_docks_table_with_a_seated_player(world: &mut World) {
 
 #[when(expr = "the operator runs spook check")]
 async fn the_operator_runs_spook_check(world: &mut World) {
-    let pack = crate::support::pack_arg(host::pack(world));
+    let pack = crate::support::build_pack_arg(host::find_pack(world));
     host::run(world, &["check", &pack]).await;
 }
 
@@ -651,7 +651,7 @@ async fn the_operator_runs_spook_check_json(world: &mut World) {
 
 #[when(expr = "the copy is broken by {string}")]
 fn the_copy_is_broken_by(world: &mut World, breakage: String) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     break_pack(&pack, &breakage);
     world.before = host::read_files(&pack);
 }
@@ -740,7 +740,7 @@ fn stdout_is_empty(world: &mut World) {
 
 #[then(expr = "world_time is 1080")]
 fn world_time_is_1080(world: &mut World) {
-    assert_eq!(replay_world(host::pack(world)).world_time, 1080);
+    assert_eq!(replay_world(host::find_pack(world)).world_time, 1080);
 }
 
 #[then(expr = "world_time is 1085")]
@@ -760,7 +760,7 @@ pub(crate) fn resolve_id(canon: &spookery_engine::testing::Canon, text: &str) ->
 #[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 #[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 fn is_in(world: &mut World, actor: String, place: String) {
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     let [actor, place] =
         [&actor, &place].map(|text| resolve_id(now.canon(), text.trim_matches('"')));
     assert_eq!(read_place(&now, &actor), place);
@@ -768,25 +768,25 @@ fn is_in(world: &mut World, actor: String, place: String) {
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]
 fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     let actor = resolve_id(now.canon(), &actor);
-    let flags = flags_of(&now, &actor);
+    let flags = read_flags(&now, &actor);
     assert_eq!(flags.contains(&flag), has == "has", "{actor}: {flags:?}");
 }
 
 #[when(regex = r"^the player marks (?P<actor>\S+)$")]
 async fn the_player_marks(world: &mut World, actor: String) {
-    let canon = spookery_engine::canon::load(host::pack(world))
+    let canon = spookery_engine::canon::load(host::find_pack(world))
         .unwrap_or_else(|err| panic!("load: {err:?}"));
     let line = format!("mark {}", resolve_id(&canon, &actor));
-    let (mark, added) = host::player_send(world, &line, "\"kind\":").await;
+    let (mark, added) = host::send_player_line(world, &line, "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
 }
 
 #[when(expr = "the player waits")]
 async fn the_player_waits(world: &mut World) {
-    let (mark, added) = host::player_send(world, "wait", "\"kind\":").await;
+    let (mark, added) = host::send_player_line(world, "wait", "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
 }
@@ -804,37 +804,38 @@ fn the_player_is_refused_with(world: &mut World, refusal: String) {
 
 #[when(expr = "the player travels to {string}")]
 async fn the_player_travels_to(world: &mut World, place: String) {
-    let (mark, added) = host::player_send(world, &format!("travel {place}"), "\"kind\":").await;
+    let (mark, added) =
+        host::send_player_line(world, &format!("travel {place}"), "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
 }
 
 #[when(expr = "the GM commits the round")]
 async fn the_gm_commits_the_round(world: &mut World) {
-    world.stdout = host::gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+    world.stdout = host::send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[then(expr = "one round was played")]
 fn one_round_was_played(world: &mut World) {
-    assert_eq!(replay_world(host::pack(world)).round_index, 1);
+    assert_eq!(replay_world(host::find_pack(world)).round_index, 1);
 }
 
 #[then(expr = "no round was played")]
 fn no_round_was_played(world: &mut World) {
-    assert_eq!(replay_world(host::pack(world)).round_index, 0);
+    assert_eq!(replay_world(host::find_pack(world)).round_index, 0);
 }
 
 #[then(expr = "save.yaml is unchanged since the seat")]
 fn save_is_unchanged_since_the_seat(world: &mut World) {
-    let seated = host::live_mut(world).seated_save.clone();
-    let now = fs::read(host::pack(world).join("state/save.yaml"))
+    let seated = host::find_live_mut(world).seated_save.clone();
+    let now = fs::read(host::find_pack(world).join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     assert_eq!(now, seated);
 }
 
 #[then(expr = "spook verify passes")]
 async fn spook_verify_passes(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
     assert_eq!(
         world.code,
@@ -847,7 +848,7 @@ async fn spook_verify_passes(world: &mut World) {
 
 #[when(expr = "the operator runs verify")]
 async fn the_operator_runs_verify(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
 }
 
@@ -859,13 +860,13 @@ async fn the_trapdoor_is_hidden(world: &mut World) {
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
     world.pack = Some(pack);
-    world.player_added = host::player_text(world);
+    world.player_added = host::read_player_text(world);
 }
 
 /// `help` lists the exits of this same view, so it hides what the view hides.
 #[then(expr = "rowan's view does not list the trapdoor")]
 fn the_view_hides_the_trapdoor(world: &mut World) {
-    let view = host::player_text(world);
+    let view = host::read_player_text(world);
     assert!(!view.contains("trapdoor"), "the view listed it\n{view}");
     assert!(view.contains("stairs"), "the view hid the stairs\n{view}");
 }
@@ -889,8 +890,8 @@ async fn the_stairs_cost_ten_ticks(world: &mut World) {
 
 #[when(expr = "rowan travels via stairs at tick {int}")]
 async fn rowan_travels_via_stairs(world: &mut World, tick: u64) {
-    assert_eq!(replay_world(host::pack(world)).world_time, tick);
-    let (mark, added) = host::player_send(world, "travel stairs", "\"kind\":").await;
+    assert_eq!(replay_world(host::find_pack(world)).world_time, tick);
+    let (mark, added) = host::send_player_line(world, "travel stairs", "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
 }

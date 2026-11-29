@@ -7,11 +7,11 @@ use spookery_engine::{component, entity, roll, Presence};
 
 use super::common::give_key;
 use super::rules::{open, split_line};
-use super::triggers::world_flags;
+use super::triggers::read_world_flags;
 use crate::support::{append, copy_pack, edit_save, read_act, replay_world, stamp_pack_rev};
 use crate::World;
 
-fn seated() -> Presence {
+fn build_seated_presence() -> Presence {
     Presence {
         players: 2,
         actors_present: vec!["rowan".into(), "wren".into()],
@@ -21,7 +21,7 @@ fn seated() -> Presence {
 fn play(opened: &mut spookery_engine::Session) -> spookery_engine::round::Output {
     let wall = opened.world().last_round_at.clone();
     opened
-        .play(&seated(), &wall)
+        .play(&build_seated_presence(), &wall)
         .unwrap_or_else(|err| panic!("round: {err}"))
 }
 
@@ -30,7 +30,9 @@ fn queue(opened: &mut spookery_engine::Session, line: &str) {
     let (verb, target) = line
         .split_once(' ')
         .map_or((line, None), |(v, t)| (v, Some(t)));
-    if let Err(refusal) = opened.queue_player_verb(&seated(), &"rowan".into(), verb, target) {
+    if let Err(refusal) =
+        opened.queue_player_verb(&build_seated_presence(), &"rowan".into(), verb, target)
+    {
         panic!("{line}: {}", refusal.code.as_str());
     }
 }
@@ -98,11 +100,11 @@ fn a_cooldown(world: &mut World, verb: String, ticks: u64, cooldown_ticks: u64) 
 #[given(expr = "the rule {string} does not count its start as an act")]
 fn a_free_start(world: &mut World, verb: String) {
     let free = "    start:\n      counts_as_act: false\n";
-    add_verb(world, &timed_verb(&verb, 0, free));
+    add_verb(world, &build_timed_verb(&verb, 0, free));
 }
 
 /// A timed rule whose end sets the world flag `<verb>_done`.
-fn timed_verb(verb: &str, ticks: u64, extra: &str) -> String {
+fn build_timed_verb(verb: &str, ticks: u64, extra: &str) -> String {
     format!(
         "
   - id: {verb}
@@ -121,7 +123,7 @@ fn timed_verb(verb: &str, ticks: u64, extra: &str) -> String {
 
 #[given(expr = "the rule {string} takes {int} ticks")]
 fn a_timed_rule(world: &mut World, verb: String, ticks: u64) {
-    add_verb(world, &timed_verb(&verb, ticks, ""));
+    add_verb(world, &build_timed_verb(&verb, ticks, ""));
 }
 
 #[given(expr = "the rule {string} takes {int} ticks, is cancellable and costs {int} rest")]
@@ -132,7 +134,7 @@ fn a_cancellable_rule(world: &mut World, verb: String, ticks: u64, rest: u64) {
     cancellable: true
 "
     );
-    add_verb(world, &timed_verb(&verb, ticks, &extra));
+    add_verb(world, &build_timed_verb(&verb, ticks, &extra));
 }
 
 #[given(expr = "the rule \"travel\" is cancellable")]
@@ -163,7 +165,7 @@ fn never_ended(world: &mut World, verb: String, rest: i64) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     let done = format!("{verb}_done");
-    assert!(!flags.contains(&done), "{:?}", world_flags(&now));
+    assert!(!flags.contains(&done), "{:?}", read_world_flags(&now));
     let act = read_act(&now, "rowan");
     assert_eq!(act.pending, None);
     assert_eq!(act.busy_until, None);
@@ -178,7 +180,7 @@ fn ended(world: &mut World, verb: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     let done = format!("{verb}_done");
-    assert!(flags.contains(&done), "{:?}", world_flags(&now));
+    assert!(flags.contains(&done), "{:?}", read_world_flags(&now));
 }
 
 #[when(expr = "Rowan plays {string}")]
@@ -230,7 +232,7 @@ fn rowan_used_the_act(world: &mut World, round: u64) {
 #[then(expr = "Wren's look does not show Rowan")]
 fn wrens_look_does_not_show_rowan(world: &mut World) {
     let opened = open(world.pack.as_ref().unwrap());
-    let view = opened.perceive(&seated(), "wren").unwrap();
+    let view = opened.perceive(&build_seated_presence(), "wren").unwrap();
     assert!(
         !view.visible_actors.iter().any(|id| id == "rowan"),
         "{:?}",
@@ -241,7 +243,7 @@ fn wrens_look_does_not_show_rowan(world: &mut World) {
 #[then(expr = "Rowan's look and every place change Rowan saw last round name {string}")]
 fn rowans_look_and_last_round_place_changes_name(world: &mut World, name: String) {
     let opened = open(world.pack.as_ref().unwrap());
-    let view = opened.perceive(&seated(), "rowan").unwrap();
+    let view = opened.perceive(&build_seated_presence(), "rowan").unwrap();
     assert_eq!(view.place.name, name);
     let changes = world.rowan_last_round_changes.iter();
     let place_changes: Vec<_> = (changes.into_iter())
@@ -256,7 +258,7 @@ fn rowans_look_and_last_round_place_changes_name(world: &mut World, name: String
 #[then(expr = "Rowan's look shows {string}")]
 fn rowans_look_shows(world: &mut World, line: String) {
     let opened = open(world.pack.as_ref().unwrap());
-    let view = opened.perceive(&seated(), "rowan").unwrap();
+    let view = opened.perceive(&build_seated_presence(), "rowan").unwrap();
     assert_eq!(view.busy, line);
 }
 
@@ -266,7 +268,9 @@ fn rowans_look_shows(world: &mut World, line: String) {
 fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
     let opened = open(world.pack.as_ref().unwrap());
     let street_ticks = |viewer_id| {
-        let view = opened.perceive(&seated(), viewer_id).unwrap();
+        let view = opened
+            .perceive(&build_seated_presence(), viewer_id)
+            .unwrap();
         let street =
             (view.place.exits.iter()).find(|exit| exit.path_id == "docks_shop.docks_street");
         street.unwrap().ticks
@@ -279,7 +283,7 @@ fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
 fn refused_at_once(world: &mut World, line: String, code: String) {
     let mut opened = open(world.pack.as_ref().unwrap());
     let refusal = opened
-        .queue_player_verb(&seated(), &"rowan".into(), &line, None)
+        .queue_player_verb(&build_seated_presence(), &"rowan".into(), &line, None)
         .expect_err("the line is refused");
     assert_eq!(refusal.code.as_str(), code);
     assert!(opened.queued_intents().is_empty());
@@ -290,19 +294,20 @@ fn refused_at_once(world: &mut World, line: String, code: String) {
 fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
     let mut opened = open(world.pack.as_ref().unwrap());
     let (verb, target) = split_line(&line);
-    let refused = match opened.queue_player_verb(&seated(), &"rowan".into(), verb, target) {
-        Err(refusal) => refusal.code,
-        Ok(_) => {
-            let output = play(&mut opened);
-            let refused = output.reports.iter().find_map(|report| match report {
-                roll::Report::Refused { actor_id, refusal } if actor_id == "rowan" => {
-                    Some(refusal.code)
-                }
-                _ => None,
-            });
-            refused.unwrap_or_else(|| panic!("{line} was not refused"))
-        }
-    };
+    let refused =
+        match opened.queue_player_verb(&build_seated_presence(), &"rowan".into(), verb, target) {
+            Err(refusal) => refusal.code,
+            Ok(_) => {
+                let output = play(&mut opened);
+                let refused = output.reports.iter().find_map(|report| match report {
+                    roll::Report::Refused { actor_id, refusal } if actor_id == "rowan" => {
+                        Some(refusal.code)
+                    }
+                    _ => None,
+                });
+                refused.unwrap_or_else(|| panic!("{line} was not refused"))
+            }
+        };
     assert_eq!(refused.as_str(), code);
 }
 

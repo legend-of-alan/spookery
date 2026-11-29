@@ -60,7 +60,7 @@ async fn a_docks_table_with_a_gm_and_a_seat(world: &mut World, actor: String) {
     world.pack = Some(pack.clone());
     host::listen(world, &pack).await;
     host::seat_actor(world, &pack, &actor).await;
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
     wait_gm(world, "Commands:").await;
 }
@@ -119,13 +119,13 @@ fn the_gm_commits(world: &mut World) {
 
 #[when(expr = "another GM joins that seat")]
 async fn another_gm_joins(world: &mut World) {
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     host::run(world, &["gm", "--addr", &addr]).await;
 }
 
 #[when(expr = "the GM is killed")]
 async fn the_gm_is_killed(world: &mut World) {
-    let mark = host::stdout(world).len();
+    let mark = host::read_stdout(world).len();
     world.gm.take();
     host::wait_until(world, "the GM seat freed", |text| {
         text.get(mark..)
@@ -136,7 +136,7 @@ async fn the_gm_is_killed(world: &mut World) {
 
 #[when(expr = "another GM connects to that seat")]
 fn another_gm_connects_to_that_seat(world: &mut World) {
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
 }
 
@@ -152,7 +152,7 @@ fn the_gm_queues_an_unknown_verb(world: &mut World) {
 
 #[when(expr = "spook run stops")]
 fn spook_run_stops(world: &mut World) {
-    host::live_mut(world).process.take();
+    host::find_live_mut(world).process.take();
 }
 
 #[then(expr = "the GM exits")]
@@ -163,7 +163,7 @@ async fn the_gm_exits(world: &mut World) {
         status.ok_or("still running")
     })
     .await;
-    let stderr = support::text_of(&gm.stderr);
+    let stderr = support::read_text(&gm.stderr);
     assert!(status.success(), "gm exited {status:?}\n{stderr}");
 }
 
@@ -211,7 +211,7 @@ fn the_gm_shows_no_protocol_json(world: &mut World) {
 
 #[then(expr = "world time advanced one live tick")]
 async fn world_time_advanced(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::poll_until("world_time 1085", async || {
         match replay_world(&pack).world_time {
             1085 => Ok(()),
@@ -225,7 +225,7 @@ async fn world_time_advanced(world: &mut World) {
 async fn the_gm_stderr_shows(world: &mut World, text: String) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
     host::poll_until(&text, async || {
-        let stderr = support::text_of(&gm.stderr);
+        let stderr = support::read_text(&gm.stderr);
         if stderr.contains(&text) {
             return Ok(());
         }
@@ -238,9 +238,9 @@ async fn the_gm_stderr_shows(world: &mut World, text: String) {
 }
 
 async fn connect_gm(world: &mut World, raw: bool) -> String {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     let mut args = vec!["gm".to_string(), "--addr".to_string(), addr.clone()];
     if raw {
         args.push("--raw".to_string());
@@ -301,7 +301,7 @@ async fn wait_gm_count(world: &mut World, needle: &str, count: usize) {
 
 fn capture_gm_stdout(world: &mut World) -> String {
     let gm = world.gm.as_ref().unwrap_or_else(|| panic!("no gm"));
-    let text = support::text_of(&gm.stdout);
+    let text = support::read_text(&gm.stdout);
     world.stdout = text.clone();
     text
 }

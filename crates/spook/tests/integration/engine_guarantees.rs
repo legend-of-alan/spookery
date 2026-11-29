@@ -16,7 +16,7 @@ fn cited_feature_files_exist() {
     for section in doc.split("\n## ").skip(1) {
         sections += 1;
         let heading = section.lines().next().unwrap_or(section);
-        let found = citations(section);
+        let found = list_citations(section);
         assert!(
             !found.is_empty(),
             "section `{heading}` cites no feature file"
@@ -43,7 +43,7 @@ fn cited_feature_files_exist() {
     );
 }
 
-fn citations(section: &str) -> Vec<String> {
+fn list_citations(section: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = section;
     while let Some(start) = rest.find("`features/") {

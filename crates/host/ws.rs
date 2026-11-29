@@ -208,7 +208,7 @@ mod tests {
 
     use super::{is_loopback, read_message};
 
-    fn headers(host: &str, origin: Option<&str>) -> HeaderMap {
+    fn build_headers(host: &str, origin: Option<&str>) -> HeaderMap {
         let mut headers = HeaderMap::new();
         headers.insert(header::HOST, HeaderValue::from_str(host).unwrap());
         if let Some(origin) = origin {
@@ -219,14 +219,14 @@ mod tests {
 
     #[test]
     fn only_a_loopback_host_and_origin_may_open_a_seat() {
-        assert!(is_loopback(&headers("127.0.0.1:9737", None)));
-        assert!(is_loopback(&headers(
+        assert!(is_loopback(&build_headers("127.0.0.1:9737", None)));
+        assert!(is_loopback(&build_headers(
             "127.0.0.1:9737",
             Some("http://127.0.0.1:8000")
         )));
-        assert!(!is_loopback(&headers("localhost:9737", None)));
-        assert!(!is_loopback(&headers("127.0.0.10:9737", None)));
-        assert!(!is_loopback(&headers(
+        assert!(!is_loopback(&build_headers("localhost:9737", None)));
+        assert!(!is_loopback(&build_headers("127.0.0.10:9737", None)));
+        assert!(!is_loopback(&build_headers(
             "127.0.0.1:9737",
             Some("http://evil.example")
         )));

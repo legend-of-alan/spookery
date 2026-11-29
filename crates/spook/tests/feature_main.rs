@@ -117,7 +117,7 @@ fn feature_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn scenario_limit() -> usize {
+fn read_scenario_limit() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
@@ -160,7 +160,7 @@ async fn run_dir(dir: &Path) -> bool {
 }
 
 fn main() {
-    let limit = scenario_limit();
+    let limit = read_scenario_limit();
     let dirs = feature_dirs();
     let failed = std::sync::atomic::AtomicBool::new(false);
     let next = std::sync::atomic::AtomicUsize::new(0);

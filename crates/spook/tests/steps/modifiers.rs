@@ -9,11 +9,11 @@ use spookery_engine::{component, entity, ActorId, Meter, Modifier};
 
 use super::common::{add_verb, replace_in_file};
 use super::meters::{assert_refused, run_check};
-use super::triggers::{edit_table, intent, play_round, seen_of, set_place, set_present};
+use super::triggers::{build_intent, edit_table, list_seen, play_round, set_place, set_present};
 use crate::support::{self, copy_pack};
 use crate::World;
 
-fn pack(world: &World) -> &Path {
+fn find_pack(world: &World) -> &Path {
     world.pack.as_deref().unwrap()
 }
 
@@ -58,27 +58,27 @@ fn hit_rowan(world: &mut World, verbs: &[(&str, &str)]) {
     let intents = verbs
         .iter()
         .enumerate()
-        .map(|(n, (actor, verb))| intent(&format!("hit-{n}"), actor, verb, Some("rowan")))
+        .map(|(n, (actor, verb))| build_intent(&format!("hit-{n}"), actor, verb, Some("rowan")))
         .collect();
     let played = play_round(world, &pack, intents);
     world.summary = played.changed_keys;
     world.seen = played.seen;
 }
 
-fn modifier_of(pack: &Path, id: &str) -> Option<Modifier> {
+fn read_on_rowan(pack: &Path, id: &str) -> Option<Modifier> {
     let now = replay_world(pack);
     let rowan = "rowan".into();
     now.actors().get::<Modifier>(&rowan).get(id).cloned()
 }
 
-fn stacks_of(pack: &Path, id: &str) -> Vec<i64> {
-    modifier_of(pack, id)
+fn read_stacks(pack: &Path, id: &str) -> Vec<i64> {
+    read_on_rowan(pack, id)
         .map(|modifier| modifier.stacks)
         .unwrap_or_default()
 }
 
 /// How far rowan's modifiers hold `meter` below its stored base and offset.
-fn lowered(pack: &Path, meter: &str) -> i64 {
+fn read_drop(pack: &Path, meter: &str) -> i64 {
     let now = replay_world(pack);
     let rowan = entity::Id::Actor("rowan".into());
     let actor = "rowan".into();
@@ -93,7 +93,7 @@ fn lowered(pack: &Path, meter: &str) -> i64 {
 
 /// Ticks from the latest round until modifier `id` expires.
 fn ticks_left(pack: &Path, id: &str) -> u64 {
-    let until = modifier_of(pack, id).unwrap().until;
+    let until = read_on_rowan(pack, id).unwrap().until;
     until.saturating_sub(replay_world(pack).world_time)
 }
 
@@ -115,7 +115,7 @@ fn hold(pack: &Path, id: &str, stacks: Vec<i64>, left: u64) {
     });
 }
 
-fn numbers(list: &str) -> Vec<i64> {
+fn parse_numbers(list: &str) -> Vec<i64> {
     list.split([',', ' '])
         .filter(|word| !word.is_empty() && *word != "and")
         .map(|word| word.parse().unwrap())
@@ -148,7 +148,7 @@ fn docks_with_one_tick_rounds(world: &mut World) {
 #[given(expr = "{string} modifies {word} and has max_stacks {int}")]
 fn modifier_with_a_cap(world: &mut World, id: String, meter: String, cap: i64) {
     add_modifier(
-        pack(world),
+        find_pack(world),
         &id,
         &meter,
         &format!("    max_stacks: {cap}\n"),
@@ -157,43 +157,43 @@ fn modifier_with_a_cap(world: &mut World, id: String, meter: String, cap: i64) {
 
 #[given(expr = "{string} modifies {word} and has no max_stacks")]
 fn modifier_without_a_cap(world: &mut World, id: String, meter: String) {
-    add_modifier(pack(world), &id, &meter, "");
+    add_modifier(find_pack(world), &id, &meter, "");
 }
 
 #[given(expr = "{string} is a hidden modifier of vigor")]
 fn hidden_modifier(world: &mut World, id: String) {
-    add_modifier(pack(world), &id, "vigor", "    hidden: true\n");
+    add_modifier(find_pack(world), &id, "vigor", "    hidden: true\n");
 }
 
 #[given(
     expr = "the jab verb applies fatigue -1 and the slam verb applies fatigue -2, each for 10 ticks"
 )]
 fn jab_and_slam(world: &mut World) {
-    add_modifier_verb(pack(world), "jab", "target", &[("fatigue", -1)]);
-    add_modifier_verb(pack(world), "slam", "target", &[("fatigue", -2)]);
+    add_modifier_verb(find_pack(world), "jab", "target", &[("fatigue", -1)]);
+    add_modifier_verb(find_pack(world), "slam", "target", &[("fatigue", -2)]);
 }
 
 #[given(
     regex = r"^rowan has \d+ stacks of (\w+) of (-?\d+(?:, -?\d+)* and -?\d+), with (\d+) ticks left$"
 )]
 fn rowan_holds_these_stacks(world: &mut World, id: String, list: String, left: u64) {
-    hold(pack(world), &id, numbers(&list), left);
+    hold(find_pack(world), &id, parse_numbers(&list), left);
 }
 
 #[given(regex = r"^rowan has (\d+) stacks of (\w+) of (-?\d+) each, with (\d+) ticks left$")]
 fn rowan_holds_even_stacks(world: &mut World, count: usize, id: String, add: i64, left: u64) {
-    hold(pack(world), &id, vec![add; count], left);
+    hold(find_pack(world), &id, vec![add; count], left);
 }
 
 #[given(regex = r"^rowan has (\d+) stacks of (\w+)$")]
 fn rowan_holds_fresh_stacks(world: &mut World, count: usize, id: String) {
-    hold(pack(world), &id, vec![-1; count], 10);
+    hold(find_pack(world), &id, vec![-1; count], 10);
 }
 
 #[given(expr = "rowan has 3 stacks of fatigue and 1 of soaked")]
 fn rowan_holds_fatigue_and_soaked(world: &mut World) {
-    hold(pack(world), "fatigue", vec![-1, -2, -1], 10);
-    hold(pack(world), "soaked", vec![-1], 10);
+    hold(find_pack(world), "fatigue", vec![-1, -2, -1], 10);
+    hold(find_pack(world), "soaked", vec![-1], 10);
 }
 
 #[given(expr = "{string} modifies sight by -1 and {string} modifies sight by -2")]
@@ -221,7 +221,7 @@ fn rowan_is_jabbed_and_slammed(world: &mut World) {
 
 #[when(regex = r"^the (\w+) applies (\w+) (-?\d+) for (\d+) ticks$")]
 fn a_verb_applies(world: &mut World, verb: String, id: String, add: i64, ticks: u64) {
-    add_timed_verb(pack(world), &verb, "target", &[(&id, add)], ticks);
+    add_timed_verb(find_pack(world), &verb, "target", &[(&id, add)], ticks);
     hit_rowan(world, &[("wren", &verb)]);
 }
 
@@ -231,13 +231,13 @@ fn ticks_pass(world: &mut World, id: String, ticks: u64) {
     for _ in 1..ticks {
         play_round(world, &pack, Vec::new());
     }
-    assert_eq!(stacks_of(&pack, &id).len(), 3, "it expired a round early");
+    assert_eq!(read_stacks(&pack, &id).len(), 3, "it expired a round early");
     world.summary = play_round(world, &pack, Vec::new()).changed_keys;
 }
 
 #[given(regex = r"^the (\w+) verb applies (\w+) (-?\d+) for (\d+) ticks$")]
 fn verb_applies_for_ticks(world: &mut World, verb: String, id: String, add: i64, ticks: u64) {
-    add_timed_verb(pack(world), &verb, "target", &[(&id, add)], ticks);
+    add_timed_verb(find_pack(world), &verb, "target", &[(&id, add)], ticks);
 }
 
 /// One round with the first verb, `later - 1` empty rounds, then a round with the second.
@@ -253,7 +253,7 @@ fn rowan_is_hit_later(world: &mut World, first: String, later: u64, second: Stri
 
 #[when(expr = "rowan is soaked by -1 and then soaked again by -1")]
 fn rowan_is_soaked_twice(world: &mut World) {
-    add_modifier_verb(pack(world), "soak", "target", &[("soaked", -1)]);
+    add_modifier_verb(find_pack(world), "soak", "target", &[("soaked", -1)]);
     hit_rowan(world, &[("wren", "soak")]);
     hit_rowan(world, &[("wren", "soak")]);
 }
@@ -264,14 +264,14 @@ fn rowan_stands_in_the_weather(world: &mut World) {
     play_round(
         world,
         &pack,
-        vec![intent("weather", "rowan", "weather", None)],
+        vec![build_intent("weather", "rowan", "weather", None)],
     );
 }
 
 #[when(expr = "wren tires rowan and fills them with dread")]
 fn wren_torments_rowan(world: &mut World) {
     add_modifier_verb(
-        pack(world),
+        find_pack(world),
         "torment",
         "target",
         &[("fatigue", -1), ("dread", -1)],
@@ -282,7 +282,7 @@ fn wren_torments_rowan(world: &mut World) {
 #[when(expr = "the pack drops fatigue and soaked now modifies rest")]
 fn the_pack_moves_soaked(world: &mut World) {
     let text = "schema: modifiers\nmodifiers:\n  - id: soaked\n    meter: rest\n";
-    fs::write(pack(world).join("rules/modifiers.yaml"), text).unwrap();
+    fs::write(find_pack(world).join("rules/modifiers.yaml"), text).unwrap();
 }
 
 const LUCK_ROW: &str = "  - id: luck
@@ -344,48 +344,48 @@ async fn check_reports_the_world_lists(world: &mut World, id: String) {
 
 #[when(expr = "the operator migrates the pack")]
 fn the_operator_migrates(world: &mut World) {
-    spookery_engine::migrate_pack(pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
+    spookery_engine::migrate_pack(find_pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
 }
 
 #[then(regex = r"^rowan has (\d+) stacks? of (\w+) and (\w+) is (\d+) lower$")]
 fn rowan_has_stacks_and_lower(world: &mut World, count: usize, id: String, meter: String, by: i64) {
-    assert_eq!(stacks_of(pack(world), &id).len(), count);
-    assert_eq!(lowered(pack(world), &meter), by);
+    assert_eq!(read_stacks(find_pack(world), &id).len(), count);
+    assert_eq!(read_drop(find_pack(world), &meter), by);
 }
 
 #[then(regex = r"^rowan has \d+ stacks of (\w+) of (-?\d+(?:, -?\d+)* and -?\d+)$")]
 fn rowan_has_these_stacks(world: &mut World, id: String, list: String) {
-    assert_eq!(stacks_of(pack(world), &id), numbers(&list));
+    assert_eq!(read_stacks(find_pack(world), &id), parse_numbers(&list));
 }
 
 #[then(regex = r"^rowan still has (\d+) stacks of (-?\d+) and vigor is (\d+) lower$")]
 fn rowan_still_has_fatigue(world: &mut World, count: usize, add: i64, by: i64) {
-    assert_eq!(stacks_of(pack(world), "fatigue"), vec![add; count]);
-    assert_eq!(lowered(pack(world), "vigor"), by);
+    assert_eq!(read_stacks(find_pack(world), "fatigue"), vec![add; count]);
+    assert_eq!(read_drop(find_pack(world), "vigor"), by);
 }
 
 #[then(regex = r"^(\w+) is (\d+) lower(?:, not \d+)?$")]
 fn meter_is_lower(world: &mut World, meter: String, by: i64) {
-    assert_eq!(lowered(pack(world), &meter), by);
+    assert_eq!(read_drop(find_pack(world), &meter), by);
 }
 
 #[then(regex = r"^the (\w+) has (\d+) ticks left(?:, .*)?$")]
 fn modifier_has_ticks_left(world: &mut World, id: String, ticks: u64) {
-    assert_eq!(ticks_left(pack(world), &id), ticks);
+    assert_eq!(ticks_left(find_pack(world), &id), ticks);
 }
 
 #[then(regex = r"^(\w+) has (\d+) ticks left after the second soaking$")]
 fn modifier_left_after_the_second(world: &mut World, id: String, ticks: u64) {
-    assert_eq!(ticks_left(pack(world), &id), ticks);
+    assert_eq!(ticks_left(find_pack(world), &id), ticks);
 }
 
 #[then(expr = "rowan has no fatigue and vigor is back")]
 fn rowan_has_no_fatigue(world: &mut World) {
-    assert_eq!(modifier_of(pack(world), "fatigue"), None);
-    assert_eq!(lowered(pack(world), "vigor"), 0);
+    assert_eq!(read_on_rowan(find_pack(world), "fatigue"), None);
+    assert_eq!(read_drop(find_pack(world), "vigor"), 0);
     let rowan = entity::Id::Actor("rowan".into());
     assert_eq!(
-        replay_world(pack(world))
+        replay_world(find_pack(world))
             .entities()
             .get::<component::Meter>(&rowan)
             .read_value("vigor"),
@@ -395,14 +395,14 @@ fn rowan_has_no_fatigue(world: &mut World) {
 
 #[then(expr = "rowan has neither fatigue nor soaked")]
 fn rowan_has_neither(world: &mut World) {
-    let now = replay_world(pack(world));
+    let now = replay_world(find_pack(world));
     let rowan = "rowan".into();
     assert!(now.actors().get::<Modifier>(&rowan).iter().next().is_none());
 }
 
 #[then(expr = "rowan has no luck and the world has no tide")]
 fn neither_keeps_the_dropped_meter(world: &mut World) {
-    let now = replay_world(pack(world));
+    let now = replay_world(find_pack(world));
     let rowan = "rowan".into();
     let meters = now.actors().get::<Meter>(&rowan);
     assert!(!meters.contains("luck"));
@@ -418,7 +418,7 @@ fn the_gm_sees_the_key(world: &mut World, key: String) {
 
 #[then(expr = "rowan's change line shows fatigue and not dread")]
 fn rowan_sees_fatigue_only(world: &mut World) {
-    let seen = seen_of(world, "rowan");
+    let seen = list_seen(world, "rowan");
     assert!(
         seen.contains(&"actor_modifier rowan fatigue".to_string()),
         "{seen:?}"
@@ -434,7 +434,7 @@ fn rowan_sees_fatigue_only(world: &mut World) {
 
 #[then(expr = "wren's change line shows neither")]
 fn wren_sees_neither(world: &mut World) {
-    let seen = seen_of(world, "wren");
+    let seen = list_seen(world, "wren");
     assert!(
         seen.iter().all(|key| !key.starts_with("actor_modifier ")),
         "{seen:?}"
@@ -443,20 +443,21 @@ fn wren_sees_neither(world: &mut World) {
 
 #[then(expr = "spook verify reproduces the journal")]
 fn verify_reproduces_the_journal(world: &mut World) {
-    spookery_engine::verification::run(pack(world), None).unwrap_or_else(|err| panic!("{err:?}"));
+    spookery_engine::verification::run(find_pack(world), None)
+        .unwrap_or_else(|err| panic!("{err:?}"));
 }
 
 #[given(
     expr = "{string} modifies vigor, and rowan holds one stack of fatigue of -2 over a stored vigor of 5"
 )]
 fn fatigue_over_stored_vigor(world: &mut World, id: String) {
-    add_modifier(pack(world), &id, "vigor", "    max_stacks: 4\n");
-    support::edit_save(pack(world), |now| {
+    add_modifier(find_pack(world), &id, "vigor", "    max_stacks: 4\n");
+    support::edit_save(find_pack(world), |now| {
         support::edit_meter(now, "rowan", "vigor", |vigor| {
             *vigor = Meter { base: 5, offset: 0 }
         });
     });
-    hold(pack(world), &id, vec![-2], 10);
+    hold(find_pack(world), &id, vec![-2], 10);
 }
 
 /// A story whose rules watch vigor cross below 3 and below 4, each setting a flag of its own.
@@ -495,7 +496,11 @@ fn rowan_pays_one_vigor(world: &mut World) {
         "\n  - id: brace\n    when:\n      verb: brace\n    cost:\n      meters:\n        vigor: 1\n    do: []\n",
     );
     stamp_pack_rev(&pack);
-    let played = play_round(world, &pack, vec![intent("brace", "rowan", "brace", None)]);
+    let played = play_round(
+        world,
+        &pack,
+        vec![build_intent("brace", "rowan", "brace", None)],
+    );
     world.summary = played.changed_keys;
     let vigor = played
         .changes
@@ -507,7 +512,7 @@ fn rowan_pays_one_vigor(world: &mut World) {
     world.scratch = after.map(|after| after.to_string()).unwrap_or_default();
 }
 
-fn strained(pack: &Path, flag: &str) -> bool {
+fn is_strained(pack: &Path, flag: &str) -> bool {
     let strain = entity::Id::Story("strain".into());
     replay_world(pack)
         .entities()
@@ -521,13 +526,16 @@ fn strained(pack: &Path, flag: &str) -> bool {
 fn the_gm_sees_vigor_go_from_3_to_2(world: &mut World, key: String) {
     assert!(world.summary.contains(&key), "{:?}", world.summary);
     assert_eq!(world.scratch, "2", "rowan's reported vigor");
-    assert!(!strained(pack(world), "under_4"), "vigor started below 4");
+    assert!(
+        !is_strained(find_pack(world), "under_4"),
+        "vigor started below 4"
+    );
 }
 
 #[then(expr = "a change rule that waits for vigor below 3 fires")]
 fn the_rule_below_three_fires(world: &mut World) {
     assert!(
-        strained(pack(world), "under_3"),
+        is_strained(find_pack(world), "under_3"),
         "vigor started at 3 or more"
     );
 }

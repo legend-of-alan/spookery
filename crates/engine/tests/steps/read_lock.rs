@@ -18,7 +18,7 @@ fn hold(world: &mut World, pack: PathBuf) {
     world.pack = Some(pack);
 }
 
-fn writer(world: &World) -> &spookery_engine::Session {
+fn find_writer(world: &World) -> &spookery_engine::Session {
     &world
         .writer
         .as_ref()
@@ -54,7 +54,7 @@ enum StatusEvent {
 /// once status is waiting on the guard. `scratch` gets the text status printed.
 fn peek_during(world: &mut World, halfway: impl FnOnce(), end: impl FnOnce()) {
     let pack = world.pack().to_path_buf();
-    let write = lock_write(writer(world)).unwrap_or_else(|err| panic!("write guard: {err}"));
+    let write = lock_write(find_writer(world)).unwrap_or_else(|err| panic!("write guard: {err}"));
     halfway();
     let (status_tx, status_rx) = mpsc::channel();
     let waiting_tx = status_tx.clone();
@@ -119,7 +119,7 @@ fn status_peeks_mid_checkpoint(world: &mut World) {
     commit_round(world);
     let snap = pack.join(format!(
         "state/checkpoints/{}.yaml",
-        writer(world).world().state_rev
+        find_writer(world).world().state_rev
     ));
     let after = fs::read(&save).unwrap();
     peek_during(
@@ -139,7 +139,7 @@ fn status_peeks_mid_checkpoint(world: &mut World) {
 #[then(expr = "status prints the round the writer committed")]
 fn status_prints_the_committed_round(world: &mut World) {
     let pack = world.pack();
-    let ecs_world = writer(world).world();
+    let ecs_world = find_writer(world).world();
     assert!(ecs_world.state_rev > 0, "the writer committed nothing");
     let tip = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("peek: {err}"));
     assert_eq!(
@@ -153,7 +153,9 @@ fn status_prints_the_committed_round(world: &mut World) {
 
 #[given(expr = "a second handle to the lock file stays open, like a child that has not exec'd yet")]
 fn a_second_handle_stays_open(world: &mut World) {
-    world.lock_clone = Some(spookery_engine::testing::clone_lock_file(writer(world)));
+    world.lock_clone = Some(spookery_engine::testing::clone_lock_file(find_writer(
+        world,
+    )));
 }
 
 #[when(expr = "the writer drops its lock")]

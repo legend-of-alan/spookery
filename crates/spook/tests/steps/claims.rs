@@ -15,10 +15,10 @@ use super::host::{self, PlayerClient, Seat};
 #[given(expr = "a player claimed rowan and got token t1")]
 async fn a_player_claimed_rowan(world: &mut World) {
     if world.live.is_none() {
-        let pack = host::pack(world).to_path_buf();
+        let pack = host::find_pack(world).to_path_buf();
         host::listen(world, &pack).await;
     }
-    let seat = Seat::open(host::live_mut(world).game_port, "player").await;
+    let seat = Seat::open(host::find_live_mut(world).game_port, "player").await;
     let id = seat.send("claim", json!({ "actor": "rowan" }));
     let reply = parse(&seat.wait_reply(&id).await);
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
@@ -28,9 +28,9 @@ async fn a_player_claimed_rowan(world: &mut World) {
         .as_str()
         .unwrap_or_else(|| panic!("no token\n{reply}"))
         .to_string();
-    world.mark = seq_of(&view) as usize;
+    world.mark = read_seq(&view) as usize;
     world.pc_picked_reply = reply;
-    host::live_mut(world).players.push(PlayerClient {
+    host::find_live_mut(world).players.push(PlayerClient {
         actor_id: "rowan".to_string(),
         seat,
     });
@@ -38,7 +38,7 @@ async fn a_player_claimed_rowan(world: &mut World) {
 
 #[when(expr = "the connection drops without release")]
 fn the_connection_drops(world: &mut World) {
-    host::live_mut(world)
+    host::find_live_mut(world)
         .players
         .retain(|player| player.actor_id != "rowan");
 }
@@ -46,7 +46,7 @@ fn the_connection_drops(world: &mut World) {
 #[when(expr = "the connection drops without release and {int} server messages pass")]
 async fn the_connection_drops_and_messages_pass(world: &mut World, count: usize) {
     the_connection_drops(world);
-    if host::live_mut(world).gm.is_none() {
+    if host::find_live_mut(world).gm.is_none() {
         host::seat_gm(world).await;
     }
     for index in 1..=count {
@@ -75,11 +75,11 @@ async fn the_player_releases_rowan(world: &mut World) {
 /// goes to `player_added`.
 #[when(expr = "the player reconnects with token t1")]
 async fn the_player_reconnects(world: &mut World) {
-    let seat = Seat::open(host::live_mut(world).game_port, "player").await;
+    let seat = Seat::open(host::find_live_mut(world).game_port, "player").await;
     let args = json!({ "token": world.scratch, "last_seq": world.mark });
     let id = seat.send("claim", args);
     world.player_added = seat.wait_reply(&id).await;
-    host::live_mut(world).players.push(PlayerClient {
+    host::find_live_mut(world).players.push(PlayerClient {
         actor_id: "rowan".to_string(),
         seat,
     });
@@ -87,10 +87,10 @@ async fn the_player_reconnects(world: &mut World) {
 
 #[then(expr = "it holds rowan again and receives the messages after its last seq")]
 async fn it_holds_rowan_and_catches_up(world: &mut World) {
-    let missed = claimed_again(world, false);
+    let missed = read_missed_messages(world, false);
     let texts: Vec<String> = (1..=100).map(|index| format!("line {index}")).collect();
-    assert_eq!(texts_in(&missed), texts);
-    let player = host::player_client(world, "rowan");
+    assert_eq!(list_texts(&missed), texts);
+    let player = host::find_player_client(world, "rowan");
     let id = player.seat.send("look", json!({}));
     let looked = parse(&player.seat.wait_reply(&id).await);
     assert_eq!(looked["body"]["kind"], "view", "{looked}");
@@ -119,9 +119,9 @@ fn each_claim_said_the_clock(
 
 #[then(expr = "it holds rowan again with a gap and the newest 256 messages")]
 fn it_holds_rowan_with_a_gap(world: &mut World) {
-    let missed = claimed_again(world, true);
+    let missed = read_missed_messages(world, true);
     let texts: Vec<String> = (45..=300).map(|index| format!("line {index}")).collect();
-    assert_eq!(texts_in(&missed), texts);
+    assert_eq!(list_texts(&missed), texts);
 }
 
 #[then(expr = "a GM intent for rowan is refused while it is held")]
@@ -149,7 +149,7 @@ fn the_reconnect_is_refused(world: &mut World, code: String) {
 
 /// The reconnect's `claimed` reply holds Rowan under the same token, with `is_missed_truncated`
 /// equal to `is_truncated`. Returns its `missed_messages`, each after the old connection's last `seq`.
-fn claimed_again(world: &World, is_truncated: bool) -> Vec<Value> {
+fn read_missed_messages(world: &World, is_truncated: bool) -> Vec<Value> {
     let reply = parse(&world.player_added);
     let body = &reply["body"];
     assert_eq!(body["kind"], "claimed", "{reply}");
@@ -161,15 +161,15 @@ fn claimed_again(world: &World, is_truncated: bool) -> Vec<Value> {
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let seqs: Vec<u64> = missed.iter().map(seq_of).collect();
+    let seqs: Vec<u64> = missed.iter().map(read_seq).collect();
     assert!(seqs.is_sorted(), "{seqs:?}");
     assert!(seqs.iter().all(|&seq| seq > world.mark as u64), "{seqs:?}");
-    assert!(seqs.iter().all(|&seq| seq < seq_of(&reply)), "{seqs:?}");
+    assert!(seqs.iter().all(|&seq| seq < read_seq(&reply)), "{seqs:?}");
     missed
 }
 
 /// The text of each `say` among `missed_messages`, in order.
-fn texts_in(missed: &[Value]) -> Vec<String> {
+fn list_texts(missed: &[Value]) -> Vec<String> {
     let says = missed
         .iter()
         .filter(|message| message["body"]["kind"] == "say");
@@ -178,7 +178,7 @@ fn texts_in(missed: &[Value]) -> Vec<String> {
 }
 
 async fn queue_rowan_wait(world: &mut World) -> Value {
-    if host::live_mut(world).gm.is_none() {
+    if host::find_live_mut(world).gm.is_none() {
         host::seat_gm(world).await;
     }
     host::call_gm_tool(world, "queue", r#"{"actor":"rowan","verb":"wait"}"#).await
@@ -188,7 +188,7 @@ fn parse(line: &str) -> Value {
     serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}\n{line}"))
 }
 
-fn seq_of(message: &Value) -> u64 {
+fn read_seq(message: &Value) -> u64 {
     message["seq"]
         .as_u64()
         .unwrap_or_else(|| panic!("no seq\n{message}"))

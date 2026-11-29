@@ -29,7 +29,7 @@ fn gains_a_shout_row(world: &mut World) {
 }
 
 fn append_verbs(world: &mut World, extra: &str) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let mut verbs = fs::read_to_string(pack.join("rules/verbs.yaml")).unwrap();
     verbs.push_str(extra);
     fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
@@ -39,7 +39,7 @@ fn append_verbs(world: &mut World, extra: &str) {
 fn the_load_refusal_is_schema(world: &mut World) {
     assert_eq!(
         spookery_engine::diagnostic::find_reason(
-            &spookery_engine::canon::load(host::pack(world))
+            &spookery_engine::canon::load(host::find_pack(world))
                 .err()
                 .expect("SCHEMA refusal")
         ),
