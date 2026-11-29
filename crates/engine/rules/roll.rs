@@ -1,7 +1,7 @@
 //! Roll keys, the faces a key rolls, an attempt, and the band its total lands in.
 
 use crate::ecs::id::ActorId;
-use crate::hash::blake2s_256;
+use crate::hash::digest_blake2s_256;
 use crate::rules::context::Context;
 use crate::rules::expr::{eval, Expr};
 use crate::rules::gate;
@@ -105,7 +105,7 @@ impl Key {
 /// group in the same expression continues where the last one stopped.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_faces(key: &Key, start: usize, count: u32, sides: u32) -> Result<Vec<u32>, Reason> {
-    let seed = blake2s_256(key.build_preimage().as_bytes());
+    let seed = digest_blake2s_256(key.build_preimage().as_bytes());
     let mut faces = Vec::with_capacity(count as usize);
     for n in 0..count {
         faces.push(read_face(&seed, start + n as usize, sides)?);
@@ -132,7 +132,7 @@ fn build_block_bytes(seed: &[u8; 32], block: usize) -> [u8; 32] {
     let mut preimage = Vec::with_capacity(36);
     preimage.extend_from_slice(seed);
     preimage.extend_from_slice(&(block as u32).to_le_bytes());
-    blake2s_256(&preimage)
+    digest_blake2s_256(&preimage)
 }
 
 #[cfg(test)]

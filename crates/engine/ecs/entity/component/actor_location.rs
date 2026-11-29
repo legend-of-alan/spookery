@@ -40,7 +40,7 @@ impl ActorLocation {
 
     /// The exit a walker stands on: their path, walked toward where they head. `None` in a
     /// place, or when the pack has no such path toward that place.
-    pub(crate) fn find_walked_exit<'c>(&self, canon: &'c Canon) -> Option<Exit<'c>> {
+    pub(crate) fn get_walked_exit<'c>(&self, canon: &'c Canon) -> Option<Exit<'c>> {
         let ActorLocation::Path {
             path_id,
             to_place_id,
@@ -53,7 +53,7 @@ impl ActorLocation {
 
     /// Path `path_id` as an exit from their place, or as the exit a walker on it walks. `None`
     /// for a walker on another path.
-    pub(crate) fn find_exit<'c>(&self, canon: &'c Canon, path_id: &PathId) -> Option<Exit<'c>> {
+    pub(crate) fn get_exit<'c>(&self, canon: &'c Canon, path_id: &PathId) -> Option<Exit<'c>> {
         match self {
             ActorLocation::Place(from_place_id) => {
                 canon.paths.get(path_id)?.exit_from(from_place_id.as_str())
@@ -61,7 +61,7 @@ impl ActorLocation {
             ActorLocation::Path {
                 path_id: walked_path_id,
                 ..
-            } if walked_path_id == path_id => self.find_walked_exit(canon),
+            } if walked_path_id == path_id => self.get_walked_exit(canon),
             ActorLocation::Path { .. } => None,
         }
     }
@@ -101,17 +101,17 @@ impl ActorLocation {
     pub(crate) fn is_known(&self, canon: &Canon) -> bool {
         match self {
             ActorLocation::Place(id) => canon.places.contains_key(id),
-            ActorLocation::Path { .. } => self.find_walked_exit(canon).is_some(),
+            ActorLocation::Path { .. } => self.get_walked_exit(canon).is_some(),
         }
     }
 
     /// The name a player reads for where they stand: their place's, or for a walker the name of
     /// the exit they walk, which follows the way they head. `None` when the pack has neither.
-    pub(crate) fn find_name(&self, canon: &Canon) -> Option<String> {
+    pub(crate) fn get_name(&self, canon: &Canon) -> Option<String> {
         match self {
             ActorLocation::Place(id) => canon.places.get(id).map(|place| place.name.clone()),
             ActorLocation::Path { .. } => {
-                (self.find_walked_exit(canon)).map(|exit| exit.name(canon).to_string())
+                (self.get_walked_exit(canon)).map(|exit| exit.name(canon).to_string())
             }
         }
     }

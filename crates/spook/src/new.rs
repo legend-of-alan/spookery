@@ -167,7 +167,7 @@ fn next_steps(dir: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use spookery_engine::testing::fresh_dir;
+    use spookery_engine::testing::create_fresh_dir;
 
     struct StopBefore;
 
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn a_failed_write_leaves_an_existing_directory_empty() {
-        let dir = fresh_dir("new-fail");
+        let dir = create_fresh_dir("new-fail");
         let stop = StopBefore::arm(2);
         let err = must_fail(&dir);
         drop(stop);
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn a_failed_write_removes_a_directory_it_created() {
-        let root = fresh_dir("new-gone");
+        let root = create_fresh_dir("new-gone");
         let dir = root.join("pack");
         let stop = StopBefore::arm(2);
         let err = must_fail(&dir);

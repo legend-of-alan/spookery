@@ -36,10 +36,10 @@ pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(),
 fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     let bytes = fs::read(bundle).map_err(refuse_io)?;
     let gz = add_suffix(bundle, ".gz");
-    if gz_matches(&gz, &bytes) {
+    if matches_gz(&gz, &bytes) {
         return remove_uncompressed(bundle);
     }
-    if !journal::has_saved_checkpoint(root, bundle) || !snapshot_matches(root, bundle) {
+    if !journal::has_saved_checkpoint(root, bundle) || !matches_snapshot(root, bundle) {
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");
@@ -50,7 +50,7 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     remove_uncompressed(bundle)
 }
 
-fn snapshot_matches(root: &Path, bundle: &Path) -> bool {
+fn matches_snapshot(root: &Path, bundle: &Path) -> bool {
     let Some(checkpoint) = journal::read_trailing_checkpoint(bundle) else {
         return false;
     };
@@ -58,7 +58,7 @@ fn snapshot_matches(root: &Path, bundle: &Path) -> bool {
     journal::hashes_to(&snap, &checkpoint.state_hash)
 }
 
-fn gz_matches(gz: &Path, uncompressed: &[u8]) -> bool {
+fn matches_gz(gz: &Path, uncompressed: &[u8]) -> bool {
     if !gz.is_file() {
         return false;
     }

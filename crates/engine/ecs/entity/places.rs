@@ -27,7 +27,7 @@ impl entity::Collection for Places {
         canon.places.contains_key(id)
     }
 
-    fn ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
+    fn list_ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
         Box::new(canon.places.keys())
     }
 }

@@ -8,7 +8,7 @@ use spookery_engine::{component, entity, roll, Presence};
 use super::common::give_key;
 use super::rules::{open, split_line};
 use super::triggers::world_flags;
-use crate::support::{act_of, append, copy_pack, edit_save, stamp_pack_rev, world_of};
+use crate::support::{append, copy_pack, edit_save, read_act, stamp_pack_rev, world_of};
 use crate::World;
 
 fn seated() -> Presence {
@@ -164,7 +164,7 @@ fn never_ended(world: &mut World, verb: String, rest: i64) {
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     let done = format!("{verb}_done");
     assert!(!flags.contains(&done), "{:?}", world_flags(&now));
-    let act = act_of(&now, "rowan");
+    let act = read_act(&now, "rowan");
     assert_eq!(act.pending, None);
     assert_eq!(act.busy_until, None);
     let rowan = "rowan".into();
@@ -218,13 +218,13 @@ fn rowan_holds(world: &mut World, count: u32, id: String) {
 #[then(expr = "Rowan has used no act")]
 fn rowan_used_no_act(world: &mut World) {
     let now = world_of(world.pack.as_ref().unwrap());
-    assert_eq!(act_of(&now, "rowan").last_act_round, 0);
+    assert_eq!(read_act(&now, "rowan").last_act_round, 0);
 }
 
 #[then(expr = "Rowan has used the act of round {int}")]
 fn rowan_used_the_act(world: &mut World, round: u64) {
     let now = world_of(world.pack.as_ref().unwrap());
-    assert_eq!(act_of(&now, "rowan").last_act_round, round);
+    assert_eq!(read_act(&now, "rowan").last_act_round, round);
 }
 
 #[then(expr = "Wren's look does not show Rowan")]

@@ -52,7 +52,7 @@ pub(crate) fn find_exit_via<'c>(
     let actors = context.world.actors();
     let location =
         (context.intent.actor_id.as_ref()).and_then(|id| actors.get::<component::Place>(id).get());
-    let exit = location.and_then(|location| location.find_exit(context.canon, &path_id));
+    let exit = location.and_then(|location| location.get_exit(context.canon, &path_id));
     exit.map(Some).ok_or(Reason::NoExit)
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn open_conditional_paths(
         let mut from_place_ids = (path_def.end_place_ids.iter())
             .filter(|place_id| path_def.exit_from(place_id.as_str()).is_some());
         let meets_if = from_place_ids.any(|from_place_id| {
-            (world.actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
+            (world.list_actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
                 cond::eval_if(canon, world, presence, actor_id, "travel", target, if_)
             })
@@ -144,7 +144,7 @@ pub(crate) fn open_conditional_paths(
         opens.push((Effect::new(None, &intent.id, kind), intent));
     }
     for (effect, intent) in opens {
-        let point = world.savepoint();
+        let point = world.take_savepoint();
         match effect.clone().apply(canon, world, presence, &intent) {
             Ok(()) => ledger.effects.push(effect),
             Err(code) => {

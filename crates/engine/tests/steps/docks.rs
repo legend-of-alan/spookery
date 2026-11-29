@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use spookery_engine::testing::{
-    self as support, act_of, place_of, play_empty_round, resume, stamp_pack_rev, world_of,
+    self as support, play_empty_round, read_act, read_place, resume, stamp_pack_rev, world_of,
     write_save, Canon,
 };
 use spookery_engine::{
@@ -111,7 +111,7 @@ fn evening_note() {
     play_empty_round(&pack);
     let world = world_of(&pack);
     assert_eq!(lamp_oil(&world), 4);
-    assert_eq!(place_of(&world, "mira"), "mira_rooms");
+    assert_eq!(read_place(&world, "mira"), "mira_rooms");
     let notes = world.globals().get::<Note>(&globals::Id);
     let door = notes.get("note_mira_door").expect("the door note");
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
@@ -132,11 +132,11 @@ fn morning_restock() {
             .unwrap();
         write_save(&pack, &world);
     }
-    assert_eq!(place_of(&world_of(&pack), "mira"), "mira_rooms");
+    assert_eq!(read_place(&world_of(&pack), "mira"), "mira_rooms");
     play_empty_round(&pack);
     let world = world_of(&pack);
     assert_eq!(lamp_oil(&world), 8);
-    assert_eq!(place_of(&world, "mira"), "mira_rooms");
+    assert_eq!(read_place(&world, "mira"), "mira_rooms");
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
     let _ = fs::remove_dir_all(&pack);
 }
@@ -201,7 +201,7 @@ fn player_in_the_shop() {
     let world = world_of(&pack);
     assert_eq!(lamp_oil(&world), 4);
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
-    assert_eq!(act_of(&world, "mira").last_act_round, 0);
+    assert_eq!(read_act(&world, "mira").last_act_round, 0);
     let _ = fs::remove_dir_all(&pack);
 }
 
@@ -282,7 +282,7 @@ fn claimed_note_sorts_first() {
     let door = notes.get("note_mira_door").expect("the door note");
     assert_eq!(door.to_ids, BTreeSet::from(["rowan".into()]));
     assert_eq!(
-        act_of(world, "bram").last_act_round,
+        read_act(world, "bram").last_act_round,
         0,
         "bram's wait landed"
     );
@@ -296,7 +296,7 @@ fn play_idle_to_cap() {
 
 fn play_idle_for(hours: u64, rounds: u64) {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let pack = support::fresh_dir("play_idle");
+    let pack = support::create_fresh_dir("play_idle");
     let _ = fs::remove_dir_all(&pack);
     let rules = manifest.join("../../tests/packs/docks/rules");
     write_text(
@@ -393,14 +393,14 @@ fn a_busy_npc_skips() {
     play_empty_round(&pack);
     let world = world_of(&pack);
     assert_eq!(lamp_oil(&world), 4);
-    assert_eq!(act_of(&world, "mira").last_act_round, 0);
-    assert_eq!(act_of(&world, "bram").last_act_round, 0);
+    assert_eq!(read_act(&world, "mira").last_act_round, 0);
+    assert_eq!(read_act(&world, "bram").last_act_round, 0);
     let _ = fs::remove_dir_all(&pack);
 }
 
 fn budget_caps() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let pack = support::fresh_dir("budget");
+    let pack = support::create_fresh_dir("budget");
     let _ = fs::remove_dir_all(&pack);
     let rules = manifest.join("../../tests/packs/docks/rules");
     write_text(
@@ -566,7 +566,7 @@ fn rowans_debt(pack: &Path) -> i64 {
     world_of(pack)
         .entities()
         .get::<component::Meter>(&rowan)
-        .value("assassination_debt")
+        .read_value("assassination_debt")
         .unwrap_or_else(|err| panic!("assassination_debt: {err}"))
 }
 

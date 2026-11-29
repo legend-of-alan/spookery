@@ -40,7 +40,7 @@ impl entity::Collection for Globals {
         true
     }
 
-    fn ids<'a>(&'a self, _: &'a Canon) -> entity::query::Ids<'a, Self> {
+    fn list_ids<'a>(&'a self, _: &'a Canon) -> entity::query::Ids<'a, Self> {
         Box::new(std::iter::once(&Id))
     }
 }

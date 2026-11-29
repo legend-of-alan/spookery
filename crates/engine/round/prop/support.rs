@@ -216,8 +216,8 @@ pub(crate) fn assert_replay_matches(pack: &Path) -> Result<(), TestCaseError> {
             "the rounds wrote no record".to_string(),
         ));
     };
-    let replayed = crate::hash::blake2s_tagged(&report.now_yaml);
-    let recorded = crate::testing::journal::state_hash(last);
+    let replayed = crate::hash::digest_blake2s_tagged(&report.now_yaml);
+    let recorded = crate::testing::journal::read_state_hash(last);
     if replayed == recorded {
         return Ok(());
     }

@@ -109,7 +109,7 @@ fn the_bell_rings_twice(world: &mut World) {
     assert_eq!(
         now.entities()
             .get::<component::Meter>(&rowan)
-            .value("vigor"),
+            .read_value("vigor"),
         Ok(3)
     );
 }
@@ -131,7 +131,7 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 fn wren_is_refused(world: &mut World) {
     assert_eq!(world.scratch, "wren NOT_IN_SPEC");
     let now = world_of(world.pack.as_ref().unwrap());
-    assert_eq!(crate::support::place_of(&now, "rowan"), "docks_street");
+    assert_eq!(crate::support::read_place(&now, "rowan"), "docks_street");
     let world_flags = now.entities();
     assert!(world_flags
         .get::<component::Flag>(&entity::Id::Global)

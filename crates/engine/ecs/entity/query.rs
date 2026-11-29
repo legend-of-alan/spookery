@@ -23,7 +23,7 @@ pub trait QueryData<E: entity::Collection> {
         E: 'a;
 
     /// The ids of the entities that have the first component this reads, or `None` when it reads none.
-    fn entity_ids<'a>(_: Reader<'a, E>) -> Option<Ids<'a, E>> {
+    fn find_entity_ids<'a>(_: Reader<'a, E>) -> Option<Ids<'a, E>> {
         None
     }
 
@@ -35,7 +35,7 @@ pub trait QueryData<E: entity::Collection> {
 pub trait QueryFilter<E: entity::Collection> {
     // repeats module: mirrors Bevy's QueryFilter (Naming rule 8)
     /// The ids of the entities that have the first component this requires, or `None` when it requires none.
-    fn entity_ids<'a>(_: Reader<'a, E>) -> Option<Ids<'a, E>> {
+    fn find_entity_ids<'a>(_: Reader<'a, E>) -> Option<Ids<'a, E>> {
         None
     }
 
@@ -56,8 +56,8 @@ impl<'w, E: entity::Collection, D: QueryData<E>, F: QueryFilter<E>> Query<'w, E,
     /// What each entity that passes gives, in id order. The items borrow the save, not the query.
     pub fn iter(&self) -> impl Iterator<Item = D::Item<'w>> {
         let entities = self.entities;
-        let entity_ids = D::entity_ids(entities).or_else(|| F::entity_ids(entities));
-        let ids = entity_ids.unwrap_or_else(|| entities.components.ids(entities.canon));
+        let entity_ids = D::find_entity_ids(entities).or_else(|| F::find_entity_ids(entities));
+        let ids = entity_ids.unwrap_or_else(|| entities.components.list_ids(entities.canon));
         let passing = ids.filter(move |id| F::matches(entities, id));
         passing.filter_map(move |id| D::fetch(entities, id))
     }
@@ -84,8 +84,8 @@ impl<E: entity::Collection, C: 'static> QueryFilter<E> for With<C>
 where
     for<'a> &'a C: QueryData<E>,
 {
-    fn entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
-        <&C>::entity_ids(entities)
+    fn find_entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
+        <&C>::find_entity_ids(entities)
     }
 
     fn matches<'a>(entities: Reader<'a, E>, id: &'a E::Id) -> bool {
@@ -119,7 +119,7 @@ where
     where
         E: 'a;
 
-    fn entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
+    fn find_entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
         let mut last = None;
         let ids = (entities.components.store().keys()).map(|(id, _)| id);
         Some(Box::new(
@@ -169,8 +169,8 @@ macro_rules! tuples {
         impl<E: entity::Collection, $($part: QueryData<E>),+> QueryData<E> for ($($part,)+) {
             type Item<'a> = ($($part::Item<'a>,)+) where E: 'a;
 
-            fn entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
-                None $(.or_else(|| $part::entity_ids(entities)))+
+            fn find_entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
+                None $(.or_else(|| $part::find_entity_ids(entities)))+
             }
 
             fn fetch<'a>(entities: Reader<'a, E>, id: &'a E::Id) -> Option<Self::Item<'a>> {
@@ -179,8 +179,8 @@ macro_rules! tuples {
         }
 
         impl<E: entity::Collection, $($part: QueryFilter<E>),+> QueryFilter<E> for ($($part,)+) {
-            fn entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
-                None $(.or_else(|| $part::entity_ids(entities)))+
+            fn find_entity_ids<'a>(entities: Reader<'a, E>) -> Option<Ids<'a, E>> {
+                None $(.or_else(|| $part::find_entity_ids(entities)))+
             }
 
             fn matches<'a>(entities: Reader<'a, E>, id: &'a E::Id) -> bool {

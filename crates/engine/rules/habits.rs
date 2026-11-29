@@ -88,7 +88,7 @@ fn is_eligible(canon: &Canon, world: &ecs::World, presence: &Presence, npc_id: &
 
 /// A seated player's PC is in `place`.
 pub(crate) fn is_player_at(world: &ecs::World, presence: &Presence, place: &str) -> bool {
-    world.actors_at(place).iter().any(|id| {
+    world.list_actors_at(place).iter().any(|id| {
         let is_pc = world.actors().get::<component::ControlType>(id).is_pc();
         presence.actors_present.contains(id) && is_pc
     })

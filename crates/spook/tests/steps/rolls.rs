@@ -258,7 +258,7 @@ async fn hp_is(world: &mut World, actor: String, expected: i64) {
     let id = spookery_engine::entity::Id::Actor(actor.as_str().into());
     host::poll_until(&format!("{actor} hp {expected}"), async || {
         let now = world_of(&pack);
-        match now.entities().get::<component::Meter>(&id).value("hp") {
+        match now.entities().get::<component::Meter>(&id).read_value("hp") {
             Ok(hp) if hp == expected => Ok(()),
             got => Err(format!("hp {got:?}")),
         }

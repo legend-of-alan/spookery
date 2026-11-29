@@ -2,7 +2,7 @@
 
 use crate::canon::map::{PathDef, OPEN};
 use crate::canon::Canon;
-use crate::diagnostic::{error, schema_error, warning, Diagnostic};
+use crate::diagnostic::{build_error, build_schema_error, build_warning, Diagnostic};
 use crate::ecs::component::meter;
 use crate::rules::grammar;
 use crate::rules::rule::{self, ChangeWatch, EffectTemplate, MoveTo, NarrateTo, Rule};
@@ -44,7 +44,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
         .enumerate()
         .filter(|(index, _)| in_cycle[*index])
         .map(|(_, rule)| {
-            warning(
+            build_warning(
                 &rule.file,
                 &format!("rule '{}' is in a trigger cycle", rule.local_id),
                 "stop one rule in the cycle from setting the next watched value",
@@ -71,7 +71,7 @@ pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
             continue;
         }
         diagnostics.push(
-            error(
+            build_error(
                 &rule.file,
                 Reason::TriggerLeak,
                 &format!(
@@ -245,7 +245,7 @@ pub(super) fn find_world_change_subjects(canon: &Canon) -> Vec<Diagnostic> {
             continue;
         };
         diagnostics.push(
-            schema_error(
+            build_schema_error(
                 &rule.file,
                 &format!("rule '{}' {message}", rule.local_id),
                 hint,

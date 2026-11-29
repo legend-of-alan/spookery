@@ -225,7 +225,7 @@ fn push_effects(
         }
         EffectTemplate::Narrate { to, text } => {
             let to = match to {
-                NarrateTo::Here => world.actors_at(context.resolve_actor_place_id()?),
+                NarrateTo::Here => world.list_actors_at(context.resolve_actor_place_id()?),
                 NarrateTo::Self_ => {
                     vec![grammar::Actor::Self_.resolve_actor_id(context)?.clone()]
                 }
@@ -286,7 +286,8 @@ fn eval_meter_offset(
         )?));
     }
     let desired = eval::roll_number(context, set.ok_or(Reason::Schema)?, dice)?;
-    let current = (context.world.entities().get::<component::Meter>(entity_id)).value(meter_id)?;
+    let current =
+        (context.world.entities().get::<component::Meter>(entity_id)).read_value(meter_id)?;
     Ok(meter::Write::Offset(
         desired.checked_sub(current).ok_or(Reason::OutOfRange)?,
     ))

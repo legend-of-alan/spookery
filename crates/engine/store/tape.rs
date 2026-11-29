@@ -147,12 +147,12 @@ mod tests {
     use spookery_protocol::{Audience, Speaker};
 
     use crate::store::tape;
-    use crate::testing::fresh_dir;
+    use crate::testing::create_fresh_dir;
     use crate::Reason;
 
     #[test]
     fn an_appended_speech_keeps_the_tape_bytes() {
-        let root = fresh_dir("tape-bytes");
+        let root = create_fresh_dir("tape-bytes");
         let stored = tape::append(&root, sample(0, "rowan", "line0")).unwrap();
         let bytes = fs::read(root.join("state/tape.jsonl")).unwrap();
         let line = "{\"seq\":1,\"from\":\"gm\",\"to\":{\"actor\":\"rowan\"},\"recipients\":[\"rowan\"],\"text\":\"line0\",\"round_index\":0,\"world_time\":1080}\n";
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn a_tape_past_one_mib_is_out_of_range() {
-        let root = fresh_dir("tape-cap-bytes");
+        let root = create_fresh_dir("tape-cap-bytes");
         let path = root.join("state/tape.jsonl");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, vec![b'\n'; (tape::MAX_BYTES as usize) + 1]).unwrap();

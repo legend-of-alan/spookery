@@ -7,12 +7,12 @@ use spookery_engine::{self as engine, component, globals, Note};
 
 use crate::{resolve_id, World};
 use spookery_engine::round::Output;
-use spookery_engine::testing::{self as support, act_of, place_of};
+use spookery_engine::testing::{self as support, read_act, read_place};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
 fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
     let clean = support::copy_pack("docks", "harbormouse-exert");
-    let played = support::fresh_dir("harbormouse-alone");
+    let played = support::create_fresh_dir("harbormouse-alone");
     support::copy_dir(&clean, &played);
     let (faces, total) = harbormouse_roll(&played, false);
     let _ = fs::remove_dir_all(played);
@@ -74,7 +74,7 @@ fn spook_verify_passes_and_re_derives_every_roll(world: &mut World) {
 fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
     let shipped = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
     for label in ["fresh-a", "fresh-b"] {
-        let pack = support::fresh_dir(label);
+        let pack = support::create_fresh_dir(label);
         support::copy_dir(&shipped, &pack);
         world.copies.push(pack);
     }
@@ -191,7 +191,7 @@ fn the_gm_queues_mira_wait(world: &mut World) {
 #[then(expr = "the wait lands, and Mira's habit does not run because she already acted this round")]
 fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
     let ecs_world = support::world_of(world.pack());
-    assert_eq!(act_of(&ecs_world, "mira").last_act_round, 1);
+    assert_eq!(read_act(&ecs_world, "mira").last_act_round, 1);
     let notes = ecs_world.globals().get::<Note>(&globals::Id);
     assert!(
         !notes.contains("note_mira_door"),
@@ -332,7 +332,10 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
 fn rest_is(world: &mut World, actor: String, rest: i64) {
     let now = support::world_of(world.pack());
     let actor = spookery_engine::entity::Id::Actor(resolve_id(now.canon(), &actor).into());
-    let rest_now = now.entities().get::<component::Meter>(&actor).value("rest");
+    let rest_now = now
+        .entities()
+        .get::<component::Meter>(&actor)
+        .read_value("rest");
     assert_eq!(rest_now, Ok(rest), "{}", world.scratch);
 }
 
@@ -426,7 +429,7 @@ fn rowan_walks_and_wren_picks(world: &mut World) {
 fn wrens_pick_is_refused(world: &mut World, code: String) {
     assert_eq!(world.scratch, format!("wren {code}"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    assert_eq!(place_of(saved.world(), "rowan"), "docks_street");
+    assert_eq!(read_place(saved.world(), "rowan"), "docks_street");
 }
 
 #[then(expr = "the next round plays and spook verify passes")]
@@ -569,7 +572,7 @@ fn miras_travel_is_picked_first(world: &mut World) {
     let now = support::world_of(world.pack());
     for actor in ["bram", "aldric"] {
         assert_eq!(
-            act_of(&now, actor).last_act_round,
+            read_act(&now, actor).last_act_round,
             0,
             "{actor}'s wait landed"
         );
@@ -593,7 +596,7 @@ fn harbormouse_waits_and_wren_waits_to_rowan(world: &mut World) {
 #[then(expr = "Wren's wait is picked ahead of Harbormouse's")]
 fn wrens_wait_is_picked_first(world: &mut World) {
     let now = support::world_of(world.pack());
-    let last_act_round = |actor_id| act_of(&now, actor_id).last_act_round;
+    let last_act_round = |actor_id| read_act(&now, actor_id).last_act_round;
     assert_eq!(
         (last_act_round("wren"), last_act_round("harbormouse")),
         (1, 0)
@@ -604,7 +607,7 @@ fn wrens_wait_is_picked_first(world: &mut World) {
 fn mira_has_visited_the_shop(world: &mut World) {
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     let (ecs_world, mira) = (saved.world(), "mira".into());
-    assert_eq!(place_of(ecs_world, "mira"), "docks_shop");
+    assert_eq!(read_place(ecs_world, "mira"), "docks_shop");
     let visits = ecs_world.actors().get::<component::Visit>(&mira);
     let visited: Vec<&str> = visits.iter().map(|(place, _)| place).collect();
     assert!(visits.contains("docks_shop"), "{visited:?}");
@@ -699,7 +702,7 @@ fn rowan_walks(
     )];
     intents.extend(then);
     let (world, output) = play_queued(pack, &["rowan"], intents);
-    assert_eq!(place_of(&world, "rowan"), "docks_street");
+    assert_eq!(read_place(&world, "rowan"), "docks_street");
     (world, output)
 }
 

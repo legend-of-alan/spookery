@@ -1,5 +1,5 @@
 use spookery_engine::component;
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, world_of};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -144,7 +144,7 @@ async fn the_travel_committed_a_round(world: &mut World) {
     wait_play(world, "You are in Lane.").await;
     let pack = host::pack(world);
     let now = world_of(pack);
-    assert_eq!(place_of(&now, "ada"), "lane");
+    assert_eq!(read_place(&now, "ada"), "lane");
     assert!(now.round_index >= 1, "no round");
 }
 
@@ -320,7 +320,7 @@ async fn create_pack(world: &mut World, pack: &Path) {
 }
 
 fn fresh_path(label: &str) -> PathBuf {
-    let dir = crate::support::fresh_dir(&format!("new-{label}"));
+    let dir = crate::support::create_fresh_dir(&format!("new-{label}"));
     fs::remove_dir(&dir).unwrap();
     dir
 }

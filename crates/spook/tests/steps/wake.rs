@@ -1,5 +1,5 @@
 use cucumber::when;
-use spookery_engine::testing::{act_of, world_of};
+use spookery_engine::testing::{read_act, world_of};
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -121,7 +121,7 @@ async fn a_queued_wait_is_due(world: &mut World) {
     let now = world_of(&pack);
     assert_eq!(now.round_index, 12);
     assert_eq!(now.world_time, 1800);
-    assert_eq!(act_of(&now, "rowan").last_act_round, 1);
+    assert_eq!(read_act(&now, "rowan").last_act_round, 1);
     host::release_probe_gm(world).await;
     advance_and_settle(world, INTERVAL).await;
     assert_eq!(world_of(&pack).round_index, 12);

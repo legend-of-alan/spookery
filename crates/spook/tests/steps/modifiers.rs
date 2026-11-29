@@ -84,7 +84,10 @@ fn lowered(pack: &Path, meter: &str) -> i64 {
     let actor = "rowan".into();
     let meters = now.actors().get::<Meter>(&actor);
     let Meter { base, offset } = *meters.get(meter).unwrap();
-    let value = now.entities().get::<component::Meter>(&rowan).value(meter);
+    let value = now
+        .entities()
+        .get::<component::Meter>(&rowan)
+        .read_value(meter);
     base + offset - value.unwrap()
 }
 
@@ -385,7 +388,7 @@ fn rowan_has_no_fatigue(world: &mut World) {
         world_of(pack(world))
             .entities()
             .get::<component::Meter>(&rowan)
-            .value("vigor"),
+            .read_value("vigor"),
         Ok(20)
     );
 }

@@ -1,5 +1,5 @@
 use spookery::protocol::{ServerBody, ServerMessage, VERSION};
-use spookery_engine::testing::{act_of, world_of};
+use spookery_engine::testing::{read_act, world_of};
 use spookery_engine::{component, globals, Note};
 use std::fs;
 use std::io::ErrorKind;
@@ -292,8 +292,8 @@ async fn each_wait_committed_its_own_round(world: &mut World) {
     host::wait_round(world, 1090).await;
     let now = world_of(host::pack(world));
     assert_eq!(now.round_index, 2);
-    assert_eq!(act_of(&now, "rowan").last_act_round, 1);
-    assert_eq!(act_of(&now, "harbormouse").last_act_round, 2);
+    assert_eq!(read_act(&now, "rowan").last_act_round, 1);
+    assert_eq!(read_act(&now, "harbormouse").last_act_round, 2);
 }
 
 #[given(expr = "a docks table with two PCs in the shop")]

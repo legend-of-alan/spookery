@@ -1,4 +1,4 @@
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, world_of};
 use spookery_engine::{component, entity, ActorId};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -98,7 +98,7 @@ fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64) {
     for actor in now.actors().query::<ActorId>().iter() {
         let entity_id = entity::Id::Actor(actor.clone());
         let meter = now.entities().get::<component::Meter>(&entity_id);
-        assert_eq!(meter.value(&id), Ok(value), "{actor} {id}");
+        assert_eq!(meter.read_value(&id), Ok(value), "{actor} {id}");
         let row = &saved["actors"]["meters"][actor.as_str()][&id];
         assert!(row.is_null(), "{actor} {id}: {row}");
     }
@@ -155,7 +155,7 @@ fn state_rev_is_2(world: &mut World) {
     let now = world_of(host::pack(world));
     assert_eq!(now.state_rev, 2);
     assert_eq!(now.pack_rev, docks_pack_rev());
-    assert_eq!(place_of(&now, "rowan"), "docks_shop");
+    assert_eq!(read_place(&now, "rowan"), "docks_shop");
     assert_eq!(
         now.places()
             .get::<component::Item>(&"docks_shop".into())
@@ -177,7 +177,7 @@ fn keeps_the_hand_edit(world: &mut World) {
     assert_eq!(now.world_time, 7);
     assert_eq!(now.round_index, 0);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
-    assert_eq!(place_of(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
 
 #[when(expr = "the shop's lamp oil is hand edited to {int}")]

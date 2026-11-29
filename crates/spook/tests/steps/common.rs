@@ -1,6 +1,6 @@
 //! Steps used by more than one cucumber program.
 
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, world_of};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -763,7 +763,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
     let now = world_of(host::pack(world));
     let [actor, place] =
         [&actor, &place].map(|text| resolve_id(now.canon(), text.trim_matches('"')));
-    assert_eq!(place_of(&now, &actor), place);
+    assert_eq!(read_place(&now, &actor), place);
 }
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]

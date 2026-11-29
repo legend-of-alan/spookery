@@ -8,7 +8,7 @@ use std::time::Duration;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery::agent::{model, MAX_MODEL_CALLS};
-use spookery_engine::testing::{act_of, world_of};
+use spookery_engine::testing::{read_act, world_of};
 
 use crate::support::copy_pack;
 use crate::World;
@@ -309,7 +309,7 @@ async fn the_round_resolves_three_verbs(world: &mut World) {
     let now = world_of(host::pack(world));
     for actor in ["rowan", "mira", "aldric"] {
         assert_eq!(
-            act_of(&now, actor).last_act_round,
+            read_act(&now, actor).last_act_round,
             now.round_index,
             "{actor}"
         );

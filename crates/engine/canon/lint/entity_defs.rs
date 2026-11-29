@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::canon::map::{self, OPEN};
 use crate::canon::refusal::{FileText, Locator};
 use crate::canon::{cast, place, story};
-use crate::diagnostic::{schema_error, Diagnostic};
+use crate::diagnostic::{build_schema_error, Diagnostic};
 use crate::ecs::component::meter;
 use crate::ecs::id::{ActorId, PlaceId, StoryId};
 use crate::entity;
@@ -79,7 +79,7 @@ pub(in crate::canon) fn find_missing_components(
                 continue;
             };
             diagnostics.push(
-                schema_error(
+                build_schema_error(
                     &rule.file,
                     &format!(
                         "rule '{}' names {component} '{id}', but {reason}",

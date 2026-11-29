@@ -8,7 +8,7 @@ use crate::ecs::component::meter;
 use crate::ecs::component::modifier;
 use crate::ecs::id::{ActorId, PlaceId, StoryId};
 use crate::entity;
-use crate::hash::blake2s_tagged;
+use crate::hash::digest_blake2s_tagged;
 use crate::rules::rule::{self, Scope, TargetKind};
 use crate::Reason;
 use spookery_protocol::{MenuRow, PackSummary};
@@ -159,7 +159,7 @@ pub fn hash(root: &Path) -> Result<String, Reason> {
         preimage.extend((bytes.len() as u64).to_be_bytes());
         preimage.extend(bytes);
     }
-    Ok(blake2s_tagged(&preimage))
+    Ok(digest_blake2s_tagged(&preimage))
 }
 
 /// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places

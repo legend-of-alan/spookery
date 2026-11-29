@@ -70,7 +70,7 @@ fn value_on(pack: &Path, id: &entity::Id, key: &str) -> Option<i64> {
     world_of(pack)
         .entities()
         .get::<component::Meter>(id)
-        .value(key)
+        .read_value(key)
         .ok()
 }
 

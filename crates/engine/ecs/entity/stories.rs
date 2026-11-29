@@ -25,7 +25,7 @@ impl entity::Collection for Stories {
         canon.stories.contains_key(id)
     }
 
-    fn ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
+    fn list_ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
         Box::new(canon.stories.keys())
     }
 }

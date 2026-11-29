@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::{place_of, world_of};
+use spookery_engine::testing::{read_place, world_of};
 use spookery_engine::{component, entity, Presence};
 
 use super::common::{add_verb, format_meter_row};
@@ -104,8 +104,8 @@ fn story_declares_a_shown_meter(world: &mut World, story: String, key: String) {
 fn rowan_and_wren_are_seated_apart(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_table(world, &pack, |now, seated| {
-        assert_eq!(place_of(now, "rowan"), "docks_shop");
-        assert_eq!(place_of(now, "wren"), "docks_street");
+        assert_eq!(read_place(now, "rowan"), "docks_shop");
+        assert_eq!(read_place(now, "wren"), "docks_street");
         set_present(seated, &["rowan", "wren"]);
     });
 }

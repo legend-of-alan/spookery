@@ -42,7 +42,7 @@ fn plays(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
 
 /// Where `actor` stands in the pack's saved state.
 fn saved_place_of(pack: &Path, actor: &str) -> String {
-    support::place_of(spookery_engine::Session::peek(pack).unwrap().world(), actor)
+    support::read_place(spookery_engine::Session::peek(pack).unwrap().world(), actor)
 }
 
 fn stairs_open(pack: &Path) -> bool {

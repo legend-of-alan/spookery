@@ -27,7 +27,7 @@ pub(crate) fn run(
     ledger: &mut Ledger,
 ) {
     let max = canon.budget.max_trigger_depth;
-    let rules = change_rules(canon);
+    let rules = list_change_rules(canon);
     let mut depth = 0u64;
     loop {
         let changes = world.take_changes();
@@ -57,7 +57,7 @@ struct Trigger<'a> {
     subject: Option<ActorId>,
 }
 
-fn change_rules(canon: &Canon) -> Vec<&Rule> {
+fn list_change_rules(canon: &Canon) -> Vec<&Rule> {
     let mut rules: Vec<&Rule> = canon
         .rules
         .iter()

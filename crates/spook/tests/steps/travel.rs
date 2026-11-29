@@ -1,4 +1,4 @@
-use spookery_engine::testing::{is_busy, place_of, world_of};
+use spookery_engine::testing::{is_busy, read_place, world_of};
 use std::fs;
 use std::path::Path;
 
@@ -75,7 +75,7 @@ fn refused_no_exit_and_stays(world: &mut World, place: String) {
         world.player_added
     );
     let now = world_of(host::pack(world));
-    assert_eq!(place_of(&now, "rowan"), place);
+    assert_eq!(read_place(&now, "rowan"), place);
     assert_eq!(now.world_time, 1080);
 }
 
@@ -112,7 +112,7 @@ async fn rowan_travels_via_stairs(world: &mut World) {
         "{} {} {}",
         before.world_time,
         before.round_index,
-        place_of(&before, "rowan")
+        read_place(&before, "rowan")
     );
     let (_mark, added) = host::player_send(world, "travel stairs", "locked").await;
     world.player_added = added;
@@ -125,7 +125,7 @@ fn rowan_sees_locked_and_nothing_changes(world: &mut World, text: String) {
     let mut parts = world.scratch.split(' ');
     assert_eq!(now.world_time.to_string(), parts.next().unwrap());
     assert_eq!(now.round_index.to_string(), parts.next().unwrap());
-    assert_eq!(place_of(&now, "rowan"), parts.next().unwrap());
+    assert_eq!(read_place(&now, "rowan"), parts.next().unwrap());
     assert_eq!(
         now.actors()
             .get::<component::Item>(&"rowan".into())
@@ -156,7 +156,7 @@ async fn a_place_rule_teleports(world: &mut World) {
 async fn the_pc_reaches_the_cellar(world: &mut World) {
     let (_mark, added) = host::player_send(world, "slip", "cellar").await;
     assert_eq!(
-        place_of(&world_of(host::pack(world)), "rowan"),
+        read_place(&world_of(host::pack(world)), "rowan"),
         "cellar",
         "{added}"
     );
@@ -166,7 +166,7 @@ async fn the_pc_reaches_the_cellar(world: &mut World) {
 fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
     let now = world_of(host::pack(world));
     assert_eq!(now.world_time, EVENING + 10);
-    assert_eq!(place_of(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
 
 #[then(expr = "rowan's line shows {string}")]
@@ -280,8 +280,8 @@ async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
     let rounds = host::wait_rounds_to_view(world, mark).await;
     assert_eq!(rounds, [EVENING + 5, EVENING + 10]);
     let now = world_of(host::pack(world));
-    assert_eq!(place_of(&now, "nell"), "docks_street");
-    assert_eq!(place_of(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_place(&now, "nell"), "docks_street");
+    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
 
 #[given(expr = "a GM is seated and both PCs are busy")]
@@ -440,7 +440,7 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     let lane_ticks = lane.unwrap().ticks;
     assert!(lane_ticks > 0);
     let now = world_of(&pack);
-    assert_eq!(place_of(&now, "harbormouse"), "mill_lane");
+    assert_eq!(read_place(&now, "harbormouse"), "mill_lane");
     assert_eq!(now.world_time - world.start_ticks, lane_ticks);
     let flags = now
         .entities()

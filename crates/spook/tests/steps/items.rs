@@ -25,7 +25,7 @@ fn hp(pack: &Path, actor: &str) -> i64 {
     let id = spookery_engine::entity::Id::Actor(actor.into());
     now.entities()
         .get::<component::Meter>(&id)
-        .value("hp")
+        .read_value("hp")
         .unwrap()
 }
 

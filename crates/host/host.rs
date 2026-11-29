@@ -363,7 +363,7 @@ impl Host {
         if presence.actors_present.contains(&actor_id) {
             return Err(Reason::SeatTaken);
         }
-        let scrollback = self.session.player_scrollback(&actor_id)?;
+        let scrollback = self.session.read_player_scrollback(&actor_id)?;
         let claim = Claim::new(uuid::Uuid::new_v4().simple().to_string(), actor_id.clone());
         let claim_reply =
             message_body::build_claim_reply(self.session.world(), &claim, &scrollback, 0);

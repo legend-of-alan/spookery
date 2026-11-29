@@ -87,7 +87,7 @@ impl Mut<'_, entity::Actors, Act> {
     /// Keep the actor busy until `until`, on `pending` while an action is under way and on
     /// `None` through a cooldown.
     pub fn set_busy(&mut self, until: u64, pending: Option<PendingAction>) -> Result<(), Reason> {
-        self.write(Act::BUSY, busy_value, |act| {
+        self.write(Act::BUSY, build_busy_value, |act| {
             (act.busy_until, act.pending) = (Some(until), pending);
         })
     }
@@ -96,7 +96,7 @@ impl Mut<'_, entity::Actors, Act> {
     /// `end` see it.
     pub fn take_pending(&mut self) -> Result<Option<PendingAction>, Reason> {
         let mut taken = None;
-        self.write(Act::BUSY, busy_value, |act| {
+        self.write(Act::BUSY, build_busy_value, |act| {
             taken = act.pending.take();
             act.busy_until = None;
         })?;
@@ -137,7 +137,7 @@ impl Writer<'_, entity::Actors> {
 }
 
 /// The tick the actor is busy until, as a change value.
-fn busy_value(act: &Act) -> Option<ChangeValue> {
+fn build_busy_value(act: &Act) -> Option<ChangeValue> {
     act.busy_until.map(count_value)
 }
 

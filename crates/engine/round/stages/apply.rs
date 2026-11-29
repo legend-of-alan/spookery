@@ -48,7 +48,7 @@ pub(crate) fn run(
             refuse(world, ledger, intent, refusal);
             continue;
         }
-        let point = world.savepoint();
+        let point = world.take_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
                 let context = Context::new(canon, world, presence, intent);
@@ -98,7 +98,7 @@ fn start(
         Ok(ticks) => ticks,
         Err(code) => {
             refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-            return landing_of(code);
+            return classify_landing(code);
         }
     };
     let mut costs = rule
@@ -116,7 +116,7 @@ fn start(
     }
     if let Err(code) = started {
         refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-        return landing_of(code);
+        return classify_landing(code);
     }
     if ticks > 0 {
         ledger.extra_steps.push(Step::Rule(rule.id.clone()));
@@ -145,7 +145,7 @@ fn cancel(
         Ok(_) => Landing::Landed,
         Err(code) => {
             refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-            landing_of(code)
+            classify_landing(code)
         }
     }
 }
@@ -204,7 +204,7 @@ pub(crate) fn end(
         Ok(expansion) => expansion,
         Err(code) => {
             refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-            return landing_of(code);
+            return classify_landing(code);
         }
     };
     for effect in &mut expansion.effects {
@@ -212,7 +212,7 @@ pub(crate) fn end(
             *arrived_at = Some(at);
         }
     }
-    let point = world.savepoint();
+    let point = world.take_savepoint();
     let mut ended = match &rule.end_cost {
         Some(cost) => cost::pay(canon, world, presence, intent, cost),
         None => Ok(()),
@@ -230,7 +230,7 @@ pub(crate) fn end(
     if let Err(code) = ended {
         world.rollback(point);
         refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-        return landing_of(code);
+        return classify_landing(code);
     }
     let landing = land(canon, world, presence, intent, rule, expansion, ledger);
     if !matches!(landing, Landing::Landed) {
@@ -247,7 +247,7 @@ fn count_act(world: &mut ecs::World, presence: &Presence, intent: &Intent) -> Re
 }
 
 /// A refusal over the key budget spends the round's keys; any other refuses only this intent.
-fn landing_of(code: Reason) -> Landing {
+fn classify_landing(code: Reason) -> Landing {
     if code == Reason::Budget {
         Landing::OverBudget
     } else {
@@ -269,7 +269,7 @@ pub(crate) fn land(
     ledger: &mut Ledger,
 ) -> Landing {
     let cause = expansion.cause;
-    let point = world.savepoint();
+    let point = world.take_savepoint();
     let written = expansion.effects.iter().try_for_each(|effect| {
         effect.clone().apply(canon, world, presence, intent)?;
         match cause {
@@ -285,7 +285,7 @@ pub(crate) fn land(
             Cause::End => refuse(world, ledger, intent, refusal),
             Cause::Trigger => ledger.refused.push(refusal),
         }
-        return landing_of(code);
+        return classify_landing(code);
     }
     ledger.effects.extend(expansion.effects);
     ledger.report_roll(expansion.rolled, intent.actor_id.as_ref());

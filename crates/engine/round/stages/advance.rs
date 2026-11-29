@@ -21,7 +21,7 @@ pub(crate) fn run(
     let round_index = world.round_index + 1;
     let world_before = world.world_time;
     let budget = &canon.budget;
-    let ticks = round_ticks(presence.players, budget);
+    let ticks = count_round_ticks(presence.players, budget);
     let world_after = world_before.saturating_add(ticks);
     let windows = [
         (WindowCount::Idle, budget.idle_act_window_ticks),
@@ -43,7 +43,7 @@ pub(crate) fn run(
     })
 }
 
-fn round_ticks(players: u32, budget: &Budget) -> u64 {
+fn count_round_ticks(players: u32, budget: &Budget) -> u64 {
     if players > 0 {
         budget.live_ticks_per_round
     } else {

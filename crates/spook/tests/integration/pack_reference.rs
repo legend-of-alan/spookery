@@ -216,7 +216,7 @@ fn parse_example(info: &str, body: &str) -> Example {
 }
 
 fn write_pack(examples: &[Example], label: &str) -> PackDir {
-    let root = crate::support::fresh_dir(&format!("pack-ref-{label}"));
+    let root = crate::support::create_fresh_dir(&format!("pack-ref-{label}"));
     for example in examples {
         let path = root.join(&example.file);
         if let Some(parent) = path.parent() {

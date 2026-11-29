@@ -43,7 +43,7 @@ impl Component for Modifier {
 }
 
 /// The modifier as a change value: its stacks, the tick it expires at and its longest ticks.
-fn stacks_value(modifier: &Modifier) -> ChangeValue {
+fn build_stacks_value(modifier: &Modifier) -> ChangeValue {
     let (stacks, until, max_ticks) = (&modifier.stacks, modifier.until, modifier.max_ticks);
     ChangeValue::Text(format!("{stacks:?} until {until} max_ticks {max_ticks}"))
 }
@@ -58,7 +58,7 @@ pub(crate) fn stack(def: &Def, modifier: &mut Modifier, add: i64, ticks: u64, no
     let left = modifier.until.saturating_sub(now).saturating_add(ticks);
     modifier.until = now.saturating_add(left.min(modifier.max_ticks));
     while modifier.stacks.len() > def.max_stacks {
-        if let Some(index) = weakest(&modifier.stacks) {
+        if let Some(index) = find_weakest(&modifier.stacks) {
             modifier.stacks.remove(index);
         }
     }
@@ -66,7 +66,7 @@ pub(crate) fn stack(def: &Def, modifier: &mut Modifier, add: i64, ticks: u64, no
         modifier.stacks.push(add);
         return;
     }
-    let stronger = weakest(&modifier.stacks)
+    let stronger = find_weakest(&modifier.stacks)
         .filter(|&index| add.unsigned_abs() > modifier.stacks[index].unsigned_abs());
     if let Some(index) = stronger {
         modifier.stacks[index] = add;
@@ -74,7 +74,7 @@ pub(crate) fn stack(def: &Def, modifier: &mut Modifier, add: i64, ticks: u64, no
 }
 
 /// The index of the first stack with the smallest absolute value, in one pass.
-fn weakest(stacks: &[i64]) -> Option<usize> {
+fn find_weakest(stacks: &[i64]) -> Option<usize> {
     stacks
         .iter()
         .enumerate()
@@ -109,18 +109,18 @@ impl Ref<'_, entity::Actors, Modifier> {
 /// Meter `key` on `actor` as rolls, costs, conditions and views read it: the stored meter plus
 /// what the actor's modifiers add, inside the pack's bounds. `UNKNOWN_ID` when the actor does not
 /// carry the meter.
-pub(crate) fn value(
+pub(crate) fn read_value(
     actors: Reader<'_, entity::Actors>,
     actor: &ActorId,
     key: &str,
 ) -> Result<i64, Reason> {
     let modifiers = actors.get::<Modifier>(actor).sum(key);
-    value_with(actors, actor, key, modifiers)
+    read_value_with(actors, actor, key, modifiers)
 }
 
 /// The same with `modifiers` in place of what the actor's modifiers add, for a write that has not
-/// landed: the same refusals as `value`, in the same order.
-pub(in crate::ecs) fn value_with(
+/// landed: the same refusals as `read_value`, in the same order.
+pub(in crate::ecs) fn read_value_with(
     actors: Reader<'_, entity::Actors>,
     actor: &ActorId,
     key: &str,
@@ -129,7 +129,7 @@ pub(in crate::ecs) fn value_with(
     let def = actors.canon.get_meter_def(entity::IdRef::Actor(actor), key);
     let meter = actors.get::<Meter>(actor).get_or_base(key);
     let meter = meter.ok_or(Reason::UnknownId);
-    meter::value(def.ok_or(Reason::UnknownId)?, &meter?, modifiers?)
+    meter::read_value(def.ok_or(Reason::UnknownId)?, &meter?, modifiers?)
 }
 
 impl Mut<'_, entity::Actors, Modifier> {
@@ -155,8 +155,8 @@ impl Mut<'_, entity::Actors, Modifier> {
         if next.is_some() {
             self.check_exists()?;
         }
-        let own = |modifier: Option<&Modifier>| modifier.map(stacks_value);
-        let own = Change::new(self.key(Some(id)), own(modifier), own(next.as_ref()));
+        let own = |modifier: Option<&Modifier>| modifier.map(build_stacks_value);
+        let own = Change::new(self.build_key(Some(id)), own(modifier), own(next.as_ref()));
         let stacks_move =
             modifier.map(|modifier| &modifier.stacks) != next.as_ref().map(|next| &next.stacks);
         let watched = change::Key::new(Meter::ID, entity::IdRef::Actor(actor), Some(&meter));
@@ -166,7 +166,7 @@ impl Mut<'_, entity::Actors, Modifier> {
         let others = (actors.get::<Modifier>(actor).iter()).filter(|(entry_id, _)| *entry_id != id);
         let with_next = sum(others.map(|(_, modifier)| modifier).chain(&next), &meter);
         if next.is_some() {
-            value_with(actors, actor, &meter, with_next)?;
+            read_value_with(actors, actor, &meter, with_next)?;
         }
         let before = actors.get::<Modifier>(actor).sum(&meter);
         let watched = stacks_move.then_some(change::Report::Modifiers(watched, before));

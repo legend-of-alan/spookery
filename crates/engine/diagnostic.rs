@@ -154,15 +154,15 @@ pub fn find_reason(diagnostics: &[Diagnostic]) -> Reason {
         .unwrap_or(Reason::Schema)
 }
 
-pub(crate) fn schema_error(file: &str, message: &str, hint: &str) -> Diagnostic {
-    error(file, Reason::Schema, message, hint)
+pub(crate) fn build_schema_error(file: &str, message: &str, hint: &str) -> Diagnostic {
+    build_error(file, Reason::Schema, message, hint)
 }
 
-pub(crate) fn error(file: &str, code: Reason, message: &str, hint: &str) -> Diagnostic {
+pub(crate) fn build_error(file: &str, code: Reason, message: &str, hint: &str) -> Diagnostic {
     Diagnostic::new(file, Code::Error(code), message, hint)
 }
 
-pub(crate) fn warning(file: &str, message: &str, hint: &str) -> Diagnostic {
+pub(crate) fn build_warning(file: &str, message: &str, hint: &str) -> Diagnostic {
     Diagnostic::new(file, Code::Warning, message, hint)
 }
 
@@ -192,7 +192,7 @@ pub(crate) fn diagnose_schema_tag(text: &str, expected: &str, file: &str) -> Opt
     let hint = format!("write 'schema: {expected}'");
     let Some(found) = find_schema(text) else {
         return Some(
-            schema_error(file, "the schema tag is missing", &hint)
+            build_schema_error(file, "the schema tag is missing", &hint)
                 .at_key_path("schema")
                 .at_line(1, Some(1)),
         );
@@ -202,7 +202,7 @@ pub(crate) fn diagnose_schema_tag(text: &str, expected: &str, file: &str) -> Opt
     }
     let message = format!("schema is '{}', which this file does not use", found.value);
     Some(
-        schema_error(file, &message, &hint)
+        build_schema_error(file, &message, &hint)
             .at_key_path("schema")
             .at_line(found.line, Some(1)),
     )
@@ -306,7 +306,7 @@ pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool)
             "fix the syntax at this spot and try again".to_string(),
         ),
     };
-    let mut diagnostic = schema_error(file, &message, &hint);
+    let mut diagnostic = build_schema_error(file, &message, &hint);
     if let Some(key_path) = key_path {
         diagnostic = diagnostic.at_key_path(key_path);
     }
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn a_diagnostic_serializes_and_prints_the_line_form() {
-        let diagnostic = schema_error(
+        let diagnostic = build_schema_error(
             "rules/verbs.yaml",
             "rule 'exert' is missing when",
             "add when",
@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_path_is_the_location_when_the_line_is_unknown() {
-        let diagnostic = error(
+        let diagnostic = build_error(
             "state/save.yaml",
             Reason::PackRevMismatch,
             "pack_rev does not match the canon hash",

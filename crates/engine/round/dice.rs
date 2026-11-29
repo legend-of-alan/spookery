@@ -3,14 +3,14 @@
 use std::collections::BTreeMap;
 
 use crate::ecs::id::ActorId;
-use crate::hash::blake2s_256;
+use crate::hash::digest_blake2s_256;
 use crate::round::Ledger;
 use crate::rules::expr::eval;
 use crate::rules::roll::{self, read_faces};
 use crate::Reason;
 
 pub(crate) fn shuffle_key(seed: &str, round_index: u64, actor_id: &ActorId) -> [u8; 32] {
-    blake2s_256(format!("{seed}|{round_index}|{actor_id}").as_bytes())
+    digest_blake2s_256(format!("{seed}|{round_index}|{actor_id}").as_bytes())
 }
 
 /// Every roll key of one round.

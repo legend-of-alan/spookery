@@ -22,7 +22,7 @@ impl<E: entity::Has<Item, Store = entity::MapStore<E, Item>>> Mut<'_, E, Item> {
         let current = self.store().get(&entry).copied().unwrap_or(0);
         let next = shift_count(current, delta, max)?;
         let count = |count: u32| Some(ChangeValue::Number(count.into()));
-        let change = Change::new(self.key(Some(entry_id)), count(current), count(next));
+        let change = Change::new(self.build_key(Some(entry_id)), count(current), count(next));
         let (store, transaction) = self.store_mut();
         store.set(
             transaction,

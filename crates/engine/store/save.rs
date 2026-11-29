@@ -10,7 +10,7 @@ use serde_saphyr::SerializerOptions;
 use crate::canon::lint::refuse_unknown_item;
 use crate::canon::{self, item, Canon};
 use crate::diagnostic::{
-    self, diagnose_schema_tag, error, parse_file, schema_error, Code, Diagnostic,
+    self, build_error, build_schema_error, diagnose_schema_tag, parse_file, Code, Diagnostic,
 };
 use crate::ecs::component::meter::{self, Meter};
 use crate::ecs::component::modifier::{self, Modifier};
@@ -64,7 +64,7 @@ pub fn emit(save: &Save) -> Result<String, Reason> {
 }
 
 fn build_rules_rev_diagnostic(text: &str) -> Diagnostic {
-    let mut diagnostic = error(
+    let mut diagnostic = build_error(
         FILE,
         Reason::RulesRevMismatch,
         "this save was written by different rules",
@@ -170,12 +170,12 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
     let canon = world.canon();
     let mut diagnostics = Vec::new();
     let actors = world.actors();
-    let ids_by_store = actors.ids_by_store();
+    let ids_by_store = actors.list_ids_by_store();
     let lacking = ids_by_store.iter().filter(|(_, id)| !actors.contains(id));
     for (store, id) in lacking {
         let message = format!("actor '{id}' has {store} but no control type");
         let hint = "give the actor a control type under actors.control_type";
-        let diagnostic = schema_error(FILE, &message, hint);
+        let diagnostic = build_schema_error(FILE, &message, hint);
         diagnostics.push(diagnostic.at_key_path(format!("actors.{store}.{id}")));
     }
     for id in actors.query::<ActorId>().iter() {
@@ -183,19 +183,20 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             let message = format!("actor '{id}' is not a cast member");
             let hint = "add a cast file with this id, or remove the actor from the save";
             diagnostics.push(
-                schema_error(FILE, &message, hint).at_key_path(format!("actors.control_type.{id}")),
+                build_schema_error(FILE, &message, hint)
+                    .at_key_path(format!("actors.control_type.{id}")),
             );
         }
         if !ids_by_store.contains(&("place", id)) {
             let message = format!("actor '{id}' has a control type but no place");
-            let diagnostic = schema_error(FILE, &message, "give every actor a place");
+            let diagnostic = build_schema_error(FILE, &message, "give every actor a place");
             diagnostics.push(diagnostic.at_key_path(format!("actors.place.{id}")));
         }
     }
     for (id, place) in actors.query::<(ActorId, &component::Place)>().iter() {
         if !place.is_known(canon) {
             let message = format!("actor '{id}' is at '{place}', which the pack does not define");
-            let diagnostic = schema_error(FILE, &message, "move the actor to a place");
+            let diagnostic = build_schema_error(FILE, &message, "move the actor to a place");
             diagnostics.push(diagnostic.at_key_path(format!("actors.place.{id}")));
         }
     }
@@ -225,7 +226,8 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             "actor '{id}' holds modifier '{key}' on meter '{}', which the pack does not define",
             modifier.meter
         );
-        let diagnostic = schema_error(FILE, &message, "run spook migrate to drop the modifier");
+        let diagnostic =
+            build_schema_error(FILE, &message, "run spook migrate to drop the modifier");
         diagnostics.push(diagnostic.at_key_path(format!("actors.modifiers.{id}.{key}")));
     }
     let actor_items = actors.query::<&component::Item>();
@@ -236,7 +238,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
     for &(id, item, count) in &actor_items {
         if item.is_empty() {
             diagnostics.push(
-                schema_error(
+                build_schema_error(
                     FILE,
                     &format!("actor '{id}' lists an empty item id"),
                     "give the item a non-empty id",
@@ -246,7 +248,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
         }
         if *count == 0 {
             diagnostics.push(
-                schema_error(
+                build_schema_error(
                     FILE,
                     &format!("actor '{id}' lists item '{item}' with a count of 0"),
                     "omit an item the actor does not hold",
@@ -263,7 +265,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
     for &(place, item, count) in &place_items {
         if *count == 0 {
             diagnostics.push(
-                schema_error(
+                build_schema_error(
                     FILE,
                     &format!("place '{place}' lists item '{item}' with a count of 0"),
                     "omit an item that is not there",
@@ -291,7 +293,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             .is_some_and(|item: &item::Def| item.tags.iter().any(|tag| tag == "weapon"))
         {
             diagnostics.push(
-                schema_error(
+                build_schema_error(
                     FILE,
                     &format!("actor '{actor_id}' wields '{wielded}', which is not a weapon"),
                     "wield an item tagged weapon, or leave the slot empty",
@@ -300,7 +302,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             );
         } else if !actors.get::<component::Item>(actor_id).contains(wielded) {
             diagnostics.push(
-                schema_error(
+                build_schema_error(
                     FILE,
                     &format!("actor '{actor_id}' wields '{wielded}' without holding it"),
                     "put the item in items or clear wielded",
@@ -332,7 +334,7 @@ fn build_meter_error(entity_id: &entity::Id, key: &str, message: &str, hint: &st
         entity::Id::Story(id) => (entity_id.to_string(), format!("stories.meters.{id}")),
         entity::Id::Global => ("the world".to_string(), "world.meters".to_string()),
     };
-    let diagnostic = schema_error(FILE, &format!("{entity_text} {message}"), hint);
+    let diagnostic = build_schema_error(FILE, &format!("{entity_text} {message}"), hint);
     diagnostic.at_key_path(format!("{key_path}.{key}"))
 }
 
@@ -352,7 +354,7 @@ fn find_tip_pack_rev<'rec>(live: &'rec [records::Record], save: &'rec Save) -> &
 fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Diagnostic> {
     match canon::hash(root) {
         Ok(rev) if tip_pack_rev != rev => {
-            let mut diagnostic = error(
+            let mut diagnostic = build_error(
                 FILE,
                 Reason::PackRevMismatch,
                 "pack_rev does not match the canon hash",
@@ -367,7 +369,7 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
         }
         Ok(_) => None,
         Err(_) => Some(
-            error(
+            build_error(
                 FILE,
                 Reason::Schema,
                 "the canon files could not be hashed",
@@ -396,7 +398,7 @@ pub(crate) fn load(
 ) -> Result<Save, Vec<Diagnostic>> {
     let text = std::str::from_utf8(bytes).map_err(|_| {
         vec![
-            schema_error(FILE, "this file is not UTF-8 text", "save it as UTF-8")
+            build_schema_error(FILE, "this file is not UTF-8 text", "save it as UTF-8")
                 .at_key_path("schema"),
         ]
     })?;
@@ -417,7 +419,7 @@ pub(crate) fn load(
         match journal::edits_latest_checkpoint_ref(root, save.state_rev, bytes) {
             Ok(false) => {}
             Ok(true) => diagnostics.push(
-                error(
+                build_error(
                     FILE,
                     Reason::HandEdit,
                     "this save differs from the latest checkpoint it claims",
@@ -426,7 +428,7 @@ pub(crate) fn load(
                 .at_key_path("save"),
             ),
             Err(err) => diagnostics.push(
-                error(
+                build_error(
                     journal::LATEST_CHECKPOINT_REF,
                     err.reason,
                     "the latest checkpoint could not be read",
@@ -455,7 +457,8 @@ fn diagnose_text(save: &Save, bytes: &[u8]) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let saved = serde_json::to_value(save).unwrap_or_default();
     if saved["actors"]["control_type"].get("world").is_some() {
-        let diagnostic = schema_error(FILE, "actor id world is reserved", "rename that actor");
+        let diagnostic =
+            build_schema_error(FILE, "actor id world is reserved", "rename that actor");
         diagnostics.push(diagnostic.at_key_path("actors.world"));
     }
     match emit(save) {
@@ -463,7 +466,7 @@ fn diagnose_text(save: &Save, bytes: &[u8]) -> Vec<Diagnostic> {
             let line = std::str::from_utf8(bytes).ok().and_then(|live| {
                 find_first_diverged_line(live, &emitted).map(|(line_no, _)| line_no)
             });
-            let mut diagnostic = error(
+            let mut diagnostic = build_error(
                 FILE,
                 Reason::HandEdit,
                 "this save does not match the canonical text",
@@ -477,7 +480,7 @@ fn diagnose_text(save: &Save, bytes: &[u8]) -> Vec<Diagnostic> {
         }
         Ok(_) => {}
         Err(_) => diagnostics.push(
-            error(
+            build_error(
                 FILE,
                 Reason::Schema,
                 "the save could not be written back as YAML",

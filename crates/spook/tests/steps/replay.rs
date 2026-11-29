@@ -10,7 +10,7 @@ use super::host;
 
 #[given(expr = "an empty directory")]
 fn an_empty_directory(world: &mut World) {
-    world.pack = Some(crate::support::fresh_dir("empty"));
+    world.pack = Some(crate::support::create_fresh_dir("empty"));
 }
 
 #[when(expr = "the operator runs quick verify")]
@@ -22,7 +22,7 @@ async fn the_operator_runs_quick_verify(world: &mut World) {
 #[when(expr = "the pack is copied before the round")]
 fn the_pack_is_copied_before_the_round(world: &mut World) {
     let pack = host::pack(world);
-    let dest = crate::support::fresh_dir("from");
+    let dest = crate::support::create_fresh_dir("from");
     crate::support::copy_dir(pack, &dest);
     world.scratch = dest.display().to_string();
 }
@@ -293,7 +293,7 @@ fn the_live_bundle_gains_a_torn_end(world: &mut World) {
         .find(|entry| entry.changes_state())
         .unwrap_or_else(|| panic!("no round"));
     world.mark = last.state_rev_after() as usize;
-    world.scratch = spookery_engine::testing::journal::state_hash(last).to_string();
+    world.scratch = spookery_engine::testing::journal::read_state_hash(last).to_string();
     let mut bytes = fs::read(&path).unwrap();
     bytes.extend(br#"{"torn":"#);
     fs::write(&path, bytes).unwrap();
@@ -325,7 +325,7 @@ fn the_opened_state_matches_the_last_complete_record(world: &mut World) {
         .unwrap_or_else(|err| panic!("{err}"));
     assert_eq!(report.state_rev, world.mark as u64);
     assert_eq!(
-        spookery_engine::testing::journal::blake2s_tagged(&report.now_yaml),
+        spookery_engine::testing::journal::digest_blake2s_tagged(&report.now_yaml),
         world.scratch
     );
 }
@@ -445,7 +445,7 @@ fn the_save_hash_matches_the_latest_checkpoint(world: &mut World) {
         .unwrap_or_else(|| panic!("no checkpoint"));
     let save = fs::read(pack.join("state/save.yaml")).unwrap();
     assert_eq!(
-        spookery_engine::testing::journal::blake2s_tagged(&save),
+        spookery_engine::testing::journal::digest_blake2s_tagged(&save),
         checkpoint.state_hash
     );
 }

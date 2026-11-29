@@ -172,7 +172,7 @@ pub(crate) fn build_busy_line(
         return None;
     }
     let until = act_state.busy_until?;
-    let doing = match (&act_state.pending, location.find_walked_exit(canon)) {
+    let doing = match (&act_state.pending, location.get_walked_exit(canon)) {
         (Some(_), Some(exit)) => format!("on the {}", exit.name(canon)),
         (Some(pending), None) => build_gerund(&pending.verb),
         (None, _) => "recovering".to_string(),

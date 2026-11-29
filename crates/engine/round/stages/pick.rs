@@ -50,7 +50,7 @@ pub(crate) fn run<'c>(
     for intent in &mut intents {
         stamp_target(canon, world, presence, intent);
     }
-    intents.sort_by_cached_key(|intent| priority(canon, world, presence, intent));
+    intents.sort_by_cached_key(|intent| build_priority(canon, world, presence, intent));
     check_unique_ids(&intents)?;
     let limit = (canon.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
@@ -151,7 +151,12 @@ enum SeatedRank {
 }
 
 /// Player lines that share a priority keep the queue order. NPC ties shuffle.
-fn priority(canon: &Canon, world: &ecs::World, presence: &Presence, intent: &Intent) -> Priority {
+fn build_priority(
+    canon: &Canon,
+    world: &ecs::World,
+    presence: &Presence,
+    intent: &Intent,
+) -> Priority {
     let is_pc = |id: &ActorId| world.actors().get::<component::ControlType>(id).is_pc();
     let (actor, shuffle) = match &intent.actor_id {
         Some(id) if is_pc(id) => (ActorRank::Player, [0u8; 32]),
