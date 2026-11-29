@@ -118,7 +118,7 @@ fn a_model_that_queues_two_npcs(world: &mut World) {
         ("queue", r#"{"actor":"aldric","verb":"wait"}"#),
     ]);
     world.model.push(&[END_TURN]);
-    let say = format!(r#"{{"to":"table","text":"{NARRATION}"}}"#);
+    let say = format!(r#"{{"to":"session","text":"{NARRATION}"}}"#);
     world.model.push(&[("say", &say)]);
 }
 

@@ -445,7 +445,7 @@ fn the_habit_fires(world: &mut World) {
     assert_eq!(street_oil(world), 1);
 }
 
-const TABLE_LINE: &str = "the tide turns at the quay";
+const SESSION_LINE: &str = "the tide turns at the quay";
 
 #[given(expr = "a docks table with {string} seated and {string} not seated")]
 async fn a_docks_table_with_one_seated_and_one_not(
@@ -460,12 +460,12 @@ async fn a_docks_table_with_one_seated_and_one_not(
     assert!(!host::read_presence(world).await.1.contains(&free));
 }
 
-#[when(expr = "the GM says a line to the table")]
-async fn the_gm_says_a_line_to_the_table(world: &mut World) {
+#[when(expr = "the GM says a line to the session")]
+async fn the_gm_says_a_line_to_the_session(world: &mut World) {
     if host::live_mut(world).gm.is_none() {
         host::seat_gm(world).await;
     }
-    let args = format!(r#"{{"to":"table","text":"{TABLE_LINE}"}}"#);
+    let args = format!(r#"{{"to":"session","text":"{SESSION_LINE}"}}"#);
     world.scratch = host::gm_tool_call(world, 3, "say", &args).await;
 }
 
@@ -477,11 +477,14 @@ async fn hears_it_and_does_not(world: &mut World, seated: String, free: String) 
         serde_json::json!([seated]),
         "{speech}"
     );
-    let _ = host::wait_actor_from(world, &seated, 0, TABLE_LINE).await;
+    let _ = host::wait_actor_from(world, &seated, 0, SESSION_LINE).await;
     let pack = host::pack(world).to_path_buf();
     host::seat_actor(world, &pack, &free).await;
     let text = host::actor_text(world, &free);
-    assert!(!text.contains(TABLE_LINE), "{free} heard the line\n{text}");
+    assert!(
+        !text.contains(SESSION_LINE),
+        "{free} heard the line\n{text}"
+    );
 }
 
 #[then(expr = "status shows players {int} and actors_present {string}")]

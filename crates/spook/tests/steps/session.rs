@@ -32,9 +32,9 @@ async fn the_player_closes_the_seat(world: &mut World) {
     host::close_actor(world, "rowan").await;
 }
 
-#[when(expr = "the GM says {string} to the table")]
+#[when(expr = "the GM says {string} to the session")]
 async fn the_gm_says(world: &mut World, text: String) {
-    let args = serde_json::json!({ "to": "table", "text": text }).to_string();
+    let args = serde_json::json!({ "to": "session", "text": text }).to_string();
     host::call_gm_tool(world, "say", &args).await;
 }
 

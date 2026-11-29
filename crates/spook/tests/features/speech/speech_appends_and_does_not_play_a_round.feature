@@ -1,6 +1,6 @@
 Feature: Speech appends to the tape and does not play a round
 
-  Scenario Outline: A seated player's line goes to the actor it is said to, or else to the table
+  Scenario Outline: A seated player's line goes to the actor it is said to, or else to the session
     Given a docks table with a seated player
     When the player says <line>
     Then the tape contains the text "<text>"
@@ -11,9 +11,9 @@ Feature: Speech appends to the tape and does not play a round
 
     Examples:
       | line                     | text              | audience           |
-      | "hello"                  | hello             | the table          |
+      | "hello"                  | hello             | the session        |
       | "good evening" to aldric | good evening      | the actor "aldric" |
-      | "good evening mira"      | good evening mira | the table          |
+      | "good evening mira"      | good evening mira | the session        |
 
   Scenario: A seated player says a line to the room
     Given a docks table with a seated player
@@ -72,5 +72,5 @@ Feature: Speech appends to the tape and does not play a round
 
   Scenario: A player can't speak as an NPC
     Given a docks table with "rowan" seated
-    When "rowan" says "hello" to the table as "aldric"
+    When "rowan" says "hello" to the session as "aldric"
     Then that say is refused SCHEMA and nothing was written

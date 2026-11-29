@@ -9,7 +9,7 @@ Feature: The host's seats say who is present
 
   Scenario: Say routing reaches only seated players
     Given a docks table with "rowan" seated and "wren" not seated
-    When the GM says a line to the table
+    When the GM says a line to the session
     Then "rowan" hears it and "wren" does not
 
   Scenario: The GM status reply lists who is seated

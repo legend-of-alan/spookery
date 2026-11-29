@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. A test plays that session and fails when an example and the host disagree.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`server.json`](../crates/protocol/schema/server.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v9.jsonl`](../crates/protocol/sessions/v9.jsonl), a player and a GM recorded against version 9. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`v10.jsonl`](../crates/protocol/sessions/v10.jsonl), a player and a GM recorded against version 10. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -42,19 +42,19 @@ Every message, the client's and the host's alike, is one JSON object in one WebS
 
 ## Hello
 
-The host speaks first, with `version`, the `commands` this seat may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. A claim on an open PC is still refused with `TABLE_FULL` while every player seat is held. Each is left out when empty. A player's commands are the host's own and then every verb the pack's rules name.
+The host speaks first, with `version`, the `commands` this seat may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. A claim on an open PC is still refused with `SESSION_FULL` while every player seat is held. Each is left out when empty. A player's commands are the host's own and then every verb the pack's rules name.
 
 <!-- example: player-hello -->
 ```json
-{"body":{"kind":"hello","version":9,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
+{"body":{"kind":"hello","version":10,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
 ```
 
 <!-- example: gm-hello -->
 ```json
-{"body":{"kind":"hello","version":9,"commands":["status","perceive","queue","say","commit","release"]}}
+{"body":{"kind":"hello","version":10,"commands":["status","perceive","queue","say","commit","release"]}}
 ```
 
-One GM holds the seat at a time, on `/gm` or on `/mcp`. A second GM on `/gm` gets one `refused` with `TABLE_FULL`, and the connection closes.
+One GM holds the seat at a time, on `/gm` or on `/mcp`. A second GM on `/gm` gets one `refused` with `SESSION_FULL`, and the connection closes.
 
 ## Commands
 
@@ -84,7 +84,7 @@ A player claims one PC, and the host holds three claims at most. A command other
 {"seq":5,"reply_to":"c1","body":{"kind":"refused","code":"CHOOSE_PC"}}
 ```
 
-`actor` names the PC by id or by name, ignoring case and outer spaces. A PC another claim holds is `SEAT_TAKEN`, a fourth claim is `TABLE_FULL`, a name two PCs share is `AMBIGUOUS_NAME`, and anything that names no live PC is `SCHEMA`. A refused claim leaves the connection up.
+`actor` names the PC by id or by name, ignoring case and outer spaces. A PC another claim holds is `SEAT_TAKEN`, a fourth claim is `SESSION_FULL`, a name two PCs share is `AMBIGUOUS_NAME`, and anything that names no live PC is `SCHEMA`. A refused claim leaves the connection up.
 
 Only `release` ends a claim. A connection that closes or is dropped leaves its PC held and present, so no other player can claim it, the GM cannot queue for it, and rounds still count it. The claim lasts until a `release` or until `spook run` stops. Presence is kept in memory and does not bump `state_rev`. The GM hears a `presence` whenever a claim starts or ends:
 
@@ -102,7 +102,7 @@ Only `release` ends a claim. A connection that closes or is dropped leaves its P
 
 <!-- example: player-claimed-token -->
 ```json
-{"seq":24,"reply_to":"c1","body":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":23,"body":{"kind":"say","from":"gm","to":"table","text":"still there?"}}]}}
+{"seq":24,"reply_to":"c1","body":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":23,"body":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
 ```
 
 A new claim's `claimed` carries `scrollback` instead, the speech this PC heard before, oldest first.
@@ -111,21 +111,21 @@ A GM's `release` frees the seat before its reply. A later command on that connec
 
 ### say
 
-`to` names who hears it: `"table"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. A player's say to an actor is read as one line, the actor then `text`, so `spook play` sends `say Mira Vell hi` (or `tell Mira Vell hi`, the same line) as `to` `{"actor": "Mira"}` and `text` `Vell hi`. The longest run of leading words that names an actor in sight, by id or name and ignoring case and outer spaces as a verb's target does, is who it is said to, and the rest is the text. A name two in sight share is `AMBIGUOUS_NAME`, with the same `detail` as a verb's target. A line that names nobody in sight is said to `"table"`, its text the whole line. `text` is at most 4096 characters. The host sets `from` from the connection: `player:<id>` or `gm`. A `from` in `args` is `SCHEMA`. The GM may add `as`, the bare id of an NPC, to speak as that NPC, and `from` is then `npc:<id>`. A `say` message carries `from_name`, the speaking PC's or NPC's name, and leaves it out when the GM speaks as itself. An `as` that names a PC, no actor or anything but a bare id is `SCHEMA`, and so is a player's `as`. A GM say with `as` and no `to` is heard where that NPC stands. Any other say without `to` is `SCHEMA`. A `place` say from a player or from the NPC in `as` must name where that speaker stands, or it is `SCHEMA`. A say puts one line of speech on the session tape and takes no round. Every seat that hears it gets one `say` under one `seq`, and the sender's copy is the reply. The GM's copy lists `recipients`, the seated players who heard it, so an NPC is never in it.
+`to` names who hears it: `"session"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. A player's say to an actor is read as one line, the actor then `text`, so `spook play` sends `say Mira Vell hi` (or `tell Mira Vell hi`, the same line) as `to` `{"actor": "Mira"}` and `text` `Vell hi`. The longest run of leading words that names an actor in sight, by id or name and ignoring case and outer spaces as a verb's target does, is who it is said to, and the rest is the text. A name two in sight share is `AMBIGUOUS_NAME`, with the same `detail` as a verb's target. A line that names nobody in sight is said to `"session"`, its text the whole line. `text` is at most 4096 characters. The host sets `from` from the connection: `player:<id>` or `gm`. A `from` in `args` is `SCHEMA`. The GM may add `as`, the bare id of an NPC, to speak as that NPC, and `from` is then `npc:<id>`. A `say` message carries `from_name`, the speaking PC's or NPC's name, and leaves it out when the GM speaks as itself. An `as` that names a PC, no actor or anything but a bare id is `SCHEMA`, and so is a player's `as`. A GM say with `as` and no `to` is heard where that NPC stands. Any other say without `to` is `SCHEMA`. A `place` say from a player or from the NPC in `as` must name where that speaker stands, or it is `SCHEMA`. A say puts one line of speech on the session tape and takes no round. Every seat that hears it gets one `say` under one `seq`, and the sender's copy is the reply. The GM's copy lists `recipients`, the seated players who heard it, so an NPC is never in it.
 
 <!-- example: player-say -->
 ```json
-{"id":"c2","body":{"kind":"say","args":{"to":"table","text":"evening"}}}
+{"id":"c2","body":{"kind":"say","args":{"to":"session","text":"evening"}}}
 ```
 
 <!-- example: player-said -->
 ```json
-{"seq":6,"reply_to":"c2","body":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"table","text":"evening"}}
+{"seq":6,"reply_to":"c2","body":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","text":"evening"}}
 ```
 
 <!-- example: gm-heard -->
 ```json
-{"seq":6,"body":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"table","recipients":["rowan"],"text":"evening"}}
+{"seq":6,"body":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","recipients":["rowan"],"text":"evening"}}
 ```
 
 ### Verbs
@@ -506,9 +506,9 @@ An `initialize` opens a session and is never refused, even when every seat is ta
 
 The session's `GET /mcp` event stream takes the GM seat, and its first event is the hello. Call a command only after the hello: a session with no event stream holds no seat, so its tool calls are `NOT_IN_SPEC`. Hold that one stream open: the seat is freed when it closes, when a DELETE names the session, or on `release`. A GET while the seat is held, or a second GET for a session that already has its stream, is refused on that stream as its only event, and nothing else closes:
 
-<!-- example: mcp-table-full -->
+<!-- example: mcp-session-full -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"seq":30,"body":{"kind":"refused","code":"TABLE_FULL"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"seq":30,"body":{"kind":"refused","code":"SESSION_FULL"}}}
 ```
 
 ## Coding agent clients
@@ -610,7 +610,7 @@ A refusal is a `refused` body, and the connection stays up. `detail` is there on
 
 | Code | What the client should do |
 |---|---|
-| `TABLE_FULL` | Stop. Three PCs are claimed, or the GM seat is held. Try again only after a seat is free. |
+| `SESSION_FULL` | Stop. Three PCs are claimed, or the GM seat is held. Try again only after a seat is free. |
 | `SEAT_TAKEN` | That PC is held. Claim another. |
 | `CHOOSE_PC` | Claim one of the PCs in the hello's `open`. An empty `open` means none is free. |
 | `SCHEMA` | Fix the message: its shape, its command, or its arguments. |
@@ -621,7 +621,7 @@ A refusal is a `refused` body, and the connection stays up. `detail` is there on
 | `NO_EXIT`, `CANT_AFFORD`, `MISSING_ITEM`, `NOT_A_WEAPON`, `BUSY` | The verb was not queued. `BUSY` clears when the character is free. |
 | `AMBIGUOUS_NAME` | Two things in sight, or two PCs, share that name. Name one by an id `detail` lists. |
 | `UNKNOWN_VERB`, `UNKNOWN_ID` | That verb or id is not in the world, or the token is no claim's. |
-| `INELIGIBLE`, `OUT_OF_RANGE`, `BUDGET`, `UNKNOWN_EFFECT`, `VIEWER_MISMATCH`, `TABLE_EMPTY` | The rules refused the change, and nothing of it was kept. |
+| `INELIGIBLE`, `OUT_OF_RANGE`, `BUDGET`, `UNKNOWN_EFFECT`, `VIEWER_MISMATCH`, `SESSION_EMPTY` | The rules refused the change, and nothing of it was kept. |
 | `COMMIT_CONFLICT` | Another process holds the pack. Stop. |
 | `HAND_EDIT` | The save was edited by hand. Stop until it is migrated. |
 | `JOURNAL_DIVERGED` | The journal no longer replays. `spook verify` names the record. Stop. |
@@ -661,5 +661,6 @@ The MCP endpoint answers with an HTTP status before any seat: 400 for an `MCP-Pr
 - Version 7 broke version 6 once, on purpose, so the client schema names a pack verb's arguments with the concept map's word: `$defs/MoveArgs` in the client schema became `$defs/VerbArgs`. Its fields did not change. There is no alias for the old name. The session recorded against version 6 was replaced by one recorded against version 7.
 - Version 8 broke version 7 once, on purpose, so the wire drops a field and a code that nothing produced: `view.cant_act`, which nothing set, and `ENGINE_ON_PLAYER`, which nothing raised. A busy viewer is still shown by `view.busy`. `TRIGGER_LEAK` stays in the codes because `spook check` and the journal share them with the wire. There is no alias for either. The session recorded against version 7 was replaced by one recorded against version 8, which differs only in the hello's `version`.
 - Version 9 broke version 8 once, on purpose, so check only means comparing fixed data against a rule: a rule's `check:` became `attempt:`, and the player's `check` message became `attempt_outcome`. The attempt's result is still a `Roll` in `committed.rolls`. Its fields did not change. There is no alias for the old kind or key. The session recorded against version 8 was replaced by one recorded against version 9, which also takes the docks pack's new `pack_rev`.
+- Version 10 broke version 9 once, on purpose, so the wire calls the live game a session: the audience `"table"` became `"session"` in the `say` command, the `say` message and the session tape, `TABLE_FULL` became `SESSION_FULL`, and `TABLE_EMPTY` became `SESSION_EMPTY`. Refusal sentences that said the table now say the session. There is no alias for an old value or code. The session recorded against version 9 was replaced by one recorded against version 10.
 - The recorded session must still replay. Each message it got must still arrive at that seat, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

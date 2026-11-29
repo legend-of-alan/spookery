@@ -25,7 +25,7 @@ async fn agent_calls_over_http(world: &mut World) {
 }
 
 #[when(expr = "the operator runs with an open MCP HTTP address")]
-async fn the_operator_runs_with_an_open_mcp_http_address(world: &mut World) {
+async fn the_operator_runs_with_a_public_http_address(world: &mut World) {
     let pack = support::pack_arg(host::pack(world));
     host::run(world, &["run", &pack, "--mcp-addr", "0.0.0.0:9"]).await;
 }
@@ -78,15 +78,15 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
 }
 
 #[when(expr = "a coding agent tries to connect at that MCP endpoint")]
-fn a_coding_agent_tries_to_connect_at_that_mcp_endpoint(world: &mut World) {
+fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
     let mut session = RawSession::open(port(world));
     world.scratch = session.open_event_stream();
 }
 
-#[then(expr = "the agent is told the table is full")]
-fn the_agent_is_told_the_table_is_full(world: &mut World) {
+#[then(expr = "the agent is told the session is full")]
+fn the_agent_is_told_the_session_is_full(world: &mut World) {
     assert!(
-        world.scratch.contains("TABLE_FULL"),
+        world.scratch.contains("SESSION_FULL"),
         "refusal:\n{}",
         world.scratch
     );
@@ -107,20 +107,20 @@ fn the_human_gm_leaves(world: &mut World) {
 }
 
 #[then(expr = "a coding agent can connect at that MCP endpoint")]
-async fn a_coding_agent_can_connect_at_that_mcp_endpoint(world: &mut World) {
+async fn a_coding_agent_can_connect_at_that_endpoint(world: &mut World) {
     let http = port(world);
     host::poll_until("the agent to connect", || try_connect_gm(http)).await;
 }
 
 #[when(expr = "spook run listens with no MCP flag")]
-async fn spook_run_listens_with_no_mcp_flag(world: &mut World) {
+async fn spook_run_listens_on_the_default_port(world: &mut World) {
     let pack = host::pack(world).to_path_buf();
     host::listen(world, &pack).await;
     world.mark = usize::from(host::live_mut(world).mcp_port);
 }
 
 #[then(expr = "the reported MCP address serves \\/mcp")]
-fn the_reported_mcp_addr_answers(world: &mut World) {
+fn the_reported_address_serves_the_endpoint(world: &mut World) {
     let http = u16::try_from(world.mark).unwrap_or_else(|_| panic!("no MCP port"));
     let raw = post_initialize(http, "127.0.0.1", None);
     assert!(
@@ -177,7 +177,7 @@ fn port(world: &World) -> u16 {
 }
 
 #[given(expr = "a docks table with a seated player and an open MCP endpoint")]
-async fn a_docks_table_with_a_seated_player_and_an_open_mcp_endpoint(world: &mut World) {
+async fn a_docks_table_with_a_seated_player_and_an_open_endpoint(world: &mut World) {
     world.pack = Some(support::copy_pack("docks", "http-say"));
     let (_tcp, http) = listen_on_free_ports(world).await;
     let pack = host::pack(world).to_path_buf();
@@ -208,7 +208,7 @@ async fn the_http_gm_can_still_call_status(world: &mut World) {
 }
 
 #[when(expr = "an agent opens an MCP session")]
-async fn an_agent_opens_an_mcp_session(world: &mut World) {
+async fn an_agent_opens_a_session(world: &mut World) {
     if world.live.is_none() {
         let (_tcp, http) = listen_on_free_ports(world).await;
         world.mark = usize::from(http);
@@ -223,16 +223,16 @@ fn raw_session(world: &mut World) -> &mut RawSession {
         .unwrap_or_else(|| panic!("no MCP session"))
 }
 
-#[then(expr = "the session opened")]
+#[then(expr = "the MCP session opened")]
 fn the_session_opened(world: &mut World) {
     let opened = &raw_session(world).opened;
     let status = opened.lines().next().unwrap_or_default();
     assert!(status.contains(" 200 "), "status: {status}\n{opened}");
     assert!(opened.contains("\"protocolVersion\""), "{opened}");
-    assert!(!opened.contains("TABLE_FULL"), "{opened}");
+    assert!(!opened.contains("SESSION_FULL"), "{opened}");
 }
 
-#[when(expr = "that session opens its event stream")]
+#[when(expr = "that MCP session opens its event stream")]
 fn that_session_opens_its_event_stream(world: &mut World) {
     world.scratch = raw_session(world).open_event_stream();
 }
@@ -255,7 +255,7 @@ fn the_event_stream_is_refused_with(world: &mut World, code: String) {
     assert_eq!(body["code"], code.as_str(), "{}", world.scratch);
 }
 
-#[then(expr = "that session's status call is refused with {string}")]
+#[then(expr = "that MCP session's status call is refused with {string}")]
 fn that_sessions_status_call_is_refused_with(world: &mut World, code: String) {
     let reply = raw_session(world).call("status");
     let needle = format!("\"kind\":\"refused\",\"code\":\"{code}\"");
@@ -263,7 +263,7 @@ fn that_sessions_status_call_is_refused_with(world: &mut World, code: String) {
     assert!(reply.contains(&needle), "{reply}");
 }
 
-#[then(expr = "that session's status call is answered")]
+#[then(expr = "that MCP session's status call is answered")]
 fn that_sessions_status_call_is_answered(world: &mut World) {
     let reply = raw_session(world).call("status");
     assert!(reply.contains("structuredContent"), "{reply}");
@@ -380,7 +380,7 @@ async fn agent_says_over_http(world: &mut World) {
     let speech = call(
         &mut gm,
         "say",
-        json!({"to": "table", "text": "good evening"}),
+        json!({"to": "session", "text": "good evening"}),
     )
     .await;
     assert_not_refused(&speech, "say");
@@ -418,7 +418,7 @@ async fn call_each_gm_tool(gm: &mut GmClient) {
         ("status", json!({})),
         ("perceive", json!({"as": "rowan"})),
         ("queue", json!({"actor": "rowan", "verb": "wait"})),
-        ("say", json!({"to": "table", "text": "good evening"})),
+        ("say", json!({"to": "session", "text": "good evening"})),
         ("commit", json!({"include_round": true})),
     ] {
         let result = call(gm, tool_id, arguments).await;
@@ -507,7 +507,7 @@ pub(crate) fn post_initialize(port: u16, host: &str, origin: Option<&str>) -> St
 }
 
 #[given(expr = "an AI GM on \\/mcp and a plain GM client on WebSocket")]
-async fn an_mcp_gm_and_a_websocket_gm(world: &mut World) {
+async fn an_http_gm_and_a_websocket_gm(world: &mut World) {
     let pack = support::copy_pack("docks", "parity-mcp");
     world.pack = Some(pack.clone());
     host::listen(world, &pack).await;

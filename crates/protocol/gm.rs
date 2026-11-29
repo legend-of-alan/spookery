@@ -36,14 +36,14 @@ pub struct CommitArgs {
     pub session_id: Option<String>,
 }
 
-/// Who hears a say: everyone at the table, everyone in one place, or one actor. On the wire
-/// it is `"table"`, `{"place": "<id>"}` or `{"actor": "<id>"}`.
+/// Who hears a say: everyone in the session, everyone in one place, or one actor. On the wire
+/// it is `"session"`, `{"place": "<id>"}` or `{"actor": "<id>"}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(inline))]
 #[serde(rename_all = "lowercase")]
 pub enum Audience {
-    Table,
+    Session,
     Place(String),
     Actor(String),
 }

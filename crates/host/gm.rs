@@ -77,7 +77,7 @@ pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, V
             schema_for_type::<QueueArgs>(),
         ),
         "say" => (
-            "say requires text. to is \"table\", {\"place\": id} or {\"actor\": id}, and may be left out only with as, an NPC's id to speak as that NPC, which then speaks to the place that NPC stands. A supplied from is SCHEMA.",
+            "say requires text. to is \"session\", {\"place\": id} or {\"actor\": id}, and may be left out only with as, an NPC's id to speak as that NPC, which then speaks to the place that NPC stands. A supplied from is SCHEMA.",
             schema_for_type::<SayArgs>(),
         ),
         "commit" => (
@@ -227,7 +227,7 @@ mod tests {
             ("status", json!({})),
             ("perceive", json!({"as": "rowan"})),
             ("queue", json!({"actor": "rowan", "verb": "wait"})),
-            ("say", json!({"to": "table", "text": "hi"})),
+            ("say", json!({"to": "session", "text": "hi"})),
             ("commit", json!({"include_round": false})),
             ("release", json!({})),
         ];

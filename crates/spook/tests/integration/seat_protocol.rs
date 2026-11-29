@@ -117,7 +117,7 @@ async fn capture() -> BTreeMap<String, Example> {
     let say = send(
         &mut player,
         "say",
-        json!({"to": "table", "text": "evening"}),
+        json!({"to": "session", "text": "evening"}),
     );
     insert_json(&mut out, "player-say", say);
     insert_json(&mut out, "player-said", next_kind(&player, "say"));
@@ -178,7 +178,7 @@ async fn capture() -> BTreeMap<String, Example> {
     send(
         &mut gm,
         "say",
-        json!({"to": "table", "text": "still there?"}),
+        json!({"to": "session", "text": "still there?"}),
     );
     next_kind(&gm, "say");
     let mut back = open_unclaimed(host.game);
@@ -213,7 +213,7 @@ async fn capture() -> BTreeMap<String, Example> {
     insert_json(&mut out, "mcp-event", one_event(&mut mcp).await);
     let mut newcomer = RawSession::open(host.mcp_port);
     let refused = newcomer.open_event_stream();
-    insert_json(&mut out, "mcp-table-full", read_event(&refused));
+    insert_json(&mut out, "mcp-session-full", read_event(&refused));
 
     send(&mut back, "help", json!({}));
     insert_json(&mut out, "player-help", next_kind(&back, "help"));

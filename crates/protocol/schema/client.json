@@ -93,12 +93,12 @@
         "to": {
           "anyOf": [
             {
-              "description": "Who hears a say: everyone at the table, everyone in one place, or one actor. On the wire\nit is `\"table\"`, `{\"place\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
+              "description": "Who hears a say: everyone in the session, everyone in one place, or one actor. On the wire\nit is `\"session\"`, `{\"place\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
               "oneOf": [
                 {
                   "type": "string",
                   "enum": [
-                    "table"
+                    "session"
                   ]
                 },
                 {

@@ -339,7 +339,7 @@ fn move_to(
     }
     let actors = world.actors();
     if presence.players == 0 && actors.get::<component::ControlType>(actor_id).is_pc() {
-        return Err(Reason::TableEmpty);
+        return Err(Reason::SessionEmpty);
     }
     let place = actors.get::<component::Place>(actor_id).get();
     if place.ok_or(Reason::UnknownId)? != from {

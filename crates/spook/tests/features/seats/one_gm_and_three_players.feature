@@ -28,7 +28,7 @@ Feature: One GM seat and up to three player seats
   Scenario: A second GM on the game port is refused
     Given a docks table with a seated GM
     When a second GM connects on the game port
-    Then the hello is refused with "TABLE_FULL"
+    Then the hello is refused with "SESSION_FULL"
     And save.yaml is unchanged since the table opened
     And players is 0
 

@@ -142,14 +142,14 @@ mod tests {
         let call = ToolCall {
             id: "call_7".into(),
             tool_id: "say".into(),
-            arguments: r#"{"to":"table","text":"hi"}"#.into(),
+            arguments: r#"{"to":"session","text":"hi"}"#.into(),
         };
         let messages = [
             model::Message::System {
                 content: "you are the GM".into(),
             },
             model::Message::User {
-                content: "the table is quiet".into(),
+                content: "the session is quiet".into(),
             },
             model::Message::Assistant {
                 tool_calls: vec![call],
@@ -164,11 +164,11 @@ mod tests {
             body["messages"],
             json!([
                 { "role": "system", "content": "you are the GM" },
-                { "role": "user", "content": "the table is quiet" },
+                { "role": "user", "content": "the session is quiet" },
                 { "role": "assistant", "content": null, "tool_calls": [{
                     "id": "call_7",
                     "type": "function",
-                    "function": { "name": "say", "arguments": r#"{"to":"table","text":"hi"}"# }
+                    "function": { "name": "say", "arguments": r#"{"to":"session","text":"hi"}"# }
                 }] },
                 { "role": "tool", "tool_call_id": "call_7", "content": "said" }
             ])

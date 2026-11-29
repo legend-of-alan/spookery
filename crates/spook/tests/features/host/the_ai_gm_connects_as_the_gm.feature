@@ -49,7 +49,7 @@ Feature: The AI GM connects as the GM
 
   Scenario: Speech leaves world time alone and the GM's own speech does not call the model
     Given a docks table with the scripted AI GM and a seated player
-    And a scripted model that says evening to the table
+    And a scripted model that says evening to the session
     When the player says hello
     Then the tape from is gm
     And the tape contains the text "evening"

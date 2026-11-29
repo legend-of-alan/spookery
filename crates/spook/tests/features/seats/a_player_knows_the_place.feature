@@ -82,7 +82,7 @@ Feature: A player knows where they are and what they can do
     Given a docks table
     When play joins the table on a free loopback address
     And play types "dance"
-    Then play's error shows "The table does not understand that. Type help."
+    Then play's error shows "The session does not understand that. Type help."
     And world_time is 1080
 
   Scenario: A player can read and type the names they see
@@ -121,7 +121,7 @@ Feature: A player knows where they are and what they can do
     When play types "say briar hello"
     Then play's error shows "More than one thing here is called briar: bram, briar."
 
-  Scenario: Speech reaches a name with a space in it, and half the name stays at the table
+  Scenario: Speech reaches a name with a space in it, and half the name goes to the session
     Given a docks table where Bram is called "Old Vell" and stands in the Gate Yard
     When play joins the table as "harbormouse"
     And play types "say Old Vell hi"

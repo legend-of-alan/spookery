@@ -50,7 +50,7 @@ async fn the_connection_drops_and_messages_pass(world: &mut World, count: usize)
         host::seat_gm(world).await;
     }
     for index in 1..=count {
-        let args = json!({ "to": "table", "text": format!("line {index}") });
+        let args = json!({ "to": "session", "text": format!("line {index}") });
         let speech = host::call_gm_tool(world, "say", &args.to_string()).await;
         assert!(speech.get("code").is_none(), "{speech}");
     }
