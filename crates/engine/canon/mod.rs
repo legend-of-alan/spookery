@@ -29,7 +29,7 @@ pub(crate) mod story;
 mod verbs;
 
 use budget::Budget;
-use lint::entity_defs::{find_missing_components, find_unknown_meter_reads, EntityDefs};
+use lint::entity_defs::{find_missing_components, find_unknown_meters, EntityDefs};
 use lint::{find_unknown_modifiers, find_unknown_path_ids, find_unknown_rule_items};
 use map::Paths;
 use pack_files::{collect_files, collect_markdown_files, read_text};
@@ -121,20 +121,20 @@ impl Canon {
     }
 
     /// The `meter::Def` of meter `key` on `id`, when that entity carries it.
-    pub(crate) fn meter_def(&self, id: entity::IdRef<'_>, key: &str) -> Option<&meter::Def> {
+    pub(crate) fn get_meter_def(&self, id: entity::IdRef<'_>, key: &str) -> Option<&meter::Def> {
         match id {
             entity::IdRef::Global => self.world_meters.get(key),
             _ => self.meters.get(key).filter(|def| def.is_on(id)),
         }
     }
 
-    pub(crate) fn idle_profile(&self, actor_id: &ActorId) -> Option<&cast::IdleProfile> {
+    pub(crate) fn get_idle_profile(&self, actor_id: &ActorId) -> Option<&cast::IdleProfile> {
         self.cast.get(actor_id).and_then(|cast| cast.idle.as_ref())
     }
 
     /// The name a player reads for the cast member, place, item or story `id`, or `None` when
     /// the pack has no such id.
-    pub fn name(&self, id: &str) -> Option<&str> {
+    pub fn get_name(&self, id: &str) -> Option<&str> {
         let cast = self.cast.get(id).map(|cast| &cast.name);
         let place = || self.places.get(id).map(|place| &place.name);
         let item = || self.items.get(id).map(|item| &item.name);
@@ -267,7 +267,7 @@ pub fn load(root: &Path) -> Result<Canon, Vec<Diagnostic>> {
             paths,
             stories: &stories,
         };
-        diagnostics.extend(find_unknown_meter_reads(&entity_defs, &rules));
+        diagnostics.extend(find_unknown_meters(&entity_defs, &rules));
         diagnostics.extend(find_missing_components(&entity_defs, &rules));
     }
     if let Some(modifiers) = &modifiers {
@@ -279,7 +279,7 @@ pub fn load(root: &Path) -> Result<Canon, Vec<Diagnostic>> {
     }
     let checkpoint_every = pack
         .as_ref()
-        .and_then(|pack| diagnostics.keep(pack.checkpoint_every()));
+        .and_then(|pack| diagnostics.keep(pack.read_checkpoint_every()));
     diagnostics.into_result(())?;
     let (
         Some(pack),

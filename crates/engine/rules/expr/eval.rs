@@ -92,7 +92,8 @@ struct ShownValue {
     value: i64,
     text: String,
     dice_lines: Vec<String>,
-    /// The faces, when the number is one dice group: what `high` and `low` of a `let:` read.
+    /// The faces, when the number is one dice group: what `high` and `low` of a `let:`
+    /// variable read.
     faces: Vec<u32>,
 }
 
@@ -221,6 +222,6 @@ fn show_neg(text: &str) -> String {
 }
 
 fn read_meter(context: &Context, of: &grammar::Object, meter_id: &str) -> Result<i64, Reason> {
-    let entity_id = of.entity_id(context)?;
+    let entity_id = of.resolve_entity_id(context)?;
     (context.world.entities().get::<component::Meter>(&entity_id)).value(meter_id)
 }

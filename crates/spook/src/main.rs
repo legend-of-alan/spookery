@@ -248,7 +248,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 let canon = spookery_engine::canon::load(&pack).map_err(|diagnostics| {
                     spookery_engine::diagnostic::find_reason(&diagnostics).to_string()
                 })?;
-                for id in canon.rules.ids_in_order() {
+                for id in canon.rules.list_ids_in_order() {
                     println!("{id}");
                 }
                 return Ok(());

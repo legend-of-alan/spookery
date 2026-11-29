@@ -87,7 +87,10 @@ fn compile(index: usize, entry: &PathYaml) -> Result<PathDef, Vec<Diagnostic>> {
         locked_text: entry.locked_text.clone(),
         revealed_by: entry.revealed_by.clone(),
     };
-    if let Some((key, _)) = path_def.mentions().find_misplaced_target(TargetKind::None) {
+    if let Some((key, _)) = path_def
+        .collect_mentions()
+        .find_misplaced_target(TargetKind::None)
+    {
         let message = format!(
             "path '{}' says target in {key}, but an exit has no target",
             entry.path
@@ -166,14 +169,14 @@ impl PathDef {
     }
 
     /// Every number the path holds: its cost's, then its conds'.
-    pub(super) fn exprs(&self) -> Vec<&Expr> {
-        let cond_numbers = self.if_.iter().flat_map(Cond::exprs);
-        self.cost.exprs().chain(cond_numbers).collect()
+    pub(super) fn collect_exprs(&self) -> Vec<&Expr> {
+        let cond_numbers = self.if_.iter().flat_map(Cond::collect_exprs);
+        self.cost.collect_exprs().chain(cond_numbers).collect()
     }
 
     /// The entities, item ids and `target`s the path's conds, cost and numbers name.
-    pub(super) fn mentions(&self) -> mentions::Mentions<'_> {
-        mentions::Mentions::of(&self.if_, [&self.cost], self.exprs())
+    pub(super) fn collect_mentions(&self) -> mentions::Mentions<'_> {
+        mentions::Mentions::of(&self.if_, [&self.cost], self.collect_exprs())
     }
 
     /// The path has an `if`, so the exit can stay locked until it opens.
@@ -206,7 +209,7 @@ impl<'c> Exit<'c> {
     }
 
     /// Where someone walking this exit stands: on its path, heading where it leads.
-    pub fn walker_location(self) -> ActorLocation {
+    pub fn build_walker_position(self) -> ActorLocation {
         ActorLocation::Path {
             path_id: self.path_def.id.clone(),
             to_place_id: self.to_place_id().clone(),
@@ -277,7 +280,7 @@ impl Paths {
 
     /// The exits of `from_place_id`, in the file order of their paths. The place id the iterator
     /// reads is the index's own key, so it borrows only `self`.
-    pub(crate) fn exits(&self, from_place_id: &str) -> impl Iterator<Item = Exit<'_>> {
+    pub(crate) fn list_exits(&self, from_place_id: &str) -> impl Iterator<Item = Exit<'_>> {
         let entry = self
             .exit_def_indexes_by_place_id
             .get_key_value(from_place_id);

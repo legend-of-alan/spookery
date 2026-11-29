@@ -11,6 +11,8 @@ use crate::World;
 use super::common::{flags_of, spawn_play, wait_play};
 use super::host;
 
+const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/starter");
+
 #[when(expr = "the operator runs spook new in a fresh directory")]
 async fn the_operator_runs_spook_new_in_a_fresh_directory(world: &mut World) {
     let pack = fresh_path("pack");
@@ -42,7 +44,7 @@ fn the_written_files_match_the_starter_template(world: &mut World) {
     let pack = host::pack(world);
     assert_eq!(
         read_relative_files(pack),
-        read_relative_files(&template_dir())
+        read_relative_files(Path::new(TEMPLATE_DIR))
     );
 }
 
@@ -87,7 +89,7 @@ async fn the_operator_runs_spook_new_beside_a_marker_file(world: &mut World) {
     let parent = fresh_path("sandbox");
     fs::create_dir(&parent).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(parent.join("keep.txt"), b"keep\n").unwrap();
-    world.before = host::read_files(&template_dir());
+    world.before = host::read_files(Path::new(TEMPLATE_DIR));
     world.now_bytes = fs::read(parent.join("keep.txt")).unwrap();
     let pack = parent.join("pack");
     create_pack(world, &pack).await;
@@ -114,19 +116,18 @@ fn the_parent_gained_only_the_new_pack(world: &mut World) {
     let pack = parent.join("pack");
     assert_eq!(
         read_relative_files(&pack),
-        read_relative_files(&template_dir())
+        read_relative_files(Path::new(TEMPLATE_DIR))
     );
 }
 
 #[then(expr = "the starter template is unchanged")]
 fn the_starter_template_is_unchanged(world: &mut World) {
-    assert_eq!(host::read_files(&template_dir()), world.before);
+    assert_eq!(host::read_files(Path::new(TEMPLATE_DIR)), world.before);
 }
 
 #[when(expr = "the operator runs spook check --json on the starter template")]
 async fn the_operator_runs_spook_check_json_on_the_starter_template(world: &mut World) {
-    let pack = template_dir();
-    host::run(world, &["check", "--json", pack.to_str().unwrap()]).await;
+    host::run(world, &["check", "--json", TEMPLATE_DIR]).await;
 }
 
 #[when(expr = "play joins that pack on a free loopback address")]
@@ -322,10 +323,6 @@ fn fresh_path(label: &str) -> PathBuf {
     let dir = crate::support::fresh_dir(&format!("new-{label}"));
     fs::remove_dir(&dir).unwrap();
     dir
-}
-
-fn template_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("templates/starter")
 }
 
 fn read_relative_files(root: &Path) -> Vec<(String, Vec<u8>)> {

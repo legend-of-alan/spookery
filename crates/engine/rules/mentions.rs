@@ -46,8 +46,8 @@ impl<'l> Mentions<'l> {
         for (id, _) in costs.into_iter().flat_map(|cost| &cost.items) {
             mentions.add_item_id("a cost's items:", id);
         }
-        for read in exprs.into_iter().flat_map(Expr::reads) {
-            if let Expr::Meter { of, .. } = read {
+        for variable in exprs.into_iter().flat_map(Expr::collect_variables) {
+            if let Expr::Meter { of, .. } = variable {
                 mentions.add_entity("a number", of);
             }
         }
@@ -106,8 +106,8 @@ impl Rule {
     /// The entities, item ids and `target`s the rule's lines name: its conditions', costs' and
     /// numbers', then on its effects `of:`, `subject:`, `to:`, a nested attempt's `by:`, `id:`, and
     /// `location to:` or `location via:` when it says `target`.
-    pub(crate) fn mentions(&self) -> Mentions<'_> {
-        let mut mentions = Mentions::of(&self.if_, self.costs(), self.exprs());
+    pub(crate) fn collect_mentions(&self) -> Mentions<'_> {
+        let mut mentions = Mentions::of(&self.if_, self.costs(), self.collect_exprs());
         self.visit_templates(|effect| {
             match effect {
                 EffectTemplate::Meter { of, .. } | EffectTemplate::Item { of, .. } => {

@@ -420,7 +420,7 @@ fn the_slot_clears_in_the_round(world: &mut World) {
 #[given(expr = "wren saves against the poison with a seeded Constitution roll of 15 vs 12")]
 fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
     let pack = support::copy_pack("docks", "nested-attempt");
-    let face = roll::faces(
+    let face = roll::read_faces(
         &roll::Key {
             seed: "docks-001".to_string(),
             round_index: 1,
