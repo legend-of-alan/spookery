@@ -58,10 +58,7 @@ pub fn parse(text: &str) -> Result<Save, Vec<Diagnostic>> {
 }
 
 pub fn emit(save: &Save) -> Result<String, Reason> {
-    let mut canonical = save.clone();
-    canonical.schema = crate::diagnostic::SAVE_SCHEMA.to_string();
-    canonical.rules_rev = super::RULES_REV;
-    let text = serde_saphyr::to_string_with_options(&canonical, build_emit_options())
+    let text = serde_saphyr::to_string_with_options(save, build_emit_options())
         .map_err(|_| Reason::Schema)?;
     Ok(ensure_trailing_lf(text))
 }
@@ -144,7 +141,7 @@ pub(crate) fn find_stale_modifiers(world: &ecs::World) -> Vec<(&ActorId, &str, &
 /// and `state_rev_after`. A meter an entity holds keeps its value, and one it has no row for reads
 /// the pack's base. Live migrate and replay both call this. It does not touch the disk, and it
 /// reads no hash or chain from the record.
-pub(crate) fn migrate(mut world: ecs::World, record: &MigrateRecord) -> Result<ecs::World, Reason> {
+pub(crate) fn migrate(world: &mut ecs::World, record: &MigrateRecord) -> Result<(), Reason> {
     let actors = world.actors().query::<&Modifier>();
     let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
     let dropped =
@@ -160,7 +157,7 @@ pub(crate) fn migrate(mut world: ecs::World, record: &MigrateRecord) -> Result<e
     world.pack_rev = record.pack_rev_after.clone();
     world.state_rev = record.state_rev_after;
     world.accept();
-    Ok(world)
+    Ok(())
 }
 
 /// Check the save against the pack without changing it. Refuse every component on an actor with no
@@ -547,31 +544,5 @@ mod tests {
             assert_eq!(emitted, text);
             assert_eq!(parse(&emitted).unwrap(), save);
         }
-    }
-
-    fn build_save_text(tag: &str) -> String {
-        format!(
-            "\
-schema: {tag}
-world: ex
-pack_rev: blake2s:00
-rules_rev: {rules}
-state_rev: 0
-round_index: 0
-world_time: 0
-last_round_at: \"2026-01-01T00:00:00Z\"
-actors: {{}}
-",
-            rules = crate::store::RULES_REV,
-        )
-    }
-
-    #[test]
-    fn emit_writes_the_save_tag() {
-        let mut save = parse(&build_save_text("save")).unwrap();
-        save.schema = concat!("save/", "v0").to_string();
-        let emitted = emit(&save).unwrap();
-        assert!(emitted.starts_with("schema: save\n"), "{emitted}");
-        assert_eq!(parse(&emitted).unwrap().schema, "save");
     }
 }

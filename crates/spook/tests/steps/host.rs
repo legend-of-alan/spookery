@@ -990,7 +990,7 @@ pub(crate) async fn release_probe_gm(world: &mut World) {
 }
 
 pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
-    let body = call_table_status(world).await;
+    let body = call_status(world).await;
     let players = body["presence"]["players"]
         .as_u64()
         .unwrap_or_else(|| panic!("players\n{body}")) as u32;
@@ -1007,7 +1007,7 @@ pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
     (players, actors)
 }
 
-async fn call_table_status(world: &mut World) -> Value {
+pub(crate) async fn call_status(world: &mut World) -> Value {
     if live(world).gm.is_none() {
         let mcp_addr = mcp_addr(world).parse().unwrap();
         let gm = GmClient::connect(mcp_addr)

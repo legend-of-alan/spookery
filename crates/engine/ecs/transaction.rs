@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::change::{self, Change, ChangeValue};
 use super::component::{meter, Meter, Modifier};
 use super::{entity, undo, MemoryLine, Reader};
-use crate::canon::budget::Budget;
 use crate::ecs;
 use crate::Reason;
 
@@ -36,6 +35,7 @@ struct Limits {
     memory_writes: u64,
 }
 
+#[cfg(any(test, feature = "testing"))]
 impl Clone for Transaction {
     fn clone(&self) -> Self {
         Transaction::default()
@@ -83,10 +83,13 @@ impl Transaction {
     }
 }
 
-/// How far the round had come: the number the next change takes, and the length of each of the
-/// transaction's logs.
-#[derive(Clone, Copy)]
+/// How far the round had come: the save's clock, the number the next change takes, and the
+/// length of each of the transaction's logs.
 pub(crate) struct Savepoint {
+    round_index: u64,
+    world_time: u64,
+    state_rev: u64,
+    last_round_at: String,
     change_no: u64,
     keys: usize,
     changes: usize,
@@ -96,9 +99,10 @@ pub(crate) struct Savepoint {
 }
 
 impl ecs::World {
-    /// Open a round on this save under `budget`'s limits. Opening it on writes not yet accepted
+    /// Open a round on this save under its canon's budget. Opening it on writes not yet accepted
     /// would forget what the round counted, so that panics in every build.
-    pub(crate) fn open_round(&mut self, budget: &Budget) {
+    pub(crate) fn open_round(&mut self) {
+        let budget = &self.canon.budget;
         let transaction = &mut self.transaction;
         assert!(
             transaction.change_no == 0,
@@ -111,8 +115,12 @@ impl ecs::World {
     }
 
     pub(crate) fn savepoint(&self) -> Savepoint {
-        let transaction = &self.transaction;
+        let (save, transaction) = (&self.save, &self.transaction);
         Savepoint {
+            round_index: save.round_index,
+            world_time: save.world_time,
+            state_rev: save.state_rev,
+            last_round_at: save.last_round_at.clone(),
             change_no: transaction.change_no,
             keys: transaction.key_order.len(),
             changes: transaction.changes.len(),
@@ -122,12 +130,17 @@ impl ecs::World {
         }
     }
 
-    /// Undo, in every store, each change made since `point`, and cut the transaction back to it.
-    /// The round's limits stay.
+    /// Undo, in every store, each change made since `point`, put the clock back, and cut the
+    /// transaction back to it. The round's limits stay.
     pub(crate) fn rollback(&mut self, point: Savepoint) {
         for history in self.history_mut() {
             history.undo_to(point.change_no);
         }
+        let save = &mut self.save;
+        save.round_index = point.round_index;
+        save.world_time = point.world_time;
+        save.state_rev = point.state_rev;
+        save.last_round_at = point.last_round_at;
         let transaction = &mut self.transaction;
         transaction.change_no = point.change_no;
         for key in transaction.key_order.drain(point.keys..) {
@@ -237,6 +250,16 @@ impl ecs::World {
         self.transaction.memories.push(line);
     }
 
+    /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.
+    pub(crate) fn bump_state_rev(&mut self) -> Result<(), Reason> {
+        self.save.state_rev = self
+            .save
+            .state_rev
+            .checked_add(1)
+            .ok_or(Reason::OutOfRange)?;
+        Ok(())
+    }
+
     /// Close the round: every store forgets its inverses, and the transaction goes back to rest.
     pub fn accept(&mut self) {
         for history in self.history_mut() {
@@ -280,9 +303,8 @@ mod tests {
         };
         canon.modifiers.insert("fatigue".to_string(), fatigue);
         let save = Save::clone(opened.world());
-        let session =
-            session::Session::from_parts(opened.root(), ecs::World::new(save, Arc::new(canon)));
-        let mut world = session.start_round();
+        let mut world = ecs::World::new(save, Arc::new(canon));
+        world.open_round();
         let mira = ActorId::from("mira");
         for delta in [-1, 1] {
             let shifted = world
@@ -320,8 +342,8 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let session = docks();
-        let mut world = session.start_round();
+        let mut world = docks().world().clone();
+        world.open_round();
         let before = world.clone();
         let point = world.savepoint();
         let nell = ActorId::from("nell");
@@ -335,8 +357,8 @@ mod tests {
 
     #[test]
     fn a_flag_goes_only_on_a_place_or_story_the_pack_defines() {
-        let session = docks();
-        let mut world = session.start_round();
+        let mut world = docks().world().clone();
+        world.open_round();
         let before = world.clone();
         let place = world
             .places_mut()

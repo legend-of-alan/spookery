@@ -59,8 +59,10 @@ pub struct Save {
 }
 
 /// The ECS world, which owns every component, like Bevy's `World`: the save, the pack's canon it
-/// is read against, and the round's transaction. A `World` never exists without its canon.
-#[derive(Clone, Debug)]
+/// is read against, and the round's transaction. A `World` never exists without its canon. Only
+/// tests copy one, and a copy has no round open.
+#[derive(Debug)]
+#[cfg_attr(any(test, feature = "testing"), derive(Clone))]
 pub struct World {
     save: Save,
     canon: Arc<Canon>,

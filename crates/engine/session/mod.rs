@@ -256,12 +256,14 @@ impl<Lock> Session<Lock> {
         &self.world
     }
 
-    /// Accept `world`'s changes, swap it in and clear the queue, whose intents were aimed at
-    /// the old world. The one place a session's world changes. This does not write `save.yaml`.
-    pub(crate) fn replace_world(&mut self, mut world: ecs::World) {
-        world.accept();
-        self.world = world;
-        self.queue.clear();
+    /// The world, to write in memory. Nothing here writes `save.yaml`.
+    pub(crate) fn world_mut(&mut self) -> &mut ecs::World {
+        &mut self.world
+    }
+
+    /// The world and the queue, lent together so a round can play the queue on the world.
+    pub(crate) fn world_and_queue_mut(&mut self) -> (&mut ecs::World, &mut Vec<Intent>) {
+        (&mut self.world, &mut self.queue)
     }
 
     /// Gate a player's line with `presence` seated, then queue it. The line is an intent
@@ -468,14 +470,6 @@ impl<Lock> Session<Lock> {
 
     /// One row per meter that one actor, place or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
-    /// A working copy of the save with a round open on it under the pack's budget. A stage that
-    /// refuses, or a commit that fails, drops the copy and the save stays as it was.
-    pub(crate) fn start_round(&self) -> ecs::World {
-        let mut world = self.world.clone();
-        world.open_round(&self.canon().budget);
-        world
-    }
-
     fn carried_meter_rows(&self) -> Vec<String> {
         let carried = self
             .canon()

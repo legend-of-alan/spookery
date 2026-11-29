@@ -5,8 +5,8 @@
 //!
 //!   Scenario: Random writes to every store under nested savepoints roll back to each savepoint's save
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
-//!     When random effects on every store, the actor's place, wielded item, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them
-//!     Then each rollback leaves the save and the counted keys as they were when its savepoint was taken
+//!     When random effects on every store, the actor's place, wielded item, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the clock moves as a round moves it
+//!     Then each rollback leaves the save, its clock included, and the counted keys as they were when its savepoint was taken
 //!     And each take reports every meter whose value moved since the last take
 //!     And rolling back to the first savepoint leaves no change to report
 //! ```
@@ -52,6 +52,7 @@ enum Step {
     Busy(bool),
     NoteExits,
     SeeExits(bool),
+    Advance,
 }
 
 #[test]
@@ -132,7 +133,8 @@ struct Open {
 fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
     let canon = session.canon();
-    let mut world = session.start_round();
+    let mut world = session.world().clone();
+    world.open_round();
     let intent = mira_intent();
     let mira = ActorId::from("mira");
     let open_at = |world: &ecs::World| Open {
@@ -182,6 +184,11 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
             }
             Step::NoteExits => {
                 let _ = crate::rules::travel::note_exits(canon, &mut world);
+            }
+            Step::Advance => {
+                let wall = format!("wall {index}");
+                let _ = crate::round::stages::advance::run(canon, &mut world, &nobody, &wall);
+                let _ = world.bump_state_rev();
             }
             Step::SeeExits(both) => {
                 let exits = ["docks_street", "stairs"][..if *both { 2 } else { 1 }].iter();
@@ -312,7 +319,8 @@ fn effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
         | Step::ResetIdleWindowCount
         | Step::Busy(_)
         | Step::NoteExits
-        | Step::SeeExits(_) => {
+        | Step::SeeExits(_)
+        | Step::Advance => {
             unreachable!("not an effect")
         }
     };
@@ -374,5 +382,6 @@ fn pick_step() -> impl Strategy<Value = Step> {
         1 => any::<bool>().prop_map(Step::Busy),
         1 => Just(Step::NoteExits),
         1 => any::<bool>().prop_map(Step::SeeExits),
+        1 => Just(Step::Advance),
     ]
 }

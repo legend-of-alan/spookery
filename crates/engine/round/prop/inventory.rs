@@ -64,7 +64,8 @@ fn apply_changes(
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
     let nobody = crate::ecs::Presence::default();
-    let (canon, mut world) = (session.canon(), session.start_round());
+    let (canon, mut world) = (session.canon(), session.world().clone());
+    world.open_round();
     let intent = npc_intent();
     for step in steps {
         let before = world.clone();

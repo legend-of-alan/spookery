@@ -25,36 +25,30 @@ pub struct Outcome {
     pub world_time: u64,
 }
 
-/// Commit one played round, append it, end a due checkpoint, and clear the queue. `world` is
-/// the round's working copy of the save, written only once the round is on disk.
+/// Commit the round played on the session's world under `write`: append it, then end a due
+/// checkpoint. An `Err` comes only before the append, and leaves the journal as it was.
 pub(crate) fn commit_round(
     session: &mut session::Session,
-    mut world: ecs::World,
     record: RoundRecord,
+    write: &WriteGuard,
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
-    let write = lock::take_write(session.root(), session.lock())?;
-    write_latest_checkpoint(session, &write)?;
-    bump_state_rev(&mut world)?;
-    let now_bytes = save::emit(&world)?.into_bytes();
-    let line = build_round_line(
-        record,
-        session.world().state_rev,
-        &mut world,
-        &now_bytes,
-        session.root(),
-    )?;
-    let due = is_checkpoint_due(session.canon().checkpoint_every, world.round_index);
+    let prev = journal::read_chain_tip(session.root()).map_err(|error| error.reason)?;
+    let world = session.world_mut();
+    let state_rev_before = world.state_rev;
+    world.bump_state_rev()?;
+    let now_bytes = save::emit(world)?.into_bytes();
+    let line = build_round_line(record, state_rev_before, world, &now_bytes, &prev);
+    let due = is_checkpoint_due(world.canon().checkpoint_every, world.round_index);
     let (payload, chain) = if due {
-        let (payload, chain) = commit_checkpoint(line, &world, &now_bytes)?;
+        let (payload, chain) = commit_checkpoint(line, world, &now_bytes)?;
         (payload, Some(chain))
     } else {
         (line, None)
     };
-    let mut journal_path = append_to_bundle(session.root(), &payload, &write)?;
-    session.replace_world(world);
+    let mut journal_path = append_to_bundle(session.root(), &payload, write)?;
     if let Some(chain) = chain {
-        if warn_if_left_open(end_checkpoint(session, &now_bytes, &chain, &write))
+        if warn_if_left_open(end_checkpoint(session, &now_bytes, &chain, write))
             && !journal_path.ends_with(".gz")
         {
             journal_path.push_str(".gz");
@@ -77,21 +71,6 @@ pub(crate) fn commit_round(
     })
 }
 
-/// The journal already has this round. Keep the new state in memory.
-pub(crate) fn keep_in_memory(
-    session: &mut session::Session<()>,
-    mut world: ecs::World,
-) -> Result<(), Reason> {
-    bump_state_rev(&mut world)?;
-    session.replace_world(world);
-    Ok(())
-}
-
-fn bump_state_rev(world: &mut ecs::World) -> Result<(), Reason> {
-    world.state_rev = world.state_rev.checked_add(1).ok_or(Reason::OutOfRange)?;
-    Ok(())
-}
-
 /// Commit a migrate record for `world`, which is already the journal tip or the on-disk save.
 /// `edited` means `world` is a hand edit of the latest checkpoint. The journal does not hold
 /// that edit, so a checkpoint of the migrated save follows the record and replay restarts
@@ -99,7 +78,7 @@ fn bump_state_rev(world: &mut ecs::World) -> Result<(), Reason> {
 /// replays. The caller holds the pack lock.
 pub(crate) fn commit_migrate(
     root: &Path,
-    world: ecs::World,
+    mut world: ecs::World,
     edited: bool,
     lock: &PackGuard,
 ) -> Result<(), Reason> {
@@ -122,7 +101,7 @@ pub(crate) fn commit_migrate(
         prev: String::new(),
         chain: String::new(),
     };
-    let world = save::migrate(world, &record)?;
+    save::migrate(&mut world, &record)?;
     save::check(&world).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let emitted = save::emit(&world)?.into_bytes();
     record.state_hash = blake2s_tagged(&emitted);
@@ -181,14 +160,13 @@ fn build_round_line(
     state_rev_before: u64,
     world: &mut ecs::World,
     now_bytes: &[u8],
-    root: &Path,
-) -> Result<String, Reason> {
+    prev: &str,
+) -> String {
     record.state_rev_before = state_rev_before;
     record.state_rev_after = world.state_rev;
     record.memories = world.take_memories();
     record.state_hash = blake2s_tagged(now_bytes);
-    let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
-    Ok(journal::commit(&records::Record::Round(record), &prev))
+    journal::commit(&records::Record::Round(record), prev)
 }
 
 fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
@@ -319,11 +297,10 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use crate::ecs::Presence;
+    use crate::session;
     use crate::store::durability;
-    use crate::store::records::RoundRecord;
     use crate::testing::copy_pack;
-
-    use super::commit_round;
 
     #[test]
     fn a_failed_gzip_keeps_the_round_and_the_next_commit_starts_a_bundle() {
@@ -331,10 +308,8 @@ mod tests {
         let _clear = durability::injected_fault::Guard;
         set_checkpoint_every(&root, 1);
         let mut session = crate::testing::resume(&root);
-        let mut world = session.start_round();
-        world.round_index = 1;
         durability::injected_fault::arm(".jsonl.gz.tmp");
-        commit_round(&mut session, world, build_round_record(1)).unwrap();
+        play_round(&mut session, 1);
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let round_rev = live.iter().rev().find_map(|entry| match entry {
             crate::store::records::Record::Round(record) => Some(record.state_rev_after),
@@ -346,9 +321,7 @@ mod tests {
         assert!(root.join("state/journal/bundle-0000.jsonl").is_file());
         assert!(!root.join("state/journal/bundle-0000.jsonl.gz").is_file());
 
-        let mut again = session.start_round();
-        again.round_index = 2;
-        commit_round(&mut session, again, build_round_record(2)).unwrap();
+        play_round(&mut session, 2);
         let bundles = crate::store::journal::read_bundle_records(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         for (bundle, entries) in &bundles {
@@ -370,21 +343,15 @@ mod tests {
         let _clear = durability::injected_fault::Guard;
         set_checkpoint_every(&root, 2);
         let mut session = crate::testing::resume(&root);
-        let mut first = session.start_round();
-        first.round_index = 1;
-        commit_round(&mut session, first, build_round_record(1)).unwrap();
+        play_round(&mut session, 1);
 
-        let mut second = session.start_round();
-        second.round_index = 2;
         durability::injected_fault::arm("save.yaml.tmp");
-        commit_round(&mut session, second, build_round_record(2)).unwrap();
+        play_round(&mut session, 2);
         let live = crate::store::journal::read_live_records(&root).unwrap();
         let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
-        let mut third = session.start_round();
-        third.round_index = 3;
-        commit_round(&mut session, third, build_round_record(3)).unwrap();
+        play_round(&mut session, 3);
         let bundles = crate::store::journal::read_bundle_records(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         let (first_bundle, first_entries) = &bundles[0];
@@ -419,11 +386,11 @@ mod tests {
         fs::write(path, text).unwrap();
     }
 
-    fn build_round_record(round_index: u64) -> RoundRecord {
-        RoundRecord {
-            round_index,
-            rules_rev: crate::store::RULES_REV,
-            ..Default::default()
-        }
+    fn play_round(session: &mut session::Session, round_index: u64) {
+        let played = session.play(&Presence::default(), "").unwrap();
+        assert_eq!(
+            played.commit.map(|outcome| outcome.round_index),
+            Some(round_index)
+        );
     }
 }

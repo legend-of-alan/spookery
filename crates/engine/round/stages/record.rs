@@ -2,6 +2,7 @@
 
 use crate::canon::Canon;
 use crate::session;
+use crate::store::lock::WriteGuard;
 use crate::store::records::RoundRecord;
 use crate::store::{self, RULES_REV};
 use crate::Reason;
@@ -38,20 +39,18 @@ pub(crate) fn take_output(
     output
 }
 
-/// Write the round line and commit it. The session owns the pack lock.
+/// Write the round line and commit it under `write`. The session owns the pack lock.
 pub(crate) fn run(
     session: &mut session::Session,
     staged: stages::Output,
     presence: &Presence,
     wall: &str,
     fast_forward: bool,
+    write: &WriteGuard,
 ) -> Result<round::Output, Reason> {
-    let stages::Output {
-        world,
-        clock,
-        mut ledger,
-    } = staged;
-    let mut output = take_output(world.canon().as_ref(), &world, presence, &mut ledger);
+    let stages::Output { clock, mut ledger } = staged;
+    let world = session.world();
+    let mut output = take_output(world.canon(), world, presence, &mut ledger);
     let record = RoundRecord {
         round_index: clock.round_index,
         rules_rev: RULES_REV,
@@ -73,6 +72,6 @@ pub(crate) fn run(
         prev: String::new(),
         chain: String::new(),
     };
-    output.commit = Some(store::commit_round(session, world, record)?);
+    output.commit = Some(store::commit_round(session, record, write)?);
     Ok(output)
 }
