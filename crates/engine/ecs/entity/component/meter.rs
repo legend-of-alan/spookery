@@ -114,7 +114,7 @@ impl<E: entity::Has<Meter, Store = entity::MapStore<E, Meter>>> Mut<'_, E, Meter
         let entry = (self.id.clone(), entry_id.to_string());
         let meter = self.store().get(&entry).copied().unwrap_or(pack_base);
         let next = shift(meter, def, delta)?;
-        let report = change::Report::Meter(self.build_key(Some(entry_id)), Some(meter));
+        let report = change::Report::Meter(self.build_change_key(Some(entry_id)), Some(meter));
         let next = (next != pack_base).then_some(next);
         let (store, transaction) = self.store_mut();
         store.set(transaction, entry, next, [report])
@@ -129,7 +129,7 @@ impl<E: entity::Has<Meter, Store = entity::MapStore<E, Meter>>> Mut<'_, E, Meter
         }
         let entry = (self.id.clone(), entry_id.to_string());
         let previous = self.store().get(&entry).copied();
-        let report = change::Report::Meter(self.build_key(Some(entry_id)), previous);
+        let report = change::Report::Meter(self.build_change_key(Some(entry_id)), previous);
         let (store, transaction) = self.store_mut();
         store.set(transaction, entry, meter, [report])
     }

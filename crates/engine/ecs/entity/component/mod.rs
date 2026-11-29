@@ -117,7 +117,7 @@ impl<'a, E: entity::Collection, C: Component> Mut<'a, E, C> {
     }
 
     /// The key a write of the entity's `entry_id` reports: `None` when it holds one value of `C`.
-    fn build_key(&self, entry_id: Option<&str>) -> change::Key {
+    fn build_change_key(&self, entry_id: Option<&str>) -> change::Key {
         change::Key::new(C::ID, self.id.as_id_ref(), entry_id)
     }
 
@@ -150,7 +150,7 @@ where
     pub fn set(&mut self, entry_id: &str, on: bool) -> Result<(), Reason> {
         self.check_exists()?;
         let (before, after) = (Some(ChangeValue::Bool(!on)), Some(ChangeValue::Bool(on)));
-        let change = Change::new(self.build_key(Some(entry_id)), before, after);
+        let change = Change::new(self.build_change_key(Some(entry_id)), before, after);
         let entry = (self.id.clone(), entry_id.to_string());
         let (store, transaction) = self.store_mut();
         store.set(transaction, entry, on.then_some(()), [change.into()])

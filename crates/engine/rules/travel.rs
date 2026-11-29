@@ -232,7 +232,7 @@ pub(crate) fn list_visible_exits(
 
 /// Ticks until the rule and its exit end, read for the acting actor. Zero means it
 /// ends now. A negative count is `OUT_OF_RANGE`.
-pub(crate) fn count_span(context: &Context, rule: &Rule) -> Result<u64, Reason> {
+pub(crate) fn read_span_ticks(context: &Context, rule: &Rule) -> Result<u64, Reason> {
     let start_cost = rule.start_cost.as_ref();
     let mut ticks = start_cost.map_or(Ok(0), |cost| cost::read_ticks(context, cost))?;
     if let Ok(Some(exit)) = find_exit(context, rule) {

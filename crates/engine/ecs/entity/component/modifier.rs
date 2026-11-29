@@ -156,7 +156,11 @@ impl Mut<'_, entity::Actors, Modifier> {
             self.check_exists()?;
         }
         let own = |modifier: Option<&Modifier>| modifier.map(build_stacks_value);
-        let own = Change::new(self.build_key(Some(id)), own(modifier), own(next.as_ref()));
+        let own = Change::new(
+            self.build_change_key(Some(id)),
+            own(modifier),
+            own(next.as_ref()),
+        );
         let stacks_move =
             modifier.map(|modifier| &modifier.stacks) != next.as_ref().map(|next| &next.stacks);
         let watched = change::Key::new(Meter::ID, entity::IdRef::Actor(actor), Some(&meter));

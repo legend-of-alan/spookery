@@ -94,7 +94,7 @@ fn start(
 ) -> Landing {
     let context = Context::new(canon, world, presence, intent);
     let exit = travel::find_exit(&context, rule).ok().flatten();
-    let ticks = match travel::count_span(&context, rule) {
+    let ticks = match travel::read_span_ticks(&context, rule) {
         Ok(ticks) => ticks,
         Err(code) => {
             refuse(world, ledger, intent, gate::Refusal::new(intent, code));

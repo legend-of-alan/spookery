@@ -44,7 +44,7 @@ impl Mut<'_, entity::Globals, Note> {
             return Err(Reason::UnknownId);
         }
         let left = Some(ChangeValue::Bool(true));
-        let reports = [Change::new(self.build_key(Some(note_id)), None, left).into()];
+        let reports = [Change::new(self.build_change_key(Some(note_id)), None, left).into()];
         let (notes, transaction) = self.store_mut();
         notes.set(transaction, entry_id, Some(note), reports)
     }

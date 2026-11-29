@@ -200,11 +200,11 @@ impl World {
         Ok(())
     }
 
-    /// The actors at `location_text`, a place id or `path:<id>` for those walking that path, in
+    /// The actors at `position_text`, a place id or `path:<id>` for those walking that path, in
     /// id order.
-    pub(crate) fn list_actors_at(&self, location_text: &str) -> Vec<ActorId> {
+    pub(crate) fn list_actors_at(&self, position_text: &str) -> Vec<ActorId> {
         let actors = self.actors().query::<(ActorId, &component::Place)>();
-        let here = (actors.iter()).filter(|(_, at)| at.is_at(location_text));
+        let here = (actors.iter()).filter(|(_, at)| at.is_at(position_text));
         here.map(|(id, _)| id.clone()).collect()
     }
 

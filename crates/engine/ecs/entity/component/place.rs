@@ -31,7 +31,7 @@ impl Mut<'_, entity::Actors, Place> {
     pub fn set(&mut self, to: impl Into<ActorLocation>) -> Result<(), Reason> {
         self.check_exists()?;
         let to = to.into();
-        let key = self.build_key(None);
+        let key = self.build_change_key(None);
         let before = build_text_value(self.store().get(self.id).map(ActorLocation::to_string));
         let change = Change::new(key, before, build_text_value(Some(to.to_string())));
         let (id, (place, transaction)) = (self.id, self.store_mut());
