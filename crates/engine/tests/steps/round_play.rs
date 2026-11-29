@@ -14,7 +14,7 @@ fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
     let clean = support::copy_pack("docks", "harbormouse-exert");
     let played = support::create_fresh_dir("harbormouse-alone");
     support::copy_dir(&clean, &played);
-    let (faces, total) = play_harbormouse_roll(&played, false);
+    let (faces, total) = roll_as_harbormouse(&played, false);
     let _ = fs::remove_dir_all(played);
     world.scratch = format!("{faces}|{total}");
     world.pack = Some(clean);
@@ -23,7 +23,7 @@ fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
 #[when(expr = "the same round is played again with an extra unrelated NPC roll queued first")]
 fn the_same_round_is_played_again_with_an_extra_roll(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    let (faces, total) = play_harbormouse_roll(&pack, true);
+    let (faces, total) = roll_as_harbormouse(&pack, true);
     world.intent_id = format!("{faces}|{total}");
 }
 
@@ -38,7 +38,7 @@ fn ten_rolling_intents_in_one_round(world: &mut World) {
     let intents = (0..10)
         .map(|index| build_intent(&format!("exert-{index}"), "rowan", "exert", None))
         .collect();
-    let (_state, output) = play_queued(&pack, &[], intents);
+    let (_state, output) = run_queued(&pack, &[], intents);
     world.scratch = list_refusals(&output.reports);
     world.count = count_rolls(&output.reports, "rowan");
     world.pack = Some(pack);
@@ -59,7 +59,7 @@ fn a_played_d20_strike(world: &mut World) {
         "strike",
         Some("briar"),
     )];
-    let (ecs_world, _output) = play_queued(&pack, &[], intents);
+    let (ecs_world, _output) = run_queued(&pack, &[], intents);
     world.oil = spookery_engine::emit_save(&ecs_world).unwrap().into_bytes();
     world.pack = Some(pack);
 }
@@ -83,7 +83,7 @@ fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
 #[when(expr = "one round is played on each")]
 fn one_round_is_played_on_each(world: &mut World) {
     for pack in &world.copies {
-        play_queued(
+        run_queued(
             pack,
             &[],
             vec![build_intent("exert", "rowan", "exert", None)],
@@ -193,7 +193,7 @@ fn the_docks_pack_where_miras_habit_is_due(world: &mut World) {
 #[when(expr = "the GM queues mira wait and an empty round plays")]
 fn the_gm_queues_mira_wait(world: &mut World) {
     let wait = build_intent("gm-wait", "mira", "wait", None);
-    play_queued(world.pack(), &[], vec![wait]);
+    run_queued(world.pack(), &[], vec![wait]);
 }
 
 #[then(expr = "the wait lands, and Mira's habit does not run because she already acted this round")]
@@ -210,7 +210,7 @@ fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
 #[when(expr = "Harbormouse and Briar strike each other")]
 fn harbormouse_and_briar_strike_each_other(world: &mut World) {
     let pack = support::copy_pack("docks", "mutual-strike");
-    let (_state, output) = play_queued(
+    let (_state, output) = run_queued(
         &pack,
         &[],
         vec![
@@ -235,7 +235,7 @@ fn each_strike_rolls_once_against_success_at(world: &mut World, expected: i64) {
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(world.scratch.split(';').count(), 2, "{}", world.scratch);
     for actor_id in ["harbormouse", "briar"] {
-        let (total, success_at) = strike_line(&world.scratch, actor_id);
+        let (total, success_at) = parse_strike(&world.scratch, actor_id);
         assert_eq!(
             total,
             derive_first_strike(pack, actor_id),
@@ -268,7 +268,7 @@ fn max_effects_per_intent_is_1_and_a_row_with_2_effects(world: &mut World) {
     );
     support::stamp_pack_rev(&pack);
     make_mira_ineligible(&pack);
-    let (ecs_world, _output) = play_queued(
+    let (ecs_world, _output) = run_queued(
         &pack,
         &[],
         vec![build_intent("two-1", "mira", "two_stock", None)],
@@ -574,7 +574,7 @@ fn two_wait_and_mira_travels(world: &mut World, exit: String) {
         build_intent("wait-aldric", "aldric", "wait", None),
         build_intent("walk-mira", "mira", "travel", Some(&exit)),
     ];
-    play_queued(world.pack(), &["rowan"], intents);
+    run_queued(world.pack(), &["rowan"], intents);
 }
 
 /// The round has room for one intent, so only the one picked first acts.
@@ -600,7 +600,7 @@ fn harbormouse_waits_and_wren_waits_to_rowan(world: &mut World) {
         build_intent("harbormouse-wait", "harbormouse", "wait", None),
         wren_wait,
     ];
-    play_queued(world.pack(), &["rowan"], intents);
+    run_queued(world.pack(), &["rowan"], intents);
 }
 
 /// The round has room for one intent, so only the one picked first acts.
@@ -638,7 +638,7 @@ fn harbormouse_and_wren_wait(world: &mut World) {
         build_intent("harbormouse-wait", "harbormouse", "wait", None),
         build_intent("wren-wait", "wren", "wait", None),
     ];
-    let (_state, output) = play_queued(world.pack(), &[], intents);
+    let (_state, output) = run_queued(world.pack(), &[], intents);
     world.scratch = list_refusals(&output.reports);
 }
 
@@ -673,7 +673,7 @@ fn rowan_oversets_and_wren_waits(world: &mut World) {
         build_intent("rowan-overset", "rowan", "overset", None),
         build_intent("wren-wait", "wren", "wait", None),
     ];
-    let (_state, output) = play_queued(world.pack(), &[], intents);
+    let (_state, output) = run_queued(world.pack(), &[], intents);
     world.scratch = list_refusals(&output.reports);
 }
 
@@ -712,7 +712,7 @@ fn walk_rowan(
         Some("docks_shop.docks_street"),
     )];
     intents.extend(then);
-    let (world, output) = play_queued(pack, &["rowan"], intents);
+    let (world, output) = run_queued(pack, &["rowan"], intents);
     assert_eq!(read_place(&world, "rowan"), "docks_street");
     (world, output)
 }
@@ -746,7 +746,7 @@ fn count_rolls(reports: &[engine::roll::Report], actor: &str) -> usize {
     reports.iter().filter(rolled).count()
 }
 
-fn strike_line(scratch: &str, actor: &str) -> (i64, i64) {
+fn parse_strike(scratch: &str, actor: &str) -> (i64, i64) {
     let prefix = format!("{actor}=");
     let line = scratch
         .split(';')
@@ -785,7 +785,7 @@ fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
     i64::from(rolled[0]) + stat
 }
 
-fn play_harbormouse_roll(pack: &Path, extra_first: bool) -> (String, i64) {
+fn roll_as_harbormouse(pack: &Path, extra_first: bool) -> (String, i64) {
     let mut intents = Vec::new();
     if extra_first {
         intents.push(build_intent(
@@ -801,7 +801,7 @@ fn play_harbormouse_roll(pack: &Path, extra_first: bool) -> (String, i64) {
         "exert",
         None,
     ));
-    let (_state, output) = play_queued(pack, &[], intents);
+    let (_state, output) = run_queued(pack, &[], intents);
     let total = output.reports.into_iter().find_map(|report| match report {
         engine::roll::Report::Rolled { actor_id, roll } if actor_id == *"harbormouse" => {
             Some(roll.total)
@@ -816,7 +816,7 @@ fn play_harbormouse_roll(pack: &Path, extra_first: bool) -> (String, i64) {
 }
 
 /// The GM queues `intents`, then one round plays. Any `seated` players are at the table for it.
-fn play_queued(
+fn run_queued(
     pack: &Path,
     seated: &[&str],
     intents: Vec<spookery_protocol::QueueArgs>,
@@ -926,7 +926,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, row: String) {
 #[when(expr = "Rowan plays {word}")]
 fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
-    let (ecs_world, output) = play_queued(world.pack(), &[], vec![queued]);
+    let (ecs_world, output) = run_queued(world.pack(), &[], vec![queued]);
     let shop = "docks_shop".into();
     let items = ecs_world.places().get::<component::Item>(&shop);
     let oil = items.get("lamp_oil").copied().map_or(-1, i64::from);

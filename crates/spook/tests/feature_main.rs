@@ -106,7 +106,7 @@ const HOST: &[&str] = &[
 ];
 
 /// The folders and loose feature files under `tests/features` this program runs.
-fn feature_dirs() -> Vec<PathBuf> {
+fn list_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::fs::read_dir("tests/features")
         .unwrap_or_else(|err| panic!("read tests/features: {err}"))
         .map(|entry| entry.unwrap_or_else(|err| panic!("read tests/features: {err}")).path())
@@ -161,7 +161,7 @@ async fn run_dir(dir: &Path) -> bool {
 
 fn main() {
     let limit = read_scenario_limit();
-    let dirs = feature_dirs();
+    let dirs = list_dirs();
     let failed = std::sync::atomic::AtomicBool::new(false);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {

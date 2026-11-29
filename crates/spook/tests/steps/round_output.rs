@@ -100,7 +100,7 @@ async fn the_player_sends_a_verb(world: &mut World, actor: String) {
 
 #[then(expr = "the commit reply lists one roll")]
 fn the_commit_reply_lists_one_roll(world: &mut World) {
-    let body = commit_body(world);
+    let body = read_commit_body(world);
     let rolls = body["rolls"]
         .as_array()
         .unwrap_or_else(|| panic!("rolls\n{}", world.stdout));
@@ -109,7 +109,7 @@ fn the_commit_reply_lists_one_roll(world: &mut World) {
 
 #[then(expr = "the commit reply lists the committed round's dice line")]
 fn the_commit_reply_lists_the_dice(world: &mut World) {
-    let body = commit_body(world);
+    let body = read_commit_body(world);
     let dice = body["dice"]
         .as_array()
         .unwrap_or_else(|| panic!("no dice\n{}", world.stdout));
@@ -179,6 +179,6 @@ async fn queue_verb(world: &mut World, actor: &str, verb_id: &str, place: Option
     );
 }
 
-fn commit_body(world: &World) -> Value {
+fn read_commit_body(world: &World) -> Value {
     host::read_reply(&world.stdout)
 }
