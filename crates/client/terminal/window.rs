@@ -91,7 +91,7 @@ impl Palette {
 
     /// A rounded border with `title` on it: plum with an amber title when `is_highlighted`, else
     /// mulberry with a tangerine title.
-    fn titled_border(self, title: &str, is_highlighted: bool) -> Block<'static> {
+    fn build_titled_border(self, title: &str, is_highlighted: bool) -> Block<'static> {
         let (border_color, title_color) = if is_highlighted {
             (PLUM, AMBER)
         } else {
@@ -150,7 +150,7 @@ impl Window {
         self.draw(view)?;
         while let Some(event) = self.event_stream.next().await {
             let key_request = match event.map_err(Error::Io)? {
-                Event::Key(key) => self.screen.on_key(key, commands),
+                Event::Key(key) => self.screen.handle_key(key, commands),
                 _ => None,
             };
             self.draw(view)?;
@@ -178,7 +178,7 @@ impl Drop for Window {
     }
 }
 
-/// What a key asks play to do, from `Screen::on_key` to `Window::next_line`.
+/// What a key asks play to do, from `Screen::handle_key` to `Window::next_line`.
 #[derive(Debug, PartialEq)]
 enum KeyRequest {
     /// Send this line, as the plain surface sends a typed one.
@@ -215,7 +215,7 @@ struct PcPicker {
 impl PcPicker {
     /// Moves the selection to the open PC above or below with Up and Down. Enter returns the
     /// selected PC's id.
-    fn on_key(&mut self, code: KeyCode) -> Option<String> {
+    fn handle_key(&mut self, code: KeyCode) -> Option<String> {
         let selected_index = self.list_state.selected()?;
         let is_open = |index: &usize| self.rows[*index].open_id.is_some();
         let next_index = match code {
@@ -276,7 +276,7 @@ impl Screen {
                 pc_names,
                 ..
             } => {
-                let rows = text::pc_picker_rows(open, taken, pc_names);
+                let rows = text::build_pc_picker_rows(open, taken, pc_names);
                 let first_open_index = rows.iter().position(|row| row.open_id.is_some());
                 let list_state = ListState::default().with_selected(first_open_index);
                 self.pc_picker = Some(PcPicker { rows, list_state });
@@ -355,14 +355,14 @@ impl Screen {
         };
         Line::from(vec![
             self.palette
-                .span(text::speaker_label(speech), speaker_color),
+                .span(text::render_speaker_label(speech), speaker_color),
             self.palette.span(format!(": {}", speech.text), PARCHMENT),
         ])
     }
 
     /// Handles a key event and returns what it asks play to do. Only presses count, since
     /// Windows also reports releases.
-    fn on_key(&mut self, key: KeyEvent, commands: &[String]) -> Option<KeyRequest> {
+    fn handle_key(&mut self, key: KeyEvent, commands: &[String]) -> Option<KeyRequest> {
         if key.kind != KeyEventKind::Press {
             return None;
         }
@@ -370,7 +370,7 @@ impl Screen {
             return Some(KeyRequest::Quit);
         }
         if let Some(pc_picker) = &mut self.pc_picker {
-            let pc_id = pc_picker.on_key(key.code)?;
+            let pc_id = pc_picker.handle_key(key.code)?;
             self.pc_picker = None;
             return Some(KeyRequest::Send(pc_id));
         }
@@ -404,8 +404,8 @@ impl Screen {
     }
 
     /// Where each part of the screen goes in `area` with the tab box as it stands.
-    fn areas(&self, area: Rect, view: Option<&protocol::View>) -> ScreenAreas {
-        ScreenAreas::new(area, self.tab_box.content_rows(view))
+    fn build_areas(&self, area: Rect, view: Option<&protocol::View>) -> ScreenAreas {
+        ScreenAreas::new(area, self.tab_box.count_content_rows(view))
     }
 
     fn draw(&mut self, frame: &mut Frame, view: Option<&protocol::View>) {
@@ -415,7 +415,7 @@ impl Screen {
             Block::new().style(Style::new().bg(palette.color(VOID))),
             area,
         );
-        let areas = self.areas(area, view);
+        let areas = self.build_areas(area, view);
         self.draw_title(frame, areas.title_rect, view);
         self.draw_rule(frame, areas.rule_rect);
         if self.pc_picker.is_some() {
@@ -469,7 +469,9 @@ impl Screen {
                 .add_modifier(Modifier::BOLD)
         }));
         let mut pc_label = view
-            .and_then(|view| text::actor_ids_and_names(view).find(|(id, _)| **id == view.viewer))
+            .and_then(|view| {
+                text::list_actor_ids_and_names(view).find(|(id, _)| **id == view.viewer)
+            })
             .map(|(_, name)| name.clone())
             .unwrap_or_default();
         if let Some(round_index) = self.last_round_index {
@@ -507,7 +509,7 @@ impl Screen {
 
     fn draw_pc_picker(&mut self, frame: &mut Frame, area: Rect) {
         let palette = self.palette;
-        let border = palette.titled_border(text::PC_PICKER_HEADING, true);
+        let border = palette.build_titled_border(text::PC_PICKER_HEADING, true);
         let highlight_style = palette.style(GOLD).add_modifier(Modifier::BOLD);
         let (open_style, taken_style) = (palette.style(PARCHMENT), palette.style(ASH));
         let Some(pc_picker) = &mut self.pc_picker else {
@@ -522,7 +524,7 @@ impl Screen {
                 } else {
                     taken_style
                 };
-                ListItem::new(row.label()).style(style)
+                ListItem::new(row.render_label()).style(style)
             })
             .collect();
         if pc_picker.list_state.selected().is_none() {
@@ -539,7 +541,7 @@ impl Screen {
     fn draw_help_popup(&self, frame: &mut Frame, area: Rect, help_text: &str) {
         let palette = self.palette;
         let border = palette
-            .titled_border("Help", true)
+            .build_titled_border("Help", true)
             .title_bottom(palette.span(" Esc closes ", TANGERINE));
         let help = Paragraph::new(help_text.to_string())
             .style(palette.style(PARCHMENT))
@@ -581,7 +583,7 @@ mod tests {
     const RECORDING: &str = include_str!("../../protocol/sessions/v9.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
-        screen.on_key(KeyEvent::from(code), commands)
+        screen.handle_key(KeyEvent::from(code), commands)
     }
 
     fn type_text(screen: &mut Screen, text: &str, commands: &[String]) {
@@ -653,7 +655,7 @@ mod tests {
         pick_rect: fn(&ScreenAreas) -> Option<Rect>,
     ) -> String {
         let buffer = draw(screen, view, 80, 24);
-        let rect = pick_rect(&screen.areas(buffer.area, view)).unwrap();
+        let rect = pick_rect(&screen.build_areas(buffer.area, view)).unwrap();
         text_inside(&buffer, rect)
     }
 

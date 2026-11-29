@@ -45,7 +45,7 @@ pub(super) struct Seats {
 impl Seats {
     /// The claimed PCs, sorted, so a round records the same `actors_present` bytes. A claim
     /// whose connection dropped is still present.
-    pub(super) fn presence(&self) -> Presence {
+    pub(super) fn build_presence(&self) -> Presence {
         let mut actors_present: Vec<ActorId> = self
             .claims
             .iter()
@@ -76,7 +76,7 @@ impl Seats {
             .find(|claim| claim.actor_id == *actor_id)
     }
 
-    pub(super) fn connection(&self, conn: ConnId) -> Option<&Connection> {
+    pub(super) fn find_connection(&self, conn: ConnId) -> Option<&Connection> {
         self.connections
             .iter()
             .find(|connection| connection.id == conn)
@@ -134,7 +134,7 @@ impl Claim {
     }
 
     /// The kept messages after `last_seq`, and whether any were dropped past `MISSED_MESSAGE_CAP`.
-    pub(super) fn messages_after(&self, last_seq: u64) -> (Vec<ServerMessage>, bool) {
+    pub(super) fn list_messages_after(&self, last_seq: u64) -> (Vec<ServerMessage>, bool) {
         let missed_messages = self
             .kept
             .iter()

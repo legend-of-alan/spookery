@@ -10,7 +10,7 @@ use spookery_engine::{tape, ActorId, Presence, Reason, RecipientLine};
 use tokio::sync::{oneshot, watch};
 
 use super::gm::{self, Reply};
-use super::idle::{self, now_stamp};
+use super::idle;
 use super::message_body;
 use super::seat::{Claim, ConnId, Connection, MessageSender, Seats};
 use super::Error;
@@ -28,7 +28,7 @@ pub(crate) fn commit_then_fast_forward(
     session: &mut spookery_engine::Session,
     presence: &Presence,
 ) -> Result<Vec<spookery_engine::round::Output>, Reason> {
-    let wall = now_stamp();
+    let wall = idle::format_now();
     session.commit_then_fast_forward(presence, &wall)
 }
 
@@ -147,7 +147,7 @@ impl Host {
                     reply,
                 } => {
                     self.tool_call = Some((conn, Vec::new()));
-                    if self.seats.connection(conn).is_some() {
+                    if self.seats.find_connection(conn).is_some() {
                         self.handle_message(conn, Ok(message));
                     } else {
                         let refused = ServerBody::Refused(Reason::NotInSpec.into());
@@ -175,7 +175,9 @@ impl Host {
         seat: Seat,
         out: MessageSender,
     ) -> Result<(), Box<ServerMessage>> {
-        if seat == Seat::Gm && (self.seats.gm.is_some() || self.seats.connection(conn).is_some()) {
+        if seat == Seat::Gm
+            && (self.seats.gm.is_some() || self.seats.find_connection(conn).is_some())
+        {
             tracing::debug!(conn_id = %conn, code = Reason::TableFull.as_str(), "GM seat refused");
             let seq = self.next_seq();
             let refused = stamp_message(seq, None, ServerBody::Refused(Reason::TableFull.into()));
@@ -223,7 +225,7 @@ impl Host {
 
     /// The hello's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
     fn open_and_taken(&self) -> (Vec<String>, Vec<String>) {
-        let presence = self.seats.presence();
+        let presence = self.seats.build_presence();
         self.session.pcs().map(ActorId::to_string).partition(|id| {
             !presence
                 .actors_present
@@ -235,7 +237,7 @@ impl Host {
     fn handle_message(&mut self, conn: ConnId, received: Result<ClientMessage, Rejection>) {
         let Some(seat) = self
             .seats
-            .connection(conn)
+            .find_connection(conn)
             .map(|connection| connection.seat)
         else {
             return;
@@ -272,7 +274,7 @@ impl Host {
         else {
             return self.reply(conn, id, ServerBody::Refused(Reason::ChoosePc.into()));
         };
-        let presence = self.seats.presence();
+        let presence = self.seats.build_presence();
         let body = match command.as_str() {
             "release" if try_parse_args::<NoArgs>(&args).is_some() => {
                 return self.release_claim(conn, id)
@@ -329,7 +331,7 @@ impl Host {
             Err(code) => return self.reply(conn, id, ServerBody::Refused(code.into())),
         };
         let [resume, view] =
-            match build_resume_and_view(&self.session, &self.seats.presence(), &actor_id) {
+            match build_resume_and_view(&self.session, &self.seats.build_presence(), &actor_id) {
                 Ok(bodies) => bodies,
                 Err(code) => {
                     if fresh {
@@ -353,7 +355,7 @@ impl Host {
     /// A new claim on a free PC, named by id or name, under a new token, with the speech this PC
     /// heard before.
     fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, ServerBody), Reason> {
-        let presence = self.seats.presence();
+        let presence = self.seats.build_presence();
         if presence.actors_present.len() >= MAX_PLAYER_SEATS {
             return Err(Reason::TableFull);
         }
@@ -406,7 +408,7 @@ impl Host {
         to: &Audience,
         text: &str,
     ) {
-        let presence = self.seats.presence();
+        let presence = self.seats.build_presence();
         match self.session.say_as_player(&presence, actor_id, to, text) {
             Ok(speech) => self.notify_recipients(&speech, Some((conn, id))),
             Err(refusal) => self.reply(conn, id, ServerBody::Refused(refusal)),
@@ -425,7 +427,7 @@ impl Host {
         target: Option<String>,
     ) {
         let gm = self.seats.gm;
-        let presence = self.seats.presence();
+        let presence = self.seats.build_presence();
         let target = target.filter(|target| !target.is_empty());
         let reply =
             match self
@@ -457,7 +459,7 @@ impl Host {
         match commit_then_fast_forward(&mut self.session, &presence) {
             Ok(outputs) => {
                 self.reply(conn, id, reply);
-                self.after_rounds(&outputs);
+                self.notify_after_rounds(&outputs);
             }
             Err(code) => self.reply(conn, id, ServerBody::Refused(code.into())),
         }
@@ -467,10 +469,10 @@ impl Host {
         if self.seats.gm != Some(conn) {
             return self.reply(conn, id, ServerBody::Refused(Reason::NotInSpec.into()));
         }
-        let presence = self.seats.presence();
+        let presence = self.seats.build_presence();
         let reply = gm::run(&mut self.session, &presence, &body.kind, &body.args)
             .unwrap_or_else(Reply::refused);
-        self.after_rounds(&reply.outputs);
+        self.notify_after_rounds(&reply.outputs);
         match &reply.speech {
             Some(speech) => self.notify_recipients(speech, Some((conn, id))),
             None => self.reply(conn, id, reply.body),
@@ -501,7 +503,7 @@ impl Host {
 
     /// The one order after rounds: a `round` to every seat, then each player's attempt outcomes,
     /// resume, view and lines, then the digest, then the idle timer restarts.
-    fn after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
+    fn notify_after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
         if outputs.is_empty() {
             return;
         }
@@ -525,7 +527,7 @@ impl Host {
                 self.send(gm, round);
             }
         }
-        let presence = self.seats.presence();
+        let presence = self.seats.build_presence();
         for actor_id in players {
             let mut bodies: Vec<ServerBody> = outputs
                 .iter()
@@ -602,7 +604,7 @@ impl Host {
             let body = ServerBody::Presence {
                 actors_present: self
                     .seats
-                    .presence()
+                    .build_presence()
                     .actors_present
                     .into_iter()
                     .map(String::from)
@@ -669,7 +671,7 @@ impl Host {
         let bytes = message.to_text().into_bytes();
         if self
             .seats
-            .connection(conn)
+            .find_connection(conn)
             .is_some_and(|connection| !connection.out.send(bytes))
         {
             tracing::debug!(conn_id = %conn, "outbound queue full or closed");

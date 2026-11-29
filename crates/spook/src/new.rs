@@ -135,14 +135,14 @@ fn undo_write(dir: &Path, created: bool) {
     for (rel, _) in FILES.iter().rev() {
         let _ = fs::remove_file(dir.join(rel));
     }
-    let mut dirs = parent_dirs();
+    let mut dirs = list_parent_dirs();
     dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
     for rel in dirs {
         let _ = fs::remove_dir(dir.join(rel));
     }
 }
 
-fn parent_dirs() -> Vec<std::path::PathBuf> {
+fn list_parent_dirs() -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
     for (rel, _) in FILES {
         let mut path = Path::new(rel);

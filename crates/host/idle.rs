@@ -35,11 +35,11 @@ pub(super) async fn run(
     }
 }
 
-pub(super) fn now_stamp() -> String {
+pub(super) fn format_now() -> String {
     format_utc(Utc::now())
 }
 
-fn elapsed_secs(last_round_at: &str, now: DateTime<Utc>) -> Result<u64, Reason> {
+fn count_elapsed_secs(last_round_at: &str, now: DateTime<Utc>) -> Result<u64, Reason> {
     let last = parse_utc(last_round_at)?;
     Ok(u64::try_from((now - last).num_seconds()).unwrap_or(0))
 }
@@ -61,7 +61,7 @@ fn format_utc(now: DateTime<Utc>) -> String {
 /// Returns whether `world_time` advanced.
 pub(super) fn play_if_due(session: &mut spookery_engine::Session) -> Result<bool, Reason> {
     let now = Utc::now();
-    let elapsed = elapsed_secs(&session.world().last_round_at, now)?;
+    let elapsed = count_elapsed_secs(&session.world().last_round_at, now)?;
     if elapsed < session.budget().round_every_real_seconds {
         return Ok(false);
     }
