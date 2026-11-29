@@ -15,17 +15,18 @@
 
 use std::sync::Arc;
 
-use crate::canon::story;
+use crate::canon::{self, story, Canon};
 use crate::ecs::change::{self, Change, ChangeValue};
 use crate::ecs::component::meter::{self, Meter};
 use crate::ecs::component::modifier;
 use crate::ecs::component::{self, ActorLocation, Component};
 use crate::ecs::id::ActorId;
-use crate::ecs::{self, Presence, Save, WindowCount};
+use crate::ecs::{self, Presence, WindowCount};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::effect::{self, Effect};
 use crate::session;
+use crate::store::save;
 use crate::testing::copy_pack;
 
 use super::support::{runner_config, TempPack};
@@ -68,11 +69,11 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let actor_items = &format!("{mouse_items}    mira:\n      brass_key: 1\n");
     let edited = text.replacen(mouse_items, actor_items, 1);
     assert!(edited.contains(actor_items), "Mira holds no key");
-    let edited = crate::store::save::parse(&edited).expect("the edited save reads");
-    let edited = crate::store::save::emit(&edited).expect("the edited save writes");
+    let edited = save::parse(&edited).expect("the edited save reads");
+    let edited = save::emit(&edited).expect("the edited save writes");
     std::fs::write(&path, edited).expect("write the save");
     let opened = session::Session::open(&pack.0).expect("docks pack opens");
-    let mut canon = opened.canon().clone();
+    let mut canon = canon::load(&pack.0).expect("the docks canon");
     canon.budget.max_state_keys_mutated = 1000;
     let key = canon.items.get_mut("brass_key").expect("the brass key");
     key.tags.push("weapon".to_string());
@@ -106,7 +107,8 @@ fn nested_rollbacks_put_the_save_back_exactly() {
             _ => canon.meters.insert(key.to_string(), def),
         };
     }
-    let mut world = ecs::World::new(Save::clone(opened.world()), Arc::new(canon));
+    let opened_save = save::emit(opened.world()).expect("the docks save writes");
+    let mut world = parse_world(&opened_save, &Arc::new(canon));
     for (entity_id, key) in &carried {
         let def = world.canon().meter_def(entity_id.as_ref(), key);
         let base = Meter::at_base(def.expect("the meter's def"));
@@ -114,39 +116,43 @@ fn nested_rollbacks_put_the_save_back_exactly() {
         put.expect("the meter goes on");
     }
     world.accept();
-    let session = session::Session::from_parts(&pack.0, world);
+    let start_save = save::emit(&world).expect("the start save writes");
     let mut runner = TestRunner::new(runner_config());
     runner
         .run(&prop::collection::vec(pick_step(), 1..40), |steps| {
-            play_steps(&session, &steps)
+            play_steps(&start_save, world.canon(), &steps)
         })
         .unwrap_or_else(|err| panic!("rollback property failed: {err}"));
 }
 
-/// A savepoint, with the save and the counted keys as they were when it was taken.
+/// A savepoint, with the save text and the counted keys as they were when it was taken.
 struct Open {
     point: crate::ecs::Savepoint,
-    saved: ecs::Save,
+    saved: String,
     keys: usize,
 }
 
-fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), TestCaseError> {
+/// A world read from the save `text`, against `canon`.
+fn parse_world(text: &str, canon: &Arc<Canon>) -> ecs::World {
+    ecs::World::new(
+        save::parse(text).expect("the save reads"),
+        Arc::clone(canon),
+    )
+}
+
+fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
-    let canon = session.canon();
-    let mut world = ecs::World::new(
-        Save::clone(session.world()),
-        Arc::clone(session.world().canon()),
-    );
+    let mut world = parse_world(start_save, canon);
     world.open_round();
     let intent = mira_intent();
     let mira = ActorId::from("mira");
     let open_at = |world: &ecs::World| Open {
         point: world.savepoint(),
-        saved: Save::clone(world),
+        saved: save::emit(world).expect("the save writes"),
         keys: world.keys_counted(),
     };
     let mut open = vec![open_at(&world)];
-    let mut taken = ecs::World::new(Save::clone(&world), Arc::clone(world.canon()));
+    let mut taken = parse_world(start_save, canon);
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Savepoint => open.push(open_at(&world)),
@@ -158,7 +164,7 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
             Step::Take if open.len() == 1 => {
                 let changes = world.take_changes();
                 every_moved_meter_is_reported(&taken, &world, &changes)?;
-                taken = ecs::World::new(Save::clone(&world), Arc::clone(world.canon()));
+                taken = parse_world(&save::emit(&world).expect("the save writes"), canon);
             }
             Step::Take => {}
             Step::Expire => {
@@ -216,10 +222,11 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
 
 fn roll_back(world: &mut ecs::World, at: Open) -> Result<(), TestCaseError> {
     world.rollback(at.point);
-    if **world != at.saved {
+    let now = save::emit(world).expect("the save writes");
+    if now != at.saved {
         return Err(TestCaseError::fail(format!(
-            "the rollback left {:#?}\ninstead of {:#?}",
-            world, at.saved
+            "the rollback left\n{now}\ninstead of\n{}",
+            at.saved
         )));
     }
     if world.keys_counted() != at.keys {

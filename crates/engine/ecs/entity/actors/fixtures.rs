@@ -1,6 +1,8 @@
 //! The actor lifecycle only fixtures need: production has no path that adds or removes an actor.
 //! Each component goes through its production writer where one exists.
 
+use std::collections::BTreeMap;
+
 use crate::ecs::component::{self, Meter};
 use crate::ecs::id::ActorId;
 use crate::ecs::{entity, nested_map, Writer};
@@ -25,73 +27,75 @@ impl Writer<'_, entity::Actors> {
 
     /// Add `to`, standing at `place`, with everything `from` has.
     pub fn copy_actor(&mut self, from: &ActorId, to: &ActorId, place: &str) -> Result<(), Reason> {
-        let entity::Actors {
-            control_type,
-            place: _,
-            wielded,
-            visited,
-            acts,
-            items,
-            meters,
-            modifiers,
-            flags,
-        } = (*self.components).clone();
-        self.add_actor(to, *control_type.get(from).ok_or(Reason::UnknownId)?, place);
-        let act = acts.get(from).cloned();
+        let actors = &*self.components;
+        let control_type = *actors.control_type.get(from).ok_or(Reason::UnknownId)?;
+        let act = actors.acts.get(from).cloned();
+        let wielded = actors.wielded.get(from).cloned();
+        let items = collect_entries(&actors.items, from);
+        let visited = collect_entries(&actors.visited, from);
+        let meters = collect_entries(&actors.meters, from);
+        let modifiers = collect_entries(&actors.modifiers, from);
+        let flags = collect_entries(&actors.flags, from);
+        self.add_actor(to, control_type, place);
         (self.components.acts).set(self.transaction, to.clone(), act, [])?;
-        for (id, count) in nested_map::entries_of(&items, from) {
-            (self.get_mut::<component::Item>(to)).shift(id, (*count).into(), None)?;
+        for (id, count) in items {
+            (self.get_mut::<component::Item>(to)).shift(&id, count.into(), None)?;
         }
-        let wielded = wielded.get(from).map(String::as_str);
-        (self.get_mut::<component::WieldedItem>(to)).set(wielded)?;
-        for (place_id, path_ids) in nested_map::entries_of(&visited, from) {
-            (self.get_mut::<component::Visit>(to)).set(place_id, path_ids.clone())?;
+        (self.get_mut::<component::WieldedItem>(to)).set(wielded.as_deref())?;
+        for (place_id, path_ids) in visited {
+            (self.get_mut::<component::Visit>(to)).set(&place_id, path_ids)?;
         }
-        for (key, meter) in nested_map::entries_of(&meters, from) {
-            self.get_mut::<Meter>(to).set(key, Some(*meter))?;
+        for (key, meter) in meters {
+            self.get_mut::<Meter>(to).set(&key, Some(meter))?;
         }
-        for (id, modifier) in nested_map::entries_of(&modifiers, from) {
-            (self.get_mut::<component::Modifier>(to)).set(id, Some(modifier.clone()))?;
+        for (id, modifier) in modifiers {
+            (self.get_mut::<component::Modifier>(to)).set(&id, Some(modifier))?;
         }
-        for (key, ()) in nested_map::entries_of(&flags, from) {
-            self.get_mut::<component::Flag>(to).set(key, true)?;
+        for (key, ()) in flags {
+            self.get_mut::<component::Flag>(to).set(&key, true)?;
         }
         Ok(())
     }
 
     /// Take `actor` off every store, `control_type` last.
     pub fn remove_actor(&mut self, actor: &ActorId) -> Result<(), Reason> {
-        let entity::Actors {
-            control_type: _,
-            place: _,
-            wielded: _,
-            visited,
-            acts: _,
-            items,
-            meters,
-            modifiers,
-            flags,
-        } = (*self.components).clone();
+        let actors = &*self.components;
+        let visited = collect_entries(&actors.visited, actor);
+        let items = collect_entries(&actors.items, actor);
+        let meters = collect_entries(&actors.meters, actor);
+        let modifiers = collect_entries(&actors.modifiers, actor);
+        let flags = collect_entries(&actors.flags, actor);
         (self.get_mut::<component::WieldedItem>(actor)).set(None)?;
-        for (id, count) in nested_map::entries_of(&items, actor) {
-            (self.get_mut::<component::Item>(actor)).shift(id, -i64::from(*count), None)?;
+        for (id, count) in items {
+            (self.get_mut::<component::Item>(actor)).shift(&id, -i64::from(count), None)?;
         }
-        for (id, _) in nested_map::entries_of(&modifiers, actor) {
-            self.get_mut::<component::Modifier>(actor).set(id, None)?;
+        for (id, _) in modifiers {
+            self.get_mut::<component::Modifier>(actor).set(&id, None)?;
         }
-        for (key, _) in nested_map::entries_of(&meters, actor) {
-            self.get_mut::<Meter>(actor).set(key, None)?;
+        for (key, _) in meters {
+            self.get_mut::<Meter>(actor).set(&key, None)?;
         }
-        for (key, ()) in nested_map::entries_of(&flags, actor) {
-            self.get_mut::<component::Flag>(actor).set(key, false)?;
+        for (key, ()) in flags {
+            self.get_mut::<component::Flag>(actor).set(&key, false)?;
         }
         let (components, transaction) = (&mut *self.components, &mut *self.transaction);
-        for (place, _) in nested_map::entries_of(&visited, actor) {
-            let entry = (actor.clone(), place.to_string());
+        for (place, _) in visited {
+            let entry = (actor.clone(), place);
             components.visited.set(transaction, entry, None, [])?;
         }
         components.acts.set(transaction, actor.clone(), None, [])?;
         components.place.put(transaction, actor, None);
         (components.control_type).set(transaction, actor.clone(), None, [])
     }
+}
+
+/// `actor`'s entries in `map`, as owned pairs.
+fn collect_entries<V: Clone>(
+    map: &BTreeMap<(ActorId, String), V>,
+    actor: &ActorId,
+) -> Vec<(String, V)> {
+    let entries = nested_map::entries_of(map, actor);
+    entries
+        .map(|(id, value)| (id.to_owned(), value.clone()))
+        .collect()
 }

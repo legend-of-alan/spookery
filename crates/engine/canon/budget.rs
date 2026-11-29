@@ -9,7 +9,7 @@ use crate::diagnostic::{parse_tagged, Diagnostic};
 
 const SCHEMA: &str = "budget";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Budget {
     pub max_intents_applied: u64,
     pub max_npcs_acting: u64,

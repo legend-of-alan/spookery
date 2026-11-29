@@ -29,7 +29,7 @@ use crate::Reason;
 
 /// The save as the file holds it: the clock and each collection's components. It has no canon
 /// and no writers; `World::new` opens it to read and write.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Save {
     pub schema: String,
@@ -61,7 +61,6 @@ pub struct Save {
 
 /// The ECS world, which owns every component, like Bevy's `World`: the save, the pack's canon it
 /// is read against, and the round's transaction. A `World` never exists without its canon.
-#[derive(Debug)]
 pub struct World {
     save: Save,
     canon: Arc<Canon>,
@@ -188,6 +187,11 @@ impl World {
 
     pub fn canon(&self) -> &Arc<Canon> {
         &self.canon
+    }
+
+    /// The save, given back when the world is done with it.
+    pub(crate) fn into_save(self) -> Save {
+        self.save
     }
 
     /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.

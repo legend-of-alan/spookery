@@ -68,8 +68,8 @@ pub(crate) trait History {
 
 /// One component's value, and beside it the inverse of each change made since the last accept,
 /// oldest first, each tagged with the change number the transaction gave it. The file holds the
-/// value alone. Clones and comparisons see the value alone too: a copy holds no round.
-#[derive(Debug, Serialize, Deserialize)]
+/// value alone.
+#[derive(Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Store<T: Undo> {
     value: T,
@@ -77,25 +77,11 @@ pub struct Store<T: Undo> {
     history: Vec<(u64, T::Inverse)>,
 }
 
-impl<T: Undo + Clone> Clone for Store<T> {
-    fn clone(&self) -> Self {
-        Store::from(self.value.clone())
-    }
-}
-
 impl<T: Undo + Default> Default for Store<T> {
     fn default() -> Self {
         Store::from(T::default())
     }
 }
-
-impl<T: Undo + PartialEq> PartialEq for Store<T> {
-    fn eq(&self, other: &Self) -> bool {
-        self.value == other.value
-    }
-}
-
-impl<T: Undo + Eq> Eq for Store<T> {}
 
 impl<T: Undo> From<T> for Store<T> {
     fn from(value: T) -> Self {
@@ -168,7 +154,7 @@ impl<T: Entries> Store<T> {
 
 /// Holds a value for every actor. Production code can only set a value for an actor already
 /// present; adding and taking one off are for the actor lifecycle only fixtures run.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DenseStore<V: PartialEq + Debug>(Store<BTreeMap<ActorId, V>>);
 

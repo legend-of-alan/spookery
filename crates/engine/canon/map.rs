@@ -224,7 +224,7 @@ impl<'c> Exit<'c> {
 }
 
 /// The pack's paths, and the index of each place's exits and of each path's id.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Paths {
     path_defs: Vec<PathDef>,
     /// Each place's exits, as indexes into `path_defs` in file order.

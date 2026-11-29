@@ -14,8 +14,7 @@ use crate::Reason;
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
 /// counted, each change for the next take, the memory lines, and the number the next inverse is
 /// tagged with. At rest it has no limits and no change made.
-/// `Clone` gives one at rest and any two are equal: a copy of the save holds no round.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Transaction {
     /// The round's limits, or `None` at rest.
     limits: Option<Limits>,
@@ -29,19 +28,11 @@ pub(crate) struct Transaction {
     change_no: u64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 struct Limits {
     keys: usize,
     memory_writes: u64,
 }
-
-impl PartialEq for Transaction {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-impl Eq for Transaction {}
 
 impl Transaction {
     /// Count `key` toward the budget: `BUDGET` when it is new and the round's keys are spent.
@@ -266,26 +257,30 @@ mod tests {
 
     use crate::ecs::component::meter::Meter;
     use crate::ecs::id::{ActorId, PlaceId, StoryId};
-    use crate::ecs::{self, component, Save};
-    use crate::{session, Reason};
+    use crate::ecs::{self, component};
+    use crate::store::save;
+    use crate::{canon, session, Reason};
+
+    fn docks_pack() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks")
+    }
 
     fn docks() -> session::Session<()> {
-        let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
-        session::Session::open(&pack).expect("open")
+        session::Session::open(&docks_pack()).expect("open")
     }
 
     #[test]
     fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
         use crate::ecs::component::modifier::{self, Modifier};
         let opened = docks();
-        let mut canon = opened.canon().clone();
+        let mut canon = canon::load(&docks_pack()).expect("the docks canon");
         let fatigue = modifier::Def {
             meter: "rest".to_string(),
             max_stacks: 1,
             hidden: false,
         };
         canon.modifiers.insert("fatigue".to_string(), fatigue);
-        let save = Save::clone(opened.world());
+        let save = save::parse(&save::emit(opened.world()).unwrap()).expect("the save reads");
         let mut world = ecs::World::new(save, Arc::new(canon));
         world.open_round();
         let mira = ActorId::from("mira");
@@ -328,7 +323,7 @@ mod tests {
         let mut session = docks();
         let world = session.world_mut();
         world.open_round();
-        let before = Save::clone(world);
+        let before = save::emit(world).unwrap();
         let point = world.savepoint();
         let nell = ActorId::from("nell");
         world
@@ -336,7 +331,8 @@ mod tests {
             .add_actor(&nell, component::ControlType::Npc, "docks_shop");
         assert!(world.actors().contains(&nell), "Nell is added");
         world.rollback(point);
-        assert_eq!(**world, before, "her control type and place both go");
+        let after = save::emit(world).unwrap();
+        assert_eq!(after, before, "her control type and place both go");
     }
 
     #[test]
@@ -344,7 +340,7 @@ mod tests {
         let mut session = docks();
         let world = session.world_mut();
         world.open_round();
-        let before = Save::clone(world);
+        let before = save::emit(world).unwrap();
         let place = world
             .places_mut()
             .get_mut::<component::Flag>(&PlaceId::from("nowhere"))
@@ -363,6 +359,6 @@ mod tests {
             Err(Reason::UnknownId),
             "the pack has no story nowhere"
         );
-        assert_eq!(**world, before, "the save is unchanged");
+        assert_eq!(save::emit(world).unwrap(), before, "the save is unchanged");
     }
 }

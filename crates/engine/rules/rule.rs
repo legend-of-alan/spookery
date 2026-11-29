@@ -271,7 +271,7 @@ pub(crate) enum NarrateTo {
     Present,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Rules {
     rules: Vec<Rule>,
 }

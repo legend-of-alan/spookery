@@ -399,7 +399,7 @@ pub(crate) fn load(
                 .at_key_path("schema"),
         ]
     })?;
-    let save = parse(text)?;
+    let mut save = parse(text)?;
     let live = journal::read_live_records(root).unwrap_or_default();
     let mut diagnostics = diagnose_text(&save, bytes);
     if let Some(diagnostic) = find_rev_mismatch(root, find_tip_pack_rev(&live, &save), bytes) {
@@ -436,9 +436,11 @@ pub(crate) fn load(
         }
     }
     if let Some(canon) = canon.filter(|_| !has_later) {
-        if let Err(more) = check(&ecs::World::new(save.clone(), Arc::clone(canon))) {
+        let world = ecs::World::new(save, Arc::clone(canon));
+        if let Err(more) = check(&world) {
             diagnostics.extend(more);
         }
+        save = world.into_save();
     }
     if diagnostics.is_empty() {
         Ok(save)
@@ -542,7 +544,6 @@ mod tests {
             let save = parse(&text).unwrap();
             let emitted = emit(&save).unwrap();
             assert_eq!(emitted, text);
-            assert_eq!(parse(&emitted).unwrap(), save);
         }
     }
 }

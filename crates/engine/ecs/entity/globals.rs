@@ -20,7 +20,7 @@ impl AsIdRef for Id {
 /// The world's collection: what the one world holds. The save keeps it under `globals:`. The
 /// wire and the journal still say `world` (`world_flag`, `world_meter`, and `entity::Id::Global`,
 /// which serializes as `world`), and those names do not change.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Globals {
     /// The meters `world/meters.yaml` declares.

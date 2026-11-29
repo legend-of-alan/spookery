@@ -18,11 +18,12 @@ use std::sync::Arc;
 
 use crate::canon::Canon;
 use crate::ecs::id::{ActorId, PlaceId};
-use crate::ecs::{self, component, Save};
+use crate::ecs::{self, component};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::effect::{self, Effect};
 use crate::session;
+use crate::store::save;
 use crate::testing::copy_pack;
 
 use super::support::{runner_config, TempPack};
@@ -56,25 +57,27 @@ fn random_item_changes_never_leave_a_negative_count() {
     );
     let mut runner = TestRunner::new(runner_config());
     let strategy = pick_changes(&actors, &places);
+    let start_save = save::emit(session.world()).expect("the docks save writes");
     runner
-        .run(&strategy, |steps| apply_changes(&session, &steps))
+        .run(&strategy, |steps| {
+            apply_changes(&session, &start_save, &steps)
+        })
         .unwrap_or_else(|err| panic!("inventory property failed: {err}"));
 }
 
 fn apply_changes(
     session: &session::Session<()>,
+    start_save: &str,
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
     let nobody = crate::ecs::Presence::default();
     let canon = session.canon();
-    let mut world = ecs::World::new(
-        Save::clone(session.world()),
-        Arc::clone(session.world().canon()),
-    );
+    let save = save::parse(start_save).expect("the docks save reads");
+    let mut world = ecs::World::new(save, Arc::clone(session.world().canon()));
     world.open_round();
     let intent = npc_intent();
     for step in steps {
-        let before = Save::clone(&world);
+        let before = save::emit(&world).expect("the save writes");
         let known = is_known_entity(canon, &world, &step.entity_id);
         let count = count_of(&world, &step.entity_id, &step.id);
         let outcome = item_effect(step).apply(canon, &mut world, &nobody, &intent);
@@ -112,8 +115,8 @@ fn fail(message: impl Into<String>) -> Result<(), TestCaseError> {
     Err(TestCaseError::fail(message.into()))
 }
 
-fn assert_same_save(world: &ecs::World, before: &ecs::Save) -> Result<(), TestCaseError> {
-    if **world == *before {
+fn assert_same_save(world: &ecs::World, before: &str) -> Result<(), TestCaseError> {
+    if save::emit(world).as_deref() == Ok(before) {
         Ok(())
     } else {
         fail("a refused item effect changed the save")
