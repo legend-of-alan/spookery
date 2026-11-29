@@ -124,7 +124,7 @@ pub(crate) fn run(
     let canon = Arc::clone(session.world().canon());
     let write = store::lock::take_write(session.root(), session.lock())?;
     store::write_latest_checkpoint(session, &write)?;
-    play_or_roll_back(session, |session| {
+    play_or_rollback(session, |session| {
         let (world, queue) = session.world_and_queue_mut();
         let staged = run_stages(&canon, world, presence, wall, queue)?;
         record::run(session, staged, presence, wall, fast_forward, &write)
@@ -139,7 +139,7 @@ pub(crate) fn replay(
     presence: &Presence,
 ) -> Result<Output, Reason> {
     let canon = Arc::clone(session.world().canon());
-    play_or_roll_back(session, |session| {
+    play_or_rollback(session, |session| {
         let world = session.world_mut();
         let mut ledger = run_stages(&canon, world, presence, wall, queue)?.ledger;
         let output = record::take_output(&canon, world, presence, &mut ledger);
@@ -151,7 +151,7 @@ pub(crate) fn replay(
 /// Open a round on the session's world and `play` it. `Ok` keeps the round and clears the queue.
 /// `Err` rolls the world back to where the round opened, clock included, and keeps the queue.
 /// Either way the round closes.
-fn play_or_roll_back<Lock>(
+fn play_or_rollback<Lock>(
     session: &mut session::Session<Lock>,
     play: impl FnOnce(&mut session::Session<Lock>) -> Result<Output, Reason>,
 ) -> Result<Output, Reason> {

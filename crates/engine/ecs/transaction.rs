@@ -250,16 +250,6 @@ impl ecs::World {
         self.transaction.memories.push(line);
     }
 
-    /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.
-    pub(crate) fn bump_state_rev(&mut self) -> Result<(), Reason> {
-        self.save.state_rev = self
-            .save
-            .state_rev
-            .checked_add(1)
-            .ok_or(Reason::OutOfRange)?;
-        Ok(())
-    }
-
     /// Close the round: every store forgets its inverses, and the transaction goes back to rest.
     pub fn accept(&mut self) {
         for history in self.history_mut() {

@@ -256,7 +256,8 @@ impl<Lock> Session<Lock> {
         &self.world
     }
 
-    /// The world, to write in memory. Nothing here writes `save.yaml`.
+    /// The world, to write in memory. Writes belong inside a round or a migrate. Nothing here
+    /// writes `save.yaml`.
     pub(crate) fn world_mut(&mut self) -> &mut ecs::World {
         &mut self.world
     }
