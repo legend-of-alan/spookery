@@ -16,7 +16,7 @@ use crate::rules::rule::{Rule, Scope};
 
 const SCHEMA: &str = "cast";
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Def {
     pub control_type: spookery_protocol::ControlType,
     /// The name a player reads, the id when the pack gives none.
@@ -25,7 +25,7 @@ pub struct Def {
     pub idle: Option<IdleProfile>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IdleProfile {
     pub eligible: bool,

@@ -1,6 +1,6 @@
 use std::fs;
 
-use cucumber::when;
+use cucumber::{then, when};
 use serde_json::Value;
 
 use crate::World;
@@ -46,4 +46,12 @@ fn the_last_journal_record_is_changed(world: &mut World) {
     let changed = text.replacen(last, &record.to_string(), 1);
     assert_ne!(changed, text);
     fs::write(&path, changed).unwrap_or_else(|err| panic!("write bundle: {err}"));
+}
+
+/// Reads the clock from the host status, which shows the host's world in memory, not the journal.
+#[then(expr = "the host status still shows world_time {int} and state_rev {int}")]
+async fn the_host_status_still_shows(world: &mut World, world_time: u64, state_rev: u64) {
+    let body = host::call_status(world).await;
+    let clock = (body["world_time"].as_u64(), body["state_rev"].as_u64());
+    assert_eq!(clock, (Some(world_time), Some(state_rev)), "{body}");
 }

@@ -39,7 +39,9 @@ fn append_verbs(world: &mut World, extra: &str) {
 fn the_load_refusal_is_schema(world: &mut World) {
     assert_eq!(
         spookery_engine::diagnostic::find_reason(
-            &spookery_engine::canon::load(host::pack(world)).unwrap_err()
+            &spookery_engine::canon::load(host::pack(world))
+                .err()
+                .expect("SCHEMA refusal")
         ),
         Reason::Schema
     );

@@ -75,7 +75,7 @@ fn load_migrate_tip(pack: &Path, guard: &PackGuard) -> Result<(ecs::World, bool)
     });
     match (ahead, edited) {
         (true, true) => Err(Reason::HandEdit.into()),
-        (true, false) => Ok((load_tip_unchecked(pack, guard)?.world().clone(), false)),
+        (true, false) => Ok((load_tip_unchecked(pack, guard)?.world, false)),
         (false, _) => Ok((
             ecs::World::new(file_save, Arc::new(canon::load(pack)?)),
             edited,

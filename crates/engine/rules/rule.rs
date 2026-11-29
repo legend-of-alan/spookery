@@ -6,7 +6,7 @@ use crate::rules::cost::Cost;
 use crate::rules::expr::Expr;
 use crate::rules::{grammar, roll};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Rule {
     pub id: String,
     pub local_id: String,
@@ -271,7 +271,6 @@ pub(crate) enum NarrateTo {
     Present,
 }
 
-#[derive(Clone, Debug)]
 pub struct Rules {
     rules: Vec<Rule>,
 }

@@ -8,15 +8,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::change::{self, Change, ChangeValue};
 use super::component::{meter, Meter, Modifier};
 use super::{entity, undo, MemoryLine, Reader};
-use crate::canon::budget::Budget;
 use crate::ecs;
 use crate::Reason;
 
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
 /// counted, each change for the next take, the memory lines, and the number the next inverse is
 /// tagged with. At rest it has no limits and no change made.
-/// `Clone` gives one at rest and any two are equal: a copy of the save holds no round.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Transaction {
     /// The round's limits, or `None` at rest.
     limits: Option<Limits>,
@@ -30,25 +28,11 @@ pub(crate) struct Transaction {
     change_no: u64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 struct Limits {
     keys: usize,
     memory_writes: u64,
 }
-
-impl Clone for Transaction {
-    fn clone(&self) -> Self {
-        Transaction::default()
-    }
-}
-
-impl PartialEq for Transaction {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-impl Eq for Transaction {}
 
 impl Transaction {
     /// Count `key` toward the budget: `BUDGET` when it is new and the round's keys are spent.
@@ -83,10 +67,13 @@ impl Transaction {
     }
 }
 
-/// How far the round had come: the number the next change takes, and the length of each of the
-/// transaction's logs.
-#[derive(Clone, Copy)]
+/// How far the round had come: the save's clock, the number the next change takes, and the
+/// length of each of the transaction's logs.
 pub(crate) struct Savepoint {
+    round_index: u64,
+    world_time: u64,
+    state_rev: u64,
+    last_round_at: String,
     change_no: u64,
     keys: usize,
     changes: usize,
@@ -96,9 +83,10 @@ pub(crate) struct Savepoint {
 }
 
 impl ecs::World {
-    /// Open a round on this save under `budget`'s limits. Opening it on writes not yet accepted
+    /// Open a round on this save under its canon's budget. Opening it on writes not yet accepted
     /// would forget what the round counted, so that panics in every build.
-    pub(crate) fn open_round(&mut self, budget: &Budget) {
+    pub(crate) fn open_round(&mut self) {
+        let budget = &self.canon.budget;
         let transaction = &mut self.transaction;
         assert!(
             transaction.change_no == 0,
@@ -111,8 +99,12 @@ impl ecs::World {
     }
 
     pub(crate) fn savepoint(&self) -> Savepoint {
-        let transaction = &self.transaction;
+        let (save, transaction) = (&self.save, &self.transaction);
         Savepoint {
+            round_index: save.round_index,
+            world_time: save.world_time,
+            state_rev: save.state_rev,
+            last_round_at: save.last_round_at.clone(),
             change_no: transaction.change_no,
             keys: transaction.key_order.len(),
             changes: transaction.changes.len(),
@@ -122,12 +114,17 @@ impl ecs::World {
         }
     }
 
-    /// Undo, in every store, each change made since `point`, and cut the transaction back to it.
-    /// The round's limits stay.
+    /// Undo, in every store, each change made since `point`, put the clock back, and cut the
+    /// transaction back to it. The round's limits stay.
     pub(crate) fn rollback(&mut self, point: Savepoint) {
         for history in self.history_mut() {
             history.undo_to(point.change_no);
         }
+        let save = &mut self.save;
+        save.round_index = point.round_index;
+        save.world_time = point.world_time;
+        save.state_rev = point.state_rev;
+        save.last_round_at = point.last_round_at;
         let transaction = &mut self.transaction;
         transaction.change_no = point.change_no;
         for key in transaction.key_order.drain(point.keys..) {
@@ -256,33 +253,36 @@ impl ecs::World {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::sync::Arc;
 
     use crate::ecs::component::meter::Meter;
     use crate::ecs::id::{ActorId, PlaceId, StoryId};
-    use crate::ecs::{self, component, Save};
-    use crate::{session, Reason};
+    use crate::ecs::{self, component};
+    use crate::store::save;
+    use crate::{canon, Reason};
 
-    fn docks() -> session::Session<()> {
-        let pack = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
-        session::Session::open(&pack).expect("open")
+    const DOCKS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/packs/docks");
+
+    /// The docks save on disk, read against `canon`.
+    fn load_docks_world(canon: canon::Canon) -> ecs::World {
+        let save_path = Path::new(DOCKS_DIR).join(save::FILE);
+        let text = std::fs::read_to_string(save_path).expect("the docks save");
+        ecs::World::new(save::parse(&text).expect("the save reads"), Arc::new(canon))
     }
 
     #[test]
     fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
         use crate::ecs::component::modifier::{self, Modifier};
-        let opened = docks();
-        let mut canon = opened.canon().clone();
+        let mut canon = canon::load(Path::new(DOCKS_DIR)).expect("the docks canon");
         let fatigue = modifier::Def {
             meter: "rest".to_string(),
             max_stacks: 1,
             hidden: false,
         };
         canon.modifiers.insert("fatigue".to_string(), fatigue);
-        let save = Save::clone(opened.world());
-        let session =
-            session::Session::from_parts(opened.root(), ecs::World::new(save, Arc::new(canon)));
-        let mut world = session.start_round();
+        let mut world = load_docks_world(canon);
+        world.open_round();
         let mira = ActorId::from("mira");
         for delta in [-1, 1] {
             let shifted = world
@@ -320,9 +320,9 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let session = docks();
-        let mut world = session.start_round();
-        let before = world.clone();
+        let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
+        world.open_round();
+        let before = save::emit(world).unwrap();
         let point = world.savepoint();
         let nell = ActorId::from("nell");
         world
@@ -330,14 +330,15 @@ mod tests {
             .add_actor(&nell, component::ControlType::Npc, "docks_shop");
         assert!(world.actors().contains(&nell), "Nell is added");
         world.rollback(point);
-        assert_eq!(*world, *before, "her control type and place both go");
+        let after = save::emit(world).unwrap();
+        assert_eq!(after, before, "her control type and place both go");
     }
 
     #[test]
     fn a_flag_goes_only_on_a_place_or_story_the_pack_defines() {
-        let session = docks();
-        let mut world = session.start_round();
-        let before = world.clone();
+        let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
+        world.open_round();
+        let before = save::emit(world).unwrap();
         let place = world
             .places_mut()
             .get_mut::<component::Flag>(&PlaceId::from("nowhere"))
@@ -356,6 +357,6 @@ mod tests {
             Err(Reason::UnknownId),
             "the pack has no story nowhere"
         );
-        assert_eq!(*world, *before, "the save is unchanged");
+        assert_eq!(save::emit(world).unwrap(), before, "the save is unchanged");
     }
 }

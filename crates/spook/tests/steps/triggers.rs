@@ -918,7 +918,7 @@ pub(crate) fn play_round(
         .map(|item| (item.viewer.to_string(), item.changes.clone()))
         .collect();
     PlayedRound {
-        now: session.world().clone(),
+        now: world_of(pack),
         reports: output.reports,
         changed_keys: output.changed_keys,
         seen,

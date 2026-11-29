@@ -176,7 +176,7 @@ impl Effect {
         }
     }
 
-    /// Write this effect into the round's working copy of the save, with `presence` seated.
+    /// Write this effect into `world`, which has a round open on it, with `presence` seated.
     pub(crate) fn apply(
         self,
         canon: &Canon,

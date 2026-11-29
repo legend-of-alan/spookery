@@ -70,7 +70,7 @@ impl Session {
         &self.lock
     }
 
-    /// Play the queue with `presence` seated.
+    /// Play the queue with `presence` seated, and commit the round.
     pub fn play(
         &mut self,
         presence: &Presence,
@@ -256,12 +256,29 @@ impl<Lock> Session<Lock> {
         &self.world
     }
 
-    /// Accept `world`'s changes, swap it in and clear the queue, whose intents were aimed at
-    /// the old world. The one place a session's world changes. This does not write `save.yaml`.
-    pub(crate) fn replace_world(&mut self, mut world: ecs::World) {
-        world.accept();
-        self.world = world;
-        self.queue.clear();
+    /// Open a round on the world and pass it, with the queue, to `play`. `Ok` keeps the round
+    /// and clears the queue. `Err` rolls the world back to where the round opened, clock
+    /// included, and keeps the queue. Either way the round closes. Only this and `migrate`
+    /// write the world in place.
+    pub(crate) fn play_or_rollback<T>(
+        &mut self,
+        play: impl FnOnce(&mut ecs::World, &[Intent]) -> Result<T, Reason>,
+    ) -> Result<T, Reason> {
+        self.world.open_round();
+        let point = self.world.savepoint();
+        let played = play(&mut self.world, &self.queue);
+        match &played {
+            Ok(_) => self.queue.clear(),
+            Err(_) => self.world.rollback(point),
+        }
+        self.world.accept();
+        played
+    }
+
+    /// Migrate the world in memory as `record` says, with no round open. Nothing here writes
+    /// `save.yaml`.
+    pub(crate) fn migrate(&mut self, record: &records::MigrateRecord) -> Result<(), Reason> {
+        save::migrate(&mut self.world, record)
     }
 
     /// Gate a player's line with `presence` seated, then queue it. The line is an intent
@@ -468,14 +485,6 @@ impl<Lock> Session<Lock> {
 
     /// One row per meter that one actor, place or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
-    /// A working copy of the save with a round open on it under the pack's budget. A stage that
-    /// refuses, or a commit that fails, drops the copy and the save stays as it was.
-    pub(crate) fn start_round(&self) -> ecs::World {
-        let mut world = self.world.clone();
-        world.open_round(&self.canon().budget);
-        world
-    }
-
     fn carried_meter_rows(&self) -> Vec<String> {
         let carried = self
             .canon()

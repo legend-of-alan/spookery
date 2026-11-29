@@ -112,7 +112,9 @@ fn list_busy<Lock>(session: &session::Session<Lock>, presence: &Presence) -> Vec
         .collect()
 }
 
-/// Play the queue and commit the round. Only a session that owns the pack lock can.
+/// Play the queue and commit the round. Only a session that owns the pack lock can. A failure
+/// taking the write guard or writing the latest checkpoint leaves the world and the queue as
+/// they were.
 pub(crate) fn run(
     session: &mut session::Session,
     presence: &Presence,
@@ -120,9 +122,13 @@ pub(crate) fn run(
     fast_forward: bool,
 ) -> Result<Output, Reason> {
     let canon = Arc::clone(session.world().canon());
-    let world = session.start_round();
-    let staged = stage(&canon, world, presence, wall, session.queued_intents())?;
-    record::run(session, staged, presence, wall, fast_forward)
+    let root = session.root().to_path_buf();
+    let write = store::lock::take_write(&root, session.lock())?;
+    store::write_latest_checkpoint(session, &write)?;
+    session.play_or_rollback(|world, queue| {
+        let staged = run_stages(&canon, world, presence, wall, queue)?;
+        record::run(&root, world, staged, queue, presence, fast_forward, &write)
+    })
 }
 
 /// Play the queue a journal line kept, in memory, with the seats it recorded.
@@ -133,31 +139,30 @@ pub(crate) fn replay(
     presence: &Presence,
 ) -> Result<Output, Reason> {
     let canon = Arc::clone(session.world().canon());
-    let world = session.start_round();
-    let stages::Output {
-        world, mut ledger, ..
-    } = stage(&canon, world, presence, wall, queue)?;
-    let output = record::take_output(&canon, &world, presence, &mut ledger);
-    store::keep_in_memory(session, world)?;
-    Ok(output)
+    session.play_or_rollback(|world, _| {
+        let mut ledger = run_stages(&canon, world, presence, wall, queue)?.ledger;
+        let output = record::take_output(&canon, world, presence, &mut ledger);
+        world.bump_state_rev()?;
+        Ok(output)
+    })
 }
 
-/// Every stage but `record`, in order, on `world`, the round's working copy of the save. The
-/// candidates' rules borrow the canon, not the save, while the later stages write it.
-fn stage(
+/// Every stage but `record`, in order, on `world`, which has a round open on it. The candidates'
+/// rules borrow the canon, not the save, while the later stages write it.
+fn run_stages(
     canon: &Canon,
-    mut world: ecs::World,
+    world: &mut ecs::World,
     presence: &Presence,
     wall: &str,
     queue: &[Intent],
 ) -> Result<stages::Output, Reason> {
-    let clock = advance::run(canon, &mut world, presence, wall)?;
+    let clock = advance::run(canon, world, presence, wall)?;
     let mut dice = Dice::new(world.seed.clone(), clock.round_index);
     let mut ledger = Ledger::default();
-    let candidates = pick::run(canon, &world, presence, queue, &mut ledger)?;
+    let candidates = pick::run(canon, world, presence, queue, &mut ledger)?;
     apply::run(
         canon,
-        &mut world,
+        world,
         presence,
         candidates,
         &clock,
@@ -165,13 +170,9 @@ fn stage(
         &mut ledger,
     );
     let until = clock.world_time_after;
-    end::run(canon, &mut world, presence, until, &mut dice, &mut ledger)?;
-    travel::open_conditional_paths(canon, &mut world, presence, &mut ledger);
-    triggers::run(canon, &mut world, presence, &mut dice, &mut ledger);
-    travel::note_exits(canon, &mut world)?;
-    Ok(stages::Output {
-        world,
-        clock,
-        ledger,
-    })
+    end::run(canon, world, presence, until, &mut dice, &mut ledger)?;
+    travel::open_conditional_paths(canon, world, presence, &mut ledger);
+    triggers::run(canon, world, presence, &mut dice, &mut ledger);
+    travel::note_exits(canon, world)?;
+    Ok(stages::Output { clock, ledger })
 }

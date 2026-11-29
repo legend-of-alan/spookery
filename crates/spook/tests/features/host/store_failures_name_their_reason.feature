@@ -13,6 +13,7 @@ Feature: Store failures name their reason
     And the live journal bundle cannot be read
     And the player waits
     Then the player is refused with "STORE_IO"
+    And the host status still shows world_time 1085 and state_rev 1
 
   Scenario: A journal record changed under the table is JOURNAL_DIVERGED
     Given a docks table with a seated player

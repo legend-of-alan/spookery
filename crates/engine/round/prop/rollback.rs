@@ -5,8 +5,8 @@
 //!
 //!   Scenario: Random writes to every store under nested savepoints roll back to each savepoint's save
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
-//!     When random effects on every store, the actor's place, wielded item, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them
-//!     Then each rollback leaves the save and the counted keys as they were when its savepoint was taken
+//!     When random effects on every store, the actor's place, wielded item, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the clock moves as a round moves it
+//!     Then each rollback leaves the save, its clock included, and the counted keys as they were when its savepoint was taken
 //!     And each take reports every meter whose value moved since the last take
 //!     And rolling back to the first savepoint leaves no change to report
 //! ```
@@ -15,20 +15,21 @@
 
 use std::sync::Arc;
 
-use crate::canon::story;
+use crate::canon::{self, story, Canon};
 use crate::ecs::change::{self, Change, ChangeValue};
 use crate::ecs::component::meter::{self, Meter};
 use crate::ecs::component::modifier;
 use crate::ecs::component::{self, ActorLocation, Component};
 use crate::ecs::id::ActorId;
-use crate::ecs::{self, Presence, Save, WindowCount};
+use crate::ecs::{self, Presence, WindowCount};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::effect::{self, Effect};
 use crate::session;
+use crate::store::save;
 use crate::testing::copy_pack;
 
-use super::support::{runner_config, TempPack};
+use super::support::{parse_world, runner_config, TempPack};
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -52,6 +53,7 @@ enum Step {
     Busy(bool),
     NoteExits,
     SeeExits(bool),
+    Advance,
 }
 
 #[test]
@@ -67,11 +69,11 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let actor_items = &format!("{mouse_items}    mira:\n      brass_key: 1\n");
     let edited = text.replacen(mouse_items, actor_items, 1);
     assert!(edited.contains(actor_items), "Mira holds no key");
-    let edited = crate::store::save::parse(&edited).expect("the edited save reads");
-    let edited = crate::store::save::emit(&edited).expect("the edited save writes");
+    let edited = save::parse(&edited).expect("the edited save reads");
+    let edited = save::emit(&edited).expect("the edited save writes");
     std::fs::write(&path, edited).expect("write the save");
     let opened = session::Session::open(&pack.0).expect("docks pack opens");
-    let mut canon = opened.canon().clone();
+    let mut canon = canon::load(&pack.0).expect("the docks canon");
     canon.budget.max_state_keys_mutated = 1000;
     let key = canon.items.get_mut("brass_key").expect("the brass key");
     key.tags.push("weapon".to_string());
@@ -105,7 +107,8 @@ fn nested_rollbacks_put_the_save_back_exactly() {
             _ => canon.meters.insert(key.to_string(), def),
         };
     }
-    let mut world = ecs::World::new(Save::clone(opened.world()), Arc::new(canon));
+    let opened_save = save::emit(opened.world()).expect("the docks save writes");
+    let mut world = parse_world(&opened_save, &Arc::new(canon));
     for (entity_id, key) in &carried {
         let def = world.canon().meter_def(entity_id.as_ref(), key);
         let base = Meter::at_base(def.expect("the meter's def"));
@@ -113,35 +116,35 @@ fn nested_rollbacks_put_the_save_back_exactly() {
         put.expect("the meter goes on");
     }
     world.accept();
-    let session = session::Session::from_parts(&pack.0, world);
+    let start_save = save::emit(&world).expect("the start save writes");
     let mut runner = TestRunner::new(runner_config());
     runner
         .run(&prop::collection::vec(pick_step(), 1..40), |steps| {
-            play_steps(&session, &steps)
+            play_steps(&start_save, world.canon(), &steps)
         })
         .unwrap_or_else(|err| panic!("rollback property failed: {err}"));
 }
 
-/// A savepoint, with the save and the counted keys as they were when it was taken.
+/// A savepoint, with the save text and the counted keys as they were when it was taken.
 struct Open {
     point: crate::ecs::Savepoint,
-    saved: ecs::World,
+    saved: String,
     keys: usize,
 }
 
-fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), TestCaseError> {
+fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
-    let canon = session.canon();
-    let mut world = session.start_round();
+    let mut world = parse_world(start_save, canon);
+    world.open_round();
     let intent = mira_intent();
     let mira = ActorId::from("mira");
     let open_at = |world: &ecs::World| Open {
         point: world.savepoint(),
-        saved: world.clone(),
+        saved: save::emit(world).expect("the save writes"),
         keys: world.keys_counted(),
     };
     let mut open = vec![open_at(&world)];
-    let mut taken = world.clone();
+    let mut taken = parse_world(start_save, canon);
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Savepoint => open.push(open_at(&world)),
@@ -153,7 +156,7 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
             Step::Take if open.len() == 1 => {
                 let changes = world.take_changes();
                 every_moved_meter_is_reported(&taken, &world, &changes)?;
-                taken = world.clone();
+                taken = parse_world(&save::emit(&world).expect("the save writes"), canon);
             }
             Step::Take => {}
             Step::Expire => {
@@ -183,6 +186,11 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
             Step::NoteExits => {
                 let _ = crate::rules::travel::note_exits(canon, &mut world);
             }
+            Step::Advance => {
+                let wall = format!("wall {index}");
+                let _ = crate::round::stages::advance::run(canon, &mut world, &nobody, &wall);
+                let _ = world.bump_state_rev();
+            }
             Step::SeeExits(both) => {
                 let exits = ["docks_street", "stairs"][..if *both { 2 } else { 1 }].iter();
                 let exits = exits.map(|exit| exit.to_string()).collect();
@@ -206,10 +214,11 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
 
 fn roll_back(world: &mut ecs::World, at: Open) -> Result<(), TestCaseError> {
     world.rollback(at.point);
-    if **world != *at.saved {
+    let now = save::emit(world).expect("the save writes");
+    if now != at.saved {
         return Err(TestCaseError::fail(format!(
-            "the rollback left {:#?}\ninstead of {:#?}",
-            world, at.saved
+            "the rollback left\n{now}\ninstead of\n{}",
+            at.saved
         )));
     }
     if world.keys_counted() != at.keys {
@@ -312,7 +321,8 @@ fn effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
         | Step::ResetIdleWindowCount
         | Step::Busy(_)
         | Step::NoteExits
-        | Step::SeeExits(_) => {
+        | Step::SeeExits(_)
+        | Step::Advance => {
             unreachable!("not an effect")
         }
     };
@@ -374,5 +384,6 @@ fn pick_step() -> impl Strategy<Value = Step> {
         1 => any::<bool>().prop_map(Step::Busy),
         1 => Just(Step::NoteExits),
         1 => any::<bool>().prop_map(Step::SeeExits),
+        1 => Just(Step::Advance),
     ]
 }

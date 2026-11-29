@@ -820,7 +820,7 @@ fn play_queued(
     let output = session
         .play(&presence, &wall)
         .unwrap_or_else(|err| panic!("play: {err}"));
-    (session.world().clone(), output)
+    (support::world_of(pack), output)
 }
 
 /// The GM's `queue` command: `actor` plays `verb` at `target`, under the id `id`.

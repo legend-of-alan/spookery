@@ -8,7 +8,7 @@ use crate::ecs::component::{self, Meter};
 use crate::ecs::id::PathId;
 use crate::ecs::{entity, nested_map, undo};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Paths {
     #[serde(with = "nested_map::lists")]

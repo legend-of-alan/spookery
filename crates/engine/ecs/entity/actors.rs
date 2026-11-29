@@ -16,7 +16,7 @@ use crate::ecs::{entity, nested_map, undo, Reader};
 /// Every actor's components, by actor id. An actor exists when it has a control type;
 /// `control_type` and `place` have an entry for every actor, the rest only for actors holding
 /// something the pack does not already give them.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Actors {
     /// Who controls each actor, a player or the engine. An actor exists when it has one.

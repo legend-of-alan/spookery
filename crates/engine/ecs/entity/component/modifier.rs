@@ -13,7 +13,7 @@ use crate::ecs::id::ActorId;
 use crate::ecs::{Reader, Writer};
 use crate::Reason;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Def {
     /// The actor meter it modifies.
     pub meter: String,
