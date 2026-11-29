@@ -332,7 +332,7 @@ pub(in crate::canon) fn cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
         CondYaml::Cycle(cycle) => {
             let from = compile::expr_without_dice(&cycle.from)?;
             let to = compile::expr_without_dice(&cycle.to)?;
-            if from.fold_constant().is_some() && from.fold_constant() == to.fold_constant() {
+            if from.eval_constant().is_some() && from.eval_constant() == to.eval_constant() {
                 return Err("cycle needs from and to that differ".into());
             }
             Cond::Cycle {
@@ -462,7 +462,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
         },
         EffectYaml::Modifier(modifier) => {
             let ticks = compile::expr(&modifier.ticks)?;
-            if ticks.fold_constant().is_some_and(|ticks| ticks < 1) {
+            if ticks.eval_constant().is_some_and(|ticks| ticks < 1) {
                 return Err(
                     "a modifier effect has ticks below 1, so set ticks to 1 or more".into(),
                 );

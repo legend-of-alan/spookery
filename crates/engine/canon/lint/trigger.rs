@@ -126,7 +126,7 @@ fn push_writes(canon: &Canon, effect: &EffectTemplate, out: &mut Vec<EffectWrite
         }
         EffectTemplate::Meter { id, .. } => out.push(EffectWrite::Meter(id.clone())),
         EffectTemplate::Item { id, add, .. } => {
-            let constant_sign = add.fold_constant().map(i64::signum);
+            let constant_sign = add.eval_constant().map(i64::signum);
             for (gained, sign) in [(true, 1), (false, -1)] {
                 if constant_sign.is_none_or(|constant| constant == sign) {
                     out.push(EffectWrite::Item {

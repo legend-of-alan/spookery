@@ -92,7 +92,7 @@ struct ShownValue {
     value: i64,
     text: String,
     dice_lines: Vec<String>,
-    /// The faces, when the number is one dice group: what `high` and `low` of a `let:` read.
+    /// The faces, when the number is one dice group: what `high` and `low` of a `let:` lookup.
     faces: Vec<u32>,
 }
 

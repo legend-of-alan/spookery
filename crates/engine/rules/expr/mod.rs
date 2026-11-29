@@ -53,7 +53,7 @@ pub enum Expr {
         left: Box<Expr>,
         right: Box<Expr>,
     },
-    /// A read of a rule's `let:` id: its value, or with `keep`, the highest or lowest face of
+    /// A lookup of a rule's `let:` id: its value, or with `keep`, the highest or lowest face of
     /// its one dice group.
     Let {
         id: String,
@@ -96,26 +96,26 @@ fn div_floor(left: i64, right: i64) -> Result<i64, Reason> {
 }
 
 impl Expr {
-    /// A value with no dice and no meter reads. Overflow is not a value.
-    pub(crate) fn fold_constant(&self) -> Option<i64> {
+    /// A value with no dice and no eval lookups. Overflow is not a value.
+    pub(crate) fn eval_constant(&self) -> Option<i64> {
         match self {
             Expr::Num(n) => Some(*n),
             Expr::Dice { .. } | Expr::Meter { .. } | Expr::Let { .. } => None,
-            Expr::Neg(inner) => inner.fold_constant().and_then(|n| n.checked_neg()),
+            Expr::Neg(inner) => inner.eval_constant().and_then(|n| n.checked_neg()),
             Expr::Binary { op, left, right } => {
-                let left = left.fold_constant()?;
-                let right = right.fold_constant()?;
+                let left = left.eval_constant()?;
+                let right = right.eval_constant()?;
                 op.eval(left, right).ok()
             }
             Expr::Call { func, left, right } => {
-                let left = left.fold_constant()?;
-                let right = right.fold_constant()?;
+                let left = left.eval_constant()?;
+                let right = right.eval_constant()?;
                 Some(func.eval(left, right))
             }
         }
     }
 
-    /// Whether the number rolls dice. A `let:` read counts, since its value was rolled.
+    /// Whether the number rolls dice. A `let:` lookup counts, since its value was rolled.
     pub(crate) fn needs_dice(&self) -> bool {
         match self {
             Expr::Dice { .. } | Expr::Let { .. } => true,
@@ -127,15 +127,15 @@ impl Expr {
         }
     }
 
-    /// Every meter read and `let:` read in the number, left to right.
-    pub(crate) fn collect_reads(&self) -> Vec<&Expr> {
+    /// Every meter and `let:` lookup in the number, left to right.
+    pub(crate) fn collect_eval_lookups(&self) -> Vec<&Expr> {
         match self {
             Expr::Meter { .. } | Expr::Let { .. } => vec![self],
-            Expr::Neg(inner) => inner.collect_reads(),
+            Expr::Neg(inner) => inner.collect_eval_lookups(),
             Expr::Binary { left, right, .. } | Expr::Call { left, right, .. } => {
-                let mut reads = left.collect_reads();
-                reads.extend(right.collect_reads());
-                reads
+                let mut lookups = left.collect_eval_lookups();
+                lookups.extend(right.collect_eval_lookups());
+                lookups
             }
             Expr::Num(_) | Expr::Dice { .. } => Vec::new(),
         }
@@ -171,7 +171,7 @@ fn stamp_at(expr: &mut Expr, file_location: FileLocation) {
 /// Whether `word` can be a `let:` id: a bare word that a number reads back as that id, and
 /// not an entity word such as `self` or `world` or a call such as `min` or `high`.
 pub(crate) fn is_let_id(word: &str) -> bool {
-    let read = Expr::Let {
+    let lookup = Expr::Let {
         id: word.to_string(),
         keep: None,
     };
@@ -180,5 +180,5 @@ pub(crate) fn is_let_id(word: &str) -> bool {
         Ok(grammar::Object::Actor(grammar::Actor::Id(_)))
     );
     let is_call = ["min", "max", "high", "low"].contains(&word);
-    Expr::parse(word) == Ok(read) && is_cast_id && !is_call
+    Expr::parse(word) == Ok(lookup) && is_cast_id && !is_call
 }

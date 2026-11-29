@@ -209,7 +209,7 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
         for cond in conds {
             cond.visit(|cond| {
                 if let Cond::Cycle { id, from, to } = cond {
-                    cycles.push((id.as_str(), [from.fold_constant(), to.fold_constant()]));
+                    cycles.push((id.as_str(), [from.eval_constant(), to.eval_constant()]));
                 }
             });
         }

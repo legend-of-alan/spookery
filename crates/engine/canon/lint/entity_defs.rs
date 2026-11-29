@@ -1,4 +1,4 @@
-//! The pack's fixed entities, and the rule and path reads of meters and flags they cannot carry.
+//! The pack's fixed entities, and the rule and path lookups of meters and flags they cannot carry.
 
 use std::collections::BTreeMap;
 
@@ -202,7 +202,7 @@ impl EntityDefs<'_> {
         }
     }
 
-    /// The unknown reads in `exprs`, at `key_path` in `file_text` and at each read's file
+    /// The unknown lookups in `exprs`, at `key_path` in `file_text` and at each lookup's file
     /// location.
     fn push_unknown_reads(
         &self,
@@ -213,12 +213,12 @@ impl EntityDefs<'_> {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for expr in exprs {
-            for read in expr.collect_reads() {
+            for lookup in expr.collect_eval_lookups() {
                 let Expr::Meter {
                     of,
                     id: meter_id,
                     file_location,
-                } = read
+                } = lookup
                 else {
                     continue;
                 };
