@@ -19,7 +19,7 @@ Feature: Coding agents reach the GM seat
     Then the response is forbidden
     And a GM hello still holds the seat
 
-  Scenario: A second HTTP GM opens a session but is refused at its event stream
+  Scenario: A second HTTP GM opens an MCP session but is refused at its event stream
     Given a docks table
     When a GM holds the seat over HTTP
     And an agent opens an MCP session
@@ -30,13 +30,13 @@ Feature: Coding agents reach the GM seat
     When the GM over HTTP leaves
     Then a GM can connect over HTTP
 
-  Scenario: A session with no event stream holds no seat
+  Scenario: An MCP session with no event stream holds no seat
     Given a docks table
     When an agent opens an MCP session
     Then that MCP session's status call is refused with "NOT_IN_SPEC"
     And a GM can connect over HTTP
 
-  Scenario: A second event stream on the seated session is refused
+  Scenario: A second event stream on the seated MCP session is refused
     Given a docks table
     When an agent opens an MCP session
     And that MCP session opens its event stream

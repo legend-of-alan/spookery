@@ -224,7 +224,7 @@ fn raw_session(world: &mut World) -> &mut RawSession {
 }
 
 #[then(expr = "the MCP session opened")]
-fn the_mcp_session_opened(world: &mut World) {
+fn the_session_opened(world: &mut World) {
     let opened = &raw_session(world).opened;
     let status = opened.lines().next().unwrap_or_default();
     assert!(status.contains(" 200 "), "status: {status}\n{opened}");
@@ -233,7 +233,7 @@ fn the_mcp_session_opened(world: &mut World) {
 }
 
 #[when(expr = "that MCP session opens its event stream")]
-fn that_mcp_session_opens_its_event_stream(world: &mut World) {
+fn that_session_opens_its_event_stream(world: &mut World) {
     world.scratch = raw_session(world).open_event_stream();
 }
 
@@ -256,7 +256,7 @@ fn the_event_stream_is_refused_with(world: &mut World, code: String) {
 }
 
 #[then(expr = "that MCP session's status call is refused with {string}")]
-fn that_mcp_sessions_status_call_is_refused_with(world: &mut World, code: String) {
+fn that_sessions_status_call_is_refused_with(world: &mut World, code: String) {
     let reply = raw_session(world).call("status");
     let needle = format!("\"kind\":\"refused\",\"code\":\"{code}\"");
     assert!(reply.contains("structuredContent"), "{reply}");
@@ -264,7 +264,7 @@ fn that_mcp_sessions_status_call_is_refused_with(world: &mut World, code: String
 }
 
 #[then(expr = "that MCP session's status call is answered")]
-fn that_mcp_sessions_status_call_is_answered(world: &mut World) {
+fn that_sessions_status_call_is_answered(world: &mut World) {
     let reply = raw_session(world).call("status");
     assert!(reply.contains("structuredContent"), "{reply}");
     assert!(!reply.contains("\"kind\":\"refused\""), "{reply}");
