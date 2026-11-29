@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use cucumber::{given, then, when};
 use spookery::protocol::{self, ChangeView};
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use spookery_engine::{self as engine, ecs, entity, Presence};
 use spookery_engine::{component, emit_save, parse_save};
 
@@ -124,7 +124,7 @@ rules:
 
 #[then(expr = "nell has flag found_ledger and the world's tide is {int}")]
 fn nell_found_the_ledger(world: &mut World, tide: i64) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let nell = "nell".into();
     let flags = now.actors().get::<component::Flag>(&nell);
     assert!(flags.contains("found_ledger"), "nell has no found_ledger");
@@ -307,7 +307,7 @@ The ground gives.
 #[then(expr = "that arrival rolled stamina and spook verify reproduces it")]
 async fn the_bog_roll_reproduces(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
-    let now = world_of(pack);
+    let now = replay_world(pack);
     let nell = "nell".into();
     let vigor = now
         .actors()
@@ -488,7 +488,7 @@ pub(crate) fn world_flags(world: &ecs::World) -> Vec<String> {
 
 #[then(expr = "the world has flag {word}")]
 fn the_world_has_flag(world: &mut World, flag: String) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     assert!(flags.contains(&flag), "{:?}", world_flags(&now));
 }
@@ -613,7 +613,7 @@ fn an_empty_round_passes(world: &mut World) {
 
 #[then(expr = "no place has a {string} meter")]
 fn no_place_has_the_meter(world: &mut World, meter: String) {
-    let now = world_of(world.pack.as_ref().unwrap());
+    let now = replay_world(world.pack.as_ref().unwrap());
     let places = now.places().query::<&component::Meter>();
     assert!(!places.iter().any(|meters| meters.contains(&meter)));
 }
@@ -921,7 +921,7 @@ pub(crate) fn play_round(
         .map(|item| (item.viewer.to_string(), item.changes.clone()))
         .collect();
     PlayedRound {
-        now: world_of(pack),
+        now: replay_world(pack),
         reports: output.reports,
         changed_keys: output.changed_keys,
         seen,

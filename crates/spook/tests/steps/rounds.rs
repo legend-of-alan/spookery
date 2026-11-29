@@ -1,5 +1,5 @@
 use cucumber::{given, then, when};
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 
 use crate::support::copy_pack;
 use crate::World;
@@ -23,7 +23,7 @@ async fn the_operator_runs_spook_round(world: &mut World) {
 
 #[then(expr = "round index is {int}")]
 fn round_index_is(world: &mut World, index: u64) {
-    assert_eq!(world_of(host::pack(world)).round_index, index);
+    assert_eq!(replay_world(host::pack(world)).round_index, index);
 }
 
 #[then(expr = "the player line is queued")]

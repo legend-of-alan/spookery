@@ -1,5 +1,5 @@
 use cucumber::when;
-use spookery_engine::testing::{read_act, world_of};
+use spookery_engine::testing::{read_act, replay_world};
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -88,7 +88,7 @@ async fn a_queued_wait_meets_wakes(world: &mut World) {
     assert_eq!(rows.len(), 1, "{status}");
     assert_eq!(rows[0]["id"], id.as_str(), "{status}");
     assert_eq!(rows[0]["actor"], "rowan", "{status}");
-    assert_eq!(world_of(&pack).world_time, 1080);
+    assert_eq!(replay_world(&pack).world_time, 1080);
 }
 
 #[when(expr = "a committed wait wakes early")]
@@ -96,13 +96,13 @@ async fn a_committed_wait_wakes_early(world: &mut World) {
     let pack = serve_docks(world, "early-wake", None).await;
     host::seat_rowan(world, &pack).await;
     commit_rowan_wait(world, &pack).await;
-    let committed = world_of(&pack);
+    let committed = replay_world(&pack);
     assert_eq!(committed.world_time, 1085);
     host::close_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     host::release_probe_gm(world).await;
     advance_and_settle(world, INTERVAL).await;
-    let now = world_of(&pack);
+    let now = replay_world(&pack);
     assert_eq!(now.world_time, committed.world_time);
     assert_eq!(now.round_index, committed.round_index);
 }
@@ -110,7 +110,7 @@ async fn a_committed_wait_wakes_early(world: &mut World) {
 #[when(expr = "a queued wait is due")]
 async fn a_queued_wait_is_due(world: &mut World) {
     let pack = serve_docks(world, "due-wake", None).await;
-    assert_eq!(world_of(&pack).last_round_at, "2026-01-01T00:00:00Z");
+    assert_eq!(replay_world(&pack).last_round_at, "2026-01-01T00:00:00Z");
     host::seat_gm(world).await;
     host::seat_rowan(world, &pack).await;
     let _ = queue_rowan_wait(world).await;
@@ -118,13 +118,13 @@ async fn a_queued_wait_is_due(world: &mut World) {
     host::wait_players(world, 0).await;
     let _ = host::release_gm(world).await;
     advance_and_settle(world, INTERVAL).await;
-    let now = world_of(&pack);
+    let now = replay_world(&pack);
     assert_eq!(now.round_index, 12);
     assert_eq!(now.world_time, 1800);
     assert_eq!(read_act(&now, "rowan").last_act_round, 1);
     host::release_probe_gm(world).await;
     advance_and_settle(world, INTERVAL).await;
-    assert_eq!(world_of(&pack).round_index, 12);
+    assert_eq!(replay_world(&pack).round_index, 12);
 }
 
 /// With idle off no timer is armed, so an empty host writes nothing however
@@ -144,12 +144,12 @@ async fn idle_is_off_and_a_player_waits(world: &mut World) {
     host::seat_rowan(world, &pack).await;
     commit_rowan_wait(world, &pack).await;
     host::stop(world);
-    let now = world_of(&pack);
+    let now = replay_world(&pack);
     assert_eq!(now.world_time, 1085);
     assert_eq!(now.round_index, 1);
     host::run(world, &["round", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
-    let now = world_of(&pack);
+    let now = replay_world(&pack);
     assert_eq!(now.round_index, 2);
     assert_eq!(now.world_time, 1145);
 }
@@ -160,10 +160,10 @@ async fn idle_is_off_and_the_gm_commits(world: &mut World) {
     host::seat_gm(world).await;
     host::seat_rowan(world, &pack).await;
     let _ = queue_rowan_wait(world).await;
-    assert_eq!(world_of(&pack).round_index, 0);
+    assert_eq!(replay_world(&pack).round_index, 0);
     let done = host::gm_tool_call(world, 5, "commit", r#"{"include_round":true}"#).await;
     assert_eq!(host::read_reply(&done)["kind"], "committed", "{done}");
-    let now = world_of(&pack);
+    let now = replay_world(&pack);
     assert_eq!(now.world_time, 1085);
     assert_eq!(now.round_index, 1);
 }

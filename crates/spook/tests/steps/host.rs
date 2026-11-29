@@ -12,7 +12,7 @@ use crate::mcp_client::{event_line, GmClient};
 use serde_json::{json, Value};
 use spookery::protocol::{self, ClientMessage};
 use spookery_engine::testing::journal::list_round_keys;
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use tungstenite::protocol::Role;
 use tungstenite::{Message, WebSocket};
 
@@ -613,7 +613,7 @@ pub(crate) async fn seat_actor(world: &mut World, pack: &Path, actor_id: &str) {
     let seat = connect_actor(port, actor_id).await;
     let seated_now = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    let seated_rev = world_of(pack).state_rev;
+    let seated_rev = replay_world(pack).state_rev;
     let live = live_mut(world);
     live.players.push(PlayerClient {
         actor_id: actor_id.to_string(),

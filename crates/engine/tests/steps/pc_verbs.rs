@@ -13,7 +13,7 @@ fn harbormouse_plays(world: &mut World, line: String) {
 
 #[then(regex = r#"^(?P<actor>\S+) is in (?P<place>\S+|"[^"]+")$"#)]
 fn is_in(world: &mut World, actor: String, place: String) {
-    let now = support::world_of(world.pack());
+    let now = support::replay_world(world.pack());
     let [actor, place] =
         [&actor, &place].map(|text| resolve_id(now.canon(), text.trim_matches('"')));
     assert_eq!(support::read_place(&now, &actor), place);
@@ -22,7 +22,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
 #[then(expr = "the wait lands with nothing refused")]
 fn the_wait_lands_with_nothing_refused(world: &mut World) {
     assert_eq!(world.scratch, "", "refused");
-    let now = support::world_of(world.pack());
+    let now = support::replay_world(world.pack());
     assert_eq!(support::read_act(&now, "harbormouse").last_act_round, 1);
 }
 

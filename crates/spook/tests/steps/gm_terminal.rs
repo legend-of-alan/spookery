@@ -1,4 +1,4 @@
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use std::io::Write;
 
 use cucumber::gherkin::Step;
@@ -213,7 +213,7 @@ fn the_gm_shows_no_protocol_json(world: &mut World) {
 async fn world_time_advanced(world: &mut World) {
     let pack = host::pack(world).to_path_buf();
     host::poll_until("world_time 1085", async || {
-        match world_of(&pack).world_time {
+        match replay_world(&pack).world_time {
             1085 => Ok(()),
             now => Err(now),
         }

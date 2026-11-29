@@ -1,7 +1,7 @@
 //! Dice and arithmetic in rule numbers.
 
 use spookery_engine::component;
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -347,7 +347,7 @@ fn rowans_vigor(world: &World) -> i64 {
 }
 
 fn vigor_of(world: &World, actor: &str) -> i64 {
-    let now = world_of(host::pack(world));
+    let now = replay_world(host::pack(world));
     let id = actor.into();
     let meter = now
         .actors()

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use serde_json::Value;
-use spookery_engine::testing::world_of;
+use spookery_engine::testing::replay_world;
 use spookery_engine::{canon, component, entity, globals, ActorId, Meter, Note, Presence};
 
 use super::common::{add_verb, replace_in_file};
@@ -67,7 +67,7 @@ fn pack(world: &World) -> &Path {
 }
 
 fn value_on(pack: &Path, id: &entity::Id, key: &str) -> Option<i64> {
-    world_of(pack)
+    replay_world(pack)
         .entities()
         .get::<component::Meter>(id)
         .read_value(key)
@@ -135,7 +135,7 @@ fn mira_has_shop_day(world: &mut World) {
 
 #[then(expr = "Bram and rowan do not")]
 fn bram_and_rowan_do_not(world: &mut World) {
-    let now = world_of(pack(world));
+    let now = replay_world(pack(world));
     for id in ["bram", "rowan"] {
         let id = id.into();
         assert!(!now.actors().get::<Meter>(&id).contains("shop_day"), "{id}");
@@ -156,7 +156,7 @@ fn miras_habit_reads_and_resets(world: &mut World) {
 
 #[then(expr = "the habit runs as it did when shop_day was a clock")]
 fn the_habit_runs_as_before(world: &mut World) {
-    let now = world_of(pack(world));
+    let now = replay_world(pack(world));
     let notes = now.globals().get::<Note>(&globals::Id);
     let to_ids = notes.get("note_mira_door").map(|note| note.to_ids.clone());
     assert_eq!(to_ids, Some(BTreeSet::from(["rowan".into()])));
@@ -358,7 +358,7 @@ fn dawn_is_zero(world: &mut World) {
 
 #[then(expr = "no actor carries a dawn meter")]
 fn no_actor_carries_dawn(world: &mut World) {
-    let now = world_of(pack(world));
+    let now = replay_world(pack(world));
     for id in now.actors().query::<ActorId>().iter() {
         assert!(!now.actors().get::<Meter>(id).contains("dawn"), "{id}");
     }

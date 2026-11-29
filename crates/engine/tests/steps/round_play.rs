@@ -190,7 +190,7 @@ fn the_gm_queues_mira_wait(world: &mut World) {
 
 #[then(expr = "the wait lands, and Mira's habit does not run because she already acted this round")]
 fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
-    let ecs_world = support::world_of(world.pack());
+    let ecs_world = support::replay_world(world.pack());
     assert_eq!(read_act(&ecs_world, "mira").last_act_round, 1);
     let notes = ecs_world.globals().get::<Note>(&globals::Id);
     assert!(
@@ -330,7 +330,7 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
 
 #[then(regex = r"^(?P<actor>\S+)'s rest is (?P<rest>\d+)$")]
 fn rest_is(world: &mut World, actor: String, rest: i64) {
-    let now = support::world_of(world.pack());
+    let now = support::replay_world(world.pack());
     let actor = spookery_engine::entity::Id::Actor(resolve_id(now.canon(), &actor).into());
     let rest_now = now
         .entities()
@@ -569,7 +569,7 @@ fn two_wait_and_mira_travels(world: &mut World, exit: String) {
 /// The round has room for one intent, so only the one picked first acts.
 #[then(expr = "Mira's travel is picked ahead of both waits")]
 fn miras_travel_is_picked_first(world: &mut World) {
-    let now = support::world_of(world.pack());
+    let now = support::replay_world(world.pack());
     for actor in ["bram", "aldric"] {
         assert_eq!(
             read_act(&now, actor).last_act_round,
@@ -595,7 +595,7 @@ fn harbormouse_waits_and_wren_waits_to_rowan(world: &mut World) {
 /// The round has room for one intent, so only the one picked first acts.
 #[then(expr = "Wren's wait is picked ahead of Harbormouse's")]
 fn wrens_wait_is_picked_first(world: &mut World) {
-    let now = support::world_of(world.pack());
+    let now = support::replay_world(world.pack());
     let last_act_round = |actor_id| read_act(&now, actor_id).last_act_round;
     assert_eq!(
         (last_act_round("wren"), last_act_round("harbormouse")),
@@ -823,7 +823,7 @@ fn play_queued(
     let output = session
         .play(&presence, &wall)
         .unwrap_or_else(|err| panic!("play: {err}"));
-    (support::world_of(pack), output)
+    (support::replay_world(pack), output)
 }
 
 /// The GM's `queue` command: `actor` plays `verb` at `target`, under the id `id`.

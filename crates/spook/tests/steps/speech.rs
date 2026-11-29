@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_place, world_of};
+use spookery_engine::testing::{read_place, replay_world};
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -18,7 +18,7 @@ async fn the_player_says(world: &mut World, text: String) {
 
 #[when(expr = "the player says {string} to the place")]
 async fn the_player_says_to_the_place(world: &mut World, text: String) {
-    let place = read_place(&world_of(host::pack(world)), "rowan");
+    let place = read_place(&replay_world(host::pack(world)), "rowan");
     let args = serde_json::json!({ "to": { "place": place }, "text": text });
     say_as_rowan(world, args).await;
 }
@@ -183,7 +183,7 @@ fn tape_text(world: &World) -> String {
 #[then(expr = "state_rev is unchanged")]
 fn state_rev_is_unchanged(world: &mut World) {
     let rev = host::live_mut(world).seated_rev;
-    assert_eq!(world_of(host::pack(world)).state_rev, rev);
+    assert_eq!(replay_world(host::pack(world)).state_rev, rev);
 }
 
 #[then(expr = "save.yaml matches the bytes from before the line")]

@@ -244,7 +244,7 @@ pub mod testing {
     }
 
     /// The ECS world the pack's journal replays to, read against the pack's canon.
-    pub fn world_of(pack: &Path) -> crate::ecs::World {
+    pub fn replay_world(pack: &Path) -> crate::ecs::World {
         let report =
             replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
         let yaml = std::str::from_utf8(&report.now_yaml)
