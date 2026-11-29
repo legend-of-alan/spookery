@@ -108,7 +108,7 @@ impl Parser<'_> {
             return self.read_number_or_dice();
         }
         if self.peek().is_ascii_alphabetic() || self.peek() == '_' {
-            return self.read_call_or_meter();
+            return self.read_call_or_id();
         }
         Err(self.build_not_a_number_message())
     }
@@ -153,7 +153,7 @@ impl Parser<'_> {
         }
     }
 
-    fn read_call_or_meter(&mut self) -> Result<Expr, String> {
+    fn read_call_or_id(&mut self) -> Result<Expr, String> {
         let start = self.pos;
         let word = self.read_ident()?;
         self.skip_whitespace();

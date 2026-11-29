@@ -196,7 +196,7 @@ fn read_place_id<'a>(world: &'a ecs::World, viewer_id: &'a ActorId) -> Option<&'
     place.map(PlaceId::as_str)
 }
 
-/// Where `actor_id` stands. The location is borrowed for as long as both the save and the id
+/// Where `actor_id` stands. The position is borrowed for as long as both the save and the id
 /// are.
 fn read_position<'a>(world: &'a ecs::World, actor_id: &'a ActorId) -> Option<&'a ActorLocation> {
     world.actors().get::<component::Place>(actor_id).get()
@@ -215,7 +215,7 @@ fn shares_place(world: &ecs::World, viewer_id: &ActorId, actor_id: &ActorId) -> 
 
 fn is_at(world: &ecs::World, viewer_id: &ActorId, change_side: Option<&ChangeValue>) -> bool {
     match (read_position(world, viewer_id), change_side) {
-        (Some(location), Some(ChangeValue::Text(location_text))) => location.is_at(location_text),
+        (Some(position), Some(ChangeValue::Text(position_text))) => position.is_at(position_text),
         _ => false,
     }
 }

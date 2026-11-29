@@ -64,7 +64,7 @@ pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
         let sight = classify_sight(canon, watch);
         let mut leak = false;
         rule.visit_templates(|effect| {
-            if find_reach(effect).is_some_and(|reach| is_too_wide(&sight, &reach)) {
+            if classify_reach(effect).is_some_and(|reach| is_too_wide(&sight, &reach)) {
                 leak = true;
             }
         });
@@ -170,7 +170,7 @@ fn classify_sight(canon: &Canon, watch: &ChangeWatch) -> Sight {
     }
 }
 
-fn find_reach(effect: &EffectTemplate) -> Option<Reach> {
+fn classify_reach(effect: &EffectTemplate) -> Option<Reach> {
     match effect {
         EffectTemplate::Narrate { to, .. } => Some(match to {
             NarrateTo::Self_ => Reach::Subject,
