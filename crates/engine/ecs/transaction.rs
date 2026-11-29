@@ -35,13 +35,6 @@ struct Limits {
     memory_writes: u64,
 }
 
-#[cfg(any(test, feature = "testing"))]
-impl Clone for Transaction {
-    fn clone(&self) -> Self {
-        Transaction::default()
-    }
-}
-
 impl PartialEq for Transaction {
     fn eq(&self, _: &Self) -> bool {
         true
@@ -332,9 +325,10 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let mut world = docks().world().clone();
+        let mut session = docks();
+        let world = session.world_mut();
         world.open_round();
-        let before = world.clone();
+        let before = Save::clone(world);
         let point = world.savepoint();
         let nell = ActorId::from("nell");
         world
@@ -342,14 +336,15 @@ mod tests {
             .add_actor(&nell, component::ControlType::Npc, "docks_shop");
         assert!(world.actors().contains(&nell), "Nell is added");
         world.rollback(point);
-        assert_eq!(*world, *before, "her control type and place both go");
+        assert_eq!(**world, before, "her control type and place both go");
     }
 
     #[test]
     fn a_flag_goes_only_on_a_place_or_story_the_pack_defines() {
-        let mut world = docks().world().clone();
+        let mut session = docks();
+        let world = session.world_mut();
         world.open_round();
-        let before = world.clone();
+        let before = Save::clone(world);
         let place = world
             .places_mut()
             .get_mut::<component::Flag>(&PlaceId::from("nowhere"))
@@ -368,6 +363,6 @@ mod tests {
             Err(Reason::UnknownId),
             "the pack has no story nowhere"
         );
-        assert_eq!(*world, *before, "the save is unchanged");
+        assert_eq!(**world, before, "the save is unchanged");
     }
 }

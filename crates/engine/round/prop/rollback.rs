@@ -126,24 +126,27 @@ fn nested_rollbacks_put_the_save_back_exactly() {
 /// A savepoint, with the save and the counted keys as they were when it was taken.
 struct Open {
     point: crate::ecs::Savepoint,
-    saved: ecs::World,
+    saved: ecs::Save,
     keys: usize,
 }
 
 fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
     let canon = session.canon();
-    let mut world = session.world().clone();
+    let mut world = ecs::World::new(
+        Save::clone(session.world()),
+        Arc::clone(session.world().canon()),
+    );
     world.open_round();
     let intent = mira_intent();
     let mira = ActorId::from("mira");
     let open_at = |world: &ecs::World| Open {
         point: world.savepoint(),
-        saved: world.clone(),
+        saved: Save::clone(world),
         keys: world.keys_counted(),
     };
     let mut open = vec![open_at(&world)];
-    let mut taken = world.clone();
+    let mut taken = ecs::World::new(Save::clone(&world), Arc::clone(world.canon()));
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Savepoint => open.push(open_at(&world)),
@@ -155,7 +158,7 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
             Step::Take if open.len() == 1 => {
                 let changes = world.take_changes();
                 every_moved_meter_is_reported(&taken, &world, &changes)?;
-                taken = world.clone();
+                taken = ecs::World::new(Save::clone(&world), Arc::clone(world.canon()));
             }
             Step::Take => {}
             Step::Expire => {
@@ -213,7 +216,7 @@ fn play_steps(session: &session::Session<()>, steps: &[Step]) -> Result<(), Test
 
 fn roll_back(world: &mut ecs::World, at: Open) -> Result<(), TestCaseError> {
     world.rollback(at.point);
-    if **world != *at.saved {
+    if **world != at.saved {
         return Err(TestCaseError::fail(format!(
             "the rollback left {:#?}\ninstead of {:#?}",
             world, at.saved

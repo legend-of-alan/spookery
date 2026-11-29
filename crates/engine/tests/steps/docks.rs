@@ -122,9 +122,7 @@ fn evening_note() {
 fn morning_restock() {
     let pack = support::copy_pack("docks", "morning");
     {
-        let opened = resume(&pack);
-        let mut world = opened.world().clone();
-        drop(opened);
+        let mut world = world_of(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -146,9 +144,7 @@ fn morning_restock() {
 fn capped_restock() -> u32 {
     let pack = support::copy_pack("docks", "capped");
     {
-        let opened = resume(&pack);
-        let mut world = opened.world().clone();
-        drop(opened);
+        let mut world = world_of(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -173,9 +169,7 @@ fn capped_restock() -> u32 {
 fn off_hours_hold() {
     let pack = support::copy_pack("docks", "off-hours");
     {
-        let opened = resume(&pack);
-        let mut world = opened.world().clone();
-        drop(opened);
+        let mut world = world_of(&pack);
         leave_door_note(&mut world);
         write_save(&pack, &world);
     }
@@ -189,9 +183,7 @@ fn off_hours_hold() {
 fn player_in_the_shop() {
     let pack = support::copy_pack("docks", "present");
     {
-        let opened = resume(&pack);
-        let mut world = opened.world().clone();
-        drop(opened);
+        let mut world = world_of(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -234,9 +226,7 @@ fn queue_gm_intent(opened: &mut spookery_engine::Session, id: &str, actor: &str,
 fn gm_restocks() {
     let pack = support::copy_pack("docks", "gm-restock");
     {
-        let opened = resume(&pack);
-        let mut world = opened.world().clone();
-        drop(opened);
+        let mut world = world_of(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         world
@@ -270,9 +260,7 @@ fn claimed_note_sorts_first() {
     .unwrap();
     stamp_pack_rev(&pack);
     {
-        let opened = resume(&pack);
-        let mut world = opened.world().clone();
-        drop(opened);
+        let mut world = world_of(&pack);
         world
             .actors_mut()
             .get_mut::<component::Place>(&"mira".into())
@@ -387,9 +375,7 @@ Rowan.
 fn a_busy_npc_skips() {
     let pack = support::copy_pack("docks", "busy");
     {
-        let opened = resume(&pack);
-        let mut world = opened.world().clone();
-        drop(opened);
+        let mut world = world_of(&pack);
         world.world_time = 600;
         leave_door_note(&mut world);
         let mut actors = world.actors_mut();
@@ -536,7 +522,7 @@ fn play_mark(pack: &Path) -> ecs::World {
         .unwrap();
     let played = opened.commit_then_fast_forward(&rowan(), &wall).unwrap();
     assert!(!played.is_empty(), "mark mira did not commit");
-    opened.world().clone()
+    world_of(pack)
 }
 
 fn effects_run_on_both_outcomes_and_lists_run_on_one() {

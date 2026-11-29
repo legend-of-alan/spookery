@@ -14,9 +14,11 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
+use std::sync::Arc;
+
 use crate::canon::Canon;
 use crate::ecs::id::{ActorId, PlaceId};
-use crate::ecs::{self, component};
+use crate::ecs::{self, component, Save};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::effect::{self, Effect};
@@ -64,11 +66,15 @@ fn apply_changes(
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
     let nobody = crate::ecs::Presence::default();
-    let (canon, mut world) = (session.canon(), session.world().clone());
+    let canon = session.canon();
+    let mut world = ecs::World::new(
+        Save::clone(session.world()),
+        Arc::clone(session.world().canon()),
+    );
     world.open_round();
     let intent = npc_intent();
     for step in steps {
-        let before = world.clone();
+        let before = Save::clone(&world);
         let known = is_known_entity(canon, &world, &step.entity_id);
         let count = count_of(&world, &step.entity_id, &step.id);
         let outcome = item_effect(step).apply(canon, &mut world, &nobody, &intent);
@@ -106,8 +112,8 @@ fn fail(message: impl Into<String>) -> Result<(), TestCaseError> {
     Err(TestCaseError::fail(message.into()))
 }
 
-fn assert_same_save(world: &ecs::World, before: &ecs::World) -> Result<(), TestCaseError> {
-    if **world == **before {
+fn assert_same_save(world: &ecs::World, before: &ecs::Save) -> Result<(), TestCaseError> {
+    if **world == *before {
         Ok(())
     } else {
         fail("a refused item effect changed the save")
