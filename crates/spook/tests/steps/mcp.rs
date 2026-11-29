@@ -25,7 +25,7 @@ async fn agent_calls_over_http(world: &mut World) {
 }
 
 #[when(expr = "the operator runs with an open MCP HTTP address")]
-async fn the_operator_runs_with_an_open_mcp_http_address(world: &mut World) {
+async fn the_operator_runs_with_a_public_http_address(world: &mut World) {
     let pack = support::pack_arg(host::pack(world));
     host::run(world, &["run", &pack, "--mcp-addr", "0.0.0.0:9"]).await;
 }
@@ -78,7 +78,7 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
 }
 
 #[when(expr = "a coding agent tries to connect at that MCP endpoint")]
-fn a_coding_agent_tries_to_connect_at_that_mcp_endpoint(world: &mut World) {
+fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
     let mut session = RawSession::open(port(world));
     world.scratch = session.open_event_stream();
 }
@@ -107,20 +107,20 @@ fn the_human_gm_leaves(world: &mut World) {
 }
 
 #[then(expr = "a coding agent can connect at that MCP endpoint")]
-async fn a_coding_agent_can_connect_at_that_mcp_endpoint(world: &mut World) {
+async fn a_coding_agent_can_connect_at_that_endpoint(world: &mut World) {
     let http = port(world);
     host::poll_until("the agent to connect", || try_connect_gm(http)).await;
 }
 
 #[when(expr = "spook run listens with no MCP flag")]
-async fn spook_run_listens_with_no_mcp_flag(world: &mut World) {
+async fn spook_run_listens_on_the_default_port(world: &mut World) {
     let pack = host::pack(world).to_path_buf();
     host::listen(world, &pack).await;
     world.mark = usize::from(host::live_mut(world).mcp_port);
 }
 
 #[then(expr = "the reported MCP address serves \\/mcp")]
-fn the_reported_mcp_addr_answers(world: &mut World) {
+fn the_reported_address_serves_the_endpoint(world: &mut World) {
     let http = u16::try_from(world.mark).unwrap_or_else(|_| panic!("no MCP port"));
     let raw = post_initialize(http, "127.0.0.1", None);
     assert!(
@@ -177,7 +177,7 @@ fn port(world: &World) -> u16 {
 }
 
 #[given(expr = "a docks table with a seated player and an open MCP endpoint")]
-async fn a_docks_table_with_a_seated_player_and_an_open_mcp_endpoint(world: &mut World) {
+async fn a_docks_table_with_a_seated_player_and_an_open_endpoint(world: &mut World) {
     world.pack = Some(support::copy_pack("docks", "http-say"));
     let (_tcp, http) = listen_on_free_ports(world).await;
     let pack = host::pack(world).to_path_buf();
@@ -208,7 +208,7 @@ async fn the_http_gm_can_still_call_status(world: &mut World) {
 }
 
 #[when(expr = "an agent opens an MCP session")]
-async fn an_agent_opens_an_mcp_session(world: &mut World) {
+async fn an_agent_opens_a_session(world: &mut World) {
     if world.live.is_none() {
         let (_tcp, http) = listen_on_free_ports(world).await;
         world.mark = usize::from(http);
@@ -507,7 +507,7 @@ pub(crate) fn post_initialize(port: u16, host: &str, origin: Option<&str>) -> St
 }
 
 #[given(expr = "an AI GM on \\/mcp and a plain GM client on WebSocket")]
-async fn an_mcp_gm_and_a_websocket_gm(world: &mut World) {
+async fn an_http_gm_and_a_websocket_gm(world: &mut World) {
     let pack = support::copy_pack("docks", "parity-mcp");
     world.pack = Some(pack.clone());
     host::listen(world, &pack).await;
