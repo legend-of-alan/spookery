@@ -36,9 +36,11 @@ struct Call {
 #[test]
 #[ignore = "needs a live provider: set SPOOK_GM_KEY, SPOOK_GM_URL, SPOOK_GM_MODEL"]
 fn a_live_model_plays_one_round() {
-    let key = env_var("SPOOK_GM_KEY");
-    let upstream = env_var("SPOOK_GM_URL").trim_end_matches('/').to_string();
-    let model = env_var("SPOOK_GM_MODEL");
+    let key = read_env_var("SPOOK_GM_KEY");
+    let upstream = read_env_var("SPOOK_GM_URL")
+        .trim_end_matches('/')
+        .to_string();
+    let model = read_env_var("SPOOK_GM_MODEL");
     println!("live round: model {model} at {upstream}");
 
     let pack = copy_pack("docks", "live-round");
@@ -121,7 +123,7 @@ fn a_live_model_plays_one_round() {
     );
 }
 
-fn env_var(var: &str) -> String {
+fn read_env_var(var: &str) -> String {
     match std::env::var(var) {
         Ok(value) if !value.is_empty() => value,
         _ => panic!("{var} is unset; this test needs a live provider"),

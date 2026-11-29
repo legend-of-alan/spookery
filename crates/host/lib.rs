@@ -64,7 +64,7 @@ pub async fn serve(
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), Error> {
     let listener = bind(config.addr).await?;
-    let mcp_listener = bind(mcp_bind_addr(config.addr, config.mcp_addr)?).await?;
+    let mcp_listener = bind(build_mcp_bind_addr(config.addr, config.mcp_addr)?).await?;
     let game = listener.local_addr().map_err(Error::Io)?;
     let mcp_addr = mcp_listener.local_addr().map_err(Error::Io)?;
     print_addrs(&mut *config.out, game, mcp_addr)?;
@@ -105,7 +105,10 @@ async fn bind(addr: SocketAddr) -> Result<tokio::net::TcpListener, Error> {
 
 /// The MCP address to bind. A fixed game port keeps the next port. Port 0, on
 /// the game address or on `--mcp-addr`, asks the OS for a port of its own.
-fn mcp_bind_addr(game: SocketAddr, mcp_addr: Option<SocketAddr>) -> Result<SocketAddr, Error> {
+fn build_mcp_bind_addr(
+    game: SocketAddr,
+    mcp_addr: Option<SocketAddr>,
+) -> Result<SocketAddr, Error> {
     if let Some(mcp_addr) = mcp_addr {
         return Ok(mcp_addr);
     }
@@ -130,7 +133,7 @@ fn print_addrs(out: &mut dyn Write, game: SocketAddr, mcp_addr: SocketAddr) -> R
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-    use super::mcp_bind_addr;
+    use super::build_mcp_bind_addr;
 
     fn addr(port: u16) -> SocketAddr {
         SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)
@@ -138,22 +141,28 @@ mod tests {
 
     #[test]
     fn a_fixed_game_port_uses_the_next_port() {
-        assert_eq!(mcp_bind_addr(addr(9737), None).ok(), Some(addr(9738)));
+        assert_eq!(build_mcp_bind_addr(addr(9737), None).ok(), Some(addr(9738)));
     }
 
     #[test]
     fn port_zero_asks_for_an_mcp_port_of_its_own() {
-        assert_eq!(mcp_bind_addr(addr(0), None).ok(), Some(addr(0)));
+        assert_eq!(build_mcp_bind_addr(addr(0), None).ok(), Some(addr(0)));
     }
 
     #[test]
     fn an_explicit_mcp_addr_wins() {
-        assert_eq!(mcp_bind_addr(addr(0), Some(addr(9))).ok(), Some(addr(9)));
-        assert_eq!(mcp_bind_addr(addr(9737), Some(addr(0))).ok(), Some(addr(0)));
+        assert_eq!(
+            build_mcp_bind_addr(addr(0), Some(addr(9))).ok(),
+            Some(addr(9))
+        );
+        assert_eq!(
+            build_mcp_bind_addr(addr(9737), Some(addr(0))).ok(),
+            Some(addr(0))
+        );
     }
 
     #[test]
     fn the_last_port_has_no_next_port() {
-        assert!(mcp_bind_addr(addr(65535), None).is_err());
+        assert!(build_mcp_bind_addr(addr(65535), None).is_err());
     }
 }
