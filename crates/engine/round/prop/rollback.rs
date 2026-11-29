@@ -29,7 +29,7 @@ use crate::session;
 use crate::store::save;
 use crate::testing::copy_pack;
 
-use super::support::{runner_config, TempPack};
+use super::support::{parse_world, runner_config, TempPack};
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -130,14 +130,6 @@ struct Open {
     point: crate::ecs::Savepoint,
     saved: String,
     keys: usize,
-}
-
-/// A world read from the save `text`, against `canon`.
-fn parse_world(text: &str, canon: &Arc<Canon>) -> ecs::World {
-    ecs::World::new(
-        save::parse(text).expect("the save reads"),
-        Arc::clone(canon),
-    )
 }
 
 fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<(), TestCaseError> {

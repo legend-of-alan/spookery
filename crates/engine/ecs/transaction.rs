@@ -253,6 +253,7 @@ impl ecs::World {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::sync::Arc;
 
     use crate::ecs::component::meter::Meter;
@@ -261,26 +262,24 @@ mod tests {
     use crate::store::save;
     use crate::{canon, session, Reason};
 
-    fn docks_pack() -> std::path::PathBuf {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks")
-    }
+    const DOCKS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/packs/docks");
 
-    fn docks() -> session::Session<()> {
-        session::Session::open(&docks_pack()).expect("open")
+    fn open_docks() -> session::Session<()> {
+        session::Session::open(Path::new(DOCKS_DIR)).expect("the docks pack opens")
     }
 
     #[test]
     fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
         use crate::ecs::component::modifier::{self, Modifier};
-        let opened = docks();
-        let mut canon = canon::load(&docks_pack()).expect("the docks canon");
+        let session = open_docks();
+        let mut canon = canon::load(Path::new(DOCKS_DIR)).expect("the docks canon");
         let fatigue = modifier::Def {
             meter: "rest".to_string(),
             max_stacks: 1,
             hidden: false,
         };
         canon.modifiers.insert("fatigue".to_string(), fatigue);
-        let save = save::parse(&save::emit(opened.world()).unwrap()).expect("the save reads");
+        let save = save::parse(&save::emit(session.world()).unwrap()).expect("the save reads");
         let mut world = ecs::World::new(save, Arc::new(canon));
         world.open_round();
         let mira = ActorId::from("mira");
@@ -320,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let mut session = docks();
+        let mut session = open_docks();
         let world = session.world_mut();
         world.open_round();
         let before = save::emit(world).unwrap();
@@ -337,7 +336,7 @@ mod tests {
 
     #[test]
     fn a_flag_goes_only_on_a_place_or_story_the_pack_defines() {
-        let mut session = docks();
+        let mut session = open_docks();
         let world = session.world_mut();
         world.open_round();
         let before = save::emit(world).unwrap();

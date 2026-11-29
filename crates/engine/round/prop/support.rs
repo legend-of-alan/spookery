@@ -1,12 +1,14 @@
-//! Random legal verbs, played against a temporary pack.
+//! Shared parts of the property tests: the runner config, a temporary pack, a world parsed
+//! from save text, random legal verbs played against the pack, and the replay check.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use crate::canon;
-use crate::ecs::component;
+use crate::canon::{self, Canon};
 use crate::ecs::id::ActorId;
 use crate::ecs::Presence;
+use crate::ecs::{self, component};
 use crate::intent::Target;
 use crate::rules::travel::visible_exits;
 use crate::session;
@@ -43,6 +45,14 @@ impl Drop for TempPack {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// Parse `save_text` into a world against `canon`. Panics if the text is not a save.
+pub(crate) fn parse_world(save_text: &str, canon: &Arc<Canon>) -> ecs::World {
+    ecs::World::new(
+        save::parse(save_text).expect("the save reads"),
+        Arc::clone(canon),
+    )
 }
 
 pub(crate) fn runner_config() -> Config {

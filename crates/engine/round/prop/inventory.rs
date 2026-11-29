@@ -14,8 +14,6 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use std::sync::Arc;
-
 use crate::canon::Canon;
 use crate::ecs::id::{ActorId, PlaceId};
 use crate::ecs::{self, component};
@@ -26,7 +24,7 @@ use crate::session;
 use crate::store::save;
 use crate::testing::copy_pack;
 
-use super::support::{runner_config, TempPack};
+use super::support::{parse_world, runner_config, TempPack};
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -70,10 +68,9 @@ fn apply_changes(
     start_save: &str,
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
-    let nobody = crate::ecs::Presence::default();
-    let canon = session.canon();
-    let save = save::parse(start_save).expect("the docks save reads");
-    let mut world = ecs::World::new(save, Arc::clone(session.world().canon()));
+    let nobody = ecs::Presence::default();
+    let canon = session.world().canon();
+    let mut world = parse_world(start_save, canon);
     world.open_round();
     let intent = npc_intent();
     for step in steps {
