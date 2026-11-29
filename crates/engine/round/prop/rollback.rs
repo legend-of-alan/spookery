@@ -139,7 +139,7 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
     let intent = mira_intent();
     let mira = ActorId::from("mira");
     let open_at = |world: &ecs::World| Open {
-        point: world.take_savepoint(),
+        point: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
         keys: world.count_keys(),
     };

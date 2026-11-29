@@ -94,7 +94,7 @@ fn the_pack_adds_meter(world: &mut World, id: String, base: i64) {
 #[then(expr = "every actor reads {string} at {int} with no row in the save")]
 fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64) {
     let pack = host::pack(world);
-    let (now, saved) = (replay_world(pack), support::save_of(pack));
+    let (now, saved) = (replay_world(pack), support::read_save_json(pack));
     for actor in now.actors().query::<ActorId>().iter() {
         let entity_id = entity::Id::Actor(actor.clone());
         let meter = now.entities().get::<component::Meter>(&entity_id);

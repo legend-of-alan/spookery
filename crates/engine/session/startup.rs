@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::Session;
 use crate::canon;
 use crate::ecs;
-use crate::hash::digest_blake2s_tagged;
+use crate::hash::compute_blake2s_tagged;
 use crate::replay;
 use crate::store::durability::write_atomic;
 use crate::store::journal;
@@ -115,7 +115,7 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
     let save_path = pack.join(save::FILE);
     match journal::read_save(&save_path) {
         Ok(bytes) => {
-            if digest_blake2s_tagged(&bytes) == latest.state_hash {
+            if compute_blake2s_tagged(&bytes) == latest.state_hash {
                 return Ok(());
             }
             if let Ok(text) = std::str::from_utf8(&bytes) {
@@ -137,7 +137,7 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
     }
     let entries = journal::read_records(pack)?;
     let report = replay::apply_journal(pack, &entries, None, Some(latest.state_rev))?;
-    if digest_blake2s_tagged(&report.now_yaml) != latest.state_hash {
+    if compute_blake2s_tagged(&report.now_yaml) != latest.state_hash {
         return Err(replay::build_checkpoint_divergence(
             latest.state_rev,
             latest.round_index,

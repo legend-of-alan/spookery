@@ -245,19 +245,19 @@ fn rowan_takes_from_her_vigor(world: &mut World) {
 fn vigor_reads_with_no_row(world: &mut World, actor: String, value: i64) {
     let id = entity::Id::Actor(actor.as_str().into());
     assert_eq!(value_on(pack(world), &id, "vigor"), Some(value), "{actor}");
-    let row = &support::save_of(pack(world))["actors"]["meters"][&actor]["vigor"];
+    let row = &support::read_save_json(pack(world))["actors"]["meters"][&actor]["vigor"];
     assert!(row.is_null(), "{actor}: {row}");
 }
 
 #[then(expr = "the save lists an act row for {word}")]
 fn the_save_lists_an_act_row(world: &mut World, actor: String) {
-    let row = &support::save_of(pack(world))["actors"]["acts"][&actor];
+    let row = &support::read_save_json(pack(world))["actors"]["acts"][&actor];
     assert!(row.is_object(), "{actor}: {row}");
 }
 
 #[then(expr = "the save lists no act row for {word}")]
 fn the_save_lists_no_act_row(world: &mut World, actor: String) {
-    let row = &support::save_of(pack(world))["actors"]["acts"][&actor];
+    let row = &support::read_save_json(pack(world))["actors"]["acts"][&actor];
     assert!(row.is_null(), "{actor}: {row}");
 }
 

@@ -226,12 +226,15 @@ impl Host {
     /// The hello's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
     fn open_and_taken(&self) -> (Vec<String>, Vec<String>) {
         let presence = self.seats.build_presence();
-        self.session.pcs().map(ActorId::to_string).partition(|id| {
-            !presence
-                .actors_present
-                .iter()
-                .any(|actor_id| actor_id == id.as_str())
-        })
+        self.session
+            .list_pcs()
+            .map(ActorId::to_string)
+            .partition(|id| {
+                !presence
+                    .actors_present
+                    .iter()
+                    .any(|actor_id| actor_id == id.as_str())
+            })
     }
 
     fn handle_message(&mut self, conn: ConnId, received: Result<ClientMessage, Rejection>) {

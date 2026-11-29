@@ -144,16 +144,16 @@ pub struct PathDef {
 impl PathDef {
     /// The path walked toward `to_place_id`: from its first end, or from its second when it
     /// goes both ways. `None` when it does not lead there.
-    pub(crate) fn exit_to(&self, to_place_id: &str) -> Option<Exit<'_>> {
+    pub(crate) fn get_exit_to(&self, to_place_id: &str) -> Option<Exit<'_>> {
         let [first, second] = &self.end_place_ids;
         let from_place_id = if second == to_place_id { first } else { second };
-        self.exit_from(from_place_id.as_str())
+        self.get_exit_from(from_place_id.as_str())
             .filter(|exit| exit.to_place_id() == to_place_id)
     }
 
     /// This path as an exit from `from_place_id`: from its first end, or from its second when it
     /// goes both ways. `None` when it does not leave `from_place_id`.
-    pub fn exit_from(&self, from_place_id: &str) -> Option<Exit<'_>> {
+    pub fn get_exit_from(&self, from_place_id: &str) -> Option<Exit<'_>> {
         let [first, second] = &self.end_place_ids;
         let from_place_id = if first == from_place_id {
             first
@@ -274,7 +274,7 @@ impl Paths {
     }
 
     /// Every path's id, in id order.
-    pub(crate) fn ids(&self) -> impl Iterator<Item = &PathId> {
+    pub(crate) fn list_ids(&self) -> impl Iterator<Item = &PathId> {
         self.def_index_by_path_id.keys()
     }
 
@@ -286,7 +286,7 @@ impl Paths {
             .get_key_value(from_place_id);
         entry.into_iter().flat_map(|(place_id, def_indexes)| {
             (def_indexes.iter())
-                .filter_map(|&index| self.path_defs[index].exit_from(place_id.as_str()))
+                .filter_map(|&index| self.path_defs[index].get_exit_from(place_id.as_str()))
         })
     }
 

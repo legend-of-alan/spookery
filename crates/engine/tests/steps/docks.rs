@@ -40,7 +40,7 @@ fn write_text(path: &Path, text: &str) {
     fs::write(path, text).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
 
-fn lamp_oil(world: &ecs::World) -> u32 {
+fn count_lamp_oil(world: &ecs::World) -> u32 {
     let shop = PlaceId::from("docks_shop");
     let items = world.places().get::<component::Item>(&shop);
     *items.get("lamp_oil").expect("lamp_oil missing")
@@ -110,7 +110,7 @@ fn evening_note() {
     let pack = support::copy_pack("docks", "evening");
     play_empty_round(&pack);
     let world = replay_world(&pack);
-    assert_eq!(lamp_oil(&world), 4);
+    assert_eq!(count_lamp_oil(&world), 4);
     assert_eq!(read_place(&world, "mira"), "mira_rooms");
     let notes = world.globals().get::<Note>(&globals::Id);
     let door = notes.get("note_mira_door").expect("the door note");
@@ -135,7 +135,7 @@ fn morning_restock() {
     assert_eq!(read_place(&replay_world(&pack), "mira"), "mira_rooms");
     play_empty_round(&pack);
     let world = replay_world(&pack);
-    assert_eq!(lamp_oil(&world), 8);
+    assert_eq!(count_lamp_oil(&world), 8);
     assert_eq!(read_place(&world, "mira"), "mira_rooms");
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
     let _ = fs::remove_dir_all(&pack);
@@ -161,7 +161,7 @@ fn capped_restock() -> u32 {
         write_save(&pack, &world);
     }
     play_empty_round(&pack);
-    let oil = lamp_oil(&replay_world(&pack));
+    let oil = count_lamp_oil(&replay_world(&pack));
     let _ = fs::remove_dir_all(&pack);
     oil
 }
@@ -175,7 +175,7 @@ fn off_hours_hold() {
     }
     play_empty_round(&pack);
     let world = replay_world(&pack);
-    assert_eq!(lamp_oil(&world), 4);
+    assert_eq!(count_lamp_oil(&world), 4);
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
     let _ = fs::remove_dir_all(&pack);
 }
@@ -199,7 +199,7 @@ fn player_in_the_shop() {
         .play(&rowan(), &wall)
         .unwrap_or_else(|err| panic!("round: {err}"));
     let world = replay_world(&pack);
-    assert_eq!(lamp_oil(&world), 4);
+    assert_eq!(count_lamp_oil(&world), 4);
     assert_eq!(note_ids(&world), ["note_ledger_short", "note_mira_door"]);
     assert_eq!(read_act(&world, "mira").last_act_round, 0);
     let _ = fs::remove_dir_all(&pack);
@@ -240,7 +240,7 @@ fn gm_restocks() {
     let wall = opened.world().last_round_at.clone();
     queue_gm_intent(&mut opened, "gm-1", "mira", "restock_lamp_oil");
     opened.play(&rowan(), &wall).unwrap();
-    assert_eq!(lamp_oil(opened.world()), 8);
+    assert_eq!(count_lamp_oil(opened.world()), 8);
     assert_eq!(
         note_ids(opened.world()),
         ["note_ledger_short", "note_mira_door"]
@@ -392,7 +392,7 @@ fn a_busy_npc_skips() {
     }
     play_empty_round(&pack);
     let world = replay_world(&pack);
-    assert_eq!(lamp_oil(&world), 4);
+    assert_eq!(count_lamp_oil(&world), 4);
     assert_eq!(read_act(&world, "mira").last_act_round, 0);
     assert_eq!(read_act(&world, "bram").last_act_round, 0);
     let _ = fs::remove_dir_all(&pack);
@@ -717,7 +717,7 @@ fn the_next_host_opens_at_the_same_state(world: &mut World) {
     let host = resume(world.pack());
     assert_eq!(host.world().state_rev, before.state_rev);
     let before = ecs::World::new(before, host.world().canon().clone());
-    assert_eq!(lamp_oil(host.world()), lamp_oil(&before));
+    assert_eq!(count_lamp_oil(host.world()), count_lamp_oil(&before));
 }
 
 #[then(expr = "no .tmp file remains under state\\/")]

@@ -115,12 +115,12 @@ pub(crate) fn read_value(
     key: &str,
 ) -> Result<i64, Reason> {
     let modifiers = actors.get::<Modifier>(actor).sum(key);
-    read_value_with(actors, actor, key, modifiers)
+    read_value_with_modifiers(actors, actor, key, modifiers)
 }
 
 /// The same with `modifiers` in place of what the actor's modifiers add, for a write that has not
 /// landed: the same refusals as `read_value`, in the same order.
-pub(in crate::ecs) fn read_value_with(
+pub(in crate::ecs) fn read_value_with_modifiers(
     actors: Reader<'_, entity::Actors>,
     actor: &ActorId,
     key: &str,
@@ -129,7 +129,7 @@ pub(in crate::ecs) fn read_value_with(
     let def = actors.canon.get_meter_def(entity::IdRef::Actor(actor), key);
     let meter = actors.get::<Meter>(actor).get_or_base(key);
     let meter = meter.ok_or(Reason::UnknownId);
-    meter::read_value(def.ok_or(Reason::UnknownId)?, &meter?, modifiers?)
+    meter::clamp_value(def.ok_or(Reason::UnknownId)?, &meter?, modifiers?)
 }
 
 impl Mut<'_, entity::Actors, Modifier> {
@@ -166,7 +166,7 @@ impl Mut<'_, entity::Actors, Modifier> {
         let others = (actors.get::<Modifier>(actor).iter()).filter(|(entry_id, _)| *entry_id != id);
         let with_next = sum(others.map(|(_, modifier)| modifier).chain(&next), &meter);
         if next.is_some() {
-            read_value_with(actors, actor, &meter, with_next)?;
+            read_value_with_modifiers(actors, actor, &meter, with_next)?;
         }
         let before = actors.get::<Modifier>(actor).sum(&meter);
         let watched = stacks_move.then_some(change::Report::Modifiers(watched, before));
@@ -196,7 +196,7 @@ impl Writer<'_, entity::Actors> {
 mod tests {
     use super::*;
 
-    fn fatigue(max_stacks: usize) -> Def {
+    fn build_fatigue(max_stacks: usize) -> Def {
         Def {
             meter: "vigor".to_string(),
             max_stacks,
@@ -204,7 +204,7 @@ mod tests {
         }
     }
 
-    fn with_stacks(stacks: &[i64]) -> Modifier {
+    fn build_modifier(stacks: &[i64]) -> Modifier {
         Modifier {
             meter: "vigor".to_string(),
             until: 2,
@@ -215,14 +215,14 @@ mod tests {
 
     #[test]
     fn a_lowered_cap_drops_the_weakest_extra_stacks_on_the_next_application() {
-        let mut modifier = with_stacks(&[-1, -3, -2, -1]);
-        stack(&fatigue(2), &mut modifier, -1, 10, 2);
+        let mut modifier = build_modifier(&[-1, -3, -2, -1]);
+        stack(&build_fatigue(2), &mut modifier, -1, 10, 2);
         assert_eq!(modifier.stacks, vec![-3, -2]);
     }
 
     #[test]
     fn sum_counts_only_the_named_meter_and_refuses_an_overflow() {
-        let mut map = BTreeMap::from([("fatigue".to_string(), with_stacks(&[-1, -2]))]);
+        let mut map = BTreeMap::from([("fatigue".to_string(), build_modifier(&[-1, -2]))]);
         map.insert(
             "calm".to_string(),
             Modifier {
@@ -234,7 +234,7 @@ mod tests {
         );
         assert_eq!(sum(map.values(), "vigor"), Ok(-3));
         assert_eq!(sum(map.values(), "nerve"), Ok(0));
-        map.insert("vast".to_string(), with_stacks(&[i64::MIN]));
+        map.insert("vast".to_string(), build_modifier(&[i64::MIN]));
         assert_eq!(sum(map.values(), "vigor"), Err(Reason::OutOfRange));
     }
 }

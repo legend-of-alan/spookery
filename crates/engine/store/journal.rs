@@ -16,7 +16,7 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde::de::DeserializeOwned;
 
-use crate::hash::digest_blake2s_tagged;
+use crate::hash::compute_blake2s_tagged;
 use crate::store;
 use crate::store::durability::refuse_io;
 use crate::store::records::{self, CheckpointRecord, MigrateRecord, RoundRecord};
@@ -82,7 +82,7 @@ pub(crate) fn edits_latest_checkpoint_ref(
     bytes: &[u8],
 ) -> Result<bool, Error> {
     Ok(read_latest_checkpoint_ref(pack)?.is_some_and(|latest| {
-        latest.state_rev == state_rev && latest.state_hash != digest_blake2s_tagged(bytes)
+        latest.state_rev == state_rev && latest.state_hash != compute_blake2s_tagged(bytes)
     }))
 }
 
@@ -155,7 +155,7 @@ pub(crate) fn hash_chain(prev: &str, body: &str) -> String {
     bytes.extend(prev.as_bytes());
     bytes.push(0);
     bytes.extend(body.as_bytes());
-    digest_blake2s_tagged(&bytes)
+    compute_blake2s_tagged(&bytes)
 }
 
 pub(crate) fn build_checkpoint(
@@ -228,7 +228,7 @@ fn hash_base(pack: &Path) -> Result<String, Error> {
     };
     let bytes = fs::read(&path)
         .map_err(|_| Error::new(&path, Reason::StoreIo, "the snapshot could not be read"))?;
-    Ok(digest_blake2s_tagged(&bytes))
+    Ok(compute_blake2s_tagged(&bytes))
 }
 
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
@@ -282,7 +282,7 @@ pub(crate) fn has_saved_checkpoint(pack: &Path, path: &Path) -> bool {
 
 /// The file at `path` can be read and its bytes hash to `hash`.
 pub(crate) fn hashes_to(path: &Path, hash: &str) -> bool {
-    fs::read(path).is_ok_and(|bytes| digest_blake2s_tagged(&bytes) == hash)
+    fs::read(path).is_ok_and(|bytes| compute_blake2s_tagged(&bytes) == hash)
 }
 
 /// Next append lands here. The file may not exist yet.
@@ -488,7 +488,7 @@ mod tests {
     fn a_committed_record_chains_to_the_one_before_it() {
         let round = include_str!("../fixtures/round.jsonl");
         let entry = parse_line("round.jsonl", round.trim_end()).unwrap();
-        let prev = digest_blake2s_tagged(b"base");
+        let prev = compute_blake2s_tagged(b"base");
         let line = commit(&entry, &prev);
         let again = parse_line("bundle-0000.jsonl", line.trim_end()).unwrap();
         assert_eq!(again.prev(), prev);

@@ -119,7 +119,7 @@ fn fire(
     if cond::eval_all(&context, &rule.if_).is_err() {
         return;
     }
-    let roller = dice.roller(ledger, &rule.id, subject);
+    let roller = dice.build_roller(ledger, &rule.id, subject);
     match expand::expand(&context, rule, Cause::Trigger, roller) {
         Ok(expansion) => {
             apply::land(canon, world, presence, &intent, rule, expansion, ledger);

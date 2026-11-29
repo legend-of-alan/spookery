@@ -1,7 +1,7 @@
 //! Roll keys, the faces a key rolls, an attempt, and the band its total lands in.
 
 use crate::ecs::id::ActorId;
-use crate::hash::digest_blake2s_256;
+use crate::hash::compute_blake2s_256;
 use crate::rules::context::Context;
 use crate::rules::expr::{eval, Expr};
 use crate::rules::gate;
@@ -105,7 +105,7 @@ impl Key {
 /// group in the same expression continues where the last one stopped.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_faces(key: &Key, start: usize, count: u32, sides: u32) -> Result<Vec<u32>, Reason> {
-    let seed = digest_blake2s_256(key.build_preimage().as_bytes());
+    let seed = compute_blake2s_256(key.build_preimage().as_bytes());
     let mut faces = Vec::with_capacity(count as usize);
     for n in 0..count {
         faces.push(read_face(&seed, start + n as usize, sides)?);
@@ -132,14 +132,14 @@ fn build_block_bytes(seed: &[u8; 32], block: usize) -> [u8; 32] {
     let mut preimage = Vec::with_capacity(36);
     preimage.extend_from_slice(seed);
     preimage.extend_from_slice(&(block as u32).to_le_bytes());
-    digest_blake2s_256(&preimage)
+    compute_blake2s_256(&preimage)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{classify, read_face, Outcome};
 
-    fn seed_of(words: &[u32]) -> [u8; 32] {
+    fn build_seed(words: &[u32]) -> [u8; 32] {
         let mut seed = [0u8; 32];
         for (index, word) in words.iter().enumerate() {
             let start = index * 4;
@@ -150,14 +150,14 @@ mod tests {
 
     #[test]
     fn a_word_maps_to_a_face() {
-        let seed = seed_of(&[5, 0]);
+        let seed = build_seed(&[5, 0]);
         assert_eq!(read_face(&seed, 0, 6).unwrap(), 6);
         assert_eq!(read_face(&seed, 1, 6).unwrap(), 1);
     }
 
     #[test]
     fn ten_dice_read_past_the_first_block() {
-        let seed = seed_of(&[0]);
+        let seed = build_seed(&[0]);
         let face = read_face(&seed, 9, 6).unwrap();
         assert!((1..=6).contains(&face));
     }

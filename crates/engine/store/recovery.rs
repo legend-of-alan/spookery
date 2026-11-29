@@ -19,7 +19,7 @@ pub(crate) fn recover(root: &Path, write: &WriteGuard) -> Result<(), Reason> {
 
 /// Gzip every uncompressed bundle that ends in a checkpoint the save has.
 /// When the gzip is already complete, only the uncompressed file is removed. A bundle whose
-/// snapshot is missing stays open, and the next commit writes the snapshot and closes it.
+/// checkpoint file is missing stays open, and the next commit writes that file and closes it.
 pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(), Reason> {
     let mut failed = Ok(());
     for bundle in list_uncompressed(root) {
@@ -39,7 +39,7 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     if matches_gz(&gz, &bytes) {
         return remove_uncompressed(bundle);
     }
-    if !journal::has_saved_checkpoint(root, bundle) || !matches_snapshot(root, bundle) {
+    if !journal::has_saved_checkpoint(root, bundle) || !matches_checkpoint(root, bundle) {
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");
@@ -50,12 +50,12 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     remove_uncompressed(bundle)
 }
 
-fn matches_snapshot(root: &Path, bundle: &Path) -> bool {
+fn matches_checkpoint(root: &Path, bundle: &Path) -> bool {
     let Some(checkpoint) = journal::read_trailing_checkpoint(bundle) else {
         return false;
     };
-    let snap = journal::build_checkpoint_path(root, checkpoint.state_rev);
-    journal::hashes_to(&snap, &checkpoint.state_hash)
+    let checkpoint_path = journal::build_checkpoint_path(root, checkpoint.state_rev);
+    journal::hashes_to(&checkpoint_path, &checkpoint.state_hash)
 }
 
 fn matches_gz(gz: &Path, uncompressed: &[u8]) -> bool {

@@ -101,7 +101,7 @@ pub mod testing {
         use crate::store::journal::{read_bundle_records, Error};
         use crate::Reason;
 
-        pub use crate::hash::digest_blake2s_tagged;
+        pub use crate::hash::compute_blake2s_tagged;
         pub use crate::store::journal::{
             emit_record, find_latest_checkpoint, find_live_bundle, gunzip_bytes, gzip_bytes,
             list_bundles, read_records, read_verified,

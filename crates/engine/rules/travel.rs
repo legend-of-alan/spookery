@@ -124,7 +124,7 @@ pub(crate) fn open_conditional_paths(
     for path_def in locked_path_defs {
         let target = Target::Path(path_def.id.clone());
         let mut from_place_ids = (path_def.end_place_ids.iter())
-            .filter(|place_id| path_def.exit_from(place_id.as_str()).is_some());
+            .filter(|place_id| path_def.get_exit_from(place_id.as_str()).is_some());
         let meets_if = from_place_ids.any(|from_place_id| {
             (world.list_actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
@@ -144,7 +144,7 @@ pub(crate) fn open_conditional_paths(
         opens.push((Effect::new(None, &intent.id, kind), intent));
     }
     for (effect, intent) in opens {
-        let point = world.take_savepoint();
+        let point = world.build_savepoint();
         match effect.clone().apply(canon, world, presence, &intent) {
             Ok(()) => ledger.effects.push(effect),
             Err(code) => {

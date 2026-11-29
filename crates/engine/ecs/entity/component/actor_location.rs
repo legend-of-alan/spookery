@@ -48,16 +48,17 @@ impl ActorLocation {
         else {
             return None;
         };
-        canon.paths.get(path_id)?.exit_to(to_place_id.as_str())
+        canon.paths.get(path_id)?.get_exit_to(to_place_id.as_str())
     }
 
     /// Path `path_id` as an exit from their place, or as the exit a walker on it walks. `None`
     /// for a walker on another path.
     pub(crate) fn get_exit<'c>(&self, canon: &'c Canon, path_id: &PathId) -> Option<Exit<'c>> {
         match self {
-            ActorLocation::Place(from_place_id) => {
-                canon.paths.get(path_id)?.exit_from(from_place_id.as_str())
-            }
+            ActorLocation::Place(from_place_id) => canon
+                .paths
+                .get(path_id)?
+                .get_exit_from(from_place_id.as_str()),
             ActorLocation::Path {
                 path_id: walked_path_id,
                 ..

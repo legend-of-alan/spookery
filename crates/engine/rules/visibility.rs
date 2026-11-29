@@ -128,7 +128,7 @@ fn find_place_change_name(
     let Ok(grammar::Object::Path(path_id)) = grammar::Object::parse(after_id) else {
         return None;
     };
-    let exit = canon.paths.get(&path_id)?.exit_from(before_id?)?;
+    let exit = canon.paths.get(&path_id)?.get_exit_from(before_id?)?;
     Some(exit.name(canon).to_string())
 }
 

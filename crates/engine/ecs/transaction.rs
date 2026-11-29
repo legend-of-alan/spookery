@@ -98,7 +98,7 @@ impl ecs::World {
         });
     }
 
-    pub(crate) fn take_savepoint(&self) -> Savepoint {
+    pub(crate) fn build_savepoint(&self) -> Savepoint {
         let (save, transaction) = (&self.save, &self.transaction);
         Savepoint {
             round_index: save.round_index,
@@ -201,7 +201,7 @@ impl ecs::World {
         };
         let reading = |meter: Option<&Meter>, sum: Result<i64, Reason>| {
             let value = (def.zip(meter).ok_or(Reason::UnknownId))
-                .and_then(|(def, meter)| meter::read_value(def, meter, sum?));
+                .and_then(|(def, meter)| meter::clamp_value(def, meter, sum?));
             value.ok().map(ChangeValue::Number)
         };
         let before = reading(previous.unwrap_or(now.as_ref()), sum.unwrap_or(sum_now));
@@ -323,7 +323,7 @@ mod tests {
         let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
-        let point = world.take_savepoint();
+        let point = world.build_savepoint();
         let nell = ActorId::from("nell");
         world
             .actors_mut()

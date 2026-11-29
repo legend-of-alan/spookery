@@ -63,13 +63,13 @@ pub enum Write {
 }
 
 /// `base` is inside `[min, base_cap]`, and `base + offset` fits in `i64`.
-/// A sum outside `[min, max]` still returns true. `read_value` clamps that.
+/// A sum outside `[min, max]` still returns true. `clamp_value` clamps that.
 pub(crate) fn is_storable(def: &Def, base: i64, offset: i64) -> bool {
     (def.min..=def.base_cap).contains(&base) && base.checked_add(offset).is_some()
 }
 
 /// `base + offset`, plus what the entity's modifiers add to this meter, clamped to the bounds.
-pub(crate) fn read_value(def: &Def, meter: &Meter, modifiers: i64) -> Result<i64, Reason> {
+pub(crate) fn clamp_value(def: &Def, meter: &Meter, modifiers: i64) -> Result<i64, Reason> {
     let sum = meter
         .base
         .checked_add(meter.offset)
@@ -154,7 +154,7 @@ impl Ref<'_, Save, Meter> {
                         .get::<Meter>(id)
                         .get_or_base(entry_id)
                 });
-                read_value(def?, &meter.ok_or(Reason::UnknownId)?, 0)
+                clamp_value(def?, &meter.ok_or(Reason::UnknownId)?, 0)
             }
         }
     }
@@ -186,7 +186,7 @@ impl Mut<'_, Save, Meter> {
 mod tests {
     use super::*;
 
-    fn vigor() -> Def {
+    fn build_vigor() -> Def {
         Def {
             name: String::new(),
             min: 0,
@@ -200,18 +200,18 @@ mod tests {
 
     #[test]
     fn stored_accepts_a_sum_past_max_and_current_clamps() {
-        let def = vigor();
+        let def = build_vigor();
         assert!(is_storable(&def, 100, 20));
         let meter = Meter {
             base: 100,
             offset: 20,
         };
-        assert_eq!(read_value(&def, &meter, 0).unwrap(), 110);
-        assert_eq!(read_value(&def, &meter, -15).unwrap(), 105);
+        assert_eq!(clamp_value(&def, &meter, 0).unwrap(), 110);
+        assert_eq!(clamp_value(&def, &meter, -15).unwrap(), 105);
     }
 
     #[test]
     fn stored_rejects_a_sum_that_does_not_fit() {
-        assert!(!is_storable(&vigor(), 3, i64::MAX));
+        assert!(!is_storable(&build_vigor(), 3, i64::MAX));
     }
 }

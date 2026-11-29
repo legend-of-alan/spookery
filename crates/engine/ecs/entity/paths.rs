@@ -26,7 +26,7 @@ impl entity::Collection for Paths {
     }
 
     fn list_ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
-        Box::new(canon.paths.ids())
+        Box::new(canon.paths.list_ids())
     }
 }
 

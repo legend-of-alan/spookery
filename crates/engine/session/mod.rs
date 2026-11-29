@@ -235,7 +235,7 @@ impl<Lock> Session<Lock> {
     }
 
     /// Every PC in the cast.
-    pub fn pcs(&self) -> impl Iterator<Item = &ActorId> {
+    pub fn list_pcs(&self) -> impl Iterator<Item = &ActorId> {
         let actors = self.world.actors();
         let pcs = actors.query::<(ActorId, &component::ControlType)>();
         (pcs.iter())
@@ -246,7 +246,7 @@ impl<Lock> Session<Lock> {
     /// The PC `text` names, by id or name, ignoring case and outer spaces. `None` when no PC
     /// has that id or name, and `AMBIGUOUS_NAME` when two do.
     pub fn find_pc(&self, text: &str) -> Result<Option<ActorId>, Reason> {
-        let pcs = self.pcs().map(|id| {
+        let pcs = self.list_pcs().map(|id| {
             let name = self
                 .canon()
                 .get_name(id.as_str())
@@ -271,7 +271,7 @@ impl<Lock> Session<Lock> {
         play: impl FnOnce(&mut ecs::World, &[Intent]) -> Result<T, Reason>,
     ) -> Result<T, Reason> {
         self.world.open_round();
-        let point = self.world.take_savepoint();
+        let point = self.world.build_savepoint();
         let played = play(&mut self.world, &self.queue);
         match &played {
             Ok(_) => self.queue.clear(),
@@ -491,7 +491,7 @@ impl<Lock> Session<Lock> {
 
     /// One row per meter that one actor, place or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
-    fn list_carried_meter_rows(&self) -> Vec<String> {
+    fn format_carried_meter_rows(&self) -> Vec<String> {
         let carried = self
             .canon()
             .meters
@@ -535,7 +535,7 @@ impl<Lock> Session<Lock> {
                 effect::to_json(effect)
             ));
         }
-        rows.extend(self.list_carried_meter_rows());
+        rows.extend(self.format_carried_meter_rows());
         if rows.is_empty() {
             String::new()
         } else {

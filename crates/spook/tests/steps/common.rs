@@ -576,7 +576,7 @@ pub(crate) fn set_busy(
 ) {
     let canon = now.canon().clone();
     let path_def = canon.paths.get(&path_id.into());
-    let exit = path_def.and_then(|path_def| path_def.exit_from(from_place_id));
+    let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
     let (mut actors, actor_id) = (now.actors_mut(), actor_id.into());
     actors

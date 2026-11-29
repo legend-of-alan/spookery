@@ -35,7 +35,7 @@ pub(crate) fn put_meter(now: &mut ecs::World, id: &entity::Id, key: &str, base: 
 }
 
 /// The save at `pack`'s journal tip, as its file holds it.
-pub(crate) fn save_of(pack: &Path) -> serde_json::Value {
+pub(crate) fn read_save_json(pack: &Path) -> serde_json::Value {
     serde_json::to_value(&*replay_world(pack)).unwrap_or_else(|err| panic!("save: {err}"))
 }
 

@@ -325,7 +325,7 @@ fn the_opened_state_matches_the_last_complete_record(world: &mut World) {
         .unwrap_or_else(|err| panic!("{err}"));
     assert_eq!(report.state_rev, world.mark as u64);
     assert_eq!(
-        spookery_engine::testing::journal::digest_blake2s_tagged(&report.now_yaml),
+        spookery_engine::testing::journal::compute_blake2s_tagged(&report.now_yaml),
         world.scratch
     );
 }
@@ -445,7 +445,7 @@ fn the_save_hash_matches_the_latest_checkpoint(world: &mut World) {
         .unwrap_or_else(|| panic!("no checkpoint"));
     let save = fs::read(pack.join("state/save.yaml")).unwrap();
     assert_eq!(
-        spookery_engine::testing::journal::digest_blake2s_tagged(&save),
+        spookery_engine::testing::journal::compute_blake2s_tagged(&save),
         checkpoint.state_hash
     );
 }

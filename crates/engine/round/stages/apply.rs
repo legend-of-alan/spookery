@@ -48,7 +48,7 @@ pub(crate) fn run(
             refuse(world, ledger, intent, refusal);
             continue;
         }
-        let point = world.take_savepoint();
+        let point = world.build_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
                 let context = Context::new(canon, world, presence, intent);
@@ -199,7 +199,7 @@ pub(crate) fn end(
     ledger: &mut Ledger,
 ) -> Landing {
     let context = Context::new(canon, world, presence, intent);
-    let roller = dice.roller(ledger, &rule.id, intent.actor_id.as_ref());
+    let roller = dice.build_roller(ledger, &rule.id, intent.actor_id.as_ref());
     let mut expansion = match expand::expand(&context, rule, Cause::End, roller) {
         Ok(expansion) => expansion,
         Err(code) => {
@@ -212,7 +212,7 @@ pub(crate) fn end(
             *arrived_at = Some(at);
         }
     }
-    let point = world.take_savepoint();
+    let point = world.build_savepoint();
     let mut ended = match &rule.end_cost {
         Some(cost) => cost::pay(canon, world, presence, intent, cost),
         None => Ok(()),
@@ -269,7 +269,7 @@ pub(crate) fn land(
     ledger: &mut Ledger,
 ) -> Landing {
     let cause = expansion.cause;
-    let point = world.take_savepoint();
+    let point = world.build_savepoint();
     let written = expansion.effects.iter().try_for_each(|effect| {
         effect.clone().apply(canon, world, presence, intent)?;
         match cause {
