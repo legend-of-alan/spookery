@@ -87,7 +87,7 @@ fn to_change_view(canon: &Canon, change: &Change) -> Option<ChangeView> {
     }
     let entity_name = match &key.entity_id {
         entity::Id::Actor(id) => canon.get_name(id.as_str()).map(str::to_string),
-        entity::Id::Place(id) => crate::rules::lines::find_place_name(canon, id.as_str()),
+        entity::Id::Place(id) => crate::rules::lines::get_place_name(canon, id.as_str()),
         entity::Id::Path(_) => None,
         entity::Id::Story(id) => canon.get_name(id.as_str()).map(str::to_string),
         entity::Id::Global => None,
@@ -122,7 +122,7 @@ fn find_place_change_name(
     before_id: Option<&str>,
     after_id: &str,
 ) -> Option<String> {
-    if let Some(name) = crate::rules::lines::find_place_name(canon, after_id) {
+    if let Some(name) = crate::rules::lines::get_place_name(canon, after_id) {
         return Some(name);
     }
     let Ok(grammar::Object::Path(path_id)) = grammar::Object::parse(after_id) else {

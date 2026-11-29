@@ -38,7 +38,7 @@ pub(crate) fn help(
     let ids = list_ids(canon, world, presence, actor_id);
     let name_of = |id: &String| match ids.iter().find(|named_id| named_id.id == *id) {
         Some(named_id) => Ok(named_id.name.clone()),
-        None => find_place_name(canon, id).ok_or(Reason::UnknownId),
+        None => get_place_name(canon, id).ok_or(Reason::UnknownId),
     };
     let hints: Vec<Option<&str>> = std::iter::once(None)
         .chain(ids.iter().map(|named_id| Some(named_id.id.as_str())))
@@ -143,7 +143,7 @@ pub(crate) fn map(
     let places = kept_visits.map(|(place_id, seen_path_ids)| {
         Ok(PlaceView {
             place_id: place_id.to_string(),
-            name: find_place_name(canon, place_id).ok_or(Reason::UnknownId)?,
+            name: get_place_name(canon, place_id).ok_or(Reason::UnknownId)?,
             exits: (canon.paths.list_exits(place_id))
                 .filter(|exit| {
                     seen_path_ids
@@ -207,6 +207,6 @@ pub(crate) fn build_place_prose(canon: &Canon, world: &ecs::World, actor_id: &Ac
 }
 
 /// The name a player reads for the place `id`, or `None` when the pack has no such place.
-pub(crate) fn find_place_name(canon: &Canon, id: &str) -> Option<String> {
+pub(crate) fn get_place_name(canon: &Canon, id: &str) -> Option<String> {
     canon.places.get(id).map(|place| place.name.clone())
 }

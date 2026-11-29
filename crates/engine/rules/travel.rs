@@ -12,7 +12,7 @@ use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
-use crate::rules::lines::find_place_name;
+use crate::rules::lines::get_place_name;
 use crate::rules::rule::{EffectTemplate, MoveTo, Rule};
 use crate::Reason;
 use spookery_protocol::ExitView;
@@ -192,7 +192,7 @@ pub(crate) fn build_exit_view(
         path_id: exit.path_def.id.to_string(),
         name: exit.name(canon).to_string(),
         place_id: exit.to_place_id().to_string(),
-        place_name: find_place_name(canon, exit.to_place_id().as_str()).unwrap_or_default(),
+        place_name: get_place_name(canon, exit.to_place_id().as_str()).unwrap_or_default(),
         ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
         locked: is_locked(world, exit.path_def),
     }
