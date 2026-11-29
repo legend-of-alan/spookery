@@ -79,7 +79,7 @@ impl TokenBucket {
     }
 
     /// How long until one line token is available. Zero means one is ready.
-    pub(super) fn until_token(&mut self, now: Instant) -> Duration {
+    pub(super) fn count_token_wait(&mut self, now: Instant) -> Duration {
         self.refill(now);
         if self.tokens >= MILLITOKENS_PER_TOKEN {
             return Duration::ZERO;
@@ -123,7 +123,7 @@ pub(super) async fn wait_for_token(
         if cancel.has_changed().is_err() {
             return false;
         }
-        let delay = bucket.until_token(Instant::now());
+        let delay = bucket.count_token_wait(Instant::now());
         if delay.is_zero() {
             return true;
         }
@@ -201,11 +201,11 @@ mod tests {
         let start = Instant::now();
         let mut bucket = TokenBucket::new(5, 1);
         assert!(bucket.try_take(start));
-        let full = bucket.until_token(start);
+        let full = bucket.count_token_wait(start);
         assert_eq!(full, Duration::from_millis(200));
         let later = start + Duration::from_micros(100);
         assert!(!bucket.try_take(later));
-        let rest = bucket.until_token(later);
+        let rest = bucket.count_token_wait(later);
         assert!(rest < full, "{rest:?}");
         assert!(rest > Duration::from_millis(199), "{rest:?}");
     }

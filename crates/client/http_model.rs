@@ -26,7 +26,7 @@ pub struct HttpModel {
     client: reqwest::Client,
 }
 
-fn env_var(var: &str) -> Result<String, Error> {
+fn read_env_var(var: &str) -> Result<String, Error> {
     match std::env::var(var) {
         Ok(value) => Ok(value),
         Err(_) => Err(Error::Message(format!("{var} is unset"))),
@@ -35,9 +35,9 @@ fn env_var(var: &str) -> Result<String, Error> {
 
 impl Settings {
     pub fn from_env() -> Result<Self, Error> {
-        let key = env_var("SPOOK_GM_KEY")?;
-        let url = env_var("SPOOK_GM_URL")?;
-        let model = env_var("SPOOK_GM_MODEL")?;
+        let key = read_env_var("SPOOK_GM_KEY")?;
+        let url = read_env_var("SPOOK_GM_URL")?;
+        let model = read_env_var("SPOOK_GM_MODEL")?;
         Ok(Settings::new(key, url, model))
     }
 

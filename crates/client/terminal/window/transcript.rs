@@ -76,7 +76,7 @@ impl Transcript {
         is_showing_round_dividers: bool,
         palette: Palette,
     ) {
-        let border = palette.titled_border("Transcript", true);
+        let border = palette.build_titled_border("Transcript", true);
         let inner_area = border.inner(area);
         let lines: Vec<Line> = (self.lines.iter())
             .filter(|entry| is_showing_round_dividers || !entry.is_round_divider)

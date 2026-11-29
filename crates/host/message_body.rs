@@ -38,7 +38,7 @@ pub(super) fn build_claim_reply(
     scrollback: &[tape::Record],
     last_seq: u64,
 ) -> ServerBody {
-    let (missed_messages, is_missed_truncated) = claim.messages_after(last_seq);
+    let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq);
     ServerBody::Claimed {
         actor_id: claim.actor_id.to_string(),
         token: claim.token.clone(),
@@ -75,7 +75,7 @@ pub(super) fn build_for_attempts(
         .collect()
 }
 
-fn rolls<'a>(
+fn list_rolls<'a>(
     reports: impl IntoIterator<Item = &'a engine::roll::Report>,
 ) -> impl Iterator<Item = &'a Roll> {
     reports.into_iter().filter_map(|report| match report {
@@ -128,7 +128,7 @@ pub(super) fn build_committed(
         state_rev,
         changed_keys: changed_keys.to_vec(),
         journal_path: journal_path.map(str::to_string),
-        rolls: rolls(outputs.iter().flat_map(|output| &output.reports))
+        rolls: list_rolls(outputs.iter().flat_map(|output| &output.reports))
             .cloned()
             .collect(),
         dice,
