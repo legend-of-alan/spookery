@@ -80,7 +80,7 @@ const MIRA_VIGOR: i64 = 100;
 
 #[when(expr = "the player rolls exert")]
 async fn the_player_exerts(world: &mut World) {
-    let (mark, added) = host::player_send(world, "exert", "\"kind\":").await;
+    let (mark, added) = host::send_player_line(world, "exert", "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
 }
@@ -136,7 +136,7 @@ async fn a_docks_table_where_mira_can_notice(world: &mut World) {
     common::add_verb(&pack, NOTICE_ROWS);
     support::stamp_pack_rev(&pack);
     listen_and_seat_both(world, &pack).await;
-    world.mark = host::player_mark(world);
+    world.mark = host::read_player_mark(world);
 }
 
 #[given(expr = "a docks table where Mira's vigor contests a mark")]
@@ -175,24 +175,25 @@ fn an_engine_habit_attempts_for_mira(world: &mut World) {
 
 #[when(expr = "the player sends a line with a player prefix")]
 async fn the_player_sends_a_line_with_a_player_prefix(world: &mut World) {
-    let (mark, added) = host::player_send(world, "player:nell exert", "\"kind\":\"refused\"").await;
+    let (mark, added) =
+        host::send_player_line(world, "player:nell exert", "\"kind\":\"refused\"").await;
     world.mark = mark;
     world.player_added = added;
 }
 
 #[then(expr = "Mira is braced")]
 fn mira_is_braced(world: &mut World) {
-    assert_eq!(flags_of(world, "mira"), vec!["braced".to_string()]);
+    assert_eq!(read_flags(world, "mira"), vec!["braced".to_string()]);
 }
 
 #[then(expr = "Mira slipped")]
 fn mira_slipped(world: &mut World) {
-    assert_eq!(flags_of(world, "mira"), vec!["slipped".to_string()]);
+    assert_eq!(read_flags(world, "mira"), vec!["slipped".to_string()]);
 }
 
 #[then(expr = "the mark missed Mira")]
 fn the_mark_missed_mira(world: &mut World) {
-    assert_eq!(flags_of(world, "mira"), vec!["missed".to_string()]);
+    assert_eq!(read_flags(world, "mira"), vec!["missed".to_string()]);
 }
 
 #[then(expr = "the GM sees Mira's sure notice")]
@@ -254,7 +255,7 @@ async fn play_shows_successes(world: &mut World, successes: usize) {
 
 #[then(expr = "{word}'s hp is {int}")]
 async fn hp_is(world: &mut World, actor: String, expected: i64) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let id = spookery_engine::entity::Id::Actor(actor.as_str().into());
     host::poll_until(&format!("{actor} hp {expected}"), async || {
         let now = replay_world(&pack);
@@ -274,7 +275,7 @@ async fn listen_and_seat_both(world: &mut World, pack: &Path) {
 
 async fn queue_mira(world: &mut World, verb_id: &str) {
     let args = format!(r#"{{"actor":"mira","verb":"{verb_id}"}}"#);
-    let text = host::gm_tool_call(world, 4, "queue", &args).await;
+    let text = host::send_gm_tool_call(world, 4, "queue", &args).await;
     assert!(text.contains("\"id\""), "{text}");
     assert!(!text.contains("UNKNOWN_ID"), "{text}");
 }
@@ -298,8 +299,8 @@ fn set_vigor(pack: &Path, actor: &str, base: i64) {
     });
 }
 
-fn flags_of(world: &World, id: &str) -> Vec<String> {
-    let now = replay_world(host::pack(world));
+fn read_flags(world: &World, id: &str) -> Vec<String> {
+    let now = replay_world(host::find_pack(world));
     assert!(now.actors().contains(&id.into()), "{id} missing");
     let id = id.into();
     let flags = now.actors().get::<component::Flag>(&id);
@@ -323,7 +324,7 @@ fn assert_dice_line_total(body: &Value, label: &str, vigor: i64, success_at: i64
     );
     assert_eq!(
         rolls[0]["total"].as_i64(),
-        Some(dice_line_total(line)),
+        Some(read_dice_line_total(line)),
         "{body}"
     );
     assert_eq!(rolls[0]["success_at"].as_i64(), Some(success_at), "{body}");
@@ -332,7 +333,7 @@ fn assert_dice_line_total(body: &Value, label: &str, vigor: i64, success_at: i64
 }
 
 /// What a dice line comes to: `2d6 → 5, 2 = 7 + 1` is 8.
-fn dice_line_total(line: &str) -> i64 {
+fn read_dice_line_total(line: &str) -> i64 {
     let (_, sum) = line.split_once(" = ").unwrap_or_else(|| panic!("{line}"));
     sum.split(" + ")
         .map(|part| part.parse::<i64>().unwrap_or_else(|_| panic!("{line}")))
@@ -443,12 +444,12 @@ async fn a_docks_table_where_mira_can_partly_notice(world: &mut World) {
     set_vigor(&pack, "mira", 6);
     support::stamp_pack_rev(&pack);
     listen_and_seat_both(world, &pack).await;
-    world.mark = host::player_mark(world);
+    world.mark = host::read_player_mark(world);
 }
 
 #[when(expr = "the player presses Mira")]
 async fn the_player_presses_mira(world: &mut World) {
-    let (mark, added) = host::player_send(world, "press mira", "\"kind\":").await;
+    let (mark, added) = host::send_player_line(world, "press mira", "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
 }
@@ -461,7 +462,7 @@ async fn the_gm_queues_miras_partial_notice(world: &mut World) {
 #[then(expr = "Mira is touched and clean")]
 fn mira_is_touched_and_clean(world: &mut World) {
     assert_eq!(
-        flags_of(world, "mira"),
+        read_flags(world, "mira"),
         vec!["clean".to_string(), "touched".to_string()]
     );
 }
@@ -469,7 +470,7 @@ fn mira_is_touched_and_clean(world: &mut World) {
 #[then(expr = "Mira is touched and halfway")]
 fn mira_is_touched_and_halfway(world: &mut World) {
     assert_eq!(
-        flags_of(world, "mira"),
+        read_flags(world, "mira"),
         vec!["halfway".to_string(), "touched".to_string()]
     );
 }
@@ -477,7 +478,7 @@ fn mira_is_touched_and_halfway(world: &mut World) {
 #[then(expr = "Mira is touched and missed")]
 fn mira_is_touched_and_missed(world: &mut World) {
     assert_eq!(
-        flags_of(world, "mira"),
+        read_flags(world, "mira"),
         vec!["missed".to_string(), "touched".to_string()]
     );
 }
@@ -553,7 +554,7 @@ fn assert_outcome_dice(body: &Value, outcome: &str) {
     let line = body["dice"][0].as_str().unwrap_or_else(|| panic!("{body}"));
     assert_eq!(
         roll["total"].as_i64(),
-        Some(dice_line_total(line)),
+        Some(read_dice_line_total(line)),
         "{body}"
     );
     if line.starts_with("1d1 → ") {

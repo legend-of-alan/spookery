@@ -21,7 +21,7 @@ use crate::store::records;
 use crate::store::save;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
-use super::support::{arb_rounds, play_rounds, runner_config, TempPack};
+use super::support::{arb_rounds, build_runner_config, play_rounds, TempPack};
 use crate::ecs::Presence;
 use crate::replay;
 use crate::round;
@@ -29,7 +29,7 @@ use crate::testing::{copy_dir, copy_pack, create_fresh_dir};
 
 #[test]
 fn running_a_round_again_matches_the_logged_effects() {
-    let mut runner = TestRunner::new(runner_config());
+    let mut runner = TestRunner::new(build_runner_config());
     runner
         .run(&arb_rounds(), |rounds| {
             let played = TempPack(copy_pack("docks", "prop-rerun"));

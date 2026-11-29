@@ -14,7 +14,7 @@ use super::host;
 /// The host starts in a directory of its own, where it writes its log file.
 #[when(expr = "the table listens on port 0")]
 async fn the_table_listens_on_port_0(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let dir = support::create_fresh_dir("host-start");
     host::run_with_flags(world, &dir, &pack, &["--addr", "127.0.0.1:0"]).await;
     world.scratch = dir.to_string_lossy().into_owned();
@@ -24,7 +24,7 @@ async fn the_table_listens_on_port_0(world: &mut World) {
     expr = "the host names its log file in the directory it started in, and the file says the pack opened"
 )]
 async fn the_host_names_its_log_file(world: &mut World) {
-    let host = host::live(world).process.as_ref();
+    let host = host::find_live(world).process.as_ref();
     let host = host.unwrap_or_else(|| panic!("no host"));
     let file = wait_for_log_file(&host.stderr).await;
     let logs = fs::canonicalize(Path::new(&world.scratch).join("logs"))
@@ -42,7 +42,7 @@ async fn the_host_names_its_log_file(world: &mut World) {
 /// Waits for the host's `logging to <path>` line on stderr and returns that file.
 async fn wait_for_log_file(stderr: &Arc<Mutex<String>>) -> PathBuf {
     let stderr = host::poll_until("the log file's path", async || {
-        let stderr = support::text_of(stderr);
+        let stderr = support::read_text(stderr);
         if stderr.ends_with('\n') {
             Ok(stderr)
         } else {
@@ -59,7 +59,7 @@ async fn wait_for_log_file(stderr: &Arc<Mutex<String>>) -> PathBuf {
 
 #[then(expr = "the pack holds no log file")]
 fn the_pack_holds_no_log_file(world: &mut World) {
-    for (path, _) in host::read_files(host::pack(world)) {
+    for (path, _) in host::read_files(host::find_pack(world)) {
         let is_log = path.extension().is_some_and(|extension| extension == "log");
         assert!(!is_log, "{}", path.display());
     }
@@ -67,11 +67,11 @@ fn the_pack_holds_no_log_file(world: &mut World) {
 
 #[then(expr = "the host reports the game port and the MCP address")]
 fn the_host_reports_the_game_port_and_the_mcp_addr(world: &mut World) {
-    let live = host::live_mut(world);
+    let live = host::find_live_mut(world);
     let stdout = live
         .process
         .as_ref()
-        .map(|process| support::text_of(&process.stdout))
+        .map(|process| support::read_text(&process.stdout))
         .unwrap_or_default();
     let game = live.game_port;
     let mcp_port = live.mcp_port;
@@ -95,7 +95,7 @@ fn the_host_reports_the_game_port_and_the_mcp_addr(world: &mut World) {
 
 #[when(expr = "two tables listen on port 0 at the same time")]
 async fn two_tables_listen_on_port_0_at_the_same_time(world: &mut World) {
-    let first = host::pack(world).to_path_buf();
+    let first = host::find_pack(world).to_path_buf();
     let second = copy_pack("docks", "ports-other");
     world.scratch = second.to_string_lossy().into_owned();
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));

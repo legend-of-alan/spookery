@@ -31,7 +31,7 @@ meter mira shop_day 1 1
 
 #[when(expr = "thirteen rounds pass")]
 async fn thirteen_rounds_pass(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let arg = pack.to_str().unwrap();
     for round in 1..=13 {
         let (status, stdout, stderr) = run_spook(&["round", arg]).await;
@@ -51,7 +51,7 @@ fn the_host_text_lists_the_meters(world: &mut World) {
 #[then(expr = "the host text lists the door note")]
 fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(world.stdout, HOST);
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     assert_eq!(now.round_index, 13);
     assert_eq!(now.world_time, 1860);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
@@ -72,7 +72,7 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
 async fn a_docks_table_with_one_pc_and_no_gm(world: &mut World, actor: String) {
     let pack = crate::support::copy_pack("docks", "host-round");
     host::listen(world, &pack).await;
-    let printed = host::stdout(world).matches(PRINTOUT_END).count();
+    let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
     host::seat_actor(world, &pack, &actor).await;
     host::wait_until(world, "the seat's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
@@ -83,8 +83,8 @@ async fn a_docks_table_with_one_pc_and_no_gm(world: &mut World, actor: String) {
 
 #[given(expr = "{string} has waited once")]
 async fn has_waited_once(world: &mut World, actor: String) {
-    let printed = host::stdout(world).matches(PRINTOUT_END).count();
-    host::actor_send(world, &actor, "wait", "\"kind\":").await;
+    let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
+    host::send_actor_line(world, &actor, "wait", "\"kind\":").await;
     host::wait_until(world, "the wait's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
@@ -94,13 +94,13 @@ async fn has_waited_once(world: &mut World, actor: String) {
 #[when(expr = "{string} waits three times")]
 async fn waits_three_times(world: &mut World, actor: String) {
     for _ in 0..3 {
-        host::actor_send(world, &actor, "wait", "\"kind\":").await;
+        host::send_actor_line(world, &actor, "wait", "\"kind\":").await;
     }
 }
 
 #[when(expr = "{string} closes the seat")]
 async fn closes_the_seat(world: &mut World, actor: String) {
-    let mark = host::stdout(world).len();
+    let mark = host::read_stdout(world).len();
     world.host_mark = mark;
     host::close_actor(world, &actor).await;
     host::wait_until(world, "seat close", |text| {
@@ -117,13 +117,13 @@ fn the_status_lists_the_door_note(world: &mut World) {
 
 #[then(expr = "the host printed the door note exactly once")]
 fn the_host_printed_the_door_note_exactly_once(world: &mut World) {
-    let text = host::stdout(world);
+    let text = host::read_stdout(world);
     assert_eq!(text.matches(DOOR_NOTE).count(), 1, "{text}");
 }
 
 #[then(expr = "every host printout ends with the meters")]
 fn every_host_printout_ends_with_the_meters(world: &mut World) {
-    let text = host::stdout(world);
+    let text = host::read_stdout(world);
     let body = text.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
     let mut in_meters = false;
     let mut open = false;
@@ -155,7 +155,7 @@ fn every_host_printout_ends_with_the_meters(world: &mut World) {
 
 #[then(expr = "the host's last printout lists the meters and no effect rows")]
 fn the_hosts_last_printout_lists_the_meters(world: &mut World) {
-    let text = host::stdout(world);
+    let text = host::read_stdout(world);
     let added = text.get(world.host_mark..).unwrap_or("");
     let lines: Vec<&str> = added.lines().filter(|line| !line.is_empty()).collect();
     assert!(
@@ -199,7 +199,7 @@ async fn the_player_resume_lists_the_door_message(world: &mut World) {
 
 #[then(expr = "the player resume for {string} does not list {string}")]
 async fn the_player_resume_for_does_not_list(world: &mut World, actor: String, note: String) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let now = replay_world(pack);
     let notes = now.globals().get::<Note>(&globals::Id);
     assert!(notes.contains(&note), "the save has no {note}");
@@ -209,7 +209,7 @@ async fn the_player_resume_for_does_not_list(world: &mut World, actor: String, n
 
 #[then(expr = "the perceive view for {string} does not list {string}")]
 fn the_perceive_view_for_does_not_list(world: &mut World, actor: String, note: String) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let opened = spookery_engine::Session::peek(pack).unwrap();
     let view = opened.perceive(&Presence::default(), &actor).unwrap();
     assert!(
@@ -220,10 +220,10 @@ fn the_perceive_view_for_does_not_list(world: &mut World, actor: String, note: S
 
 /// The resume message the host sends when `actor` is claimed on a host running this pack.
 async fn read_player_resume(world: &mut World, actor: &str) -> String {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::seat_actor(world, &pack, actor).await;
-    let text = host::actor_text(world, actor);
+    let text = host::read_actor_text(world, actor);
     host::stop(world);
     text.lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -244,7 +244,7 @@ fn rewrite_mira(pack: &Path, from: &str, to: &str) {
 
 #[then(expr = "the shop lists the oil and the rooms do not")]
 fn the_shop_lists_the_oil(world: &mut World) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let opened = spookery_engine::Session::peek(pack).unwrap();
     let shop = opened.perceive(&Presence::default(), "rowan").unwrap();
     assert_eq!(shop.place.place_id, "docks_shop");

@@ -165,7 +165,7 @@ impl AiGm {
     /// Moves the AI GM's paused clock forward, after the AI GM has read what was ready for
     /// it. Timers due by then have fired when this returns.
     pub async fn advance(&self, by: Duration) {
-        let ended = || panic!("the AI GM ended\n{}", support::text_of(&self.err));
+        let ended = || panic!("the AI GM ended\n{}", support::read_text(&self.err));
         let (ack, acked) = tokio::sync::oneshot::channel();
         self.advance.send((by, ack)).unwrap_or_else(|_| ended());
         support::expect_within_limit("the AI GM's clock advance", acked)
@@ -176,7 +176,7 @@ impl AiGm {
 
 /// Starts the AI GM with `model` and returns once it has written `listening`.
 pub(crate) async fn start_ai_gm(world: &World, model: impl Model) -> AiGm {
-    let addr: SocketAddr = host::game_addr(world).parse().unwrap();
+    let addr: SocketAddr = host::read_game_addr(world).parse().unwrap();
     let (read, mut write) = std::io::pipe().unwrap_or_else(|err| panic!("pipe: {err}"));
     let err = Arc::new(Mutex::new(String::new()));
     support::drain(read, Arc::clone(&err));
@@ -222,6 +222,6 @@ pub(crate) async fn start_ai_gm(world: &World, model: impl Model) -> AiGm {
 
 /// Stops the host, which closes the AI GM's connection, and waits for the AI GM to end.
 pub(crate) fn stop_ai_gm(world: &mut World, gm: AiGm) {
-    host::live_mut(world).process.take();
+    host::find_live_mut(world).process.take();
     let _ = gm.thread.join();
 }

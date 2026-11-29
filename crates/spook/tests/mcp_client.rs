@@ -155,15 +155,15 @@ impl GmClient {
 /// One `spook/event` notification's params, one `ServerMessage`, or the notification's line.
 fn parse_event(params: Option<Value>) -> Result<ServerMessage, String> {
     let params = params.unwrap_or(Value::Null);
-    serde_json::from_value(params.clone()).map_err(|_| notification_line(&params))
+    serde_json::from_value(params.clone()).map_err(|_| build_notification_line(&params))
 }
 
 /// One `spook/event` notification as its JSON-RPC line.
-pub(crate) fn event_line(event: &ServerMessage) -> String {
-    notification_line(&serde_json::json!(event))
+pub(crate) fn build_event_line(event: &ServerMessage) -> String {
+    build_notification_line(&serde_json::json!(event))
 }
 
-fn notification_line(params: &Value) -> String {
+fn build_notification_line(params: &Value) -> String {
     serde_json::json!({ "jsonrpc": "2.0", "method": "spook/event", "params": params }).to_string()
 }
 

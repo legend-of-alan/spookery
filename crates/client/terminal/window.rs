@@ -638,25 +638,25 @@ mod tests {
     }
 
     /// The screen's text at `width` by `height`, one row per line.
-    fn screen_text(
+    fn render_screen_text(
         screen: &mut Screen,
         view: Option<&protocol::View>,
         width: u16,
         height: u16,
     ) -> String {
         let buffer = draw(screen, view, width, height);
-        text_inside(&buffer, buffer.area)
+        read_text_inside(&buffer, buffer.area)
     }
 
     /// The screen's text at 80 by 24 inside the one part `pick_rect` takes from its areas.
-    fn region_text(
+    fn render_region_text(
         screen: &mut Screen,
         view: Option<&protocol::View>,
         pick_rect: fn(&ScreenAreas) -> Option<Rect>,
     ) -> String {
         let buffer = draw(screen, view, 80, 24);
         let rect = pick_rect(&screen.build_areas(buffer.area, view)).unwrap();
-        text_inside(&buffer, rect)
+        read_text_inside(&buffer, rect)
     }
 
     fn draw(screen: &mut Screen, view: Option<&protocol::View>, width: u16, height: u16) -> Buffer {
@@ -666,7 +666,7 @@ mod tests {
     }
 
     /// The text `buffer` holds inside `rect`, one row per line.
-    fn text_inside(buffer: &Buffer, rect: Rect) -> String {
+    fn read_text_inside(buffer: &Buffer, rect: Rect) -> String {
         let rows: Vec<String> = (rect.top()..rect.bottom())
             .map(|y| {
                 let row: String = (rect.left()..rect.right())
@@ -696,7 +696,7 @@ mod tests {
         width: u16,
         height: u16,
     ) {
-        let shown = screen_text(screen, view, width, height);
+        let shown = render_screen_text(screen, view, width, height);
         assert_snapshot(&format!("{name}_{width}x{height}"), &shown);
     }
 
@@ -707,7 +707,7 @@ mod tests {
         view: &protocol::View,
         pick_rect: fn(&ScreenAreas) -> Option<Rect>,
     ) {
-        assert_snapshot(name, &region_text(screen, Some(view), pick_rect));
+        assert_snapshot(name, &render_region_text(screen, Some(view), pick_rect));
     }
 
     /// Docks Street from Rowan's `map` reply in that session, after a walk there and back.
@@ -793,7 +793,7 @@ mod tests {
     fn f1_asks_for_help_and_esc_closes_its_popup() {
         let mut screen = Screen::new(true);
         let (view, commands) = seat_rowan_carrying_oil(&mut screen);
-        let before_help = screen_text(&mut screen, Some(&view), 80, 24);
+        let before_help = render_screen_text(&mut screen, Some(&view), 80, 24);
         assert_eq!(
             press(&mut screen, KeyCode::F(1), &commands),
             Some(KeyRequest::Send("help".into()))
@@ -801,7 +801,10 @@ mod tests {
         screen.show(&serde_json::from_str(HELP_REPLY).unwrap());
         assert_screen("help_popup", &mut screen, Some(&view));
         press(&mut screen, KeyCode::Esc, &commands);
-        assert_eq!(screen_text(&mut screen, Some(&view), 80, 24), before_help);
+        assert_eq!(
+            render_screen_text(&mut screen, Some(&view), 80, 24),
+            before_help
+        );
     }
 
     #[test]
@@ -820,7 +823,7 @@ mod tests {
         );
         screen.show(&serde_json::from_str(MAP_REPLY).unwrap());
         let transcript_rect = |areas: &ScreenAreas| Some(areas.transcript_rect);
-        let transcript = region_text(&mut screen, Some(&view), transcript_rect);
+        let transcript = render_region_text(&mut screen, Some(&view), transcript_rect);
         assert!(transcript.contains("Gate Yard — 0 ticks"));
     }
 
@@ -865,7 +868,7 @@ mod tests {
     fn page_up_scrolls_the_transcript_back() {
         let mut screen = Screen::new(true);
         let (view, commands) = replay_until(&mut screen, "release");
-        screen_text(&mut screen, view.as_ref(), 80, 24);
+        render_screen_text(&mut screen, view.as_ref(), 80, 24);
         press(&mut screen, KeyCode::PageUp, &commands);
         assert_screen("scrolled_back", &mut screen, view.as_ref());
     }

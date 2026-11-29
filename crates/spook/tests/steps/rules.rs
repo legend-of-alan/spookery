@@ -10,7 +10,7 @@ use spookery_engine::{
     self as engine, component, entity, globals, ActorId, Meter, Note, Presence, Reason,
 };
 
-use super::common::flags_of;
+use super::common::read_flags;
 use super::host;
 use crate::support::{
     append, copy_pack, edit_save, read_place, replay_world, run_spook, stamp_pack_rev,
@@ -40,7 +40,7 @@ fn a_save_from_an_older_revision(world: &mut World) {
 
 #[when(expr = "spook run or spook verify opens it")]
 async fn spook_run_or_spook_verify_opens_it(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let arg = pack.to_str().unwrap();
     let (run_status, run_stdout, run_stderr) =
         run_spook(&["run", arg, "--addr", "127.0.0.1:0"]).await;
@@ -107,7 +107,7 @@ async fn logged_effects_that_differ_from_the_re_run(world: &mut World) {
 
 #[then(expr = "spook verify names the round and the first differing effect")]
 async fn spook_verify_names_the_round_and_the_first_differing_effect(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(1), "{}", world.stderr);
     assert!(
@@ -251,7 +251,7 @@ fn the_ferry_rule_runs(world: &mut World) {
         "ferry_dock",
         "verb:travel moved the PC"
     );
-    let flags = flags_of(&now, "rowan");
+    let flags = read_flags(&now, "rowan");
     assert!(
         flags.iter().any(|flag| flag == "took_the_ferry"),
         "ferry flag missing: {flags:?}"
@@ -283,7 +283,7 @@ fn budget_sets_cycle(world: &mut World, cycle_id: String, length: u64) {
 
 #[given(expr = "briar restocks on cycle {word} from {int} to {int}")]
 fn briar_restocks_on_cycle(world: &mut World, cycle_id: String, from: u64, to: u64) {
-    write_briar(host::pack(world), &cycle_id, from, to);
+    write_briar(host::find_pack(world), &cycle_id, from, to);
 }
 
 fn write_briar(pack: &Path, cycle: &str, from: u64, to: u64) {
@@ -342,14 +342,14 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
             .set("docks_shop")
             .unwrap();
         edit_as_saved(now, |save| {
-            save["actors"]["acts"]["mira"] = act_row_with_idle_acts(3)
+            save["actors"]["acts"]["mira"] = build_act_row_with_idle_acts(3)
         });
     });
     play_an_empty_round(&pack);
 }
 
 /// The save row of an actor who has not acted but has used `count` idle acts this window.
-fn act_row_with_idle_acts(count: u32) -> serde_json::Value {
+fn build_act_row_with_idle_acts(count: u32) -> serde_json::Value {
     serde_json::json!({
         "last_act_round": 0,
         "idle_acts_this_window": count,
@@ -406,7 +406,7 @@ fn every_actor_used_its_idle_acts(world: &mut World, window: u64, tick: u64) {
                 .cloned()
                 .collect();
             for actor in actors {
-                save["actors"]["acts"][actor] = act_row_with_idle_acts(3);
+                save["actors"]["acts"][actor] = build_act_row_with_idle_acts(3);
             }
         });
     });
@@ -541,7 +541,7 @@ fn harbormouse_attacks(world: &mut World) {
 fn the_outcome_is_a_miss(world: &mut World) {
     assert_eq!(world.scratch, "miss");
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = flags_of(&now, "briar");
+    let flags = read_flags(&now, "briar");
     assert!(flags.iter().any(|flag| flag == "missed"), "{flags:?}");
     assert!(!flags.iter().any(|flag| flag == "hit"), "{flags:?}");
 }
@@ -913,7 +913,7 @@ fn play_harbormouse_line(world: &mut World, line: &str) {
     let pack = world.pack.clone().unwrap();
     world.before = host::read_files(&pack);
     let (verb, target) = split_line(line);
-    let (seated, mut opened) = (seated_harbormouse(), open(&pack));
+    let (seated, mut opened) = (build_harbormouse_presence(), open(&pack));
     if let Err(refusal) = opened.queue_player_verb(&seated, &"harbormouse".into(), verb, target) {
         world.scratch = refusal.code.as_str().to_string();
         return;
@@ -926,7 +926,7 @@ fn play_harbormouse_line(world: &mut World, line: &str) {
     world.told = lines.map(|line| (line.to.into(), line.text)).collect();
 }
 
-fn seated_harbormouse() -> Presence {
+fn build_harbormouse_presence() -> Presence {
     Presence {
         players: 1,
         actors_present: vec!["harbormouse".into()],
@@ -934,7 +934,7 @@ fn seated_harbormouse() -> Presence {
 }
 
 async fn run(world: &mut World, args: &[&str]) {
-    let pack = crate::support::pack_arg(world.pack.as_ref().unwrap());
+    let pack = crate::support::build_pack_arg(world.pack.as_ref().unwrap());
     let mut full = Vec::with_capacity(args.len() + 1);
     full.extend_from_slice(args);
     full.push(pack.as_str());

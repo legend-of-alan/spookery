@@ -24,7 +24,7 @@ use crate::session;
 use crate::store::save;
 use crate::testing::copy_pack;
 
-use super::support::{parse_world, runner_config, TempPack};
+use super::support::{build_runner_config, parse_world, TempPack};
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -53,7 +53,7 @@ fn random_item_changes_never_leave_a_negative_count() {
         actors.len() >= 2 && !places.is_empty(),
         "the pack needs actors and places to shift"
     );
-    let mut runner = TestRunner::new(runner_config());
+    let mut runner = TestRunner::new(build_runner_config());
     let strategy = pick_changes(&actors, &places);
     let start_save = save::emit(session.world()).expect("the docks save writes");
     runner
@@ -72,12 +72,12 @@ fn apply_changes(
     let canon = session.world().canon();
     let mut world = parse_world(start_save, canon);
     world.open_round();
-    let intent = npc_intent();
+    let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");
         let known = is_known_entity(canon, &world, &step.entity_id);
         let count = count_of(&world, &step.entity_id, &step.id);
-        let outcome = item_effect(step).apply(canon, &mut world, &nobody, &intent);
+        let outcome = build_item_effect(step).apply(canon, &mut world, &nobody, &intent);
         assert_no_stored_zero(&world)?;
         if !known {
             if outcome.is_ok() {
@@ -170,7 +170,7 @@ fn takes_more_than_count(count: u32, delta: i64) -> bool {
             .is_some_and(|next| next < 0)
 }
 
-fn npc_intent() -> Intent {
+fn build_npc_intent() -> Intent {
     Intent {
         id: "shift-item".to_string(),
         round_index: 0,
@@ -183,7 +183,7 @@ fn npc_intent() -> Intent {
     }
 }
 
-fn item_effect(step: &ItemChange) -> Effect {
+fn build_item_effect(step: &ItemChange) -> Effect {
     let (actor_id, place) = match &step.entity_id {
         entity::Id::Actor(id) => (Some(id.clone()), None),
         entity::Id::Place(id) => (None, Some(id.clone())),

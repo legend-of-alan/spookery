@@ -6,13 +6,13 @@ use cucumber::{given, then, when};
 use spookery_engine::{component, entity, Presence};
 
 use super::rules::open;
-use super::triggers::world_flags;
+use super::triggers::read_world_flags;
 use crate::support::{append, copy_pack, edit_save, replay_world, stamp_pack_rev};
 use crate::World;
 
 const PCS: [&str; 3] = ["rowan", "wren", "harbormouse"];
 
-fn seated() -> Presence {
+fn build_seated_presence() -> Presence {
     Presence {
         players: 3,
         actors_present: PCS.iter().map(|id| (*id).into()).collect(),
@@ -24,13 +24,15 @@ fn seated() -> Presence {
 fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
     let mut opened = open(world.pack.as_ref().unwrap());
     for (actor, verb) in verbs {
-        if let Err(refusal) = opened.queue_player_verb(&seated(), &(*actor).into(), verb, None) {
+        if let Err(refusal) =
+            opened.queue_player_verb(&build_seated_presence(), &(*actor).into(), verb, None)
+        {
             panic!("{actor} {verb}: {}", refusal.code.as_str());
         }
     }
     let wall = opened.world().last_round_at.clone();
     let output = opened
-        .play(&seated(), &wall)
+        .play(&build_seated_presence(), &wall)
         .unwrap_or_else(|err| panic!("round: {err}"));
     world.scratch = super::items::list_refusals(&output.reports);
 }
@@ -49,20 +51,20 @@ fn write_rules(world: &World, verbs: &str, story: &str, rules: &str) {
 }
 
 /// A verb that sets world flag `id` to `value`, when every condition in `if_` holds.
-fn flag_verb(verb: &str, id: &str, value: bool, if_: &str) -> String {
+fn build_flag_verb(verb: &str, id: &str, value: bool, if_: &str) -> String {
     format!(
         "\n  - id: {verb}\n    when:\n      verb: {verb}\n{if_}    do:\n      - flag:\n          of: world\n          id: {id}\n          value: {value}\n"
     )
 }
 
 /// `if:` holding world flag `id` at `is`.
-fn world_flag_is(id: &str, is: bool) -> String {
+fn build_flag_if(id: &str, is: bool) -> String {
     format!("    if:\n      - flag:\n          of: world\n          id: {id}\n          is: {is}\n")
 }
 
 /// A change rule that sets world flag `then` when world flag `watch` becomes true and every
 /// condition in `if_` holds.
-fn chain_rule(id: &str, watch: &str, then: &str, if_: &str) -> String {
+fn build_chain_rule(id: &str, watch: &str, then: &str, if_: &str) -> String {
     format!(
         "  - id: {id}\n    when:\n      change:\n        flag: {watch}\n        becomes: true\n{if_}    do:\n      - flag:\n          of: world\n          id: {then}\n          value: true\n"
     )
@@ -84,8 +86,8 @@ fn three_in_the_shop(world: &mut World) {
 
 #[given(expr = "a rule rings the bell whenever the cellar door opens")]
 fn a_bell_on_the_cellar_door(world: &mut World) {
-    let verbs = flag_verb("open_cellar", "cellar_open", true, "")
-        + &flag_verb("close_cellar", "cellar_open", false, "");
+    let verbs = build_flag_verb("open_cellar", "cellar_open", true, "")
+        + &build_flag_verb("close_cellar", "cellar_open", false, "");
     let ring = "  - id: ring\n    when:\n      change:\n        flag: cellar_open\n        becomes: true\n    do:\n      - meter:\n          of: rowan\n          id: vigor\n          add: 1\n";
     write_rules(world, &verbs, "cellar", ring);
 }
@@ -117,7 +119,7 @@ fn the_bell_rings_twice(world: &mut World) {
 #[given(expr = "a rule locks the gate when Rowan arrives in the street")]
 fn a_gate_that_locks(world: &mut World) {
     let verbs = "\n  - id: go_street\n    when:\n      verb: go_street\n    do:\n      - location:\n          to: docks_street\n          teleport: true\n".to_string()
-        + &flag_verb("go_gate", "gate_passed", true, &world_flag_is("gate_locked", false));
+        + &build_flag_verb("go_gate", "gate_passed", true, &build_flag_if("gate_locked", false));
     let lock = "  - id: lock_gate\n    when:\n      change:\n        arrive: docks_street\n        subject: rowan\n    do:\n      - flag:\n          of: world\n          id: gate_locked\n          value: true\n";
     write_rules(world, &verbs, "gate", lock);
 }
@@ -149,9 +151,10 @@ fn two_chains_at_depth_one(world: &mut World) {
         &world.pack.as_ref().unwrap().join("rules/budget.yaml"),
         "max_trigger_depth: 1\n",
     );
-    let verbs = flag_verb("pull", "pulled", true, "") + &flag_verb("push", "pushed", true, "");
-    let rules = chain_rule("echo", "pushed", "echoed", &world_flag_is("rang", true))
-        + &chain_rule("ring", "pulled", "rang", "");
+    let verbs =
+        build_flag_verb("pull", "pulled", true, "") + &build_flag_verb("push", "pushed", true, "");
+    let rules = build_chain_rule("echo", "pushed", "echoed", &build_flag_if("rang", true))
+        + &build_chain_rule("ring", "pulled", "rang", "");
     write_rules(world, &verbs, "chains", &rules);
 }
 
@@ -160,6 +163,6 @@ fn both_chains_ran(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
     for flag in ["rang", "echoed"] {
-        assert!(flags.contains(flag), "{:?}", world_flags(&now));
+        assert!(flags.contains(flag), "{:?}", read_world_flags(&now));
     }
 }

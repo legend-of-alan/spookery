@@ -135,34 +135,40 @@ mod tests {
 
     use super::build_mcp_bind_addr;
 
-    fn addr(port: u16) -> SocketAddr {
+    fn build_addr(port: u16) -> SocketAddr {
         SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)
     }
 
     #[test]
     fn a_fixed_game_port_uses_the_next_port() {
-        assert_eq!(build_mcp_bind_addr(addr(9737), None).ok(), Some(addr(9738)));
+        assert_eq!(
+            build_mcp_bind_addr(build_addr(9737), None).ok(),
+            Some(build_addr(9738))
+        );
     }
 
     #[test]
     fn port_zero_asks_for_an_mcp_port_of_its_own() {
-        assert_eq!(build_mcp_bind_addr(addr(0), None).ok(), Some(addr(0)));
+        assert_eq!(
+            build_mcp_bind_addr(build_addr(0), None).ok(),
+            Some(build_addr(0))
+        );
     }
 
     #[test]
     fn an_explicit_mcp_addr_wins() {
         assert_eq!(
-            build_mcp_bind_addr(addr(0), Some(addr(9))).ok(),
-            Some(addr(9))
+            build_mcp_bind_addr(build_addr(0), Some(build_addr(9))).ok(),
+            Some(build_addr(9))
         );
         assert_eq!(
-            build_mcp_bind_addr(addr(9737), Some(addr(0))).ok(),
-            Some(addr(0))
+            build_mcp_bind_addr(build_addr(9737), Some(build_addr(0))).ok(),
+            Some(build_addr(0))
         );
     }
 
     #[test]
     fn the_last_port_has_no_next_port() {
-        assert!(build_mcp_bind_addr(addr(65535), None).is_err());
+        assert!(build_mcp_bind_addr(build_addr(65535), None).is_err());
     }
 }

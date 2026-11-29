@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 
-use crate::mcp_client::{event_line, read_event, GmClient, RawSession};
+use crate::mcp_client::{build_event_line, read_event, GmClient, RawSession};
 use serde_json::{json, Value};
 use spookery::protocol::{Addrs, ClientMessage, ServerBody, ServerMessage, ToolResult};
 use tungstenite::protocol::Role;
@@ -55,7 +55,7 @@ async fn the_seat_page_matches_a_live_table() {
     let captured = capture().await;
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/seat-protocol.md");
     let doc = std::fs::read_to_string(&path).unwrap_or_default();
-    let documented = examples_in(&doc);
+    let documented = list_examples(&doc);
     let mut messages = Vec::new();
     for example_id in captured.keys() {
         if !documented.contains_key(example_id) {
@@ -71,7 +71,7 @@ async fn the_seat_page_matches_a_live_table() {
         let Some(doc_example) = documented.get(example_id) else {
             continue;
         };
-        if let Some(message) = differ(example_id, live, doc_example) {
+        if let Some(message) = find_difference(example_id, live, doc_example) {
             messages.push(message);
         }
     }
@@ -112,7 +112,7 @@ async fn capture() -> BTreeMap<String, Example> {
     insert_json(
         &mut out,
         "player-choose-pc",
-        refused_reply(host.game, "wait", json!({})),
+        send_unclaimed_command(host.game, "wait", json!({})),
     );
 
     let say = send(
@@ -169,7 +169,7 @@ async fn capture() -> BTreeMap<String, Example> {
     send(&mut player, "travel", json!({"target": "stairs"}));
     insert_json(&mut out, "player-no-exit", next_kind(&player, "refused"));
 
-    let last_seq = out_json(&out, "player-no-exit")["seq"].clone();
+    let last_seq = get_out_json(&out, "player-no-exit")["seq"].clone();
     player
         .write
         .get_ref()
@@ -203,7 +203,11 @@ async fn capture() -> BTreeMap<String, Example> {
         .await
         .unwrap_or_else(|err| panic!("MCP GM: {err}"));
     let queue_args = json!({"actor": "aldric", "verb": "wait", "id": "mcp-wait"});
-    insert_json(&mut out, "mcp-call", tool_call(1, "queue", &queue_args));
+    insert_json(
+        &mut out,
+        "mcp-call",
+        build_tool_call(1, "queue", &queue_args),
+    );
     insert_json(
         &mut out,
         "mcp-result",
@@ -211,7 +215,7 @@ async fn capture() -> BTreeMap<String, Example> {
     );
     send(&mut back, "exert", json!({}));
     next_kind(&back, "queued");
-    insert_json(&mut out, "mcp-event", one_event(&mut mcp).await);
+    insert_json(&mut out, "mcp-event", wait_for_event(&mut mcp).await);
     let mut newcomer = RawSession::open(host.mcp_port);
     let refused = newcomer.open_event_stream();
     insert_json(&mut out, "mcp-session-full", read_event(&refused));
@@ -228,7 +232,7 @@ fn listen() -> Host {
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command
         .arg("run")
-        .arg(crate::support::pack_arg(&pack))
+        .arg(crate::support::build_pack_arg(&pack))
         .args(["--addr", "127.0.0.1:0"])
         .current_dir(env!("CARGO_TARGET_TMPDIR"))
         .stdin(Stdio::piped())
@@ -276,7 +280,7 @@ fn read_addrs(stdout: &mut impl Read) -> (u16, u16, String) {
                     let addrs: Addrs = serde_json::from_str(line)
                         .unwrap_or_else(|err| panic!("addrs: {err}\n{line}"));
                     let port = |addr: &str| {
-                        loopback_port(addr).unwrap_or_else(|| panic!("not loopback\n{line}"))
+                        find_loopback_port(addr).unwrap_or_else(|| panic!("not loopback\n{line}"))
                     };
                     return (port(&addrs.game), port(&addrs.mcp), line.into());
                 }
@@ -349,7 +353,7 @@ fn connect(port: u16) -> TcpStream {
 }
 
 /// A new player connection sends one command. Returns its reply.
-fn refused_reply(port: u16, command: &str, args: Value) -> Value {
+fn send_unclaimed_command(port: u16, command: &str, args: Value) -> Value {
     let mut player = open_unclaimed(port);
     send(&mut player, command, args);
     next_json(&player)
@@ -372,7 +376,7 @@ async fn call(gm: &mut GmClient, command: &str, arguments: Value) -> Value {
 }
 
 /// The next GM event after the hello.
-async fn one_event(gm: &mut GmClient) -> Value {
+async fn wait_for_event(gm: &mut GmClient) -> Value {
     let is_hello = |event: &ServerMessage| matches!(event.body, ServerBody::Hello { .. });
     let mut ready = gm.drain_events();
     ready.retain(|event| !is_hello(event));
@@ -384,11 +388,11 @@ async fn one_event(gm: &mut GmClient) -> Value {
         }
     }
     assert_eq!(ready.len(), 1, "GM events: {ready:?}");
-    let line = event_line(&ready[0]);
+    let line = build_event_line(&ready[0]);
     serde_json::from_str(&line).unwrap_or_else(|err| panic!("{err} in {line}"))
 }
 
-fn tool_call(id: u64, tool_id: &str, arguments: &Value) -> Value {
+fn build_tool_call(id: u64, tool_id: &str, arguments: &Value) -> Value {
     serde_json::json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -401,14 +405,14 @@ fn insert_json(out: &mut BTreeMap<String, Example>, example_id: &str, value: Val
     out.insert(example_id.to_string(), Example::Json(value));
 }
 
-fn out_json<'a>(out: &'a BTreeMap<String, Example>, example_id: &str) -> &'a Value {
+fn get_out_json<'a>(out: &'a BTreeMap<String, Example>, example_id: &str) -> &'a Value {
     match out.get(example_id) {
         Some(Example::Json(value)) => value,
         _ => panic!("no json example {example_id}"),
     }
 }
 
-fn differ(example_id: &str, live: &Example, documented: &Example) -> Option<String> {
+fn find_difference(example_id: &str, live: &Example, documented: &Example) -> Option<String> {
     match (live, documented) {
         (Example::Text(live), Example::Text(doc)) if live == doc => None,
         (Example::Text(live), Example::Text(doc)) => Some(format!(
@@ -435,8 +439,8 @@ fn scrub(value: &mut Value) {
     let Ok(Addrs { game, mcp }) = serde_json::from_value(value.clone()) else {
         return;
     };
-    assert!(loopback_port(&game).is_some(), "{game}");
-    assert!(loopback_port(&mcp).is_some(), "{mcp}");
+    assert!(find_loopback_port(&game).is_some(), "{game}");
+    assert!(find_loopback_port(&mcp).is_some(), "{mcp}");
     assert_ne!(game, mcp, "game and MCP ports");
     let Some(object) = value.as_object_mut() else {
         return;
@@ -461,7 +465,7 @@ fn scrub_token(body: &mut Value) -> String {
     token
 }
 
-fn loopback_port(text: &str) -> Option<u16> {
+fn find_loopback_port(text: &str) -> Option<u16> {
     text.strip_prefix("127.0.0.1:")?.parse().ok()
 }
 
@@ -471,9 +475,9 @@ struct Fence {
     body: String,
 }
 
-fn examples_in(doc: &str) -> BTreeMap<String, Example> {
+fn list_examples(doc: &str) -> BTreeMap<String, Example> {
     let mut out = BTreeMap::new();
-    for fence in fences(doc) {
+    for fence in list_fences(doc) {
         let Some(example_id) = fence.example_id else {
             assert!(
                 fence.kind != "json",
@@ -498,7 +502,7 @@ fn examples_in(doc: &str) -> BTreeMap<String, Example> {
     out
 }
 
-fn fences(doc: &str) -> Vec<Fence> {
+fn list_fences(doc: &str) -> Vec<Fence> {
     let mut out = Vec::new();
     let mut pending = None;
     let mut lines = doc.lines().peekable();

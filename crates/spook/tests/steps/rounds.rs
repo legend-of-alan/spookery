@@ -17,13 +17,13 @@ async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
 
 #[when(expr = "the operator runs spook round")]
 async fn the_operator_runs_spook_round(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["round", pack.to_str().unwrap()]).await;
 }
 
 #[then(expr = "round index is {int}")]
 fn round_index_is(world: &mut World, index: u64) {
-    assert_eq!(replay_world(host::pack(world)).round_index, index);
+    assert_eq!(replay_world(host::find_pack(world)).round_index, index);
 }
 
 #[then(expr = "the player line is queued")]
@@ -38,5 +38,5 @@ fn the_player_line_is_queued(world: &mut World) {
         "{}",
         world.player_added
     );
-    world.mark = host::player_mark(world);
+    world.mark = host::read_player_mark(world);
 }

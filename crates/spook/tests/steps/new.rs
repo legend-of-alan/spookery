@@ -8,14 +8,14 @@ use cucumber::{given, then, when};
 use crate::support;
 use crate::World;
 
-use super::common::{flags_of, spawn_play, wait_play};
+use super::common::{read_flags, spawn_play, wait_play};
 use super::host;
 
 const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/starter");
 
 #[when(expr = "the operator runs spook new in a fresh directory")]
 async fn the_operator_runs_spook_new_in_a_fresh_directory(world: &mut World) {
-    let pack = fresh_path("pack");
+    let pack = build_fresh_path("pack");
     create_pack(world, &pack).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     world.pack = Some(pack);
@@ -23,7 +23,7 @@ async fn the_operator_runs_spook_new_in_a_fresh_directory(world: &mut World) {
 
 #[then(expr = "stdout names the next commands")]
 fn stdout_names_the_next_commands(world: &mut World) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let text = pack.to_str().unwrap();
     for line in [
         format!("Wrote {text}"),
@@ -41,7 +41,7 @@ fn stdout_names_the_next_commands(world: &mut World) {
 
 #[then(expr = "the written files match the starter template")]
 fn the_written_files_match_the_starter_template(world: &mut World) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     assert_eq!(
         read_relative_files(pack),
         read_relative_files(Path::new(TEMPLATE_DIR))
@@ -50,22 +50,22 @@ fn the_written_files_match_the_starter_template(world: &mut World) {
 
 #[given(expr = "a non-empty directory")]
 fn a_non_empty_directory(world: &mut World) {
-    let dir = fresh_path("full");
+    let dir = build_fresh_path("full");
     fs::create_dir(&dir).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(dir.join("keep.txt"), b"keep\n").unwrap();
     world.pack = Some(dir);
-    world.before = host::read_files(host::pack(world));
+    world.before = host::read_files(host::find_pack(world));
 }
 
 #[when(expr = "the operator runs spook new on that directory")]
 async fn the_operator_runs_spook_new_on_that_directory(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     create_pack(world, &pack).await;
 }
 
 #[when(expr = "the operator runs spook new under a missing parent")]
 async fn the_operator_runs_spook_new_under_a_missing_parent(world: &mut World) {
-    let parent = fresh_path("missing");
+    let parent = build_fresh_path("missing");
     let pack = parent.join("pack");
     create_pack(world, &pack).await;
     world.pack = Some(parent);
@@ -73,20 +73,20 @@ async fn the_operator_runs_spook_new_under_a_missing_parent(world: &mut World) {
 
 #[then(expr = "stderr names the missing parent")]
 fn stderr_names_the_missing_parent(world: &mut World) {
-    let parent = host::pack(world);
+    let parent = host::find_pack(world);
     let expected = format!("{} does not exist", parent.display());
     assert_eq!(world.stderr.trim(), expected, "{}", world.stderr);
 }
 
 #[then(expr = "the missing parent was not created")]
 fn the_missing_parent_was_not_created(world: &mut World) {
-    let parent = host::pack(world);
+    let parent = host::find_pack(world);
     assert!(!parent.exists(), "{}", parent.display());
 }
 
 #[when(expr = "the operator runs spook new beside a marker file")]
 async fn the_operator_runs_spook_new_beside_a_marker_file(world: &mut World) {
-    let parent = fresh_path("sandbox");
+    let parent = build_fresh_path("sandbox");
     fs::create_dir(&parent).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(parent.join("keep.txt"), b"keep\n").unwrap();
     world.before = host::read_files(Path::new(TEMPLATE_DIR));
@@ -99,14 +99,14 @@ async fn the_operator_runs_spook_new_beside_a_marker_file(world: &mut World) {
 
 #[then(expr = "the marker file is unchanged")]
 fn the_marker_file_is_unchanged(world: &mut World) {
-    let parent = host::pack(world);
+    let parent = host::find_pack(world);
     let bytes = fs::read(parent.join("keep.txt")).unwrap();
     assert_eq!(bytes, world.now_bytes);
 }
 
 #[then(expr = "the parent gained only the new pack")]
 fn the_parent_gained_only_the_new_pack(world: &mut World) {
-    let parent = host::pack(world);
+    let parent = host::find_pack(world);
     let mut files = fs::read_dir(parent)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -132,9 +132,9 @@ async fn the_operator_runs_spook_check_json_on_the_starter_template(world: &mut 
 
 #[when(expr = "play joins that pack on a free loopback address")]
 async fn play_joins_that_pack_on_a_free_loopback_address(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    let addr = host::game_addr(world);
+    let addr = host::read_game_addr(world);
     world.play = Some(spawn_play(&addr, "ada", &[]));
     wait_play(world, "You are in Yard.").await;
 }
@@ -142,7 +142,7 @@ async fn play_joins_that_pack_on_a_free_loopback_address(world: &mut World) {
 #[then(expr = "the travel committed a round")]
 async fn the_travel_committed_a_round(world: &mut World) {
     wait_play(world, "You are in Lane.").await;
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let now = replay_world(pack);
     assert_eq!(read_place(&now, "ada"), "lane");
     assert!(now.round_index >= 1, "no round");
@@ -150,7 +150,7 @@ async fn the_travel_committed_a_round(world: &mut World) {
 
 #[when(expr = "the operator runs spook new beside that pack")]
 async fn the_operator_runs_spook_new_beside_that_pack(world: &mut World) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let dir = pack.file_name().unwrap().to_string_lossy();
     let idle = pack.parent().unwrap().join(format!("{dir}-idle"));
     let _ = fs::remove_dir_all(&idle);
@@ -175,14 +175,14 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     let control_type = now.actors().get::<component::ControlType>(&keeper).get();
     let npc = Some(component::ControlType::Npc);
     assert_eq!(control_type, npc, "keeper missing: {control_type:?}");
-    let flags = flags_of(&now, "keeper");
+    let flags = read_flags(&now, "keeper");
     assert!(flags.iter().any(|flag| flag == "tended"), "{flags:?}");
     let _ = fs::remove_dir_all(idle);
 }
 
 #[when(expr = "the first-pack guide steps are applied in order")]
 async fn the_first_pack_guide_steps_are_applied_in_order(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let edits = read_guide_edits();
     assert!(edits.len() >= 4, "the guide has {} steps", edits.len());
     assert!(edits.iter().any(|edit| edit.mode == "create"));
@@ -191,7 +191,7 @@ async fn the_first_pack_guide_steps_are_applied_in_order(world: &mut World) {
     for edit in &edits {
         apply_edit(&pack, edit);
     }
-    let arg = support::pack_arg(&pack);
+    let arg = support::build_pack_arg(&pack);
     host::run(world, &["check", "--json", &arg]).await;
     assert_eq!(world.code, Some(1), "{}", world.stdout);
     assert!(
@@ -319,7 +319,7 @@ async fn create_pack(world: &mut World, pack: &Path) {
     host::run(world, &["new", pack.to_str().unwrap()]).await;
 }
 
-fn fresh_path(label: &str) -> PathBuf {
+fn build_fresh_path(label: &str) -> PathBuf {
     let dir = crate::support::create_fresh_dir(&format!("new-{label}"));
     fs::remove_dir(&dir).unwrap();
     dir

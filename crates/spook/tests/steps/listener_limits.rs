@@ -35,7 +35,7 @@ const WINDOW_BYTES: usize = 8 * 1024;
 
 #[when(expr = "the player sends a message over the cap")]
 async fn the_player_sends_a_message_over_the_cap(world: &mut World) {
-    let player = host::player_client(world, "rowan");
+    let player = host::find_player_client(world, "rowan");
     let mark = player.seat.mark();
     let long = json!({ "id": "long", "body": { "kind": "wait" }, "pad": "a".repeat(CLIENT_MESSAGE_CAP_BYTES) });
     player.seat.send_raw(Message::text(long.to_string()));
@@ -44,12 +44,12 @@ async fn the_player_sends_a_message_over_the_cap(world: &mut World) {
 
 #[when(expr = "a socket sends a 1 MiB message")]
 async fn a_socket_sends_a_mebibyte_message(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    let seat = host::Seat::open(host::live_mut(world).game_port, "player").await;
+    let seat = host::Seat::open(host::find_live_mut(world).game_port, "player").await;
     let _ = seat.try_send_raw(Message::text("a".repeat(MIB)));
     seat.wait_closed().await;
-    world.player_added = support::text_of(&seat.text);
+    world.player_added = support::read_text(&seat.text);
 }
 
 #[then(expr = "the socket was closed without a reply")]
@@ -64,9 +64,9 @@ fn the_socket_was_closed_without_a_reply(world: &mut World) {
 #[then(expr = "a player can claim and wait")]
 async fn a_player_can_claim_and_wait(world: &mut World) {
     host::release_probe_gm(world).await;
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::seat_actor(world, &pack, "harbormouse").await;
-    host::actor_send(world, "harbormouse", "wait", r#""kind":"round""#).await;
+    host::send_actor_line(world, "harbormouse", "wait", r#""kind":"round""#).await;
 }
 
 #[when(expr = "the GM releases its claim")]
@@ -95,9 +95,10 @@ async fn another_gm_connects(world: &mut World) {
 
 #[when(expr = "the closed session calls say")]
 async fn the_closed_session_calls_say(world: &mut World) {
-    world.before = host::read_files(host::pack(world));
+    world.before = host::read_files(host::find_pack(world));
     world.scratch =
-        host::closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#).await;
+        host::send_closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#)
+            .await;
 }
 
 #[then(expr = "that call is refused and nothing was written")]
@@ -108,7 +109,7 @@ fn that_call_is_refused_and_nothing_was_written(world: &mut World) {
         world.scratch
     );
     assert_eq!(
-        host::read_files(host::pack(world)),
+        host::read_files(host::find_pack(world)),
         world.before,
         "the closed session wrote the pack"
     );
@@ -116,9 +117,9 @@ fn that_call_is_refused_and_nothing_was_written(world: &mut World) {
 
 #[when(expr = "an HTTP body over 1 MiB is posted")]
 async fn an_http_body_over_a_mebibyte(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    let http = host::live_mut(world).mcp_port;
+    let http = host::find_live_mut(world).mcp_port;
     let body = vec![b'x'; MIB + 1];
     let request = format!(
         "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{http}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -142,13 +143,13 @@ async fn an_http_body_over_a_mebibyte(world: &mut World) {
 
 #[then(expr = "a new GM can connect")]
 async fn a_new_gm_can_connect(world: &mut World) {
-    let port = host::live_mut(world).mcp_port;
+    let port = host::find_live_mut(world).mcp_port;
     host::poll_until("a new GM to connect", || try_connect_gm(port)).await;
 }
 
 #[when(expr = "the player sends a binary message")]
 async fn the_player_sends_a_binary_message(world: &mut World) {
-    let player = host::player_client(world, "rowan");
+    let player = host::find_player_client(world, "rowan");
     let mark = player.seat.mark();
     player.seat.send_raw(Message::binary(vec![0xff]));
     world.player_added = host::wait_player_from(world, mark, "\"code\":\"SCHEMA\"").await;
@@ -156,7 +157,7 @@ async fn the_player_sends_a_binary_message(world: &mut World) {
 
 #[when(expr = "the GM calls release with a key")]
 async fn the_gm_calls_release_with_a_key(world: &mut World) {
-    world.scratch = host::gm_tool_call(world, 91, "release", r#"{"now":true}"#).await;
+    world.scratch = host::send_gm_tool_call(world, 91, "release", r#"{"now":true}"#).await;
 }
 
 #[then(expr = "that call is refused with {string}")]
@@ -176,20 +177,20 @@ fn that_call_is_refused_with(world: &mut World, code: String) {
 #[then(expr = "the GM can still say")]
 async fn the_gm_can_still_say(world: &mut World) {
     let text =
-        host::gm_tool_call(world, 93, "say", r#"{"to":"session","text":"still here"}"#).await;
+        host::send_gm_tool_call(world, 93, "say", r#"{"to":"session","text":"still here"}"#).await;
     assert!(text.contains("\"seq\":"), "the GM lost the seat\n{text}");
 }
 
 #[then(expr = "the player can wait")]
 async fn the_player_can_wait(world: &mut World) {
-    host::player_send(world, "wait", r#""kind":"round""#).await;
+    host::send_player_line(world, "wait", r#""kind":"round""#).await;
 }
 
 #[when(expr = "a socket connects and sends nothing")]
 async fn a_socket_connects_and_sends_nothing(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::serve_in_process(world, &pack).await;
-    let seat = host::Seat::open(host::live_mut(world).game_port, "player").await;
+    let seat = host::Seat::open(host::find_live_mut(world).game_port, "player").await;
     host::wait_suffix(&seat.text, 0, "\"kind\":\"hello\"").await;
     host::advance(world, FIRST_MESSAGE_TIMEOUT).await;
     seat.wait_closed().await;
@@ -203,13 +204,13 @@ fn the_socket_is_closed_before_the_hello(world: &mut World) {
 
 #[when(expr = "one player sends 200 lines as fast as it can")]
 async fn one_player_sends_200_lines(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::serve_in_process(world, &pack).await;
     host::seat_actor(world, &pack, "rowan").await;
     host::seat_actor(world, &pack, "harbormouse").await;
     let before = list_round_keys(&pack).len();
     for (actor_id, count) in [("rowan", 200), ("harbormouse", 1)] {
-        let player = host::player_client(world, actor_id);
+        let player = host::find_player_client(world, actor_id);
         for _ in 0..count {
             player.seat.send("wait", json!({}));
         }
@@ -258,20 +259,20 @@ fn the_other_player_commits_inside_the_burst(world: &mut World) {
 
 #[when(expr = "one player stops reading and the GM says many lines")]
 async fn one_player_stops_reading(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
     host::seat_actor(world, &pack, "harbormouse").await;
-    let port = host::live_mut(world).game_port;
+    let port = host::find_live_mut(world).game_port;
     let (stream, recv_buffer_bytes) = connect_small_window(port);
-    let send_buffer_bytes = granted_send_buffer_bytes(WINDOW_BYTES);
+    let send_buffer_bytes = measure_granted_send_buffer_bytes(WINDOW_BYTES);
     let quiet = host::Seat::from_stream(stream, port, "player", false);
     quiet.send("claim", json!({ "actor": "rowan" }));
     host::wait_presence(world, "rowan seated", |_, present| {
         present.iter().any(|actor| actor == "rowan")
     })
     .await;
-    host::live_mut(world).players.push(host::PlayerClient {
+    host::find_live_mut(world).players.push(host::PlayerClient {
         actor_id: "rowan".to_string(),
         seat: quiet,
     });
@@ -299,18 +300,18 @@ async fn one_player_stops_reading(world: &mut World) {
     let start = Instant::now();
     let mut sent_bytes = 0usize;
     let args = format!(r#"{{"to":"session","text":"{say}"}}"#);
-    while is_open(host::player_client(world, "rowan")) {
+    while is_open(host::find_player_client(world, "rowan")) {
         if start.elapsed() > support::WAIT_LIMIT || sent_bytes > budget_bytes {
-            let stderr = host::live_mut(world)
+            let stderr = host::find_live_mut(world)
                 .process
                 .as_ref()
-                .map(|process| support::text_of(&process.stderr))
+                .map(|process| support::read_text(&process.stderr))
                 .unwrap_or_default();
             panic!(
                 "rowan still connected after {sent_bytes} bytes (recv {recv_buffer_bytes}, send {send_buffer_bytes}, message {message_bytes}, queue {queue_bytes}, budget {budget_bytes})\n{stderr}"
             );
         }
-        let _ = host::gm_tool_call(world, 2, "say", &args).await;
+        let _ = host::send_gm_tool_call(world, 2, "say", &args).await;
         sent_bytes = sent_bytes.saturating_add(message_bytes);
     }
     world.player_added = host::wait_actor_from(world, "harbormouse", 0, "\"kind\":\"say\"").await;
@@ -326,7 +327,7 @@ fn is_open(player: &host::PlayerClient) -> bool {
 
 #[then(expr = "that player is disconnected and still holds its PC")]
 async fn that_player_is_disconnected(world: &mut World) {
-    assert!(!is_open(host::player_client(world, "rowan")));
+    assert!(!is_open(host::find_player_client(world, "rowan")));
     let (_, present) = host::read_presence(world).await;
     assert!(present.iter().any(|actor| actor == "rowan"), "{present:?}");
     assert!(
@@ -369,7 +370,7 @@ fn connect_small_window(port: u16) -> (TcpStream, usize) {
 
 /// What this OS grants for the send buffer the game port requests.
 /// Set after accept, which is when the listener sets it.
-fn granted_send_buffer_bytes(requested_bytes: usize) -> usize {
+fn measure_granted_send_buffer_bytes(requested_bytes: usize) -> usize {
     let listener =
         std::net::TcpListener::bind("127.0.0.1:0").unwrap_or_else(|err| panic!("bind: {err}"));
     let addr = listener

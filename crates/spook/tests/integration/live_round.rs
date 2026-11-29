@@ -23,7 +23,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::support::{copy_pack, create_fresh_dir, drain, pack_arg, text_of, Process, WAIT_LIMIT};
+use crate::support::{
+    build_pack_arg, copy_pack, create_fresh_dir, drain, read_text, Process, WAIT_LIMIT,
+};
 
 /// Long enough for one call, one retry, and a slow CPU-only model.
 const ROUND_BOUND: Duration = Duration::from_secs(240);
@@ -44,8 +46,8 @@ fn a_live_model_plays_one_round() {
     println!("live round: model {model} at {upstream}");
 
     let pack = copy_pack("docks", "live-round");
-    let pack_text = pack_arg(&pack);
-    let port = free_port();
+    let pack_text = build_pack_arg(&pack);
+    let port = find_free_port();
     let addr = format!("127.0.0.1:{port}");
 
     let mut host = crate::support::spawn(&["--addr", &addr, "run", &pack_text]);
@@ -56,7 +58,7 @@ fn a_live_model_plays_one_round() {
     let mut ai_gm = spawn_ai_gm(&gm_dir, &addr, &key, &format!("http://{proxy}"), &model);
     wait_text(&ai_gm, &ai_gm.stderr, "listening");
 
-    let start_ticks = world_time(&pack);
+    let start_ticks = read_world_time(&pack);
     let mut player = crate::support::spawn(&["--addr", &addr, "play"]);
     let stdin = player.stdin.as_mut().expect("player stdin");
     stdin.write_all(b"rowan\n").expect("pick rowan");
@@ -69,7 +71,7 @@ fn a_live_model_plays_one_round() {
     stdin.flush().expect("flush travel");
 
     let advanced = wait_advance(&pack, start_ticks, &mut ai_gm);
-    let ai_gm_stderr = text_of(&ai_gm.stderr);
+    let ai_gm_stderr = read_text(&ai_gm.stderr);
     let up = ai_gm.child.try_wait().ok().flatten().is_none();
     let recorded: Vec<(u16, String)> = calls
         .lock()
@@ -235,7 +237,7 @@ fn read_request(stream: &mut TcpStream) -> (Option<String>, Vec<u8>) {
     (auth, body)
 }
 
-fn free_port() -> u16 {
+fn find_free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
         .unwrap_or_else(|err| panic!("bind: {err}"))
         .local_addr()
@@ -247,7 +249,7 @@ fn wait_port(addr: &str, host: &mut Process) {
     let start = Instant::now();
     while TcpStream::connect(addr).is_err() {
         if let Some(status) = host.child.try_wait().unwrap() {
-            panic!("spook run exited {status:?}\n{}", text_of(&host.stderr));
+            panic!("spook run exited {status:?}\n{}", read_text(&host.stderr));
         }
         if start.elapsed() > WAIT_LIMIT {
             panic!("spook run did not listen");
@@ -258,19 +260,19 @@ fn wait_port(addr: &str, host: &mut Process) {
 
 fn wait_text(proc: &Process, slot: &Arc<Mutex<String>>, needle: &str) {
     let start = Instant::now();
-    while !text_of(slot).contains(needle) {
+    while !read_text(slot).contains(needle) {
         if start.elapsed() > WAIT_LIMIT {
             panic!(
                 "missing {needle:?}\nstdout:\n{}\nstderr:\n{}",
-                text_of(&proc.stdout),
-                text_of(&proc.stderr)
+                read_text(&proc.stdout),
+                read_text(&proc.stderr)
             );
         }
         thread::sleep(Duration::from_millis(50));
     }
 }
 
-fn world_time(pack: &Path) -> u64 {
+fn read_world_time(pack: &Path) -> u64 {
     let report = spookery_engine::testing::replay_pack(pack).expect("replay");
     let text = std::str::from_utf8(&report.now_yaml).expect("save text");
     spookery_engine::parse_save(text)

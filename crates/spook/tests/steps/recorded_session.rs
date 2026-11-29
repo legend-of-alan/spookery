@@ -29,7 +29,7 @@ async fn ci_replays_it(world: &mut World) {
     let pack = copy_pack("docks", "recorded-session");
     host::listen(world, &pack).await;
     world.pack = Some(pack);
-    let port = host::live_mut(world).game_port;
+    let port = host::find_live_mut(world).game_port;
     let mut seats: Vec<(String, Seat)> = Vec::new();
     let mut read = Vec::new();
     let mut own_recording = String::new();
@@ -55,7 +55,7 @@ async fn ci_replays_it(world: &mut World) {
         own_recording.push_str(&format!("{}\n", json!({"seat": seat_id, "send": message})));
         seats[at].1.wait_reply(id).await;
         for ((seat_id, seat), mark) in seats.iter().zip(&mut read) {
-            let text = support::text_of(&seat.text);
+            let text = support::read_text(&seat.text);
             for got in parse_lines(&text[*mark..]) {
                 let got = scrub_tokens(got);
                 own_recording.push_str(&format!("{}\n", json!({"seat": seat_id, "get": got})));
@@ -83,8 +83,8 @@ async fn every_known_message_is_unchanged(world: &mut World) {
             "the recording has no message {seat_id} got"
         );
         host::poll_until(&format!("every message {seat_id} got"), async || {
-            let got = parse_lines(&support::text_of(&seat.text));
-            match first_lost(&want, &got) {
+            let got = parse_lines(&support::read_text(&seat.text));
+            match find_first_lost(&want, &got) {
                 None => Ok(()),
                 Some(lost) => Err(format!(
                     "{seat_id} no longer gets {lost}\nthis build's session: {}",
@@ -97,25 +97,25 @@ async fn every_known_message_is_unchanged(world: &mut World) {
 }
 
 /// The first of `old` that `live` no longer says, in order.
-fn first_lost<'a>(old: &'a [Value], live: &[Value]) -> Option<&'a Value> {
+fn find_first_lost<'a>(old: &'a [Value], live: &[Value]) -> Option<&'a Value> {
     let mut live = live.iter();
     old.iter()
-        .find(|item| !live.any(|candidate| still_says(item, candidate)))
+        .find(|item| !live.any(|candidate| keeps_saying(item, candidate)))
 }
 
 /// Whether `live` still says all `old` said: every field with the same value, and every
 /// item of a list in order among its own. `seq` and `token` need only be there, since a new
 /// kind moves every later `seq` and each host mints its own tokens.
-fn still_says(old: &Value, live: &Value) -> bool {
+fn keeps_saying(old: &Value, live: &Value) -> bool {
     match (old, live) {
         (Value::Object(old), Value::Object(live)) => {
             old.iter().all(|(key, value)| match live.get(key) {
                 Some(_) if key == "seq" || key == "token" => true,
-                Some(live) => still_says(value, live),
+                Some(live) => keeps_saying(value, live),
                 None => false,
             })
         }
-        (Value::Array(old), Value::Array(live)) => first_lost(old, live).is_none(),
+        (Value::Array(old), Value::Array(live)) => find_first_lost(old, live).is_none(),
         _ => old == live,
     }
 }

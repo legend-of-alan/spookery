@@ -29,7 +29,7 @@ async fn serve_docks(world: &mut World, label: &str, idle: Option<&str>) -> Path
 
 /// Rowan's `wait` with a GM seated: the id of the queued line.
 async fn queue_rowan_wait(world: &mut World) -> String {
-    let text = host::actor_send(world, "rowan", "wait", "\"kind\":\"queued\"").await;
+    let text = host::send_actor_line(world, "rowan", "wait", "\"kind\":\"queued\"").await;
     let line = text
         .lines()
         .find(|line| line.contains("\"kind\":\"queued\""))
@@ -41,7 +41,7 @@ async fn queue_rowan_wait(world: &mut World) -> String {
 /// Rowan's `wait` with no GM seated commits its own round.
 async fn commit_rowan_wait(world: &mut World, pack: &Path) {
     let before = list_round_keys(pack).len();
-    host::actor_write(world, "rowan", "wait");
+    host::write_actor_line(world, "rowan", "wait");
     host::wait_committed_wait(pack, "rowan", before).await;
 }
 
@@ -78,9 +78,9 @@ async fn a_queued_wait_meets_wakes(world: &mut World) {
     host::close_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     advance_and_settle(world, INTERVAL).await;
-    host::live_mut(world).players.clear();
+    host::find_live_mut(world).players.clear();
     host::seat_rowan(world, &pack).await;
-    let status = host::gm_tool_call(world, 4, "status", "{}").await;
+    let status = host::send_gm_tool_call(world, 4, "status", "{}").await;
     let reply = host::read_reply(&status);
     let rows = reply["queued"]
         .as_array()
@@ -133,7 +133,7 @@ async fn a_queued_wait_is_due(world: &mut World) {
 async fn idle_is_off_and_an_empty_table_wakes(world: &mut World, seconds: u64) {
     let pack = serve_docks(world, "idle-off-empty", Some("off")).await;
     advance_and_settle(world, Duration::from_secs(seconds)).await;
-    let opened = host::live_mut(world).opened_save.clone();
+    let opened = host::find_live_mut(world).opened_save.clone();
     let now = fs::read(pack.join("state/save.yaml")).unwrap();
     assert_eq!(now, opened, "the save changed");
 }
@@ -161,7 +161,7 @@ async fn idle_is_off_and_the_gm_commits(world: &mut World) {
     host::seat_rowan(world, &pack).await;
     let _ = queue_rowan_wait(world).await;
     assert_eq!(replay_world(&pack).round_index, 0);
-    let done = host::gm_tool_call(world, 5, "commit", r#"{"include_round":true}"#).await;
+    let done = host::send_gm_tool_call(world, 5, "commit", r#"{"include_round":true}"#).await;
     assert_eq!(host::read_reply(&done)["kind"], "committed", "{done}");
     let now = replay_world(&pack);
     assert_eq!(now.world_time, 1085);

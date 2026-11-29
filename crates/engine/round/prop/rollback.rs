@@ -29,7 +29,7 @@ use crate::session;
 use crate::store::save;
 use crate::testing::copy_pack;
 
-use super::support::{parse_world, runner_config, TempPack};
+use super::support::{build_runner_config, parse_world, TempPack};
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -117,7 +117,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     }
     world.accept();
     let start_save = save::emit(&world).expect("the start save writes");
-    let mut runner = TestRunner::new(runner_config());
+    let mut runner = TestRunner::new(build_runner_config());
     runner
         .run(&prop::collection::vec(pick_step(), 1..40), |steps| {
             play_steps(&start_save, world.canon(), &steps)
@@ -136,7 +136,7 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
     let nobody = Presence::default();
     let mut world = parse_world(start_save, canon);
     world.open_round();
-    let intent = mira_intent();
+    let intent = build_mira_intent();
     let mira = ActorId::from("mira");
     let open_at = |world: &ecs::World| Open {
         point: world.build_savepoint(),
@@ -198,7 +198,7 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
                 let _ = (actors.get_mut::<component::Visit>(&mira)).set("docks_shop", exits);
             }
             _ => {
-                let effect = effect(&world, step, index);
+                let effect = build_effect(&world, step, index);
                 let _ = effect.apply(canon, &mut world, &nobody, &intent);
             }
         }
@@ -262,7 +262,7 @@ fn every_moved_meter_is_reported(
     Ok(())
 }
 
-fn effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
+fn build_effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
     let mira = ActorId::from("mira");
     let kind = match step {
         Step::Item(entity_id, id, delta) => {
@@ -329,7 +329,7 @@ fn effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
     Effect::new(Some(&"mira".into()), "rollback", kind)
 }
 
-fn mira_intent() -> Intent {
+fn build_mira_intent() -> Intent {
     Intent {
         id: "rollback".to_string(),
         round_index: 0,

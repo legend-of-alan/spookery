@@ -195,7 +195,7 @@ mod tests {
         super::load("rules/budget.yaml", text)
     }
 
-    fn text(tag: &str) -> String {
+    fn build_text(tag: &str) -> String {
         format!("schema: {tag}\n")
     }
 
@@ -214,12 +214,12 @@ mod tests {
 
     #[test]
     fn idle_defaults_to_on_and_off_is_loaded() {
-        let on = load(&text("budget")).unwrap();
+        let on = load(&build_text("budget")).unwrap();
         assert!(on.idle_rounds);
-        let mut explicit = text("budget");
+        let mut explicit = build_text("budget");
         explicit.push_str("idle: on\n");
         assert!(load(&explicit).unwrap().idle_rounds);
-        let mut off = text("budget");
+        let mut off = build_text("budget");
         off.push_str("idle: off\n");
         assert!(!load(&off).unwrap().idle_rounds);
     }
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn an_empty_idle_word_is_schema() {
         use crate::diagnostic;
-        let mut empty = text("budget");
+        let mut empty = build_text("budget");
         empty.push_str("idle:\n");
         let err = load(&empty).unwrap_err();
         assert_eq!(diagnostic::find_reason(&err), Reason::Schema);

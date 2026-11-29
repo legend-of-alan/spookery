@@ -21,7 +21,7 @@ async fn the_operator_runs_spook_check_json_again(world: &mut World) {
 
 #[when(expr = "the street exit is removed")]
 fn the_street_exit_is_removed(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     super::common::replace_in_file(
         &pack.join("world/map.yaml"),
         "  - path: docks_shop <-> docks_street\n",
@@ -31,7 +31,7 @@ fn the_street_exit_is_removed(world: &mut World) {
 
 #[when(regex = r"^travel in verbs.yaml teleports (at once|inside a nested attempt)$")]
 fn travel_in_verbs_yaml_teleports(world: &mut World, walk: String) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let teleport = match walk.as_str() {
         "at once" => "      - location:\n          via: target\n          teleport: true\n",
         _ => "      - attempt: { total: 1, success_at: 1, success: [{ location: { via: target, teleport: true } }] }\n",
@@ -42,7 +42,7 @@ fn travel_in_verbs_yaml_teleports(world: &mut World, walk: String) {
 
 #[when(expr = "the pack's gm_notes run to {int} characters")]
 fn the_pack_gm_notes_run_to(world: &mut World, chars: usize) {
-    host::append_gm_notes(host::pack(world), &"a".repeat(chars));
+    host::append_gm_notes(host::find_pack(world), &"a".repeat(chars));
 }
 
 #[when(expr = "a verb's if names flag {string}, which no rule sets")]
@@ -50,7 +50,7 @@ fn a_verb_names_an_unset_flag(world: &mut World, flag: String) {
     let verb_yaml = format!(
         "\n  - id: test_{flag}\n    when:\n      verb: test_{flag}\n    if:\n      - flag: {{ of: rowan, id: {flag}, is: true }}\n    do: []\n"
     );
-    super::common::add_verb(host::pack(world), &verb_yaml);
+    super::common::add_verb(host::find_pack(world), &verb_yaml);
 }
 
 #[when(expr = "a change rule's when names flag {string}, which no rule sets")]
@@ -67,18 +67,18 @@ rules:
     do: []
 "
     );
-    super::common::write_file(host::pack(world), "story/watch.yaml", &story_yaml);
+    super::common::write_file(host::find_pack(world), "story/watch.yaml", &story_yaml);
 }
 
 #[when(expr = "an exit's revealed_by names flag {string}, which no rule sets")]
 fn an_exit_names_an_unset_flag(world: &mut World, flag: String) {
     let path_line = format!("  - path: loft -> mill_lane\n    revealed_by: {flag}\n");
-    crate::support::append(&host::pack(world).join("world/map.yaml"), &path_line);
+    crate::support::append(&host::find_pack(world).join("world/map.yaml"), &path_line);
 }
 
 #[when(expr = "the save gives rowan the flag {string}")]
 fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
-    support::edit_save(host::pack(world), |now| {
+    support::edit_save(host::find_pack(world), |now| {
         let mut actors = now.actors_mut();
         (actors.get_mut::<Flag>(&"rowan".into()).set(&flag, true))
             .unwrap_or_else(|err| panic!("set {flag}: {err}"));
@@ -87,7 +87,7 @@ fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
 
 #[when(expr = "the pack_rev is restamped")]
 fn the_pack_rev_is_restamped(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let path = pack.join("state/save.yaml");
     let mut now = spookery_engine::parse_save(&fs::read_to_string(&path).unwrap())
         .unwrap_or_else(|err| panic!("load save: {err:?}"));
@@ -123,7 +123,7 @@ fn the_report_has_a_location_for(world: &mut World, file: String) {
 
 #[then(expr = "stdout is a JSON array of diagnostics")]
 fn stdout_is_a_json_array_of_diagnostics(world: &mut World) {
-    for item in json_stdout(world) {
+    for item in parse_json_stdout(world) {
         let object = item
             .as_object()
             .unwrap_or_else(|| panic!("not an object: {item}"));
@@ -146,7 +146,7 @@ fn a_json_diagnostic_has_code_file_path_and_null_line(
     file: String,
     path: String,
 ) {
-    let found = json_stdout(world).into_iter().any(|item| {
+    let found = parse_json_stdout(world).into_iter().any(|item| {
         item["code"].as_str() == Some(code.as_str())
             && item["file"].as_str() == Some(file.as_str())
             && item["path"].as_str() == Some(path.as_str())
@@ -171,7 +171,7 @@ fn a_json_diagnostic_has_code_file_path_at_line(
     line: u64,
     column: u64,
 ) {
-    let found = json_stdout(world).into_iter().any(|item| {
+    let found = parse_json_stdout(world).into_iter().any(|item| {
         item["code"].as_str() == Some(code.as_str())
             && item["file"].as_str() == Some(file.as_str())
             && item["path"].as_str() == Some(path.as_str())
@@ -187,8 +187,8 @@ fn a_json_diagnostic_has_code_file_path_at_line(
 
 #[then(expr = "the JSON diagnostics are ordered by file, line, and path")]
 fn the_json_diagnostics_are_ordered(world: &mut World) {
-    let rows = json_stdout(world);
-    let keys: Vec<_> = rows.iter().map(json_sort_key).collect();
+    let rows = parse_json_stdout(world);
+    let keys: Vec<_> = rows.iter().map(build_json_sort_key).collect();
     let mut ordered = keys.clone();
     ordered.sort();
     assert_eq!(keys, ordered, "{}", world.stdout);
@@ -206,7 +206,7 @@ fn stdout_matches_the_earlier_json(world: &mut World) {
 
 #[then(expr = "the JSON array is one diagnostic code {string} file {string} path {string}")]
 fn the_json_array_is_one_diagnostic(world: &mut World, code: String, file: String, path: String) {
-    let rows = json_stdout(world);
+    let rows = parse_json_stdout(world);
     assert_eq!(rows.len(), 1, "{}", world.stdout);
     assert_eq!(
         rows[0]["code"].as_str(),
@@ -230,17 +230,17 @@ fn the_json_array_is_one_diagnostic(world: &mut World, code: String, file: Strin
 
 #[when(expr = "the worked example row is appended to the verbs file")]
 fn the_worked_example_row_is_appended(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let path = pack.join("rules/verbs.yaml");
     let mut text = fs::read_to_string(&path).unwrap();
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(&worked_example_row());
+    text.push_str(&build_worked_example_row());
     fs::write(path, text).unwrap();
 }
 
-fn json_stdout(world: &World) -> Vec<Value> {
+fn parse_json_stdout(world: &World) -> Vec<Value> {
     let trimmed = world.stdout.trim_end_matches(['\n', '\r']);
     assert_eq!(
         world.stdout,
@@ -255,7 +255,7 @@ fn json_stdout(world: &World) -> Vec<Value> {
         .clone()
 }
 
-fn json_sort_key(value: &Value) -> (String, Option<u64>, Option<String>) {
+fn build_json_sort_key(value: &Value) -> (String, Option<u64>, Option<String>) {
     (
         value["file"].as_str().unwrap_or("").to_string(),
         value["line"].as_u64(),
@@ -265,7 +265,7 @@ fn json_sort_key(value: &Value) -> (String, Option<u64>, Option<String>) {
 
 /// The fenced row in the author-pack skill. Appending that text means a
 /// broken example fails this scenario.
-fn worked_example_row() -> String {
+fn build_worked_example_row() -> String {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.grok/skills/author-pack/SKILL.md");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read skill: {err}"));
@@ -293,7 +293,7 @@ fn worked_example_row() -> String {
 /// as its file holds it.
 #[when(expr = "the save gives meters to an actor with no control type")]
 fn the_save_gives_meters_to_an_actor_with_no_control_type(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     support::edit_save(&pack, |now| {
         support::edit_as_saved(now, |save| {
             let vigor = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });

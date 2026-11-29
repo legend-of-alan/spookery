@@ -31,7 +31,7 @@ fn miras_habit_stores_and_adds(world: &mut World, lets: String, add: String) {
 
 /// Insert Mira's habit `toss`, with its `lets` line, adding `add` to her vigor.
 fn insert_miras_habit(world: &World, lets: &str, add: &str) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let path = pack.join("cast/mira.md");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read mira: {err}"));
     let next = text.replacen(
@@ -48,11 +48,11 @@ fn insert_miras_habit(world: &World, lets: &str, add: &str) {
 
 #[when(expr = "the GM queues Aldric's wait and commits")]
 async fn the_gm_queues_aldrics_wait_and_commits(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
-    host::gm_tool_call(world, 6, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
-    world.stdout = host::gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
+    host::send_gm_tool_call(world, 6, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
+    world.stdout = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[when(
@@ -167,7 +167,7 @@ fn the_pack_has(world: &mut World, number: String, field: String) {
     regex = r"^the player (hits|hits Aldric|hits while the GM queues Mira's rouse) and the GM commits$"
 )]
 async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
     host::seat_gm(world).await;
@@ -176,26 +176,26 @@ async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
     } else {
         "hit"
     };
-    let _ = host::player_send(world, line, "\"kind\":\"queued\"").await;
+    let _ = host::send_player_line(world, line, "\"kind\":\"queued\"").await;
     if hits.ends_with("rouse") {
         let queued =
-            host::gm_tool_call(world, 6, "queue", r#"{"actor":"mira","verb":"rouse"}"#).await;
+            host::send_gm_tool_call(world, 6, "queue", r#"{"actor":"mira","verb":"rouse"}"#).await;
         assert!(!queued.contains("\"refused\""), "{queued}");
     }
-    world.mark = host::player_mark(world);
-    world.stdout = host::gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
+    world.mark = host::read_player_mark(world);
+    world.stdout = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[then(expr = "Rowan's vigor is {int}")]
 fn rowans_vigor_is(world: &mut World, expected: i64) {
-    assert_eq!(rowans_vigor(world), expected);
+    assert_eq!(read_rowan_vigor(world), expected);
 }
 
 #[then(expr = "Mira's vigor rose by the 1d4 face")]
 fn miras_vigor_rose_by_the_1d4_face(world: &mut World) {
-    let faces = dice_faces(world, "1d4");
+    let faces = read_dice_faces(world, "1d4");
     assert_eq!(faces.len(), 1, "{faces:?}");
-    assert_eq!(vigor_of(world, "mira"), 1 + i64::from(faces[0]));
+    assert_eq!(read_vigor(world, "mira"), 1 + i64::from(faces[0]));
 }
 
 #[then(expr = "the report names the line holding {string}")]
@@ -206,7 +206,7 @@ fn the_report_names_the_line_holding(world: &mut World, needle: String) {
 /// The report locates the last line of the pack's `file` that holds `needle`.
 #[then(expr = "the report names the line in {word} holding {string}")]
 fn the_report_names_the_line_in_file_holding(world: &mut World, file: String, needle: String) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let text =
         fs::read_to_string(pack.join(&file)).unwrap_or_else(|err| panic!("read {file}: {err}"));
     let mut line = None;
@@ -226,21 +226,21 @@ fn the_report_names_the_line_in_file_holding(world: &mut World, file: String, ne
 
 #[then(expr = "Rowan's vigor rose by the 2d6 faces")]
 fn rowans_vigor_rose_by_the_2d6_faces(world: &mut World) {
-    let faces = dice_faces(world, "2d6");
+    let faces = read_dice_faces(world, "2d6");
     let sum: i64 = faces.iter().map(|face| i64::from(*face)).sum();
     assert_eq!(faces.len(), 2, "{faces:?}");
-    assert_eq!(rowans_vigor(world), 1 + sum);
+    assert_eq!(read_rowan_vigor(world), 1 + sum);
 }
 
 #[then(expr = "Rowan's vigor rose by the {word} face of {word}")]
 fn rowans_vigor_rose_by_the_kept_face(world: &mut World, kept: String, dice: String) {
-    let faces = dice_faces(world, &dice).into_iter();
+    let faces = read_dice_faces(world, &dice).into_iter();
     let face = if kept == "higher" {
         faces.max()
     } else {
         faces.min()
     };
-    assert_eq!(rowans_vigor(world), 1 + i64::from(face.unwrap_or(0)));
+    assert_eq!(read_rowan_vigor(world), 1 + i64::from(face.unwrap_or(0)));
 }
 
 #[then(expr = "the GM commit reply shows the 2d6 faces")]
@@ -254,13 +254,13 @@ fn the_gm_commit_reply_shows_the_2d6_faces(world: &mut World) {
 
 #[then(expr = "Rowan's and Mira's vigor both rose by the boost total")]
 fn rowans_and_miras_vigor_rose_by_the_boost_total(world: &mut World) {
-    let line = dice_line(world);
+    let line = read_dice_line(world);
     assert!(line.starts_with("boost: 2d6 → "), "{line}");
     let total: i64 = (line.rsplit(" = ").next())
         .and_then(|total| total.parse().ok())
         .unwrap_or_else(|| panic!("no total\n{line}"));
-    assert_eq!(rowans_vigor(world), 1 + total);
-    assert_eq!(vigor_of(world, "mira"), 1 + total);
+    assert_eq!(read_rowan_vigor(world), 1 + total);
+    assert_eq!(read_vigor(world, "mira"), 1 + total);
 }
 
 #[then(expr = "the GM commit reply holds dice lines for {string}")]
@@ -285,7 +285,7 @@ async fn the_player_text_has_no_dice_faces(world: &mut World) {
 
 #[then(expr = "the report names the expression line")]
 fn the_report_names_the_expression_line(world: &mut World) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let text = fs::read_to_string(pack.join("rules/verbs.yaml"))
         .unwrap_or_else(|err| panic!("read verbs: {err}"));
     let mut line = None;
@@ -328,7 +328,7 @@ fn append_hit_line(world: &World, lets: &str, number: &str, field: &str) {
 
 /// Append `rule` to the pack's verbs and restamp its save.
 fn append_rule(world: &World, rule: &str) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     crate::support::append(&pack.join("rules/verbs.yaml"), rule);
     crate::support::stamp_pack_rev(&pack);
 }
@@ -342,12 +342,12 @@ fn append_hit(world: &World, of: &str, add: &str) {
     );
 }
 
-fn rowans_vigor(world: &World) -> i64 {
-    vigor_of(world, "rowan")
+fn read_rowan_vigor(world: &World) -> i64 {
+    read_vigor(world, "rowan")
 }
 
-fn vigor_of(world: &World, actor: &str) -> i64 {
-    let now = replay_world(host::pack(world));
+fn read_vigor(world: &World, actor: &str) -> i64 {
+    let now = replay_world(host::find_pack(world));
     let id = actor.into();
     let meter = now
         .actors()
@@ -358,15 +358,15 @@ fn vigor_of(world: &World, actor: &str) -> i64 {
 }
 
 /// The first dice line in the GM's commit reply.
-fn dice_line(world: &World) -> String {
+fn read_dice_line(world: &World) -> String {
     let reply = host::read_reply(&world.stdout);
     let line = reply["dice"][0].as_str();
     line.unwrap_or_else(|| panic!("no dice line\n{}", world.stdout))
         .to_string()
 }
 
-fn dice_faces(world: &World, word: &str) -> Vec<u32> {
-    let line = dice_line(world);
+fn read_dice_faces(world: &World, word: &str) -> Vec<u32> {
+    let line = read_dice_line(world);
     assert!(line.contains(word), "{line}");
     let after = line
         .split('→')

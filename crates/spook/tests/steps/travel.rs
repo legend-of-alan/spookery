@@ -55,14 +55,14 @@ async fn docks_street_has_no_exit_to_mira_rooms(world: &mut World) {
 
 #[when(expr = "rowan travels to mira_rooms from docks_street")]
 async fn rowan_travels_to_mira_rooms(world: &mut World) {
-    let (mark, added) = host::player_send(world, "travel mira_rooms", "NO_EXIT").await;
+    let (mark, added) = host::send_player_line(world, "travel mira_rooms", "NO_EXIT").await;
     world.mark = mark;
     world.player_added = added;
 }
 
 #[when(expr = "rowan travels via the trapdoor")]
 async fn rowan_travels_via_the_trapdoor(world: &mut World) {
-    let (mark, added) = host::player_send(world, "travel trapdoor", "NO_EXIT").await;
+    let (mark, added) = host::send_player_line(world, "travel trapdoor", "NO_EXIT").await;
     world.mark = mark;
     world.player_added = added;
 }
@@ -74,7 +74,7 @@ fn refused_no_exit_and_stays(world: &mut World, place: String) {
         "{}",
         world.player_added
     );
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     assert_eq!(read_place(&now, "rowan"), place);
     assert_eq!(now.world_time, 1080);
 }
@@ -107,21 +107,21 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
 
 #[when(expr = "rowan travels via stairs")]
 async fn rowan_travels_via_stairs(world: &mut World) {
-    let before = replay_world(host::pack(world));
+    let before = replay_world(host::find_pack(world));
     world.scratch = format!(
         "{} {} {}",
         before.world_time,
         before.round_index,
         read_place(&before, "rowan")
     );
-    let (_mark, added) = host::player_send(world, "travel stairs", "locked").await;
+    let (_mark, added) = host::send_player_line(world, "travel stairs", "locked").await;
     world.player_added = added;
 }
 
 #[then(expr = "rowan sees {string} and no state changes")]
 fn rowan_sees_locked_and_nothing_changes(world: &mut World, text: String) {
     assert!(world.player_added.contains(&text), "{}", world.player_added);
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     let mut parts = world.scratch.split(' ');
     assert_eq!(now.world_time.to_string(), parts.next().unwrap());
     assert_eq!(now.round_index.to_string(), parts.next().unwrap());
@@ -154,9 +154,9 @@ async fn a_place_rule_teleports(world: &mut World) {
 
 #[then(expr = "the PC reaches cellar with no exit")]
 async fn the_pc_reaches_the_cellar(world: &mut World) {
-    let (_mark, added) = host::player_send(world, "slip", "cellar").await;
+    let (_mark, added) = host::send_player_line(world, "slip", "cellar").await;
     assert_eq!(
-        read_place(&replay_world(host::pack(world)), "rowan"),
+        read_place(&replay_world(host::find_pack(world)), "rowan"),
         "cellar",
         "{added}"
     );
@@ -164,7 +164,7 @@ async fn the_pc_reaches_the_cellar(world: &mut World) {
 
 #[then(expr = "the world is at tick 1300 and rowan is in mira_rooms")]
 fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     assert_eq!(now.world_time, EVENING + 10);
     assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
@@ -207,20 +207,20 @@ async fn seated_rounds_are_five_ticks(world: &mut World) {
 
 #[when(expr = "rowan travels via stairs in the round starting at tick 1290")]
 async fn rowan_travels_in_the_evening_round(world: &mut World) {
-    let (_mark, added) = host::player_send(world, "travel stairs", "mira_rooms").await;
+    let (_mark, added) = host::send_player_line(world, "travel stairs", "mira_rooms").await;
     world.player_added = added;
 }
 
 #[then(expr = "the round still ends at tick 1295")]
 fn the_round_still_ends_at_tick_1295(world: &mut World) {
-    assert_eq!(replay_world(host::pack(world)).world_time, EVENING + 5);
+    assert_eq!(replay_world(host::find_pack(world)).world_time, EVENING + 5);
 }
 
 #[then(expr = "a verb from rowan is accepted from the round starting at tick 1295")]
 async fn the_next_round_accepts_a_verb(world: &mut World) {
-    let (_mark, added) = host::player_send(world, "wait", "\"kind\":").await;
+    let (_mark, added) = host::send_player_line(world, "wait", "\"kind\":").await;
     assert!(!added.contains("BUSY"), "{added}");
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     assert_eq!(now.world_time, EVENING + 10);
     assert!(!is_busy(&now, "rowan"));
 }
@@ -276,10 +276,10 @@ async fn both_busy_without_a_gm(world: &mut World) {
     expr = "the table plays rounds to tick 1295 then tick 1300 without waiting on the wall clock"
 )]
 async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
-    let (mark, _added) = host::player_send(world, "wait", "BUSY").await;
+    let (mark, _added) = host::send_player_line(world, "wait", "BUSY").await;
     let rounds = host::wait_rounds_to_view(world, mark).await;
     assert_eq!(rounds, [EVENING + 5, EVENING + 10]);
-    let now = replay_world(host::pack(world));
+    let now = replay_world(host::find_pack(world));
     assert_eq!(read_place(&now, "nell"), "docks_street");
     assert_eq!(read_place(&now, "rowan"), "mira_rooms");
 }
@@ -292,12 +292,12 @@ async fn a_gm_and_two_busy_pcs(world: &mut World) {
 
 #[then(expr = "nothing advances until the GM commits")]
 async fn nothing_advances_until_commit(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let before = replay_world(&pack).world_time;
-    let (_mark, added) = host::player_send(world, "wait", "BUSY").await;
+    let (_mark, added) = host::send_player_line(world, "wait", "BUSY").await;
     assert!(added.contains("BUSY"), "{added}");
     assert_eq!(replay_world(&pack).world_time, before);
-    let _ = host::gm_tool_call(world, 9, "commit", r#"{"include_round":true}"#).await;
+    let _ = host::send_gm_tool_call(world, 9, "commit", r#"{"include_round":true}"#).await;
     assert!(replay_world(&pack).world_time > before);
 }
 
@@ -315,8 +315,8 @@ async fn a_long_journey_and_the_cap(world: &mut World) {
 
 #[then(expr = "12 rounds run and the rest continues on the next action")]
 async fn twelve_rounds_then_more(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
-    let (mark, added) = host::player_send(world, "wait", "BUSY").await;
+    let pack = host::find_pack(world).to_path_buf();
+    let (mark, added) = host::send_player_line(world, "wait", "BUSY").await;
     assert!(added.contains("BUSY"), "{added}");
     assert_eq!(
         host::wait_rounds_to_view(world, mark).await.len(),
@@ -326,7 +326,7 @@ async fn twelve_rounds_then_more(world: &mut World) {
     let mid = replay_world(&pack).world_time;
     assert_eq!(mid, EVENING + 12 * 5);
     assert!(is_busy(&replay_world(&pack), "rowan"));
-    let (mark, added) = host::player_send(world, "wait", "BUSY").await;
+    let (mark, added) = host::send_player_line(world, "wait", "BUSY").await;
     assert!(added.contains("BUSY"), "{added}");
     assert_eq!(
         host::wait_rounds_to_view(world, mark).await.len(),
@@ -381,7 +381,7 @@ async fn rowan_is_seated_and_travels_to_docks_street(world: &mut World) {
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
     let needle = "\"place\":{\"place\":\"docks_street\"";
-    let (_mark, added) = host::player_send(world, "travel docks_street", needle).await;
+    let (_mark, added) = host::send_player_line(world, "travel docks_street", needle).await;
     world.player_added = added;
 }
 
@@ -432,7 +432,7 @@ async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
 
 #[then(expr = "Harbormouse reaches the lane at the exit's cost in ticks and hears the ending")]
 async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     let session = spookery_engine::Session::peek(&pack).unwrap();
     let map = session.map(&ActorId::from("harbormouse")).unwrap();
     let lane = (map.iter().flat_map(|place| &place.exits))
@@ -456,7 +456,7 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
 
 /// The player sends `line`, then the GM commits its round.
 async fn commit_line(world: &mut World, line: &str) {
-    let mark = host::player_write(world, line);
+    let mark = host::write_player_line(world, line);
     host::wait_player_from(world, mark, "\"kind\":\"queued\"").await;
-    host::gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+    host::send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
 }

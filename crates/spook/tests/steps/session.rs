@@ -19,12 +19,12 @@ async fn rowan_with_a_gm(world: &mut World) {
 
 #[when(expr = "the player sends {string}")]
 fn the_player_sends(world: &mut World, line: String) {
-    world.mark = host::player_write(world, &line);
+    world.mark = host::write_player_line(world, &line);
 }
 
 #[when(expr = "the player looks")]
 fn the_player_looks(world: &mut World) {
-    world.mark = host::player_write(world, "look");
+    world.mark = host::write_player_line(world, "look");
 }
 
 #[when(expr = "the player closes the seat")]
@@ -120,7 +120,7 @@ async fn the_gm_sees_no_player_seated(world: &mut World) {
 /// Waits for a message body after `world.mark` that passes `done`.
 async fn wait_player_message(world: &World, want: &str, done: impl Fn(&Value) -> bool) {
     host::poll_until(want, async || {
-        let text = host::player_text(world);
+        let text = host::read_player_text(world);
         let after = text.get(world.mark..).unwrap_or_default();
         if parse_lines(after)
             .iter()
@@ -154,7 +154,7 @@ fn parse_lines(text: &str) -> Vec<Value> {
 #[then(expr = "the player is offered {string}")]
 async fn the_player_is_offered(world: &mut World, command_id: String) {
     wait_player_message(world, &format!("help with {command_id}"), |message| {
-        help_command(message, &command_id).is_some()
+        find_help_command(message, &command_id).is_some()
     })
     .await;
 }
@@ -169,7 +169,7 @@ async fn the_players_map_lists(world: &mut World, place_name: String) {
 }
 
 /// The command `command_id` of a `help` body.
-fn help_command<'a>(message: &'a Value, command_id: &str) -> Option<&'a Value> {
+fn find_help_command<'a>(message: &'a Value, command_id: &str) -> Option<&'a Value> {
     if message["kind"] != "help" {
         return None;
     }

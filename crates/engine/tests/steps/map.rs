@@ -8,7 +8,7 @@ use spookery_engine::{component, Presence};
 use crate::World;
 
 /// Rowan holds a seat, so each round is a short seated one.
-fn rowan_seated() -> Presence {
+fn build_rowan_presence() -> Presence {
     Presence {
         players: 1,
         actors_present: vec!["rowan".into()],
@@ -16,7 +16,7 @@ fn rowan_seated() -> Presence {
 }
 
 /// One round in which the GM has Mira play `verb` at `target`.
-fn mira_plays(pack: &Path, verb: &str, target: Option<&str>) {
+fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
         spookery_engine::Session::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
@@ -36,12 +36,12 @@ fn mira_plays(pack: &Path, verb: &str, target: Option<&str>) {
         .unwrap_or_else(|code| panic!("queue: {code}"));
     let wall = session.world().last_round_at.clone();
     session
-        .play(&rowan_seated(), &wall)
+        .play(&build_rowan_presence(), &wall)
         .unwrap_or_else(|err| panic!("play: {err}"));
 }
 
 /// The path ids of the exits Mira's map lists for the Docks Shop.
-fn shop_exits_mira_knows(pack: &Path) -> Vec<String> {
+fn list_shop_exits_mira_knows(pack: &Path) -> Vec<String> {
     let saved = spookery_engine::Session::peek(pack).unwrap();
     let places = saved.map(&"mira".into()).unwrap();
     let shop = places
@@ -91,21 +91,21 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
 
 #[given(expr = "Mira has visited the shop and left for the street")]
 fn mira_has_visited_the_shop_and_left(world: &mut World) {
-    mira_plays(world.pack(), "wait", None);
-    mira_plays(world.pack(), "travel", Some("docks_shop.docks_street"));
+    play_as_mira(world.pack(), "wait", None);
+    play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     assert_eq!(support::read_place(saved.world(), "mira"), "docks_street");
 }
 
 #[given(expr = "Mira is standing in the shop")]
 fn mira_is_standing_in_the_shop(world: &mut World) {
-    mira_plays(world.pack(), "wait", None);
-    assert!(!shop_exits_mira_knows(world.pack()).contains(&"trapdoor".to_string()));
+    play_as_mira(world.pack(), "wait", None);
+    assert!(!list_shop_exits_mira_knows(world.pack()).contains(&"trapdoor".to_string()));
 }
 
 #[when(expr = "Mira finds the trapdoor on the street")]
 fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
-    mira_plays(world.pack(), "dig", None);
+    play_as_mira(world.pack(), "dig", None);
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     let (ecs_world, mira) = (saved.world(), "mira".into());
     assert_eq!(support::read_place(ecs_world, "mira"), "docks_street");
@@ -115,27 +115,27 @@ fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
 
 #[when(expr = "Mira finds the trapdoor")]
 fn mira_finds_the_trapdoor(world: &mut World) {
-    mira_plays(world.pack(), "dig", None);
+    play_as_mira(world.pack(), "dig", None);
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     assert_eq!(support::read_place(saved.world(), "mira"), "docks_shop");
 }
 
 #[when(expr = "Mira walks back to the shop")]
 fn mira_walks_back(world: &mut World) {
-    mira_plays(world.pack(), "travel", Some("docks_shop.docks_street"));
+    play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     assert_eq!(support::read_place(saved.world(), "mira"), "docks_shop");
 }
 
 #[then(expr = "Mira's map shows the shop without the trapdoor")]
 fn the_map_has_no_trapdoor(world: &mut World) {
-    let exits = shop_exits_mira_knows(world.pack());
+    let exits = list_shop_exits_mira_knows(world.pack());
     assert_eq!(exits, ["docks_shop.docks_street", "stairs"]);
 }
 
 #[then(expr = "Mira's map shows the shop with the trapdoor")]
 fn the_map_has_the_trapdoor(world: &mut World) {
-    let exits = shop_exits_mira_knows(world.pack());
+    let exits = list_shop_exits_mira_knows(world.pack());
     assert_eq!(exits, ["docks_shop.docks_street", "stairs", "trapdoor"]);
 }
 

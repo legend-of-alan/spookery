@@ -74,7 +74,7 @@ fn play_says(world: &mut World, text: String) {
 
 #[when(expr = "another play picks {word} on that table")]
 async fn another_play_picks_on_that_table(world: &mut World, pc: String) {
-    let port = host::live_mut(world).game_port;
+    let port = host::find_live_mut(world).game_port;
     run_play_picking(world, &format!("127.0.0.1:{port}"), &pc).await;
 }
 
@@ -110,7 +110,7 @@ fn play_does_not_show_the_line(world: &mut World, text: String) {
 async fn play_error_shows(world: &mut World, text: String) {
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
     world.stderr = host::poll_until(&text, async || {
-        let stderr = support::text_of(&play.stderr);
+        let stderr = support::read_text(&play.stderr);
         if stderr.contains(&text) {
             Ok(stderr)
         } else {
@@ -243,7 +243,7 @@ fn stderr_has_no_protocol_json(world: &mut World) {
 #[given(expr = "a docks table where harbormouse's might is 40")]
 fn harbormouses_might_is_40(world: &mut World) {
     a_docks_table(world);
-    edit_save(host::pack(world), |now| {
+    edit_save(host::find_pack(world), |now| {
         let might = Meter {
             base: 40,
             offset: 0,
@@ -258,15 +258,15 @@ fn harbormouses_might_is_40(world: &mut World) {
 #[given(expr = "a docks table where hp has no name")]
 fn hp_has_no_name(world: &mut World) {
     a_docks_table(world);
-    let meters = host::pack(world).join("rules/meters.yaml");
+    let meters = host::find_pack(world).join("rules/meters.yaml");
     replace_in_file(&meters, "    name: Health\n", "");
-    spookery_engine::migrate_pack(host::pack(world)).unwrap_or_else(|err| panic!("{err}"));
+    spookery_engine::migrate_pack(host::find_pack(world)).unwrap_or_else(|err| panic!("{err}"));
 }
 
 #[given(expr = "a docks table where a spill leaves Briar a note and costs Briar 1 hp")]
 fn a_spill_leaves_briar_a_note(world: &mut World) {
     a_docks_table(world);
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     add_verb(
         &pack,
         "  - id: spill\n    when:\n      verb: spill\n    do:\n      - note:\n          id: note_sealed_name\n          to:\n            - briar\n          text: the sealed name\n      - flag:\n          of: world\n          id: sealed_name_spilled\n          value: true\n      - meter:\n          of: briar\n          id: hp\n          add: -1\n",
@@ -277,7 +277,7 @@ fn a_spill_leaves_briar_a_note(world: &mut World) {
 #[given(expr = "a docks table where a sip costs harbormouse a tonic and gives Bram one")]
 fn a_sip_gives_bram_a_tonic(world: &mut World) {
     a_docks_table(world);
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     add_verb(
         &pack,
         "  - id: sip\n    when:\n      verb: sip\n    cost:\n      items:\n        tonic: 1\n    do:\n      - item:\n          of: bram\n          id: tonic\n          add: 1\n",
@@ -288,7 +288,7 @@ fn a_sip_gives_bram_a_tonic(world: &mut World) {
 #[given(expr = "a docks table where a juggle gains harbormouse a tonic and gives it back")]
 fn a_juggle_gives_the_tonic_back(world: &mut World) {
     a_docks_table(world);
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     add_verb(
         &pack,
         "  - id: juggle\n    when:\n      verb: juggle\n    do:\n      - item:\n          of: harbormouse\n          id: tonic\n          add: 1\n      - item:\n          of: harbormouse\n          id: tonic\n          add: -1\n",

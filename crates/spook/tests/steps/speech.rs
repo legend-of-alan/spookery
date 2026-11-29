@@ -13,12 +13,12 @@ use super::host;
 
 #[when(expr = "the player says {string}")]
 async fn the_player_says(world: &mut World, text: String) {
-    let _ = host::player_send(world, &format!("say {text}"), "\"kind\":\"say\"").await;
+    let _ = host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
 #[when(expr = "the player says {string} to the place")]
 async fn the_player_says_to_the_place(world: &mut World, text: String) {
-    let place = read_place(&replay_world(host::pack(world)), "rowan");
+    let place = read_place(&replay_world(host::find_pack(world)), "rowan");
     let args = serde_json::json!({ "to": { "place": place }, "text": text });
     say_as_rowan(world, args).await;
 }
@@ -30,7 +30,7 @@ async fn the_player_says_to(world: &mut World, text: String, actor: String) {
 }
 
 async fn say_as_rowan(world: &World, args: Value) {
-    let seat = &host::player_client(world, "rowan").seat;
+    let seat = &host::find_player_client(world, "rowan").seat;
     let id = seat.send("say", args);
     let reply = seat.wait_reply(&id).await;
     assert!(reply.contains("\"kind\":\"say\""), "{reply}");
@@ -38,18 +38,18 @@ async fn say_as_rowan(world: &World, args: Value) {
 
 #[when(expr = "the GM says {string} to the place {string} as {string}")]
 async fn the_gm_says_as(world: &mut World, text: String, place: String, speaker: String) {
-    if host::live_mut(world).gm.is_none() {
+    if host::find_live_mut(world).gm.is_none() {
         host::seat_gm(world).await;
     }
-    world.before = host::read_files(host::pack(world));
+    world.before = host::read_files(host::find_pack(world));
     let args = serde_json::json!({ "to": { "place": place }, "text": text, "as": speaker });
-    world.scratch = host::gm_tool_call(world, 1, "say", &args.to_string()).await;
+    world.scratch = host::send_gm_tool_call(world, 1, "say", &args.to_string()).await;
 }
 
 #[when(expr = "{string} says {string} to the session as {string}")]
 async fn says_to_the_session_as(world: &mut World, actor: String, text: String, speaker: String) {
-    world.before = host::read_files(host::pack(world));
-    let seat = &host::player_client(world, &actor).seat;
+    world.before = host::read_files(host::find_pack(world));
+    let seat = &host::find_player_client(world, &actor).seat;
     let args = serde_json::json!({ "to": "session", "text": text, "as": speaker });
     let id = seat.send("say", args);
     world.scratch = seat.wait_reply(&id).await;
@@ -62,7 +62,7 @@ fn that_say_is_refused(world: &mut World) {
         "{}",
         world.scratch
     );
-    assert_eq!(host::read_files(host::pack(world)), world.before);
+    assert_eq!(host::read_files(host::find_pack(world)), world.before);
 }
 
 #[then(expr = "{string} reads {string} under the GM's seq")]
@@ -84,9 +84,9 @@ pub(super) async fn wait_for_line(
     mark: usize,
     line: &str,
 ) -> ServerMessage {
-    let seen = host::player_client(world, actor).text();
+    let seen = host::find_player_client(world, actor).text();
     host::poll_until(line, async || {
-        let added = support::text_of(seen)
+        let added = support::read_text(seen)
             .get(mark..)
             .unwrap_or_default()
             .to_string();
@@ -103,13 +103,13 @@ pub(super) async fn wait_for_line(
 
 #[then(expr = "the tape line is from {string}")]
 fn the_tape_line_is_from(world: &mut World, from: String) {
-    let tape = tape_text(world);
+    let tape = read_tape_text(world);
     assert!(tape.contains(&format!("\"from\":\"{from}\"")), "{tape}");
 }
 
 #[when(expr = "say to aldric is submitted on an empty table saying {string}")]
 fn say_to_mira_on_an_empty_table(world: &mut World, text: String) {
-    let pack = host::pack(world);
+    let pack = host::find_pack(world);
     let opened = spookery_engine::testing::resume(pack);
     world.now_bytes = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
@@ -143,52 +143,52 @@ fn the_tape_already_holds_a_full_mib(world: &mut World) {
         }
         lines.push_str(&line);
     }
-    fs::write(host::pack(world).join("state/tape.jsonl"), lines)
+    fs::write(host::find_pack(world).join("state/tape.jsonl"), lines)
         .unwrap_or_else(|err| panic!("write tape: {err}"));
 }
 
 #[then(expr = "the tape contains the text {string}")]
 fn the_tape_contains(world: &mut World, text: String) {
-    let tape = tape_text(world);
+    let tape = read_tape_text(world);
     assert!(tape.contains(&format!("\"text\":\"{text}\"")), "{tape}");
 }
 
 #[then(expr = "the tape line is said to the session")]
 fn the_tape_line_is_said_to_the_session(world: &mut World) {
-    let tape = tape_text(world);
+    let tape = read_tape_text(world);
     assert!(tape.contains("\"to\":\"session\""), "{tape}");
 }
 
 #[then(expr = "the tape line is said to the {word} {string}")]
 fn the_tape_line_is_said_to(world: &mut World, audience: String, id: String) {
-    let tape = tape_text(world);
+    let tape = read_tape_text(world);
     let to = format!("\"to\":{{\"{audience}\":\"{id}\"}}");
     assert!(tape.contains(&to), "{tape}");
 }
 
 #[then(expr = "the tape recipients are {string}")]
 fn the_tape_recipients_are(world: &mut World, id: String) {
-    let tape = tape_text(world);
+    let tape = read_tape_text(world);
     assert!(
         tape.contains(&format!("\"recipients\":[\"{id}\"]")),
         "{tape}"
     );
 }
 
-fn tape_text(world: &World) -> String {
-    fs::read_to_string(host::pack(world).join("state/tape.jsonl"))
+fn read_tape_text(world: &World) -> String {
+    fs::read_to_string(host::find_pack(world).join("state/tape.jsonl"))
         .unwrap_or_else(|err| panic!("read tape: {err}"))
 }
 
 #[then(expr = "state_rev is unchanged")]
 fn state_rev_is_unchanged(world: &mut World) {
-    let rev = host::live_mut(world).seated_rev;
-    assert_eq!(replay_world(host::pack(world)).state_rev, rev);
+    let rev = host::find_live_mut(world).seated_rev;
+    assert_eq!(replay_world(host::find_pack(world)).state_rev, rev);
 }
 
 #[then(expr = "save.yaml matches the bytes from before the line")]
 fn save_matches_the_bytes_from_before_the_line(world: &mut World) {
-    let now = fs::read(host::pack(world).join("state/save.yaml"))
+    let now = fs::read(host::find_pack(world).join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     assert_eq!(now, world.now_bytes);
 }
@@ -235,49 +235,49 @@ async fn leaves_and_claims_again(world: &mut World, actor: String) {
         !actors.contains(&actor)
     })
     .await;
-    host::live_mut(world)
+    host::find_live_mut(world)
         .players
         .retain(|player| player.actor_id != actor);
-    let pack = host::pack(world).to_path_buf();
+    let pack = host::find_pack(world).to_path_buf();
     host::seat_actor(world, &pack, &actor).await;
 }
 
 #[then(expr = "the replayed lines are {string} through {string}, in order")]
 fn the_replayed_lines_are(world: &mut World, start: String, end: String) {
-    let start = line_index(&start);
-    let end = line_index(&end);
+    let start = parse_line_index(&start);
+    let end = parse_line_index(&end);
     let expected: Vec<String> = (start..=end).map(|index| format!("line{index}")).collect();
-    let actor = latest_actor(world);
-    assert_eq!(replay_texts(world, &actor), expected);
+    let actor = find_latest_actor(world);
+    assert_eq!(list_replayed_texts(world, &actor), expected);
 }
 
 #[then(expr = "the replayed lines ride in the claim's reply")]
 fn the_replayed_lines_ride_in_the_claims_reply(world: &mut World) {
-    let actor = latest_actor(world);
-    let claimed = last_claimed(world, &actor);
+    let actor = find_latest_actor(world);
+    let claimed = find_last_claimed(world, &actor);
     assert!(claimed.get("reply_to").is_some(), "{claimed}");
-    let live_speech = host::actor_text(world, &actor)
+    let live_speech = host::read_actor_text(world, &actor)
         .lines()
         .filter(|line| line.contains("\"kind\":\"say\""))
         .count();
-    assert_eq!(live_speech, 0, "{}", host::actor_text(world, &actor));
+    assert_eq!(live_speech, 0, "{}", host::read_actor_text(world, &actor));
 }
 
 #[then(expr = "the newest replayed line is {string}")]
 fn the_newest_replayed_line_is(world: &mut World, text: String) {
-    let actor = latest_actor(world);
-    assert_eq!(replay_texts(world, &actor).last(), Some(&text));
+    let actor = find_latest_actor(world);
+    assert_eq!(list_replayed_texts(world, &actor).last(), Some(&text));
 }
 
 #[then(expr = "{string} gets exactly those {int} lines, in order")]
 fn gets_exactly_those_lines(world: &mut World, actor: String, count: usize) {
     let expected: Vec<String> = world.scratch.lines().map(str::to_string).collect();
     assert_eq!(expected.len(), count, "{}", world.scratch);
-    assert_eq!(replay_texts(world, &actor), expected);
+    assert_eq!(list_replayed_texts(world, &actor), expected);
 }
 
 async fn say_lines(world: &mut World, actor: &str, count: usize) -> Vec<String> {
-    if host::live_mut(world).gm.is_none() {
+    if host::find_live_mut(world).gm.is_none() {
         host::seat_gm(world).await;
     }
     let mut texts = Vec::with_capacity(count);
@@ -295,8 +295,8 @@ async fn say_lines(world: &mut World, actor: &str, count: usize) -> Vec<String> 
     texts
 }
 
-fn latest_actor(world: &mut World) -> String {
-    host::live_mut(world)
+fn find_latest_actor(world: &mut World) -> String {
+    host::find_live_mut(world)
         .players
         .last()
         .unwrap_or_else(|| panic!("no seated player"))
@@ -304,8 +304,8 @@ fn latest_actor(world: &mut World) -> String {
         .clone()
 }
 
-fn replay_texts(world: &World, actor: &str) -> Vec<String> {
-    scrollback(world, actor)
+fn list_replayed_texts(world: &World, actor: &str) -> Vec<String> {
+    read_scrollback(world, actor)
         .iter()
         .map(|speech| {
             speech
@@ -318,8 +318,8 @@ fn replay_texts(world: &World, actor: &str) -> Vec<String> {
 }
 
 /// The speech the actor's last claim replayed.
-fn scrollback(world: &World, actor: &str) -> Vec<Value> {
-    let claimed = last_claimed(world, actor);
+fn read_scrollback(world: &World, actor: &str) -> Vec<Value> {
+    let claimed = find_last_claimed(world, actor);
     claimed["body"]["scrollback"]
         .as_array()
         .cloned()
@@ -327,15 +327,15 @@ fn scrollback(world: &World, actor: &str) -> Vec<Value> {
 }
 
 /// The actor's last `claimed` message.
-fn last_claimed(world: &World, actor: &str) -> Value {
-    host::actor_text(world, actor)
+fn find_last_claimed(world: &World, actor: &str) -> Value {
+    host::read_actor_text(world, actor)
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .rfind(|message| message["body"]["kind"] == "claimed")
         .unwrap_or_else(|| panic!("{actor} has no claimed message"))
 }
 
-fn line_index(text: &str) -> usize {
+fn parse_line_index(text: &str) -> usize {
     text.strip_prefix("line")
         .and_then(|rest| rest.parse().ok())
         .unwrap_or_else(|| panic!("{text} is not a numbered line"))
