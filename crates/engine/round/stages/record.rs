@@ -1,7 +1,9 @@
 //! Write the round line and commit a live round.
 
+use std::path::Path;
+
 use crate::canon::Canon;
-use crate::session;
+use crate::intent::Intent;
 use crate::store::lock::WriteGuard;
 use crate::store::records::RoundRecord;
 use crate::store::{self, RULES_REV};
@@ -39,17 +41,18 @@ pub(crate) fn take_output(
     output
 }
 
-/// Write the round line and commit it under `write`. The session owns the pack lock.
+/// Write the round line for `queue`, played on `world`, and commit it to the pack at `root`
+/// under `write`.
 pub(crate) fn run(
-    session: &mut session::Session,
+    root: &Path,
+    world: &mut ecs::World,
     staged: stages::Output,
+    queue: &[Intent],
     presence: &Presence,
-    wall: &str,
     fast_forward: bool,
     write: &WriteGuard,
 ) -> Result<round::Output, Reason> {
     let stages::Output { clock, mut ledger } = staged;
-    let world = session.world();
     let mut output = take_output(world.canon(), world, presence, &mut ledger);
     let record = RoundRecord {
         round_index: clock.round_index,
@@ -60,8 +63,8 @@ pub(crate) fn run(
         world_time_after: clock.world_time_after,
         presence_players: presence.players,
         actors_present: presence.actors_present.clone(),
-        last_round_at: wall.to_string(),
-        intents: session.queued_intents().to_vec(),
+        last_round_at: world.last_round_at.clone(),
+        intents: queue.to_vec(),
         refused: ledger.refused,
         effects: ledger.effects,
         fast_forward,
@@ -72,6 +75,6 @@ pub(crate) fn run(
         prev: String::new(),
         chain: String::new(),
     };
-    output.commit = Some(store::commit_round(session, record, write)?);
+    output.commit = Some(store::commit_round(root, world, record, write)?);
     Ok(output)
 }

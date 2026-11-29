@@ -260,18 +260,20 @@ mod tests {
     use crate::ecs::id::{ActorId, PlaceId, StoryId};
     use crate::ecs::{self, component};
     use crate::store::save;
-    use crate::{canon, session, Reason};
+    use crate::{canon, Reason};
 
     const DOCKS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/packs/docks");
 
-    fn open_docks() -> session::Session<()> {
-        session::Session::open(Path::new(DOCKS_DIR)).expect("the docks pack opens")
+    /// The docks save on disk, read against `canon`.
+    fn load_docks_world(canon: canon::Canon) -> ecs::World {
+        let save_path = Path::new(DOCKS_DIR).join(save::FILE);
+        let text = std::fs::read_to_string(save_path).expect("the docks save");
+        ecs::World::new(save::parse(&text).expect("the save reads"), Arc::new(canon))
     }
 
     #[test]
     fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
         use crate::ecs::component::modifier::{self, Modifier};
-        let session = open_docks();
         let mut canon = canon::load(Path::new(DOCKS_DIR)).expect("the docks canon");
         let fatigue = modifier::Def {
             meter: "rest".to_string(),
@@ -279,8 +281,7 @@ mod tests {
             hidden: false,
         };
         canon.modifiers.insert("fatigue".to_string(), fatigue);
-        let save = save::parse(&save::emit(session.world()).unwrap()).expect("the save reads");
-        let mut world = ecs::World::new(save, Arc::new(canon));
+        let mut world = load_docks_world(canon);
         world.open_round();
         let mira = ActorId::from("mira");
         for delta in [-1, 1] {
@@ -319,8 +320,7 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let mut session = open_docks();
-        let world = session.world_mut();
+        let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
         let point = world.savepoint();
@@ -336,8 +336,7 @@ mod tests {
 
     #[test]
     fn a_flag_goes_only_on_a_place_or_story_the_pack_defines() {
-        let mut session = open_docks();
-        let world = session.world_mut();
+        let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
         let place = world

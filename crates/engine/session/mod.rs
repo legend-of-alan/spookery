@@ -70,7 +70,7 @@ impl Session {
         &self.lock
     }
 
-    /// Play the queue with `presence` seated.
+    /// Play the queue with `presence` seated, and commit the round.
     pub fn play(
         &mut self,
         presence: &Presence,
@@ -256,15 +256,29 @@ impl<Lock> Session<Lock> {
         &self.world
     }
 
-    /// The world, to write in memory. Writes belong inside a round or a migrate. Nothing here
-    /// writes `save.yaml`.
-    pub(crate) fn world_mut(&mut self) -> &mut ecs::World {
-        &mut self.world
+    /// Open a round on the world and pass it, with the queue, to `play`. `Ok` keeps the round
+    /// and clears the queue. `Err` rolls the world back to where the round opened, clock
+    /// included, and keeps the queue. Either way the round closes. Only this and `migrate`
+    /// write the world in place.
+    pub(crate) fn play_or_rollback<T>(
+        &mut self,
+        play: impl FnOnce(&mut ecs::World, &[Intent]) -> Result<T, Reason>,
+    ) -> Result<T, Reason> {
+        self.world.open_round();
+        let point = self.world.savepoint();
+        let played = play(&mut self.world, &self.queue);
+        match &played {
+            Ok(_) => self.queue.clear(),
+            Err(_) => self.world.rollback(point),
+        }
+        self.world.accept();
+        played
     }
 
-    /// The world and the queue, lent together so a round can play the queue on the world.
-    pub(crate) fn world_and_queue_mut(&mut self) -> (&mut ecs::World, &mut Vec<Intent>) {
-        (&mut self.world, &mut self.queue)
+    /// Migrate the world in memory as `record` says, with no round open. Nothing here writes
+    /// `save.yaml`.
+    pub(crate) fn migrate(&mut self, record: &records::MigrateRecord) -> Result<(), Reason> {
+        save::migrate(&mut self.world, record)
     }
 
     /// Gate a player's line with `presence` seated, then queue it. The line is an intent

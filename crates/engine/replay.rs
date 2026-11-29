@@ -457,13 +457,16 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
                 .with_replayed_bytes(bytes)
                 .into());
         }
-        let canon = Arc::clone(session.world().canon());
-        *session.world_mut() = ecs::World::new(parse_save_bytes(&bytes)?, canon);
+        let (root, canon) = (
+            session.root().to_path_buf(),
+            Arc::clone(session.world().canon()),
+        );
+        let world = ecs::World::new(parse_save_bytes(&bytes)?, canon);
+        *session = session::Session::from_parts(&root, world);
         return Ok(());
     }
-    let world = session.world_mut();
-    save::migrate(world, record)?;
-    let bytes = save::emit(world)?.into_bytes();
+    session.migrate(record)?;
+    let bytes = save::emit(session.world())?.into_bytes();
     if blake2s_tagged(&bytes) != record.state_hash {
         return Err(diverged("state_hash differed")
             .with_replayed_bytes(bytes)

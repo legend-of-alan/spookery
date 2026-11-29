@@ -25,16 +25,16 @@ pub struct Outcome {
     pub world_time: u64,
 }
 
-/// Commit the round played on the session's world under `write`: append it, then end a due
-/// checkpoint. An `Err` comes only before the append, and leaves the journal as it was.
+/// Commit the round played on `world` to the pack at `root` under `write`: append it, then end
+/// a due checkpoint. An `Err` comes only before the append, and leaves the journal as it was.
 pub(crate) fn commit_round(
-    session: &mut session::Session,
+    root: &Path,
+    world: &mut ecs::World,
     record: RoundRecord,
     write: &WriteGuard,
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
-    let prev = journal::read_chain_tip(session.root()).map_err(|error| error.reason)?;
-    let world = session.world_mut();
+    let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let state_rev_before = world.state_rev;
     world.bump_state_rev()?;
     let now_bytes = save::emit(world)?.into_bytes();
@@ -46,15 +46,14 @@ pub(crate) fn commit_round(
     } else {
         (line, None)
     };
-    let mut journal_path = append_to_bundle(session.root(), &payload, write)?;
+    let mut journal_path = append_to_bundle(root, &payload, write)?;
     if let Some(chain) = chain {
-        if warn_if_left_open(end_checkpoint(session, &now_bytes, &chain, write))
+        if warn_if_left_open(end_checkpoint(root, world, &now_bytes, &chain, write))
             && !journal_path.ends_with(".gz")
         {
             journal_path.push_str(".gz");
         }
     }
-    let world = session.world();
     tracing::info!(
         round_index = world.round_index,
         world_time = world.world_time,
@@ -239,14 +238,15 @@ fn store_checkpoint(
 /// The journal line is already durable. An error means `save.yaml` or the gzip did
 /// not land. The round stays committed either way.
 fn end_checkpoint(
-    session: &mut session::Session,
+    root: &Path,
+    world: &ecs::World,
     now_bytes: &[u8],
     chain: &str,
     write: &WriteGuard,
 ) -> Result<(), Reason> {
-    let (rev, round) = (session.world().state_rev, session.world().round_index);
-    store_checkpoint(session.root(), now_bytes, rev, round, chain, write)?;
-    close_checkpointed(session.root(), write)
+    let (rev, round) = (world.state_rev, world.round_index);
+    store_checkpoint(root, now_bytes, rev, round, chain, write)?;
+    close_checkpointed(root, write)
 }
 
 /// A checkpointed bundle that could not be closed stays open, and the next commit closes it.

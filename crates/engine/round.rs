@@ -122,12 +122,12 @@ pub(crate) fn run(
     fast_forward: bool,
 ) -> Result<Output, Reason> {
     let canon = Arc::clone(session.world().canon());
-    let write = store::lock::take_write(session.root(), session.lock())?;
+    let root = session.root().to_path_buf();
+    let write = store::lock::take_write(&root, session.lock())?;
     store::write_latest_checkpoint(session, &write)?;
-    play_or_rollback(session, |session| {
-        let (world, queue) = session.world_and_queue_mut();
+    session.play_or_rollback(|world, queue| {
         let staged = run_stages(&canon, world, presence, wall, queue)?;
-        record::run(session, staged, presence, wall, fast_forward, &write)
+        record::run(&root, world, staged, queue, presence, fast_forward, &write)
     })
 }
 
@@ -139,33 +139,12 @@ pub(crate) fn replay(
     presence: &Presence,
 ) -> Result<Output, Reason> {
     let canon = Arc::clone(session.world().canon());
-    play_or_rollback(session, |session| {
-        let world = session.world_mut();
+    session.play_or_rollback(|world, _| {
         let mut ledger = run_stages(&canon, world, presence, wall, queue)?.ledger;
         let output = record::take_output(&canon, world, presence, &mut ledger);
         world.bump_state_rev()?;
         Ok(output)
     })
-}
-
-/// Open a round on the session's world and `play` it. `Ok` keeps the round and clears the queue.
-/// `Err` rolls the world back to where the round opened, clock included, and keeps the queue.
-/// Either way the round closes.
-fn play_or_rollback<Lock>(
-    session: &mut session::Session<Lock>,
-    play: impl FnOnce(&mut session::Session<Lock>) -> Result<Output, Reason>,
-) -> Result<Output, Reason> {
-    let world = session.world_mut();
-    world.open_round();
-    let point = world.savepoint();
-    let played = play(session);
-    let (world, queue) = session.world_and_queue_mut();
-    match &played {
-        Ok(_) => queue.clear(),
-        Err(_) => world.rollback(point),
-    }
-    world.accept();
-    played
 }
 
 /// Every stage but `record`, in order, on `world`, which has a round open on it. The candidates'
