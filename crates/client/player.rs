@@ -192,7 +192,7 @@ fn parse_command<'l>(line: &'l str, view: &protocol::View) -> Option<(&'l str, V
         } else if !text.is_empty() {
             json!({ "to": { "actor": head }, "text": text })
         } else {
-            json!({ "to": "table", "text": rest })
+            json!({ "to": "session", "text": rest })
         };
         return Some(("say", args));
     }

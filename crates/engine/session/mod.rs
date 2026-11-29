@@ -96,7 +96,7 @@ impl Session {
         Ok(outputs)
     }
 
-    /// Play the rounds an absence earns. Only an empty table plays them.
+    /// Play the rounds an absence earns. Only an empty session plays them.
     pub fn play_idle(&mut self, now_wall: &str, downtime_hours: u64) -> Result<(), Reason> {
         crate::round::run_idle(self, now_wall, downtime_hours)
     }
@@ -105,7 +105,7 @@ impl Session {
     /// `opening` and `text` as one line, and its listener is the longest run of leading words
     /// that names an actor in sight, by id or name, as a verb's target is; the rest is
     /// the text. A name two of them share is `AMBIGUOUS_NAME`, and a line that names nobody is
-    /// said at the table, its text the whole line.
+    /// said to the session, its text the whole line.
     pub fn say_as_player(
         &self,
         presence: &Presence,
@@ -126,7 +126,7 @@ impl Session {
         ids.retain(|named_id| actors.contains(&ActorId::from(named_id.id.as_str())));
         let line = format!("{opening} {text}");
         let line = line.trim();
-        let (mut to, mut text) = (Audience::Table, line);
+        let (mut to, mut text) = (Audience::Session, line);
         let breaks = line.match_indices(' ').map(|(at, _)| at).rev();
         for (words, rest) in breaks.map(|at| line.split_at(at)) {
             let id = gate::find_id(&ids, words).map_err(|detail| Refusal {
@@ -610,7 +610,7 @@ fn list_recipient_ids(
     let mut ids = BTreeSet::new();
     let seated = &presence.actors_present;
     match audience {
-        Audience::Table => {
+        Audience::Session => {
             ids.extend(seated.iter().map(ActorId::to_string));
         }
         Audience::Place(place) => {

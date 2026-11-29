@@ -97,7 +97,7 @@ async fn another_gm_connects(world: &mut World) {
 async fn the_closed_session_calls_say(world: &mut World) {
     world.before = host::read_files(host::pack(world));
     world.scratch =
-        host::closed_gm_tool_call(world, "say", r#"{"to":"table","text":"good evening"}"#).await;
+        host::closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#).await;
 }
 
 #[then(expr = "that call is refused and nothing was written")]
@@ -175,7 +175,8 @@ fn that_call_is_refused_with(world: &mut World, code: String) {
 
 #[then(expr = "the GM can still say")]
 async fn the_gm_can_still_say(world: &mut World) {
-    let text = host::gm_tool_call(world, 93, "say", r#"{"to":"table","text":"still here"}"#).await;
+    let text =
+        host::gm_tool_call(world, 93, "say", r#"{"to":"session","text":"still here"}"#).await;
     assert!(text.contains("\"seq\":"), "the GM lost the seat\n{text}");
 }
 
@@ -282,7 +283,7 @@ async fn one_player_stops_reading(world: &mut World) {
         body: ServerBody::Say(Speech {
             from: Speaker::Gm,
             from_name: String::new(),
-            to: Audience::Table,
+            to: Audience::Session,
             recipient_ids: Vec::new(),
             text: say.clone(),
         }),
@@ -297,7 +298,7 @@ async fn one_player_stops_reading(world: &mut World) {
         .saturating_add(margin_bytes);
     let start = Instant::now();
     let mut sent_bytes = 0usize;
-    let args = format!(r#"{{"to":"table","text":"{say}"}}"#);
+    let args = format!(r#"{{"to":"session","text":"{say}"}}"#);
     while is_open(host::player_client(world, "rowan")) {
         if start.elapsed() > support::WAIT_LIMIT || sent_bytes > budget_bytes {
             let stderr = host::live_mut(world)

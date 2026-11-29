@@ -23,9 +23,9 @@ Feature: Coding agents reach the GM seat
     Given a docks table
     When a GM holds the seat over HTTP
     And an agent opens an MCP session
-    Then the session opened
-    When that session opens its event stream
-    Then the event stream is refused with "TABLE_FULL"
+    Then the MCP session opened
+    When that MCP session opens its event stream
+    Then the event stream is refused with "SESSION_FULL"
     And the GM over HTTP can still call status
     When the GM over HTTP leaves
     Then a GM can connect over HTTP
@@ -33,17 +33,17 @@ Feature: Coding agents reach the GM seat
   Scenario: A session with no event stream holds no seat
     Given a docks table
     When an agent opens an MCP session
-    Then that session's status call is refused with "NOT_IN_SPEC"
+    Then that MCP session's status call is refused with "NOT_IN_SPEC"
     And a GM can connect over HTTP
 
   Scenario: A second event stream on the seated session is refused
     Given a docks table
     When an agent opens an MCP session
-    And that session opens its event stream
+    And that MCP session opens its event stream
     Then the event stream opens with the hello
-    When that session opens its event stream
-    Then the event stream is refused with "TABLE_FULL"
-    And that session's status call is answered
+    When that MCP session opens its event stream
+    Then the event stream is refused with "SESSION_FULL"
+    And that MCP session's status call is answered
 
   Scenario: The tools are the GM commands
     Given a docks table
@@ -63,7 +63,7 @@ Feature: Coding agents reach the GM seat
     Given a docks table
     When a human GM connects on the game port
     And a coding agent tries to connect at that MCP endpoint
-    Then the agent is told the table is full
+    Then the agent is told the session is full
     When the human GM leaves
     Then a coding agent can connect at that MCP endpoint
 

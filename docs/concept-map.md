@@ -40,7 +40,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | Reason: why something was refused or flagged. code: a number or an enum, never a string. | code as a string |
 | Severity: error or warning | error (as a severity) |
 | check: compare fixed data, such as a pack, save, journal or input, against a fixed rule, at load or at runtime. attempt: a pack's dice test, as in the pack's `attempt:` key and `roll::Attempt`, with a `Roll` result. eval: resolve live values, then compute or judge a pack's expression or condition, such as `eval::roll_number` and `cond::eval_all`. lint: a pack rule. verify: replay the journal against the save and its checkpoints, as in `spook verify`. verification: that replay. | validate, evaluate, check (for a dice test) |
-| audience: who a speaker addresses, as in `to: Audience`: the table, a place or one actor. recipient: who actually gets a message, as in `recipient_ids` and `host::notify_recipients`. | listener, hearer, audience (for who got it) |
+| audience: who a speaker addresses, as in `to: Audience`: the session, a place or one actor. recipient: who actually gets a message, as in `recipient_ids` and `host::notify_recipients`. | listener, hearer, audience (for who got it), table (for the session) |
 | stage | phase, beat |
 | message: one wire text. payload: what it carries. | packet, body, frame (as a message) |
 | host | server |

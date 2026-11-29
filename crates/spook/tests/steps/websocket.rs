@@ -115,7 +115,7 @@ async fn the_player_hears_that_round(world: &mut World) {
 
 #[when(expr = "the WebSocket GM says {string}")]
 async fn the_websocket_gm_says(world: &mut World, text: String) {
-    world.scratch = send_gm_command(world, "say", json!({ "to": "table", "text": text })).await;
+    world.scratch = send_gm_command(world, "say", json!({ "to": "session", "text": text })).await;
 }
 
 #[then(expr = "the WebSocket GM's reply is its own speech")]

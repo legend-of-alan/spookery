@@ -199,11 +199,11 @@ async fn a_docks_table_with_the_scripted_ai_gm_and_a_seated_player(world: &mut W
     world.pack = Some(pack);
 }
 
-#[given(expr = "a scripted model that says evening to the table")]
+#[given(expr = "a scripted model that says evening to the session")]
 fn a_scripted_model_that_says_evening(world: &mut World) {
     world
         .model
-        .push(&[("say", r#"{"to":"table","text":"evening"}"#)]);
+        .push(&[("say", r#"{"to":"session","text":"evening"}"#)]);
 }
 
 #[given(expr = "a scripted model whose first call fails in transport")]
@@ -218,7 +218,7 @@ fn a_scripted_model_that_ends_the_turn_then_says_the_roll_lands(world: &mut Worl
     world.model.push(&[("end_turn", "{}")]);
     world
         .model
-        .push(&[("say", r#"{"to":"table","text":"the roll lands"}"#)]);
+        .push(&[("say", r#"{"to":"session","text":"the roll lands"}"#)]);
 }
 
 #[when(expr = "the player says hello")]
@@ -338,7 +338,7 @@ fn accepted_any(listeners: &[TcpListener]) -> bool {
     false
 }
 
-const STUB_SAY: &[(&str, &str)] = &[("say", r#"{"to":"table","text":"STUB-SAY-FIXTURE"}"#)];
+const STUB_SAY: &[(&str, &str)] = &[("say", r#"{"to":"session","text":"STUB-SAY-FIXTURE"}"#)];
 
 #[when(expr = "a hung model call meets a queued player line")]
 async fn a_hung_model_call_meets_a_queued_player_line(world: &mut World) {

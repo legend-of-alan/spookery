@@ -18,7 +18,7 @@ Feature: The character picker shows every PC
     When three players claim
     And another play picks lark on that table
     Then the command exits 1
-    And stderr shows "The table is full. [TABLE_FULL]"
+    And stderr shows "The session is full. [SESSION_FULL]"
     And save.yaml is unchanged since the seat
     And stdout shows the picker:
       """

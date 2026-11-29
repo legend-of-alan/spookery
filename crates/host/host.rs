@@ -178,9 +178,9 @@ impl Host {
         if seat == Seat::Gm
             && (self.seats.gm.is_some() || self.seats.find_connection(conn).is_some())
         {
-            tracing::debug!(conn_id = %conn, code = Reason::TableFull.as_str(), "GM seat refused");
+            tracing::debug!(conn_id = %conn, code = Reason::SessionFull.as_str(), "GM seat refused");
             let seq = self.next_seq();
-            let refused = stamp_message(seq, None, ServerBody::Refused(Reason::TableFull.into()));
+            let refused = stamp_message(seq, None, ServerBody::Refused(Reason::SessionFull.into()));
             return Err(Box::new(refused));
         }
         if seat == Seat::Gm {
@@ -357,7 +357,7 @@ impl Host {
     fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, ServerBody), Reason> {
         let presence = self.seats.build_presence();
         if presence.actors_present.len() >= MAX_PLAYER_SEATS {
-            return Err(Reason::TableFull);
+            return Err(Reason::SessionFull);
         }
         let actor_id = self.session.find_pc(text)?.ok_or(Reason::Schema)?;
         if presence.actors_present.contains(&actor_id) {

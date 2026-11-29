@@ -374,7 +374,7 @@ mod tests {
                                 seq: Some(1),
                                 reply_to: None,
                                 body: crate::protocol::ServerBody::Refused(
-                                    spookery_engine::Reason::TableFull.into(),
+                                    spookery_engine::Reason::SessionFull.into(),
                                 ),
                             };
                             let _ = reply.send(Err(Box::new(refused)));

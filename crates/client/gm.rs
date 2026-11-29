@@ -17,7 +17,7 @@ Commands:
   perceive <actor>
       What that actor sees. A bare actor id.
   say <text>
-      Speak to the whole table.
+      Speak to everyone in the session.
   say as <npc> <text>
       Speak as that NPC to the place it stands in.
   queue <actor> <verb> [target]
@@ -141,7 +141,7 @@ fn parse_command(line: &str) -> Option<(&str, Option<Value>)> {
             .map(str::trim_start)
             .and_then(|rest| rest.strip_prefix(npc))
             .map(|text| json!({ "as": npc, "text": text.trim_start() })),
-        ("say", [_, ..]) => Some(json!({ "to": "table", "text": rest })),
+        ("say", [_, ..]) => Some(json!({ "to": "session", "text": rest })),
         ("perceive", [actor]) => Some(json!({ "as": actor })),
         ("queue", [actor, verb_id]) => Some(json!({ "actor": actor, "verb": verb_id })),
         ("queue", [actor, verb_id, target]) => {

@@ -83,10 +83,10 @@ fn a_coding_agent_tries_to_connect_at_that_mcp_endpoint(world: &mut World) {
     world.scratch = session.open_event_stream();
 }
 
-#[then(expr = "the agent is told the table is full")]
-fn the_agent_is_told_the_table_is_full(world: &mut World) {
+#[then(expr = "the agent is told the session is full")]
+fn the_agent_is_told_the_session_is_full(world: &mut World) {
     assert!(
-        world.scratch.contains("TABLE_FULL"),
+        world.scratch.contains("SESSION_FULL"),
         "refusal:\n{}",
         world.scratch
     );
@@ -223,17 +223,17 @@ fn raw_session(world: &mut World) -> &mut RawSession {
         .unwrap_or_else(|| panic!("no MCP session"))
 }
 
-#[then(expr = "the session opened")]
-fn the_session_opened(world: &mut World) {
+#[then(expr = "the MCP session opened")]
+fn the_mcp_session_opened(world: &mut World) {
     let opened = &raw_session(world).opened;
     let status = opened.lines().next().unwrap_or_default();
     assert!(status.contains(" 200 "), "status: {status}\n{opened}");
     assert!(opened.contains("\"protocolVersion\""), "{opened}");
-    assert!(!opened.contains("TABLE_FULL"), "{opened}");
+    assert!(!opened.contains("SESSION_FULL"), "{opened}");
 }
 
-#[when(expr = "that session opens its event stream")]
-fn that_session_opens_its_event_stream(world: &mut World) {
+#[when(expr = "that MCP session opens its event stream")]
+fn that_mcp_session_opens_its_event_stream(world: &mut World) {
     world.scratch = raw_session(world).open_event_stream();
 }
 
@@ -255,16 +255,16 @@ fn the_event_stream_is_refused_with(world: &mut World, code: String) {
     assert_eq!(body["code"], code.as_str(), "{}", world.scratch);
 }
 
-#[then(expr = "that session's status call is refused with {string}")]
-fn that_sessions_status_call_is_refused_with(world: &mut World, code: String) {
+#[then(expr = "that MCP session's status call is refused with {string}")]
+fn that_mcp_sessions_status_call_is_refused_with(world: &mut World, code: String) {
     let reply = raw_session(world).call("status");
     let needle = format!("\"kind\":\"refused\",\"code\":\"{code}\"");
     assert!(reply.contains("structuredContent"), "{reply}");
     assert!(reply.contains(&needle), "{reply}");
 }
 
-#[then(expr = "that session's status call is answered")]
-fn that_sessions_status_call_is_answered(world: &mut World) {
+#[then(expr = "that MCP session's status call is answered")]
+fn that_mcp_sessions_status_call_is_answered(world: &mut World) {
     let reply = raw_session(world).call("status");
     assert!(reply.contains("structuredContent"), "{reply}");
     assert!(!reply.contains("\"kind\":\"refused\""), "{reply}");
@@ -380,7 +380,7 @@ async fn agent_says_over_http(world: &mut World) {
     let speech = call(
         &mut gm,
         "say",
-        json!({"to": "table", "text": "good evening"}),
+        json!({"to": "session", "text": "good evening"}),
     )
     .await;
     assert_not_refused(&speech, "say");
@@ -418,7 +418,7 @@ async fn call_each_gm_tool(gm: &mut GmClient) {
         ("status", json!({})),
         ("perceive", json!({"as": "rowan"})),
         ("queue", json!({"actor": "rowan", "verb": "wait"})),
-        ("say", json!({"to": "table", "text": "good evening"})),
+        ("say", json!({"to": "session", "text": "good evening"})),
         ("commit", json!({"include_round": true})),
     ] {
         let result = call(gm, tool_id, arguments).await;

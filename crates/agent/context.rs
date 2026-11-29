@@ -207,7 +207,7 @@ mod tests {
             let line = TapeLine {
                 seq: index,
                 from: Speaker::Player("rowan".to_string()),
-                to: Audience::Table,
+                to: Audience::Session,
                 text: index.to_string(),
             };
             push_recent(&mut tape_lines, line);

@@ -580,7 +580,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, ServerBody, ServerMessage};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v9.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v10.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)
@@ -881,8 +881,8 @@ mod tests {
     fn a_blank_line_follows_the_scrollback() {
         let mut screen = Screen::new(true);
         let messages = [
-            r#"{"body":{"kind":"claimed","actor":"rowan","token":"t1","scrollback":[{"from":"gm","to":"table","text":"good evening"}]}}"#,
-            r#"{"seq":3,"body":{"kind":"say","from":"player:rowan","to":"table","text":"evening"}}"#,
+            r#"{"body":{"kind":"claimed","actor":"rowan","token":"t1","scrollback":[{"from":"gm","to":"session","text":"good evening"}]}}"#,
+            r#"{"seq":3,"body":{"kind":"say","from":"player:rowan","to":"session","text":"evening"}}"#,
         ];
         for message in messages {
             let message: ServerMessage = serde_json::from_str(message).unwrap();

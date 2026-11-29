@@ -46,11 +46,11 @@ async fn the_gm_says_as(world: &mut World, text: String, place: String, speaker:
     world.scratch = host::gm_tool_call(world, 1, "say", &args.to_string()).await;
 }
 
-#[when(expr = "{string} says {string} to the table as {string}")]
-async fn says_to_the_table_as(world: &mut World, actor: String, text: String, speaker: String) {
+#[when(expr = "{string} says {string} to the session as {string}")]
+async fn says_to_the_session_as(world: &mut World, actor: String, text: String, speaker: String) {
     world.before = host::read_files(host::pack(world));
     let seat = &host::player_client(world, &actor).seat;
-    let args = serde_json::json!({ "to": "table", "text": text, "as": speaker });
+    let args = serde_json::json!({ "to": "session", "text": text, "as": speaker });
     let id = seat.send("say", args);
     world.scratch = seat.wait_reply(&id).await;
 }
@@ -131,7 +131,7 @@ fn the_tape_already_holds_a_full_mib(world: &mut World) {
             seq,
             from: spookery::protocol::Speaker::Gm,
             from_name: String::new(),
-            to: spookery_protocol::Audience::Table,
+            to: spookery_protocol::Audience::Session,
             recipient_ids: vec!["rowan".to_string()],
             text: format!("old line {seq}"),
             round_index: 0,
@@ -153,10 +153,10 @@ fn the_tape_contains(world: &mut World, text: String) {
     assert!(tape.contains(&format!("\"text\":\"{text}\"")), "{tape}");
 }
 
-#[then(expr = "the tape line is said to the table")]
-fn the_tape_line_is_said_to_the_table(world: &mut World) {
+#[then(expr = "the tape line is said to the session")]
+fn the_tape_line_is_said_to_the_session(world: &mut World) {
     let tape = tape_text(world);
-    assert!(tape.contains("\"to\":\"table\""), "{tape}");
+    assert!(tape.contains("\"to\":\"session\""), "{tape}");
 }
 
 #[then(expr = "the tape line is said to the {word} {string}")]

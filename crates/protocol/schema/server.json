@@ -410,12 +410,12 @@
           "type": "string"
         },
         "to": {
-          "description": "Who hears a say: everyone at the table, everyone in one place, or one actor. On the wire\nit is `\"table\"`, `{\"place\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
+          "description": "Who hears a say: everyone in the session, everyone in one place, or one actor. On the wire\nit is `\"session\"`, `{\"place\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
           "oneOf": [
             {
               "type": "string",
               "enum": [
-                "table"
+                "session"
               ]
             },
             {
@@ -487,7 +487,7 @@
         "VIEWER_MISMATCH",
         "INELIGIBLE",
         "ACTOR_MISMATCH",
-        "TABLE_EMPTY",
+        "SESSION_EMPTY",
         "PACK_REV_MISMATCH",
         "RULES_REV_MISMATCH",
         "UNKNOWN_VERB",
@@ -498,7 +498,7 @@
         "STORE_IO",
         "SCHEMA",
         "NOT_IN_SPEC",
-        "TABLE_FULL",
+        "SESSION_FULL",
         "SEAT_TAKEN",
         "CHOOSE_PC",
         "MISSING_ITEM",
@@ -512,7 +512,7 @@
       ]
     },
     "Refusal": {
-      "description": "Sent from the host to a client as a `refused` body.\nDisplay is the sentence with the code in brackets,\n`The table is full. [TABLE_FULL]`.",
+      "description": "Sent from the host to a client as a `refused` body.\nDisplay is the sentence with the code in brackets,\n`The session is full. [SESSION_FULL]`.",
       "type": "object",
       "properties": {
         "code": {

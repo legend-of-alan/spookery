@@ -17,7 +17,7 @@ Feature: A player and a GM share a table
     Given rowan is in the shop and a GM is seated
     When the player says "evening"
     Then the GM hears rowan say "evening"
-    When the GM says "good evening" to the table
+    When the GM says "good evening" to the session
     Then the player hears the GM say "good evening"
 
   Scenario: look, help and map are answered at once and take no round

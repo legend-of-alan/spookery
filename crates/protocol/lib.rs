@@ -77,7 +77,7 @@ pub enum Reason {
     ViewerMismatch,
     Ineligible,
     ActorMismatch,
-    TableEmpty,
+    SessionEmpty,
     PackRevMismatch,
     RulesRevMismatch,
     UnknownVerb,
@@ -88,7 +88,7 @@ pub enum Reason {
     StoreIo,
     Schema,
     NotInSpec,
-    TableFull,
+    SessionFull,
     SeatTaken,
     ChoosePc,
     MissingItem,
@@ -111,7 +111,7 @@ impl Reason {
             Reason::ViewerMismatch => "VIEWER_MISMATCH",
             Reason::Ineligible => "INELIGIBLE",
             Reason::ActorMismatch => "ACTOR_MISMATCH",
-            Reason::TableEmpty => "TABLE_EMPTY",
+            Reason::SessionEmpty => "SESSION_EMPTY",
             Reason::PackRevMismatch => "PACK_REV_MISMATCH",
             Reason::RulesRevMismatch => "RULES_REV_MISMATCH",
             Reason::UnknownVerb => "UNKNOWN_VERB",
@@ -122,7 +122,7 @@ impl Reason {
             Reason::StoreIo => "STORE_IO",
             Reason::Schema => "SCHEMA",
             Reason::NotInSpec => "NOT_IN_SPEC",
-            Reason::TableFull => "TABLE_FULL",
+            Reason::SessionFull => "SESSION_FULL",
             Reason::SeatTaken => "SEAT_TAKEN",
             Reason::ChoosePc => "CHOOSE_PC",
             Reason::MissingItem => "MISSING_ITEM",
@@ -180,7 +180,7 @@ impl From<String> for Code {
 
 /// Sent from the host to a client as a `refused` body.
 /// Display is the sentence with the code in brackets,
-/// `The table is full. [TABLE_FULL]`.
+/// `The session is full. [SESSION_FULL]`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Refusal {
@@ -202,7 +202,7 @@ impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let reason = match &self.code {
             Code::Known(reason) => *reason,
-            Code::Other(code) => return write!(f, "The table refused that. [{code}]"),
+            Code::Other(code) => return write!(f, "The session refused that. [{code}]"),
         };
         let code = reason.as_str();
         let named = match &self.detail {
@@ -217,17 +217,17 @@ impl fmt::Display for Refusal {
             Reason::ViewerMismatch => "That is not your view.",
             Reason::Ineligible => "You cannot do that right now.",
             Reason::ActorMismatch => "That action is not yours.",
-            Reason::TableEmpty => "Nobody is seated.",
+            Reason::SessionEmpty => "Nobody is seated.",
             Reason::PackRevMismatch => "The save does not match this pack.",
             Reason::UnknownVerb => "That is not a verb.",
             Reason::UnscopedPerceive => "You cannot see that.",
             Reason::CommitConflict => "Another process holds the pack. Stop.",
             Reason::HandEdit => "The save was edited by hand.",
             Reason::JournalDiverged => "The journal does not replay.",
-            Reason::StoreIo => "The table's disk refused it.",
+            Reason::StoreIo => "The session's disk refused it.",
             Reason::Schema => "That line is not valid.",
-            Reason::NotInSpec => "The table does not understand that. Type help.",
-            Reason::TableFull => "The table is full.",
+            Reason::NotInSpec => "The session does not understand that. Type help.",
+            Reason::SessionFull => "The session is full.",
             Reason::SeatTaken => "That character is already taken.",
             Reason::MissingItem => "You do not have that.",
             Reason::NotAWeapon => "That is not a weapon.",
@@ -248,7 +248,7 @@ impl fmt::Display for Refusal {
                 Some(what) => return write!(f, "You cannot afford {what}. [{code}]"),
                 None => "You cannot afford that.",
             },
-            Reason::RulesRevMismatch | Reason::TriggerLeak => "The table refused that.",
+            Reason::RulesRevMismatch | Reason::TriggerLeak => "The session refused that.",
         };
         write!(f, "{sentence} [{code}]")
     }
@@ -320,7 +320,7 @@ mod tests {
         Reason::ViewerMismatch,
         Reason::Ineligible,
         Reason::ActorMismatch,
-        Reason::TableEmpty,
+        Reason::SessionEmpty,
         Reason::PackRevMismatch,
         Reason::RulesRevMismatch,
         Reason::UnknownVerb,
@@ -332,7 +332,7 @@ mod tests {
         Reason::TriggerLeak,
         Reason::Schema,
         Reason::NotInSpec,
-        Reason::TableFull,
+        Reason::SessionFull,
         Reason::SeatTaken,
         Reason::ChoosePc,
         Reason::MissingItem,
@@ -354,7 +354,7 @@ mod tests {
             | Reason::ViewerMismatch
             | Reason::Ineligible
             | Reason::ActorMismatch
-            | Reason::TableEmpty
+            | Reason::SessionEmpty
             | Reason::PackRevMismatch
             | Reason::RulesRevMismatch
             | Reason::UnknownVerb
@@ -366,7 +366,7 @@ mod tests {
             | Reason::TriggerLeak
             | Reason::Schema
             | Reason::NotInSpec
-            | Reason::TableFull
+            | Reason::SessionFull
             | Reason::SeatTaken
             | Reason::ChoosePc
             | Reason::MissingItem
@@ -399,13 +399,13 @@ mod tests {
         assert!(line(Reason::LineTooLong) == "That line is too long. [LINE_TOO_LONG]");
         assert_eq!(
             line(Reason::RulesRevMismatch),
-            "The table refused that. [RULES_REV_MISMATCH]"
+            "The session refused that. [RULES_REV_MISMATCH]"
         );
         let unknown = Refusal {
             code: Code::Other("NEW_CODE".into()),
             detail: None,
         };
-        assert_eq!(unknown.to_string(), "The table refused that. [NEW_CODE]");
+        assert_eq!(unknown.to_string(), "The session refused that. [NEW_CODE]");
         assert_eq!(line(Reason::ChoosePc), "Choose a character. [CHOOSE_PC]");
         for raw in [
             r#"{"kind":"refused","code":"CANT_AFFORD","detail":"vigor"}"#,
