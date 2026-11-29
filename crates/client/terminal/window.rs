@@ -524,7 +524,7 @@ impl Screen {
                 } else {
                     taken_style
                 };
-                ListItem::new(row.build_label()).style(style)
+                ListItem::new(row.render_label()).style(style)
             })
             .collect();
         if pc_picker.list_state.selected().is_none() {

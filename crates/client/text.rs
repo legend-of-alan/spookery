@@ -21,7 +21,7 @@ pub(crate) struct PcPickerRow {
 
 impl PcPickerRow {
     /// `Rowan`, or `Rowan (in use)` for a PC someone holds.
-    pub(crate) fn build_label(&self) -> String {
+    pub(crate) fn render_label(&self) -> String {
         match self.open_id {
             Some(_) => self.name.clone(),
             None => format!("{} (in use)", self.name),
@@ -45,14 +45,14 @@ pub(crate) fn build_pc_picker_rows(
         open_id: None,
     });
     let mut rows: Vec<PcPickerRow> = open.chain(taken).collect();
-    rows.sort_by_key(PcPickerRow::build_label);
+    rows.sort_by_key(PcPickerRow::render_label);
     rows
 }
 
 /// The PC picker as the plain surface prints it: the heading, each row, and `None is free.` when every
 /// PC is held.
 pub(crate) fn render_pc_picker(rows: &[PcPickerRow]) -> String {
-    let labels: Vec<String> = rows.iter().map(PcPickerRow::build_label).collect();
+    let labels: Vec<String> = rows.iter().map(PcPickerRow::render_label).collect();
     let mut text = format!("{PC_PICKER_HEADING}:\n{}", labels.join("\n"));
     if rows.iter().all(|row| row.open_id.is_none()) {
         text.push('\n');
@@ -267,7 +267,7 @@ fn render_changes(viewer: &str, changes: &[ChangeView]) -> String {
                 as_number(change.after.as_ref()),
             ) {
                 ("meter", Some(after)) => {
-                    let name = build_meter_name(&change.entry_id, &change.entry_name);
+                    let name = render_meter_name(&change.entry_id, &change.entry_name);
                     Some(format!("{whose} {name} is now {after}."))
                 }
                 ("item", Some(_)) => render_item_change(viewer, change, changes),
@@ -408,12 +408,12 @@ pub(crate) fn render_carried_item(item: &ItemStack, is_wielded: bool) -> String 
 
 /// `Health: 8/16`: the meter's name, value and max.
 pub(crate) fn render_meter(meter: &MeterView) -> String {
-    let name = build_meter_name(&meter.id, &meter.name);
+    let name = render_meter_name(&meter.id, &meter.name);
     format!("{name}: {}/{}", meter.value, meter.max)
 }
 
 /// The meter's `name`, or its `id` made readable when the pack gives it none.
-fn build_meter_name(id: &str, name: &str) -> String {
+fn render_meter_name(id: &str, name: &str) -> String {
     if name.is_empty() {
         humanize(id)
     } else {
