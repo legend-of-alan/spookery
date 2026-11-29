@@ -38,7 +38,7 @@ pub(crate) struct Rule {
 }
 
 impl Rule {
-    /// The start cost, then the end cost. `exprs` relies on this order.
+    /// The start cost, then the end cost. `collect_exprs` relies on this order.
     pub(crate) fn costs(&self) -> impl Iterator<Item = &Cost> {
         self.start_cost.iter().chain(&self.end_cost)
     }
@@ -61,16 +61,16 @@ impl Rule {
     /// Every number the rule holds: its `let:` numbers first, in the order written, then its
     /// attempt's total, success_at and partial_at, its costs, its conditions' numbers, and its
     /// effects' amounts, caps, ticks and nested attempts.
-    pub(crate) fn exprs(&self) -> Vec<&Expr> {
+    pub(crate) fn collect_exprs(&self) -> Vec<&Expr> {
         let mut exprs: Vec<&Expr> = self.lets.iter().map(|(_, expr)| expr).collect();
-        exprs.extend(self.attempt.iter().flat_map(roll::Attempt::exprs));
-        exprs.extend(self.costs().flat_map(Cost::exprs));
-        exprs.extend(self.if_.iter().flat_map(Cond::exprs));
+        exprs.extend(self.attempt.iter().flat_map(roll::Attempt::collect_exprs));
+        exprs.extend(self.costs().flat_map(Cost::collect_exprs));
+        exprs.extend(self.if_.iter().flat_map(Cond::collect_exprs));
         self.visit_templates(|effect| match effect {
             EffectTemplate::Modifier { add, ticks, .. } => exprs.extend([add, ticks]),
             EffectTemplate::Meter { add, set, .. } => exprs.extend(add.iter().chain(set)),
             EffectTemplate::Item { add, max, .. } => exprs.extend([add].into_iter().chain(max)),
-            EffectTemplate::Attempt { attempt, .. } => exprs.extend(attempt.exprs()),
+            EffectTemplate::Attempt { attempt, .. } => exprs.extend(attempt.collect_exprs()),
             _ => {}
         });
         exprs
@@ -97,7 +97,7 @@ impl Scope {
         }
     }
 
-    pub(crate) fn rule_id(&self, local: &str) -> String {
+    pub(crate) fn build_id(&self, local: &str) -> String {
         match self {
             Scope::Verb => format!("verb:{local}"),
             Scope::Place(id) => format!("place:{id}/{local}"),
@@ -289,7 +289,7 @@ impl Rules {
         self.rules.iter().find(|rule| rule.id == id)
     }
 
-    pub(crate) fn habits_of(&self, actor: &ActorId) -> Vec<&Rule> {
+    pub(crate) fn list_habits(&self, actor: &ActorId) -> Vec<&Rule> {
         self.rules
             .iter()
             .filter(|rule| {
@@ -299,7 +299,7 @@ impl Rules {
             .collect()
     }
 
-    pub fn ids_in_order(&self) -> Vec<&str> {
+    pub fn list_ids_in_order(&self) -> Vec<&str> {
         let mut rules: Vec<&Rule> = self.rules.iter().collect();
         rules.sort_by(|left, right| {
             left.scope

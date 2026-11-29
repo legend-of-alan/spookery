@@ -20,13 +20,13 @@ pub(in crate::canon) fn find_unknown_meter_reads(
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
-        let exprs = rule.exprs();
+        let exprs = rule.collect_exprs();
         let key_path = format!("rules[{}]", rule.index);
         let file_text = FileText::without_text(&rule.file);
         entity_defs.push_unknown_reads(
             &file_text,
             &key_path,
-            fixed_self_id(rule),
+            find_fixed_self_id(rule),
             &exprs,
             &mut diagnostics,
         );
@@ -38,7 +38,7 @@ pub(in crate::canon) fn find_unknown_meter_reads(
             &file_text,
             &key_path,
             None,
-            &path_def.exprs(),
+            &path_def.collect_exprs(),
             &mut diagnostics,
         );
     }
@@ -67,11 +67,11 @@ pub(in crate::canon) fn find_missing_components(
             EffectTemplate::Flag { of, id, .. } => named.push(("flag", of, id.as_str())),
             _ => {}
         });
-        let fixed_self_id = fixed_self_id(rule);
+        let fixed_self_id = find_fixed_self_id(rule);
         let target = rule.kind.target_kind();
         for (component, of, id) in named {
             let reason = match component {
-                "meter" => entity_defs.meter_not_carried_reason(fixed_self_id, of, id),
+                "meter" => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
                 _ => entity_defs.path_lacks_flag_reason(of, id, target),
             };
             let Some(reason) = reason else {
@@ -94,7 +94,7 @@ pub(in crate::canon) fn find_missing_components(
 }
 
 /// The actor `self` always is on `rule`: the cast member, on its own habit.
-fn fixed_self_id(rule: &Rule) -> Option<&str> {
+fn find_fixed_self_id(rule: &Rule) -> Option<&str> {
     match (&rule.scope, &rule.kind) {
         (Scope::Cast(id), rule::Kind::Habit) => Some(id),
         _ => None,
@@ -114,7 +114,7 @@ pub(in crate::canon) struct EntityDefs<'c> {
 impl EntityDefs<'_> {
     /// The one entity `of` names whatever the round: `world`, a place, a story, a cast id, or
     /// `self` on a cast member's own habit. `None` when only play time knows it.
-    fn fixed_entity_id(
+    fn find_fixed_entity_id(
         &self,
         fixed_self_id: Option<&str>,
         of: &grammar::Object,
@@ -161,7 +161,7 @@ impl EntityDefs<'_> {
     /// The reason meter `meter_id` of the entity `of` names can never be read or written, or
     /// `None` when it may be.
     /// An entity known only at play time is not guessed: only its meter id is checked.
-    fn meter_not_carried_reason(
+    fn find_meter_not_carried_reason(
         &self,
         fixed_self_id: Option<&str>,
         of: &grammar::Object,
@@ -171,7 +171,7 @@ impl EntityDefs<'_> {
         if let grammar::Object::Path(id) = of {
             return Some(format!("path:{id} carries no meter '{meter_id}'"));
         }
-        match self.fixed_entity_id(fixed_self_id, of) {
+        match self.find_fixed_entity_id(fixed_self_id, of) {
             Some(entity::Id::Global) if self.world_meters.contains_key(meter_id) => None,
             Some(entity::Id::Global) => Some(format!("the world carries no meter '{meter_id}'")),
             Some(id) if !def.is_some_and(|def| def.is_on(id.as_ref())) => {
@@ -186,7 +186,7 @@ impl EntityDefs<'_> {
     }
 
     /// The id `of` gives when no place, path, story or cast member has it.
-    fn unknown_object_id(&self, of: &grammar::Object) -> Option<String> {
+    fn find_unknown_object_id(&self, of: &grammar::Object) -> Option<String> {
         match of {
             grammar::Object::Actor(grammar::Actor::Self_ | grammar::Actor::Target)
             | grammar::Object::Here
@@ -213,7 +213,7 @@ impl EntityDefs<'_> {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for expr in exprs {
-            for read in expr.reads() {
+            for read in expr.collect_reads() {
                 let Expr::Meter {
                     of,
                     id: meter_id,
@@ -224,13 +224,15 @@ impl EntityDefs<'_> {
                 };
                 let at = Locator::FileLocation(*file_location);
                 let refuse = |message, hint| file_text.refuse_at(key_path, at, message, hint);
-                if let Some(reason) = self.meter_not_carried_reason(fixed_self_id, of, meter_id) {
+                if let Some(reason) =
+                    self.find_meter_not_carried_reason(fixed_self_id, of, meter_id)
+                {
                     diagnostics.push(refuse(
                         format!("expression reads meter '{meter_id}', but {reason}"),
                         "declare the meter on that entity, or read one that exists",
                     ));
                 }
-                if let Some(id) = self.unknown_object_id(of) {
+                if let Some(id) = self.find_unknown_object_id(of) {
                     diagnostics.push(refuse(
                         format!("expression names '{id}', which is not an owner"),
                         "use self, target, here, world, place:<id>, story:<id>, or a cast id",

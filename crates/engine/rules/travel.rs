@@ -128,7 +128,7 @@ pub(crate) fn open_conditional_paths(
         let meets_if = from_place_ids.any(|from_place_id| {
             (world.actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
-                cond::if_holds(canon, world, presence, actor_id, "travel", target, if_)
+                cond::eval_if(canon, world, presence, actor_id, "travel", target, if_)
             })
         });
         if !meets_if {
@@ -157,13 +157,13 @@ pub(crate) fn open_conditional_paths(
 
 /// The exits of `place` this actor is allowed to see. An exit not yet revealed to them stays
 /// off the list.
-pub(crate) fn exits_at(
+pub(crate) fn list_exits_at(
     canon: &Canon,
     world: &ecs::World,
     actor_id: &ActorId,
     place: &str,
 ) -> Vec<ExitView> {
-    (canon.paths.exits(place))
+    (canon.paths.list_exits(place))
         .filter(|exit| is_revealed(world, actor_id, *exit))
         .map(|exit| exit_view(canon, world, actor_id, exit))
         .collect()
@@ -206,7 +206,7 @@ pub(crate) fn note_exits(canon: &Canon, world: &mut ecs::World) -> Result<(), Re
         .filter_map(|(actor_id, location)| Some((actor_id, location.place_id()?)))
         .filter(|(_, place_id)| canon.places.contains_key(*place_id))
         .map(|(actor_id, place_id)| {
-            let exits = visible_exits(canon, world, actor_id);
+            let exits = list_visible_exits(canon, world, actor_id);
             let path_ids = exits.into_iter().map(|exit| exit.path_id).collect();
             (actor_id.clone(), place_id.clone(), path_ids)
         })
@@ -219,20 +219,20 @@ pub(crate) fn note_exits(canon: &Canon, world: &mut ecs::World) -> Result<(), Re
 }
 
 /// The exits of this actor's place that they are allowed to see.
-pub(crate) fn visible_exits(
+pub(crate) fn list_visible_exits(
     canon: &Canon,
     world: &ecs::World,
     actor_id: &ActorId,
 ) -> Vec<ExitView> {
     let place = world.actors().get::<component::Place>(actor_id).place_id();
     place.map_or(Vec::new(), |place| {
-        exits_at(canon, world, actor_id, place.as_str())
+        list_exits_at(canon, world, actor_id, place.as_str())
     })
 }
 
 /// Ticks until the rule and its exit end, read for the acting actor. Zero means it
 /// ends now. A negative count is `OUT_OF_RANGE`.
-pub(crate) fn span(context: &Context, rule: &Rule) -> Result<u64, Reason> {
+pub(crate) fn count_span(context: &Context, rule: &Rule) -> Result<u64, Reason> {
     let start_cost = rule.start_cost.as_ref();
     let mut ticks = start_cost.map_or(Ok(0), |cost| cost::read_ticks(context, cost))?;
     if let Ok(Some(exit)) = exit_of(context, rule) {

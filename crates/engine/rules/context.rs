@@ -46,7 +46,7 @@ impl<'c, 'a> Context<'c, 'a> {
 
     /// The item a rule line's `id:` names: the intent's target token for `target`, or else
     /// `id` itself.
-    pub(crate) fn item_id(&self, id: &str) -> Result<String, Reason> {
+    pub(crate) fn resolve_item_id(&self, id: &str) -> Result<String, Reason> {
         if id == "target" {
             let token = self.intent.target.token();
             return token.map(str::to_string).ok_or(Reason::Schema);
@@ -56,7 +56,7 @@ impl<'c, 'a> Context<'c, 'a> {
 
     /// The place the acting actor stands in, which `here` names. A walker is in no place, so it
     /// is `UNKNOWN_ID`.
-    pub(crate) fn actor_place_id(&self) -> Result<&'a str, Reason> {
+    pub(crate) fn read_actor_place_id(&self) -> Result<&'a str, Reason> {
         let actor_id = self.intent.actor_id.as_ref().ok_or(Reason::Schema)?;
         let place = self.world.actors().get::<component::Place>(actor_id);
         place

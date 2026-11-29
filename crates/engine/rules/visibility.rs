@@ -74,7 +74,7 @@ pub(crate) fn show_to(
     Delivery {
         changed_keys: keys.into_iter().collect(),
         changes: views,
-        narrations: narrations(effects, actor_id),
+        narrations: list_narrations(effects, actor_id),
     }
 }
 
@@ -100,7 +100,7 @@ fn to_change_view(canon: &Canon, change: &Change) -> Option<ChangeView> {
         }
         (Item::ID, _) => canon.name(&entry_id).map(str::to_string),
         (Meter::ID, _) => {
-            (canon.meter_def(key.entity_id.as_ref(), &entry_id)).map(|def| def.name.clone())
+            (canon.find_meter_def(key.entity_id.as_ref(), &entry_id)).map(|def| def.name.clone())
         }
         _ => None,
     };
@@ -132,7 +132,7 @@ fn find_place_change_name(
     Some(exit.name(canon).to_string())
 }
 
-fn narrations(effects: &[Effect], viewer: Option<&ActorId>) -> Vec<String> {
+fn list_narrations(effects: &[Effect], viewer: Option<&ActorId>) -> Vec<String> {
     let mut lines = Vec::new();
     for effect in effects {
         let effect::Kind::Narrate { to, text } = &effect.kind else {
@@ -156,7 +156,7 @@ fn can_see(canon: &Canon, world: &ecs::World, viewer_id: &ActorId, change: &Chan
             is_shown(canon, &key.entity_id, entry)
         }
         (Meter::ID, entity::Id::Place(place)) => {
-            place_of(world, viewer_id) == Some(place.as_str())
+            find_place_id(world, viewer_id) == Some(place.as_str())
                 && is_shown(canon, &key.entity_id, entry)
         }
         (Meter::ID, entity::Id::Actor(actor_id)) => {
@@ -165,16 +165,18 @@ fn can_see(canon: &Canon, world: &ecs::World, viewer_id: &ActorId, change: &Chan
         (Modifier::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id && canon.modifiers.get(entry).is_some_and(|def| !def.hidden)
         }
-        (Item::ID, entity::Id::Place(place)) => place_of(world, viewer_id) == Some(place.as_str()),
+        (Item::ID, entity::Id::Place(place)) => {
+            find_place_id(world, viewer_id) == Some(place.as_str())
+        }
         (Note::ID, entity::Id::Global) => can_see_note(world, viewer_id, entry),
         (Place::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id
-                || same_place(world, viewer_id, actor_id)
+                || shares_place(world, viewer_id, actor_id)
                 || is_at(world, viewer_id, change.before.as_ref())
                 || is_at(world, viewer_id, change.after.as_ref())
         }
         (Act::BUSY | Item::ID | WieldedItem::ID, entity::Id::Actor(actor_id)) => {
-            viewer_id == actor_id || same_place(world, viewer_id, actor_id)
+            viewer_id == actor_id || shares_place(world, viewer_id, actor_id)
         }
         _ => false,
     }
@@ -183,33 +185,36 @@ fn can_see(canon: &Canon, world: &ecs::World, viewer_id: &ActorId, change: &Chan
 /// Whether the pack shows meter `key` on `id` to players.
 fn is_shown(canon: &Canon, id: &entity::Id, key: &str) -> bool {
     canon
-        .meter_def(id.as_ref(), key)
+        .find_meter_def(id.as_ref(), key)
         .is_some_and(|def| !def.hidden)
 }
 
 /// The place `viewer_id` stands in, `None` while they walk. The place is borrowed for as long as
 /// both the save and the id are.
-fn place_of<'a>(world: &'a ecs::World, viewer_id: &'a ActorId) -> Option<&'a str> {
+fn find_place_id<'a>(world: &'a ecs::World, viewer_id: &'a ActorId) -> Option<&'a str> {
     let place = world.actors().get::<component::Place>(viewer_id).place_id();
     place.map(PlaceId::as_str)
 }
 
 /// Where `actor_id` stands. The location is borrowed for as long as both the save and the id
 /// are.
-fn location_of<'a>(world: &'a ecs::World, actor_id: &'a ActorId) -> Option<&'a ActorLocation> {
+fn find_location<'a>(world: &'a ecs::World, actor_id: &'a ActorId) -> Option<&'a ActorLocation> {
     world.actors().get::<component::Place>(actor_id).get()
 }
 
 /// The viewer stands where `actor_id` does: in one place, or on one path either way.
-fn same_place(world: &ecs::World, viewer_id: &ActorId, actor_id: &ActorId) -> bool {
-    match (location_of(world, viewer_id), location_of(world, actor_id)) {
+fn shares_place(world: &ecs::World, viewer_id: &ActorId, actor_id: &ActorId) -> bool {
+    match (
+        find_location(world, viewer_id),
+        find_location(world, actor_id),
+    ) {
         (Some(viewer), Some(actor)) => viewer.is_with(actor),
         _ => false,
     }
 }
 
 fn is_at(world: &ecs::World, viewer_id: &ActorId, change_side: Option<&ChangeValue>) -> bool {
-    match (location_of(world, viewer_id), change_side) {
+    match (find_location(world, viewer_id), change_side) {
         (Some(location), Some(ChangeValue::Text(location_text))) => location.is_at(location_text),
         _ => false,
     }
@@ -217,5 +222,5 @@ fn is_at(world: &ecs::World, viewer_id: &ActorId, change_side: Option<&ChangeVal
 
 fn can_see_note(world: &ecs::World, viewer_id: &ActorId, id: &str) -> bool {
     let note = world.globals().get::<Note>(&globals::Id).get(id);
-    note.is_some_and(|note| note.is_read_by(viewer_id, place_of(world, viewer_id)))
+    note.is_some_and(|note| note.is_read_by(viewer_id, find_place_id(world, viewer_id)))
 }

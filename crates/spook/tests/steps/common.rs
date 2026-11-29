@@ -581,7 +581,7 @@ pub(crate) fn set_busy(
     let (mut actors, actor_id) = (now.actors_mut(), actor_id.into());
     actors
         .get_mut::<component::Place>(&actor_id)
-        .set(exit.walker_location())
+        .set(exit.build_walker_location())
         .unwrap();
     actors
         .get_mut::<component::Act>(&actor_id)

@@ -39,7 +39,7 @@ impl Refusal {
 }
 
 /// The rule `viewer`'s `verb_id` runs, the queue's and the round's alike. An NPC's habit is
-/// picked by its local id first; any other verb is `verb_for`'s, looking in `hint` first.
+/// picked by its local id first; any other verb is `find_verb_rule`'s, looking in `hint` first.
 /// A full rule id picks nothing. A player's verb never runs a habit, and a missing rule is
 /// `NOT_IN_SPEC` for it and `UNKNOWN_VERB` for anyone else.
 pub(crate) fn pick<'a>(
@@ -50,7 +50,7 @@ pub(crate) fn pick<'a>(
     verb_id: &str,
     hint: Option<&str>,
 ) -> Result<&'a Rule, Reason> {
-    let found = verb_for(canon, world, actor_id, verb_id, hint);
+    let found = find_verb_rule(canon, world, actor_id, verb_id, hint);
     let is_pc = world
         .actors()
         .get::<component::ControlType>(actor_id)
@@ -58,13 +58,13 @@ pub(crate) fn pick<'a>(
     if source == Source::Player && is_pc {
         return found.ok_or(Reason::NotInSpec);
     }
-    let habits = canon.rules.habits_of(actor_id);
+    let habits = canon.rules.list_habits(actor_id);
     let habit = habits.into_iter().find(|rule| rule.local_id == verb_id);
     habit.or(found).ok_or(Reason::UnknownVerb)
 }
 
 /// The entity an intent's target names for `pick` to look in first: an actor or an item.
-pub(crate) fn hint_of(target: &Target) -> Option<&str> {
+pub(crate) fn find_hint(target: &Target) -> Option<&str> {
     match target {
         Target::Actor(id) => Some(id.as_str()),
         Target::Item(token) => Some(token),
@@ -77,7 +77,7 @@ pub(crate) fn hint_of(target: &Target) -> Option<&str> {
 /// cast member's rule is reached only by naming them, and the gate takes it only while they
 /// are in sight (`can_name`). A place's rule is picked only there, so its `here` is that
 /// place.
-pub(crate) fn verb_for<'a>(
+pub(crate) fn find_verb_rule<'a>(
     canon: &'a Canon,
     world: &ecs::World,
     actor_id: &ActorId,
@@ -86,27 +86,27 @@ pub(crate) fn verb_for<'a>(
 ) -> Option<&'a Rule> {
     let wielded = world.actors().get::<component::WieldedItem>(actor_id).get();
     if let Some(item) = wielded.filter(|item| !item.is_empty()) {
-        if let Some(rule) = scope_verb(canon, &Scope::Item(item.to_string()), verb_id) {
+        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Item(item.to_string()), verb_id) {
             return Some(rule);
         }
     }
     if let Some(token) = hint.filter(|token| !token.is_empty()) {
-        if let Some(rule) = scope_verb(canon, &Scope::Item(token.to_string()), verb_id) {
+        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Item(token.to_string()), verb_id) {
             return Some(rule);
         }
-        if let Some(rule) = scope_verb(canon, &Scope::Cast(token.to_string()), verb_id) {
+        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Cast(token.to_string()), verb_id) {
             return Some(rule);
         }
     }
     if let Some(place) = world.actors().get::<component::Place>(actor_id).place_id() {
-        if let Some(rule) = scope_verb(canon, &Scope::Place(place.to_string()), verb_id) {
+        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Place(place.to_string()), verb_id) {
             return Some(rule);
         }
     }
-    scope_verb(canon, &Scope::Verb, verb_id)
+    find_scope_verb_rule(canon, &Scope::Verb, verb_id)
 }
 
-fn scope_verb<'a>(canon: &'a Canon, scope: &Scope, verb_id: &str) -> Option<&'a Rule> {
+fn find_scope_verb_rule<'a>(canon: &'a Canon, scope: &Scope, verb_id: &str) -> Option<&'a Rule> {
     canon.rules.iter().find(|rule| {
         &rule.scope == scope
             && matches!(&rule.kind, rule::Kind::Verb { verb_id: id, .. } if id == verb_id)
@@ -114,9 +114,9 @@ fn scope_verb<'a>(canon: &'a Canon, scope: &Scope, verb_id: &str) -> Option<&'a 
 }
 
 /// The rule the intent's verb picks, for its actor and target.
-pub(crate) fn rule_of<'c>(context: &Context<'c, '_>) -> Result<&'c Rule, Refusal> {
+pub(crate) fn pick_rule<'c>(context: &Context<'c, '_>) -> Result<&'c Rule, Refusal> {
     let intent = context.intent;
-    let (verb_id, hint) = (&intent.verb_id, hint_of(&intent.target));
+    let (verb_id, hint) = (&intent.verb_id, find_hint(&intent.target));
     let actor_id = intent
         .actor_id
         .as_ref()

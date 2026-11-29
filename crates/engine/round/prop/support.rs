@@ -8,7 +8,7 @@ use crate::ecs::component;
 use crate::ecs::id::ActorId;
 use crate::ecs::Presence;
 use crate::intent::Target;
-use crate::rules::travel::visible_exits;
+use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::store::journal;
 use crate::store::save;
@@ -162,7 +162,7 @@ fn target_for(
     match verb {
         "wait" | "exert" | "unwield" => Some(Target::Empty),
         "travel" => {
-            let exits = visible_exits(session.canon(), session.world(), actor);
+            let exits = list_visible_exits(session.canon(), session.world(), actor);
             if exits.is_empty() {
                 return None;
             }

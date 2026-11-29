@@ -68,7 +68,7 @@ impl BinOp {
             BinOp::Add => left.checked_add(right).ok_or(Reason::OutOfRange),
             BinOp::Sub => left.checked_sub(right).ok_or(Reason::OutOfRange),
             BinOp::Mul => left.checked_mul(right).ok_or(Reason::OutOfRange),
-            BinOp::Div => floor_div(left, right),
+            BinOp::Div => div_floor(left, right),
         }
     }
 }
@@ -82,7 +82,7 @@ impl Func {
     }
 }
 
-fn floor_div(left: i64, right: i64) -> Result<i64, Reason> {
+fn div_floor(left: i64, right: i64) -> Result<i64, Reason> {
     if right == 0 {
         return Err(Reason::OutOfRange);
     }
@@ -97,19 +97,19 @@ fn floor_div(left: i64, right: i64) -> Result<i64, Reason> {
 
 impl Expr {
     /// A value with no dice and no meter reads. Overflow is not a value.
-    pub(crate) fn constant(&self) -> Option<i64> {
+    pub(crate) fn eval_constant(&self) -> Option<i64> {
         match self {
             Expr::Num(n) => Some(*n),
             Expr::Dice { .. } | Expr::Meter { .. } | Expr::Let { .. } => None,
-            Expr::Neg(inner) => inner.constant().and_then(|n| n.checked_neg()),
+            Expr::Neg(inner) => inner.eval_constant().and_then(|n| n.checked_neg()),
             Expr::Binary { op, left, right } => {
-                let left = left.constant()?;
-                let right = right.constant()?;
+                let left = left.eval_constant()?;
+                let right = right.eval_constant()?;
                 op.eval(left, right).ok()
             }
             Expr::Call { func, left, right } => {
-                let left = left.constant()?;
-                let right = right.constant()?;
+                let left = left.eval_constant()?;
+                let right = right.eval_constant()?;
                 Some(func.eval(left, right))
             }
         }
@@ -128,13 +128,13 @@ impl Expr {
     }
 
     /// Every meter read and `let:` read in the number, left to right.
-    pub(crate) fn reads(&self) -> Vec<&Expr> {
+    pub(crate) fn collect_reads(&self) -> Vec<&Expr> {
         match self {
             Expr::Meter { .. } | Expr::Let { .. } => vec![self],
-            Expr::Neg(inner) => inner.reads(),
+            Expr::Neg(inner) => inner.collect_reads(),
             Expr::Binary { left, right, .. } | Expr::Call { left, right, .. } => {
-                let mut reads = left.reads();
-                reads.extend(right.reads());
+                let mut reads = left.collect_reads();
+                reads.extend(right.collect_reads());
                 reads
             }
             Expr::Num(_) | Expr::Dice { .. } => Vec::new(),

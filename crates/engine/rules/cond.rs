@@ -72,7 +72,7 @@ impl Cond {
 
     /// Every number a leaf holds: an item count, a meter or player value, a cycle's bounds,
     /// walking into `all`, `any` and `not`.
-    pub(crate) fn exprs(&self) -> Vec<&Expr> {
+    pub(crate) fn collect_exprs(&self) -> Vec<&Expr> {
         let mut exprs = Vec::new();
         self.visit(|cond| match cond {
             Cond::HasItem { count: value, .. }
@@ -89,7 +89,7 @@ impl Cond {
 pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> {
     for cond in conds {
         if !holds(context, cond)? {
-            return Err(refusal_code(cond));
+            return Err(pick_refusal_code(cond));
         }
     }
     Ok(())
@@ -98,7 +98,7 @@ pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> 
 /// Whether `conds` hold for `actor_id` doing `verb` to `target`. `help`, exit locks and an
 /// NPC's habit list read an `if` this way: they have no intent, so they read it against a
 /// probe with no id.
-pub(crate) fn if_holds(
+pub(crate) fn eval_if(
     canon: &Canon,
     world: &ecs::World,
     presence: &Presence,
@@ -118,13 +118,14 @@ pub(crate) fn if_holds(
     eval_all(&Context::new(canon, world, presence, &probe), conds).is_ok()
 }
 
-fn refusal_code(cond: &Cond) -> Reason {
+fn pick_refusal_code(cond: &Cond) -> Reason {
     match cond {
         Cond::HasItem { .. } => Reason::MissingItem,
-        Cond::All(inner) | Cond::Any(inner) => {
-            inner.first().map(refusal_code).unwrap_or(Reason::NotInSpec)
-        }
-        Cond::Not(inner) => refusal_code(inner),
+        Cond::All(inner) | Cond::Any(inner) => inner
+            .first()
+            .map(pick_refusal_code)
+            .unwrap_or(Reason::NotInSpec),
+        Cond::Not(inner) => pick_refusal_code(inner),
         _ => Reason::NotInSpec,
     }
 }
@@ -133,30 +134,30 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
     let world = context.world;
     match cond {
         Cond::HasItem { subject, id, count } => {
-            let actor_id = subject.actor_id(context)?;
-            let id = context.item_id(id)?;
+            let actor_id = subject.resolve_actor_id(context)?;
+            let id = context.resolve_item_id(id)?;
             let items = world.actors().get::<component::Item>(actor_id);
             Ok(i64::from(items.get(&id).copied().unwrap_or(0)) >= eval::eval(context, count)?)
         }
         Cond::Wielding { subject, id } => {
-            let actor_id = subject.actor_id(context)?;
-            let id = context.item_id(id)?;
+            let actor_id = subject.resolve_actor_id(context)?;
+            let id = context.resolve_item_id(id)?;
             let wielded = world.actors().get::<component::WieldedItem>(actor_id).get();
             Ok(wielded.is_some_and(|wielded| wielded == id))
         }
         Cond::Meter { of, id, op, value } => {
-            let entity = of.entity_id(context)?;
+            let entity = of.resolve_entity_id(context)?;
             let current = (world.entities().get::<component::Meter>(&entity)).value(id)?;
             let right = eval::eval(context, value)?;
             Ok(op.holds(current, right))
         }
         Cond::Flag { of, id, is } => {
-            let entity = of.entity_id(context)?;
+            let entity = of.resolve_entity_id(context)?;
             let flag = world.entities().get::<component::Flag>(&entity);
             Ok(flag.contains(id) == *is)
         }
         Cond::At { subject, place_id } => {
-            let actor_id = subject.actor_id(context)?;
+            let actor_id = subject.resolve_actor_id(context)?;
             let at = world.actors().get::<component::Place>(actor_id).get();
             Ok(at.is_some_and(|at| at.is_at(place_id)))
         }
@@ -164,7 +165,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let cycles = &context.canon.budget.cycles;
             let length = *cycles.get(id).ok_or(Reason::UnknownId)?;
             let read_tick = |expr| -> Result<u64, Reason> {
-                cycle_tick_of(eval::eval(context, expr)?, length).ok_or(Reason::OutOfRange)
+                find_cycle_tick(eval::eval(context, expr)?, length).ok_or(Reason::OutOfRange)
             };
             let tick = world.world_time % length;
             Ok(is_in_window(read_tick(from)?, read_tick(to)?, tick))
@@ -196,7 +197,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
 
 /// `bound` as a tick of a cycle `length` ticks long, when it is not negative and below the
 /// length. Load checks a constant bound with it, and play a bound read from a meter.
-pub(crate) fn cycle_tick_of(bound: i64, length: u64) -> Option<u64> {
+pub(crate) fn find_cycle_tick(bound: i64, length: u64) -> Option<u64> {
     u64::try_from(bound).ok().filter(|tick| *tick < length)
 }
 

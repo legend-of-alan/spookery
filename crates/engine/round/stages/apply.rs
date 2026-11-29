@@ -94,7 +94,7 @@ fn start(
 ) -> Landing {
     let context = Context::new(canon, world, presence, intent);
     let exit = travel::exit_of(&context, rule).ok().flatten();
-    let ticks = match travel::span(&context, rule) {
+    let ticks = match travel::count_span(&context, rule) {
         Ok(ticks) => ticks,
         Err(code) => {
             refuse(world, ledger, intent, gate::Refusal::new(intent, code));
@@ -168,7 +168,7 @@ fn pend(
         let kind = effect::Kind::Move {
             actor_id: actor_id.clone(),
             from: from.ok_or(Reason::UnknownId)?.clone(),
-            to: exit.walker_location(),
+            to: exit.build_walker_location(),
             arrived_at: None,
         };
         let effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);

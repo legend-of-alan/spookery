@@ -7,12 +7,12 @@ use crate::ecs::id::ActorId;
 use crate::ecs::{self, component, Presence};
 use crate::intent::Target;
 use crate::rules::cond;
-use crate::rules::gate::{list_ids, verb_for, NamedId};
+use crate::rules::gate::{find_verb_rule, list_ids, NamedId};
 use crate::rules::rule::{Scope, TargetKind};
-use crate::rules::travel::{exit_view, exits_at};
+use crate::rules::travel::{exit_view, list_exits_at};
 use crate::Reason;
 
-/// `help`: the built-in player commands but `claim`, then each pack verb `verb_for` reaches
+/// `help`: the built-in player commands but `claim`, then each pack verb `find_verb_rule` reaches
 /// now and whose `if` holds. A cast member's or item's verb is reached by naming them
 /// (`list_ids`), so it carries that entity as its one name. Each name is the one the
 /// player reads. Cost is not checked.
@@ -45,7 +45,7 @@ pub(crate) fn help(
         .collect();
     for verb_id in canon.list_verbs() {
         for &hint in &hints {
-            let Some(rule) = verb_for(canon, world, actor_id, &verb_id, hint) else {
+            let Some(rule) = find_verb_rule(canon, world, actor_id, &verb_id, hint) else {
                 continue;
             };
             let (owner, target) = match (&rule.scope, hint) {
@@ -56,7 +56,7 @@ pub(crate) fn help(
                 (Scope::Item(id), Some(hint)) if id == hint => (Some(id), Target::Item(id.clone())),
                 _ => continue,
             };
-            if !cond::if_holds(
+            if !cond::eval_if(
                 canon, world, presence, actor_id, &verb_id, target, &rule.if_,
             ) {
                 continue;
@@ -95,7 +95,7 @@ fn list_target_ids(
             .actors()
             .get::<component::Place>(actor_id)
             .place_id()
-            .map(|place| exits_at(canon, world, actor_id, place.as_str()))
+            .map(|place| list_exits_at(canon, world, actor_id, place.as_str()))
             .unwrap_or_default()
             .into_iter()
             .map(|exit| exit.path_id)
@@ -144,7 +144,7 @@ pub(crate) fn map(
         Ok(PlaceView {
             place_id: place_id.to_string(),
             name: find_place_name(canon, place_id).ok_or(Reason::UnknownId)?,
-            exits: (canon.paths.exits(place_id))
+            exits: (canon.paths.list_exits(place_id))
                 .filter(|exit| {
                     seen_path_ids
                         .iter()
@@ -160,7 +160,11 @@ pub(crate) fn map(
 /// What keeps this actor busy, and until when: `on the stairs until tick 1300` on a walk,
 /// `chanting until tick 1300` on any other timed action, read from its verb, and
 /// `recovering until tick 1300` in a cooldown.
-pub(crate) fn busy_line(canon: &Canon, world: &ecs::World, actor_id: &ActorId) -> Option<String> {
+pub(crate) fn build_busy_line(
+    canon: &Canon,
+    world: &ecs::World,
+    actor_id: &ActorId,
+) -> Option<String> {
     let act = world.actors().get::<component::Act>(actor_id);
     let act_state = act.get();
     let location = world.actors().get::<component::Place>(actor_id).get()?;
@@ -170,14 +174,14 @@ pub(crate) fn busy_line(canon: &Canon, world: &ecs::World, actor_id: &ActorId) -
     let until = act_state.busy_until?;
     let doing = match (&act_state.pending, location.find_walked_exit(canon)) {
         (Some(_), Some(exit)) => format!("on the {}", exit.name(canon)),
-        (Some(pending), None) => gerund(&pending.verb),
+        (Some(pending), None) => build_gerund(&pending.verb),
         (None, _) => "recovering".to_string(),
     };
     Some(format!("{doing} until tick {until}"))
 }
 
 /// `chant` as `chanting`, `strike` as `striking`, and `tie` as `tying`.
-fn gerund(verb: &str) -> String {
+fn build_gerund(verb: &str) -> String {
     if let Some(stem) = verb.strip_suffix("ie") {
         return format!("{stem}ying");
     }
@@ -188,7 +192,7 @@ fn gerund(verb: &str) -> String {
 }
 
 /// Place prose for this actor's current place.
-pub(crate) fn place_prose(canon: &Canon, world: &ecs::World, actor_id: &ActorId) -> String {
+pub(crate) fn build_place_prose(canon: &Canon, world: &ecs::World, actor_id: &ActorId) -> String {
     let place = world.actors().get::<component::Place>(actor_id).place_id();
     let Some(place) = place.and_then(|place| canon.places.get(place)) else {
         return String::new();

@@ -97,15 +97,15 @@ pub(crate) fn build_view(
     let wielded_item_id =
         (actor_store.get::<component::WieldedItem>(viewer_id).get()).map(str::to_string);
 
-    let meters = shown_meters(canon, world, &entity::Id::Actor(viewer_id.clone()));
-    let world_meters = shown_meters(canon, world, &entity::Id::Global);
+    let meters = list_shown_meters(canon, world, &entity::Id::Actor(viewer_id.clone()));
+    let world_meters = list_shown_meters(canon, world, &entity::Id::Global);
 
     let habits = if actor_store.get::<component::ControlType>(viewer_id).is_pc() {
         Vec::new()
     } else {
         list_whose_if_holds(canon, world, presence, viewer_id)
     };
-    let exits = crate::rules::travel::visible_exits(canon, world, viewer_id);
+    let exits = crate::rules::travel::list_visible_exits(canon, world, viewer_id);
     let is_past_an_exit = |place_id: &str| exits.iter().any(|exit| exit.place_id == place_id);
     let nearby = crate::rules::lines::map(canon, world, viewer_id, is_past_an_exit)?;
     let actor_names = visible_actors
@@ -114,8 +114,8 @@ pub(crate) fn build_view(
         .collect::<Option<_>>()
         .ok_or(Reason::UnknownId)?;
     let place_name = position.find_name(canon).ok_or(Reason::UnknownId)?;
-    let place_prose = crate::rules::lines::place_prose(canon, world, viewer_id);
-    let busy = crate::rules::lines::busy_line(canon, world, viewer_id).unwrap_or_default();
+    let place_prose = crate::rules::lines::build_place_prose(canon, world, viewer_id);
+    let busy = crate::rules::lines::build_busy_line(canon, world, viewer_id).unwrap_or_default();
 
     Ok(View {
         viewer_id: viewer_id.clone(),
@@ -156,7 +156,7 @@ fn build_item_stacks<'a>(
 }
 
 /// The meters `entity_id` carries that are not hidden, in id order.
-fn shown_meters(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) -> Vec<MeterView> {
+fn list_shown_meters(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) -> Vec<MeterView> {
     let defs = if *entity_id == entity::Id::Global {
         &canon.world_meters
     } else {
@@ -165,7 +165,7 @@ fn shown_meters(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) -> Ve
     defs.keys()
         .filter_map(|id| {
             let def = canon
-                .meter_def(entity_id.as_ref(), id)
+                .find_meter_def(entity_id.as_ref(), id)
                 .filter(|def| !def.hidden)?;
             let value = world.entities().get::<Meter>(entity_id).value(id).ok()?;
             Some(MeterView {

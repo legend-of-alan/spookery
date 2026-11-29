@@ -492,7 +492,7 @@ fn attack_targets_defense(world: &mut World) {
 fn harbormouse_attacks(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let loaded = world_of(&pack);
-    let face = roll::faces(
+    let face = roll::pick_faces(
         &roll::Key {
             seed: loaded.seed.clone(),
             round_index: loaded.round_index + 1,

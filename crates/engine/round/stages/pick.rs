@@ -46,7 +46,7 @@ pub(crate) fn run<'c>(
     ledger: &mut Ledger,
 ) -> Result<Vec<Candidate<'c>>, Reason> {
     let mut intents = queue.to_vec();
-    intents.extend(habits::intents(canon, world, presence));
+    intents.extend(habits::build_intents(canon, world, presence));
     for intent in &mut intents {
         stamp_target(canon, world, presence, intent);
     }
@@ -75,7 +75,7 @@ fn resolve<'c>(
     if gate::is_cancel(intent) {
         return Resolution::Cancel;
     }
-    match gate::rule_of(&Context::new(canon, world, presence, intent)) {
+    match gate::pick_rule(&Context::new(canon, world, presence, intent)) {
         Ok(rule) => Resolution::Ready { rule },
         Err(refusal) => Resolution::Refused(refusal),
     }
@@ -85,7 +85,7 @@ fn resolve<'c>(
 /// its note recipients, so priority sees what it touches. A verb
 /// with no target keeps it empty: a filled one would make the gate refuse `SCHEMA`.
 fn stamp_target(canon: &Canon, world: &ecs::World, presence: &Presence, intent: &mut Intent) {
-    let (verb, hint) = (&intent.verb_id, gate::hint_of(&intent.target));
+    let (verb, hint) = (&intent.verb_id, gate::find_hint(&intent.target));
     let Some(actor_id) = &intent.actor_id else {
         return;
     };

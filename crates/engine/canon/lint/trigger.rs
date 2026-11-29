@@ -61,7 +61,7 @@ pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
         let rule::Kind::Change(watch) = &rule.kind else {
             continue;
         };
-        let sight = sight_of(canon, watch);
+        let sight = pick_sight(canon, watch);
         let mut leak = false;
         rule.visit_templates(|effect| {
             if reach_of(effect).is_some_and(|reach| is_too_wide(&sight, &reach)) {
@@ -126,7 +126,7 @@ fn push_writes(canon: &Canon, effect: &EffectTemplate, out: &mut Vec<EffectWrite
         }
         EffectTemplate::Meter { id, .. } => out.push(EffectWrite::Meter(id.clone())),
         EffectTemplate::Item { id, add, .. } => {
-            let constant_sign = add.constant().map(i64::signum);
+            let constant_sign = add.eval_constant().map(i64::signum);
             for (gained, sign) in [(true, 1), (false, -1)] {
                 if constant_sign.is_none_or(|constant| constant == sign) {
                     out.push(EffectWrite::Item {
@@ -162,7 +162,7 @@ fn sets_watch(watch: &ChangeWatch, write: &EffectWrite) -> bool {
     }
 }
 
-fn sight_of(canon: &Canon, watch: &ChangeWatch) -> Sight {
+fn pick_sight(canon: &Canon, watch: &ChangeWatch) -> Sight {
     if watches_world(canon, watch) && !watches_actor(canon, watch) {
         Sight::World
     } else {
@@ -286,7 +286,7 @@ fn needs_subject(rule: &Rule) -> bool {
         grammar::Object::Actor(grammar::Actor::Self_),
         grammar::Object::Here,
     ];
-    let entities = rule.mentions().entities;
+    let entities = rule.collect_named().entities;
     needs || self_or_here.iter().any(|of| entities.contains(of))
 }
 
