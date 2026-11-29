@@ -122,14 +122,14 @@ impl Canon {
     }
 
     /// The `meter::Def` of meter `key` on `id`, when that entity carries it.
-    pub(crate) fn find_meter_def(&self, id: entity::IdRef<'_>, key: &str) -> Option<&meter::Def> {
+    pub(crate) fn meter_def(&self, id: entity::IdRef<'_>, key: &str) -> Option<&meter::Def> {
         match id {
             entity::IdRef::Global => self.world_meters.get(key),
             _ => self.meters.get(key).filter(|def| def.is_on(id)),
         }
     }
 
-    pub(crate) fn find_idle_profile(&self, actor_id: &ActorId) -> Option<&cast::IdleProfile> {
+    pub(crate) fn idle_profile(&self, actor_id: &ActorId) -> Option<&cast::IdleProfile> {
         self.cast.get(actor_id).and_then(|cast| cast.idle.as_ref())
     }
 

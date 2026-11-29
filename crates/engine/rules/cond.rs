@@ -165,7 +165,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let cycles = &context.canon.budget.cycles;
             let length = *cycles.get(id).ok_or(Reason::UnknownId)?;
             let read_tick = |expr| -> Result<u64, Reason> {
-                find_cycle_tick(eval::eval(context, expr)?, length).ok_or(Reason::OutOfRange)
+                build_cycle_tick(eval::eval(context, expr)?, length).ok_or(Reason::OutOfRange)
             };
             let tick = world.world_time % length;
             Ok(is_in_window(read_tick(from)?, read_tick(to)?, tick))
@@ -197,7 +197,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
 
 /// `bound` as a tick of a cycle `length` ticks long, when it is not negative and below the
 /// length. Load checks a constant bound with it, and play a bound read from a meter.
-pub(crate) fn find_cycle_tick(bound: i64, length: u64) -> Option<u64> {
+pub(crate) fn build_cycle_tick(bound: i64, length: u64) -> Option<u64> {
     u64::try_from(bound).ok().filter(|tick| *tick < length)
 }
 

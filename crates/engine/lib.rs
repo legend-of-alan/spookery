@@ -57,7 +57,7 @@ pub mod testing {
     }
 
     pub mod roll {
-        pub use crate::rules::roll::{pick_faces, Key};
+        pub use crate::rules::roll::{read_faces, Key};
     }
 
     /// Where `actor` stands, read through `Reader::get`. Panics when they stand nowhere.

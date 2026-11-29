@@ -62,7 +62,7 @@ fn is_eligible(canon: &Canon, world: &ecs::World, presence: &Presence, npc_id: &
     if world.actors().get::<component::ControlType>(npc_id).is_pc() {
         return false;
     }
-    let Some(profile) = canon.find_idle_profile(npc_id) else {
+    let Some(profile) = canon.idle_profile(npc_id) else {
         return false;
     };
     if !profile.eligible {

@@ -27,7 +27,7 @@ pub(in crate::canon) fn find_unknown_meters(
         entity_defs.push_unknown_meters(
             &file_text,
             &key_path,
-            find_fixed_self_id(rule),
+            resolve_fixed_self_id(rule),
             &exprs,
             &mut diagnostics,
         );
@@ -68,7 +68,7 @@ pub(in crate::canon) fn find_missing_components(
             EffectTemplate::Flag { of, id, .. } => named.push(("flag", of, id.as_str())),
             _ => {}
         });
-        let fixed_self_id = find_fixed_self_id(rule);
+        let fixed_self_id = resolve_fixed_self_id(rule);
         let target = rule.kind.target_kind();
         for (component, of, id) in named {
             let reason = match component {
@@ -95,7 +95,7 @@ pub(in crate::canon) fn find_missing_components(
 }
 
 /// The actor `self` always is on `rule`: the cast member, on its own habit.
-fn find_fixed_self_id(rule: &Rule) -> Option<&str> {
+fn resolve_fixed_self_id(rule: &Rule) -> Option<&str> {
     match (&rule.scope, &rule.kind) {
         (Scope::Cast(id), rule::Kind::Habit) => Some(id),
         _ => None,

@@ -64,7 +64,7 @@ pub(crate) fn pick<'a>(
 }
 
 /// The entity an intent's target names for `pick` to look in first: an actor or an item.
-pub(crate) fn find_hint(target: &Target) -> Option<&str> {
+pub(crate) fn read_hint(target: &Target) -> Option<&str> {
     match target {
         Target::Actor(id) => Some(id.as_str()),
         Target::Item(token) => Some(token),
@@ -116,7 +116,7 @@ fn find_scope_verb_rule<'a>(canon: &'a Canon, scope: &Scope, verb_id: &str) -> O
 /// The rule the intent's verb picks, for its actor and target.
 pub(crate) fn pick_rule<'c>(context: &Context<'c, '_>) -> Result<&'c Rule, Refusal> {
     let intent = context.intent;
-    let (verb_id, hint) = (&intent.verb_id, find_hint(&intent.target));
+    let (verb_id, hint) = (&intent.verb_id, read_hint(&intent.target));
     let actor_id = intent
         .actor_id
         .as_ref()

@@ -755,7 +755,7 @@ fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
         .get("might")
         .unwrap_or_else(|| panic!("missing {actor_id}'s might"));
     let stat = (meter.base + meter.offset).clamp(def.min, def.max);
-    let rolled = roll::pick_faces(
+    let rolled = roll::read_faces(
         &roll::Key {
             seed: session.world().seed.clone(),
             round_index: session.world().round_index,

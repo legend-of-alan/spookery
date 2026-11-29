@@ -104,17 +104,17 @@ impl Key {
 /// The faces this key rolls from die `start` of its seed, without a stat or a band. A later
 /// group in the same expression continues where the last one stopped.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn pick_faces(key: &Key, start: usize, count: u32, sides: u32) -> Result<Vec<u32>, Reason> {
+pub fn read_faces(key: &Key, start: usize, count: u32, sides: u32) -> Result<Vec<u32>, Reason> {
     let seed = blake2s_256(key.build_preimage().as_bytes());
     let mut faces = Vec::with_capacity(count as usize);
     for n in 0..count {
-        faces.push(pick_face(&seed, start + n as usize, sides)?);
+        faces.push(read_face(&seed, start + n as usize, sides)?);
     }
     Ok(faces)
 }
 
 /// Die `n` reads 4 bytes from the roll seed. Past 8 dice, block `k` is `blake2s(seed || k)`.
-fn pick_face(seed: &[u8; 32], n: usize, sides: u32) -> Result<u32, Reason> {
+fn read_face(seed: &[u8; 32], n: usize, sides: u32) -> Result<u32, Reason> {
     if sides == 0 {
         return Err(Reason::Schema);
     }
@@ -137,7 +137,7 @@ fn build_block_bytes(seed: &[u8; 32], block: usize) -> [u8; 32] {
 
 #[cfg(test)]
 mod tests {
-    use super::{classify, pick_face, Outcome};
+    use super::{classify, read_face, Outcome};
 
     fn seed_of(words: &[u32]) -> [u8; 32] {
         let mut seed = [0u8; 32];
@@ -151,14 +151,14 @@ mod tests {
     #[test]
     fn a_word_maps_to_a_face() {
         let seed = seed_of(&[5, 0]);
-        assert_eq!(pick_face(&seed, 0, 6).unwrap(), 6);
-        assert_eq!(pick_face(&seed, 1, 6).unwrap(), 1);
+        assert_eq!(read_face(&seed, 0, 6).unwrap(), 6);
+        assert_eq!(read_face(&seed, 1, 6).unwrap(), 1);
     }
 
     #[test]
     fn ten_dice_read_past_the_first_block() {
         let seed = seed_of(&[0]);
-        let face = pick_face(&seed, 9, 6).unwrap();
+        let face = read_face(&seed, 9, 6).unwrap();
         assert!((1..=6).contains(&face));
     }
 

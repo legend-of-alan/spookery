@@ -225,7 +225,7 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
                 );
                 continue;
             };
-            let is_outside = |bound| cond::find_cycle_tick(bound, length).is_none();
+            let is_outside = |bound| cond::build_cycle_tick(bound, length).is_none();
             if constant_bounds.into_iter().flatten().any(is_outside) {
                 diagnostics.push(
                     schema_error(

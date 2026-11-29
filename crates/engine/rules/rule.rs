@@ -97,13 +97,13 @@ impl Scope {
         }
     }
 
-    pub(crate) fn build_id(&self, local: &str) -> String {
+    pub(crate) fn build_id(&self, local_id: &str) -> String {
         match self {
-            Scope::Verb => format!("verb:{local}"),
-            Scope::Place(id) => format!("place:{id}/{local}"),
-            Scope::Item(id) => format!("item:{id}/{local}"),
-            Scope::Cast(id) => format!("cast:{id}/{local}"),
-            Scope::Story(id) => format!("story:{id}/{local}"),
+            Scope::Verb => format!("verb:{local_id}"),
+            Scope::Place(id) => format!("place:{id}/{local_id}"),
+            Scope::Item(id) => format!("item:{id}/{local_id}"),
+            Scope::Cast(id) => format!("cast:{id}/{local_id}"),
+            Scope::Story(id) => format!("story:{id}/{local_id}"),
         }
     }
 }
@@ -289,11 +289,11 @@ impl Rules {
         self.rules.iter().find(|rule| rule.id == id)
     }
 
-    pub(crate) fn list_habits(&self, actor: &ActorId) -> Vec<&Rule> {
+    pub(crate) fn list_habits(&self, actor_id: &ActorId) -> Vec<&Rule> {
         self.rules
             .iter()
             .filter(|rule| {
-                matches!(&rule.scope, Scope::Cast(id) if *actor == **id)
+                matches!(&rule.scope, Scope::Cast(id) if *actor_id == **id)
                     && matches!(rule.kind, Kind::Habit)
             })
             .collect()

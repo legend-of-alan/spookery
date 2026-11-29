@@ -309,7 +309,7 @@ fn stack_modifier(
     ticks: u64,
 ) -> Result<(), Reason> {
     let def = canon.modifiers.get(id).ok_or(Reason::UnknownId)?;
-    let carried = canon.find_meter_def(entity::IdRef::Actor(actor_id), &def.meter);
+    let carried = canon.meter_def(entity::IdRef::Actor(actor_id), &def.meter);
     carried.ok_or(Reason::UnknownId)?;
     let now = world.world_time;
     let modifier = world.actors().get::<Modifier>(actor_id).get(id);

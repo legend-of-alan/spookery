@@ -107,7 +107,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     }
     let mut world = ecs::World::new(Save::clone(opened.world()), Arc::new(canon));
     for (entity_id, key) in &carried {
-        let def = world.canon().find_meter_def(entity_id.as_ref(), key);
+        let def = world.canon().meter_def(entity_id.as_ref(), key);
         let base = Meter::at_base(def.expect("the meter's def"));
         let put = (world.entities_mut().get_mut::<Meter>(entity_id)).set(key, Some(base));
         put.expect("the meter goes on");

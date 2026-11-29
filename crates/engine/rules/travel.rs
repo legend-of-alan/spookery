@@ -155,15 +155,15 @@ pub(crate) fn open_conditional_paths(
     }
 }
 
-/// The exits of `place` this actor is allowed to see. An exit not yet revealed to them stays
+/// The exits of `place_id` this actor is allowed to see. An exit not yet revealed to them stays
 /// off the list.
 pub(crate) fn list_exits_at(
     canon: &Canon,
     world: &ecs::World,
     actor_id: &ActorId,
-    place: &str,
+    place_id: &str,
 ) -> Vec<ExitView> {
-    (canon.paths.list_exits(place))
+    (canon.paths.list_exits(place_id))
         .filter(|exit| is_revealed(world, actor_id, *exit))
         .map(|exit| build_exit_view(canon, world, actor_id, exit))
         .collect()

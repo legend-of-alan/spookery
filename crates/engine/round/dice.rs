@@ -6,7 +6,7 @@ use crate::ecs::id::ActorId;
 use crate::hash::blake2s_256;
 use crate::round::Ledger;
 use crate::rules::expr::eval;
-use crate::rules::roll::{self, pick_faces};
+use crate::rules::roll::{self, read_faces};
 use crate::Reason;
 
 pub(crate) fn shuffle_key(seed: &str, round_index: u64, actor_id: &ActorId) -> [u8; 32] {
@@ -83,7 +83,7 @@ impl eval::Dice for Roller<'_> {
         let key = self
             .key
             .get_or_insert_with(|| self.dice.next_key(self.rule, self.subject));
-        let faces = pick_faces(key, self.drawn, count, sides)?;
+        let faces = read_faces(key, self.drawn, count, sides)?;
         self.drawn += count as usize;
         Ok(faces)
     }

@@ -1,4 +1,4 @@
-//! Which change rules set each other's watched values, and who their narrates and notes notify.
+//! Which change rules set each other's watched values, and who their narrates and notes address.
 
 use crate::canon::map::{PathDef, OPEN};
 use crate::canon::Canon;
@@ -54,18 +54,18 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
         .collect()
 }
 
-/// Narrate and note on a change rule whose recipients are wider than its point of view.
+/// Narrate and note on a change rule that address an audience wider than its recipients.
 pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in canon.rules.iter() {
         let rule::Kind::Change(watch) = &rule.kind else {
             continue;
         };
-        let point_of_view = classify_point_of_view(canon, watch);
+        let recipients = classify_recipients(canon, watch);
         let mut leak = false;
         rule.visit_templates(|effect| {
-            leak |= classify_recipients(effect)
-                .is_some_and(|recipients| is_too_wide(&point_of_view, &recipients));
+            leak |= classify_audience(effect)
+                .is_some_and(|audience| is_too_wide(&recipients, &audience));
         });
         if !leak {
             continue;
@@ -95,17 +95,17 @@ enum EffectWrite {
     Arrive(String),
 }
 
-/// Who a narrate or note notifies: the subject, the place, or anyone else it names.
-enum Recipients {
+/// Who a narrate or note addresses: the subject, the place, or anyone else it names.
+enum Audience {
     Subject,
     Place,
     Others,
 }
 
-/// Whose view a watched change is seen from. A meter or flag change on a watch counts as the
-/// place's, because a rule that narrates it is the pack choosing to tell the place. A world
-/// change has no place, so the pack tells whoever it names.
-enum PointOfView {
+/// Who gets a watched change: its place or the whole world. A meter or flag change on a watch
+/// counts as the place's, because a rule that narrates it is the pack choosing to tell the
+/// place. A world change has no place, so the pack tells whoever it names.
+enum Recipients {
     Place,
     World,
 }
@@ -161,30 +161,31 @@ fn sets_watch(watch: &ChangeWatch, write: &EffectWrite) -> bool {
     }
 }
 
-fn classify_point_of_view(canon: &Canon, watch: &ChangeWatch) -> PointOfView {
+fn classify_recipients(canon: &Canon, watch: &ChangeWatch) -> Recipients {
     if watches_world(canon, watch) && !watches_actor(canon, watch) {
-        PointOfView::World
+        Recipients::World
     } else {
-        PointOfView::Place
+        Recipients::Place
     }
 }
 
-fn classify_recipients(effect: &EffectTemplate) -> Option<Recipients> {
+fn classify_audience(effect: &EffectTemplate) -> Option<Audience> {
     match effect {
         EffectTemplate::Narrate { to, .. } => Some(match to {
-            NarrateTo::Self_ => Recipients::Subject,
-            NarrateTo::Here => Recipients::Place,
-            NarrateTo::Actors(_) | NarrateTo::Present => Recipients::Others,
+            NarrateTo::Self_ => Audience::Subject,
+            NarrateTo::Here => Audience::Place,
+            NarrateTo::Actors(_) | NarrateTo::Present => Audience::Others,
         }),
-        EffectTemplate::Note { .. } => Some(Recipients::Others),
+        EffectTemplate::Note { .. } => Some(Audience::Others),
         _ => None,
     }
 }
 
-fn is_too_wide(point_of_view: &PointOfView, recipients: &Recipients) -> bool {
-    match point_of_view {
-        PointOfView::Place => !matches!(recipients, Recipients::Subject | Recipients::Place),
-        PointOfView::World => false,
+/// Whether the rule addresses an audience wider than the change's recipients.
+fn is_too_wide(recipients: &Recipients, audience: &Audience) -> bool {
+    match recipients {
+        Recipients::Place => !matches!(audience, Audience::Subject | Audience::Place),
+        Recipients::World => false,
     }
 }
 
