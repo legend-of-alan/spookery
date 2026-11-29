@@ -2,7 +2,6 @@
 //! accept, so a rollback puts the value back from the store alone.
 
 use std::collections::BTreeMap;
-use std::fmt::Debug;
 use std::ops::Deref;
 
 use serde::{Deserialize, Serialize};
@@ -15,14 +14,14 @@ use crate::Reason;
 /// A value a store holds, and how one change to it is undone.
 pub trait Undo {
     /// What one change took away: enough to put the value back, and nothing else.
-    type Inverse: Debug;
+    type Inverse;
     fn undo(&mut self, inverse: Self::Inverse);
 }
 
 /// A map, written one entry at a time.
 pub trait Entries {
-    type Key: Ord + Clone + Debug;
-    type Value: PartialEq + Debug;
+    type Key: Ord + Clone;
+    type Value: PartialEq;
     fn get(&self, key: &Self::Key) -> Option<&Self::Value>;
     /// Put `value` under `key`, `None` taking the entry off. The previous value. The key
     /// is cloned only for an entry that is new.
@@ -30,7 +29,6 @@ pub trait Entries {
 }
 
 /// The previous value of one entry: `None` when it was not there.
-#[derive(Debug)]
 pub struct EntryInverse<K, V> {
     key: K,
     previous: Option<V>,
@@ -43,7 +41,7 @@ impl<T: Entries> Undo for T {
     }
 }
 
-impl<K: Ord + Clone + Debug, V: PartialEq + Debug> Entries for BTreeMap<K, V> {
+impl<K: Ord + Clone, V: PartialEq> Entries for BTreeMap<K, V> {
     type Key = K;
     type Value = V;
     fn get(&self, key: &K) -> Option<&V> {
@@ -156,24 +154,24 @@ impl<T: Entries> Store<T> {
 /// present; adding and taking one off are for the actor lifecycle only fixtures run.
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct DenseStore<V: PartialEq + Debug>(Store<BTreeMap<ActorId, V>>);
+pub struct DenseStore<V: PartialEq>(Store<BTreeMap<ActorId, V>>);
 
 /// Empty, whether or not `V` has a default.
-impl<V: PartialEq + Debug> Default for DenseStore<V> {
+impl<V: PartialEq> Default for DenseStore<V> {
     fn default() -> Self {
         DenseStore(Store::default())
     }
 }
 
 /// Reads; there is no `DerefMut`.
-impl<V: PartialEq + Debug> Deref for DenseStore<V> {
+impl<V: PartialEq> Deref for DenseStore<V> {
     type Target = BTreeMap<ActorId, V>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl<V: PartialEq + Debug> DenseStore<V> {
+impl<V: PartialEq> DenseStore<V> {
     /// Set `actor`'s value as `Store::set` does: `UNKNOWN_ID` for an actor with none.
     pub(super) fn set(
         &mut self,
@@ -194,7 +192,7 @@ impl<V: PartialEq + Debug> DenseStore<V> {
     }
 }
 
-impl<V: PartialEq + Debug> History for DenseStore<V> {
+impl<V: PartialEq> History for DenseStore<V> {
     fn undo_to(&mut self, change_no: u64) {
         self.0.undo_to(change_no);
     }
