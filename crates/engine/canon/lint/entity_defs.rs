@@ -1,4 +1,5 @@
-//! The pack's fixed entities, and the rule and path lookups of meters and flags they cannot carry.
+//! The pack's fixed entities, and the meters and flags a rule or path names that those
+//! entities cannot carry.
 
 use std::collections::BTreeMap;
 
@@ -14,7 +15,7 @@ use crate::rules::expr::Expr;
 use crate::rules::grammar;
 use crate::rules::rule::{self, EffectTemplate, Rule, Scope, TargetKind};
 
-pub(in crate::canon) fn find_unknown_meter_reads(
+pub(in crate::canon) fn find_unknown_meters(
     entity_defs: &EntityDefs,
     rules: &rule::Rules,
 ) -> Vec<Diagnostic> {
@@ -23,7 +24,7 @@ pub(in crate::canon) fn find_unknown_meter_reads(
         let exprs = rule.collect_exprs();
         let key_path = format!("rules[{}]", rule.index);
         let file_text = FileText::without_text(&rule.file);
-        entity_defs.push_unknown_reads(
+        entity_defs.push_unknown_meters(
             &file_text,
             &key_path,
             find_fixed_self_id(rule),
@@ -34,7 +35,7 @@ pub(in crate::canon) fn find_unknown_meter_reads(
     for (index, path_def) in entity_defs.paths.iter().enumerate() {
         let key_path = format!("paths[{index}]");
         let file_text = FileText::without_text(map::FILE);
-        entity_defs.push_unknown_reads(
+        entity_defs.push_unknown_meters(
             &file_text,
             &key_path,
             None,
@@ -202,9 +203,9 @@ impl EntityDefs<'_> {
         }
     }
 
-    /// The unknown lookups in `exprs`, at `key_path` in `file_text` and at each lookup's file
-    /// location.
-    fn push_unknown_reads(
+    /// The unknown meter variables in `exprs`, at `key_path` in `file_text` and at each
+    /// variable's file location.
+    fn push_unknown_meters(
         &self,
         file_text: &FileText,
         key_path: &str,
@@ -213,12 +214,12 @@ impl EntityDefs<'_> {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for expr in exprs {
-            for lookup in expr.collect_eval_lookups() {
+            for variable in expr.collect_variables() {
                 let Expr::Meter {
                     of,
                     id: meter_id,
                     file_location,
-                } = lookup
+                } = variable
                 else {
                     continue;
                 };

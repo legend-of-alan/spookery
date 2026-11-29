@@ -197,7 +197,7 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
     };
     let mut refusals = lint::rule::find_misplaced_target(&rule, &entry.id);
     if refusals.is_empty() {
-        refusals = lint::rule::find_failing_let_read(&rule, &entry.id);
+        refusals = lint::rule::find_failing_let_variable(&rule, &entry.id);
     }
     if refusals.is_empty() {
         Ok(rule)

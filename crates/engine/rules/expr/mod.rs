@@ -53,7 +53,7 @@ pub enum Expr {
         left: Box<Expr>,
         right: Box<Expr>,
     },
-    /// A lookup of a rule's `let:` id: its value, or with `keep`, the highest or lowest face of
+    /// A rule's `let:` id, a variable: its value, or with `keep`, the highest or lowest face of
     /// its one dice group.
     Let {
         id: String,
@@ -96,7 +96,7 @@ fn div_floor(left: i64, right: i64) -> Result<i64, Reason> {
 }
 
 impl Expr {
-    /// A value with no dice and no eval lookups. Overflow is not a value.
+    /// A value with no dice and no variables. Overflow is not a value.
     pub(crate) fn eval_constant(&self) -> Option<i64> {
         match self {
             Expr::Num(n) => Some(*n),
@@ -115,7 +115,7 @@ impl Expr {
         }
     }
 
-    /// Whether the number rolls dice. A `let:` lookup counts, since its value was rolled.
+    /// Whether the number rolls dice. A `let:` variable counts, since its value was rolled.
     pub(crate) fn needs_dice(&self) -> bool {
         match self {
             Expr::Dice { .. } | Expr::Let { .. } => true,
@@ -127,15 +127,16 @@ impl Expr {
         }
     }
 
-    /// Every meter and `let:` lookup in the number, left to right.
-    pub(crate) fn collect_eval_lookups(&self) -> Vec<&Expr> {
+    /// Every variable in the number, left to right: each meter and `let:` id, whose value eval
+    /// resolves at runtime.
+    pub(crate) fn collect_variables(&self) -> Vec<&Expr> {
         match self {
             Expr::Meter { .. } | Expr::Let { .. } => vec![self],
-            Expr::Neg(inner) => inner.collect_eval_lookups(),
+            Expr::Neg(inner) => inner.collect_variables(),
             Expr::Binary { left, right, .. } | Expr::Call { left, right, .. } => {
-                let mut lookups = left.collect_eval_lookups();
-                lookups.extend(right.collect_eval_lookups());
-                lookups
+                let mut variables = left.collect_variables();
+                variables.extend(right.collect_variables());
+                variables
             }
             Expr::Num(_) | Expr::Dice { .. } => Vec::new(),
         }
@@ -171,7 +172,7 @@ fn stamp_at(expr: &mut Expr, file_location: FileLocation) {
 /// Whether `word` can be a `let:` id: a bare word that a number reads back as that id, and
 /// not an entity word such as `self` or `world` or a call such as `min` or `high`.
 pub(crate) fn is_let_id(word: &str) -> bool {
-    let lookup = Expr::Let {
+    let variable = Expr::Let {
         id: word.to_string(),
         keep: None,
     };
@@ -180,5 +181,5 @@ pub(crate) fn is_let_id(word: &str) -> bool {
         Ok(grammar::Object::Actor(grammar::Actor::Id(_)))
     );
     let is_call = ["min", "max", "high", "low"].contains(&word);
-    Expr::parse(word) == Ok(lookup) && is_cast_id && !is_call
+    Expr::parse(word) == Ok(variable) && is_cast_id && !is_call
 }

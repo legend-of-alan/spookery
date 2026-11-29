@@ -1,5 +1,5 @@
 //! Lints that compile runs on one rule: a change rule with action fields, an outcome without
-//! an attempt, an attempt without a success list, a misplaced target, a `let:` lookup that fails, and
+//! an attempt, an attempt without a success list, a misplaced target, a `let:` variable that fails, and
 //! a broken partial band.
 
 use serde_saphyr::Spanned;
@@ -89,12 +89,12 @@ pub(in crate::canon) fn find_misplaced_target(
     vec![file_text.refuse_at_rule_id(rule.index, rule_id, message, &hint)]
 }
 
-/// The first `let:` lookup in `rule` that fails, refused on the line of `rule_id`: an id its
+/// The first `let:` variable in `rule` that fails, refused on the line of `rule_id`: an id its
 /// `let:` does not hold, an id a `let:` number reads at or above the line that holds it, or
 /// `high` or `low` of an id whose number is not one dice group with no keep. The `let:`
 /// numbers come first in `Rule::collect_exprs`, so the one at `expr_index` reads only the ids
 /// above it.
-pub(in crate::canon) fn find_failing_let_read(
+pub(in crate::canon) fn find_failing_let_variable(
     rule: &Rule,
     rule_id: &Spanned<String>,
 ) -> Vec<Diagnostic> {
@@ -102,8 +102,8 @@ pub(in crate::canon) fn find_failing_let_read(
     let lets = rule.lets.as_slice();
     for (expr_index, expr) in rule.collect_exprs().into_iter().enumerate() {
         let readable = lets.get(..expr_index).unwrap_or(lets);
-        for lookup in expr.collect_eval_lookups() {
-            let Expr::Let { id, keep } = lookup else {
+        for variable in expr.collect_variables() {
+            let Expr::Let { id, keep } = variable else {
                 continue;
             };
             let (message, hint) = match (readable.iter().find(|(bound, _)| bound == id), keep) {

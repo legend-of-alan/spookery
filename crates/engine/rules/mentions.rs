@@ -46,8 +46,8 @@ impl<'l> Mentions<'l> {
         for (id, _) in costs.into_iter().flat_map(|cost| &cost.items) {
             mentions.add_item_id("a cost's items:", id);
         }
-        for lookup in exprs.into_iter().flat_map(Expr::collect_eval_lookups) {
-            if let Expr::Meter { of, .. } = lookup {
+        for variable in exprs.into_iter().flat_map(Expr::collect_variables) {
+            if let Expr::Meter { of, .. } = variable {
                 mentions.add_entity("a number", of);
             }
         }

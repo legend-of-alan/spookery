@@ -29,7 +29,7 @@ pub(crate) mod story;
 mod verbs;
 
 use budget::Budget;
-use lint::entity_defs::{find_missing_components, find_unknown_meter_reads, EntityDefs};
+use lint::entity_defs::{find_missing_components, find_unknown_meters, EntityDefs};
 use lint::{find_unknown_modifiers, find_unknown_path_ids, find_unknown_rule_items};
 use map::Paths;
 use pack_files::{collect_files, collect_markdown_files, read_text};
@@ -268,7 +268,7 @@ pub fn load(root: &Path) -> Result<Canon, Vec<Diagnostic>> {
             paths,
             stories: &stories,
         };
-        diagnostics.extend(find_unknown_meter_reads(&entity_defs, &rules));
+        diagnostics.extend(find_unknown_meters(&entity_defs, &rules));
         diagnostics.extend(find_missing_components(&entity_defs, &rules));
     }
     if let Some(modifiers) = &modifiers {
