@@ -4,10 +4,8 @@ use crate::canon::map::{PathDef, OPEN};
 use crate::canon::Canon;
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
-use crate::pack_defs::grammar;
-use crate::pack_defs::rule::{
-    self, ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule,
-};
+use crate::pack_defs;
+use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::Reason;
 
 /// Change rules that set each other's watched values.
@@ -15,7 +13,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
     let rules: Vec<&Rule> = canon
         .rules
         .iter()
-        .filter(|rule| matches!(rule.kind, rule::Kind::Change(_)))
+        .filter(|rule| matches!(rule.kind, pack_defs::rule::Kind::Change(_)))
         .collect();
     let written: Vec<Vec<EffectWrite>> = rules
         .iter()
@@ -31,7 +29,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
             if from == to {
                 continue;
             }
-            let rule::Kind::Change(watch) = &rule.kind else {
+            let pack_defs::rule::Kind::Change(watch) = &rule.kind else {
                 continue;
             };
             if writes.iter().any(|write| sets_watch(watch, write)) {
@@ -60,7 +58,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
 pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in canon.rules.iter() {
-        let rule::Kind::Change(watch) = &rule.kind else {
+        let pack_defs::rule::Kind::Change(watch) = &rule.kind else {
             continue;
         };
         let recipients = classify_recipients(canon, watch);
@@ -206,7 +204,7 @@ fn watches_world(canon: &Canon, watch: &ChangeWatch) -> bool {
         ChangeWatch::Flag { id, .. } => {
             (id == OPEN && canon.paths.iter().any(PathDef::is_conditional))
                 || super::find_flag_objects(canon, id)
-                    .any(|of| !matches!(of, grammar::Object::Actor(_)))
+                    .any(|of| !matches!(of, pack_defs::grammar::Object::Actor(_)))
         }
         _ => false,
     }
@@ -219,9 +217,8 @@ fn watches_actor(canon: &Canon, watch: &ChangeWatch) -> bool {
         ChangeWatch::Meter { id, .. } => {
             canon.meters.get(id).is_some_and(meter::Def::is_actor_meter)
         }
-        ChangeWatch::Flag { id, .. } => {
-            super::find_flag_objects(canon, id).any(|of| matches!(of, grammar::Object::Actor(_)))
-        }
+        ChangeWatch::Flag { id, .. } => super::find_flag_objects(canon, id)
+            .any(|of| matches!(of, pack_defs::grammar::Object::Actor(_))),
         _ => false,
     }
 }
@@ -231,8 +228,10 @@ fn watches_actor(canon: &Canon, watch: &ChangeWatch) -> bool {
 pub(super) fn find_world_change_subjects(canon: &Canon) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in canon.rules.iter() {
-        let on_world =
-            matches!(&rule.kind, rule::Kind::Change(watch) if watches_world(canon, watch));
+        let on_world = matches!(
+            &rule.kind,
+            pack_defs::rule::Kind::Change(watch) if watches_world(canon, watch)
+        );
         let (message, hint) = if on_world && needs_subject(rule) {
             (
                 "watches a world change, which has no self and no here",
@@ -285,8 +284,8 @@ fn needs_subject(rule: &Rule) -> bool {
         _ => {}
     });
     let self_or_here = [
-        grammar::Object::Actor(grammar::Actor::Self_),
-        grammar::Object::Here,
+        pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Self_),
+        pack_defs::grammar::Object::Here,
     ];
     let entities = rule.collect_mentions().entities;
     is_needed || self_or_here.iter().any(|object| entities.contains(object))

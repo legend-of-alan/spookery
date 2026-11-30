@@ -1,7 +1,7 @@
 //! Reading the text of a number into its syntax tree, refusing what can never be a value.
 
+use crate::pack_defs;
 use crate::pack_defs::expr::{BinOp, Expr, Func, Keep};
-use crate::pack_defs::grammar;
 
 impl Expr {
     /// Parse one expression. A literal zero divisor, a dice group with no dice or faces, more than
@@ -201,8 +201,8 @@ impl Parser<'_> {
         {
             return Err(self.build_not_a_number_message());
         }
-        let of = match grammar::Object::parse(entity)? {
-            grammar::Object::Path(_) => {
+        let of = match pack_defs::grammar::Object::parse(entity)? {
+            pack_defs::grammar::Object::Path(_) => {
                 return Err(format!("'{entity}' is a path, which has no meters"))
             }
             of => of,

@@ -6,8 +6,9 @@ use std::collections::BTreeSet;
 use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Target};
+use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::rule::{self, Rule, TargetKind};
+use crate::pack_defs::rule::{Rule, TargetKind};
 use crate::rules::context::Context;
 use crate::rules::effect;
 use crate::rules::expand;
@@ -96,7 +97,7 @@ fn stamp_target(canon: &Canon, world: &ecs::World, presence: &Presence, intent: 
     };
     let keeps_empty = matches!(
         &rule.kind,
-        rule::Kind::Verb {
+        pack_defs::rule::Kind::Verb {
             target: TargetKind::None,
             ..
         }

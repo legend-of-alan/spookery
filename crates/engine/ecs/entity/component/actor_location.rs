@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::canon::map::Exit;
 use crate::canon::Canon;
+use crate::pack_defs;
 use crate::pack_defs::entity::{PathId, PlaceId};
-use crate::pack_defs::{entity, grammar};
 
 /// Where an actor stands: in a place, or on a path while they walk it, in neither place. The
 /// save writes a place as its id and a walk as `{path: <id>, to: <place>}`: a two-way path
@@ -73,8 +73,8 @@ impl ActorLocation {
         match self {
             ActorLocation::Place(place_id) => *place_id == *location_text,
             ActorLocation::Path { path_id, .. } => matches!(
-                grammar::Object::parse(location_text),
-                Ok(grammar::Object::Path(id)) if id == *path_id
+                pack_defs::grammar::Object::parse(location_text),
+                Ok(pack_defs::grammar::Object::Path(id)) if id == *path_id
             ),
         }
     }
@@ -129,7 +129,7 @@ impl fmt::Display for ActorLocation {
         match self {
             ActorLocation::Place(id) => write!(f, "{id}"),
             ActorLocation::Path { path_id, .. } => {
-                write!(f, "{}", entity::Id::Path(path_id.clone()))
+                write!(f, "{}", pack_defs::entity::Id::Path(path_id.clone()))
             }
         }
     }

@@ -1,8 +1,8 @@
 //! A number in a rule: its arithmetic and the walks over its syntax tree. `parse` reads text into
 //! the tree and `eval` reads the tree to a value, drawing its dice.
 
+use crate::pack_defs;
 use crate::pack_defs::expr::{BinOp, Expr, FileLocation, Func};
-use crate::pack_defs::grammar;
 use crate::Reason;
 
 pub(crate) mod eval;
@@ -124,8 +124,10 @@ pub(crate) fn is_let_id(word: &str) -> bool {
         keep: None,
     };
     let is_cast_id = matches!(
-        grammar::Object::parse(word),
-        Ok(grammar::Object::Actor(grammar::Actor::Id(_)))
+        pack_defs::grammar::Object::parse(word),
+        Ok(pack_defs::grammar::Object::Actor(
+            pack_defs::grammar::Actor::Id(_)
+        ))
     );
     let is_call = ["min", "max", "high", "low"].contains(&word);
     Expr::parse(word) == Ok(variable) && is_cast_id && !is_call

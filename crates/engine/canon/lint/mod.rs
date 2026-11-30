@@ -11,10 +11,10 @@ use crate::canon::map::{self, PathDef, OPEN};
 use crate::canon::{item, place, Canon};
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::modifier;
+use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::entity::PlaceId;
 use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
-use crate::pack_defs::{self, grammar};
 use crate::rules::cond;
 
 /// Paths whose ends are not places, and items a path names but the pack does not.
@@ -302,7 +302,10 @@ fn find_teleport_verbs(canon: &Canon) -> Vec<Diagnostic> {
 }
 
 /// The entities a rule can make hold flag `id`: the `of` of each flag effect that writes it.
-fn find_flag_objects<'c>(canon: &'c Canon, id: &str) -> impl Iterator<Item = &'c grammar::Object> {
+fn find_flag_objects<'c>(
+    canon: &'c Canon,
+    id: &str,
+) -> impl Iterator<Item = &'c pack_defs::grammar::Object> {
     let mut objects = Vec::new();
     for rule in canon.rules.iter() {
         rule.visit_templates(|effect| match effect {

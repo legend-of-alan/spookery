@@ -266,20 +266,20 @@ fn build_effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
     let mira = ActorId::from("mira");
     let kind = match step {
         Step::Item(entity_id, id, delta) => {
-            let (actor_id, place) = match entity_id {
+            let (actor_id, place_id) = match entity_id {
                 entity::Id::Actor(id) => (Some(id.clone()), None),
                 _ => (None, Some("docks_shop".into())),
             };
             effect::Kind::Item {
                 actor_id,
-                place,
+                place_id,
                 id: id.to_string(),
                 delta: *delta,
                 max: None,
             }
         }
         Step::Meter(entity_id, key, delta) => effect::Kind::Meter {
-            entity: entity_id.clone(),
+            entity_id: entity_id.clone(),
             key: key.to_string(),
             write: meter::Write::Offset(*delta),
         },
@@ -290,7 +290,7 @@ fn build_effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
             ticks: 3,
         },
         Step::Flag(entity_id, key, value) => effect::Kind::Flag {
-            entity: entity_id.clone(),
+            entity_id: entity_id.clone(),
             key: key.to_string(),
             value: *value,
         },

@@ -109,7 +109,7 @@ fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
     for effect in &record.effects {
         let effect::Kind::Item {
             actor_id,
-            place,
+            place_id,
             id,
             delta,
             ..
@@ -117,7 +117,7 @@ fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
         else {
             continue;
         };
-        if place.is_some() || *actor_id != Some("rowan".into()) || id != "lamp_oil" {
+        if place_id.is_some() || *actor_id != Some("rowan".into()) || id != "lamp_oil" {
             continue;
         }
         match nets

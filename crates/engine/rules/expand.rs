@@ -5,8 +5,8 @@ use crate::ecs::component::meter;
 use crate::ecs::component::ActorLocation;
 use crate::entity;
 use crate::intent::Target;
+use crate::pack_defs;
 use crate::pack_defs::expr::Expr;
-use crate::pack_defs::grammar;
 use crate::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::round::dice::Roller;
 use crate::rules::context::Context;
@@ -116,7 +116,7 @@ fn push_effects(
     match template {
         EffectTemplate::Flag { of, id, value } => {
             let kind = effect::Kind::Flag {
-                entity: of.resolve_entity_id(context)?,
+                entity_id: of.resolve_entity_id(context)?,
                 key: id.clone(),
                 value: *value,
             };
@@ -161,7 +161,7 @@ fn push_effects(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Meter {
-                    entity: entity_id,
+                    entity_id,
                     key: id.clone(),
                     write,
                 },
@@ -181,7 +181,7 @@ fn push_effects(
                 &intent.id,
                 effect::Kind::Item {
                     actor_id,
-                    place: place_id,
+                    place_id,
                     id: item_id,
                     delta: eval::roll_number(context, add, dice)?,
                     max: (max.as_ref())
@@ -227,10 +227,12 @@ fn push_effects(
             ));
         }
         EffectTemplate::Narrate { to, text } => {
-            let recipient_ids = match to {
+            let to_ids = match to {
                 NarrateAudience::Here => world.list_actors_at(context.resolve_actor_place_id()?),
                 NarrateAudience::Self_ => {
-                    vec![grammar::Actor::Self_.resolve_actor_id(context)?.clone()]
+                    vec![pack_defs::grammar::Actor::Self_
+                        .resolve_actor_id(context)?
+                        .clone()]
                 }
                 NarrateAudience::Actors(ids) => ids.clone(),
                 NarrateAudience::Present => context.presence.actors_present.clone(),
@@ -239,7 +241,7 @@ fn push_effects(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Narrate {
-                    to: recipient_ids,
+                    to_ids,
                     text: text.clone(),
                 },
             ));
@@ -298,7 +300,9 @@ fn eval_meter_offset(
 
 fn build_move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Reason> {
     let intent = context.intent;
-    let actor_id = grammar::Actor::Self_.resolve_actor_id(context)?.clone();
+    let actor_id = pack_defs::grammar::Actor::Self_
+        .resolve_actor_id(context)?
+        .clone();
     let from = context
         .world
         .actors()

@@ -2,10 +2,10 @@
 
 use std::collections::BTreeSet;
 
+use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::cost::Cost;
 use crate::pack_defs::expr::Expr;
-use crate::pack_defs::grammar;
 use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule, TargetKind};
 
 /// What a rule's or exit's lines name, borrowed from those lines (`'l`) and sorted into entities,
@@ -14,7 +14,7 @@ use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule, TargetKind};
 #[derive(Default)]
 pub(crate) struct Mentions<'l> {
     /// The entities other than `target`, in the order written.
-    pub(crate) entities: Vec<grammar::Object>,
+    pub(crate) entities: Vec<pack_defs::grammar::Object>,
     /// The item ids other than `target`, each once.
     pub(crate) item_ids: BTreeSet<&'l str>,
     /// Each key that says `target`, as written and in the order written, with what the verb
@@ -54,27 +54,29 @@ impl<'l> Mentions<'l> {
         mentions
     }
 
-    fn add_entity(&mut self, key: &'static str, of: &grammar::Object) {
+    fn add_entity(&mut self, key: &'static str, of: &pack_defs::grammar::Object) {
         match of {
-            grammar::Object::Actor(actor) => self.add_actor(key, actor),
+            pack_defs::grammar::Object::Actor(actor) => self.add_actor(key, actor),
             of => self.entities.push(of.clone()),
         }
     }
 
     /// As `add_entity`, but `target` may also be an exit: a flag on its path.
-    fn add_flag_entity(&mut self, key: &'static str, of: &grammar::Object) {
+    fn add_flag_entity(&mut self, key: &'static str, of: &pack_defs::grammar::Object) {
         match of {
-            grammar::Object::Actor(grammar::Actor::Target) => {
+            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Target) => {
                 self.add_target(key, &[TargetKind::Actor, TargetKind::Path]);
             }
             of => self.add_entity(key, of),
         }
     }
 
-    fn add_actor(&mut self, key: &'static str, actor: &grammar::Actor) {
+    fn add_actor(&mut self, key: &'static str, actor: &pack_defs::grammar::Actor) {
         match actor {
-            grammar::Actor::Target => self.add_target(key, &[TargetKind::Actor]),
-            actor => self.entities.push(grammar::Object::Actor(actor.clone())),
+            pack_defs::grammar::Actor::Target => self.add_target(key, &[TargetKind::Actor]),
+            actor => self
+                .entities
+                .push(pack_defs::grammar::Object::Actor(actor.clone())),
         }
     }
 
