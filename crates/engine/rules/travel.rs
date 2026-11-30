@@ -1,18 +1,19 @@
 //! Exits, admission, and the journeys that follow them.
 
-use crate::canon::map::{Exit, PathDef, OPEN};
-use crate::canon::Canon;
 use crate::ecs::entity::globals;
 use crate::ecs::{self, component, PendingAction, Presence};
 use crate::entity;
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
+use crate::pack_defs::map::PathDef;
 use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
+use crate::pack_defs::PackDefs;
 use crate::round::Ledger;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
+use crate::rules::exit::{self, Exit};
 use crate::rules::gate;
 use crate::rules::lines::get_place_name;
 use crate::Reason;
@@ -20,10 +21,10 @@ use spookery_protocol::ExitView;
 
 /// The exit this rule travels by: the one its first `location via` that is not a teleport
 /// names, in a nested attempt too. `None` when the rule does not travel.
-pub(crate) fn find_exit<'c>(
-    context: &Context<'c, '_>,
+pub(crate) fn find_exit<'d>(
+    context: &Context<'d, '_>,
     rule: &Rule,
-) -> Result<Option<Exit<'c>>, gate::Refusal> {
+) -> Result<Option<Exit<'d>>, gate::Refusal> {
     let via = (rule.collect_templates().into_iter()).find_map(|effect| match effect {
         EffectTemplate::Move {
             to: MoveDestination::Via(via),
@@ -41,19 +42,19 @@ pub(crate) fn find_exit<'c>(
 
 /// The exit `via` names from the actor's place, or `NO_EXIT`. `via: target` is the intent's
 /// path target, and `None` when the target is not a path; any other word is a path id.
-pub(crate) fn find_exit_via<'c>(
-    context: &Context<'c, '_>,
+pub(crate) fn find_exit_via<'d>(
+    context: &Context<'d, '_>,
     via: &str,
-) -> Result<Option<Exit<'c>>, Reason> {
+) -> Result<Option<Exit<'d>>, Reason> {
     let path_id = match (via, &context.intent.target) {
         ("target", Target::Path(path_id)) => path_id.clone(),
         ("target", _) => return Ok(None),
         (path_id, _) => PathId::from(path_id),
     };
     let actors = context.world.actors();
-    let location =
+    let position =
         (context.intent.actor_id.as_ref()).and_then(|id| actors.get::<component::Place>(id).get());
-    let exit = location.and_then(|location| location.get_exit(context.canon, &path_id));
+    let exit = position.and_then(|position| position.get_exit(context.defs, &path_id));
     exit.map(Some).ok_or(Reason::NoExit)
 }
 
@@ -86,17 +87,17 @@ pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal>
 }
 
 fn is_revealed(world: &ecs::World, actor_id: &ActorId, exit: Exit<'_>) -> bool {
-    let Some(key) = &exit.path_def.revealed_by else {
+    let Some(flag_id) = &exit.path_def.revealed_by_flag_id else {
         return true;
     };
     world
         .actors()
         .get::<component::Flag>(actor_id)
-        .contains(key)
+        .contains(flag_id)
         || world
             .globals()
             .get::<component::Flag>(&globals::Id)
-            .contains(key)
+            .contains(flag_id)
 }
 
 /// Locked: the path has an `if` and its `open` flag is not set.
@@ -104,7 +105,7 @@ fn is_locked(world: &ecs::World, path_def: &PathDef) -> bool {
     let open = world
         .paths()
         .get::<component::Flag>(&path_def.id)
-        .contains(OPEN);
+        .contains(exit::OPEN_FLAG_ID);
     path_def.is_conditional() && !open
 }
 
@@ -112,13 +113,13 @@ fn is_locked(world: &ecs::World, path_def: &PathDef) -> bool {
 /// written as no one, under the intent `open:<path>`. Runs at the end of each round, after
 /// triggers.
 pub(crate) fn open_conditional_paths(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &mut ecs::World,
     presence: &Presence,
     ledger: &mut Ledger,
 ) {
     let mut opens = Vec::new();
-    let locked_path_defs = canon
+    let locked_path_defs = defs
         .paths
         .iter()
         .filter(|path_def| is_locked(world, path_def));
@@ -129,7 +130,7 @@ pub(crate) fn open_conditional_paths(
         let meets_if = from_place_ids.any(|from_place_id| {
             (world.list_actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
-                cond::eval_if(canon, world, presence, actor_id, "travel", target, if_)
+                cond::eval_if(defs, world, presence, actor_id, "travel", target, if_)
             })
         });
         if !meets_if {
@@ -139,14 +140,14 @@ pub(crate) fn open_conditional_paths(
         let intent = Intent::new(id, world.round_index, None, Source::Engine, "open", target);
         let kind = effect::Kind::Flag {
             entity_id: entity::Id::Path(path_def.id.clone()),
-            key: OPEN.to_string(),
+            key: exit::OPEN_FLAG_ID.to_string(),
             value: true,
         };
         opens.push((Effect::new(None, &intent.id, kind), intent));
     }
     for (effect, intent) in opens {
         let point = world.build_savepoint();
-        match effect.clone().apply(canon, world, presence, &intent) {
+        match effect.clone().apply(defs, world, presence, &intent) {
             Ok(()) => ledger.effects.push(effect),
             Err(code) => {
                 world.rollback(point);
@@ -159,14 +160,14 @@ pub(crate) fn open_conditional_paths(
 /// The exits of `place_id` this actor is allowed to see. An exit not yet revealed to them stays
 /// off the list.
 pub(crate) fn list_exits_at(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
     place_id: &str,
 ) -> Vec<ExitView> {
-    (canon.paths.list_exits(place_id))
+    (defs.paths.list_exits(place_id))
         .filter(|exit| is_revealed(world, actor_id, *exit))
-        .map(|exit| build_exit_view(canon, world, actor_id, exit))
+        .map(|exit| build_exit_view(defs, world, actor_id, exit))
         .collect()
 }
 
@@ -174,7 +175,7 @@ pub(crate) fn list_exits_at(
 /// cannot be read), and whether it is locked. The ticks are read against a travel intent with no
 /// id, with no one seated, since a number reads no presence.
 pub(crate) fn build_exit_view(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
     exit: Exit<'_>,
@@ -188,12 +189,12 @@ pub(crate) fn build_exit_view(
         Target::Path(exit.path_def.id.clone()),
     );
     let presence = Presence::default();
-    let context = Context::new(canon, world, &presence, &travel_intent);
+    let context = Context::new(defs, world, &presence, &travel_intent);
     ExitView {
         path_id: exit.path_def.id.to_string(),
-        name: exit.name(canon).to_string(),
+        name: exit.get_name(defs).to_string(),
         place_id: exit.to_place_id().to_string(),
-        place_name: get_place_name(canon, exit.to_place_id().as_str()).unwrap_or_default(),
+        place_name: get_place_name(defs, exit.to_place_id().as_str()).unwrap_or_default(),
         ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
         locked: is_locked(world, exit.path_def),
     }
@@ -201,13 +202,13 @@ pub(crate) fn build_exit_view(
 
 /// Every actor notes the exits they see where they stand, for `map`. Runs once at the end
 /// of each round, after triggers, so an exit a flag reveals is seen in the round the flag is set.
-pub(crate) fn note_exits(canon: &Canon, world: &mut ecs::World) -> Result<(), Reason> {
+pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::World) -> Result<(), Reason> {
     let actors = world.actors().query::<(ActorId, &component::Place)>();
     let seen: Vec<(ActorId, PlaceId, Vec<String>)> = (actors.iter())
-        .filter_map(|(actor_id, location)| Some((actor_id, location.place_id()?)))
-        .filter(|(_, place_id)| canon.places.contains_key(*place_id))
+        .filter_map(|(actor_id, position)| Some((actor_id, position.place_id()?)))
+        .filter(|(_, place_id)| defs.places.contains_key(*place_id))
         .map(|(actor_id, place_id)| {
-            let exits = list_visible_exits(canon, world, actor_id);
+            let exits = list_visible_exits(defs, world, actor_id);
             let path_ids = exits.into_iter().map(|exit| exit.path_id).collect();
             (actor_id.clone(), place_id.clone(), path_ids)
         })
@@ -221,13 +222,13 @@ pub(crate) fn note_exits(canon: &Canon, world: &mut ecs::World) -> Result<(), Re
 
 /// The exits of this actor's place that they are allowed to see.
 pub(crate) fn list_visible_exits(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
 ) -> Vec<ExitView> {
-    let place = world.actors().get::<component::Place>(actor_id).place_id();
-    place.map_or(Vec::new(), |place| {
-        list_exits_at(canon, world, actor_id, place.as_str())
+    let place_id = world.actors().get::<component::Place>(actor_id).place_id();
+    place_id.map_or(Vec::new(), |place_id| {
+        list_exits_at(defs, world, actor_id, place_id.as_str())
     })
 }
 

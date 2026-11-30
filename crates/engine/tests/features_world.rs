@@ -58,12 +58,12 @@ pub fn split_line(line: &str) -> (&str, Option<&str>) {
         .map_or((line, None), |(head, rest)| (head, Some(rest)))
 }
 
-/// The id of the cast member or place in `canon` whose name is `text`; any other text, such as
+/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
 /// an id or an exit address, as written.
-pub fn resolve_id(canon: &spookery_engine::testing::Canon, text: &str) -> String {
-    let cast = canon.cast.keys().map(spookery_engine::ActorId::as_str);
-    let mut ids = cast.chain(canon.places.keys().map(spookery_engine::PlaceId::as_str));
-    let named = ids.find(|id| canon.get_name(id) == Some(text));
+pub fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) -> String {
+    let cast = defs.cast.keys().map(spookery_engine::ActorId::as_str);
+    let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
+    let named = ids.find(|id| defs.get_name(id) == Some(text));
     named.unwrap_or(text).to_string()
 }
 

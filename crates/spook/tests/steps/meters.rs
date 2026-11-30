@@ -7,7 +7,7 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::replay_world;
-use spookery_engine::{canon, component, entity, globals, ActorId, Meter, Note, Presence};
+use spookery_engine::{component, entity, globals, loader, ActorId, Meter, Note, Presence};
 
 use super::common::{add_verb, replace_in_file};
 use super::host;
@@ -125,7 +125,7 @@ fn mira_declares_a_meter(world: &mut World, key: String) {
 
 #[when(expr = "the pack loads")]
 fn the_pack_loads(world: &mut World) {
-    canon::load(find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
+    loader::load(find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
 }
 
 #[then(expr = "Mira has a shop_day meter")]

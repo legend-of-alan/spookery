@@ -51,7 +51,7 @@ fn handle_verb(
     line: &str,
 ) -> Result<Vec<spookery_engine::round::Output>, spookery_engine::Refusal> {
     let mut session = super::rules::open(pack);
-    let actor = resolve_id(session.canon(), actor);
+    let actor = resolve_id(session.defs(), actor);
     let (verb, target) = split_line(line);
     let nobody = spookery_engine::Presence::default();
     session.queue_player_verb(&nobody, &actor.into(), verb, target)?;

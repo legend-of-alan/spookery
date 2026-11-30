@@ -1,4 +1,4 @@
-//! Meter bounds from the pack, and the live value on its entity.
+//! Lookups in the pack's meters, and a meter's live value on its entity.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,23 +8,10 @@ use crate::ecs::entity::{self, in_collection};
 use crate::ecs::prelude::*;
 use crate::ecs::{Reader, Save, Writer};
 use crate::pack_defs;
+use crate::pack_defs::PackDefs;
 use crate::Reason;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Def {
-    /// What a player reads for the meter, or empty when the pack gives none.
-    pub name: String,
-    pub min: i64,
-    pub base_cap: i64,
-    pub max: i64,
-    pub base: i64,
-    /// Kept off the players' views.
-    pub hidden: bool,
-    /// The entity the meter is on, from the file that declares it. `None` is every actor.
-    pub entity_id: Option<pack_defs::entity::Id>,
-}
-
-impl Def {
+impl pack_defs::meter::Def {
     /// Whether this meter is on `id`.
     pub fn is_on(&self, id: entity::IdRef<'_>) -> bool {
         match &self.entity_id {
@@ -39,6 +26,20 @@ impl Def {
     }
 }
 
+impl PackDefs {
+    /// The def of meter `meter_id` on `id`, when that meter is on that entity.
+    pub(crate) fn get_meter_def(
+        &self,
+        entity_id: entity::IdRef<'_>,
+        meter_id: &str,
+    ) -> Option<&pack_defs::meter::Def> {
+        match entity_id {
+            entity::IdRef::Global => self.world_meters.get(meter_id),
+            _ => self.meters.get(meter_id).filter(|def| def.is_on(entity_id)),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Meter {
@@ -48,7 +49,7 @@ pub struct Meter {
 
 impl Meter {
     /// The meter an entity with no save row reads: `def`'s base, with no offset.
-    pub fn at_base(def: &Def) -> Meter {
+    pub fn at_base(def: &pack_defs::meter::Def) -> Meter {
         Meter {
             base: def.base,
             offset: 0,
@@ -65,12 +66,16 @@ pub enum Write {
 
 /// `base` is inside `[min, base_cap]`, and `base + offset` fits in `i64`.
 /// A sum outside `[min, max]` still returns true. `clamp_value` clamps that.
-pub(crate) fn is_storable(def: &Def, base: i64, offset: i64) -> bool {
+pub(crate) fn is_storable(def: &pack_defs::meter::Def, base: i64, offset: i64) -> bool {
     (def.min..=def.base_cap).contains(&base) && base.checked_add(offset).is_some()
 }
 
 /// `base + offset`, plus what the entity's modifiers add to this meter, clamped to the bounds.
-pub(crate) fn clamp_value(def: &Def, meter: &Meter, modifiers: i64) -> Result<i64, Reason> {
+pub(crate) fn clamp_value(
+    def: &pack_defs::meter::Def,
+    meter: &Meter,
+    modifiers: i64,
+) -> Result<i64, Reason> {
     let sum = meter
         .base
         .checked_add(meter.offset)
@@ -80,7 +85,7 @@ pub(crate) fn clamp_value(def: &Def, meter: &Meter, modifiers: i64) -> Result<i6
 }
 
 /// `meter` with its offset moved by `delta` inside `def`'s bounds.
-fn shift(meter: Meter, def: &Def, delta: i64) -> Result<Meter, Reason> {
+fn shift(meter: Meter, def: &pack_defs::meter::Def, delta: i64) -> Result<Meter, Reason> {
     let offset = meter.offset.checked_add(delta).ok_or(Reason::OutOfRange)?;
     if !is_storable(def, meter.base, offset) {
         return Err(Reason::OutOfRange);
@@ -97,7 +102,7 @@ impl<E: entity::Has<Meter, Store = entity::MapStore<E, Meter>>> Ref<'_, E, Meter
     /// Meter `entry_id` as the entity holds it: its save row, or `Meter::at_base` when it has
     /// none. `None` when the entity does not carry the meter.
     pub fn get_or_base(&self, entry_id: &str) -> Option<Meter> {
-        let def = (self.entities.canon).get_meter_def(self.id.as_id_ref(), entry_id)?;
+        let def = (self.entities.defs).get_meter_def(self.id.as_id_ref(), entry_id)?;
         let meter = self.get(entry_id).copied();
         (self.entities.contains(self.id)).then(|| meter.unwrap_or(Meter::at_base(def)))
     }
@@ -110,7 +115,7 @@ impl<E: entity::Has<Meter, Store = entity::MapStore<E, Meter>>> Mut<'_, E, Meter
     pub fn shift(&mut self, entry_id: &str, delta: i64) -> Result<(), Reason> {
         self.check_exists()?;
         let id = self.id.as_id_ref();
-        let def = (self.writer.canon.get_meter_def(id, entry_id)).ok_or(Reason::UnknownId)?;
+        let def = (self.writer.defs.get_meter_def(id, entry_id)).ok_or(Reason::UnknownId)?;
         let pack_base = Meter::at_base(def);
         let entry = (self.id.clone(), entry_id.to_string());
         let meter = self.store().get(&entry).copied().unwrap_or(pack_base);
@@ -141,17 +146,17 @@ impl Ref<'_, Save, Meter> {
     /// bounds, plus an actor's modifiers (`modifier::read_value`). `UNKNOWN_ID` when the entity
     /// does not carry the meter.
     pub fn read_value(&self, entry_id: &str) -> Result<i64, Reason> {
-        let (save, canon) = (self.entities.components, self.entities.canon);
+        let (save, defs) = (self.entities.components, self.entities.defs);
         match self.id {
             pack_defs::entity::Id::Actor(actor_id) => {
-                modifier::read_value(Reader::new(&save.actors, canon), actor_id, entry_id)
+                modifier::read_value(Reader::new(&save.actors, defs), actor_id, entry_id)
             }
             id => {
-                let def = canon
+                let def = defs
                     .get_meter_def(id.as_ref(), entry_id)
                     .ok_or(Reason::UnknownId);
                 let meter = in_collection!(id, [&save], |entities, id| {
-                    Reader::new(entities, canon)
+                    Reader::new(entities, defs)
                         .get::<Meter>(id)
                         .get_or_base(entry_id)
                 });
@@ -164,9 +169,9 @@ impl Ref<'_, Save, Meter> {
 impl Mut<'_, Save, Meter> {
     /// As on its collection.
     pub fn shift(&mut self, entry_id: &str, delta: i64) -> Result<(), Reason> {
-        let (transaction, canon) = (&mut *self.writer.transaction, self.writer.canon);
+        let (transaction, defs) = (&mut *self.writer.transaction, self.writer.defs);
         in_collection!(self.id, [&mut self.writer.components], |entities, id| {
-            Writer::new(entities, transaction, canon)
+            Writer::new(entities, transaction, defs)
                 .get_mut::<Meter>(id)
                 .shift(entry_id, delta)
         })
@@ -174,9 +179,9 @@ impl Mut<'_, Save, Meter> {
 
     /// As on its collection: migrate and fixtures.
     pub fn set(&mut self, entry_id: &str, meter: Option<Meter>) -> Result<(), Reason> {
-        let (transaction, canon) = (&mut *self.writer.transaction, self.writer.canon);
+        let (transaction, defs) = (&mut *self.writer.transaction, self.writer.defs);
         in_collection!(self.id, [&mut self.writer.components], |entities, id| {
-            Writer::new(entities, transaction, canon)
+            Writer::new(entities, transaction, defs)
                 .get_mut::<Meter>(id)
                 .set(entry_id, meter)
         })
@@ -187,8 +192,8 @@ impl Mut<'_, Save, Meter> {
 mod tests {
     use super::*;
 
-    fn build_vigor() -> Def {
-        Def {
+    fn build_vigor() -> pack_defs::meter::Def {
+        pack_defs::meter::Def {
             name: String::new(),
             min: 0,
             base_cap: 100,

@@ -4,33 +4,26 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::canon::meters::{self, MeterYaml};
-use crate::canon::pack_files::Page;
-use crate::canon::refusal::{Diagnostics, FileText, Locator};
-use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::ecs::component::meter;
 use crate::entity;
+use crate::loader::meters::{self, MeterYaml};
+use crate::loader::pack_files::Page;
+use crate::loader::refusal::{Diagnostics, FileText, Locator};
+use crate::loader::rule_list::{self, parse::RuleYaml};
+use crate::pack_defs;
 use crate::pack_defs::entity::PlaceId;
 use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "place";
 
-#[derive(Clone)]
-pub struct Def {
-    /// The name a player reads, the id when the pack gives none.
-    pub name: String,
-    pub body: String,
-}
-
-/// The meters one place file declares, by that file, for `canon::load` to add once the meters
+/// The meters one place file declares, by that file, for `loader::load` to add once the meters
 /// every actor carries have loaded.
-pub(super) type MetersByFile = Vec<(String, BTreeMap<String, meter::Def>)>;
+pub(super) type MetersByFile = Vec<(String, BTreeMap<String, pack_defs::meter::Def>)>;
 
 /// One place page into `places` and its meters into `meters`, and its rules.
 pub(super) fn add(
     page: Page,
-    places: &mut BTreeMap<PlaceId, Def>,
+    places: &mut BTreeMap<PlaceId, pack_defs::place::Def>,
     meters: &mut MetersByFile,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
@@ -54,7 +47,7 @@ pub(super) fn add(
     }
     places.insert(
         id,
-        Def {
+        pack_defs::place::Def {
             name: yaml.name.unwrap_or_else(|| yaml.id.clone()),
             body: page.body,
         },

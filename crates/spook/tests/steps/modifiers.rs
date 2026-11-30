@@ -102,7 +102,7 @@ fn hold(pack: &Path, id: &str, stacks: Vec<i64>, left: u64) {
     support::edit_save(pack, |now| {
         let until = now.world_time + left;
         let modifier = Modifier {
-            meter: now.canon().modifiers[id].meter.clone(),
+            meter_id: now.defs().modifiers[id].meter_id.clone(),
             until,
             max_ticks: left,
             stacks,

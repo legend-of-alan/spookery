@@ -1,19 +1,18 @@
-//! `world/map.yaml`: every path between places, each path as an exit from a place it leaves,
-//! and the index of each place's exits.
+//! `world/map.yaml`: every path between places, and the index of each place's exits.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::canon::refusal::{Diagnostics, FileText};
-use crate::canon::rule_list;
-use crate::canon::Canon;
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::ecs::component::ActorLocation;
+use crate::loader::refusal::{Diagnostics, FileText};
+use crate::loader::rule_list;
+use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::cost::Cost;
 use crate::pack_defs::entity::{PathId, PlaceId};
 use crate::pack_defs::expr::Expr;
+use crate::pack_defs::map::PathDef;
 use crate::pack_defs::rule::TargetKind;
 use crate::rules::mentions;
 
@@ -86,7 +85,7 @@ fn compile(index: usize, entry: &PathYaml) -> Result<PathDef, Vec<Diagnostic>> {
         cost,
         if_,
         locked_text: entry.locked_text.clone(),
-        revealed_by: entry.revealed_by.clone(),
+        revealed_by_flag_id: entry.revealed_by_flag_id.clone(),
     };
     if let Some((key, _)) = path_def
         .collect_mentions()
@@ -119,56 +118,7 @@ fn split_ends(line: &str) -> Option<([PlaceId; 2], bool)> {
     Some(([place(first)?, place(second)?], bidirectional))
 }
 
-/// The one flag a path with an `if` carries, set once someone at either end meets the `if`.
-pub(crate) const OPEN: &str = "open";
-
-/// What the pack says about one path.
-#[derive(Clone, Debug)]
-pub struct PathDef {
-    /// The pack's `id`, or `<first place id>.<second place id>` when it leaves it out.
-    pub id: PathId,
-    /// What a player reads for it at either end. Left out, each end reads the place it goes to.
-    pub name: Option<String>,
-    /// The two places the entry names, in its order.
-    pub end_place_ids: [PlaceId; 2],
-    /// The entry says `<->`.
-    pub bidirectional: bool,
-    /// `cost.ticks` is the game time the walk takes.
-    pub cost: Cost,
-    pub if_: Vec<Cond>,
-    pub locked_text: String,
-    /// The flag that shows the exit, to an actor who carries it or to everyone once the world
-    /// does. An exit without one is always shown.
-    pub revealed_by: Option<String>,
-}
-
 impl PathDef {
-    /// The path walked toward `to_place_id`: from its first end, or from its second when it
-    /// goes both ways. `None` when it does not lead there.
-    pub(crate) fn get_exit_to(&self, to_place_id: &str) -> Option<Exit<'_>> {
-        let [first, second] = &self.end_place_ids;
-        let from_place_id = if second == to_place_id { first } else { second };
-        self.get_exit_from(from_place_id.as_str())
-            .filter(|exit| exit.to_place_id() == to_place_id)
-    }
-
-    /// This path as an exit from `from_place_id`: from its first end, or from its second when it
-    /// goes both ways. `None` when it does not leave `from_place_id`.
-    pub fn get_exit_from(&self, from_place_id: &str) -> Option<Exit<'_>> {
-        let [first, second] = &self.end_place_ids;
-        let from_place_id = if first == from_place_id {
-            first
-        } else if self.bidirectional && second == from_place_id {
-            second
-        } else {
-            return None;
-        };
-        Some(Exit {
-            path_def: self,
-            from_place_id,
-        })
-    }
-
     /// Every number the path holds: its cost's, then its conds'.
     pub(super) fn collect_exprs(&self) -> Vec<&Expr> {
         let cond_numbers = self.if_.iter().flat_map(Cond::collect_exprs);
@@ -179,63 +129,9 @@ impl PathDef {
     pub(super) fn collect_mentions(&self) -> mentions::Mentions<'_> {
         mentions::Mentions::of(&self.if_, [&self.cost], self.collect_exprs())
     }
-
-    /// The path has an `if`, so the exit can stay locked until it opens.
-    pub(crate) fn is_conditional(&self) -> bool {
-        !self.if_.is_empty()
-    }
-
-    /// Whether the path has flag `key`: only `open`, and only on a path with an `if`.
-    pub(crate) fn has_flag(&self, key: &str) -> bool {
-        key == OPEN && self.is_conditional()
-    }
 }
 
-/// A path as seen from a place it leaves.
-#[derive(Clone, Copy, Debug)]
-pub struct Exit<'c> {
-    pub path_def: &'c PathDef,
-    pub from_place_id: &'c PlaceId,
-}
-
-impl<'c> Exit<'c> {
-    /// Where it goes: the end of its path that it does not leave from.
-    pub(crate) fn to_place_id(self) -> &'c PlaceId {
-        let [first, second] = &self.path_def.end_place_ids;
-        if first == self.from_place_id {
-            second
-        } else {
-            first
-        }
-    }
-
-    /// Where someone walking this exit stands: on its path, heading where it leads.
-    pub fn build_walker_position(self) -> ActorLocation {
-        ActorLocation::Path {
-            path_id: self.path_def.id.clone(),
-            to_place_id: self.to_place_id().clone(),
-        }
-    }
-
-    /// The name a player reads: its path's name, or else the name of the place it goes to. A
-    /// loaded canon has a place at every end, so the empty name never shows.
-    pub(crate) fn name(self, canon: &'c Canon) -> &'c str {
-        match &self.path_def.name {
-            Some(name) => name,
-            None => (canon.places.get(self.to_place_id())).map_or("", |place| &place.name),
-        }
-    }
-}
-
-/// The pack's paths, and the index of each place's exits and of each path's id.
-pub struct Paths {
-    path_defs: Vec<PathDef>,
-    /// Each place's exits, as indexes into `path_defs` in file order.
-    exit_def_indexes_by_place_id: BTreeMap<PlaceId, Vec<usize>>,
-    def_index_by_path_id: BTreeMap<PathId, usize>,
-}
-
-impl Paths {
+impl pack_defs::map::Paths {
     /// Index each path's id and each place's exits from `path_defs`, in file order: a path goes
     /// under its first place, and under its second too when it goes both ways. Two paths with one
     /// id are refused.
@@ -270,32 +166,6 @@ impl Paths {
             def_index_by_path_id,
         })
     }
-
-    pub fn get(&self, id: &PathId) -> Option<&PathDef> {
-        (self.def_index_by_path_id.get(id)).map(|&index| &self.path_defs[index])
-    }
-
-    /// Every path's id, in id order.
-    pub(crate) fn list_ids(&self) -> impl Iterator<Item = &PathId> {
-        self.def_index_by_path_id.keys()
-    }
-
-    /// The exits of `from_place_id`, in the file order of their paths. The place id the iterator
-    /// reads is the index's own key, so it borrows only `self`.
-    pub(crate) fn list_exits(&self, from_place_id: &str) -> impl Iterator<Item = Exit<'_>> {
-        let entry = self
-            .exit_def_indexes_by_place_id
-            .get_key_value(from_place_id);
-        entry.into_iter().flat_map(|(place_id, def_indexes)| {
-            (def_indexes.iter())
-                .filter_map(|&index| self.path_defs[index].get_exit_from(place_id.as_str()))
-        })
-    }
-
-    /// Each path, in file order.
-    pub fn iter(&self) -> impl Iterator<Item = &PathDef> {
-        self.path_defs.iter()
-    }
 }
 
 #[derive(Deserialize)]
@@ -317,5 +187,6 @@ struct PathYaml {
     if_: Vec<rule_list::parse::CondYaml>,
     #[serde(default)]
     locked_text: String,
-    revealed_by: Option<String>,
+    #[serde(rename = "revealed_by")]
+    revealed_by_flag_id: Option<String>,
 }

@@ -3,12 +3,12 @@
 use serde::{Deserialize, Serialize};
 use spookery_protocol::is_named;
 
-use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Rule, Scope, TargetKind};
+use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::cost;
@@ -43,15 +43,15 @@ impl Refusal {
 /// picked by its local id first; any other verb is `find_verb_rule`'s, looking in `hint` first.
 /// A full rule id picks nothing. A player's verb never runs a habit, and a missing rule is
 /// `NOT_IN_SPEC` for it and `UNKNOWN_VERB` for anyone else.
-pub(crate) fn pick<'a>(
-    canon: &'a Canon,
+pub(crate) fn pick<'d>(
+    defs: &'d PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
     source: Source,
     verb_id: &str,
     hint: Option<&str>,
-) -> Result<&'a Rule, Reason> {
-    let found = find_verb_rule(canon, world, actor_id, verb_id, hint);
+) -> Result<&'d Rule, Reason> {
+    let found = find_verb_rule(defs, world, actor_id, verb_id, hint);
     let is_pc = world
         .actors()
         .get::<component::ControlType>(actor_id)
@@ -59,7 +59,7 @@ pub(crate) fn pick<'a>(
     if source == Source::Player && is_pc {
         return found.ok_or(Reason::NotInSpec);
     }
-    let habits = canon.rules.list_habits(actor_id);
+    let habits = defs.rules.list_habits(actor_id);
     let habit = habits.into_iter().find(|rule| rule.local_id == verb_id);
     habit.or(found).ok_or(Reason::UnknownVerb)
 }
@@ -78,37 +78,37 @@ pub(crate) fn read_hint(target: &Target) -> Option<&str> {
 /// cast member's rule is reached only by naming them, and the gate takes it only while they
 /// are in sight (`can_name`). A place's rule is picked only there, so its `here` is that
 /// place.
-pub(crate) fn find_verb_rule<'a>(
-    canon: &'a Canon,
+pub(crate) fn find_verb_rule<'d>(
+    defs: &'d PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
     verb_id: &str,
     hint: Option<&str>,
-) -> Option<&'a Rule> {
-    let wielded = world.actors().get::<component::WieldedItem>(actor_id).get();
-    if let Some(item) = wielded.filter(|item| !item.is_empty()) {
-        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Item(item.to_string()), verb_id) {
+) -> Option<&'d Rule> {
+    let wielded_id = world.actors().get::<component::WieldedItem>(actor_id).get();
+    if let Some(id) = wielded_id.filter(|id| !id.is_empty()) {
+        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Item(id.to_string()), verb_id) {
             return Some(rule);
         }
     }
-    if let Some(token) = hint.filter(|token| !token.is_empty()) {
-        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Item(token.to_string()), verb_id) {
+    if let Some(id) = hint.filter(|id| !id.is_empty()) {
+        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Item(id.to_string()), verb_id) {
             return Some(rule);
         }
-        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Cast(token.to_string()), verb_id) {
-            return Some(rule);
-        }
-    }
-    if let Some(place) = world.actors().get::<component::Place>(actor_id).place_id() {
-        if let Some(rule) = find_scope_verb_rule(canon, &Scope::Place(place.to_string()), verb_id) {
+        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Cast(id.to_string()), verb_id) {
             return Some(rule);
         }
     }
-    find_scope_verb_rule(canon, &Scope::Verb, verb_id)
+    if let Some(id) = world.actors().get::<component::Place>(actor_id).place_id() {
+        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Place(id.to_string()), verb_id) {
+            return Some(rule);
+        }
+    }
+    find_scope_verb_rule(defs, &Scope::Verb, verb_id)
 }
 
-fn find_scope_verb_rule<'a>(canon: &'a Canon, scope: &Scope, verb_id: &str) -> Option<&'a Rule> {
-    canon.rules.iter().find(|rule| {
+fn find_scope_verb_rule<'d>(defs: &'d PackDefs, scope: &Scope, verb_id: &str) -> Option<&'d Rule> {
+    defs.rules.iter().find(|rule| {
         &rule.scope == scope
             && matches!(
                 &rule.kind,
@@ -118,7 +118,7 @@ fn find_scope_verb_rule<'a>(canon: &'a Canon, scope: &Scope, verb_id: &str) -> O
 }
 
 /// The rule the intent's verb picks, for its actor and target.
-pub(crate) fn pick_rule<'c>(context: &Context<'c, '_>) -> Result<&'c Rule, Refusal> {
+pub(crate) fn pick_rule<'d>(context: &Context<'d, '_>) -> Result<&'d Rule, Refusal> {
     let intent = context.intent;
     let (verb_id, hint) = (&intent.verb_id, read_hint(&intent.target));
     let actor_id = intent
@@ -126,7 +126,7 @@ pub(crate) fn pick_rule<'c>(context: &Context<'c, '_>) -> Result<&'c Rule, Refus
         .as_ref()
         .ok_or_else(|| Refusal::new(intent, Reason::UnknownId))?;
     let picked = pick(
-        context.canon,
+        context.defs,
         context.world,
         actor_id,
         intent.source,
@@ -199,7 +199,7 @@ pub(crate) fn admit_cancel(context: &Context) -> Result<(), Refusal> {
     let walking = actor_id
         .and_then(|id| actors.get::<component::Place>(id).get())
         .is_some_and(component::ActorLocation::is_walking);
-    let rule = pending.and_then(|pending| context.canon.rules.get(&pending.rule));
+    let rule = pending.and_then(|pending| context.defs.rules.get(&pending.rule));
     if walking || !rule.is_some_and(|rule| rule.cancellable) {
         return Err(Refusal::new(intent, Reason::Ineligible));
     }
@@ -220,7 +220,7 @@ fn can_name(context: &Context, ids: Option<&[NamedId]>) -> bool {
     let ids = match ids {
         Some(ids) => ids,
         None => {
-            listed = list_ids(context.canon, context.world, context.presence, actor_id);
+            listed = list_ids(context.defs, context.world, context.presence, actor_id);
             &listed
         }
     };
@@ -251,12 +251,12 @@ impl NamedId {
 /// items and exits `look` shows them, each with the name that view gives it. A seat never
 /// names its own actor.
 pub(crate) fn list_ids(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     actor_id: &ActorId,
 ) -> Vec<NamedId> {
-    let Ok(view) = perceive::build_view(canon, world, presence, actor_id) else {
+    let Ok(view) = perceive::build_view(defs, world, presence, actor_id) else {
         return Vec::new();
     };
     let name_item = |item: perceive::ItemStack| NamedId::new(&item.id, item.name);

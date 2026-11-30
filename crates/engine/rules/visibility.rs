@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 
 use spookery_protocol::ChangeView;
 
-use crate::canon::Canon;
 use crate::ecs::change::{Change, ChangeValue};
 use crate::ecs::component::{
     Act, ActorLocation, Component, Item, Meter, Modifier, Note, Place, WieldedItem,
@@ -14,6 +13,7 @@ use crate::ecs::{self, component};
 use crate::entity;
 use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PlaceId};
+use crate::pack_defs::PackDefs;
 use crate::rules::effect::{self, Effect};
 
 /// Who is asking.
@@ -48,7 +48,7 @@ pub struct ViewerChanges {
 
 /// Changes and narrate lines this seat can receive.
 pub(crate) fn show_to(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     seat: &Recipient,
     changes: &[Change],
@@ -60,7 +60,7 @@ pub(crate) fn show_to(
     };
     let visible: Vec<Change> = changes
         .iter()
-        .filter(|change| actor_id.is_none_or(|id| can_see(canon, world, id, change)))
+        .filter(|change| actor_id.is_none_or(|id| can_see(defs, world, id, change)))
         .cloned()
         .collect();
     let mut keys = BTreeSet::new();
@@ -68,7 +68,7 @@ pub(crate) fn show_to(
     for change in &visible {
         keys.insert(change.key.to_string());
         if actor_id.is_some() {
-            views.extend(to_change_view(canon, change));
+            views.extend(to_change_view(defs, change));
         }
     }
     Delivery {
@@ -80,27 +80,27 @@ pub(crate) fn show_to(
 
 /// The entry a player is sent for a change they may know, or none while its value has no wire
 /// meaning: a modifier's and busy's values are the journal's.
-fn to_change_view(canon: &Canon, change: &Change) -> Option<ChangeView> {
+fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     let key = &change.key;
     if [Modifier::ID, Act::BUSY].contains(&key.component_id) {
         return None;
     }
     let entity_name = match &key.entity_id {
-        entity::Id::Actor(id) => canon.get_name(id.as_str()).map(str::to_string),
-        entity::Id::Place(id) => crate::rules::lines::get_place_name(canon, id.as_str()),
+        entity::Id::Actor(id) => defs.get_name(id.as_str()).map(str::to_string),
+        entity::Id::Place(id) => crate::rules::lines::get_place_name(defs, id.as_str()),
         entity::Id::Path(_) => None,
-        entity::Id::Story(id) => canon.get_name(id.as_str()).map(str::to_string),
+        entity::Id::Story(id) => defs.get_name(id.as_str()).map(str::to_string),
         entity::Id::Global => None,
     };
     let entry_id = key.entry_id.clone().unwrap_or_default();
     let entry_name = match (key.component_id, &change.after) {
         (Place::ID, Some(ChangeValue::Text(after_id))) => {
             let before_id = change.before.as_ref().and_then(ChangeValue::as_text);
-            find_place_change_name(canon, before_id, after_id)
+            find_place_change_name(defs, before_id, after_id)
         }
-        (Item::ID, _) => canon.get_name(&entry_id).map(str::to_string),
+        (Item::ID, _) => defs.get_name(&entry_id).map(str::to_string),
         (Meter::ID, _) => {
-            (canon.get_meter_def(key.entity_id.as_ref(), &entry_id)).map(|def| def.name.clone())
+            (defs.get_meter_def(key.entity_id.as_ref(), &entry_id)).map(|def| def.name.clone())
         }
         _ => None,
     };
@@ -118,19 +118,19 @@ fn to_change_view(canon: &Canon, change: &Change) -> Option<ChangeView> {
 /// The name a player reads for a `place` change's `after_id`: the place's name, or for
 /// `path:<id>` the name of the exit that path leaves `before_id` by.
 fn find_place_change_name(
-    canon: &Canon,
+    defs: &PackDefs,
     before_id: Option<&str>,
     after_id: &str,
 ) -> Option<String> {
-    if let Some(name) = crate::rules::lines::get_place_name(canon, after_id) {
+    if let Some(name) = crate::rules::lines::get_place_name(defs, after_id) {
         return Some(name);
     }
     let Ok(pack_defs::grammar::Object::Path(path_id)) = pack_defs::grammar::Object::parse(after_id)
     else {
         return None;
     };
-    let exit = canon.paths.get(&path_id)?.get_exit_from(before_id?)?;
-    Some(exit.name(canon).to_string())
+    let exit = defs.paths.get(&path_id)?.get_exit_from(before_id?)?;
+    Some(exit.get_name(defs).to_string())
 }
 
 fn list_narrations(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<String> {
@@ -146,30 +146,30 @@ fn list_narrations(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<Strin
     lines
 }
 
-fn can_see(canon: &Canon, world: &ecs::World, viewer_id: &ActorId, change: &Change) -> bool {
+fn can_see(defs: &PackDefs, world: &ecs::World, viewer_id: &ActorId, change: &Change) -> bool {
     if !world.actors().contains(viewer_id) {
         return false;
     }
     let key = &change.key;
-    let entry = key.entry_id.as_deref().unwrap_or_default();
+    let entry_id = key.entry_id.as_deref().unwrap_or_default();
     match (key.component_id, &key.entity_id) {
         (Meter::ID, entity::Id::Global | entity::Id::Story(_)) => {
-            is_shown(canon, &key.entity_id, entry)
+            is_shown(defs, &key.entity_id, entry_id)
         }
         (Meter::ID, entity::Id::Place(place)) => {
             read_place_id(world, viewer_id) == Some(place.as_str())
-                && is_shown(canon, &key.entity_id, entry)
+                && is_shown(defs, &key.entity_id, entry_id)
         }
         (Meter::ID, entity::Id::Actor(actor_id)) => {
-            viewer_id == actor_id && is_shown(canon, &key.entity_id, entry)
+            viewer_id == actor_id && is_shown(defs, &key.entity_id, entry_id)
         }
         (Modifier::ID, entity::Id::Actor(actor_id)) => {
-            viewer_id == actor_id && canon.modifiers.get(entry).is_some_and(|def| !def.hidden)
+            viewer_id == actor_id && defs.modifiers.get(entry_id).is_some_and(|def| !def.hidden)
         }
         (Item::ID, entity::Id::Place(place)) => {
             read_place_id(world, viewer_id) == Some(place.as_str())
         }
-        (Note::ID, entity::Id::Global) => can_see_note(world, viewer_id, entry),
+        (Note::ID, entity::Id::Global) => can_see_note(world, viewer_id, entry_id),
         (Place::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id
                 || shares_place(world, viewer_id, actor_id)
@@ -183,10 +183,9 @@ fn can_see(canon: &Canon, world: &ecs::World, viewer_id: &ActorId, change: &Chan
     }
 }
 
-/// Whether the pack shows meter `key` on `id` to players.
-fn is_shown(canon: &Canon, id: &entity::Id, key: &str) -> bool {
-    canon
-        .get_meter_def(id.as_ref(), key)
+/// Whether the pack shows meter `meter_id` on `entity_id` to players.
+fn is_shown(defs: &PackDefs, entity_id: &entity::Id, meter_id: &str) -> bool {
+    defs.get_meter_def(entity_id.as_ref(), meter_id)
         .is_some_and(|def| !def.hidden)
 }
 

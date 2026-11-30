@@ -1,12 +1,12 @@
 //! Start each action: gate it again, pay for it, and end it now or leave it pending.
 
-use crate::canon::map::Exit;
 use crate::ecs::{component, PendingAction};
 use crate::intent::Intent;
 use crate::pack_defs::rule::Rule;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
+use crate::rules::exit::Exit;
 use crate::rules::expand::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
@@ -31,7 +31,7 @@ pub(crate) fn run(
     candidates: Vec<Candidate<'_>>,
     time: &round::Time,
 ) {
-    let max_npcs = round.canon.budget.max_npcs_acting;
+    let max_npcs = round.defs.budget.max_npcs_acting;
     let mut slots = 0u64;
     let mut keys_spent = false;
     for Candidate { intent, resolution } in candidates {
@@ -47,7 +47,7 @@ pub(crate) fn run(
         let savepoint = round.world.build_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
-                let context = Context::new(round.canon, round.world, round.presence, intent);
+                let context = Context::new(round.defs, round.world, round.presence, intent);
                 if let Err(refusal) = gate::admit(&context, rule, None) {
                     refuse(round, intent, refusal);
                     continue;
@@ -78,7 +78,7 @@ pub(crate) fn run(
 /// rule asks. An action that takes no time ends now. One that takes time is left pending
 /// until its ticks pass, and a walk puts the actor on the exit, in neither place.
 fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
-    let context = Context::new(round.canon, round.world, round.presence, intent);
+    let context = Context::new(round.defs, round.world, round.presence, intent);
     let exit = travel::find_exit(&context, rule).ok().flatten();
     let ticks = match travel::read_span_ticks(&context, rule) {
         Ok(ticks) => ticks,
@@ -91,8 +91,8 @@ fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u
         .start_cost
         .iter()
         .chain(exit.map(|exit| &exit.path_def.cost));
-    let mut started = costs
-        .try_for_each(|cost| cost::pay(round.canon, round.world, round.presence, intent, cost));
+    let mut started =
+        costs.try_for_each(|cost| cost::pay(round.defs, round.world, round.presence, intent, cost));
     if rule.start_counts_as_act {
         started = started.and_then(|()| count_act(round, intent));
     }
@@ -114,7 +114,7 @@ fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u
 /// Drop the actor's action under way, with no refund, if the gate still allows it now. Its
 /// end never runs.
 fn cancel(round: &mut round::Round<'_>, intent: &Intent) -> Landing {
-    let context = Context::new(round.canon, round.world, round.presence, intent);
+    let context = Context::new(round.defs, round.world, round.presence, intent);
     if let Err(refusal) = gate::admit_cancel(&context) {
         refuse(round, intent, refusal);
         return Landing::Refused;
@@ -151,7 +151,7 @@ fn pend(
         let effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);
         effect
             .clone()
-            .apply(round.canon, round.world, round.presence, intent)?;
+            .apply(round.defs, round.world, round.presence, intent)?;
         round.ledger.effects.push(effect);
     }
     let pending_action = PendingAction {
@@ -173,7 +173,7 @@ pub(crate) fn end(
     rule: &Rule,
     at_ticks: u64,
 ) -> Landing {
-    let context = Context::new(round.canon, round.world, round.presence, intent);
+    let context = Context::new(round.defs, round.world, round.presence, intent);
     let (ledger, actor_id) = (&mut round.ledger, intent.actor_id.as_ref());
     let roller = round.dice.build_roller(ledger, &rule.id, actor_id);
     let mut expansion = match expand::expand(&context, rule, Cause::End, roller) {
@@ -190,7 +190,7 @@ pub(crate) fn end(
     }
     let savepoint = round.world.build_savepoint();
     let mut ended = match &rule.end_cost {
-        Some(cost) => cost::pay(round.canon, round.world, round.presence, intent, cost),
+        Some(cost) => cost::pay(round.defs, round.world, round.presence, intent, cost),
         None => Ok(()),
     };
     if rule.end_counts_as_act {
@@ -247,7 +247,7 @@ pub(crate) fn land(
     let written = expansion.effects.iter().try_for_each(|effect| {
         effect
             .clone()
-            .apply(round.canon, round.world, round.presence, intent)?;
+            .apply(round.defs, round.world, round.presence, intent)?;
         match cause {
             Cause::End => round.ledger.extra_steps.push(Step::EffectApplied),
             Cause::Trigger => {}

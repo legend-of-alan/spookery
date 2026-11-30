@@ -5,10 +5,9 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::canon::refusal::{Diagnostics, FileText};
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::ecs::component::meter;
-use crate::ecs::component::modifier;
+use crate::loader::refusal::{Diagnostics, FileText};
+use crate::pack_defs;
 
 pub(super) const FILE: &str = "rules/modifiers.yaml";
 const SCHEMA: &str = "modifiers";
@@ -16,8 +15,8 @@ const SCHEMA: &str = "modifiers";
 /// The modifiers file. Each modifier names one of the actor `meters`.
 pub(super) fn load(
     text: &str,
-    meters: &BTreeMap<String, meter::Def>,
-) -> Result<BTreeMap<String, modifier::Def>, Vec<Diagnostic>> {
+    meters: &BTreeMap<String, pack_defs::meter::Def>,
+) -> Result<BTreeMap<String, pack_defs::modifier::Def>, Vec<Diagnostic>> {
     let yaml: Yaml = parse_tagged(FILE, text, SCHEMA, false)?;
     let file_text = FileText { file: FILE, text };
     let mut diagnostics = Diagnostics::default();
@@ -27,11 +26,11 @@ pub(super) fn load(
         let max_stacks = usize::try_from(entry.max_stacks.unwrap_or(1)).unwrap_or(0);
         let constraints = [
             (
-                !meters.contains_key(&entry.meter),
+                !meters.contains_key(&entry.meter_id),
                 "meter",
                 format!(
                     "modifier '{id}' names meter '{}', which no actor carries",
-                    entry.meter
+                    entry.meter_id
                 ),
                 "name a meter in rules/meters.yaml or a cast file",
             ),
@@ -50,8 +49,8 @@ pub(super) fn load(
             constraints,
         );
         if entry_diagnostics.is_empty() {
-            let def = modifier::Def {
-                meter: entry.meter,
+            let def = pack_defs::modifier::Def {
+                meter_id: entry.meter_id,
                 max_stacks,
                 hidden: entry.hidden,
             };
@@ -75,7 +74,8 @@ struct Yaml {
 #[serde(deny_unknown_fields)]
 struct ModifierYaml {
     id: String,
-    meter: String,
+    #[serde(rename = "meter")]
+    meter_id: String,
     max_stacks: Option<i64>,
     #[serde(default)]
     hidden: bool,

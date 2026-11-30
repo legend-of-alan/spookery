@@ -7,10 +7,10 @@ use std::sync::Arc;
 
 use spookery_engine::testing::{
     self as support, play_empty_round, read_act, read_place, replay_world, resume, stamp_pack_rev,
-    write_save, Canon,
+    write_save, PackDefs,
 };
 use spookery_engine::{
-    canon, component, ecs, emit_save, entity, globals, ActorId, Meter, Note, PlaceId, Presence,
+    component, ecs, emit_save, entity, globals, loader, ActorId, Meter, Note, PlaceId, Presence,
 };
 
 use crate::World;
@@ -359,8 +359,8 @@ Rowan.
         })
         .unwrap_or_else(|err| panic!("copy {file}: {err}"));
     }
-    let rev = spookery_engine::canon::hash(&pack).unwrap();
-    let mut world = build_empty_save(canon::load(&pack).unwrap(), "ex", &rev);
+    let rev = spookery_engine::loader::hash(&pack).unwrap();
+    let mut world = build_empty_save(loader::load(&pack).unwrap(), "ex", &rev);
     add_actor(&mut world, "rowan", component::ControlType::Pc, "gate", 1);
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
@@ -472,8 +472,8 @@ rules:
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
         fs::copy(rules.join(file), &dest).unwrap();
     }
-    let rev = spookery_engine::canon::hash(&pack).unwrap();
-    let mut world = build_empty_save(canon::load(&pack).unwrap(), "crowd", &rev);
+    let rev = spookery_engine::loader::hash(&pack).unwrap();
+    let mut world = build_empty_save(loader::load(&pack).unwrap(), "crowd", &rev);
     for id in &npcs {
         add_actor(&mut world, id, component::ControlType::Npc, "yard", 1);
     }
@@ -516,8 +516,8 @@ fn a_gm_perceive_is_refused_and_writes_nothing() {
 fn put_mira_in_the_shop(pack: &Path) {
     let now_path = pack.join("state/save.yaml");
     let save = spookery_engine::parse_save(&fs::read_to_string(&now_path).unwrap()).unwrap();
-    let canon = canon::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let mut world = ecs::World::new(save, Arc::new(canon));
+    let defs = loader::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let mut world = ecs::World::new(save, Arc::new(defs));
     world
         .actors_mut()
         .get_mut::<component::Place>(&"mira".into())
@@ -624,8 +624,8 @@ Rowan";
     let text = fs::read_to_string(&path).unwrap();
     write_text(&path, &text.replacen("---\nRowan", rule, 1));
     stamp_pack_rev(pack);
-    let canon = canon::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let rules = canon.rules.list_ids_in_order();
+    let defs = loader::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let rules = defs.rules.list_ids_in_order();
     assert!(rules.contains(&"cast:rowan/debt_grows"), "{rules:?}");
 }
 
@@ -744,7 +744,7 @@ fn the_next_host_opens_at_the_same_state(world: &mut World) {
     let before = spookery_engine::parse_save(&world.scratch).unwrap();
     let host = resume(world.pack());
     assert_eq!(host.world().state_rev, before.state_rev);
-    let before = ecs::World::new(before, host.world().canon().clone());
+    let before = ecs::World::new(before, host.world().defs().clone());
     assert_eq!(count_lamp_oil(host.world()), count_lamp_oil(&before));
 }
 
@@ -773,8 +773,8 @@ fn effect_rows_and_outcome_lists_are_played(_world: &mut World) {
     effects_run_on_both_outcomes_and_lists_run_on_one();
 }
 
-/// A save with no actors on `canon`, for world `world_id` at pack revision `rev`.
-fn build_empty_save(canon: Canon, world_id: &str, rev: &str) -> ecs::World {
+/// A save with no actors on `defs`, for world `world_id` at pack revision `rev`.
+fn build_empty_save(defs: PackDefs, world_id: &str, rev: &str) -> ecs::World {
     let rules_rev = spookery_engine::testing::RULES_REV;
     let text = format!(
         "\
@@ -790,5 +790,5 @@ actors: {{}}
 "
     );
     let save = spookery_engine::parse_save(&text).unwrap_or_else(|err| panic!("save: {err:?}"));
-    ecs::World::new(save, Arc::new(canon))
+    ecs::World::new(save, Arc::new(defs))
 }

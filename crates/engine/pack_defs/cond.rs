@@ -3,7 +3,7 @@
 use crate::pack_defs::expr::Expr;
 use crate::pack_defs::grammar;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum Cond {
     HasItem {
         subject: grammar::Actor,
@@ -45,7 +45,7 @@ pub enum Cond {
     Not(Box<Cond>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub enum Op {
     Lt,
     Le,

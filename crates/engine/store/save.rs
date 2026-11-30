@@ -7,14 +7,16 @@ use std::sync::Arc;
 use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
 
-use crate::canon::lint::refuse_unknown_item;
-use crate::canon::{self, item, Canon};
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Code, Diagnostic};
 use crate::ecs::component::meter::{self, Meter};
 use crate::ecs::component::modifier::{self, Modifier};
 use crate::ecs::{self, component, Save};
 use crate::entity;
+use crate::loader;
+use crate::loader::lint::refuse_unknown_item;
+use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::PackDefs;
 use crate::store;
 use crate::store::journal;
 use crate::store::records::{self, DroppedMeter, MigrateRecord};
@@ -115,9 +117,9 @@ pub(crate) fn find_saved_flags(world: &ecs::World) -> BTreeSet<&str> {
 
 /// Meters an actor, place, story or the world lists that the pack no longer gives it.
 pub(crate) fn find_stale_meters(world: &ecs::World) -> Vec<DroppedMeter> {
-    let canon = world.canon();
+    let defs = world.defs();
     find_saved_meters(world)
-        .filter(|(entity_id, id, _)| canon.get_meter_def(entity_id.as_ref(), id).is_none())
+        .filter(|(entity_id, id, _)| defs.get_meter_def(entity_id.as_ref(), id).is_none())
         .map(|(entity_id, id, _)| DroppedMeter {
             id: id.to_string(),
             entity_id,
@@ -131,7 +133,7 @@ pub(crate) fn find_stale_modifiers(world: &ecs::World) -> Vec<(&ActorId, &str, &
     let actors = world.actors().query::<&Modifier>();
     let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
     modifiers
-        .filter(|(_, id, modifier)| !modifier::is_defined(&world.canon().modifiers, id, modifier))
+        .filter(|(_, id, modifier)| !modifier::is_defined(&world.defs().modifiers, id, modifier))
         .collect()
 }
 
@@ -165,7 +167,7 @@ pub(crate) fn migrate(world: &mut ecs::World, record: &MigrateRecord) -> Result<
 /// every meter outside its rules, every modifier the pack no longer gives that meter, and every
 /// empty id or zero count.
 pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
-    let canon = world.canon();
+    let defs = world.defs();
     let mut diagnostics = Vec::new();
     let actors = world.actors();
     let ids_by_store = actors.list_ids_by_store();
@@ -177,7 +179,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
         diagnostics.push(diagnostic.at_key_path(format!("actors.{store}.{id}")));
     }
     for id in actors.query::<ActorId>().iter() {
-        if !canon.cast.contains_key(id) {
+        if !defs.cast.contains_key(id) {
             let message = format!("actor '{id}' is not a cast member");
             let hint = "add a cast file with this id, or remove the actor from the save";
             diagnostics.push(
@@ -191,9 +193,10 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             diagnostics.push(diagnostic.at_key_path(format!("actors.place.{id}")));
         }
     }
-    for (id, place) in actors.query::<(ActorId, &component::Place)>().iter() {
-        if !place.is_known(canon) {
-            let message = format!("actor '{id}' is at '{place}', which the pack does not define");
+    for (id, position) in actors.query::<(ActorId, &component::Place)>().iter() {
+        if !position.is_known(defs) {
+            let message =
+                format!("actor '{id}' is at '{position}', which the pack does not define");
             let diagnostic = Diagnostic::schema_error(FILE, &message, "move the actor to a place");
             diagnostics.push(diagnostic.at_key_path(format!("actors.place.{id}")));
         }
@@ -211,18 +214,18 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             hint,
         ));
     }
-    for (entity_id, key, meter) in find_saved_meters(world) {
-        let def = canon.get_meter_def(entity_id.as_ref(), key);
+    for (entity_id, meter_id, meter) in find_saved_meters(world) {
+        let def = defs.get_meter_def(entity_id.as_ref(), meter_id);
         if def.is_some_and(|def| !meter::is_storable(def, meter.base, meter.offset)) {
-            let message = format!("meter '{key}' is outside the rules");
+            let message = format!("meter '{meter_id}' is outside the rules");
             let hint = "set base and offset so the stored pair fits the meter";
-            diagnostics.push(build_meter_error(&entity_id, key, &message, hint));
+            diagnostics.push(build_meter_error(&entity_id, meter_id, &message, hint));
         }
     }
     for (id, key, modifier) in find_stale_modifiers(world) {
         let message = format!(
             "actor '{id}' holds modifier '{key}' on meter '{}', which the pack does not define",
-            modifier.meter
+            modifier.meter_id
         );
         let diagnostic =
             Diagnostic::schema_error(FILE, &message, "run spook migrate to drop the modifier");
@@ -272,47 +275,47 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             );
         }
     }
-    for (actor_id, item, _) in actor_items {
-        if !canon.items.contains_key(item) {
-            let path = format!("actors.items.{actor_id}.{item}");
-            diagnostics.push(refuse_unknown_item(FILE, item, &path));
+    for (actor_id, item_id, _) in actor_items {
+        if !defs.items.contains_key(item_id) {
+            let path = format!("actors.items.{actor_id}.{item_id}");
+            diagnostics.push(refuse_unknown_item(FILE, item_id, &path));
         }
     }
-    for (actor_id, wielded) in actors.query::<(ActorId, &component::WieldedItem)>().iter() {
-        if !canon.items.contains_key(wielded) {
+    for (actor_id, item_id) in actors.query::<(ActorId, &component::WieldedItem)>().iter() {
+        if !defs.items.contains_key(item_id) {
             diagnostics.push(refuse_unknown_item(
                 FILE,
-                wielded,
+                item_id,
                 &format!("actors.wielded.{actor_id}"),
             ));
-        } else if !canon
+        } else if !defs
             .items
-            .get(wielded)
-            .is_some_and(|item: &item::Def| item.tags.iter().any(|tag| tag == "weapon"))
+            .get(item_id)
+            .is_some_and(|item: &pack_defs::item::Def| item.tags.iter().any(|tag| tag == "weapon"))
         {
             diagnostics.push(
                 Diagnostic::schema_error(
                     FILE,
-                    &format!("actor '{actor_id}' wields '{wielded}', which is not a weapon"),
+                    &format!("actor '{actor_id}' wields '{item_id}', which is not a weapon"),
                     "wield an item tagged weapon, or leave the slot empty",
                 )
                 .at_key_path(format!("actors.wielded.{actor_id}")),
             );
-        } else if !actors.get::<component::Item>(actor_id).contains(wielded) {
+        } else if !actors.get::<component::Item>(actor_id).contains(item_id) {
             diagnostics.push(
                 Diagnostic::schema_error(
                     FILE,
-                    &format!("actor '{actor_id}' wields '{wielded}' without holding it"),
+                    &format!("actor '{actor_id}' wields '{item_id}' without holding it"),
                     "put the item in items or clear wielded",
                 )
                 .at_key_path(format!("actors.wielded.{actor_id}")),
             );
         }
     }
-    for (place, item, _) in place_items {
-        if !canon.items.contains_key(item) {
-            let path = format!("places.items.{place}.{item}");
-            diagnostics.push(refuse_unknown_item(FILE, item, &path));
+    for (place_id, item_id, _) in place_items {
+        if !defs.items.contains_key(item_id) {
+            let path = format!("places.items.{place_id}.{item_id}");
+            diagnostics.push(refuse_unknown_item(FILE, item_id, &path));
         }
     }
     if diagnostics.is_empty() {
@@ -350,7 +353,7 @@ fn find_tip_pack_rev<'rec>(live: &'rec [records::Record], save: &'rec Save) -> &
 
 /// `Some` when the canon files are not the journal tip's hash.
 fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Diagnostic> {
-    match canon::hash(root) {
+    match loader::hash(root) {
         Ok(rev) if tip_pack_rev != rev => {
             let mut diagnostic = Diagnostic::error(
                 FILE,
@@ -388,10 +391,10 @@ fn has_later_records(live: &[records::Record], save: &Save) -> bool {
 
 /// The save in `bytes`, or every diagnostic for it. A hand edit is refused unless a later
 /// migrate record accepted it. A checkpoint save is not the tip, so only a save that no
-/// record continues is checked against `canon`.
+/// record continues is checked against `defs`.
 pub(crate) fn load(
     root: &Path,
-    canon: Option<&Arc<Canon>>,
+    defs: Option<&Arc<PackDefs>>,
     bytes: &[u8],
 ) -> Result<Save, Vec<Diagnostic>> {
     let text = std::str::from_utf8(bytes).map_err(|_| {
@@ -436,8 +439,8 @@ pub(crate) fn load(
             ),
         }
     }
-    if let Some(canon) = canon.filter(|_| !has_later) {
-        let world = ecs::World::new(save, Arc::clone(canon));
+    if let Some(defs) = defs.filter(|_| !has_later) {
+        let world = ecs::World::new(save, Arc::clone(defs));
         if let Err(more) = check(&world) {
             diagnostics.extend(more);
         }

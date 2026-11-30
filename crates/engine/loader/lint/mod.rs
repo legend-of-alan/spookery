@@ -7,21 +7,22 @@ mod trigger;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::canon::map::{self, PathDef, OPEN};
-use crate::canon::{item, place, Canon};
 use crate::diagnostic::Diagnostic;
-use crate::ecs::component::modifier;
+use crate::loader::map;
 use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::entity::PlaceId;
+use crate::pack_defs::map::PathDef;
 use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
+use crate::pack_defs::PackDefs;
 use crate::rules::cond;
+use crate::rules::exit;
 
 /// Paths whose ends are not places, and items a path names but the pack does not.
 pub(super) fn find_unknown_path_ids(
     path_defs: &[PathDef],
-    places: &BTreeMap<PlaceId, place::Def>,
-    items: &BTreeMap<String, item::Def>,
+    places: &BTreeMap<PlaceId, pack_defs::place::Def>,
+    items: &BTreeMap<String, pack_defs::item::Def>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for (index, path_def) in path_defs.iter().enumerate() {
@@ -52,7 +53,7 @@ pub(super) fn find_unknown_path_ids(
 
 pub(super) fn find_unknown_rule_items(
     rules: &Rules,
-    items: &BTreeMap<String, item::Def>,
+    items: &BTreeMap<String, pack_defs::item::Def>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
@@ -73,7 +74,7 @@ pub(super) fn find_unknown_rule_items(
 /// Modifier effects naming a modifier `rules/modifiers.yaml` does not define.
 pub(super) fn find_unknown_modifiers(
     rules: &Rules,
-    modifiers: &BTreeMap<String, modifier::Def>,
+    modifiers: &BTreeMap<String, pack_defs::modifier::Def>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
@@ -106,30 +107,30 @@ pub(crate) fn refuse_unknown_item(file: &str, id: &str, key_path: &str) -> Diagn
     .at_key_path(key_path)
 }
 
-/// Static warnings and trigger-reach errors on a loaded `Canon`, whose save lists the flag keys in
+/// Static warnings and trigger-reach errors on `defs`, whose save lists the flag keys in
 /// `saved_flags`.
-pub(crate) fn run(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
-    let mut diagnostics = find_unreachable_places(canon);
-    diagnostics.extend(find_teleport_verbs(canon));
-    diagnostics.extend(trigger::find_cycles(canon));
-    diagnostics.extend(trigger::find_leaks(canon));
-    diagnostics.extend(trigger::find_world_change_subjects(canon));
-    diagnostics.extend(find_bad_cycle_conds(canon));
-    diagnostics.extend(find_long_gm_notes(canon));
-    diagnostics.extend(find_unset_flags(canon, saved_flags));
+pub(crate) fn run(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
+    let mut diagnostics = find_unreachable_places(defs);
+    diagnostics.extend(find_teleport_verbs(defs));
+    diagnostics.extend(trigger::find_cycles(defs));
+    diagnostics.extend(trigger::find_leaks(defs));
+    diagnostics.extend(trigger::find_world_change_subjects(defs));
+    diagnostics.extend(find_bad_cycle_conds(defs));
+    diagnostics.extend(find_long_gm_notes(defs));
+    diagnostics.extend(find_unset_flags(defs, saved_flags));
     diagnostics
 }
 
 /// Each rule's and each path's conds, with the file and key path that hold them.
-fn list_rule_and_path_conds(canon: &Canon) -> impl Iterator<Item = (&str, String, &[Cond])> {
-    let rules = (canon.rules.iter()).map(|rule| {
+fn list_rule_and_path_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, String, &[Cond])> {
+    let rules = (defs.rules.iter()).map(|rule| {
         (
             rule.file.as_str(),
             format!("rules[{}].if", rule.index),
             &rule.if_[..],
         )
     });
-    let paths = (canon.paths.iter().enumerate())
+    let paths = (defs.paths.iter().enumerate())
         .map(|(index, path_def)| (map::FILE, format!("paths[{index}].if"), &path_def.if_[..]));
     rules.chain(paths)
 }
@@ -138,20 +139,19 @@ fn list_rule_and_path_conds(canon: &Canon) -> impl Iterator<Item = (&str, String
 /// that name an id no rule sets and `saved_flags` does not list, so its value never moves: most likely
 /// a misspelt id. `open` gets no warning here: the round sets it on paths, not through rules,
 /// and `find_missing_components` checks it in a cond.
-fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
+fn find_unset_flags(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let is_ever_set =
-        |id| saved_flags.contains(id) || find_flag_objects(canon, id).next().is_some();
+    let is_ever_set = |id| saved_flags.contains(id) || find_flag_objects(defs, id).next().is_some();
     let hint = "set the flag in a rule or the save, or name a flag that is set";
     let build_unset_message =
         |id: &str| format!("names flag '{id}', which no rule sets and no save holds");
-    for (file, key_path, conds) in list_rule_and_path_conds(canon) {
+    for (file, key_path, conds) in list_rule_and_path_conds(defs) {
         for cond in conds {
             cond.visit(|cond| {
                 let Cond::Flag { id, .. } = cond else {
                     return;
                 };
-                if id == OPEN || is_ever_set(id.as_str()) {
+                if id == exit::OPEN_FLAG_ID || is_ever_set(id.as_str()) {
                     return;
                 }
                 diagnostics.push(
@@ -161,11 +161,11 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
             });
         }
     }
-    for rule in canon.rules.iter() {
+    for rule in defs.rules.iter() {
         let pack_defs::rule::Kind::Change(ChangeWatch::Flag { id, .. }) = &rule.kind else {
             continue;
         };
-        if id != OPEN && !is_ever_set(id) {
+        if id != exit::OPEN_FLAG_ID && !is_ever_set(id) {
             let key_path = format!("rules[{}].when", rule.index);
             diagnostics.push(
                 Diagnostic::warning(&rule.file, &build_unset_message(id), hint)
@@ -173,9 +173,9 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
             );
         }
     }
-    for (index, path_def) in canon.paths.iter().enumerate() {
+    for (index, path_def) in defs.paths.iter().enumerate() {
         let Some(id) = path_def
-            .revealed_by
+            .revealed_by_flag_id
             .as_deref()
             .filter(|id| !is_ever_set(id))
         else {
@@ -195,13 +195,13 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
 const MAX_GM_NOTES_CHARS: usize = 1000;
 
 /// `gm_notes` past `MAX_GM_NOTES_CHARS` is a warning, so an author can still go over on purpose.
-fn find_long_gm_notes(canon: &Canon) -> Option<Diagnostic> {
-    let chars = canon.gm_notes.chars().count();
-    (chars > MAX_GM_NOTES_CHARS).then(|| {
+fn find_long_gm_notes(defs: &PackDefs) -> Option<Diagnostic> {
+    let char_count = defs.gm_notes.chars().count();
+    (char_count > MAX_GM_NOTES_CHARS).then(|| {
         Diagnostic::warning(
             "pack.yaml",
             &format!(
-                "gm_notes is {chars} characters, over the cap of {MAX_GM_NOTES_CHARS} characters"
+                "gm_notes is {char_count} characters, over the cap of {MAX_GM_NOTES_CHARS} characters"
             ),
             "cut it to the pack's tone, narrative style and story goal",
         )
@@ -211,9 +211,9 @@ fn find_long_gm_notes(canon: &Canon) -> Option<Diagnostic> {
 
 /// `cycle` conds, on a rule or a path, that name no cycle in the budget or have a bound
 /// at or past the cycle's length.
-fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
+fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for (file, key_path, conds) in list_rule_and_path_conds(canon) {
+    for (file, key_path, conds) in list_rule_and_path_conds(defs) {
         let mut cycles = Vec::new();
         for cond in conds {
             cond.visit(|cond| {
@@ -223,7 +223,7 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
             });
         }
         for (id, constant_bounds) in cycles {
-            let Some(&length) = canon.budget.cycles.get(id) else {
+            let Some(&length_ticks) = defs.budget.cycles.get(id) else {
                 diagnostics.push(
                     Diagnostic::schema_error(
                         file,
@@ -234,12 +234,14 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
                 );
                 continue;
             };
-            let is_outside = |bound| cond::build_cycle_tick(bound, length).is_none();
+            let is_outside = |bound| cond::build_cycle_tick(bound, length_ticks).is_none();
             if constant_bounds.into_iter().flatten().any(is_outside) {
                 diagnostics.push(
                     Diagnostic::schema_error(
                         file,
-                        &format!("cycle bound is not below cycle {id}, which is {length} ticks"),
+                        &format!(
+                            "cycle bound is not below cycle {id}, which is {length_ticks} ticks"
+                        ),
                         "set from and to to ticks of the cycle, below its length",
                     )
                     .at_key_path(key_path.clone()),
@@ -251,25 +253,25 @@ fn find_bad_cycle_conds(canon: &Canon) -> Vec<Diagnostic> {
 }
 
 /// Places no walk reaches from the start, including through hidden and locked exits.
-fn find_unreachable_places(canon: &Canon) -> Vec<Diagnostic> {
-    let mut seen = BTreeSet::new();
-    let mut queue = vec![canon.start_place.clone()];
-    while let Some(place_id) = queue.pop() {
-        if !seen.insert(place_id.clone()) {
+fn find_unreachable_places(defs: &PackDefs) -> Vec<Diagnostic> {
+    let mut seen_place_ids = BTreeSet::new();
+    let mut place_id_queue = vec![defs.start_place_id.clone()];
+    while let Some(place_id) = place_id_queue.pop() {
+        if !seen_place_ids.insert(place_id.clone()) {
             continue;
         }
-        let exits = canon.paths.list_exits(&place_id);
-        queue.extend(exits.map(|exit| exit.to_place_id().to_string()));
+        let exits = defs.paths.list_exits(&place_id);
+        place_id_queue.extend(exits.map(|exit| exit.to_place_id().to_string()));
     }
     let mut diagnostics = Vec::new();
-    for id in canon.places.keys() {
-        if seen.contains(id.as_str()) {
+    for id in defs.places.keys() {
+        if seen_place_ids.contains(id.as_str()) {
             continue;
         }
         diagnostics.push(
             Diagnostic::warning(
                 "world/places",
-                &format!("place '{id}' has no path from {}", canon.start_place),
+                &format!("place '{id}' has no path from {}", defs.start_place_id),
                 "add a path in world/map.yaml that reaches it",
             )
             .at_key_path(id.clone()),
@@ -279,9 +281,8 @@ fn find_unreachable_places(canon: &Canon) -> Vec<Diagnostic> {
 }
 
 /// `teleport: true` in the shared verbs file is a warning. Author rules may teleport.
-fn find_teleport_verbs(canon: &Canon) -> Vec<Diagnostic> {
-    canon
-        .rules
+fn find_teleport_verbs(defs: &PackDefs) -> Vec<Diagnostic> {
+    defs.rules
         .iter()
         .filter(|rule| {
             rule.scope == Scope::Verb
@@ -302,12 +303,12 @@ fn find_teleport_verbs(canon: &Canon) -> Vec<Diagnostic> {
 }
 
 /// The entities a rule can make hold flag `id`: the `of` of each flag effect that writes it.
-fn find_flag_objects<'c>(
-    canon: &'c Canon,
+fn find_flag_objects<'d>(
+    defs: &'d PackDefs,
     id: &str,
-) -> impl Iterator<Item = &'c pack_defs::grammar::Object> {
+) -> impl Iterator<Item = &'d pack_defs::grammar::Object> {
     let mut objects = Vec::new();
-    for rule in canon.rules.iter() {
+    for rule in defs.rules.iter() {
         rule.visit_templates(|effect| match effect {
             EffectTemplate::Flag {
                 of, id: written, ..

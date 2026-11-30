@@ -3,10 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::canon::Canon;
 use crate::ecs::component::{self, Meter};
 use crate::ecs::{entity, nested_map, undo};
 use crate::pack_defs::entity::PlaceId;
+use crate::pack_defs::PackDefs;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -23,12 +23,12 @@ pub struct Places {
 impl entity::Collection for Places {
     type Id = PlaceId;
 
-    fn contains(&self, canon: &Canon, id: &PlaceId) -> bool {
-        canon.places.contains_key(id)
+    fn contains(&self, defs: &PackDefs, id: &PlaceId) -> bool {
+        defs.places.contains_key(id)
     }
 
-    fn list_ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
-        Box::new(canon.places.keys())
+    fn list_ids<'a>(&'a self, defs: &'a PackDefs) -> entity::query::Ids<'a, Self> {
+        Box::new(defs.places.keys())
     }
 }
 

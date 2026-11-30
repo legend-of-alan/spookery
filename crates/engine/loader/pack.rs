@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use crate::canon::refusal::{FileText, Locator};
 use crate::diagnostic::{parse_tagged, Diagnostic};
+use crate::loader::refusal::{FileText, Locator};
 
 const SCHEMA: &str = "pack";
 
@@ -40,9 +40,11 @@ impl Yaml {
 pub(super) struct Yaml {
     #[serde(rename = "schema")]
     _schema: String,
-    pub(super) id: String,
-    pub(super) title: String,
-    pub(super) system: String,
+    id: String,
+    #[serde(rename = "title")]
+    _title: String,
+    #[serde(rename = "system")]
+    _system: String,
     pub(super) start: StartYaml,
     checkpoint_every: Option<u64>,
     #[serde(default)]
@@ -52,5 +54,6 @@ pub(super) struct Yaml {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StartYaml {
-    pub(super) place: String,
+    #[serde(rename = "place")]
+    pub(super) place_id: String,
 }

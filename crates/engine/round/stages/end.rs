@@ -20,7 +20,7 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
         } = due_action.pending;
         let actor_id = &due_action.actor_id;
         let intent = Intent::end(round.world, actor_id, source, &verb_id, target)?;
-        let rule = round.canon.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
+        let rule = round.defs.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
         apply::end(round, &intent, rule, due_action.until);
         triggers::run(round);
     }

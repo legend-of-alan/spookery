@@ -10,7 +10,7 @@ use crate::pack_defs::entity::{ActorId, PlaceId};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct RuleYaml {
+pub(in crate::loader) struct RuleYaml {
     pub(super) id: Spanned<String>,
     pub(super) when: Spanned<WhenYaml>,
     #[serde(rename = "if")]
@@ -122,7 +122,7 @@ impl<'de> Deserialize<'de> for IfYaml {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)]
-pub(in crate::canon) enum CondYaml {
+pub(in crate::loader) enum CondYaml {
     HasItem(HasItemYaml),
     Meter(MeterCondYaml),
     Flag(FlagCondYaml),
@@ -138,7 +138,7 @@ pub(in crate::canon) enum CondYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct HasItemYaml {
+pub(in crate::loader) struct HasItemYaml {
     pub(super) subject: Spanned<String>,
     pub(super) id: String,
     /// How many the subject holds at least; 1 when left out.
@@ -147,14 +147,14 @@ pub(in crate::canon) struct HasItemYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct WieldingYaml {
+pub(in crate::loader) struct WieldingYaml {
     pub(super) subject: Spanned<String>,
     pub(super) id: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct MeterCondYaml {
+pub(in crate::loader) struct MeterCondYaml {
     pub(super) of: Spanned<String>,
     pub(super) id: String,
     pub(super) op: String,
@@ -163,7 +163,7 @@ pub(in crate::canon) struct MeterCondYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct FlagCondYaml {
+pub(in crate::loader) struct FlagCondYaml {
     pub(super) of: Spanned<String>,
     pub(super) id: String,
     #[serde(rename = "is")]
@@ -172,7 +172,7 @@ pub(in crate::canon) struct FlagCondYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct AtYaml {
+pub(in crate::loader) struct AtYaml {
     pub(super) subject: Spanned<String>,
     #[serde(rename = "place")]
     pub(super) place_id: String,
@@ -180,7 +180,7 @@ pub(in crate::canon) struct AtYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct CycleYaml {
+pub(in crate::loader) struct CycleYaml {
     pub(super) id: String,
     pub(super) from: Spanned<ExprYaml>,
     pub(super) to: Spanned<ExprYaml>,
@@ -188,14 +188,14 @@ pub(in crate::canon) struct CycleYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct PlayersYaml {
+pub(in crate::loader) struct PlayersYaml {
     pub(super) op: String,
     pub(super) value: Spanned<ExprYaml>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::canon) struct CostYaml {
+pub(in crate::loader) struct CostYaml {
     pub(super) ticks: Option<Spanned<ExprYaml>>,
     #[serde(default)]
     pub(super) meters: CountsYaml,

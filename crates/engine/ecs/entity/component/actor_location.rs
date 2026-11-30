@@ -4,10 +4,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::canon::map::Exit;
-use crate::canon::Canon;
 use crate::pack_defs;
 use crate::pack_defs::entity::{PathId, PlaceId};
+use crate::pack_defs::PackDefs;
+use crate::rules::exit::Exit;
 
 /// Where an actor stands: in a place, or on a path while they walk it, in neither place. The
 /// save writes a place as its id and a walk as `{path: <id>, to: <place>}`: a two-way path
@@ -39,7 +39,7 @@ impl ActorLocation {
 
     /// The exit a walker stands on: their path, walked toward where they head. `None` in a
     /// place, or when the pack has no such path toward that place.
-    pub(crate) fn get_walked_exit<'c>(&self, canon: &'c Canon) -> Option<Exit<'c>> {
+    pub(crate) fn get_walked_exit<'d>(&self, defs: &'d PackDefs) -> Option<Exit<'d>> {
         let ActorLocation::Path {
             path_id,
             to_place_id,
@@ -47,21 +47,21 @@ impl ActorLocation {
         else {
             return None;
         };
-        canon.paths.get(path_id)?.get_exit_to(to_place_id.as_str())
+        defs.paths.get(path_id)?.get_exit_to(to_place_id.as_str())
     }
 
     /// Path `path_id` as an exit from their place, or as the exit a walker on it walks. `None`
     /// for a walker on another path.
-    pub(crate) fn get_exit<'c>(&self, canon: &'c Canon, path_id: &PathId) -> Option<Exit<'c>> {
+    pub(crate) fn get_exit<'d>(&self, defs: &'d PackDefs, path_id: &PathId) -> Option<Exit<'d>> {
         match self {
-            ActorLocation::Place(from_place_id) => canon
+            ActorLocation::Place(from_place_id) => defs
                 .paths
                 .get(path_id)?
                 .get_exit_from(from_place_id.as_str()),
             ActorLocation::Path {
                 path_id: walked_path_id,
                 ..
-            } if walked_path_id == path_id => self.get_walked_exit(canon),
+            } if walked_path_id == path_id => self.get_walked_exit(defs),
             ActorLocation::Path { .. } => None,
         }
     }
@@ -98,20 +98,20 @@ impl ActorLocation {
 
     /// The pack defines where they stand: their place, or their path walked toward where they
     /// head.
-    pub(crate) fn is_known(&self, canon: &Canon) -> bool {
+    pub(crate) fn is_known(&self, defs: &PackDefs) -> bool {
         match self {
-            ActorLocation::Place(id) => canon.places.contains_key(id),
-            ActorLocation::Path { .. } => self.get_walked_exit(canon).is_some(),
+            ActorLocation::Place(id) => defs.places.contains_key(id),
+            ActorLocation::Path { .. } => self.get_walked_exit(defs).is_some(),
         }
     }
 
     /// The name a player reads for where they stand: their place's, or for a walker the name of
     /// the exit they walk, which follows the way they head. `None` when the pack has neither.
-    pub(crate) fn get_name(&self, canon: &Canon) -> Option<String> {
+    pub(crate) fn get_name(&self, defs: &PackDefs) -> Option<String> {
         match self {
-            ActorLocation::Place(id) => canon.places.get(id).map(|place| place.name.clone()),
+            ActorLocation::Place(id) => defs.places.get(id).map(|place| place.name.clone()),
             ActorLocation::Path { .. } => {
-                (self.get_walked_exit(canon)).map(|exit| exit.name(canon).to_string())
+                (self.get_walked_exit(defs)).map(|exit| exit.get_name(defs).to_string())
             }
         }
     }

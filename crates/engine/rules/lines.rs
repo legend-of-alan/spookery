@@ -2,11 +2,11 @@
 
 use spookery_protocol::{CommandView, PlaceView, Seat, COMMANDS};
 
-use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::Target;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Scope, TargetKind};
+use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::gate::{find_verb_rule, list_ids, NamedId};
 use crate::rules::travel::{build_exit_view, list_exits_at};
@@ -16,8 +16,8 @@ use crate::Reason;
 /// now and whose `if` holds. A cast member's or item's verb is reached by naming them
 /// (`list_ids`), so it carries that entity as its one name. Each name is the one the
 /// player reads. Cost is not checked.
-pub(crate) fn help(
-    canon: &Canon,
+pub(crate) fn build_help(
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     actor_id: &ActorId,
@@ -35,17 +35,17 @@ pub(crate) fn help(
             owner: None,
         })
         .collect();
-    let ids = list_ids(canon, world, presence, actor_id);
+    let ids = list_ids(defs, world, presence, actor_id);
     let name_of = |id: &String| match ids.iter().find(|named_id| named_id.id == *id) {
         Some(named_id) => Ok(named_id.name.clone()),
-        None => get_place_name(canon, id).ok_or(Reason::UnknownId),
+        None => get_place_name(defs, id).ok_or(Reason::UnknownId),
     };
     let hints: Vec<Option<&str>> = std::iter::once(None)
         .chain(ids.iter().map(|named_id| Some(named_id.id.as_str())))
         .collect();
-    for verb_id in canon.list_verbs() {
+    for verb_id in defs.list_verb_ids() {
         for &hint in &hints {
-            let Some(rule) = find_verb_rule(canon, world, actor_id, &verb_id, hint) else {
+            let Some(rule) = find_verb_rule(defs, world, actor_id, &verb_id, hint) else {
                 continue;
             };
             let (owner, target) = match (&rule.scope, hint) {
@@ -56,15 +56,13 @@ pub(crate) fn help(
                 (Scope::Item(id), Some(hint)) if id == hint => (Some(id), Target::Item(id.clone())),
                 _ => continue,
             };
-            if !cond::eval_if(
-                canon, world, presence, actor_id, &verb_id, target, &rule.if_,
-            ) {
+            if !cond::eval_if(defs, world, presence, actor_id, &verb_id, target, &rule.if_) {
                 continue;
             }
             let kind = rule.kind.target_kind();
             let target_ids = match owner {
                 Some(owner) => vec![owner.clone()],
-                None => list_target_ids(canon, world, actor_id, kind, &ids),
+                None => list_target_ids(defs, world, actor_id, kind, &ids),
             };
             let command = CommandView {
                 id: verb_id.clone(),
@@ -83,7 +81,7 @@ pub(crate) fn help(
 /// The ids the actor can name now for a command that takes `kind`: the exits from here, the
 /// actors or items among `ids`, or the places they visited.
 fn list_target_ids(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
     kind: TargetKind,
@@ -95,7 +93,7 @@ fn list_target_ids(
             .actors()
             .get::<component::Place>(actor_id)
             .place_id()
-            .map(|place| list_exits_at(canon, world, actor_id, place.as_str()))
+            .map(|place_id| list_exits_at(defs, world, actor_id, place_id.as_str()))
             .unwrap_or_default()
             .into_iter()
             .map(|exit| exit.path_id)
@@ -111,7 +109,7 @@ fn list_target_ids(
             .collect(),
         TargetKind::Item => ids
             .iter()
-            .filter(|named_id| canon.items.contains_key(&named_id.id))
+            .filter(|named_id| defs.items.contains_key(&named_id.id))
             .map(|named_id| named_id.id.clone())
             .collect(),
         TargetKind::Place => (world.actors().get::<component::Visit>(actor_id).iter())
@@ -129,8 +127,8 @@ fn list_target_ids(
 
 /// `map`: each place in the actor's `visited` that `is_kept` keeps by id, with the exits they saw
 /// there last. Where an exit goes, its ticks and whether it is locked are read now.
-pub(crate) fn map(
-    canon: &Canon,
+pub(crate) fn build_map(
+    defs: &PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
     is_kept: impl Fn(&str) -> bool,
@@ -143,14 +141,14 @@ pub(crate) fn map(
     let places = kept_visits.map(|(place_id, seen_path_ids)| {
         Ok(PlaceView {
             place_id: place_id.to_string(),
-            name: get_place_name(canon, place_id).ok_or(Reason::UnknownId)?,
-            exits: (canon.paths.list_exits(place_id))
+            name: get_place_name(defs, place_id).ok_or(Reason::UnknownId)?,
+            exits: (defs.paths.list_exits(place_id))
                 .filter(|exit| {
                     seen_path_ids
                         .iter()
                         .any(|path_id| exit.path_def.id == **path_id)
                 })
-                .map(|exit| build_exit_view(canon, world, actor_id, exit))
+                .map(|exit| build_exit_view(defs, world, actor_id, exit))
                 .collect(),
         })
     });
@@ -161,19 +159,19 @@ pub(crate) fn map(
 /// `chanting until tick 1300` on any other timed action, read from its verb, and
 /// `recovering until tick 1300` in a cooldown.
 pub(crate) fn build_busy_line(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     actor_id: &ActorId,
 ) -> Option<String> {
     let act = world.actors().get::<component::Act>(actor_id);
     let act_state = act.get();
-    let location = world.actors().get::<component::Place>(actor_id).get()?;
+    let position = world.actors().get::<component::Place>(actor_id).get()?;
     if !act.is_busy(world.world_time) {
         return None;
     }
     let until = act_state.busy_until?;
-    let doing = match (&act_state.pending, location.get_walked_exit(canon)) {
-        (Some(_), Some(exit)) => format!("on the {}", exit.name(canon)),
+    let doing = match (&act_state.pending, position.get_walked_exit(defs)) {
+        (Some(_), Some(exit)) => format!("on the {}", exit.get_name(defs)),
         (Some(pending), None) => build_gerund(&pending.verb),
         (None, _) => "recovering".to_string(),
     };
@@ -192,13 +190,12 @@ fn build_gerund(verb: &str) -> String {
 }
 
 /// Place prose for this actor's current place.
-pub(crate) fn build_place_prose(canon: &Canon, world: &ecs::World, actor_id: &ActorId) -> String {
-    let place = world.actors().get::<component::Place>(actor_id).place_id();
-    let Some(place) = place.and_then(|place| canon.places.get(place)) else {
+pub(crate) fn build_place_prose(defs: &PackDefs, world: &ecs::World, actor_id: &ActorId) -> String {
+    let place_id = world.actors().get::<component::Place>(actor_id).place_id();
+    let Some(def) = place_id.and_then(|place_id| defs.places.get(place_id)) else {
         return String::new();
     };
-    place
-        .body
+    def.body
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -207,6 +204,6 @@ pub(crate) fn build_place_prose(canon: &Canon, world: &ecs::World, actor_id: &Ac
 }
 
 /// The name a player reads for the place `id`, or `None` when the pack has no such place.
-pub(crate) fn get_place_name(canon: &Canon, id: &str) -> Option<String> {
-    canon.places.get(id).map(|place| place.name.clone())
+pub(crate) fn get_place_name(defs: &PackDefs, id: &str) -> Option<String> {
+    defs.places.get(id).map(|place| place.name.clone())
 }

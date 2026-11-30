@@ -58,7 +58,7 @@ impl<'w, E: entity::Collection, D: QueryData<E>, F: QueryFilter<E>> Query<'w, E,
         let entities = self.entities;
         let entity_ids =
             D::list_candidate_ids(entities).or_else(|| F::list_candidate_ids(entities));
-        let ids = entity_ids.unwrap_or_else(|| entities.components.list_ids(entities.canon));
+        let ids = entity_ids.unwrap_or_else(|| entities.components.list_ids(entities.defs));
         let passing = ids.filter(move |id| F::matches(entities, id));
         passing.filter_map(move |id| D::fetch(entities, id))
     }

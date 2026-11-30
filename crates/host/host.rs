@@ -99,7 +99,7 @@ impl Host {
         idle: watch::Sender<u64>,
         out: Box<dyn Write>,
     ) -> Self {
-        let verbs = session.list_verbs();
+        let verbs = session.list_verb_ids();
         Self {
             session,
             seats: Seats::default(),
@@ -202,9 +202,9 @@ impl Host {
         if seat == Seat::Player {
             commands.extend(self.verbs.iter().cloned());
             (open, taken) = self.open_and_taken();
-            let canon = self.session.canon();
+            let defs = self.session.defs();
             let ids = open.iter().chain(&taken);
-            let name = |id: &String| canon.cast[id.as_str()].name.clone();
+            let name = |id: &String| defs.cast[id.as_str()].name.clone();
             pc_names = ids.map(|id| (id.clone(), name(id))).collect();
         }
         let hello = ServerMessage {

@@ -14,7 +14,7 @@ impl Component for Visit {
 }
 
 impl Mut<'_, entity::Actors, Visit> {
-    /// The actor saw the exits of paths `path_ids` at `place_id`, for `lines::map`. No key
+    /// The actor saw the exits of paths `path_ids` at `place_id`, for `lines::build_map`. No key
     /// answers for it, so nothing is reported.
     pub fn set(&mut self, place_id: &str, path_ids: Vec<String>) -> Result<(), Reason> {
         self.check_exists()?;

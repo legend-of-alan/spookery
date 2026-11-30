@@ -9,7 +9,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 - One word per action, wherever it happens. Commit covers a round, a record, a save and a wire write. One word never covers two different actions.
 - Reuse a word the code has before coining one.
 - Avoid metaphors.
-- Question words (why, what, when, where, who, how, which) are fine in the pack and in the serde types that parse it at the edge, which is only crates/engine/canon/rule_list/parse.rs. Past the edge, prefer a plain noun. Rust `where` clauses are fine.
+- Question words (why, what, when, where, who, how, which) are fine in the pack and in the serde types that parse it at the edge, which is only crates/engine/loader/rule_list/parse.rs. Past the edge, prefer a plain noun. Rust `where` clauses are fine.
 - Names that belong to std, rmcp, ratatui, serde or tokio keep their spelling.
 
 ## Words
@@ -58,14 +58,14 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | poll: one non-blocking check for a ready value, as in std and tokio Poll. wait: loop until a condition holds, as in `wait_until`. | |
 | tip: the newest record of the hash-chained journal. base: the save the replay starts from, `state/journal/base.yaml`. Meter base is a different concept. | head (for the journal) |
 | commit | seal, settle |
-| read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `canon::load`. | |
+| read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `loader::load`. | |
 | emit, write, render | convert, dump |
 | encode, decode: byte formats only. JSON and YAML use `to_json` and `from_json`, or emit and parse. | encode, decode (for text) |
 | parse: text into a typed value, such as pack YAML or JSON into its typed source form | |
 | compile: the typed source form into the engine's loaded form | |
 | build: assemble any other value, as a builder does | |
 | Yaml: the typed YAML of one pack file. A part of it ends in Yaml, as in CondYaml. | Doc |
-| Def: what the pack says about one thing | Descriptor |
+| Def: what the pack says about one thing. PackDefs: the whole loaded pack. Canon is the files it is loaded from, as in the glossary. | Descriptor, canon (for the loaded pack) |
 | get: a keyed lookup into loaded data, as HashMap::get: `get_<thing>`, a bare `get` when the receiver or module already says what's fetched, or a typed `get::<T>()` as the ECS stores do. Not a field getter, which stays a noun. find: a search by predicate. resolve: a name into an id. | lookup, search, locate, scan |
 | mention: an entity, actor, item id or `target` key that a rule's or path's lines name, as written and before it is resolved. | reference, named |
 | variable: a value in a pack number that eval reads at runtime, from live state or the rule's own lines, such as a meter or a `let:` id. A constant is fixed when the pack loads, as in `eval_constant`. | reference (for a variable) |

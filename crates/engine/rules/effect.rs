@@ -7,7 +7,6 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::canon::Canon;
 use crate::ecs::component::meter;
 use crate::ecs::component::modifier::{self, Modifier};
 use crate::ecs::component::ActorLocation;
@@ -17,6 +16,7 @@ use crate::ecs::{self, component, MemoryLine, Presence};
 use crate::entity;
 use crate::intent::Intent;
 use crate::pack_defs::entity::{ActorId, PlaceId};
+use crate::pack_defs::PackDefs;
 use crate::Reason;
 
 /// One effect. JSON is `kind`, `as`, `intent`, then the fields of `kind`.
@@ -182,7 +182,7 @@ impl Effect {
     /// Write this effect into `world`, which has a round open on it, with `presence` seated.
     pub(crate) fn apply(
         self,
-        canon: &Canon,
+        defs: &PackDefs,
         world: &mut ecs::World,
         presence: &Presence,
         intent: &Intent,
@@ -221,9 +221,9 @@ impl Effect {
                 id,
                 add,
                 ticks,
-            } => stack_modifier(canon, world, &actor_id, &id, add, ticks),
+            } => stack_modifier(defs, world, &actor_id, &id, add, ticks),
             Kind::Wield { actor_id, id } => {
-                let item = canon.items.get(&id).ok_or(Reason::UnknownId)?;
+                let item = defs.items.get(&id).ok_or(Reason::UnknownId)?;
                 if !item.tags.iter().any(|tag| tag == "weapon") {
                     return Err(Reason::NotAWeapon);
                 }
@@ -236,7 +236,7 @@ impl Effect {
             }
             Kind::Move {
                 actor_id, from, to, ..
-            } => move_to(canon, world, presence, intent, &actor_id, &from, &to),
+            } => move_to(defs, world, presence, intent, &actor_id, &from, &to),
             Kind::Memory {
                 actor_id,
                 tags,
@@ -248,7 +248,7 @@ impl Effect {
                 value,
             } => {
                 let path_def = match &entity_id {
-                    entity::Id::Path(id) => canon.paths.get(id),
+                    entity::Id::Path(id) => defs.paths.get(id),
                     _ => None,
                 };
                 if key.is_empty() || path_def.is_some_and(|path_def| !path_def.has_flag(&key)) {
@@ -264,7 +264,7 @@ impl Effect {
             } => {
                 if place_id
                     .as_ref()
-                    .is_some_and(|place_id| !canon.places.contains_key(place_id))
+                    .is_some_and(|place_id| !defs.places.contains_key(place_id))
                 {
                     return Err(Reason::UnknownId);
                 }
@@ -314,20 +314,20 @@ fn matches_viewer(intent: &Intent, effect: &Effect) -> bool {
 /// Apply one stack of modifier `id` to an actor that carries its meter, lasting `ticks`, as
 /// `modifier::stack` says.
 fn stack_modifier(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &mut ecs::World,
     actor_id: &ActorId,
     id: &str,
     add: i64,
     ticks: u64,
 ) -> Result<(), Reason> {
-    let def = canon.modifiers.get(id).ok_or(Reason::UnknownId)?;
-    let carried = canon.get_meter_def(entity::IdRef::Actor(actor_id), &def.meter);
+    let def = defs.modifiers.get(id).ok_or(Reason::UnknownId)?;
+    let carried = defs.get_meter_def(entity::IdRef::Actor(actor_id), &def.meter_id);
     carried.ok_or(Reason::UnknownId)?;
     let now = world.world_time;
     let modifier = world.actors().get::<Modifier>(actor_id).get(id);
     let mut next = modifier.cloned().unwrap_or_else(|| Modifier {
-        meter: def.meter.clone(),
+        meter_id: def.meter_id.clone(),
         until: now,
         max_ticks: 0,
         stacks: Vec::new(),
@@ -339,7 +339,7 @@ fn stack_modifier(
 /// Move the intent's own actor from `from` to `to`, a place or the exit they walk. A PC moves
 /// only while a player is seated.
 fn move_to(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &mut ecs::World,
     presence: &Presence,
     intent: &Intent,
@@ -358,7 +358,7 @@ fn move_to(
     if place.ok_or(Reason::UnknownId)? != from {
         return Err(Reason::OutOfRange);
     }
-    if !to.is_known(canon) {
+    if !to.is_known(defs) {
         return Err(Reason::NoExit);
     }
     (world.actors_mut().get_mut::<component::Place>(actor_id)).set(to.clone())

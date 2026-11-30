@@ -3,7 +3,6 @@
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 
 /// The actor an arrive or leave watch names with `subject:`. Omitted, it is `any`.
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Subject {
     Any,
     Pc,
@@ -13,7 +12,7 @@ pub(crate) enum Subject {
 
 /// The actor a slot that needs one names: `subject:`, `to:` on a modifier or a memory, and a
 /// nested attempt's `by:`, the actor told that attempt's outcome.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub enum Actor {
     Self_,
     Target,
@@ -23,7 +22,7 @@ pub enum Actor {
 /// A grammatical object a pack line names, including but not limited to a direct object, an
 /// indirect object or the object of a preposition. The pack writes `world` for
 /// `Object::Global`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub enum Object {
     Actor(Actor),
     Here,

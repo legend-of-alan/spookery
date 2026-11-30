@@ -1,8 +1,46 @@
 //! What the pack defines, as plain data, and the ids it names.
 
+pub(crate) mod budget;
+pub(crate) mod cast;
 pub(crate) mod cond;
 pub(crate) mod cost;
 pub(crate) mod entity;
 pub(crate) mod expr;
 pub(crate) mod grammar;
+pub(crate) mod item;
+pub(crate) mod map;
+pub(crate) mod meter;
+pub(crate) mod modifier;
+pub(crate) mod place;
 pub(crate) mod rule;
+pub(crate) mod story;
+
+use std::collections::BTreeMap;
+
+use budget::Budget;
+use entity::{ActorId, PlaceId, StoryId};
+
+/// Everything the pack defines. Loading builds it, nothing changes it, and one `Arc` shares it.
+pub struct PackDefs {
+    pub(crate) start_place_id: String,
+    pub places: BTreeMap<PlaceId, place::Def>,
+    /// Every entry under `paths:` in `world/map.yaml`, in file order, and the index of each
+    /// place's exits.
+    pub paths: map::Paths,
+    pub cast: BTreeMap<ActorId, cast::Def>,
+    pub(crate) stories: BTreeMap<StoryId, story::Def>,
+    pub rules: rule::Rules,
+    /// The meters `rules/meters.yaml` gives every actor, and those one cast, place or story
+    /// file gives its entity. An id is listed once.
+    pub meters: BTreeMap<String, meter::Def>,
+    /// The meters `world/meters.yaml` gives the world. An id here may also be an actor meter.
+    pub(crate) world_meters: BTreeMap<String, meter::Def>,
+    /// The modifiers `rules/modifiers.yaml` defines. Each one modifies an actor meter.
+    pub modifiers: BTreeMap<String, modifier::Def>,
+    pub items: BTreeMap<String, item::Def>,
+    pub(crate) budget: Budget,
+    /// Rounds between journal checkpoints. `save.yaml` is rewritten then.
+    pub(crate) checkpoint_every: u64,
+    /// `gm_notes` in `pack.yaml`: tone and flavor for the GM, empty when the pack has none.
+    pub(crate) gm_notes: String,
+}

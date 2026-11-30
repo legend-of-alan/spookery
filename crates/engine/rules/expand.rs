@@ -53,7 +53,7 @@ pub(crate) fn expand(
     let outcome = rolled.as_ref().map(|out| out.outcome);
     let mut reports = Vec::new();
     let effects = build_effects(context, rule, outcome, &mut roller, &mut reports)?;
-    if effects.len() > context.canon.budget.max_effects_per_intent as usize {
+    if effects.len() > context.defs.budget.max_effects_per_intent as usize {
         return Err(Reason::Budget);
     }
     Ok(Expansion {
@@ -92,12 +92,12 @@ fn build_effects(
 }
 
 /// The list `outcome` picks.
-fn select_list<'c>(
+fn select_list<'d>(
     outcome: Outcome,
-    success: &'c [EffectTemplate],
-    partial: &'c [EffectTemplate],
-    miss: &'c [EffectTemplate],
-) -> &'c [EffectTemplate] {
+    success: &'d [EffectTemplate],
+    partial: &'d [EffectTemplate],
+    miss: &'d [EffectTemplate],
+) -> &'d [EffectTemplate] {
     match outcome {
         Outcome::Success => success,
         Outcome::Partial => partial,

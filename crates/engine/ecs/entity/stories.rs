@@ -3,10 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::canon::Canon;
 use crate::ecs::component::{self, Meter};
 use crate::ecs::{entity, nested_map, undo};
 use crate::pack_defs::entity::StoryId;
+use crate::pack_defs::PackDefs;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -21,12 +21,12 @@ pub struct Stories {
 impl entity::Collection for Stories {
     type Id = StoryId;
 
-    fn contains(&self, canon: &Canon, id: &StoryId) -> bool {
-        canon.stories.contains_key(id)
+    fn contains(&self, defs: &PackDefs, id: &StoryId) -> bool {
+        defs.stories.contains_key(id)
     }
 
-    fn list_ids<'a>(&'a self, canon: &'a Canon) -> entity::query::Ids<'a, Self> {
-        Box::new(canon.stories.keys())
+    fn list_ids<'a>(&'a self, defs: &'a PackDefs) -> entity::query::Ids<'a, Self> {
+        Box::new(defs.stories.keys())
     }
 }
 
