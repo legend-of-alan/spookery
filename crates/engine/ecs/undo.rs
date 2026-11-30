@@ -7,8 +7,8 @@ use std::ops::Deref;
 use serde::{Deserialize, Serialize};
 
 use super::change;
-use super::id::ActorId;
 use super::transaction::Transaction;
+use crate::pack_defs::id::ActorId;
 use crate::Reason;
 
 /// A value a store holds, and how one change to it is undone.

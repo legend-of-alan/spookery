@@ -1,7 +1,7 @@
 //! Reading the text of a number into its syntax tree, refusing what can never be a value.
 
-use crate::rules::expr::{BinOp, Expr, Func, Keep};
-use crate::rules::grammar;
+use crate::pack_defs::expr::{BinOp, Expr, Func, Keep};
+use crate::pack_defs::grammar;
 
 impl Expr {
     /// Parse one expression. A literal zero divisor, a dice group with no dice or faces, more than

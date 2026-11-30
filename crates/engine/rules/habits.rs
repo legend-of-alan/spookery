@@ -1,9 +1,9 @@
 //! Which habits an NPC may run this round.
 
 use crate::canon::Canon;
-use crate::ecs::id::ActorId;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Target};
+use crate::pack_defs::id::ActorId;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expand;

@@ -4,7 +4,7 @@ use crate::ecs::change::Change;
 use crate::ecs::component::ActorLocation;
 use crate::ecs::component::{build_text_value, Component, Mut, Ref};
 use crate::ecs::entity;
-use crate::ecs::id::PlaceId;
+use crate::pack_defs::id::PlaceId;
 use crate::Reason;
 
 pub struct Place;

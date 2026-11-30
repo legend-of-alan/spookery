@@ -1,57 +1,16 @@
-//! Whether the conditions on a rule hold, and the comparison a condition or a `crosses:` makes.
+//! The walks over the conditions on a rule, and whether they hold.
 
 use crate::canon::Canon;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
-use crate::ecs::id::ActorId;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Source, Target};
+use crate::pack_defs::cond::{self, Cond};
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::id::ActorId;
 use crate::rules::context::Context;
-use crate::rules::expr::{eval, Expr};
-use crate::rules::grammar;
+use crate::rules::expr::eval;
 use crate::Reason;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Cond {
-    HasItem {
-        subject: grammar::Actor,
-        id: String,
-        count: Expr,
-    },
-    Meter {
-        of: grammar::Object,
-        id: String,
-        op: Op,
-        value: Expr,
-    },
-    Flag {
-        of: grammar::Object,
-        id: String,
-        is: bool,
-    },
-    At {
-        subject: grammar::Actor,
-        place_id: String,
-    },
-    /// A tick of cycle `id` in `from..to`, wrapping past the cycle's end when `from > to`.
-    Cycle {
-        id: String,
-        from: Expr,
-        to: Expr,
-    },
-    Players {
-        op: Op,
-        value: Expr,
-    },
-    NoteExists(String),
-    Wielding {
-        subject: grammar::Actor,
-        id: String,
-    },
-    All(Vec<Cond>),
-    Any(Vec<Cond>),
-    Not(Box<Cond>),
-}
 
 impl Cond {
     /// Calls `visit` on every leaf condition, walking into `all`, `any` and `not`.
@@ -146,14 +105,14 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             Ok(wielded.is_some_and(|wielded| wielded == id))
         }
         Cond::Meter { of, id, op, value } => {
-            let entity = of.resolve_entity_id(context)?;
-            let current = (world.entities().get::<component::Meter>(&entity)).read_value(id)?;
+            let entity_id = of.resolve_entity_id(context)?;
+            let current = (world.entities().get::<component::Meter>(&entity_id)).read_value(id)?;
             let right = eval::eval(context, value)?;
             Ok(op.holds(current, right))
         }
         Cond::Flag { of, id, is } => {
-            let entity = of.resolve_entity_id(context)?;
-            let flag = world.entities().get::<component::Flag>(&entity);
+            let entity_id = of.resolve_entity_id(context)?;
+            let flag = world.entities().get::<component::Flag>(&entity_id);
             Ok(flag.contains(id) == *is)
         }
         Cond::At { subject, place_id } => {
@@ -211,34 +170,25 @@ fn is_in_window(start: u64, end: u64, tick: u64) -> bool {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Op {
-    Lt,
-    Le,
-    Eq,
-    Ge,
-    Gt,
-}
-
-impl Op {
+impl cond::Op {
     pub(crate) fn parse(word: &str) -> Option<Self> {
         match word {
-            "<" => Some(Op::Lt),
-            "<=" => Some(Op::Le),
-            "==" => Some(Op::Eq),
-            ">=" => Some(Op::Ge),
-            ">" => Some(Op::Gt),
+            "<" => Some(Self::Lt),
+            "<=" => Some(Self::Le),
+            "==" => Some(Self::Eq),
+            ">=" => Some(Self::Ge),
+            ">" => Some(Self::Gt),
             _ => None,
         }
     }
 
     pub(crate) fn holds(self, left: i64, right: i64) -> bool {
         match self {
-            Op::Lt => left < right,
-            Op::Le => left <= right,
-            Op::Eq => left == right,
-            Op::Ge => left >= right,
-            Op::Gt => left > right,
+            Self::Lt => left < right,
+            Self::Le => left <= right,
+            Self::Eq => left == right,
+            Self::Ge => left >= right,
+            Self::Gt => left > right,
         }
     }
 }

@@ -6,10 +6,10 @@ use std::path::Path;
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
 use crate::ecs::component::modifier;
-use crate::ecs::id::{ActorId, PlaceId, StoryId};
 use crate::entity;
 use crate::hash::compute_blake2s_tagged;
-use crate::rules::rule::{self, Scope, TargetKind};
+use crate::pack_defs::id::{ActorId, PlaceId, StoryId};
+use crate::pack_defs::rule::{self, Scope, TargetKind};
 use crate::Reason;
 use spookery_protocol::{MenuRow, PackSummary};
 

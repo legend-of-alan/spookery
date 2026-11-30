@@ -10,12 +10,12 @@ use crate::canon::rule_list;
 use crate::canon::Canon;
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::ecs::component::ActorLocation;
-use crate::ecs::id::{PathId, PlaceId};
-use crate::rules::cond::Cond;
-use crate::rules::cost::Cost;
-use crate::rules::expr::Expr;
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::cost::Cost;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::id::{PathId, PlaceId};
+use crate::pack_defs::rule::TargetKind;
 use crate::rules::mentions;
-use crate::rules::rule::TargetKind;
 
 /// The one pack file that lists the paths.
 pub(super) const FILE: &str = "world/map.yaml";

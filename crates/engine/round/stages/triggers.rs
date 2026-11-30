@@ -3,15 +3,16 @@
 use crate::canon::Canon;
 use crate::ecs::change::{Change, ChangeValue};
 use crate::ecs::component::{Component, Flag, Item, Meter, Place};
-use crate::ecs::id::ActorId;
-use crate::ecs::{self, component, entity};
+use crate::ecs::{self, component};
+use crate::entity;
 use crate::intent::Intent;
+use crate::pack_defs::id::ActorId;
+use crate::pack_defs::rule::{self, ChangeWatch, Rule};
+use crate::pack_defs::{self, grammar};
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expand::{self, Cause};
 use crate::rules::gate;
-use crate::rules::grammar;
-use crate::rules::rule::{self, ChangeWatch, Rule};
 use crate::store::records::Step;
 
 use crate::round;
@@ -80,7 +81,7 @@ fn match_rules<'c>(world: &ecs::World, rules: &[&'c Rule], changes: &[Change]) -
                 continue;
             }
             let subject_id = match &change.key.entity_id {
-                entity::Id::Actor(actor) => Some(actor.clone()),
+                entity::Id::Actor(actor_id) => Some(actor_id.clone()),
                 _ => None,
             };
             if !subject_ids.contains(&subject_id) {
@@ -160,22 +161,22 @@ fn flips(before: Option<&ChangeValue>, after: Option<&ChangeValue>, becomes: boo
     before == Some(&ChangeValue::Bool(!becomes)) && after == Some(&ChangeValue::Bool(becomes))
 }
 
-fn matches_subject(world: &ecs::World, subject: &grammar::Subject, actor: &ActorId) -> bool {
-    let Some(control_type) = world.actors().get::<component::ControlType>(actor).get() else {
+fn matches_subject(world: &ecs::World, subject: &grammar::Subject, actor_id: &ActorId) -> bool {
+    let Some(control_type) = world.actors().get::<component::ControlType>(actor_id).get() else {
         return false;
     };
     match subject {
         grammar::Subject::Any => true,
         grammar::Subject::Pc => control_type == component::ControlType::Pc,
         grammar::Subject::Npc => control_type == component::ControlType::Npc,
-        grammar::Subject::Id(expected) => expected == actor.as_str(),
+        grammar::Subject::Id(expected) => expected == actor_id.as_str(),
     }
 }
 
 fn crosses(
     before: Option<&ChangeValue>,
     after: Option<&ChangeValue>,
-    op: cond::Op,
+    op: pack_defs::cond::Op,
     bound: i64,
 ) -> bool {
     let (Some(before), Some(after)) = (as_number(before), as_number(after)) else {

@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::rules::rule::{Rule, Scope};
+use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "verbs";
 

@@ -1,7 +1,7 @@
 //! What a round writes down.
 
 use crate::ecs::change::Change;
-use crate::ecs::id::ActorId;
+use crate::pack_defs::id::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
 use crate::rules::roll::{self, Roll};

@@ -13,10 +13,10 @@ use crate::ecs::component::modifier::{self, Modifier};
 use crate::ecs::component::ActorLocation;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
-use crate::ecs::id::{ActorId, PlaceId};
 use crate::ecs::{self, component, MemoryLine, Presence};
 use crate::entity;
 use crate::intent::Intent;
+use crate::pack_defs::id::{ActorId, PlaceId};
 use crate::Reason;
 
 /// One effect. JSON is `kind`, `as`, `intent`, then the fields of `kind`.

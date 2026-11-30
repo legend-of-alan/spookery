@@ -1,9 +1,11 @@
-//! Roll keys, the faces a key rolls, an attempt, and the band its total lands in.
+//! Roll keys, the faces a key rolls, rolling an attempt, and the band its total lands in.
 
-use crate::ecs::id::ActorId;
 use crate::hash::compute_blake2s_256;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::id::ActorId;
+use crate::pack_defs::rule;
 use crate::rules::context::Context;
-use crate::rules::expr::{eval, Expr};
+use crate::rules::expr::eval;
 use crate::rules::gate;
 use crate::Reason;
 
@@ -26,16 +28,7 @@ pub(crate) fn classify(total: i64, success_at: i64, partial_at: Option<i64>) -> 
 /// the journal keeps only the round's dice lines.
 pub(crate) use spookery_protocol::Roll;
 
-/// An `attempt:`, a rule's or a nested one: `total` against `success_at`, with an optional lower
-/// `partial_at` band.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Attempt {
-    pub total: Expr,
-    pub success_at: Expr,
-    pub partial_at: Option<Expr>,
-}
-
-impl Attempt {
+impl rule::Attempt {
     /// The total, the success bar, then the partial band.
     pub(crate) fn collect_exprs(&self) -> impl Iterator<Item = &Expr> {
         [&self.total, &self.success_at]
@@ -101,7 +94,7 @@ impl Key {
     }
 }
 
-/// The faces this key rolls from die `start` of its seed, without a stat or a band. A later
+/// The faces this key rolls from die `start` of its seed, without a meter or a band. A later
 /// group in the same expression continues where the last one stopped.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_faces(key: &Key, start: usize, count: u32, sides: u32) -> Result<Vec<u32>, Reason> {

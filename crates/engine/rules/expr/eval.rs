@@ -1,9 +1,9 @@
 //! Reading a number to a value, drawing its dice and writing the dice line.
 
 use crate::ecs::component;
+use crate::pack_defs::expr::{BinOp, Expr, Func, Keep};
+use crate::pack_defs::grammar;
 use crate::rules::context::Context;
-use crate::rules::expr::{BinOp, Expr, Func, Keep};
-use crate::rules::grammar;
 use crate::Reason;
 
 /// Faces for one expression. `start` starts a new roll seed. `push_line` records the shown line.

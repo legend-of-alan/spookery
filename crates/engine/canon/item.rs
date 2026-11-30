@@ -8,7 +8,7 @@ use crate::canon::pack_files::Page;
 use crate::canon::refusal::{Diagnostics, FileText, Locator};
 use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::parse_tagged;
-use crate::rules::rule::{Rule, Scope};
+use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "item";
 

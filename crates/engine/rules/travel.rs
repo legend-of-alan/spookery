@@ -3,9 +3,11 @@
 use crate::canon::map::{Exit, PathDef, OPEN};
 use crate::canon::Canon;
 use crate::ecs::entity::globals;
-use crate::ecs::id::{ActorId, PathId, PlaceId};
-use crate::ecs::{self, component, entity, PendingAction, Presence};
+use crate::ecs::{self, component, PendingAction, Presence};
+use crate::entity;
 use crate::intent::{Intent, Source, Target};
+use crate::pack_defs::id::{ActorId, PathId, PlaceId};
+use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
 use crate::round::Ledger;
 use crate::rules::cond;
 use crate::rules::context::Context;
@@ -13,7 +15,6 @@ use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
 use crate::rules::lines::get_place_name;
-use crate::rules::rule::{EffectTemplate, MoveTo, Rule};
 use crate::Reason;
 use spookery_protocol::ExitView;
 
@@ -25,7 +26,7 @@ pub(crate) fn find_exit<'c>(
 ) -> Result<Option<Exit<'c>>, gate::Refusal> {
     let via = (rule.collect_templates().into_iter()).find_map(|effect| match effect {
         EffectTemplate::Move {
-            to: MoveTo::Via(via),
+            to: MoveDestination::Via(via),
             teleport: false,
         } => Some(via),
         _ => None,

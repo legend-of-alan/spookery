@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use crate::rules::cond::Cond;
-use crate::rules::cost::Cost;
-use crate::rules::expr::Expr;
-use crate::rules::grammar;
-use crate::rules::rule::{EffectTemplate, MoveTo, Rule, TargetKind};
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::cost::Cost;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::grammar;
+use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule, TargetKind};
 
 /// What a rule's or exit's lines name, borrowed from those lines (`'l`) and sorted into entities,
 /// item ids and `target` keys. The word `target` stands for whatever the verb targets, so it is
@@ -122,11 +122,13 @@ impl Rule {
                 }
                 EffectTemplate::Attempt { by, .. } => mentions.add_actor("by:", by),
                 EffectTemplate::Move { to, .. } => match to {
-                    MoveTo::Target => mentions.add_target("location to:", &[TargetKind::Place]),
-                    MoveTo::Via(via) if via == "target" => {
+                    MoveDestination::Target => {
+                        mentions.add_target("location to:", &[TargetKind::Place])
+                    }
+                    MoveDestination::Via(via) if via == "target" => {
                         mentions.add_target("location via:", &[TargetKind::Path]);
                     }
-                    MoveTo::Via(_) | MoveTo::Place(_) => {}
+                    MoveDestination::Via(_) | MoveDestination::Place(_) => {}
                 },
                 EffectTemplate::Note { .. } | EffectTemplate::Narrate { .. } => {}
             }

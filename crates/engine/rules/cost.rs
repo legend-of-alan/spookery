@@ -1,20 +1,15 @@
-//! Whether an actor can pay a cost, paying it, and how long it takes.
+//! The numbers in a cost, whether an actor can pay it, paying it, and how long it takes.
 
 use crate::canon::Canon;
 use crate::ecs::component::{self, modifier, Component, Meter};
 use crate::ecs::{self, change, entity, Presence};
 use crate::intent::Intent;
+use crate::pack_defs::cost::Cost;
+use crate::pack_defs::expr::Expr;
 use crate::rules::context::Context;
-use crate::rules::expr::{eval, Expr};
+use crate::rules::expr::eval;
 use crate::rules::gate;
 use crate::Reason;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cost {
-    pub ticks: Expr,
-    pub meters: Vec<(String, Expr)>,
-    pub items: Vec<(String, Expr)>,
-}
 
 impl Cost {
     /// The ticks, the meter amounts, then the item counts.

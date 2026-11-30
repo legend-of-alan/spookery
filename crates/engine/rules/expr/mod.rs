@@ -1,65 +1,12 @@
-//! A number in a rule: its syntax tree and the walks over it. `parse` reads text into the tree
-//! and `eval` reads the tree to a value, drawing its dice.
+//! A number in a rule: its arithmetic and the walks over its syntax tree. `parse` reads text into
+//! the tree and `eval` reads the tree to a value, drawing its dice.
 
-use crate::diagnostic::FileLocation;
-use crate::rules::grammar;
+use crate::pack_defs::expr::{BinOp, Expr, FileLocation, Func};
+use crate::pack_defs::grammar;
 use crate::Reason;
 
 pub(crate) mod eval;
 mod parse;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BinOp {
-    Add,
-    Sub,
-    Mul,
-    Div,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Keep {
-    High,
-    Low,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Func {
-    Min,
-    Max,
-}
-
-/// A number in a rule. Parsed once, when the pack loads.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Expr {
-    Num(i64),
-    Dice {
-        count: u32,
-        sides: u32,
-        keep: Option<Keep>,
-    },
-    Meter {
-        of: grammar::Object,
-        id: String,
-        file_location: Option<FileLocation>,
-    },
-    Binary {
-        op: BinOp,
-        left: Box<Expr>,
-        right: Box<Expr>,
-    },
-    Neg(Box<Expr>),
-    Call {
-        func: Func,
-        left: Box<Expr>,
-        right: Box<Expr>,
-    },
-    /// A rule's `let:` id, a variable: its value, or with `keep`, the highest or lowest face of
-    /// its one dice group.
-    Let {
-        id: String,
-        keep: Option<Keep>,
-    },
-}
 
 impl BinOp {
     /// Checked arithmetic. Division rounds down. Overflow and a zero divisor are errors.

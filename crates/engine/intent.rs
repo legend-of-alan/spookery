@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
-use crate::ecs::id::{ActorId, PathId, PlaceId};
-use crate::rules::rule::TargetKind;
+use crate::pack_defs::id::{ActorId, PathId, PlaceId};
+use crate::pack_defs::rule::TargetKind;
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

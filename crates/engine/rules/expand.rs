@@ -5,14 +5,14 @@ use crate::ecs::component::meter;
 use crate::ecs::component::ActorLocation;
 use crate::entity;
 use crate::intent::Target;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::grammar;
+use crate::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::round::dice::Roller;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval::{self, Dice};
-use crate::rules::expr::Expr;
-use crate::rules::grammar;
 use crate::rules::roll::{self, Outcome, Roll};
-use crate::rules::rule::{EffectTemplate, MoveTo, NarrateTo, Rule};
 use crate::Reason;
 
 /// Why a rule's effects are expanded and applied, which decides what applying them journals.
@@ -138,16 +138,18 @@ fn push_effects(
         }
         EffectTemplate::Move { to, teleport } => {
             let place_id = match to {
-                MoveTo::Via(via) => {
+                MoveDestination::Via(via) => {
                     let exit = crate::rules::travel::find_exit_via(context, via)?;
                     exit.ok_or(Reason::Schema)?.to_place_id().clone()
                 }
-                MoveTo::Place(id) if *teleport => id.as_str().into(),
-                MoveTo::Target if *teleport => match &intent.target {
+                MoveDestination::Place(id) if *teleport => id.as_str().into(),
+                MoveDestination::Target if *teleport => match &intent.target {
                     Target::Place(id) => id.clone(),
                     _ => return Err(Reason::Schema),
                 },
-                MoveTo::Place(_) | MoveTo::Target => return Err(Reason::NotInSpec),
+                MoveDestination::Place(_) | MoveDestination::Target => {
+                    return Err(Reason::NotInSpec)
+                }
             };
             effects.push(build_move_effect(context, ActorLocation::Place(place_id))?);
         }
@@ -225,12 +227,12 @@ fn push_effects(
         }
         EffectTemplate::Narrate { to, text } => {
             let to = match to {
-                NarrateTo::Here => world.list_actors_at(context.resolve_actor_place_id()?),
-                NarrateTo::Self_ => {
+                NarrateAudience::Here => world.list_actors_at(context.resolve_actor_place_id()?),
+                NarrateAudience::Self_ => {
                     vec![grammar::Actor::Self_.resolve_actor_id(context)?.clone()]
                 }
-                NarrateTo::Actors(ids) => ids.clone(),
-                NarrateTo::Present => context.presence.actors_present.clone(),
+                NarrateAudience::Actors(ids) => ids.clone(),
+                NarrateAudience::Present => context.presence.actors_present.clone(),
             };
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),

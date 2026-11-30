@@ -6,6 +6,7 @@ pub mod diagnostic;
 pub mod ecs;
 pub(crate) mod hash;
 pub mod intent;
+pub(crate) mod pack_defs;
 pub(crate) mod replay;
 pub mod round;
 pub(crate) mod rules;
@@ -14,7 +15,8 @@ pub(crate) mod store;
 
 /// Any entity's id, as rules name it; `ecs::World::entities` reads its components.
 pub mod entity {
-    pub use crate::ecs::entity::{Id, IdRef, Query, QueryData, QueryFilter, With, Without};
+    pub use crate::ecs::entity::{IdRef, Query, QueryData, QueryFilter, With, Without};
+    pub use crate::pack_defs::entity::Id;
 }
 
 /// The report of each verb a round played: its roll or its refusal.
@@ -28,9 +30,9 @@ pub use ecs::component::meter::Meter;
 pub use ecs::component::modifier::Modifier;
 pub use ecs::component::Note;
 pub use ecs::entity::globals;
-pub use ecs::id::{ActorId, PathId, PlaceId, StoryId};
 pub use ecs::{Presence, Reader, Save, Writer};
 pub use intent::{Intent, Source, Target};
+pub use pack_defs::id::{ActorId, PathId, PlaceId, StoryId};
 pub use round::verification;
 pub use rules::gate::Refusal;
 pub use rules::perceive::View;

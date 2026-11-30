@@ -4,8 +4,10 @@ use crate::canon::map::{PathDef, OPEN};
 use crate::canon::Canon;
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
-use crate::rules::grammar;
-use crate::rules::rule::{self, ChangeWatch, EffectTemplate, MoveTo, NarrateTo, Rule};
+use crate::pack_defs::grammar;
+use crate::pack_defs::rule::{
+    self, ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule,
+};
 use crate::Reason;
 
 /// Change rules that set each other's watched values.
@@ -136,7 +138,7 @@ fn push_writes(canon: &Canon, effect: &EffectTemplate, out: &mut Vec<EffectWrite
             }
         }
         EffectTemplate::Move {
-            to: MoveTo::Place(id),
+            to: MoveDestination::Place(id),
             ..
         } => out.push(EffectWrite::Arrive(id.clone())),
         _ => {}
@@ -172,9 +174,9 @@ fn classify_recipients(canon: &Canon, watch: &ChangeWatch) -> Recipients {
 fn classify_audience(effect: &EffectTemplate) -> Option<Audience> {
     match effect {
         EffectTemplate::Narrate { to, .. } => Some(match to {
-            NarrateTo::Self_ => Audience::Subject,
-            NarrateTo::Here => Audience::Place,
-            NarrateTo::Actors(_) | NarrateTo::Present => Audience::Others,
+            NarrateAudience::Self_ => Audience::Subject,
+            NarrateAudience::Here => Audience::Place,
+            NarrateAudience::Actors(_) | NarrateAudience::Present => Audience::Others,
         }),
         EffectTemplate::Note { .. } => Some(Audience::Others),
         _ => None,
@@ -262,7 +264,7 @@ fn narrates_to_present(rule: &Rule) -> bool {
         present |= matches!(
             effect,
             EffectTemplate::Narrate {
-                to: NarrateTo::Present,
+                to: NarrateAudience::Present,
                 ..
             }
         );
@@ -277,7 +279,7 @@ fn needs_subject(rule: &Rule) -> bool {
     let mut needs = rule.attempt.is_some();
     rule.visit_templates(|effect| match effect {
         EffectTemplate::Narrate { to, .. } => {
-            needs |= matches!(to, NarrateTo::Self_ | NarrateTo::Here);
+            needs |= matches!(to, NarrateAudience::Self_ | NarrateAudience::Here);
         }
         EffectTemplate::Move { .. } => needs = true,
         _ => {}

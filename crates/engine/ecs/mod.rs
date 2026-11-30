@@ -19,12 +19,12 @@ use serde::{Deserialize, Serialize};
 pub use component::Act;
 pub use component::PendingAction;
 pub(crate) use component::WindowCount;
-use id::ActorId;
 #[cfg(test)]
 pub(crate) use transaction::Savepoint;
 use transaction::Transaction;
 
 use crate::canon::Canon;
+use crate::pack_defs::id::ActorId;
 use crate::Reason;
 
 /// The save as the file holds it: the clock and each collection's components. It has no canon

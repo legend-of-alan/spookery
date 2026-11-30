@@ -6,7 +6,7 @@ use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use crate::ecs::id::{ActorId, PlaceId};
+use crate::pack_defs::id::{ActorId, PlaceId};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

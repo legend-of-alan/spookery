@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::canon::Canon;
 use crate::ecs::component::{self, Meter};
-use crate::ecs::id::PathId;
 use crate::ecs::{entity, nested_map, undo};
+use crate::pack_defs::id::PathId;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

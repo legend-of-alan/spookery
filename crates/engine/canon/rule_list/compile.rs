@@ -5,14 +5,15 @@ use spookery_protocol::{is_built_in, Seat};
 
 use crate::canon::lint;
 use crate::canon::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
-use crate::diagnostic::{Diagnostic, FileLocation};
-use crate::rules::cond::{self, Cond};
-use crate::rules::cost::Cost;
-use crate::rules::expr::{self, stamp_file_locations, Expr};
-use crate::rules::rule::{
-    self, ChangeWatch, EffectTemplate, MoveTo, NarrateTo, Rule, Scope, TargetKind,
+use crate::diagnostic::Diagnostic;
+use crate::pack_defs::cond::{self, Cond};
+use crate::pack_defs::cost::Cost;
+use crate::pack_defs::expr::{Expr, FileLocation};
+use crate::pack_defs::grammar;
+use crate::pack_defs::rule::{
+    self, ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule, Scope, TargetKind,
 };
-use crate::rules::{grammar, roll};
+use crate::rules::expr;
 
 use super::compile;
 use super::parse::{
@@ -374,8 +375,8 @@ fn attempt(
     total: &Spanned<ExprYaml>,
     success_at: &Spanned<ExprYaml>,
     partial_at: Option<&Spanned<ExprYaml>>,
-) -> Result<roll::Attempt, CompileError> {
-    Ok(roll::Attempt {
+) -> Result<rule::Attempt, CompileError> {
+    Ok(rule::Attempt {
         total: compile::expr(total)?,
         success_at: compile::expr(success_at)?,
         partial_at: partial_at.map(compile::expr).transpose()?,
@@ -418,7 +419,7 @@ fn expr(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
                 file_location,
             })?;
             if let Some(FileLocation { line, column }) = file_location {
-                stamp_file_locations(&mut expr, line, column);
+                expr::stamp_file_locations(&mut expr, line, column);
             }
             Ok(expr)
         }
@@ -476,9 +477,9 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
         }
         EffectYaml::Location(location) => EffectTemplate::Move {
             to: match (&location.to, &location.via) {
-                (Some(word), None) if word == "target" => MoveTo::Target,
-                (Some(place), None) => MoveTo::Place(place.clone()),
-                (None, Some(via)) => MoveTo::Via(via.clone()),
+                (Some(word), None) if word == "target" => MoveDestination::Target,
+                (Some(place), None) => MoveDestination::Place(place.clone()),
+                (None, Some(via)) => MoveDestination::Via(via.clone()),
                 _ => return Err("location needs to or via".into()),
             },
             teleport: location.teleport,
@@ -496,10 +497,10 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
         },
         EffectYaml::Narrate(narrate) => EffectTemplate::Narrate {
             to: match narrate.to.as_deref() {
-                Some("here") => NarrateTo::Here,
-                Some("self") => NarrateTo::Self_,
-                Some(other) => NarrateTo::Actors(vec![other.into()]),
-                None => NarrateTo::Present,
+                Some("here") => NarrateAudience::Here,
+                Some("self") => NarrateAudience::Self_,
+                Some(other) => NarrateAudience::Actors(vec![other.into()]),
+                None => NarrateAudience::Present,
             },
             text: narrate.text.clone(),
         },

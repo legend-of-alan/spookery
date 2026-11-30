@@ -7,6 +7,7 @@ use crate::ecs::component::{modifier, Component, Mut, Ref};
 use crate::ecs::entity::{self, in_collection};
 use crate::ecs::prelude::*;
 use crate::ecs::{Reader, Save, Writer};
+use crate::pack_defs;
 use crate::Reason;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,7 +21,7 @@ pub struct Def {
     /// Kept off the players' views.
     pub hidden: bool,
     /// The entity that carries it, from the file that declares it. `None` is every actor.
-    pub entity_id: Option<entity::Id>,
+    pub entity_id: Option<pack_defs::entity::Id>,
 }
 
 impl Def {
@@ -34,7 +35,7 @@ impl Def {
 
     /// Whether every actor, or one actor, carries this meter.
     pub fn is_actor_meter(&self) -> bool {
-        matches!(self.entity_id, None | Some(entity::Id::Actor(_)))
+        matches!(self.entity_id, None | Some(pack_defs::entity::Id::Actor(_)))
     }
 }
 
@@ -142,7 +143,7 @@ impl Ref<'_, Save, Meter> {
     pub fn read_value(&self, entry_id: &str) -> Result<i64, Reason> {
         let (save, canon) = (self.entities.components, self.entities.canon);
         match self.id {
-            entity::Id::Actor(actor_id) => {
+            pack_defs::entity::Id::Actor(actor_id) => {
                 modifier::read_value(Reader::new(&save.actors, canon), actor_id, entry_id)
             }
             id => {

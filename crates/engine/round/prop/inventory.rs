@@ -15,10 +15,10 @@
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
 use crate::canon::Canon;
-use crate::ecs::id::{ActorId, PlaceId};
 use crate::ecs::{self, component};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
+use crate::pack_defs::id::{ActorId, PlaceId};
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::store::save;

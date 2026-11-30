@@ -9,6 +9,7 @@ use super::change::{self, Change, ChangeValue};
 use super::component::{meter, Meter, Modifier};
 use super::{entity, undo, MemoryLine, Reader};
 use crate::ecs;
+use crate::pack_defs;
 use crate::Reason;
 
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
@@ -196,7 +197,9 @@ impl ecs::World {
                 .get_or_base(entry_id)
         });
         let sum_now = match id {
-            entity::Id::Actor(actor) => self.actors().get::<Modifier>(actor).sum(entry_id),
+            pack_defs::entity::Id::Actor(actor_id) => {
+                self.actors().get::<Modifier>(actor_id).sum(entry_id)
+            }
             _ => Ok(0),
         };
         let reading = |meter: Option<&Meter>, sum: Result<i64, Reason>| {
@@ -257,8 +260,8 @@ mod tests {
     use std::sync::Arc;
 
     use crate::ecs::component::meter::Meter;
-    use crate::ecs::id::{ActorId, PathId, PlaceId, StoryId};
     use crate::ecs::{self, component};
+    use crate::pack_defs::id::{ActorId, PathId, PlaceId, StoryId};
     use crate::store::save;
     use crate::{canon, Reason};
 

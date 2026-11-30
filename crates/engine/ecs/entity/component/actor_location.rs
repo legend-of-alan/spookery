@@ -6,9 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::canon::map::Exit;
 use crate::canon::Canon;
-use crate::ecs::entity;
-use crate::ecs::id::{PathId, PlaceId};
-use crate::rules::grammar;
+use crate::pack_defs::id::{PathId, PlaceId};
+use crate::pack_defs::{entity, grammar};
 
 /// Where an actor stands: in a place, or on a path while they walk it, in neither place. The
 /// save writes a place as its id and a walk as `{path: <id>, to: <place>}`: a two-way path

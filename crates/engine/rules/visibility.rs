@@ -10,11 +10,11 @@ use crate::ecs::component::{
     Act, ActorLocation, Component, Item, Meter, Modifier, Note, Place, WieldedItem,
 };
 use crate::ecs::entity::globals;
-use crate::ecs::id::{ActorId, PlaceId};
 use crate::ecs::{self, component};
 use crate::entity;
+use crate::pack_defs::grammar;
+use crate::pack_defs::id::{ActorId, PlaceId};
 use crate::rules::effect::{self, Effect};
-use crate::rules::grammar;
 
 /// Who is asking.
 pub(crate) enum Recipient {

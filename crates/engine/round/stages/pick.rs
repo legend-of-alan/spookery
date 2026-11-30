@@ -4,15 +4,15 @@
 use std::collections::BTreeSet;
 
 use crate::canon::Canon;
-use crate::ecs::id::ActorId;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Target};
+use crate::pack_defs::id::ActorId;
+use crate::pack_defs::rule::{self, Rule, TargetKind};
 use crate::rules::context::Context;
 use crate::rules::effect;
 use crate::rules::expand;
 use crate::rules::gate;
 use crate::rules::habits::{self, is_player_at};
-use crate::rules::rule::{self, Rule, TargetKind};
 use crate::Reason;
 
 use crate::round;

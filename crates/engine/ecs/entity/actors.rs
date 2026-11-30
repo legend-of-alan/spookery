@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::canon::Canon;
 use crate::ecs::component::modifier::Modifier;
 use crate::ecs::component::{self, Act, Meter};
-use crate::ecs::id::ActorId;
 use crate::ecs::{entity, nested_map, undo, Reader};
+use crate::pack_defs::id::ActorId;
 
 /// Every actor's components, by actor id. An actor exists when it has a control type;
 /// `control_type` and `place` have an entry for every actor, the rest only for actors holding

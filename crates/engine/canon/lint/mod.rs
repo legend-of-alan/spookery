@@ -11,10 +11,11 @@ use crate::canon::map::{self, PathDef, OPEN};
 use crate::canon::{item, place, Canon};
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::modifier;
-use crate::ecs::id::PlaceId;
-use crate::rules::cond::{self, Cond};
-use crate::rules::grammar;
-use crate::rules::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::id::PlaceId;
+use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
+use crate::pack_defs::{self, grammar};
+use crate::rules::cond;
 
 /// Paths whose ends are not places, and items a path names but the pack does not.
 pub(super) fn find_unknown_path_ids(
@@ -161,7 +162,7 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
         }
     }
     for rule in canon.rules.iter() {
-        let crate::rules::rule::Kind::Change(ChangeWatch::Flag { id, .. }) = &rule.kind else {
+        let pack_defs::rule::Kind::Change(ChangeWatch::Flag { id, .. }) = &rule.kind else {
             continue;
         };
         if id != OPEN && !is_ever_set(id) {

@@ -8,12 +8,12 @@ use crate::canon::refusal::{FileText, Locator};
 use crate::canon::{cast, place, story};
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
-use crate::ecs::id::{ActorId, PlaceId, StoryId};
 use crate::entity;
-use crate::rules::cond::Cond;
-use crate::rules::expr::Expr;
-use crate::rules::grammar;
-use crate::rules::rule::{self, EffectTemplate, Rule, Scope, TargetKind};
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::grammar;
+use crate::pack_defs::id::{ActorId, PlaceId, StoryId};
+use crate::pack_defs::rule::{self, EffectTemplate, Rule, Scope, TargetKind};
 
 pub(in crate::canon) fn find_unknown_meters(
     entity_defs: &EntityDefs,

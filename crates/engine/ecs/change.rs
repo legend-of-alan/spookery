@@ -6,6 +6,7 @@ pub(crate) use spookery_protocol::ChangeValue;
 
 use crate::ecs::component::Meter;
 use crate::ecs::entity;
+use crate::pack_defs;
 use crate::Reason;
 
 /// One budget identity: the component a commit changed, the entity that holds it, and the
@@ -16,7 +17,7 @@ use crate::Reason;
 pub(crate) struct Key {
     /// The component's `ID` or, for an actor's action state, the part of it that moved.
     pub component_id: &'static str,
-    pub entity_id: entity::Id,
+    pub entity_id: pack_defs::entity::Id,
     /// The id the entity holds the value under, such as meter `vigor` or item `rope`.
     pub entry_id: Option<String>,
 }
@@ -27,11 +28,11 @@ impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let component = self.component_id;
         match &self.entity_id {
-            entity::Id::Actor(id) => write!(f, "actor_{component} {id}")?,
-            entity::Id::Place(id) => write!(f, "place_{component} {id}")?,
-            entity::Id::Path(id) => write!(f, "path_{component} {id}")?,
-            entity::Id::Story(id) => write!(f, "story_{component} {id}")?,
-            entity::Id::Global => write!(f, "world_{component}")?,
+            pack_defs::entity::Id::Actor(id) => write!(f, "actor_{component} {id}")?,
+            pack_defs::entity::Id::Place(id) => write!(f, "place_{component} {id}")?,
+            pack_defs::entity::Id::Path(id) => write!(f, "path_{component} {id}")?,
+            pack_defs::entity::Id::Story(id) => write!(f, "story_{component} {id}")?,
+            pack_defs::entity::Id::Global => write!(f, "world_{component}")?,
         }
         match &self.entry_id {
             Some(entry_id) => write!(f, " {entry_id}"),
@@ -51,11 +52,11 @@ impl Key {
         Key {
             component_id,
             entity_id: match entity_id {
-                entity::IdRef::Actor(id) => entity::Id::Actor(id.clone()),
-                entity::IdRef::Place(id) => entity::Id::Place(id.clone()),
-                entity::IdRef::Path(id) => entity::Id::Path(id.clone()),
-                entity::IdRef::Story(id) => entity::Id::Story(id.clone()),
-                entity::IdRef::Global => entity::Id::Global,
+                entity::IdRef::Actor(id) => pack_defs::entity::Id::Actor(id.clone()),
+                entity::IdRef::Place(id) => pack_defs::entity::Id::Place(id.clone()),
+                entity::IdRef::Path(id) => pack_defs::entity::Id::Path(id.clone()),
+                entity::IdRef::Story(id) => pack_defs::entity::Id::Story(id.clone()),
+                entity::IdRef::Global => pack_defs::entity::Id::Global,
             },
             entry_id: entry_id.map(str::to_string),
         }
