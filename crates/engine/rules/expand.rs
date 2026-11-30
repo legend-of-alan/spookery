@@ -154,13 +154,14 @@ fn push_effects(
             effects.push(build_move_effect(context, ActorLocation::Place(place_id))?);
         }
         EffectTemplate::Meter { of, id, add, set } => {
-            let entity = of.resolve_entity_id(context)?;
-            let write = eval_meter_offset(context, &entity, id, add.as_ref(), set.as_ref(), dice)?;
+            let entity_id = of.resolve_entity_id(context)?;
+            let write =
+                eval_meter_offset(context, &entity_id, id, add.as_ref(), set.as_ref(), dice)?;
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Meter {
-                    entity,
+                    entity: entity_id,
                     key: id.clone(),
                     write,
                 },
@@ -168,7 +169,7 @@ fn push_effects(
         }
         EffectTemplate::Item { of, id, add, max } => {
             let item_id = context.resolve_item_id(id)?;
-            let (actor_id, place) = match of.resolve_entity_id(context)? {
+            let (actor_id, place_id) = match of.resolve_entity_id(context)? {
                 entity::Id::Actor(id) => (Some(id), None),
                 entity::Id::Place(id) => (None, Some(id)),
                 entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => {
@@ -180,7 +181,7 @@ fn push_effects(
                 &intent.id,
                 effect::Kind::Item {
                     actor_id,
-                    place,
+                    place: place_id,
                     id: item_id,
                     delta: eval::roll_number(context, add, dice)?,
                     max: (max.as_ref())
@@ -226,7 +227,7 @@ fn push_effects(
             ));
         }
         EffectTemplate::Narrate { to, text } => {
-            let to = match to {
+            let recipient_ids = match to {
                 NarrateAudience::Here => world.list_actors_at(context.resolve_actor_place_id()?),
                 NarrateAudience::Self_ => {
                     vec![grammar::Actor::Self_.resolve_actor_id(context)?.clone()]
@@ -238,7 +239,7 @@ fn push_effects(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Narrate {
-                    to,
+                    to: recipient_ids,
                     text: text.clone(),
                 },
             ));
@@ -264,9 +265,9 @@ fn push_effects(
         } => {
             let actor_id = by.resolve_actor_id(context)?.clone();
             let roll = attempt.roll(context, dice)?;
-            let picked = select_list(roll.outcome, success, partial, miss);
+            let picked_templates = select_list(roll.outcome, success, partial, miss);
             reports.push(roll::Report::Rolled { actor_id, roll });
-            for template in picked {
+            for template in picked_templates {
                 push_effects(context, template, effects, reports, dice)?;
             }
         }

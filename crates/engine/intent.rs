@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
-use crate::pack_defs::id::{ActorId, PathId, PlaceId};
+use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
 use crate::pack_defs::rule::TargetKind;
 use crate::Reason;
 

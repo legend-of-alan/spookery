@@ -3,7 +3,7 @@
 use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::Intent;
-use crate::pack_defs::id::PlaceId;
+use crate::pack_defs::entity::PlaceId;
 use crate::rules::expr::eval::LetValue;
 use crate::Reason;
 

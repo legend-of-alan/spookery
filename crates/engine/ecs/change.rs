@@ -9,8 +9,8 @@ use crate::ecs::entity;
 use crate::pack_defs;
 use crate::Reason;
 
-/// One budget identity: the component a commit changed, the entity that holds it, and the
-/// id of the entry under that component, `None` when the entity holds one value of it. The
+/// One budget identity: the component a commit changed, the entity it is on, and the id
+/// of the entry under that component, `None` when the entity has one value of it. The
 /// commit diff summary is this type's `Display`, sorted as text. It is not a path inside
 /// `save.yaml`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -18,7 +18,7 @@ pub(crate) struct Key {
     /// The component's `ID` or, for an actor's action state, the part of it that moved.
     pub component_id: &'static str,
     pub entity_id: pack_defs::entity::Id,
-    /// The id the entity holds the value under, such as meter `vigor` or item `rope`.
+    /// The id of the entry under the component, such as meter `vigor` or item `rope`.
     pub entry_id: Option<String>,
 }
 
@@ -42,7 +42,7 @@ impl fmt::Display for Key {
 }
 
 impl Key {
-    /// The key of `component_id`'s `entry_id` on `entity_id`: `None` when the entity holds one
+    /// The key of `component_id`'s `entry_id` on `entity_id`: `None` when the entity has one
     /// value of it.
     pub(crate) fn new(
         component_id: &'static str,

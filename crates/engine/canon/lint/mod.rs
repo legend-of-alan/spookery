@@ -12,7 +12,7 @@ use crate::canon::{item, place, Canon};
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::modifier;
 use crate::pack_defs::cond::Cond;
-use crate::pack_defs::id::PlaceId;
+use crate::pack_defs::entity::PlaceId;
 use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
 use crate::pack_defs::{self, grammar};
 use crate::rules::cond;
@@ -143,7 +143,7 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
     let is_ever_set =
         |id| saved_flags.contains(id) || find_flag_objects(canon, id).next().is_some();
     let hint = "set the flag in a rule or the save, or name a flag that is set";
-    let unset_message =
+    let build_unset_message =
         |id: &str| format!("names flag '{id}', which no rule sets and no save holds");
     for (file, key_path, conds) in list_rule_and_path_conds(canon) {
         for cond in conds {
@@ -155,7 +155,7 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
                     return;
                 }
                 diagnostics.push(
-                    Diagnostic::warning(file, &unset_message(id), hint)
+                    Diagnostic::warning(file, &build_unset_message(id), hint)
                         .at_key_path(key_path.clone()),
                 );
             });
@@ -168,7 +168,8 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
         if id != OPEN && !is_ever_set(id) {
             let key_path = format!("rules[{}].when", rule.index);
             diagnostics.push(
-                Diagnostic::warning(&rule.file, &unset_message(id), hint).at_key_path(key_path),
+                Diagnostic::warning(&rule.file, &build_unset_message(id), hint)
+                    .at_key_path(key_path),
             );
         }
     }
@@ -181,8 +182,9 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
             continue;
         };
         let key_path = format!("paths[{index}].revealed_by");
-        diagnostics
-            .push(Diagnostic::warning(map::FILE, &unset_message(id), hint).at_key_path(key_path));
+        diagnostics.push(
+            Diagnostic::warning(map::FILE, &build_unset_message(id), hint).at_key_path(key_path),
+        );
     }
     diagnostics
 }

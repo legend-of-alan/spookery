@@ -20,15 +20,14 @@ pub use query::{Query, QueryData, QueryFilter, With, Without};
 pub(crate) use stories::Stories;
 
 use crate::canon::Canon;
-use crate::ecs::id;
 use crate::ecs::Save;
 use crate::pack_defs;
-use crate::pack_defs::id::{ActorId, PathId, PlaceId, StoryId};
+use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 
 /// A collection of entities: the actors, the places, the paths, the stories, or the one world.
 /// Its id type is its own, so an id of another collection does not compile.
 pub trait Collection {
-    type Id: Ord + Clone + Debug + id::AsIdRef;
+    type Id: Ord + Clone + Debug + AsIdRef;
 
     /// Whether `id` is one of this collection's entities. The save lists the actors; the pack's
     /// `canon` defines the places, the paths and the stories; the world always is.
@@ -154,7 +153,36 @@ pub enum IdRef<'a> {
     Global,
 }
 
-impl id::AsIdRef for pack_defs::entity::Id {
+/// An entity's id, lent as the `IdRef` the canon's lookups take.
+pub trait AsIdRef {
+    fn as_id_ref(&self) -> IdRef<'_>;
+}
+
+impl AsIdRef for ActorId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Actor(self)
+    }
+}
+
+impl AsIdRef for PlaceId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Place(self)
+    }
+}
+
+impl AsIdRef for StoryId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Story(self)
+    }
+}
+
+impl AsIdRef for PathId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Path(self)
+    }
+}
+
+impl AsIdRef for pack_defs::entity::Id {
     fn as_id_ref(&self) -> IdRef<'_> {
         self.as_ref()
     }

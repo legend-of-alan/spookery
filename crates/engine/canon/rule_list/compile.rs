@@ -478,7 +478,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
         EffectYaml::Location(location) => EffectTemplate::Move {
             to: match (&location.to, &location.via) {
                 (Some(word), None) if word == "target" => MoveDestination::Target,
-                (Some(place), None) => MoveDestination::Place(place.clone()),
+                (Some(place_id), None) => MoveDestination::Place(place_id.clone()),
                 (None, Some(via)) => MoveDestination::Via(via.clone()),
                 _ => return Err("location needs to or via".into()),
             },
@@ -499,7 +499,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             to: match narrate.to.as_deref() {
                 Some("here") => NarrateAudience::Here,
                 Some("self") => NarrateAudience::Self_,
-                Some(other) => NarrateAudience::Actors(vec![other.into()]),
+                Some(actor_id) => NarrateAudience::Actors(vec![actor_id.into()]),
                 None => NarrateAudience::Present,
             },
             text: narrate.text.clone(),
@@ -522,7 +522,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             subject: compile::parse_actor(&unwield.subject)?,
         },
         EffectYaml::Attempt(nested) => {
-            let list_of = |list: &[EffectYaml]| {
+            let collect_templates = |list: &[EffectYaml]| {
                 list.iter()
                     .map(compile::effect_template)
                     .collect::<Result<Vec<_>, _>>()
@@ -537,9 +537,9 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
                     &nested.success_at,
                     nested.partial_at.as_ref(),
                 )?,
-                success: list_of(&nested.success)?,
-                partial: list_of(&nested.partial)?,
-                miss: list_of(&nested.miss)?,
+                success: collect_templates(&nested.success)?,
+                partial: collect_templates(&nested.partial)?,
+                miss: collect_templates(&nested.miss)?,
             }
         }
     })

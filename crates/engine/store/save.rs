@@ -14,7 +14,7 @@ use crate::ecs::component::meter::{self, Meter};
 use crate::ecs::component::modifier::{self, Modifier};
 use crate::ecs::{self, component, Save};
 use crate::entity;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::store;
 use crate::store::journal;
 use crate::store::records::{self, DroppedMeter, MigrateRecord};

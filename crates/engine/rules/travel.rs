@@ -6,7 +6,7 @@ use crate::ecs::entity::globals;
 use crate::ecs::{self, component, PendingAction, Presence};
 use crate::entity;
 use crate::intent::{Intent, Source, Target};
-use crate::pack_defs::id::{ActorId, PathId, PlaceId};
+use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
 use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
 use crate::round::Ledger;
 use crate::rules::cond;

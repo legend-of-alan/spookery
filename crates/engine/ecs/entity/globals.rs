@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::canon::Canon;
 use crate::ecs::component::{self, Meter, Note};
-use crate::ecs::id::AsIdRef;
-use crate::ecs::{entity, nested_map, undo};
+use crate::ecs::entity::{self, AsIdRef};
+use crate::ecs::{nested_map, undo};
 
 /// The world's id. There is one world, so its id says nothing more.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]

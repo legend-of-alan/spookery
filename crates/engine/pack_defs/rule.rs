@@ -1,10 +1,11 @@
-//! A rule: what it is attached to, what fires it, its attempt, and the effects it may have.
+//! A rule: what it is attached to, what fires it, its attempt and its effects, and the list of
+//! rules.
 
 use crate::pack_defs::cond::{self, Cond};
 use crate::pack_defs::cost::Cost;
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::expr::Expr;
 use crate::pack_defs::grammar;
-use crate::pack_defs::id::{ActorId, PlaceId};
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Rule {
@@ -147,8 +148,9 @@ pub(crate) enum EffectTemplate {
     Unwield {
         subject: grammar::Actor,
     },
-    /// A nested attempt with its own outcome: `attempt` rolls on the rule's dice and is told to `by`, and
-    /// its outcome picks the one list whose effects run. `self` is still the rule's actor.
+    /// A nested attempt with its own outcome: `attempt` rolls on the rule's dice and is told to
+    /// `by`, and its outcome picks the one list whose effects run. `self` is still the rule's
+    /// actor.
     Attempt {
         by: grammar::Actor,
         attempt: Attempt,

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::ecs::MemoryLine;
 use crate::entity;
 use crate::intent::Intent;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
 

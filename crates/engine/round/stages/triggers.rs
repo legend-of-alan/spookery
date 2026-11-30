@@ -6,7 +6,7 @@ use crate::ecs::component::{Component, Flag, Item, Meter, Place};
 use crate::ecs::{self, component};
 use crate::entity;
 use crate::intent::Intent;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{self, ChangeWatch, Rule};
 use crate::pack_defs::{self, grammar};
 use crate::rules::cond;
@@ -169,7 +169,7 @@ fn matches_subject(world: &ecs::World, subject: &grammar::Subject, actor_id: &Ac
         grammar::Subject::Any => true,
         grammar::Subject::Pc => control_type == component::ControlType::Pc,
         grammar::Subject::Npc => control_type == component::ControlType::Npc,
-        grammar::Subject::Id(expected) => expected == actor_id.as_str(),
+        grammar::Subject::Id(expected_id) => expected_id == actor_id.as_str(),
     }
 }
 

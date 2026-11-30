@@ -20,12 +20,12 @@ pub struct Def {
     pub base: i64,
     /// Kept off the players' views.
     pub hidden: bool,
-    /// The entity that carries it, from the file that declares it. `None` is every actor.
+    /// The entity the meter is on, from the file that declares it. `None` is every actor.
     pub entity_id: Option<pack_defs::entity::Id>,
 }
 
 impl Def {
-    /// Whether `id` carries this meter.
+    /// Whether this meter is on `id`.
     pub fn is_on(&self, id: entity::IdRef<'_>) -> bool {
         match &self.entity_id {
             None => matches!(id, entity::IdRef::Actor(_)),
@@ -33,7 +33,7 @@ impl Def {
         }
     }
 
-    /// Whether every actor, or one actor, carries this meter.
+    /// Whether this meter is on every actor, or on one actor.
     pub fn is_actor_meter(&self) -> bool {
         matches!(self.entity_id, None | Some(pack_defs::entity::Id::Actor(_)))
     }

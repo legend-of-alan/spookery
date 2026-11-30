@@ -12,8 +12,8 @@ use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::ecs::component::ActorLocation;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::cost::Cost;
+use crate::pack_defs::entity::{PathId, PlaceId};
 use crate::pack_defs::expr::Expr;
-use crate::pack_defs::id::{PathId, PlaceId};
 use crate::pack_defs::rule::TargetKind;
 use crate::rules::mentions;
 

@@ -5,7 +5,7 @@ use spookery_protocol::{CommandView, PlaceView, Seat, COMMANDS};
 use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::Target;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Scope, TargetKind};
 use crate::rules::cond;
 use crate::rules::gate::{find_verb_rule, list_ids, NamedId};

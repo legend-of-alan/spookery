@@ -8,7 +8,7 @@ use crate::ecs::change::{Change, ChangeValue};
 use crate::ecs::component::{Component, Mut};
 use crate::ecs::entity;
 use crate::ecs::entity::globals;
-use crate::pack_defs::id::{ActorId, PlaceId};
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::Reason;
 
 /// A note: who it is for, where it lies, and what it says. The world holds it under its id.

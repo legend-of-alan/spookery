@@ -18,7 +18,7 @@ use crate::canon::Canon;
 use crate::ecs::{self, component};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
-use crate::pack_defs::id::{ActorId, PlaceId};
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::store::save;

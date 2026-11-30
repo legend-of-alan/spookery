@@ -6,7 +6,7 @@ use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
 use crate::ecs::{self, component, Presence};
 use crate::entity;
-use crate::pack_defs::id::{ActorId, PlaceId};
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::rules::habits::list_whose_if_holds;
 use crate::session;
 use crate::Reason;

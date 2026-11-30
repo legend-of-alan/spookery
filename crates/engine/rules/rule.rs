@@ -1,10 +1,12 @@
-//! The walks over a rule, the id its scope gives it, and the lookups in the list of rules.
+//! The walks over a rule, the id and rank its scope gives it, what its verb targets, and the
+//! lookups in the list of rules.
 
+use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::cost::Cost;
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::expr::Expr;
-use crate::pack_defs::id::ActorId;
-use crate::pack_defs::rule::{self, EffectTemplate, Rule, Rules, Scope, TargetKind};
+use crate::pack_defs::rule::{EffectTemplate, Rule, Rules, Scope, TargetKind};
 
 impl Rule {
     /// The start cost, then the end cost. `collect_exprs` relies on this order.
@@ -32,7 +34,11 @@ impl Rule {
     /// effects' amounts, caps, ticks and nested attempts.
     pub(crate) fn collect_exprs(&self) -> Vec<&Expr> {
         let mut exprs: Vec<&Expr> = self.lets.iter().map(|(_, expr)| expr).collect();
-        exprs.extend(self.attempt.iter().flat_map(rule::Attempt::collect_exprs));
+        exprs.extend(
+            self.attempt
+                .iter()
+                .flat_map(pack_defs::rule::Attempt::collect_exprs),
+        );
         exprs.extend(self.costs().flat_map(Cost::collect_exprs));
         exprs.extend(self.if_.iter().flat_map(Cond::collect_exprs));
         self.visit_templates(|effect| match effect {
@@ -68,7 +74,7 @@ impl Scope {
     }
 }
 
-impl rule::Kind {
+impl pack_defs::rule::Kind {
     /// The kind of thing the rule's verb targets. A habit and a change rule target nothing.
     pub(crate) fn target_kind(&self) -> TargetKind {
         match self {
@@ -130,7 +136,7 @@ impl Rules {
             .iter()
             .filter(|rule| {
                 matches!(&rule.scope, Scope::Cast(id) if *actor_id == **id)
-                    && matches!(rule.kind, rule::Kind::Habit)
+                    && matches!(rule.kind, pack_defs::rule::Kind::Habit)
             })
             .collect()
     }

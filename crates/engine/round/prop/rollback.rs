@@ -23,7 +23,7 @@ use crate::ecs::component::{self, ActorLocation, Component};
 use crate::ecs::{self, Presence, WindowCount};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::store::save;

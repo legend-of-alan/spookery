@@ -10,7 +10,7 @@ use crate::ecs::component::meter::{self, Meter};
 use crate::ecs::component::{Component, Mut, Ref};
 use crate::ecs::entity;
 use crate::ecs::{Reader, Writer};
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 #[derive(Clone, PartialEq, Eq)]

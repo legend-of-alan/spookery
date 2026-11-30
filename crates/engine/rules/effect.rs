@@ -16,7 +16,7 @@ use crate::ecs::entity::globals;
 use crate::ecs::{self, component, MemoryLine, Presence};
 use crate::entity;
 use crate::intent::Intent;
-use crate::pack_defs::id::{ActorId, PlaceId};
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::Reason;
 
 /// One effect. JSON is `kind`, `as`, `intent`, then the fields of `kind`.

@@ -7,7 +7,7 @@ use crate::ecs::component::{Component, Mut, Ref};
 use crate::ecs::prelude::*;
 use crate::ecs::{entity, Reader, Writer};
 use crate::intent::Target;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 /// How many times an actor has acted, and the action they are still on.

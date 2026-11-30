@@ -1,19 +1,18 @@
-//! Reading the words a pack line names its actor, its entity and its receiver with, and who they
-//! name for an intent.
+//! Parsing the words a pack line names an entity with, and resolving each for an intent.
 
 use crate::entity;
 use crate::intent::Target;
-use crate::pack_defs::grammar;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs;
+use crate::pack_defs::entity::ActorId;
 use crate::rules::context::Context;
 use crate::Reason;
 
-impl grammar::Actor {
+impl pack_defs::grammar::Actor {
     /// Reads an actor word: `self`, `target` or a cast id. An entity word that is not an actor, such
     /// as `world` or `here`, is refused.
     pub(crate) fn parse(word: &str) -> Result<Self, String> {
-        match grammar::Object::parse(word)? {
-            grammar::Object::Actor(actor) => Ok(actor),
+        match pack_defs::grammar::Object::parse(word)? {
+            pack_defs::grammar::Object::Actor(actor) => Ok(actor),
             _ => Err(format!(
                 "'{word}' is not an actor; name self, target or a cast id"
             )),
@@ -39,7 +38,7 @@ impl grammar::Actor {
     }
 }
 
-impl grammar::Object {
+impl pack_defs::grammar::Object {
     /// Reads an entity word: `self`, `target`, `here`, `world`, `place:<id>`, `path:<id>`,
     /// `story:<id>` or a cast id. It refuses `subject`, an empty word and the selector
     /// words retired packs wrote as entities; the error is the refusal a pack author reads.
@@ -63,8 +62,8 @@ impl grammar::Object {
             return Ok(Self::Path(path_id.into()));
         }
         match word {
-            "self" => Ok(Self::Actor(grammar::Actor::Self_)),
-            "target" => Ok(Self::Actor(grammar::Actor::Target)),
+            "self" => Ok(Self::Actor(pack_defs::grammar::Actor::Self_)),
+            "target" => Ok(Self::Actor(pack_defs::grammar::Actor::Target)),
             "here" => Ok(Self::Here),
             "world" => Ok(Self::Global),
             "subject" => Err(
@@ -74,11 +73,11 @@ impl grammar::Object {
             | "first_known" | "first_listener" | "keep" | "first_due_note" | "first_owned" => {
                 Err(format!("'{word}' is not an owner"))
             }
-            actor_id => Ok(Self::Actor(grammar::Actor::Id(actor_id.into()))),
+            actor_id => Ok(Self::Actor(pack_defs::grammar::Actor::Id(actor_id.into()))),
         }
     }
 
-    /// Who holds the meter, flag or item this entity word names for `context`'s intent: `here` and
+    /// The entity whose meter, flag or item this word names for `context`'s intent: `here` and
     /// `place:` are a place, `path:` is a path, `story:` is a story, `world` is the world,
     /// `target` on a verb whose target is a path is that path, and anyone else is an actor.
     pub(crate) fn resolve_entity_id(&self, context: &Context) -> Result<entity::Id, Reason> {
@@ -88,10 +87,12 @@ impl grammar::Object {
             Self::Path(id) => Ok(entity::Id::Path(id.clone())),
             Self::Place(id) => Ok(entity::Id::Place(id.clone())),
             Self::Here => Ok(entity::Id::Place(context.resolve_actor_place_id()?.into())),
-            Self::Actor(grammar::Actor::Target) => match &context.intent.target {
+            Self::Actor(pack_defs::grammar::Actor::Target) => match &context.intent.target {
                 Target::Path(id) => Ok(entity::Id::Path(id.clone())),
                 _ => Ok(entity::Id::Actor(
-                    grammar::Actor::Target.resolve_actor_id(context)?.clone(),
+                    pack_defs::grammar::Actor::Target
+                        .resolve_actor_id(context)?
+                        .clone(),
                 )),
             },
             Self::Actor(actor) => Ok(entity::Id::Actor(actor.resolve_actor_id(context)?.clone())),

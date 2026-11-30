@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::change;
 use super::transaction::Transaction;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 /// A value a store holds, and how one change to it is undone.

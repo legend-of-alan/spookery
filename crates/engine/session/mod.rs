@@ -16,7 +16,7 @@ use crate::diagnostic;
 use crate::ecs::{self, component, Presence};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
-use crate::pack_defs::id::{ActorId, PlaceId};
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::rule::{Rule, TargetKind};
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};

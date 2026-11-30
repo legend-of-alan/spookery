@@ -1,9 +1,9 @@
 //! Roll keys, the faces a key rolls, rolling an attempt, and the band its total lands in.
 
 use crate::hash::compute_blake2s_256;
+use crate::pack_defs;
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::expr::Expr;
-use crate::pack_defs::id::ActorId;
-use crate::pack_defs::rule;
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::rules::gate;
@@ -28,7 +28,7 @@ pub(crate) fn classify(total: i64, success_at: i64, partial_at: Option<i64>) -> 
 /// the journal keeps only the round's dice lines.
 pub(crate) use spookery_protocol::Roll;
 
-impl rule::Attempt {
+impl pack_defs::rule::Attempt {
     /// The total, the success bar, then the partial band.
     pub(crate) fn collect_exprs(&self) -> impl Iterator<Item = &Expr> {
         [&self.total, &self.success_at]

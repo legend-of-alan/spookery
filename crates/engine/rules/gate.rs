@@ -6,7 +6,7 @@ use spookery_protocol::is_named;
 use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Source, Target};
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{self, Rule, Scope, TargetKind};
 use crate::rules::cond;
 use crate::rules::context::Context;

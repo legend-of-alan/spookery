@@ -11,7 +11,7 @@ use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::ecs::component::meter;
 use crate::entity;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "cast";

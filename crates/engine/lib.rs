@@ -13,7 +13,7 @@ pub(crate) mod rules;
 pub(crate) mod session;
 pub(crate) mod store;
 
-/// Any entity's id, as rules name it; `ecs::World::entities` reads its components.
+/// Any entity's id, and queries over entities; `ecs::World::entities` reads its components.
 pub mod entity {
     pub use crate::ecs::entity::{IdRef, Query, QueryData, QueryFilter, With, Without};
     pub use crate::pack_defs::entity::Id;
@@ -32,7 +32,7 @@ pub use ecs::component::Note;
 pub use ecs::entity::globals;
 pub use ecs::{Presence, Reader, Save, Writer};
 pub use intent::{Intent, Source, Target};
-pub use pack_defs::id::{ActorId, PathId, PlaceId, StoryId};
+pub use pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 pub use round::verification;
 pub use rules::gate::Refusal;
 pub use rules::perceive::View;

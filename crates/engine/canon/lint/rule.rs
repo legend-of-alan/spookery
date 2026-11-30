@@ -164,20 +164,20 @@ fn find_partial_band_message(
     attempt: &rule::Attempt,
     partial: &[EffectTemplate],
 ) -> Option<(&'static str, &'static str)> {
-    let band = attempt.partial_at.as_ref();
-    if band.is_some() && partial.is_empty() {
+    let partial_at = attempt.partial_at.as_ref();
+    if partial_at.is_some() && partial.is_empty() {
         return Some((
             "sets partial_at without a partial list",
             "add a partial list or remove partial_at",
         ));
     }
-    if band.is_none() && !partial.is_empty() {
+    if partial_at.is_none() && !partial.is_empty() {
         return Some((
             "lists partial without partial_at",
             "set partial_at under attempt",
         ));
     }
-    let constants = band
+    let constants = partial_at
         .and_then(Expr::eval_constant)
         .zip(attempt.success_at.eval_constant());
     constants

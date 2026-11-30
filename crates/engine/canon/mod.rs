@@ -8,7 +8,7 @@ use crate::ecs::component::meter;
 use crate::ecs::component::modifier;
 use crate::entity;
 use crate::hash::compute_blake2s_tagged;
-use crate::pack_defs::id::{ActorId, PlaceId, StoryId};
+use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
 use crate::pack_defs::rule::{self, Scope, TargetKind};
 use crate::Reason;
 use spookery_protocol::{MenuRow, PackSummary};

@@ -1,7 +1,6 @@
-//! The words a pack line names its actor, its entity and its receiver with: `subject:`, `of:` and
-//! `to:`.
+//! The words a pack line names an entity with, such as `self`, `target` or `place:<id>`.
 
-use crate::pack_defs::id::{ActorId, PathId, PlaceId, StoryId};
+use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 
 /// The actor an arrive or leave watch names with `subject:`. Omitted, it is `any`.
 #[derive(Clone, Debug, PartialEq, Eq)]

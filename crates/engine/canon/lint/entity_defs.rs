@@ -10,9 +10,9 @@ use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
 use crate::entity;
 use crate::pack_defs::cond::Cond;
+use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
 use crate::pack_defs::expr::Expr;
 use crate::pack_defs::grammar;
-use crate::pack_defs::id::{ActorId, PlaceId, StoryId};
 use crate::pack_defs::rule::{self, EffectTemplate, Rule, Scope, TargetKind};
 
 pub(in crate::canon) fn find_unknown_meters(

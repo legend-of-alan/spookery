@@ -12,8 +12,8 @@ use crate::ecs::component::{
 use crate::ecs::entity::globals;
 use crate::ecs::{self, component};
 use crate::entity;
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::grammar;
-use crate::pack_defs::id::{ActorId, PlaceId};
 use crate::rules::effect::{self, Effect};
 
 /// Who is asking.

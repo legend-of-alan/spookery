@@ -4,7 +4,6 @@
 pub(crate) mod change;
 pub(crate) mod entity;
 pub use entity::component;
-pub(crate) mod id;
 pub(crate) mod nested_map;
 pub(crate) mod prelude;
 mod transaction;
@@ -24,7 +23,7 @@ pub(crate) use transaction::Savepoint;
 use transaction::Transaction;
 
 use crate::canon::Canon;
-use crate::pack_defs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 /// The save as the file holds it: the clock and each collection's components. It has no canon
