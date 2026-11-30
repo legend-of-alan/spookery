@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{Component, Mut};
+use crate::ecs;
 use crate::game::change::{Change, ChangeValue};
 use crate::game::entity::{self, globals};
 use crate::pack_defs::entity::{ActorId, PlaceId};
@@ -30,12 +30,12 @@ impl Note {
     }
 }
 
-impl Component for Note {
+impl ecs::Component for Note {
     type Value = Note;
     const ID: &'static str = "note";
 }
 
-impl Mut<'_, entity::Globals, Note> {
+impl ecs::Mut<'_, entity::Globals, Note> {
     /// Leave `note` under `note_id`. A note id is left once: `UNKNOWN_ID` again.
     pub fn leave(&mut self, note_id: &str, note: Note) -> Result<(), Reason> {
         let entry_id = (globals::Id, note_id.to_string());

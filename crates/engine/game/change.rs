@@ -3,12 +3,14 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 pub(crate) use spookery_protocol::ChangeValue;
 
 use crate::ecs;
 use crate::game::component::Meter;
-use crate::game::{entity, MemoryLine};
+use crate::game::entity;
 use crate::pack_defs;
+use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 /// One budget identity: the component a commit changed, the entity it is on, and the id
@@ -109,4 +111,17 @@ impl From<Change> for Report {
     fn from(change: Change) -> Self {
         Self::Change(change)
     }
+}
+
+/// A line an actor remembers, as the round's record keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryLine {
+    pub round_index: u64,
+    #[serde(rename = "actor")]
+    pub actor_id: ActorId,
+    #[serde(rename = "intent")]
+    pub intent_id: String,
+    pub tags: Vec<String>,
+    pub text: Option<String>,
 }

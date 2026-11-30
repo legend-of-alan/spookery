@@ -11,6 +11,12 @@ Feature: An intent the round has no room for is refused BUDGET
     Then Rowan's overset and Wren's wait are both refused BUDGET and nothing is left queued
     And Rowan's rest is 3
 
+  Scenario: A rule over the memory limit is refused BUDGET, and the round's record keeps only the memories of the action that landed
+    Given the docks pack allows 3 memories per round and a rule "recall" that writes 2
+    When Rowan recalls and then Wren recalls in the same round
+    Then Wren's recall is refused BUDGET and nothing is left queued
+    And the round's record keeps only Rowan's 2 memories
+
   Scenario Outline: A modifier spends its own key and its meter's, so brace and its two act counts need four
     Given the docks pack allows <keys> state keys per round and a rule "brace" that adds 2 to vigor through a modifier
     When Rowan plays brace

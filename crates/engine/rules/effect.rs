@@ -11,7 +11,7 @@ use crate::ecs;
 use crate::entity;
 use crate::game::component::{ActorLocation, Note};
 use crate::game::entity::globals;
-use crate::game::{change, component, MemoryLine, Presence, Save};
+use crate::game::{change, component, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -276,8 +276,8 @@ impl Effect {
                         (world.stories_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
                     }
                     entity::Id::Global => {
-                        let mut globals = world.globals_mut();
-                        (globals.get_mut::<component::Flag>(&globals::Id)).set(&flag_id, value)
+                        (world.globals_mut().get_mut::<component::Flag>(&globals::Id))
+                            .set(&flag_id, value)
                     }
                 }
             }
@@ -298,8 +298,7 @@ impl Effect {
                     place_id,
                     text,
                 };
-                let mut globals = world.globals_mut();
-                globals.get_mut::<Note>(&globals::Id).leave(&note_id, note)
+                (world.globals_mut().get_mut::<Note>(&globals::Id)).leave(&note_id, note)
             }
             Kind::Narrate { .. } => Ok(()),
         }
@@ -381,8 +380,9 @@ fn remember(
     if world.list_memories().count() as u64 >= defs.budget.max_memory_writes {
         return Err(Reason::Budget);
     }
-    ecs::sort_unique(&mut tags);
-    let line = MemoryLine {
+    tags.sort();
+    tags.dedup();
+    let line = change::MemoryLine {
         round_index: world.round_index,
         actor_id: actor_id.clone(),
         intent_id: intent.id.clone(),

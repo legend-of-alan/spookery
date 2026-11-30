@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ecs::{self, Component};
+use crate::ecs::{self, Component as _};
 use crate::game::component::{self, Meter, Modifier};
 use crate::game::{change, Save};
 use crate::pack_defs;

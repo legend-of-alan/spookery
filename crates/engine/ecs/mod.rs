@@ -10,7 +10,7 @@ pub(crate) mod undo;
 
 use std::ops::{Deref, DerefMut};
 
-pub(crate) use collection::{Collection, Collections, Has, MapStore};
+pub(crate) use collection::{Collection, Contents, Has, MapStore};
 pub(crate) use component::{Component, Map, Mut, Ref};
 pub(crate) use query::Ids;
 pub use query::{Query, QueryData, QueryFilter, With, Without};
@@ -20,49 +20,49 @@ pub(crate) use transaction::{Report, Transaction};
 
 /// Why a write was refused: the entity or the entry is not there to write, or the round's keys
 /// are spent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Error {
     UnknownId,
     Budget,
 }
 
-/// The ECS world, which owns every component, like Bevy's `World`: the collections `S` holds, and
+/// The ECS world, which owns every component, like Bevy's `World`: the contents `T`, and
 /// the round's transaction.
-pub struct World<S: Collections> {
-    collections: S,
-    transaction: Transaction<S>,
+pub struct World<T: Contents> {
+    contents: T,
+    transaction: Transaction<T>,
 }
 
-impl<S: Collections> Deref for World<S> {
-    type Target = S;
-    fn deref(&self) -> &S {
-        &self.collections
+impl<T: Contents> Deref for World<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.contents
     }
 }
 
-impl<S: Collections> DerefMut for World<S> {
-    fn deref_mut(&mut self) -> &mut S {
-        &mut self.collections
+impl<T: Contents> DerefMut for World<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.contents
     }
 }
 
-impl<S: Collections> World<S> {
-    /// The ECS world of `collections`.
-    pub fn new(collections: S) -> Self {
+impl<T: Contents> World<T> {
+    /// The ECS world of `contents`.
+    pub fn new(contents: T) -> Self {
         World {
-            collections,
+            contents,
             transaction: Transaction::default(),
         }
     }
 
-    /// The collections, given back when the world is done with them.
-    pub(crate) fn into_inner(self) -> S {
-        self.collections
+    /// The contents, given back when the world is done with them.
+    pub(crate) fn into_inner(self) -> T {
+        self.contents
     }
 
-    /// The collections, and the transaction their writes go through.
-    pub(crate) fn open_mut(&mut self, _: S::WorldAccess) -> (&mut S, &mut Transaction<S>) {
-        (&mut self.collections, &mut self.transaction)
+    /// The contents, and the transaction their writes go through.
+    pub(crate) fn open_mut(&mut self, _: T::WorldAccess) -> (&mut T, &mut Transaction<T>) {
+        (&mut self.contents, &mut self.transaction)
     }
 }
 
@@ -81,12 +81,12 @@ impl<E> Clone for Reader<'_, E> {
 impl<E> Copy for Reader<'_, E> {}
 
 impl<'w, E: Collection> Reader<'w, E> {
-    pub(crate) fn new(components: &'w E, _: <E::Parent as Collections>::WorldAccess) -> Self {
+    pub(crate) fn new(components: &'w E, _: <E::Parent as Contents>::WorldAccess) -> Self {
         Reader { components }
     }
 
     /// The collection itself, with its stores.
-    pub(crate) fn open(self, _: <E::Parent as Collections>::WorldAccess) -> &'w E {
+    pub(crate) fn open(self, _: <E::Parent as Contents>::WorldAccess) -> &'w E {
         self.components
     }
 
@@ -123,7 +123,7 @@ impl<'w, E: Collection> Writer<'w, E> {
     pub(crate) fn new(
         components: &'w mut E,
         transaction: &'w mut Transaction<E::Parent>,
-        _: <E::Parent as Collections>::WorldAccess,
+        _: <E::Parent as Contents>::WorldAccess,
     ) -> Self {
         Writer {
             components,
@@ -134,7 +134,7 @@ impl<'w, E: Collection> Writer<'w, E> {
     /// The collection itself, with its stores, and the transaction their writes go through.
     pub(crate) fn open_mut(
         &mut self,
-        _: <E::Parent as Collections>::WorldAccess,
+        _: <E::Parent as Contents>::WorldAccess,
     ) -> (&mut E, &mut Transaction<E::Parent>) {
         (self.components, self.transaction)
     }
@@ -154,9 +154,4 @@ impl<'w, E: Collection> Writer<'w, E> {
         };
         Mut::new(writer, id)
     }
-}
-
-pub(crate) fn sort_unique<T: Ord>(items: &mut Vec<T>) {
-    items.sort();
-    items.dedup();
 }

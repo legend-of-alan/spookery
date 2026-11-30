@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{Component, Mut, Ref, Writer};
+use crate::ecs::{self, Component as _};
 use crate::game::change::{self, Change, ChangeValue};
 use crate::game::component::Meter;
 use crate::game::entity;
@@ -24,7 +24,7 @@ pub struct Modifier {
     pub stacks: Vec<i64>,
 }
 
-impl Component for Modifier {
+impl ecs::Component for Modifier {
     type Value = Modifier;
     const ID: &'static str = "modifier";
 }
@@ -47,14 +47,14 @@ pub(crate) fn sum<'a>(
         .ok_or(Reason::OutOfRange)
 }
 
-impl Ref<'_, entity::Actors, Modifier> {
+impl ecs::Ref<'_, entity::Actors, Modifier> {
     /// What the actor's modifiers add to meter `meter_id`.
     pub fn sum(&self, meter_id: &str) -> Result<i64, Reason> {
         sum(self.iter().map(|(_, modifier)| modifier), meter_id)
     }
 }
 
-impl Mut<'_, entity::Actors, Modifier> {
+impl ecs::Mut<'_, entity::Actors, Modifier> {
     /// Put `next` on as modifier `entry_id`, `None` taking it off. When the stacks change it
     /// reports the meter's key with what the modifiers added before, and the change is read when
     /// the changes are taken. Taking one off checks no parent: the entry is its own evidence.
@@ -85,7 +85,7 @@ impl Mut<'_, entity::Actors, Modifier> {
     }
 }
 
-impl Writer<'_, entity::Actors> {
+impl ecs::Writer<'_, entity::Actors> {
     /// Take off every modifier whose tick has come by `world_time`, all its stacks at once.
     pub fn expire_modifiers(&mut self, world_time: u64) -> Result<(), Reason> {
         let actors = self.reader().query::<&Modifier>();

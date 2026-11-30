@@ -1,5 +1,5 @@
-//! The game: the instance an open pack plays, the save its ECS world holds, and the only access
-//! to that world's collections.
+//! The game: the instance an open pack plays, the save its ECS world holds, the only access to that
+//! world's collections, and who is seated.
 
 pub(crate) mod change;
 pub(crate) mod entity;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, undo, Reader, Writer};
+use crate::ecs::{self, undo};
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
 use crate::Reason;
@@ -43,7 +43,7 @@ impl Instance {
     }
 }
 
-/// The save as the file holds it: the clock and each collection's components. It has no
+/// The save as the file holds it: how far it has come and each collection's components. It has no
 /// writers; `ecs::World::new` opens it to read and write.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,7 +75,7 @@ pub struct Save {
     globals: entity::Globals,
 }
 
-/// How far the save has come: the clock, as a savepoint keeps it.
+/// How far the save has come: its round, its time and its revision, as a savepoint keeps them.
 pub struct Progress {
     round_index: u64,
     world_time: u64,
@@ -83,7 +83,7 @@ pub struct Progress {
     last_round_at: String,
 }
 
-impl ecs::Collections for Save {
+impl ecs::Contents for Save {
     type Report = change::Report;
     type WorldAccess = WorldAccess;
     type Progress = Progress;
@@ -148,56 +148,56 @@ impl ecs::World<Save> {
     }
 
     /// The round's memory lines, in the order they were written.
-    pub(crate) fn list_memories(&self) -> impl Iterator<Item = &MemoryLine> {
+    pub(crate) fn list_memories(&self) -> impl Iterator<Item = &change::MemoryLine> {
         self.reports().iter().filter_map(|report| match report {
             change::Report::Memory(line) => Some(line),
             _ => None,
         })
     }
 
-    pub fn actors(&self) -> Reader<'_, entity::Actors> {
-        Reader::new(&self.actors, WORLD_ACCESS)
+    pub fn actors(&self) -> ecs::Reader<'_, entity::Actors> {
+        ecs::Reader::new(&self.actors, WORLD_ACCESS)
     }
 
-    pub fn places(&self) -> Reader<'_, entity::Places> {
-        Reader::new(&self.places, WORLD_ACCESS)
+    pub fn places(&self) -> ecs::Reader<'_, entity::Places> {
+        ecs::Reader::new(&self.places, WORLD_ACCESS)
     }
 
-    pub fn paths(&self) -> Reader<'_, entity::Paths> {
-        Reader::new(&self.paths, WORLD_ACCESS)
+    pub fn paths(&self) -> ecs::Reader<'_, entity::Paths> {
+        ecs::Reader::new(&self.paths, WORLD_ACCESS)
     }
 
-    pub fn stories(&self) -> Reader<'_, entity::Stories> {
-        Reader::new(&self.stories, WORLD_ACCESS)
+    pub fn stories(&self) -> ecs::Reader<'_, entity::Stories> {
+        ecs::Reader::new(&self.stories, WORLD_ACCESS)
     }
 
-    pub fn globals(&self) -> Reader<'_, entity::Globals> {
-        Reader::new(&self.globals, WORLD_ACCESS)
+    pub fn globals(&self) -> ecs::Reader<'_, entity::Globals> {
+        ecs::Reader::new(&self.globals, WORLD_ACCESS)
     }
 
-    pub fn actors_mut(&mut self) -> Writer<'_, entity::Actors> {
+    pub fn actors_mut(&mut self) -> ecs::Writer<'_, entity::Actors> {
         let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        Writer::new(&mut save.actors, transaction, WORLD_ACCESS)
+        ecs::Writer::new(&mut save.actors, transaction, WORLD_ACCESS)
     }
 
-    pub fn places_mut(&mut self) -> Writer<'_, entity::Places> {
+    pub fn places_mut(&mut self) -> ecs::Writer<'_, entity::Places> {
         let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        Writer::new(&mut save.places, transaction, WORLD_ACCESS)
+        ecs::Writer::new(&mut save.places, transaction, WORLD_ACCESS)
     }
 
-    pub fn paths_mut(&mut self) -> Writer<'_, entity::Paths> {
+    pub fn paths_mut(&mut self) -> ecs::Writer<'_, entity::Paths> {
         let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        Writer::new(&mut save.paths, transaction, WORLD_ACCESS)
+        ecs::Writer::new(&mut save.paths, transaction, WORLD_ACCESS)
     }
 
-    pub fn stories_mut(&mut self) -> Writer<'_, entity::Stories> {
+    pub fn stories_mut(&mut self) -> ecs::Writer<'_, entity::Stories> {
         let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        Writer::new(&mut save.stories, transaction, WORLD_ACCESS)
+        ecs::Writer::new(&mut save.stories, transaction, WORLD_ACCESS)
     }
 
-    pub fn globals_mut(&mut self) -> Writer<'_, entity::Globals> {
+    pub fn globals_mut(&mut self) -> ecs::Writer<'_, entity::Globals> {
         let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        Writer::new(&mut save.globals, transaction, WORLD_ACCESS)
+        ecs::Writer::new(&mut save.globals, transaction, WORLD_ACCESS)
     }
 }
 
@@ -216,18 +216,6 @@ impl From<ecs::Error> for Reason {
 pub struct Presence {
     pub players: u32,
     pub actors_present: Vec<ActorId>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MemoryLine {
-    pub round_index: u64,
-    #[serde(rename = "actor")]
-    pub actor_id: ActorId,
-    #[serde(rename = "intent")]
-    pub intent_id: String,
-    pub tags: Vec<String>,
-    pub text: Option<String>,
 }
 
 #[cfg(test)]

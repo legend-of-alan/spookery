@@ -2,7 +2,7 @@
 
 use crate::ecs;
 use crate::entity;
-use crate::game::component::{Flag, Note};
+use crate::game::component::Note;
 use crate::game::entity::globals;
 use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Source, Target};
@@ -87,11 +87,21 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             is,
         } => {
             let is_set = match of.resolve_entity_id(context)? {
-                entity::Id::Actor(id) => (world.actors().get::<Flag>(&id)).contains(flag_id),
-                entity::Id::Place(id) => (world.places().get::<Flag>(&id)).contains(flag_id),
-                entity::Id::Path(id) => (world.paths().get::<Flag>(&id)).contains(flag_id),
-                entity::Id::Story(id) => (world.stories().get::<Flag>(&id)).contains(flag_id),
-                entity::Id::Global => (world.globals().get::<Flag>(&globals::Id)).contains(flag_id),
+                entity::Id::Actor(id) => {
+                    (world.actors().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Place(id) => {
+                    (world.places().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Path(id) => {
+                    (world.paths().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Story(id) => {
+                    (world.stories().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Global => {
+                    (world.globals().get::<component::Flag>(&globals::Id)).contains(flag_id)
+                }
             };
             Ok(is_set == *is)
         }

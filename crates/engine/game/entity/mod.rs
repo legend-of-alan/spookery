@@ -36,16 +36,18 @@ macro_rules! has {
         entity::has!(@store $entities, $component, $store: $type);
 
         impl ecs::QueryData<$entities> for &$component {
-            type Item<'a> = &'a <$component as ecs::Component>::Value;
+            type Item<'w> = &'w <$component as ecs::Component>::Value;
 
-            fn list_candidate_ids<'a>(entities: Reader<'a, $entities>) -> Option<ecs::Ids<'a, $entities>> {
+            fn list_candidate_ids<'w>(
+                entities: ecs::Reader<'w, $entities>,
+            ) -> Option<ecs::Ids<'w, $entities>> {
                 Some(Box::new(entities.open(WORLD_ACCESS).$store.keys()))
             }
 
-            fn fetch<'a>(
-                entities: Reader<'a, $entities>,
-                id: &'a <$entities as ecs::Collection>::Id,
-            ) -> Option<Self::Item<'a>> {
+            fn fetch<'w>(
+                entities: ecs::Reader<'w, $entities>,
+                id: &'w <$entities as ecs::Collection>::Id,
+            ) -> Option<Self::Item<'w>> {
                 entities.open(WORLD_ACCESS).$store.get(id)
             }
         }

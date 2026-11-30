@@ -29,7 +29,6 @@ pub mod roll {
 }
 
 pub use diagnostic::{Code, Diagnostic};
-pub use ecs::{Reader, Writer};
 pub use game::component;
 pub use game::component::meter::Meter;
 pub use game::component::modifier::Modifier;

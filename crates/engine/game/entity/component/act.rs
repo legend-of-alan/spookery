@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{Component, Mut, Ref, Writer};
+use crate::ecs;
 use crate::game::change::{self, Change, ChangeValue};
 use crate::game::entity;
 use crate::game::prelude::*;
@@ -34,7 +34,7 @@ static NOT_ACTED: Act = Act {
 
 /// Its change keys name what moved instead: `busy`, `last_act_round` or an act window's count,
 /// such as `actor_busy rowan`.
-impl Component for Act {
+impl ecs::Component for Act {
     type Value = Act;
     const ID: &'static str = "act";
 }
@@ -48,9 +48,9 @@ impl Act {
     const LIVE_ACTS_THIS_WINDOW: &'static str = "live_acts_this_window";
 }
 
-impl<'a> Ref<'a, entity::Actors, Act> {
+impl<'w> ecs::Ref<'w, entity::Actors, Act> {
     /// The actor's action state: its save row, or `NOT_ACTED` when it has none.
-    pub fn get(&self) -> &'a Act {
+    pub fn get(&self) -> &'w Act {
         self.store().get(self.id).unwrap_or(&NOT_ACTED)
     }
 
@@ -62,7 +62,7 @@ impl<'a> Ref<'a, entity::Actors, Act> {
     }
 }
 
-impl Mut<'_, entity::Actors, Act> {
+impl ecs::Mut<'_, entity::Actors, Act> {
     /// The one write to the actor's action state: `edit` made to what they hold, reporting the
     /// change under `component_id` as `read` reads the action state before and after. An action
     /// state back at `NOT_ACTED` leaves the save.
@@ -122,7 +122,7 @@ impl Mut<'_, entity::Actors, Act> {
     }
 }
 
-impl Writer<'_, entity::Actors> {
+impl ecs::Writer<'_, entity::Actors> {
     /// Set the `window` count back to 0 on every actor.
     pub(crate) fn reset_window_count(&mut self, window: WindowCount) -> Result<(), Reason> {
         let actors = self.reader().query::<ActorId>();

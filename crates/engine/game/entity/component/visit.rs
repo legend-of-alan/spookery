@@ -1,6 +1,6 @@
 //! Visits: the places an actor has stood, and the paths of the exits they saw there.
 
-use crate::ecs::{Component, Mut};
+use crate::ecs;
 use crate::game::entity;
 use crate::Reason;
 
@@ -8,12 +8,12 @@ use crate::Reason;
 /// ids of the paths of the exits they saw there then.
 pub struct Visit;
 
-impl Component for Visit {
+impl ecs::Component for Visit {
     type Value = Vec<String>;
     const ID: &'static str = "visit";
 }
 
-impl Mut<'_, entity::Actors, Visit> {
+impl ecs::Mut<'_, entity::Actors, Visit> {
     /// The actor saw the exits of paths `path_ids` at `place_id`, for `lines::build_map`. No key
     /// answers for it, so nothing is reported.
     pub fn set(&mut self, place_id: &str, path_ids: Vec<String>) -> Result<(), Reason> {

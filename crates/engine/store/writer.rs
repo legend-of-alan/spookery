@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::diagnostic;
-use crate::ecs::{self, sort_unique};
+use crate::ecs;
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
@@ -90,7 +90,8 @@ pub(crate) fn commit_migrate(
     let stale_modifiers = save::find_stale_modifiers(defs, world).into_iter();
     let mut dropped_modifiers: Vec<String> =
         stale_modifiers.map(|(_, id, _)| id.to_string()).collect();
-    sort_unique(&mut dropped_modifiers);
+    dropped_modifiers.sort();
+    dropped_modifiers.dedup();
     let mut record = MigrateRecord {
         pack_rev_before,
         pack_rev_after,

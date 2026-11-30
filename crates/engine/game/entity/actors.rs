@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, nested_map, undo, Reader};
+use crate::ecs::{self, nested_map, undo};
 use crate::game::component::modifier::Modifier;
 use crate::game::component::{self, Act, Meter};
 use crate::game::{entity, Save, WORLD_ACCESS};
@@ -66,7 +66,7 @@ entity::has!(Actors, component::Place, place: undo::DenseStore<ActorId, componen
 entity::has!(Actors, component::WieldedItem, wielded: undo::Store<BTreeMap<ActorId, String>>);
 entity::has!(Actors, Act, acts: undo::Store<BTreeMap<ActorId, Act>>);
 
-impl Reader<'_, Actors> {
+impl ecs::Reader<'_, Actors> {
     /// Whether the save lists actor `id`.
     pub fn contains(self, id: &ActorId) -> bool {
         self.open(WORLD_ACCESS).control_type.contains_key(id)
@@ -135,7 +135,7 @@ where
 {
     type Item<'w> = Option<<&'a C as ecs::QueryData<Actors>>::Item<'w>>;
 
-    fn fetch<'w>(entities: Reader<'w, Actors>, id: &'w ActorId) -> Option<Self::Item<'w>> {
+    fn fetch<'w>(entities: ecs::Reader<'w, Actors>, id: &'w ActorId) -> Option<Self::Item<'w>> {
         Some(<&'a C>::fetch(entities, id))
     }
 }
@@ -143,9 +143,9 @@ where
 /// The actor's own id, in the place of Bevy's `Entity`. Only the actors have it, since no other
 /// collection lists its entities.
 impl ecs::QueryData<Actors> for ActorId {
-    type Item<'a> = &'a ActorId;
+    type Item<'w> = &'w ActorId;
 
-    fn fetch<'a>(_: Reader<'a, Actors>, id: &'a ActorId) -> Option<&'a ActorId> {
+    fn fetch<'w>(_: ecs::Reader<'w, Actors>, id: &'w ActorId) -> Option<&'w ActorId> {
         Some(id)
     }
 }

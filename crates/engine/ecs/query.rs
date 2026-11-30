@@ -3,15 +3,15 @@
 
 use std::marker::PhantomData;
 
-use crate::ecs::{Collection, Component, Has, MapStore, Reader, Ref};
+use crate::ecs;
 
 /// Entity ids, in id order, as a query walks them.
-pub(crate) type Ids<'w, E> = Box<dyn Iterator<Item = &'w <E as Collection>::Id> + 'w>;
+pub(crate) type Ids<'w, E> = Box<dyn Iterator<Item = &'w <E as ecs::Collection>::Id> + 'w>;
 
 /// What a query reads from each entity: a component, or a tuple of up to four of them. `&C` gives
 /// the value of a component an entity holds one of, and a `Ref` of one it holds many of, by entry
 /// id. A collection may give more, such as its ids.
-pub trait QueryData<E: Collection> {
+pub trait QueryData<E: ecs::Collection> {
     // repeats module: mirrors Bevy's QueryData (Naming rule 8)
     type Item<'w>
     where
@@ -19,25 +19,25 @@ pub trait QueryData<E: Collection> {
 
     /// The ids of the entities that have the first component this reads, or `None` when it reads
     /// none.
-    fn list_candidate_ids<'w>(_: Reader<'w, E>) -> Option<Ids<'w, E>> {
+    fn list_candidate_ids<'w>(_: ecs::Reader<'w, E>) -> Option<Ids<'w, E>> {
         None
     }
 
     /// What entity `id` gives, or `None` when it lacks a component this reads.
-    fn fetch<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> Option<Self::Item<'w>>;
+    fn fetch<'w>(entities: ecs::Reader<'w, E>, id: &'w E::Id) -> Option<Self::Item<'w>>;
 }
 
 /// Which entities a query keeps: `With<C>`, `Without<C>`, or a tuple of up to four of them.
-pub trait QueryFilter<E: Collection> {
+pub trait QueryFilter<E: ecs::Collection> {
     // repeats module: mirrors Bevy's QueryFilter (Naming rule 8)
     /// The ids of the entities that have the first component this requires, or `None` when it
     /// requires none.
-    fn list_candidate_ids<'w>(_: Reader<'w, E>) -> Option<Ids<'w, E>> {
+    fn list_candidate_ids<'w>(_: ecs::Reader<'w, E>) -> Option<Ids<'w, E>> {
         None
     }
 
     /// Whether entity `id` passes.
-    fn matches<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> bool;
+    fn matches<'w>(entities: ecs::Reader<'w, E>, id: &'w E::Id) -> bool;
 }
 
 /// The entities of one collection that pass `F`, and what `D` reads from each. It walks the
@@ -45,11 +45,11 @@ pub trait QueryFilter<E: Collection> {
 /// the collection lists; a component of an entity that does not exist is walked
 /// too.
 pub struct Query<'w, E, D, F = ()> {
-    pub(super) entities: Reader<'w, E>,
+    pub(super) entities: ecs::Reader<'w, E>,
     pub(super) data_and_filter: PhantomData<fn() -> (D, F)>,
 }
 
-impl<'w, E: Collection, D: QueryData<E>, F: QueryFilter<E>> Query<'w, E, D, F> {
+impl<'w, E: ecs::Collection, D: QueryData<E>, F: QueryFilter<E>> Query<'w, E, D, F> {
     /// What each entity that passes gives, in id order. The items borrow the collection, not the
     /// query.
     pub fn iter(&self) -> impl Iterator<Item = D::Item<'w>> {
@@ -79,30 +79,30 @@ pub struct With<C>(PhantomData<C>);
 /// Keep the entities that do not hold `C`.
 pub struct Without<C>(PhantomData<C>);
 
-impl<E: Collection, C: 'static> QueryFilter<E> for With<C>
+impl<E: ecs::Collection, C: 'static> QueryFilter<E> for With<C>
 where
     for<'w> &'w C: QueryData<E>,
 {
-    fn list_candidate_ids<'w>(entities: Reader<'w, E>) -> Option<Ids<'w, E>> {
+    fn list_candidate_ids<'w>(entities: ecs::Reader<'w, E>) -> Option<Ids<'w, E>> {
         <&C>::list_candidate_ids(entities)
     }
 
-    fn matches<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> bool {
+    fn matches<'w>(entities: ecs::Reader<'w, E>, id: &'w E::Id) -> bool {
         <&C>::fetch(entities, id).is_some()
     }
 }
 
-impl<E: Collection, C: 'static> QueryFilter<E> for Without<C>
+impl<E: ecs::Collection, C: 'static> QueryFilter<E> for Without<C>
 where
     for<'w> &'w C: QueryData<E>,
 {
-    fn matches<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> bool {
+    fn matches<'w>(entities: ecs::Reader<'w, E>, id: &'w E::Id) -> bool {
         <&C>::fetch(entities, id).is_none()
     }
 }
 
-impl<E: Collection> QueryFilter<E> for () {
-    fn matches<'w>(_: Reader<'w, E>, _: &'w E::Id) -> bool {
+impl<E: ecs::Collection> QueryFilter<E> for () {
+    fn matches<'w>(_: ecs::Reader<'w, E>, _: &'w E::Id) -> bool {
         true
     }
 }
@@ -110,15 +110,15 @@ impl<E: Collection> QueryFilter<E> for () {
 /// A component an entity holds many of gives its `Ref`, to read by entry id.
 impl<E, C> QueryData<E> for &C
 where
-    E: Has<C, Store = MapStore<E, C>>,
-    C: Component,
+    E: ecs::Has<C, Store = ecs::MapStore<E, C>>,
+    C: ecs::Component,
 {
     type Item<'w>
-        = Ref<'w, E, C>
+        = ecs::Ref<'w, E, C>
     where
         E: 'w;
 
-    fn list_candidate_ids<'w>(entities: Reader<'w, E>) -> Option<Ids<'w, E>> {
+    fn list_candidate_ids<'w>(entities: ecs::Reader<'w, E>) -> Option<Ids<'w, E>> {
         let mut last = None;
         let ids = (entities.components.store().keys()).map(|(id, _)| id);
         Some(Box::new(
@@ -126,7 +126,7 @@ where
         ))
     }
 
-    fn fetch<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> Option<Self::Item<'w>> {
+    fn fetch<'w>(entities: ecs::Reader<'w, E>, id: &'w E::Id) -> Option<Self::Item<'w>> {
         let value = entities.get::<C>(id);
         value.iter().next().is_some().then_some(value)
     }
@@ -135,24 +135,24 @@ where
 /// Tuples of up to four parts read each part, and keep an entity when every part does.
 macro_rules! tuples {
     ($($part:ident),+) => {
-        impl<E: Collection, $($part: QueryData<E>),+> QueryData<E> for ($($part,)+) {
+        impl<E: ecs::Collection, $($part: QueryData<E>),+> QueryData<E> for ($($part,)+) {
             type Item<'w> = ($($part::Item<'w>,)+) where E: 'w;
 
-            fn list_candidate_ids<'w>(entities: Reader<'w, E>) -> Option<Ids<'w, E>> {
+            fn list_candidate_ids<'w>(entities: ecs::Reader<'w, E>) -> Option<Ids<'w, E>> {
                 None $(.or_else(|| $part::list_candidate_ids(entities)))+
             }
 
-            fn fetch<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> Option<Self::Item<'w>> {
+            fn fetch<'w>(entities: ecs::Reader<'w, E>, id: &'w E::Id) -> Option<Self::Item<'w>> {
                 Some(($($part::fetch(entities, id)?,)+))
             }
         }
 
-        impl<E: Collection, $($part: QueryFilter<E>),+> QueryFilter<E> for ($($part,)+) {
-            fn list_candidate_ids<'w>(entities: Reader<'w, E>) -> Option<Ids<'w, E>> {
+        impl<E: ecs::Collection, $($part: QueryFilter<E>),+> QueryFilter<E> for ($($part,)+) {
+            fn list_candidate_ids<'w>(entities: ecs::Reader<'w, E>) -> Option<Ids<'w, E>> {
                 None $(.or_else(|| $part::list_candidate_ids(entities)))+
             }
 
-            fn matches<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> bool {
+            fn matches<'w>(entities: ecs::Reader<'w, E>, id: &'w E::Id) -> bool {
                 true $(&& $part::matches(entities, id))+
             }
         }

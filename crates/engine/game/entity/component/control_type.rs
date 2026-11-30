@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{Component, Ref};
+use crate::ecs;
 use crate::game::entity;
 
 /// Who controls an actor: a player, for a PC, or the engine, for an NPC. An actor exists when it
@@ -14,12 +14,12 @@ pub enum ControlType {
     Npc,
 }
 
-impl Component for ControlType {
+impl ecs::Component for ControlType {
     type Value = ControlType;
     const ID: &'static str = "control_type";
 }
 
-impl Ref<'_, entity::Actors, ControlType> {
+impl ecs::Ref<'_, entity::Actors, ControlType> {
     /// Who controls the actor.
     pub fn get(&self) -> Option<ControlType> {
         self.store().get(self.id).copied()

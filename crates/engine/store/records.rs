@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::entity;
-use crate::game::MemoryLine;
+use crate::game::change;
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
@@ -95,7 +95,7 @@ pub struct RoundRecord {
     pub extra_steps: Vec<Step>,
     /// Lines for this round. Empty on a record that stored none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub memories: Vec<MemoryLine>,
+    pub memories: Vec<change::MemoryLine>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub state_hash: String,
     /// Chain hash of the previous record. Empty on a record that has not been committed.

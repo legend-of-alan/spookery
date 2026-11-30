@@ -1,6 +1,6 @@
 //! Change rules, edge-triggered, to a fixpoint, after each start and each end lands.
 
-use crate::ecs::{self, Component};
+use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::change::{Change, ChangeValue};
 use crate::game::component::{Flag, Item, Meter, Place};

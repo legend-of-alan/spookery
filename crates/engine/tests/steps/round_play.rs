@@ -655,7 +655,8 @@ fn harbormouse_and_wren_wait(world: &mut World) {
 }
 
 #[then(expr = "Wren's wait is refused BUDGET and nothing is left queued")]
-fn wrens_wait_is_refused_budget(world: &mut World) {
+#[then(expr = "Wren's recall is refused BUDGET and nothing is left queued")]
+fn wrens_verb_is_refused_budget(world: &mut World) {
     assert_budget_refusals(world, "wren BUDGET");
 }
 
@@ -693,6 +694,50 @@ fn rowan_oversets_and_wren_waits(world: &mut World) {
 #[then(expr = "Rowan's overset and Wren's wait are both refused BUDGET and nothing is left queued")]
 fn rowans_overset_and_wrens_wait_are_refused_budget(world: &mut World) {
     assert_budget_refusals(world, "rowan BUDGET, wren BUDGET");
+}
+
+#[given(
+    expr = "the docks pack allows {int} memories per round and a rule \"recall\" that writes 2"
+)]
+fn the_docks_pack_allows_memories(world: &mut World, limit: u64) {
+    let pack = support::copy_pack("docks", "memory-limit");
+    set_budget(&pack, "max_memory_writes", limit);
+    support::append(
+        &pack.join("rules/verbs.yaml"),
+        "
+  - id: recall
+    when: { verb: recall }
+    do:
+      - memory: { to: self, text: The lamp was lit. }
+      - memory: { to: self, text: The stair was dark. }
+",
+    );
+    make_mira_ineligible(&pack);
+    world.pack = Some(pack);
+}
+
+#[when(expr = "Rowan recalls and then Wren recalls in the same round")]
+fn rowan_recalls_and_wren_recalls(world: &mut World) {
+    let intents = vec![
+        build_intent("rowan-recall", "rowan", "recall", None),
+        build_intent("wren-recall", "wren", "recall", None),
+    ];
+    let (_state, output) = run_queued(world.pack(), &[], intents);
+    world.scratch = list_refusals(&output.reports);
+}
+
+#[then(expr = "the round's record keeps only Rowan's 2 memories")]
+fn the_record_keeps_only_rowans_memories(world: &mut World) {
+    let records = support::journal::read_records(world.pack()).unwrap();
+    let [support::journal::Record::Round(round)] = records.as_slice() else {
+        panic!("not one round: {records:?}");
+    };
+    let memories = round.memories.iter();
+    let texts: Vec<_> = memories
+        .map(|line| format!("{}: {}", line.actor_id, line.text.as_deref().unwrap_or("")))
+        .collect();
+    let expected = ["rowan: The lamp was lit.", "rowan: The stair was dark."];
+    assert_eq!(texts, expected);
 }
 
 /// The round's refusals are `expected`, and the save keeps no queue.

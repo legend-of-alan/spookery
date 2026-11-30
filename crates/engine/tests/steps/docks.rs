@@ -85,8 +85,8 @@ fn build_door_note() -> Note {
 
 /// Leave Mira's door note, as her habit would.
 fn leave_door_note(world: &mut ecs::World<Save>) {
-    let mut globals = world.globals_mut();
-    let left = globals
+    let left = world
+        .globals_mut()
         .get_mut::<Note>(&globals::Id)
         .leave("note_mira_door", build_door_note());
     left.unwrap();

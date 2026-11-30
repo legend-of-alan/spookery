@@ -1,6 +1,6 @@
 //! The numbers in a cost, whether an actor can pay it, paying it, and how long it takes.
 
-use crate::ecs::{self, Component};
+use crate::ecs::{self, Component as _};
 use crate::game::component::{self, Meter};
 use crate::game::{change, Presence, Save};
 use crate::intent::Intent;

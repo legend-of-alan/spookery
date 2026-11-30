@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use spookery_protocol::ChangeView;
 
-use crate::ecs::{self, Component};
+use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::change::{Change, ChangeValue};
 use crate::game::component::{Act, ActorLocation, Item, Meter, Modifier, Note, Place, WieldedItem};
@@ -195,17 +195,17 @@ fn is_shown(defs: &PackDefs, entity_id: &entity::Id, meter_id: &str) -> bool {
 
 /// The place `viewer_id` stands in, `None` while they walk. The place is borrowed for as long as
 /// both the save and the id are.
-fn read_place_id<'a>(world: &'a ecs::World<Save>, viewer_id: &'a ActorId) -> Option<&'a str> {
+fn read_place_id<'w>(world: &'w ecs::World<Save>, viewer_id: &'w ActorId) -> Option<&'w str> {
     let place = world.actors().get::<component::Place>(viewer_id).place_id();
     place.map(PlaceId::as_str)
 }
 
 /// Where `actor_id` stands. The position is borrowed for as long as both the save and the id
 /// are.
-fn read_position<'a>(
-    world: &'a ecs::World<Save>,
-    actor_id: &'a ActorId,
-) -> Option<&'a ActorLocation> {
+fn read_position<'w>(
+    world: &'w ecs::World<Save>,
+    actor_id: &'w ActorId,
+) -> Option<&'w ActorLocation> {
     world.actors().get::<component::Place>(actor_id).get()
 }
 

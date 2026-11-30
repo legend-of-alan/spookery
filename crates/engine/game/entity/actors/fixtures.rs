@@ -3,13 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use crate::ecs::{nested_map, Writer};
+use crate::ecs::{self, nested_map};
 use crate::game::component::{self, Meter};
 use crate::game::{entity, WORLD_ACCESS};
 use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
-impl Writer<'_, entity::Actors> {
+impl ecs::Writer<'_, entity::Actors> {
     /// Add `actor`, controlled as `control_type` says, standing at `place`: the two stores every
     /// actor has, together.
     pub fn add_actor(

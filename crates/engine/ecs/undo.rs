@@ -6,7 +6,7 @@ use std::ops::Deref;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, Collections, Transaction};
+use crate::ecs;
 
 /// A value a store holds, and how one change to it is undone.
 pub trait Undo {
@@ -100,11 +100,11 @@ impl<T: Undo> Store<T> {
     /// history under the transaction's next change number, then count and keep each of `reports`
     /// in order. A `Budget` from a report leaves the change made, for the caller's savepoint to
     /// undo.
-    pub(super) fn record<S: Collections>(
+    pub(super) fn record<Parent: ecs::Contents>(
         &mut self,
-        transaction: &mut Transaction<S>,
+        transaction: &mut ecs::Transaction<Parent>,
         change: impl FnOnce(&mut T) -> T::Inverse,
-        reports: impl IntoIterator<Item = S::Report>,
+        reports: impl IntoIterator<Item = Parent::Report>,
     ) -> Result<(), ecs::Error> {
         let inverse = change(&mut self.value);
         self.history.push((transaction.next_change_no(), inverse));
@@ -129,12 +129,12 @@ impl<T: Entries> Store<T> {
     /// onto the history and `reports` are counted and kept, as `record` says; if it does not,
     /// nothing is, and `reports` are dropped unread. The one way an entry changes, and the one
     /// place its write reports.
-    pub(crate) fn set<S: Collections>(
+    pub(crate) fn set<Parent: ecs::Contents>(
         &mut self,
-        transaction: &mut Transaction<S>,
+        transaction: &mut ecs::Transaction<Parent>,
         key: T::Key,
         value: Option<T::Value>,
-        reports: impl IntoIterator<Item = S::Report>,
+        reports: impl IntoIterator<Item = Parent::Report>,
     ) -> Result<(), ecs::Error> {
         if self.value.get(&key) == value.as_ref() {
             return Ok(());
@@ -170,12 +170,12 @@ impl<Id: Ord + Clone, V: PartialEq> Deref for DenseStore<Id, V> {
 
 impl<Id: Ord + Clone, V: PartialEq> DenseStore<Id, V> {
     /// Set `id`'s value as `Store::set` does: `UnknownId` for an entity with none.
-    pub(crate) fn set<S: Collections>(
+    pub(crate) fn set<Parent: ecs::Contents>(
         &mut self,
-        transaction: &mut Transaction<S>,
+        transaction: &mut ecs::Transaction<Parent>,
         id: &Id,
         value: V,
-        reports: impl IntoIterator<Item = S::Report>,
+        reports: impl IntoIterator<Item = Parent::Report>,
     ) -> Result<(), ecs::Error> {
         self.0.get(id).ok_or(ecs::Error::UnknownId)?;
         self.0.set(transaction, id.clone(), Some(value), reports)
@@ -183,9 +183,9 @@ impl<Id: Ord + Clone, V: PartialEq> DenseStore<Id, V> {
 
     /// Give `id` a value, or with `None` take it off: the entity lifecycle.
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn put<S: Collections>(
+    pub(crate) fn put<Parent: ecs::Contents>(
         &mut self,
-        transaction: &mut Transaction<S>,
+        transaction: &mut ecs::Transaction<Parent>,
         id: &Id,
         value: Option<V>,
     ) {

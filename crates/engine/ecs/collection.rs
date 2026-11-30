@@ -1,9 +1,9 @@
-//! What a `World` holds: the collections, one per kind of entity, and how each keeps its stores.
+//! What a `World` holds: its collections of entities, and how each keeps its stores.
 
-use crate::ecs::{self, undo, Component, Map};
+use crate::ecs::{self, undo};
 
 /// Every collection of a world, beside the values no store holds. A collection's parent.
-pub trait Collections {
+pub trait Contents {
     /// What the round's writes report.
     type Report: ecs::Report;
     /// Opens a `Reader` or a `Writer`. Only code that can build one reaches the stores.
@@ -20,7 +20,7 @@ pub trait Collections {
 /// compile.
 pub trait Collection {
     type Id: Ord + Clone;
-    type Parent: Collections;
+    type Parent: Contents;
 
     /// Whether a write may put a component on `id`.
     fn allows_write(&self, _: &Self::Id) -> bool {
@@ -34,11 +34,11 @@ pub trait Collection {
 }
 
 /// A collection that keeps component `C` in its store `Store`.
-pub trait Has<C: Component>: Collection {
+pub trait Has<C: ecs::Component>: Collection {
     type Store;
     fn store(&self) -> &Self::Store;
     fn store_mut(&mut self) -> &mut Self::Store;
 }
 
 /// The store of a component an entity holds many of, one under each entry id.
-pub(crate) type MapStore<E, C> = undo::Store<Map<<E as Collection>::Id, C>>;
+pub(crate) type MapStore<E, C> = undo::Store<ecs::Map<<E as Collection>::Id, C>>;

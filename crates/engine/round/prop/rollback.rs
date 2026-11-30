@@ -13,7 +13,7 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use crate::ecs::{self, Component};
+use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::change::{self, Change, ChangeValue};
 use crate::game::component::{self, ActorLocation, Meter, WindowCount};
