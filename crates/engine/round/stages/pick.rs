@@ -16,8 +16,8 @@ use crate::rules::rule::{self, Rule, TargetKind};
 use crate::Reason;
 
 use crate::round::dice::build_shuffle_key;
-use crate::round::stages::apply::refuse;
-use crate::round::Ledger;
+use crate::round::stages::apply;
+use crate::round::Round;
 
 /// One candidate and how pick left it for apply.
 pub(crate) struct Candidate<'c> {
@@ -38,29 +38,27 @@ pub(crate) enum Resolution<'c> {
 
 /// The queue and the habits, stamped, in priority order, cut to the budget, each with its rule.
 /// Each intent past the cut is refused `BUDGET`.
-pub(crate) fn run<'c>(
-    canon: &'c Canon,
-    world: &ecs::World,
-    presence: &Presence,
+pub(crate) fn run<'r>(
+    round: &mut Round<'r>,
     queue: &[Intent],
-    ledger: &mut Ledger,
-) -> Result<Vec<Candidate<'c>>, Reason> {
+) -> Result<Vec<Candidate<'r>>, Reason> {
+    let (canon, presence) = (round.canon, round.presence);
     let mut intents = queue.to_vec();
-    intents.extend(habits::build_intents(canon, world, presence));
+    intents.extend(habits::build_intents(canon, round.world, presence));
     for intent in &mut intents {
-        stamp_target(canon, world, presence, intent);
+        stamp_target(canon, round.world, presence, intent);
     }
-    intents.sort_by_cached_key(|intent| build_priority(canon, world, presence, intent));
+    intents.sort_by_cached_key(|intent| build_priority(canon, round.world, presence, intent));
     check_unique_ids(&intents)?;
     let limit = (canon.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
         let refusal = gate::Refusal::new(&intent, Reason::Budget);
-        refuse(world, ledger, &intent, refusal);
+        apply::refuse(round, &intent, refusal);
     }
     Ok(intents
         .into_iter()
         .map(|intent| Candidate {
-            resolution: resolve(canon, world, presence, &intent),
+            resolution: resolve(canon, round.world, presence, &intent),
             intent,
         })
         .collect())

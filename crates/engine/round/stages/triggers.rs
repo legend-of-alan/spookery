@@ -4,7 +4,7 @@ use crate::canon::Canon;
 use crate::ecs::change::{Change, ChangeValue};
 use crate::ecs::component::{Component, Flag, Item, Meter, Place};
 use crate::ecs::id::ActorId;
-use crate::ecs::{self, component, entity, Presence};
+use crate::ecs::{self, component, entity};
 use crate::intent::Intent;
 use crate::rules::cond;
 use crate::rules::context::Context;
@@ -15,46 +15,40 @@ use crate::rules::rule::{self, ChangeWatch, Rule};
 use crate::store::records::Step;
 
 use crate::round::stages::apply;
-use crate::round::{self, Ledger};
+use crate::round::Round;
 
 /// One trigger pass: fire the change rules the changes since the last pass match, and again on
 /// what they write, at most `max_trigger_depth` times. Every change record goes on the ledger.
-pub(crate) fn run(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
-    dice: &mut round::Dice,
-    ledger: &mut Ledger,
-) {
-    let max = canon.budget.max_trigger_depth;
-    let rules = list_change_rules(canon);
+pub(crate) fn run(round: &mut Round<'_>) {
+    let max_depth = round.canon.budget.max_trigger_depth;
+    let rules = list_change_rules(round.canon);
     let mut depth = 0u64;
     loop {
-        let changes = world.take_changes();
+        let changes = round.world.take_changes();
         if changes.is_empty() {
             break;
         }
-        ledger.changes.extend(changes.iter().cloned());
-        let matched_triggers = match_rules(world, &rules, &changes);
+        round.ledger.changes.extend(changes.iter().cloned());
+        let matched_triggers = match_rules(round.world, &rules, &changes);
         if matched_triggers.is_empty() {
             break;
         }
-        if depth >= max {
-            ledger.extra_steps.push(Step::TriggerDepth);
+        if depth >= max_depth {
+            round.ledger.extra_steps.push(Step::TriggerDepth);
             break;
         }
         depth += 1;
-        for matched in matched_triggers {
-            let subject = matched.subject.as_ref();
-            fire(canon, world, presence, dice, ledger, matched.rule, subject);
+        for trigger in matched_triggers {
+            let subject_id = trigger.subject_id.as_ref();
+            fire(round, trigger.rule, subject_id);
         }
     }
 }
 
 /// One change rule to fire, and the actor it fires for. A world change has none.
-struct Trigger<'a> {
-    rule: &'a Rule,
-    subject: Option<ActorId>,
+struct Trigger<'c> {
+    rule: &'c Rule,
+    subject_id: Option<ActorId>,
 }
 
 fn list_change_rules(canon: &Canon) -> Vec<&Rule> {
@@ -74,7 +68,7 @@ fn list_change_rules(canon: &Canon) -> Vec<&Rule> {
 }
 
 /// Which rules a batch of changes triggers, and for whom.
-fn match_rules<'a>(world: &ecs::World, rules: &[&'a Rule], changes: &[Change]) -> Vec<Trigger<'a>> {
+fn match_rules<'c>(world: &ecs::World, rules: &[&'c Rule], changes: &[Change]) -> Vec<Trigger<'c>> {
     let mut matched_triggers = Vec::new();
     for &rule in rules {
         let rule::Kind::Change(watch) = &rule.kind else {
@@ -85,46 +79,42 @@ fn match_rules<'a>(world: &ecs::World, rules: &[&'a Rule], changes: &[Change]) -
             if !matches_watch(world, watch, change) {
                 continue;
             }
-            let subject = match &change.key.entity_id {
+            let subject_id = match &change.key.entity_id {
                 entity::Id::Actor(actor) => Some(actor.clone()),
                 _ => None,
             };
-            if !subject_ids.contains(&subject) {
-                subject_ids.push(subject);
+            if !subject_ids.contains(&subject_id) {
+                subject_ids.push(subject_id);
             }
         }
         subject_ids.sort();
-        for subject in subject_ids {
-            matched_triggers.push(Trigger { rule, subject });
+        for subject_id in subject_ids {
+            matched_triggers.push(Trigger { rule, subject_id });
         }
     }
     matched_triggers
 }
 
-/// Run a change rule for `subject`, or for no one on a world change, when its `if` holds. A
+/// Run a change rule for `subject_id`, or for no one on a world change, when its `if` holds. A
 /// refusal is journaled and told to nobody.
-fn fire(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
-    dice: &mut round::Dice,
-    ledger: &mut Ledger,
-    rule: &Rule,
-    subject: Option<&ActorId>,
-) {
-    let Ok(intent) = Intent::trigger(world, subject, &rule.id) else {
+fn fire(round: &mut Round<'_>, rule: &Rule, subject_id: Option<&ActorId>) {
+    let Ok(intent) = Intent::trigger(round.world, subject_id, &rule.id) else {
         return;
     };
-    let context = Context::new(canon, world, presence, &intent);
+    let context = Context::new(round.canon, round.world, round.presence, &intent);
     if cond::eval_all(&context, &rule.if_).is_err() {
         return;
     }
-    let roller = dice.build_roller(ledger, &rule.id, subject);
+    let ledger = &mut round.ledger;
+    let roller = round.dice.build_roller(ledger, &rule.id, subject_id);
     match expand::expand(&context, rule, Cause::Trigger, roller) {
         Ok(expansion) => {
-            apply::land(canon, world, presence, &intent, rule, expansion, ledger);
+            apply::land(round, &intent, rule, expansion);
         }
-        Err(code) => ledger.refused.push(gate::Refusal::new(&intent, code)),
+        Err(reason) => round
+            .ledger
+            .refused
+            .push(gate::Refusal::new(&intent, reason)),
     }
 }
 

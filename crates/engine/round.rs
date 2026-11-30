@@ -28,8 +28,17 @@ use crate::Reason;
 
 use crate::round::stages::{advance, apply, end, pick, record, triggers};
 
-/// What one round showed. Returned from the engine's round to the host table, which sends it on
-/// to players, the GM and the digest. `lines` and `seen` are empty when no human was seated.
+/// A round under way, which its stages share. `run_stages` builds it.
+pub(crate) struct Round<'r> {
+    pub world: &'r mut ecs::World,
+    pub canon: &'r Canon,
+    pub presence: &'r Presence,
+    pub dice: Dice,
+    pub ledger: Ledger,
+}
+
+/// What one round showed. Returned from the engine's round to the host, which sends it on
+/// to players, the GM and the digest. `lines` and `seen` are empty when no player was present.
 pub struct Output {
     pub reports: Vec<roll::Report>,
     pub dice: Vec<String>,
@@ -123,11 +132,11 @@ pub(crate) fn run(
 ) -> Result<Output, Reason> {
     let canon = Arc::clone(session.world().canon());
     let root = session.root().to_path_buf();
-    let write = store::lock::take_write(&root, session.lock())?;
-    store::write_latest_checkpoint(session, &write)?;
+    let write_guard = store::lock::take_write(&root, session.lock())?;
+    store::write_latest_checkpoint(session, &write_guard)?;
     session.play_or_rollback(|world, queue| {
-        let staged = run_stages(&canon, world, presence, wall, queue)?;
-        record::run(&root, world, staged, queue, presence, fast_forward, &write)
+        let (mut round, time) = run_stages(&canon, world, presence, wall, queue)?;
+        record::run(&mut round, &root, time, queue, fast_forward, &write_guard)
     })
 }
 
@@ -140,39 +149,37 @@ pub(crate) fn replay(
 ) -> Result<Output, Reason> {
     let canon = Arc::clone(session.world().canon());
     session.play_or_rollback(|world, _| {
-        let mut ledger = run_stages(&canon, world, presence, wall, queue)?.ledger;
-        let output = record::take_output(&canon, world, presence, &mut ledger);
-        world.bump_state_rev()?;
+        let (mut round, _) = run_stages(&canon, world, presence, wall, queue)?;
+        let output = record::take_output(&mut round);
+        round.world.bump_state_rev()?;
         Ok(output)
     })
 }
 
-/// Every stage but `record`, in order, on `world`, which has a round open on it. The candidates'
-/// rules borrow the canon, not the save, while the later stages write it.
-fn run_stages(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
+/// Every stage but `record`, in order, on `world`, which has a round open on it. Returns
+/// the round to record and its time. The candidates' rules borrow the canon, not the world,
+/// while the later stages write it.
+fn run_stages<'r>(
+    canon: &'r Canon,
+    world: &'r mut ecs::World,
+    presence: &'r Presence,
     wall: &str,
     queue: &[Intent],
-) -> Result<stages::Output, Reason> {
-    let clock = advance::run(canon, world, presence, wall)?;
-    let mut dice = Dice::new(world.seed.clone(), clock.round_index);
-    let mut ledger = Ledger::default();
-    let candidates = pick::run(canon, world, presence, queue, &mut ledger)?;
-    apply::run(
-        canon,
+) -> Result<(Round<'r>, Time), Reason> {
+    let time = advance::run(canon, world, presence, wall)?;
+    let dice = Dice::new(world.seed.clone(), time.round_index);
+    let mut round = Round {
         world,
+        canon,
         presence,
-        candidates,
-        &clock,
-        &mut dice,
-        &mut ledger,
-    );
-    let until = clock.world_time_after;
-    end::run(canon, world, presence, until, &mut dice, &mut ledger)?;
-    travel::open_conditional_paths(canon, world, presence, &mut ledger);
-    triggers::run(canon, world, presence, &mut dice, &mut ledger);
-    travel::note_exits(canon, world)?;
-    Ok(stages::Output { clock, ledger })
+        dice,
+        ledger: Ledger::default(),
+    };
+    let candidates = pick::run(&mut round, queue)?;
+    apply::run(&mut round, candidates, &time);
+    end::run(&mut round, time.world_time_after)?;
+    travel::open_conditional_paths(canon, round.world, presence, &mut round.ledger);
+    triggers::run(&mut round);
+    travel::note_exits(canon, round.world)?;
+    Ok((round, time))
 }
