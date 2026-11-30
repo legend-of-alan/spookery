@@ -5,7 +5,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery_engine::testing::{read_place, replay_world};
-use spookery_engine::{component, entity, Presence};
+use spookery_engine::{component, globals, Presence};
 
 use super::common::{add_verb, format_meter_row};
 use super::meters::migrate_and_play;
@@ -190,8 +190,8 @@ fn a_rule_tests_the_flag(world: &mut World, id: String, of: String) {
         vec![build_intent("test", "rowan", "test_mark", None)],
     );
     assert!(replay_world(&pack)
-        .entities()
-        .get::<component::Flag>(&entity::Id::Global)
+        .globals()
+        .get::<component::Flag>(&globals::Id)
         .contains("mark_seen"));
 }
 

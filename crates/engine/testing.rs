@@ -3,11 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::ecs::component::Place;
+use crate::ecs;
+use crate::game::component::Place;
+use crate::game::{Presence, Save};
 use crate::store::lock::WriteGuard;
 
-pub use crate::ecs::entity::Actors;
-pub use crate::ecs::{Act, PendingAction};
+pub use crate::game::component::{Act, PendingAction};
+pub use crate::game::entity::Actors;
 pub use crate::pack_defs::PackDefs;
 
 pub mod replay {
@@ -19,7 +21,7 @@ pub mod roll {
 }
 
 /// Where `actor` stands, read through `Reader::get`. Panics when they stand nowhere.
-pub fn read_place(world: &crate::ecs::World, actor: &str) -> String {
+pub fn read_place(world: &ecs::World<Save>, actor: &str) -> String {
     let actors = world.actors();
     let place = actors
         .get::<Place>(&actor.into())
@@ -31,7 +33,7 @@ pub fn read_place(world: &crate::ecs::World, actor: &str) -> String {
 /// Meter `meter_id` on `entity_id`: its row, or the pack's base when it has none.
 pub fn read_meter(
     defs: &PackDefs,
-    world: &crate::ecs::World,
+    world: &ecs::World<Save>,
     entity_id: &crate::entity::Id,
     meter_id: &str,
 ) -> Result<crate::Meter, crate::Reason> {
@@ -42,7 +44,7 @@ pub fn read_meter(
 /// Meter `meter_id` on `entity_id` as rules read it.
 pub fn read_meter_value(
     defs: &PackDefs,
-    world: &crate::ecs::World,
+    world: &ecs::World<Save>,
     entity_id: &crate::entity::Id,
     meter_id: &str,
 ) -> Result<i64, crate::Reason> {
@@ -50,12 +52,12 @@ pub fn read_meter_value(
 }
 
 /// What `actor` is doing, read through `Reader::get`.
-pub fn read_act(world: &crate::ecs::World, actor: &str) -> Act {
+pub fn read_act(world: &ecs::World<Save>, actor: &str) -> Act {
     world.actors().get::<Act>(&actor.into()).get().clone()
 }
 
 /// Whether `actor` is busy at the save's world time.
-pub fn is_busy(world: &crate::ecs::World, actor: &str) -> bool {
+pub fn is_busy(world: &ecs::World<Save>, actor: &str) -> bool {
     world
         .actors()
         .get::<Act>(&actor.into())
@@ -199,7 +201,7 @@ pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
 }
 
 /// The docks test pack's defs, and its save.
-pub fn load_docks() -> (PackDefs, crate::ecs::Save) {
+pub fn load_docks() -> (PackDefs, Save) {
     let docks_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
     let text = fs::read_to_string(docks_dir.join(crate::store::save::FILE)).expect("the save");
     let save = crate::store::save::parse(&text).expect("the save reads");
@@ -218,8 +220,17 @@ pub fn resume(pack: &Path) -> crate::session::Session {
 pub fn play_empty_round(pack: &Path) {
     let mut session = resume(pack);
     let wall = session.world().last_round_at.clone();
-    let played = session.play(&crate::ecs::Presence::default(), &wall);
+    let played = session.play(&Presence::default(), &wall);
     played.unwrap_or_else(|err| panic!("round {}: {err}", pack.display()));
+}
+
+/// Play one round on `session`, with nobody seated, which must commit as round `round_index`.
+pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
+    let played = session.play(&Presence::default(), "").unwrap();
+    assert_eq!(
+        played.commit.map(|outcome| outcome.round_index),
+        Some(round_index)
+    );
 }
 
 /// Read the pack's journal and replay all of it.
@@ -234,17 +245,17 @@ pub fn load_defs(pack: &Path) -> PackDefs {
 }
 
 /// The ECS world the pack's journal replays to.
-pub fn replay_world(pack: &Path) -> crate::ecs::World {
+pub fn replay_world(pack: &Path) -> ecs::World<Save> {
     let report =
         replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
     let yaml = std::str::from_utf8(&report.now_yaml)
         .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
     let save = crate::store::save::parse(yaml)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));
-    crate::ecs::World::new(save)
+    ecs::World::new(save)
 }
 
-pub fn write_save(pack: &Path, save: &crate::ecs::Save) {
+pub fn write_save(pack: &Path, save: &Save) {
     let path = pack.join(crate::store::save::FILE);
     let bytes = crate::store::save::emit(save)
         .unwrap_or_else(|err| panic!("emit {}: {err}", path.display()));
@@ -253,13 +264,13 @@ pub fn write_save(pack: &Path, save: &crate::ecs::Save) {
 
 /// Edit the pack's save through the writers, with no round open, and write it back stamped with
 /// the pack's revision.
-pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut crate::ecs::World)) {
+pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::World<Save>)) {
     let path = pack.join(crate::store::save::FILE);
     let text =
         fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
     let save = crate::store::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
-    let mut world = crate::ecs::World::new(save);
+    let mut world = ecs::World::new(save);
     edit(&mut world);
     world.accept();
     write_save(pack, &world);

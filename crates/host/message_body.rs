@@ -33,7 +33,7 @@ pub(super) fn build_speech(tape: &tape::Record, gm: bool) -> Speech {
 /// The reply to a claim: the PC, its token, the round and tick of `now`, `scrollback`, and the
 /// messages `claim` kept after `last_seq`.
 pub(super) fn build_claim_reply(
-    now: &engine::ecs::World,
+    now: &engine::ecs::World<engine::Save>,
     claim: &Claim,
     scrollback: &[tape::Record],
     last_seq: u64,
@@ -136,7 +136,7 @@ pub(super) fn build_committed(
 }
 
 pub(super) fn build_status(
-    now: &engine::ecs::World,
+    now: &engine::ecs::World<engine::Save>,
     presence: &Presence,
     queued: &[Intent],
     pack: PackSummary,

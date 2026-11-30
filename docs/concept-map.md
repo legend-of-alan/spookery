@@ -18,6 +18,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | --- | --- |
 | entity: a game object with components, as in Bevy. component: plain data on an entity. | owner, carrier, holder, bearer, held |
 | session: an open pack, with its root, queue and lock. Instance: that pack's world and the defs the world is read against, as in `game::Instance`. | |
+| WorldAccess: the value that opens a Reader or a Writer to an `ecs::World`. Only `game.rs` builds one. Not Bevy's Access, which tracks what a query reads and writes. | |
 | parent: any other composition | owner, holder, carrier, bearer |
 | file: the pack file a rule lives in | owner, rel |
 | Scope: what a rule is attached to (verb, place, item, cast, story) | owner |
@@ -66,7 +67,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | compile: the typed source form into the engine's loaded form | |
 | build: assemble any other value, as a builder does | |
 | Yaml: the typed YAML of one pack file. A part of it ends in Yaml, as in CondYaml. | Doc |
-| Def: what the pack says about one thing. PackDefs: the whole loaded pack. Canon is the files it is loaded from, as in the glossary. | Descriptor, canon (for the loaded pack) |
+| Def: what the pack says about one thing. PackDefs: the whole loaded pack, from the pack files. | Descriptor, canon |
 | get: a keyed lookup into loaded data, as HashMap::get: `get_<thing>`, a bare `get` when the receiver or module already says what's fetched, or a typed `get::<T>()` as the ECS stores do. Not a field getter, which stays a noun. find: a search by predicate. resolve: a name into an id. | lookup, search, locate, scan |
 | mention: an entity, actor, item id or `target` key that a rule's or path's lines name, as written and before it is resolved. | reference, named |
 | variable: a value in a pack number that eval reads at runtime, from live state or the rule's own lines, such as a meter or a `let:` id. A constant is fixed when the pack loads, as in `eval_constant`. | reference (for a variable) |

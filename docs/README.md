@@ -33,9 +33,8 @@ The model does not keep the world. It can talk, and it can ask the engine to com
 | Term | Meaning |
 |---|---|
 | **Spookery** | The project name. The library is `spookery`. The package and binary are `spook`. |
-| **Pack** | A folder of text that is the world: canon, rules and current state. |
+| **Pack** | A folder of text that is the world: its pack files and its current state. |
 | **Seat** | One place at the table. Each player character is a seat, and the GM is one more. |
-| **Canon** | Files under `world/`, `cast/` and `rules/` in a pack. They don't change while the world runs. |
 | **`spook`** | The program that loads a pack. It is the only thing that writes the pack's state. |
 | **Engine** | The code that decides what is legal, rolls attempts and decides what each seat sees. |
 | **Path** | A way from one place to another, one-way or both, in `world/map.yaml`. It is an entity, `path:<id>`, whose id is its `id`, or else its two place ids joined by a dot, and a door is a path's `open` flag. |
@@ -69,6 +68,41 @@ crates/
 
 `spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the seat protocol. `protocol` and `agent` are built so others can write their own clients and GMs against the same host.
 
+## Engine layers
+
+Each box is a layer of `crates/engine`, and imports point down. The Base modules do not import each other. `lib.rs` only re-exports and `testing.rs` only serves tests, so neither is a layer.
+
+```mermaid
+flowchart TB
+  check["check.rs"]
+  subgraph R [Round]
+    session["session/"]
+    round["round/"]
+    replay["replay.rs"]
+  end
+  store["store/"]
+  subgraph L [Loader]
+    loader["loader/"]
+    diagnostic["diagnostic.rs"]
+  end
+  rules["rules/"]
+  subgraph W [World]
+    game["game.rs, game/"]
+    intent["intent.rs"]
+  end
+  subgraph B [Base]
+    ecs["ecs/"]
+    defs["pack_defs/"]
+    hash["hash.rs"]
+  end
+  check --> R
+  R --> store
+  store --> L
+  L --> rules
+  rules --> W
+  W --> B
+```
+
 ## Host options
 
 These are the host options and the commands that touch a save.
@@ -79,7 +113,7 @@ These are the host options and the commands that touch a save.
 | `--mcp-addr 127.0.0.1:<port>` | Sets the MCP endpoint's address. By default it's the game port plus one, so `127.0.0.1:9738`. |
 | `spook status <pack>` | Prints the host digest. It doesn't write the pack. |
 | `spook round <pack>` | Plays one round and writes `state/`. |
-| `spook migrate <pack>` | Stores the current canon hash in the save. |
+| `spook migrate <pack>` | Stores the current pack hash in the save. |
 | `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, take the lock, or bind a port. |
 
 Each commit that changes the save appends one journal record under `state/journal`, and the first commit stores a replay base there. `verify` prints `verified <n> records, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `verified 0 records, state_rev 0`. A later commit from a running host is ignored, because verify reads the save once and stops at that counter.

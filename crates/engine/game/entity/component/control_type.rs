@@ -2,8 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::component::{Component, Ref};
-use crate::ecs::entity;
+use crate::ecs::{Component, Ref};
+use crate::game::entity;
 
 /// Who controls an actor: a player, for a PC, or the engine, for an NPC. An actor exists when it
 /// has one.

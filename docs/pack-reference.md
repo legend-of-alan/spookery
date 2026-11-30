@@ -23,7 +23,7 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 | `world/meters.yaml` | Optional. The meters the world holds once. Tag `meters`. |
 | `cast/<name>.md` | One NPC or PC template, the meters only it carries, and its rules. |
 | `story/<id>.yaml` | Rules owned by a story, and the meters only it carries. Tag `story`. |
-| `state/save.yaml` | The live world. It is the save, not canon. |
+| `state/save.yaml` | The live world. It is the save, not a pack file. |
 
 A rule's owner is the file it lives in. The full id is `verb:<id>`, `place:<place>/<id>`, `item:<item>/<id>`, `cast:<actor>/<id>`, or `story:<story>/<id>`. `spook check --rules <pack>` prints those ids when the pack has no problems.
 
@@ -33,9 +33,9 @@ A verb uses the wielded item's rule for it, then the target item's rule, then th
 
 ## Pack
 
-`start.place` is the root of the exit graph. `checkpoint_every` is optional. It is the number of rounds between journal checkpoints. The default is 100. Zero is rejected. The field is not part of the canon hash.
+`start.place` is the root of the exit graph. `checkpoint_every` is optional. It is the number of rounds between journal checkpoints. The default is 100. Zero is rejected. The field is not part of the pack hash.
 
-`gm_notes` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM seat in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the seat rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_notes` still gets a working GM. The field is not part of the canon hash.
+`gm_notes` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM seat in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the seat rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_notes` still gets a working GM. The field is not part of the pack hash.
 
 ```yaml file=pack.yaml
 schema: pack

@@ -362,13 +362,13 @@ mod tests {
         let diagnostic = Diagnostic::error(
             "state/save.yaml",
             Reason::PackRevMismatch,
-            "pack_rev does not match the canon hash",
+            "pack_rev does not match the pack hash",
             "run spook migrate to store the current hash",
         )
         .at_key_path("pack_rev");
         assert_eq!(
             diagnostic.to_string(),
-            "state/save.yaml: pack_rev: pack_rev does not match the canon hash; run spook migrate to store the current hash (PACK_REV_MISMATCH)"
+            "state/save.yaml: pack_rev: pack_rev does not match the pack hash; run spook migrate to store the current hash (PACK_REV_MISMATCH)"
         );
     }
 }

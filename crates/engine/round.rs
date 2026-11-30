@@ -12,7 +12,8 @@ pub(crate) use dice::Dice;
 pub(crate) use ledger::Ledger;
 pub(crate) use stages::advance::Time;
 
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::game::{component, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs::budget::Budget;
 use crate::pack_defs::PackDefs;
@@ -28,7 +29,7 @@ use crate::round::stages::{advance, apply, end, pick, record, triggers};
 
 /// A round under way, which every stage after `advance` shares.
 pub(crate) struct Round<'r> {
-    pub world: &'r mut ecs::World,
+    pub world: &'r mut ecs::World<Save>,
     pub defs: &'r PackDefs,
     pub presence: &'r Presence,
     pub dice: Dice,
@@ -155,7 +156,7 @@ pub(crate) fn replay(
 /// the round to record and its time.
 fn run_stages<'r>(
     defs: &'r PackDefs,
-    world: &'r mut ecs::World,
+    world: &'r mut ecs::World<Save>,
     presence: &'r Presence,
     wall: &str,
     queue: &[Intent],

@@ -1,11 +1,13 @@
-//! Change keys a commit watches, and their previous values.
+//! What a round reports: the change keys a commit watches, with their previous values, and its
+//! memory lines.
 
 use std::fmt;
 
 pub(crate) use spookery_protocol::ChangeValue;
 
-use crate::ecs::component::Meter;
-use crate::ecs::entity;
+use crate::ecs;
+use crate::game::component::Meter;
+use crate::game::{entity, MemoryLine};
 use crate::pack_defs;
 use crate::Reason;
 
@@ -14,7 +16,7 @@ use crate::Reason;
 /// commit diff summary is this type's `Display`, sorted as text. It is not a path inside
 /// `save.yaml`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Key {
+pub struct Key {
     /// The component's `ID` or, for an actor's action state, the part of it that moved.
     pub component_id: &'static str,
     pub entity_id: pack_defs::entity::Id,
@@ -66,7 +68,7 @@ impl Key {
 /// A key that changed, with the value before the change and the value after it: `None` when
 /// the key was absent.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Change {
+pub struct Change {
     pub key: Key,
     pub before: Option<ChangeValue>,
     pub after: Option<ChangeValue>,
@@ -78,22 +80,27 @@ impl Change {
     }
 }
 
-/// What a store's write reports: a completed change, or, for a meter, what the write replaced, so
-/// the take can read the meter's change as rules read the meter.
+/// What the round reports: a store's completed change, what a meter's write replaced, so the take
+/// can read the meter's change as rules read the meter, or a memory line.
 #[derive(Clone, Debug)]
-pub(crate) enum Report {
+pub enum Report {
     Change(Change),
     /// A meter's write: the stored meter it replaced.
     Meter(Key, Option<Meter>),
     /// A modifier's write: what the actor's modifiers added to the meter before it.
     Modifiers(Key, Result<i64, Reason>),
+    /// A memory line, for the round's record.
+    Memory(MemoryLine),
 }
 
-impl Report {
-    pub(crate) fn key(&self) -> &Key {
+impl ecs::Report for Report {
+    type Key = Key;
+
+    fn key(&self) -> Option<&Key> {
         match self {
-            Self::Change(change) => &change.key,
-            Self::Meter(key, _) | Self::Modifiers(key, _) => key,
+            Self::Change(change) => Some(&change.key),
+            Self::Meter(key, _) | Self::Modifiers(key, _) => Some(key),
+            Self::Memory(_) => None,
         }
     }
 }

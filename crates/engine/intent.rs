@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
+use crate::game::Save;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
 use crate::pack_defs::rule::TargetKind;
 use crate::Reason;
@@ -102,7 +103,7 @@ impl Intent {
     /// `actor_id`'s line `verb token` for the next round. The id is the line's, so the queue
     /// can refuse it by id before the rule it picks shapes the target, which starts empty.
     pub(crate) fn player(
-        world: &ecs::World,
+        world: &ecs::World<Save>,
         actor_id: &ActorId,
         verb: &str,
         token: Option<&str>,
@@ -123,7 +124,7 @@ impl Intent {
     }
 
     /// The engine running `actor_id`'s habit `local_id` this round.
-    pub(crate) fn habit(world: &ecs::World, actor_id: &ActorId, local_id: &str) -> Self {
+    pub(crate) fn habit(world: &ecs::World<Save>, actor_id: &ActorId, local_id: &str) -> Self {
         let round = world.round_index;
         Self::new(
             hash(&world.world_id, round, actor_id.as_str(), local_id),
@@ -138,7 +139,7 @@ impl Intent {
     /// The engine firing change rule `rule_id` this round: for `subject` as
     /// `trigger:<rule>:<actor>`, or for a world change, with no subject, as `trigger:<rule>`.
     pub(crate) fn trigger(
-        world: &ecs::World,
+        world: &ecs::World<Save>,
         subject: Option<&ActorId>,
         rule_id: &str,
     ) -> Result<Self, Reason> {
@@ -168,7 +169,7 @@ impl Intent {
     /// The end of `actor_id`'s timed action, as `end:<actor>`, with the source, verb
     /// and target it started with.
     pub(crate) fn end(
-        world: &ecs::World,
+        world: &ecs::World<Save>,
         actor_id: &ActorId,
         source: Source,
         verb: &str,

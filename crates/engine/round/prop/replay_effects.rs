@@ -22,7 +22,7 @@ use crate::store::save;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
 use super::support::{arb_rounds, build_runner_config, play_rounds, TempPack};
-use crate::ecs::Presence;
+use crate::game::Presence;
 use crate::replay;
 use crate::round;
 use crate::testing::{copy_dir, copy_pack, create_fresh_dir};

@@ -2,10 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::change::{self, Change, ChangeValue};
-use crate::ecs::component::{Component, Mut, Ref};
-use crate::ecs::prelude::*;
-use crate::ecs::{entity, Reader, Writer};
+use crate::ecs::{Component, Mut, Ref, Writer};
+use crate::game::change::{self, Change, ChangeValue};
+use crate::game::entity;
+use crate::game::prelude::*;
 use crate::intent::Target;
 use crate::pack_defs::entity::ActorId;
 use crate::Reason;
@@ -81,7 +81,7 @@ impl Mut<'_, entity::Actors, Act> {
         let change = Change::new(key, before, read(&next));
         let next = (next != NOT_ACTED).then_some(next);
         let (id, (acts, transaction)) = (self.id.clone(), self.store_mut());
-        acts.set(transaction, id, next, [change.into()])
+        Ok(acts.set(transaction, id, next, [change.into()])?)
     }
 
     /// Keep the actor busy until `until`, on `pending` while an action is under way and on
@@ -125,7 +125,7 @@ impl Mut<'_, entity::Actors, Act> {
 impl Writer<'_, entity::Actors> {
     /// Set the `window` count back to 0 on every actor.
     pub(crate) fn reset_window_count(&mut self, window: WindowCount) -> Result<(), Reason> {
-        let actors = Reader::new(&*self.components).query::<ActorId>();
+        let actors = self.reader().query::<ActorId>();
         let actor_ids: Vec<ActorId> = actors.iter().cloned().collect();
         for actor_id in &actor_ids {
             let read = |act: &Act| Some(build_count_value(window.get(act).into()));

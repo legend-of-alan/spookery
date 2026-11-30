@@ -4,13 +4,12 @@ use std::collections::BTreeSet;
 
 use spookery_protocol::ChangeView;
 
-use crate::ecs::change::{Change, ChangeValue};
-use crate::ecs::component::{
-    Act, ActorLocation, Component, Item, Meter, Modifier, Note, Place, WieldedItem,
-};
-use crate::ecs::entity::globals;
-use crate::ecs::{self, component};
+use crate::ecs::{self, Component};
 use crate::entity;
+use crate::game::change::{Change, ChangeValue};
+use crate::game::component::{Act, ActorLocation, Item, Meter, Modifier, Note, Place, WieldedItem};
+use crate::game::entity::globals;
+use crate::game::{component, Save};
 use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -49,7 +48,7 @@ pub struct ViewerChanges {
 /// Changes and narrate lines this seat can receive.
 pub(crate) fn show_to(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     seat: &Recipient,
     changes: &[Change],
     effects: &[Effect],
@@ -146,7 +145,12 @@ fn list_narrations(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<Strin
     lines
 }
 
-fn can_see(defs: &PackDefs, world: &ecs::World, viewer_id: &ActorId, change: &Change) -> bool {
+fn can_see(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    viewer_id: &ActorId,
+    change: &Change,
+) -> bool {
     if !world.actors().contains(viewer_id) {
         return false;
     }
@@ -191,19 +195,22 @@ fn is_shown(defs: &PackDefs, entity_id: &entity::Id, meter_id: &str) -> bool {
 
 /// The place `viewer_id` stands in, `None` while they walk. The place is borrowed for as long as
 /// both the save and the id are.
-fn read_place_id<'a>(world: &'a ecs::World, viewer_id: &'a ActorId) -> Option<&'a str> {
+fn read_place_id<'a>(world: &'a ecs::World<Save>, viewer_id: &'a ActorId) -> Option<&'a str> {
     let place = world.actors().get::<component::Place>(viewer_id).place_id();
     place.map(PlaceId::as_str)
 }
 
 /// Where `actor_id` stands. The position is borrowed for as long as both the save and the id
 /// are.
-fn read_position<'a>(world: &'a ecs::World, actor_id: &'a ActorId) -> Option<&'a ActorLocation> {
+fn read_position<'a>(
+    world: &'a ecs::World<Save>,
+    actor_id: &'a ActorId,
+) -> Option<&'a ActorLocation> {
     world.actors().get::<component::Place>(actor_id).get()
 }
 
 /// The viewer stands where `actor_id` does: in one place, or on one path either way.
-fn shares_place(world: &ecs::World, viewer_id: &ActorId, actor_id: &ActorId) -> bool {
+fn shares_place(world: &ecs::World<Save>, viewer_id: &ActorId, actor_id: &ActorId) -> bool {
     match (
         read_position(world, viewer_id),
         read_position(world, actor_id),
@@ -213,14 +220,14 @@ fn shares_place(world: &ecs::World, viewer_id: &ActorId, actor_id: &ActorId) -> 
     }
 }
 
-fn is_at(world: &ecs::World, viewer_id: &ActorId, change_side: Option<&ChangeValue>) -> bool {
+fn is_at(world: &ecs::World<Save>, viewer_id: &ActorId, change_side: Option<&ChangeValue>) -> bool {
     match (read_position(world, viewer_id), change_side) {
         (Some(position), Some(ChangeValue::Text(position_text))) => position.is_at(position_text),
         _ => false,
     }
 }
 
-fn can_see_note(world: &ecs::World, viewer_id: &ActorId, id: &str) -> bool {
+fn can_see_note(world: &ecs::World<Save>, viewer_id: &ActorId, id: &str) -> bool {
     let note = world.globals().get::<Note>(&globals::Id).get(id);
     note.is_some_and(|note| note.is_read_by(viewer_id, read_place_id(world, viewer_id)))
 }

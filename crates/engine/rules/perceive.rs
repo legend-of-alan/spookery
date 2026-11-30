@@ -1,9 +1,10 @@
 //! What one viewer is shown.
 
-use crate::ecs::component::Note;
-use crate::ecs::entity::globals;
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
 use crate::entity;
+use crate::game::component::Note;
+use crate::game::entity::globals;
+use crate::game::{component, Presence, Save};
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
 use crate::rules::habits::list_whose_if_holds;
@@ -42,7 +43,7 @@ pub struct View {
 
 pub(crate) fn build_view_by_id(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     viewer_id: &str,
 ) -> Result<View, Reason> {
@@ -62,7 +63,7 @@ pub(crate) fn build_view_by_id(
 
 pub(crate) fn build_view(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     viewer_id: &ActorId,
 ) -> Result<View, Reason> {
@@ -157,7 +158,7 @@ fn build_item_stacks<'a>(
 /// The meters `entity_id` carries that are not hidden, in id order.
 fn list_shown_meters(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     entity_id: &entity::Id,
 ) -> Vec<MeterView> {
     let meter_defs = if *entity_id == entity::Id::Global {

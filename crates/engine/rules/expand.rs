@@ -1,8 +1,7 @@
 //! Turn a rule template into effects for one intent.
 
-use crate::ecs::component;
-use crate::ecs::component::ActorLocation;
 use crate::entity;
+use crate::game::component::{self, ActorLocation};
 use crate::intent::Target;
 use crate::pack_defs;
 use crate::pack_defs::expr::Expr;

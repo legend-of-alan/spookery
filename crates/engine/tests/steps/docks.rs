@@ -10,6 +10,7 @@ use spookery_engine::testing::{
 };
 use spookery_engine::{
     component, ecs, emit_save, entity, globals, loader, ActorId, Meter, Note, PlaceId, Presence,
+    Save,
 };
 
 use crate::World;
@@ -17,7 +18,7 @@ use crate::World;
 /// Put actor `id`, controlled as `control_type` says, in `place`, with vigor `vigor`, the docks
 /// pack's other meters at their base, and nothing else.
 fn add_actor(
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     id: &str,
     control_type: component::ControlType,
     place: &str,
@@ -39,13 +40,13 @@ fn write_text(path: &Path, text: &str) {
     fs::write(path, text).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
 
-fn count_lamp_oil(world: &ecs::World) -> u32 {
+fn count_lamp_oil(world: &ecs::World<Save>) -> u32 {
     let shop = PlaceId::from("docks_shop");
     let items = world.places().get::<component::Item>(&shop);
     *items.get("lamp_oil").expect("lamp_oil missing")
 }
 
-fn read_flags(world: &ecs::World, id: &str) -> Vec<String> {
+fn read_flags(world: &ecs::World<Save>, id: &str) -> Vec<String> {
     assert!(world.actors().contains(&id.into()), "{id} missing");
     let id = id.into();
     let flags = world.actors().get::<component::Flag>(&id);
@@ -83,7 +84,7 @@ fn build_door_note() -> Note {
 }
 
 /// Leave Mira's door note, as her habit would.
-fn leave_door_note(world: &mut ecs::World) {
+fn leave_door_note(world: &mut ecs::World<Save>) {
     let mut globals = world.globals_mut();
     let left = globals
         .get_mut::<Note>(&globals::Id)
@@ -92,7 +93,7 @@ fn leave_door_note(world: &mut ecs::World) {
 }
 
 /// The ids of the notes left in the world, in order.
-fn list_note_ids(world: &ecs::World) -> Vec<&str> {
+fn list_note_ids(world: &ecs::World<Save>) -> Vec<&str> {
     let notes = world.globals().get::<Note>(&globals::Id);
     notes.iter().map(|(id, _)| id).collect()
 }
@@ -524,7 +525,7 @@ fn put_mira_in_the_shop(pack: &Path) {
     write_save(pack, &world);
 }
 
-fn play_mark(pack: &Path) -> ecs::World {
+fn play_mark(pack: &Path) -> ecs::World<Save> {
     let mut opened = resume(pack);
     let wall = opened.world().last_round_at.clone();
     opened
@@ -769,7 +770,7 @@ fn effect_rows_and_outcome_lists_are_played(_world: &mut World) {
 }
 
 /// A world with no actors, for world `world_id` at pack revision `rev`.
-fn build_empty_world(world_id: &str, rev: &str) -> ecs::World {
+fn build_empty_world(world_id: &str, rev: &str) -> ecs::World<Save> {
     let rules_rev = spookery_engine::testing::RULES_REV;
     let text = format!(
         "\

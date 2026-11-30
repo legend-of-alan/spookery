@@ -16,9 +16,10 @@ pub(crate) mod store;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-/// Any entity's id, and queries over entities; `ecs::World::entities` reads its components.
+/// Any entity's id, and queries over entities.
 pub mod entity {
-    pub use crate::ecs::entity::{IdRef, Query, QueryData, QueryFilter, With, Without};
+    pub use crate::ecs::{Query, QueryData, QueryFilter, With, Without};
+    pub use crate::game::entity::IdRef;
     pub use crate::pack_defs::entity::Id;
 }
 
@@ -28,12 +29,13 @@ pub mod roll {
 }
 
 pub use diagnostic::{Code, Diagnostic};
-pub use ecs::component;
-pub use ecs::component::meter::Meter;
-pub use ecs::component::modifier::Modifier;
-pub use ecs::component::Note;
-pub use ecs::entity::globals;
-pub use ecs::{Presence, Reader, Save, Writer};
+pub use ecs::{Reader, Writer};
+pub use game::component;
+pub use game::component::meter::Meter;
+pub use game::component::modifier::Modifier;
+pub use game::component::Note;
+pub use game::entity::globals;
+pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
 pub use pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 pub use round::verification;

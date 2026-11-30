@@ -5,7 +5,7 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::roll;
-use spookery_engine::{self as engine, component, ecs, entity};
+use spookery_engine::{self as engine, component, ecs, entity, Save};
 
 use super::common::resolve_id;
 use super::host;
@@ -14,7 +14,7 @@ use crate::support;
 use crate::World;
 
 /// Give `actor` one more of `item`.
-fn give(now: &mut ecs::World, actor: &str, item: &str) {
+fn give(now: &mut ecs::World<Save>, actor: &str, item: &str) {
     let (actor, mut actors) = (actor.into(), now.actors_mut());
     let mut items = actors.get_mut::<component::Item>(&actor);
     items.shift(item, 1, None).unwrap();
@@ -128,7 +128,7 @@ fn add_attack_rules(pack: &Path, attack: &str) {
     fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
 }
 
-fn hold_dagger(now: &mut ecs::World, wield: bool) {
+fn hold_dagger(now: &mut ecs::World<Save>, wield: bool) {
     now.actors_mut()
         .get_mut::<component::Place>(&"wren".into())
         .set("gate_yard")

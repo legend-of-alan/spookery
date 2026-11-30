@@ -1,6 +1,8 @@
 //! Move world time forward.
 
-use crate::ecs::{self, Presence, WindowCount};
+use crate::ecs;
+use crate::game::component::WindowCount;
+use crate::game::{Presence, Save};
 use crate::pack_defs::budget::Budget;
 use crate::pack_defs::PackDefs;
 use crate::Reason;
@@ -14,7 +16,7 @@ pub(crate) struct Time {
 
 pub(crate) fn run(
     defs: &PackDefs,
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     presence: &Presence,
     wall: &str,
 ) -> Result<Time, Reason> {

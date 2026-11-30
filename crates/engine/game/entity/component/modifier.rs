@@ -2,10 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::change::{self, Change, ChangeValue};
-use crate::ecs::component::{Component, Meter, Mut, Ref};
-use crate::ecs::entity;
-use crate::ecs::{Reader, Writer};
+use crate::ecs::{Component, Mut, Ref, Writer};
+use crate::game::change::{self, Change, ChangeValue};
+use crate::game::component::Meter;
+use crate::game::entity;
 use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
@@ -59,7 +59,7 @@ impl Mut<'_, entity::Actors, Modifier> {
     /// reports the meter's key with what the modifiers added before, and the change is read when
     /// the changes are taken. Taking one off checks no parent: the entry is its own evidence.
     pub fn set(&mut self, entry_id: &str, next: Option<Modifier>) -> Result<(), Reason> {
-        let modifiers = Reader::new(&*self.writer.components).get::<Modifier>(self.id);
+        let modifiers = self.writer.reader().get::<Modifier>(self.id);
         let previous = modifiers.get(entry_id);
         let Some(modifier) = next.as_ref().or(previous) else {
             return Ok(());
@@ -81,14 +81,14 @@ impl Mut<'_, entity::Actors, Modifier> {
             .chain([own_change.into()]);
         let entry = (self.id.clone(), entry_id.to_string());
         let (store, transaction) = self.store_mut();
-        store.set(transaction, entry, next, reports)
+        Ok(store.set(transaction, entry, next, reports)?)
     }
 }
 
 impl Writer<'_, entity::Actors> {
     /// Take off every modifier whose tick has come by `world_time`, all its stacks at once.
     pub fn expire_modifiers(&mut self, world_time: u64) -> Result<(), Reason> {
-        let actors = Reader::new(&*self.components).query::<&Modifier>();
+        let actors = self.reader().query::<&Modifier>();
         let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
         let due = modifiers.filter(|(_, _, modifier)| modifier.until <= world_time);
         let due: Vec<(ActorId, String)> =

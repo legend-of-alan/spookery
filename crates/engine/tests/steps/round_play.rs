@@ -721,7 +721,7 @@ pub(crate) fn set_budget(pack: &Path, key: &str, value: u64) {
 fn walk_rowan(
     pack: &Path,
     then: Vec<spookery_protocol::QueueArgs>,
-) -> (spookery_engine::ecs::World, Output) {
+) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
     let mut intents = vec![build_intent(
         "walk",
         "rowan",
@@ -837,7 +837,7 @@ fn run_queued(
     pack: &Path,
     seated: &[&str],
     intents: Vec<spookery_protocol::QueueArgs>,
-) -> (spookery_engine::ecs::World, Output) {
+) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
         spookery_engine::Session::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));

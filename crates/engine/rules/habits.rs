@@ -1,6 +1,7 @@
 //! Which habits an NPC may run this round.
 
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Target};
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
@@ -12,7 +13,7 @@ use crate::rules::gate;
 /// One habit intent per NPC whose habit the gate admits, its target not yet stamped.
 pub(crate) fn build_intents(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
 ) -> Vec<Intent> {
     let actors = world.actors().query::<ActorId>();
@@ -26,7 +27,7 @@ pub(crate) fn build_intents(
 /// and whose effects expand.
 fn find_intent(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     actor_id: &ActorId,
 ) -> Option<Intent> {
@@ -46,7 +47,7 @@ fn find_intent(
 /// This NPC's habits whose `if` holds, for its view.
 pub(crate) fn list_whose_if_holds(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     npc_id: &ActorId,
 ) -> Vec<String> {
@@ -62,7 +63,12 @@ pub(crate) fn list_whose_if_holds(
 
 /// Whether the engine may run one of this NPC's habits on its own this round: its idle
 /// profile allows it, it is free, no seated player is with it, and its act window has room.
-fn is_eligible(defs: &PackDefs, world: &ecs::World, presence: &Presence, npc_id: &ActorId) -> bool {
+fn is_eligible(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    presence: &Presence,
+    npc_id: &ActorId,
+) -> bool {
     if world.actors().get::<component::ControlType>(npc_id).is_pc() {
         return false;
     }
@@ -89,7 +95,7 @@ fn is_eligible(defs: &PackDefs, world: &ecs::World, presence: &Presence, npc_id:
 }
 
 /// A seated player's PC is in `place`.
-pub(crate) fn is_player_at(world: &ecs::World, presence: &Presence, place: &str) -> bool {
+pub(crate) fn is_player_at(world: &ecs::World<Save>, presence: &Presence, place: &str) -> bool {
     world.list_actors_at(place).iter().any(|id| {
         let is_pc = world.actors().get::<component::ControlType>(id).is_pc();
         presence.actors_present.contains(id) && is_pc

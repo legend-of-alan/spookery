@@ -1,8 +1,8 @@
 Feature: A hand edit waits for migrate
 
-  Scenario: A canon byte change writes nothing
+  Scenario: A pack file byte change writes nothing
     Given a docks table
-    When a canon file gains a byte
+    When a pack file gains a byte
     And the operator tries a round
     Then the command exits 1
     And the round writes nothing
@@ -17,7 +17,7 @@ Feature: A hand edit waits for migrate
 
   Scenario: Migrate keeps a hand edit and rewrites pack_rev
     Given a docks table
-    When the save is hand edited and the canon gains a byte
+    When the save is hand edited and a pack file gains a byte
     And the pack adds meter "stamina" with base 6
     And the operator runs migrate
     Then the command exits 0
@@ -37,10 +37,10 @@ Feature: A hand edit waits for migrate
     And stderr is SCHEMA
     And the pack bytes are unchanged
 
-  Scenario: A canon edit after a committed round is refused
+  Scenario: A pack file edit after a committed round is refused
     Given a docks table
     And one round has committed
-    When a canon file gains a byte
+    When a pack file gains a byte
     And the operator tries a round
     Then the command exits 1
     And stderr names PACK_REV_MISMATCH
@@ -49,14 +49,14 @@ Feature: A hand edit waits for migrate
   Scenario: Check and run agree on an edit after a round
     Given a docks table
     And one round has committed
-    When a canon file gains a byte
+    When a pack file gains a byte
     Then spook check reports PACK_REV_MISMATCH
     And the host refuses to start with PACK_REV_MISMATCH
 
   Scenario: Migrate after rounds lets the next round run
     Given a docks table
     And one round has committed
-    When a canon file gains a byte
+    When a pack file gains a byte
     And the pack adds meter "stamina" with base 6
     And the operator runs migrate
     Then the command exits 0
@@ -68,25 +68,25 @@ Feature: A hand edit waits for migrate
     Then the command exits 0
     And spook verify passes
 
-  Scenario: A canon edit after a migrate is refused
+  Scenario: A pack file edit after a migrate is refused
     Given a docks table
-    When a canon file gains a byte
+    When a pack file gains a byte
     And the operator runs migrate
     And the operator tries a round
     Then the command exits 0
-    When a canon file gains a byte
+    When a pack file gains a byte
     And the operator tries a round
     Then the command exits 1
     And stderr names PACK_REV_MISMATCH
     And the round writes nothing
 
-  Scenario: A second canon edit in one live bundle migrates
+  Scenario: A second pack file edit in one live bundle migrates
     Given a docks table
     And one round has committed
-    When a canon file gains a byte
+    When a pack file gains a byte
     And the operator runs migrate
     And the operator tries a round
-    And a canon file gains a byte
+    And a pack file gains a byte
     And the pack adds meter "stamina" with base 6
     And the operator runs migrate
     Then the command exits 0
@@ -98,14 +98,14 @@ Feature: A hand edit waits for migrate
     Then the command exits 0
     And spook verify passes
 
-  Scenario: Verify replays a migrate from before a later canon edit
+  Scenario: Verify replays a migrate from before a later pack file edit
     Given a docks table
     And checkpoints are taken every 2 rounds
-    When a canon file gains a byte
+    When a pack file gains a byte
     And the operator runs migrate
     And the operator tries a round
     And the operator tries a round
-    And a canon file gains a byte
+    And a pack file gains a byte
     And the operator runs migrate
     And the operator tries a round
     Then the command exits 0

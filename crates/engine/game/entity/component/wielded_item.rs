@@ -1,8 +1,9 @@
 //! The item each actor wields.
 
-use crate::ecs::change::Change;
-use crate::ecs::component::{build_text_value, Component, Item, Mut, Ref};
-use crate::ecs::{entity, Reader};
+use crate::ecs::{Component, Mut, Ref};
+use crate::game::change::Change;
+use crate::game::component::{build_text_value, Item};
+use crate::game::entity;
 use crate::Reason;
 
 /// The item an actor wields, which they must hold.
@@ -27,11 +28,11 @@ impl Mut<'_, entity::Actors, WieldedItem> {
         let key = self.build_change_key(None);
         let before = build_text_value(self.store().get(self.id));
         let reports = [Change::new(key, before, build_text_value(item_id)).into()];
-        let items = Reader::new(&*self.writer.components).get::<Item>(self.id);
+        let items = self.writer.reader().get::<Item>(self.id);
         if item_id.is_some_and(|item_id| !items.contains(item_id)) {
             return Err(Reason::MissingItem);
         }
         let (id, (store, transaction)) = (self.id.clone(), self.store_mut());
-        store.set(transaction, id, item_id.map(String::from), reports)
+        Ok(store.set(transaction, id, item_id.map(String::from), reports)?)
     }
 }

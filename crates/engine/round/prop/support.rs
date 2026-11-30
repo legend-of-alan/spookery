@@ -4,8 +4,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::ecs::Presence;
-use crate::ecs::{self, component};
+use crate::ecs;
+use crate::game::{component, Presence, Save};
 use crate::intent::Target;
 use crate::loader;
 use crate::pack_defs::entity::ActorId;
@@ -47,7 +47,7 @@ impl Drop for TempPack {
 }
 
 /// Parse `save_text` into a world. Panics if the text is not a save.
-pub(crate) fn parse_world(save_text: &str) -> ecs::World {
+pub(crate) fn parse_world(save_text: &str) -> ecs::World<Save> {
     ecs::World::new(save::parse(save_text).expect("the save reads"))
 }
 

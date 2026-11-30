@@ -1,6 +1,7 @@
 //! What a rule is read against.
 
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::game::{component, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::PlaceId;
 use crate::pack_defs::PackDefs;
@@ -15,7 +16,7 @@ use crate::Reason;
 /// that one is never in scope here, and two host files are its only users in the workspace.
 pub(crate) struct Context<'d, 'a> {
     pub defs: &'d PackDefs,
-    pub world: &'a ecs::World,
+    pub world: &'a ecs::World<Save>,
     /// Who is seated, for the `players:` condition and NPC habits.
     pub presence: &'a Presence,
     pub intent: &'a Intent,
@@ -26,7 +27,7 @@ pub(crate) struct Context<'d, 'a> {
 impl<'d, 'a> Context<'d, 'a> {
     pub(crate) fn new(
         defs: &'d PackDefs,
-        world: &'a ecs::World,
+        world: &'a ecs::World<Save>,
         presence: &'a Presence,
         intent: &'a Intent,
     ) -> Self {

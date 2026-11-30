@@ -4,10 +4,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::change::{Change, ChangeValue};
-use crate::ecs::component::{Component, Mut};
-use crate::ecs::entity;
-use crate::ecs::entity::globals;
+use crate::ecs::{Component, Mut};
+use crate::game::change::{Change, ChangeValue};
+use crate::game::entity::{self, globals};
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::Reason;
 
@@ -46,6 +45,6 @@ impl Mut<'_, entity::Globals, Note> {
         let left = Some(ChangeValue::Bool(true));
         let reports = [Change::new(self.build_change_key(Some(note_id)), None, left).into()];
         let (notes, transaction) = self.store_mut();
-        notes.set(transaction, entry_id, Some(note), reports)
+        Ok(notes.set(transaction, entry_id, Some(note), reports)?)
     }
 }

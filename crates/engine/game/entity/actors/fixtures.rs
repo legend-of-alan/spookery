@@ -3,8 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::ecs::component::{self, Meter};
-use crate::ecs::{entity, nested_map, Writer};
+use crate::ecs::{nested_map, Writer};
+use crate::game::component::{self, Meter};
+use crate::game::{entity, WORLD_ACCESS};
 use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
@@ -17,7 +18,7 @@ impl Writer<'_, entity::Actors> {
         control_type: component::ControlType,
         place: &str,
     ) {
-        let (components, transaction) = (&mut *self.components, &mut *self.transaction);
+        let (components, transaction) = self.open_mut(WORLD_ACCESS);
         let added = components
             .control_type
             .set(transaction, actor.clone(), Some(control_type), []);
@@ -27,7 +28,7 @@ impl Writer<'_, entity::Actors> {
 
     /// Add `to`, standing at `place`, with everything `from` has.
     pub fn copy_actor(&mut self, from: &ActorId, to: &ActorId, place: &str) -> Result<(), Reason> {
-        let actors = &*self.components;
+        let actors = self.reader().open(WORLD_ACCESS);
         let control_type = *actors.control_type.get(from).ok_or(Reason::UnknownId)?;
         let act = actors.acts.get(from).cloned();
         let wielded = actors.wielded.get(from).cloned();
@@ -37,7 +38,8 @@ impl Writer<'_, entity::Actors> {
         let modifiers = collect_entries(&actors.modifiers, from);
         let flags = collect_entries(&actors.flags, from);
         self.add_actor(to, control_type, place);
-        (self.components.acts).set(self.transaction, to.clone(), act, [])?;
+        let (components, transaction) = self.open_mut(WORLD_ACCESS);
+        components.acts.set(transaction, to.clone(), act, [])?;
         for (id, count) in items {
             (self.get_mut::<component::Item>(to)).shift(&id, count.into(), None)?;
         }
@@ -59,7 +61,7 @@ impl Writer<'_, entity::Actors> {
 
     /// Take `actor` off every store, `control_type` last.
     pub fn remove_actor(&mut self, actor: &ActorId) -> Result<(), Reason> {
-        let actors = &*self.components;
+        let actors = self.reader().open(WORLD_ACCESS);
         let visited = collect_entries(&actors.visited, actor);
         let items = collect_entries(&actors.items, actor);
         let meters = collect_entries(&actors.meters, actor);
@@ -78,14 +80,14 @@ impl Writer<'_, entity::Actors> {
         for (key, ()) in flags {
             self.get_mut::<component::Flag>(actor).set(&key, false)?;
         }
-        let (components, transaction) = (&mut *self.components, &mut *self.transaction);
+        let (components, transaction) = self.open_mut(WORLD_ACCESS);
         for (place, _) in visited {
             let entry = (actor.clone(), place);
             components.visited.set(transaction, entry, None, [])?;
         }
         components.acts.set(transaction, actor.clone(), None, [])?;
         components.place.put(transaction, actor, None);
-        (components.control_type).set(transaction, actor.clone(), None, [])
+        Ok((components.control_type).set(transaction, actor.clone(), None, [])?)
     }
 }
 

@@ -7,9 +7,11 @@ use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
 
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Code, Diagnostic};
-use crate::ecs::component::{Meter, Modifier};
-use crate::ecs::{self, component, Save};
+use crate::ecs;
 use crate::entity;
+use crate::game::component::{Meter, Modifier};
+use crate::game::entity::globals;
+use crate::game::{component, Save};
 use crate::loader;
 use crate::loader::lint::refuse_unknown_item;
 use crate::pack_defs::entity::ActorId;
@@ -82,7 +84,7 @@ fn ensure_trailing_lf(mut text: String) -> String {
 }
 
 /// Every meter the save lists, with the actor, place, story or world that holds it.
-fn find_saved_meters(world: &ecs::World) -> impl Iterator<Item = (entity::Id, &str, &Meter)> {
+fn find_saved_meters(world: &ecs::World<Save>) -> impl Iterator<Item = (entity::Id, &str, &Meter)> {
     let actors = world.actors().query::<&Meter>();
     let places = world.places().query::<&Meter>();
     let stories = world.stories().query::<&Meter>();
@@ -99,7 +101,7 @@ fn find_saved_meters(world: &ecs::World) -> impl Iterator<Item = (entity::Id, &s
 }
 
 /// Every flag key the save lists, on any actor, place, path, story or the world.
-pub(crate) fn find_saved_flags(world: &ecs::World) -> BTreeSet<&str> {
+pub(crate) fn find_saved_flags(world: &ecs::World<Save>) -> BTreeSet<&str> {
     let actors = world.actors().query::<&component::Flag>();
     let places = world.places().query::<&component::Flag>();
     let paths = world.paths().query::<&component::Flag>();
@@ -114,7 +116,7 @@ pub(crate) fn find_saved_flags(world: &ecs::World) -> BTreeSet<&str> {
 }
 
 /// Meters an actor, place, story or the world lists that the pack no longer gives it.
-pub(crate) fn find_stale_meters(defs: &PackDefs, world: &ecs::World) -> Vec<DroppedMeter> {
+pub(crate) fn find_stale_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<DroppedMeter> {
     find_saved_meters(world)
         .filter(|(entity_id, id, _)| defs.get_meter_def(entity_id.as_ref(), id).is_none())
         .map(|(entity_id, id, _)| DroppedMeter {
@@ -128,7 +130,7 @@ pub(crate) fn find_stale_meters(defs: &PackDefs, world: &ecs::World) -> Vec<Drop
 /// the actor, the modifier id and the modifier as the save holds it.
 pub(crate) fn find_stale_modifiers<'w>(
     defs: &PackDefs,
-    world: &'w ecs::World,
+    world: &'w ecs::World<Save>,
 ) -> Vec<(&'w ActorId, &'w str, &'w Modifier)> {
     let actors = world.actors().query::<&Modifier>();
     let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
@@ -142,7 +144,7 @@ pub(crate) fn find_stale_modifiers<'w>(
 /// and `state_rev_after`. A meter an entity holds keeps its value, and one it has no row for reads
 /// the pack's base. Live migrate and replay both call this. It does not touch the disk, and it
 /// reads no hash or chain from the record.
-pub(crate) fn migrate(world: &mut ecs::World, record: &MigrateRecord) -> Result<(), Reason> {
+pub(crate) fn migrate(world: &mut ecs::World<Save>, record: &MigrateRecord) -> Result<(), Reason> {
     let actors = world.actors().query::<&Modifier>();
     let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
     let dropped =
@@ -153,7 +155,16 @@ pub(crate) fn migrate(world: &mut ecs::World, record: &MigrateRecord) -> Result<
         (world.actors_mut().get_mut::<Modifier>(actor)).set(id, None)?;
     }
     for meter in &record.dropped_meters {
-        (world.entities_mut().get_mut::<Meter>(&meter.entity_id)).set(&meter.id, None)?;
+        let meter_id = &meter.id;
+        match &meter.entity_id {
+            entity::Id::Actor(id) => (world.actors_mut().get_mut::<Meter>(id)).set(meter_id, None),
+            entity::Id::Place(id) => (world.places_mut().get_mut::<Meter>(id)).set(meter_id, None),
+            entity::Id::Path(id) => (world.paths_mut().get_mut::<Meter>(id)).set(meter_id, None),
+            entity::Id::Story(id) => (world.stories_mut().get_mut::<Meter>(id)).set(meter_id, None),
+            entity::Id::Global => {
+                (world.globals_mut().get_mut::<Meter>(&globals::Id)).set(meter_id, None)
+            }
+        }?;
     }
     world.pack_rev = record.pack_rev_after.clone();
     world.state_rev = record.state_rev_after;
@@ -166,7 +177,7 @@ pub(crate) fn migrate(world: &mut ecs::World, record: &MigrateRecord) -> Result<
 /// or on a path the pack lacks, every meter, item and wielded slot the pack does not define,
 /// every meter outside its rules, every modifier the pack no longer gives that meter, and every
 /// empty id or zero count.
-pub(crate) fn check(defs: &PackDefs, world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
+pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let actors = world.actors();
     let ids_by_store = actors.list_ids_by_store();
@@ -351,14 +362,14 @@ fn find_tip_pack_rev<'rec>(live: &'rec [records::Record], save: &'rec Save) -> &
         .unwrap_or(&save.pack_rev)
 }
 
-/// `Some` when the canon files are not the journal tip's hash.
+/// `Some` when the pack files are not the journal tip's hash.
 fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Diagnostic> {
     match loader::hash(root) {
         Ok(rev) if tip_pack_rev != rev => {
             let mut diagnostic = Diagnostic::error(
                 FILE,
                 Reason::PackRevMismatch,
-                "pack_rev does not match the canon hash",
+                "pack_rev does not match the pack hash",
                 "run spook migrate to store the current hash",
             )
             .at_key_path("pack_rev");
@@ -373,7 +384,7 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
             Diagnostic::error(
                 FILE,
                 Reason::Schema,
-                "the canon files could not be hashed",
+                "the pack files could not be hashed",
                 "check that world/, cast/, and rules/ are readable",
             )
             .at_key_path("pack_rev"),
@@ -444,7 +455,7 @@ pub(crate) fn load(
         if let Err(more) = check(defs, &world) {
             diagnostics.extend(more);
         }
-        save = world.into_save();
+        save = world.into_inner();
     }
     if diagnostics.is_empty() {
         Ok(save)

@@ -3,22 +3,24 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::component::{self, Meter};
-use crate::ecs::{entity, nested_map, undo};
+use crate::ecs::{self, nested_map, undo};
+use crate::game::component::{self, Meter};
+use crate::game::{entity, Save};
 use crate::pack_defs::entity::PathId;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Paths {
     #[serde(with = "nested_map::lists")]
-    flags: undo::Store<component::Map<PathId, component::Flag>>,
+    flags: undo::Store<ecs::Map<PathId, component::Flag>>,
     /// No pack declares a path meter yet, so this stays empty and out of the save.
     #[serde(skip)]
-    meters: undo::Store<component::Map<PathId, Meter>>,
+    meters: undo::Store<ecs::Map<PathId, Meter>>,
 }
 
-impl entity::Collection for Paths {
+impl ecs::Collection for Paths {
     type Id = PathId;
+    type Parent = Save;
 }
 
 entity::has!(Paths, component::Flag, flags);
@@ -26,7 +28,7 @@ entity::has!(Paths, Meter, meters);
 
 impl Paths {
     /// Every store, as the history a rollback undoes and an accept clears.
-    pub(in crate::ecs) fn history_mut(&mut self) -> [&mut dyn undo::History; 2] {
+    pub(in crate::game) fn history_mut(&mut self) -> [&mut dyn undo::History; 2] {
         let Paths { flags, meters } = self;
         [flags, meters]
     }

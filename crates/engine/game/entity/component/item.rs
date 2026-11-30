@@ -1,8 +1,9 @@
 //! Item counts, and the rule for shifting one, the same in every collection that holds items.
 
-use crate::ecs::change::{Change, ChangeValue};
-use crate::ecs::component::{Component, Mut, WieldedItem};
-use crate::ecs::{entity, Reader};
+use crate::ecs::{Component, Has, MapStore, Mut};
+use crate::game::change::{Change, ChangeValue};
+use crate::game::component::WieldedItem;
+use crate::game::entity;
 use crate::Reason;
 
 /// An item: how many of it an entity holds. Actors and places hold items.
@@ -13,7 +14,7 @@ impl Component for Item {
     const ID: &'static str = "item";
 }
 
-impl<E: entity::Has<Item, Store = entity::MapStore<E, Item>>> Mut<'_, E, Item> {
+impl<E: entity::Entities + Has<Item, Store = MapStore<E, Item>>> Mut<'_, E, Item> {
     /// Move the count of `entry_id` the entity holds as `shift_count` says. A count of 0 is no
     /// entry.
     fn shift_entry(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
@@ -28,12 +29,12 @@ impl<E: entity::Has<Item, Store = entity::MapStore<E, Item>>> Mut<'_, E, Item> {
             build_value(next),
         );
         let (store, transaction) = self.store_mut();
-        store.set(
+        Ok(store.set(
             transaction,
             entry,
             (next > 0).then_some(next),
             [change.into()],
-        )
+        )?)
     }
 }
 
@@ -42,7 +43,7 @@ impl Mut<'_, entity::Actors, Item> {
     /// item they wield lets go of it.
     pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.shift_entry(entry_id, delta, max)?;
-        let actors = Reader::new(&*self.writer.components);
+        let actors = self.writer.reader();
         let wielded_item_id = actors.get::<WieldedItem>(self.id).get();
         if wielded_item_id.is_some_and(|item_id| !actors.get::<Item>(self.id).contains(item_id)) {
             (self.writer.get_mut::<WieldedItem>(self.id)).set(None)?;

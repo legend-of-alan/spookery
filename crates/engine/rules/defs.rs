@@ -87,12 +87,12 @@ impl PackDefs {
 mod tests {
     use std::path::Path;
 
-    use crate::loader;
+    use crate::testing;
 
     #[test]
     fn menu_rows_keep_verbs_and_habits_and_control_types() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
-        let mut defs = loader::run(&root).expect("the docks defs");
+        let mut defs = testing::load_defs(&root);
         defs.cast.get_mut("mira").unwrap().body = "CAST-BODY-SENTINEL".to_string();
         let summary = defs.to_pack_summary();
         assert!(summary.menu.iter().all(|row| row.kind != "system"));

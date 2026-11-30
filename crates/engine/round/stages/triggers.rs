@@ -1,9 +1,10 @@
 //! Change rules, edge-triggered, to a fixpoint, after each start and each end lands.
 
-use crate::ecs::change::{Change, ChangeValue};
-use crate::ecs::component::{Component, Flag, Item, Meter, Place};
-use crate::ecs::{self, component};
+use crate::ecs::{self, Component};
 use crate::entity;
+use crate::game::change::{Change, ChangeValue};
+use crate::game::component::{Flag, Item, Meter, Place};
+use crate::game::{component, Save};
 use crate::intent::Intent;
 use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
@@ -70,7 +71,11 @@ fn list_change_rules(defs: &PackDefs) -> Vec<&Rule> {
 }
 
 /// Which rules a batch of changes triggers, and for whom.
-fn match_rules<'d>(world: &ecs::World, rules: &[&'d Rule], changes: &[Change]) -> Vec<Trigger<'d>> {
+fn match_rules<'d>(
+    world: &ecs::World<Save>,
+    rules: &[&'d Rule],
+    changes: &[Change],
+) -> Vec<Trigger<'d>> {
     let mut matched_triggers = Vec::new();
     for &rule in rules {
         let pack_defs::rule::Kind::Change(watch) = &rule.kind else {
@@ -120,7 +125,7 @@ fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>)
     }
 }
 
-fn matches_watch(world: &ecs::World, watch: &ChangeWatch, change: &Change) -> bool {
+fn matches_watch(world: &ecs::World<Save>, watch: &ChangeWatch, change: &Change) -> bool {
     let changed = &change.key;
     let (before, after) = (change.before.as_ref(), change.after.as_ref());
     match (watch, changed.component_id, &changed.entity_id) {
@@ -163,7 +168,7 @@ fn flips(before: Option<&ChangeValue>, after: Option<&ChangeValue>, becomes: boo
 }
 
 fn matches_subject(
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     subject: &pack_defs::grammar::Subject,
     actor_id: &ActorId,
 ) -> bool {

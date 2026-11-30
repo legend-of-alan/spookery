@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, ecs};
+use spookery_engine::{component, ecs, Save};
 
 use super::host;
 use crate::support::{self, copy_pack};
@@ -16,16 +16,16 @@ pub(crate) const EVENING: u64 = 1290;
 
 pub(crate) use crate::support::edit_save;
 
-/// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
-/// shop would have left it.
 /// The flags `actor` holds, in name order.
-pub(crate) fn read_flags(world: &ecs::World, actor: &str) -> Vec<String> {
+pub(crate) fn read_flags(world: &ecs::World<Save>, actor: &str) -> Vec<String> {
     let actor = actor.into();
     let flags = world.actors().get::<component::Flag>(&actor);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
-pub(crate) fn give_key(now: &mut ecs::World) {
+/// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
+/// shop would have left it.
+pub(crate) fn give_key(now: &mut ecs::World<Save>) {
     now.actors_mut()
         .get_mut::<component::Item>(&"rowan".into())
         .shift("brass_key", 1, None)
@@ -569,7 +569,7 @@ pub(crate) fn capture_play_stdout(world: &mut World) -> String {
 /// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
 pub(crate) fn set_busy(
     defs: &spookery_engine::testing::PackDefs,
-    now: &mut ecs::World,
+    now: &mut ecs::World<Save>,
     actor_id: &str,
     until_ticks: u64,
     from_place_id: &str,

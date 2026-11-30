@@ -2,9 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::component::{self, Meter, Note};
-use crate::ecs::entity::{self, AsIdRef};
-use crate::ecs::{nested_map, undo};
+use crate::ecs::{self, nested_map, undo};
+use crate::game::component::{self, Meter, Note};
+use crate::game::entity::{self, AsIdRef};
+use crate::game::Save;
 
 /// The world's id. There is one world, so its id says nothing more.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -24,16 +25,17 @@ impl AsIdRef for Id {
 pub struct Globals {
     /// The meters `world/meters.yaml` declares.
     #[serde(with = "nested_map::flat")]
-    meters: undo::Store<component::Map<Id, Meter>>,
+    meters: undo::Store<ecs::Map<Id, Meter>>,
     #[serde(with = "nested_map::flat::lists")]
-    flags: undo::Store<component::Map<Id, component::Flag>>,
+    flags: undo::Store<ecs::Map<Id, component::Flag>>,
     /// The notes left in the world, by id.
     #[serde(with = "nested_map::flat")]
-    notes: undo::Store<component::Map<Id, Note>>,
+    notes: undo::Store<ecs::Map<Id, Note>>,
 }
 
-impl entity::Collection for Globals {
+impl ecs::Collection for Globals {
     type Id = Id;
+    type Parent = Save;
 }
 
 entity::has!(Globals, Meter, meters);
@@ -42,7 +44,7 @@ entity::has!(Globals, Note, notes);
 
 impl Globals {
     /// Every store, as the history a rollback undoes and an accept clears.
-    pub(in crate::ecs) fn history_mut(&mut self) -> [&mut dyn undo::History; 3] {
+    pub(in crate::game) fn history_mut(&mut self) -> [&mut dyn undo::History; 3] {
         let Globals {
             meters,
             flags,

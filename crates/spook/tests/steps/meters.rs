@@ -565,8 +565,8 @@ fn dawn_has_fallen(world: &mut World, value: i64) {
             offset: value - 6,
         };
         let world_meters = now
-            .entities_mut()
-            .get_mut::<component::Meter>(&entity::Id::Global)
+            .globals_mut()
+            .get_mut::<component::Meter>(&globals::Id)
             .set("dawn", Some(fallen));
         world_meters.unwrap();
         support::put_meter(now, &entity::Id::Global, "doom", 6);

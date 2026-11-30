@@ -1,7 +1,10 @@
 //! An entity's meters, read and shifted against the pack's defs.
 
-use crate::ecs::component::Meter;
-use crate::ecs::{self, entity};
+use crate::ecs;
+use crate::entity;
+use crate::game::component::Meter;
+use crate::game::entity::globals;
+use crate::game::Save;
 use crate::pack_defs;
 use crate::pack_defs::PackDefs;
 use crate::rules::modifier;
@@ -12,8 +15,8 @@ use crate::Reason;
 /// the entity does not carry the meter.
 pub(crate) fn read_value(
     defs: &PackDefs,
-    world: &ecs::World,
-    entity_id: &pack_defs::entity::Id,
+    world: &ecs::World<Save>,
+    entity_id: &entity::Id,
     meter_id: &str,
 ) -> Result<i64, Reason> {
     let (def, current) = read_with_def(defs, world, entity_id, meter_id)?;
@@ -24,8 +27,8 @@ pub(crate) fn read_value(
 /// base leaves the save. `UNKNOWN_ID` when the entity does not carry the meter.
 pub(crate) fn shift(
     defs: &PackDefs,
-    world: &mut ecs::World,
-    entity_id: &pack_defs::entity::Id,
+    world: &mut ecs::World<Save>,
+    entity_id: &entity::Id,
     meter_id: &str,
     delta: i64,
 ) -> Result<(), Reason> {
@@ -39,23 +42,37 @@ pub(crate) fn shift(
     }
     let next = Meter { offset, ..current };
     let next = (next != Meter::from_def(def)).then_some(next);
-    (world.entities_mut().get_mut::<Meter>(entity_id)).set(meter_id, next)
+    match entity_id {
+        entity::Id::Actor(id) => (world.actors_mut().get_mut::<Meter>(id)).set(meter_id, next),
+        entity::Id::Place(id) => (world.places_mut().get_mut::<Meter>(id)).set(meter_id, next),
+        entity::Id::Path(id) => (world.paths_mut().get_mut::<Meter>(id)).set(meter_id, next),
+        entity::Id::Story(id) => (world.stories_mut().get_mut::<Meter>(id)).set(meter_id, next),
+        entity::Id::Global => {
+            (world.globals_mut().get_mut::<Meter>(&globals::Id)).set(meter_id, next)
+        }
+    }
 }
 
 /// Meter `meter_id`'s def, and the meter as `entity_id` holds it: its save row, or
 /// `Meter::from_def` when it has none. `UNKNOWN_ID` when the entity does not carry the meter.
 pub(crate) fn read_with_def<'d>(
     defs: &'d PackDefs,
-    world: &ecs::World,
-    entity_id: &pack_defs::entity::Id,
+    world: &ecs::World<Save>,
+    entity_id: &entity::Id,
     meter_id: &str,
 ) -> Result<(&'d pack_defs::meter::Def, Meter), Reason> {
     let def = defs.get_meter_def(entity_id.as_ref(), meter_id);
     let def = def.ok_or(Reason::UnknownId)?;
-    if matches!(entity_id, pack_defs::entity::Id::Actor(id) if !world.actors().contains(id)) {
+    if matches!(entity_id, entity::Id::Actor(id) if !world.actors().contains(id)) {
         return Err(Reason::UnknownId);
     }
-    let row = world.entities().get::<Meter>(entity_id).get(meter_id);
+    let row = match entity_id {
+        entity::Id::Actor(id) => world.actors().get::<Meter>(id).get(meter_id),
+        entity::Id::Place(id) => world.places().get::<Meter>(id).get(meter_id),
+        entity::Id::Path(id) => world.paths().get::<Meter>(id).get(meter_id),
+        entity::Id::Story(id) => world.stories().get::<Meter>(id).get(meter_id),
+        entity::Id::Global => (world.globals().get::<Meter>(&globals::Id)).get(meter_id),
+    };
     Ok((def, row.copied().unwrap_or(Meter::from_def(def))))
 }
 
@@ -100,7 +117,7 @@ impl pack_defs::meter::Def {
 
     /// Whether this meter is on every actor, or on one actor.
     pub(crate) fn is_on_actor(&self) -> bool {
-        matches!(self.entity_id, None | Some(pack_defs::entity::Id::Actor(_)))
+        matches!(self.entity_id, None | Some(entity::Id::Actor(_)))
     }
 }
 

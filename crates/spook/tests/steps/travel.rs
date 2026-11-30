@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, ecs, ActorId, Meter};
+use spookery_engine::{component, ecs, globals, ActorId, Meter, Save};
 
 use super::common::{
     add_trapdoor, capture_play_stdout, edit_save, give_key, play_as_pc, set_busy, wait_play_until,
@@ -177,7 +177,7 @@ async fn rowans_line_shows(world: &mut World, place_id: String) {
 }
 
 /// Add nell, a PC with wren's meters and nothing else, at `place`.
-fn add_nell(now: &mut ecs::World, place: &str) {
+fn add_nell(now: &mut ecs::World<Save>, place: &str) {
     let nell = ActorId::from("nell");
     let wren = "wren".into();
     let meters: Vec<_> = (now.actors().get::<Meter>(&wren).iter())
@@ -452,9 +452,7 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     let now = replay_world(&pack);
     assert_eq!(read_place(&now, "harbormouse"), "mill_lane");
     assert_eq!(now.world_time - world.start_ticks, lane_ticks);
-    let flags = now
-        .entities()
-        .get::<component::Flag>(&spookery_engine::entity::Id::Global);
+    let flags = now.globals().get::<component::Flag>(&globals::Id);
     assert!(flags.contains("finished"), "finished is not set");
     host::wait_player_from(
         world,
