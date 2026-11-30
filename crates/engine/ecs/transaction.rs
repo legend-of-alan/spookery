@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 
 use super::{change, undo, MemoryLine};
 use crate::ecs;
-use crate::pack_defs::budget::Budget;
 use crate::Reason;
 
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
@@ -81,17 +80,18 @@ pub(crate) struct Savepoint {
 }
 
 impl ecs::World {
-    /// Open a round on this save under `budget`. Opening it on writes not yet accepted would
-    /// forget what the round counted, so that panics in every build.
-    pub(crate) fn open_round(&mut self, budget: &Budget) {
+    /// Open a round on this save that may change `max_changed_keys` keys and write
+    /// `max_memory_writes` memories. Opening it on writes not yet accepted would forget what the
+    /// round counted, so that panics in every build.
+    pub(crate) fn open_round(&mut self, max_changed_keys: u64, max_memory_writes: u64) {
         let transaction = &mut self.transaction;
         assert!(
             transaction.change_no == 0,
             "a round opened on unaccepted writes"
         );
         transaction.limits = Some(Limits {
-            keys: usize::try_from(budget.max_state_keys_mutated).unwrap_or(usize::MAX),
-            memory_writes: budget.max_memory_writes,
+            keys: usize::try_from(max_changed_keys).unwrap_or(usize::MAX),
+            memory_writes: max_memory_writes,
         });
     }
 
@@ -207,7 +207,8 @@ mod tests {
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
-        world.open_round(&defs.budget);
+        let budget = &defs.budget;
+        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
         let before = save::emit(world).unwrap();
         let point = world.build_savepoint();
         let nell = ActorId::from("nell");

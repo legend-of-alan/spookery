@@ -115,7 +115,7 @@ fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>)
         }
         Err(reason) => round
             .ledger
-            .refused
+            .refusals
             .push(gate::Refusal::new(&intent, reason)),
     }
 }

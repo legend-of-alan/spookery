@@ -9,16 +9,15 @@ use spookery_engine::{component, ecs, entity, Meter};
 
 /// Change `actor_id`'s meter `meter_id` as `edit` says, through the writer.
 pub(crate) fn edit_meter(
-    pack: &Path,
+    defs: &PackDefs,
     now: &mut ecs::World,
     actor_id: &str,
     meter_id: &str,
     edit: impl FnOnce(&mut Meter),
 ) {
     let entity_id = entity::Id::Actor(actor_id.into());
-    let base = load_defs(pack).meters[meter_id].base;
-    let meter = now.entities().get::<Meter>(&entity_id).get(meter_id);
-    let mut meter = meter.copied().unwrap_or(Meter { base, offset: 0 });
+    let meter = read_meter(defs, now, &entity_id, meter_id);
+    let mut meter = meter.unwrap_or_else(|err| panic!("{actor_id} has no {meter_id}: {err}"));
     edit(&mut meter);
     (now.entities_mut().get_mut::<Meter>(&entity_id))
         .set(meter_id, Some(meter))

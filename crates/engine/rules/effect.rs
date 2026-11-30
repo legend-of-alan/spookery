@@ -383,7 +383,8 @@ mod tests {
     fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
-        world.open_round(&defs.budget);
+        let budget = &defs.budget;
+        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
         let before = save::emit(world).unwrap();
         let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
         for (entity_id, flag_id) in [

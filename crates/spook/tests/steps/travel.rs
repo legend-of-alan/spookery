@@ -247,9 +247,10 @@ fn rounds_never_shorten(_world: &mut World) {
 async fn both_busy_without_a_gm(world: &mut World) {
     let pack = copy_pack("docks", "fast-forward");
     add_toll(&pack);
+    let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
         now.world_time = EVENING;
-        set_busy(&pack, now, "rowan", EVENING + 10, "docks_shop", "stairs");
+        set_busy(&defs, now, "rowan", EVENING + 10, "docks_shop", "stairs");
     });
     fs::write(
         pack.join("cast/pc-nell.md"),
@@ -259,7 +260,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
     edit_save(&pack, |now| {
         add_nell(now, "docks_shop");
         set_busy(
-            &pack,
+            &defs,
             now,
             "nell",
             EVENING + 5,
@@ -305,10 +306,11 @@ async fn nothing_advances_until_commit(world: &mut World) {
 #[given(expr = "busy_until is 200 rounds away and max_fastforward_rounds is 12")]
 async fn a_long_journey_and_the_cap(world: &mut World) {
     let pack = copy_pack("docks", "cap");
+    let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
         now.world_time = EVENING;
         set_busy(
-            &pack,
+            &defs,
             now,
             "rowan",
             EVENING + 200 * 5,

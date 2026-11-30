@@ -49,8 +49,8 @@ pub(crate) fn commit_round(
     };
     let mut journal_path = append_to_bundle(root, &payload, write_guard)?;
     if let Some(chain) = chain {
-        let ended = end_checkpoint(root, world, &save_bytes, &chain, write_guard);
-        if warn_if_left_open(ended) && !journal_path.ends_with(".gz") {
+        let end_result = end_checkpoint(root, world, &save_bytes, &chain, write_guard);
+        if warn_if_left_open(end_result) && !journal_path.ends_with(".gz") {
             journal_path.push_str(".gz");
         }
     }
@@ -80,7 +80,7 @@ pub(crate) fn commit_migrate(
     defs: &PackDefs,
     world: &mut ecs::World,
     edited: bool,
-    lock: &PackGuard,
+    pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
     let pack_rev_after = loader::hash(root)?;
     let pack_rev_before = world.pack_rev.clone();
@@ -107,7 +107,7 @@ pub(crate) fn commit_migrate(
     let save_bytes = save::emit(world)?.into_bytes();
     record.state_hash = compute_blake2s_tagged(&save_bytes);
     let entry = records::Record::Migrate(record);
-    let write_guard = lock::take_write(root, lock)?;
+    let write_guard = lock::take_write(root, pack_guard)?;
     let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let line = journal::commit(&entry, &prev);
     if edited {
@@ -264,7 +264,7 @@ fn warn_if_left_open(closed: Result<(), Reason>) -> bool {
     closed.is_ok()
 }
 
-/// Write `save.yaml` and the snapshot for a checkpoint that is already in the
+/// Write `save.yaml` and the checkpoint file for a checkpoint that is already in the
 /// journal, then close that bundle. The next round can then start a new file.
 pub(crate) fn write_latest_checkpoint(
     root: &Path,

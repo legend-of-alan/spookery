@@ -1,12 +1,12 @@
-//! An open pack's ECS world and the defs it is read against.
+//! An open pack's ECS world, with its defs.
 
 use std::sync::Arc;
 
 use crate::ecs::{self, Save};
 use crate::pack_defs::PackDefs;
 
-/// The ECS world of a pack in play, which holds its save, and the pack's defs the world is read
-/// against. The session owns it, and lends its defs and its world to the round.
+/// The ECS world of an open pack, which holds its save, and the pack's defs the world is read
+/// against.
 pub(crate) struct Instance {
     world: ecs::World,
     defs: Arc<PackDefs>,

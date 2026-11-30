@@ -259,7 +259,7 @@ pub(crate) fn land(
         let refusal = gate::Refusal::new(intent, reason);
         match cause {
             Cause::End => refuse(round, intent, refusal),
-            Cause::Trigger => round.ledger.refused.push(refusal),
+            Cause::Trigger => round.ledger.refusals.push(refusal),
         }
         return classify_landing(reason);
     }
@@ -282,5 +282,5 @@ pub(crate) fn refuse(round: &mut round::Round<'_>, intent: &Intent, refusal: gat
             refusal: refusal.clone(),
         });
     }
-    round.ledger.refused.push(refusal);
+    round.ledger.refusals.push(refusal);
 }

@@ -134,7 +134,8 @@ struct OpenSavepoint {
 fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
     let mut world = parse_world(start_save);
-    world.open_round(&defs.budget);
+    let budget = &defs.budget;
+    world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
     let intent = build_mira_intent();
     let mira = ActorId::from("mira");
     let build_open_savepoint = |world: &ecs::World| OpenSavepoint {

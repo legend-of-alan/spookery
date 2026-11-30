@@ -59,7 +59,7 @@ pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
 pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
     let guard = lock::take(pack)?;
     choose_seed(pack, &guard)?;
-    let (mut instance, edited) = load_migrate_tip(pack, &guard)?;
+    let (mut instance, edited) = load_instance_to_migrate(pack, &guard)?;
     let (defs, world) = instance.split_mut();
     crate::store::commit_migrate(pack, defs, world, edited, &guard)?;
     Ok(())
@@ -67,7 +67,7 @@ pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
 
 /// The instance to migrate, and whether it is a hand edit of the latest checkpoint. A hand edit
 /// with live rounds past it is refused, because the tip does not hold it.
-fn load_migrate_tip(
+fn load_instance_to_migrate(
     pack: &Path,
     guard: &PackGuard,
 ) -> Result<(game::Instance, bool), replay::Error> {

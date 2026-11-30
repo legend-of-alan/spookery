@@ -22,7 +22,8 @@ fn give(now: &mut ecs::World, actor: &str, item: &str) {
 
 fn read_hp(pack: &Path, actor_id: &str) -> i64 {
     let entity_id = spookery_engine::entity::Id::Actor(actor_id.into());
-    support::replay_meter_value(pack, &entity_id, "hp").unwrap()
+    let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
+    support::read_meter_value(&defs, &now, &entity_id, "hp").unwrap()
 }
 
 fn count(pack: &Path, actor: &str, item: &str) -> u32 {
@@ -150,8 +151,9 @@ fn harbormouse_holds_a_tonic(world: &mut World) {
     let next = text.replace("base_cap: 12\n    max: 16", "base_cap: 10\n    max: 10");
     assert_ne!(text, next, "hp meter was not narrowed");
     fs::write(&meters, next).unwrap();
+    let defs = support::load_defs(&pack);
     support::edit_save(&pack, |now| {
-        support::edit_meter(&pack, now, "harbormouse", "hp", |hp| hp.base = 3);
+        support::edit_meter(&defs, now, "harbormouse", "hp", |hp| hp.base = 3);
     });
     world.pack = Some(pack);
 }
@@ -482,9 +484,10 @@ fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
     let mut verbs = fs::read_to_string(pack.join("rules/verbs.yaml")).unwrap();
     verbs.push_str(BARE_HANDS_ATTACK);
     fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
+    let defs = support::load_defs(&pack);
     support::edit_save(&pack, |now| {
         hold_dagger(now, true);
-        support::edit_meter(&pack, now, "wren", "hp", |hp| hp.base = 10);
+        support::edit_meter(&defs, now, "wren", "hp", |hp| hp.base = 10);
         let wren = entity::Id::Actor("wren".into());
         support::put_meter(now, &wren, "constitution", stat);
     });

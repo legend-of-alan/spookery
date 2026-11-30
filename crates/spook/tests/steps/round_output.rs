@@ -34,9 +34,10 @@ async fn listen_with_wren(world: &mut World, travelling: bool) {
     fs::write(&verbs, rules).unwrap_or_else(|err| panic!("write verbs: {err}"));
     support::stamp_pack_rev(&pack);
     if travelling {
+        let defs = support::load_defs(&pack);
         edit_save(&pack, |now| {
             let until_ticks = now.world_time + 30;
-            set_busy(&pack, now, "wren", until_ticks, "docks_shop", "stairs");
+            set_busy(&defs, now, "wren", until_ticks, "docks_shop", "stairs");
         });
     }
     host::listen(world, &pack).await;
@@ -48,10 +49,11 @@ async fn listen_with_wren(world: &mut World, travelling: bool) {
 #[given(expr = "a docks table with rowan and wren seated and no GM")]
 async fn a_docks_table_with_two_players_and_no_gm(world: &mut World) {
     let pack = copy_pack("docks", "round-output-busy");
+    let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
         let until_ticks = now.world_time + 10;
         set_busy(
-            &pack,
+            &defs,
             now,
             "rowan",
             until_ticks,
@@ -59,7 +61,7 @@ async fn a_docks_table_with_two_players_and_no_gm(world: &mut World) {
             "docks_shop.docks_street",
         );
         set_busy(
-            &pack,
+            &defs,
             now,
             "wren",
             until_ticks,

@@ -205,13 +205,14 @@ async fn check_warns_of_a_cycle_and_the_round_stops(world: &mut World) {
 
 fn a_round_stops_at_depth_4(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    play(
+    let (now, _reports) = play(
         world,
         &pack,
         vec![build_intent("raise-sun", "nell", "raise", None)],
     );
     let nell = entity::Id::Actor("nell".into());
-    let vigor = support::replay_meter_value(&pack, &nell, "vigor");
+    let defs = support::load_defs(&pack);
+    let vigor = support::read_meter_value(&defs, &now, &nell, "vigor");
     assert_eq!(vigor, Ok(5), "four passes add 4");
 }
 

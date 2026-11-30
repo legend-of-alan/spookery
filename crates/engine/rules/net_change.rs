@@ -83,7 +83,8 @@ mod tests {
         };
         defs.modifiers.insert("fatigue".to_string(), fatigue);
         let mut world = ecs::World::new(save);
-        world.open_round(&defs.budget);
+        let budget = &defs.budget;
+        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
         let mira = ActorId::from("mira");
         let entity_id = pack_defs::entity::Id::Actor(mira.clone());
         for delta in [-1, 1] {

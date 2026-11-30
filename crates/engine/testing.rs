@@ -28,26 +28,25 @@ pub fn read_place(world: &crate::ecs::World, actor: &str) -> String {
     place.unwrap_or_else(|| panic!("{actor} stands nowhere"))
 }
 
-/// Meter `meter_id` on `entity_id` in the world `pack` replays to: its row, or the pack's base
-/// when it has none.
-pub fn replay_meter(
-    pack: &Path,
+/// Meter `meter_id` on `entity_id`: its row, or the pack's base when it has none.
+pub fn read_meter(
+    defs: &PackDefs,
+    world: &crate::ecs::World,
     entity_id: &crate::entity::Id,
     meter_id: &str,
 ) -> Result<crate::Meter, crate::Reason> {
-    let (defs, world) = (load_defs(pack), replay_world(pack));
-    let def_and_meter = crate::rules::meter::read_with_def(&defs, &world, entity_id, meter_id);
+    let def_and_meter = crate::rules::meter::read_with_def(defs, world, entity_id, meter_id);
     def_and_meter.map(|(_, meter)| meter)
 }
 
-/// Meter `meter_id` on `entity_id` in the world `pack` replays to, as rules read it.
-pub fn replay_meter_value(
-    pack: &Path,
+/// Meter `meter_id` on `entity_id` as rules read it.
+pub fn read_meter_value(
+    defs: &PackDefs,
+    world: &crate::ecs::World,
     entity_id: &crate::entity::Id,
     meter_id: &str,
 ) -> Result<i64, crate::Reason> {
-    let (defs, world) = (load_defs(pack), replay_world(pack));
-    crate::rules::meter::read_value(&defs, &world, entity_id, meter_id)
+    crate::rules::meter::read_value(defs, world, entity_id, meter_id)
 }
 
 /// What `actor` is doing, read through `Reader::get`.

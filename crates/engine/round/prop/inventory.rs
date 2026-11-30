@@ -71,7 +71,8 @@ fn apply_changes(
     let nobody = ecs::Presence::default();
     let defs = session.defs();
     let mut world = parse_world(start_save);
-    world.open_round(&defs.budget);
+    let budget = &defs.budget;
+    world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");

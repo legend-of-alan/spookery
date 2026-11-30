@@ -49,7 +49,7 @@ pub(crate) fn run(
         actors_present: round.presence.actors_present.clone(),
         last_round_at: round.world.last_round_at.clone(),
         intents: queue.to_vec(),
-        refused: ledger.refused,
+        refused: ledger.refusals,
         effects: ledger.effects,
         fast_forward,
         dice: ledger.dice,

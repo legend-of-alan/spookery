@@ -568,14 +568,13 @@ pub(crate) fn capture_play_stdout(world: &mut World) -> String {
 
 /// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
 pub(crate) fn set_busy(
-    pack: &Path,
+    defs: &spookery_engine::testing::PackDefs,
     now: &mut ecs::World,
     actor_id: &str,
     until_ticks: u64,
     from_place_id: &str,
     path_id: &str,
 ) {
-    let defs = support::load_defs(pack);
     let path_def = defs.paths.get(&path_id.into());
     let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));

@@ -271,13 +271,14 @@ impl<Lock> Session<Lock> {
     /// Open a round on the world and pass it, with the defs and the queue, to `play`. `Ok` keeps
     /// the round and clears the queue. `Err` rolls the world back to where the round opened,
     /// clock included, and keeps the queue. Either way the round closes. Only this and `migrate`
-    /// write the world in place.
+    /// write the session's world.
     pub(crate) fn play_or_rollback<T>(
         &mut self,
         play: impl FnOnce(&PackDefs, &mut ecs::World, &[Intent]) -> Result<T, Reason>,
     ) -> Result<T, Reason> {
         let (defs, world) = self.instance.split_mut();
-        world.open_round(&defs.budget);
+        let budget = &defs.budget;
+        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
         let savepoint = world.build_savepoint();
         let played = play(defs, world, &self.queue);
         match &played {
@@ -338,8 +339,8 @@ impl<Lock> Session<Lock> {
             }
             gate::admit_cancel(&Context::new(self.defs(), self.world(), presence, &intent))?;
         } else {
-            let shaped = self.shape_line(&intent, token);
-            let (rule, target) = shaped.map_err(|code| gate::Refusal::new(&intent, code))?;
+            let picked = self.pick_rule_and_target(&intent, token);
+            let (rule, target) = picked.map_err(|code| gate::Refusal::new(&intent, code))?;
             intent.target = target;
             let context = Context::new(self.defs(), self.world(), presence, &intent);
             gate::admit(&context, rule, Some(&ids))?;
@@ -354,9 +355,13 @@ impl<Lock> Session<Lock> {
         Ok((queued, target))
     }
 
-    /// The rule a PC's line picks, and the target the line names for it. A line already
+    /// The rule a PC's intent picks, and the target `token` names for it. An intent already
     /// queued is `SCHEMA`.
-    fn shape_line(&self, intent: &Intent, token: Option<&str>) -> Result<(&Rule, Target), Reason> {
+    fn pick_rule_and_target(
+        &self,
+        intent: &Intent,
+        token: Option<&str>,
+    ) -> Result<(&Rule, Target), Reason> {
         let Some(actor_id) = &intent.actor_id else {
             return Err(Reason::Schema);
         };
