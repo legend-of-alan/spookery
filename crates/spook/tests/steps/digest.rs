@@ -63,7 +63,7 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
         Some(4u32)
     );
     let rowan = entity::Id::Actor("rowan".into());
-    let debt = support::read_meter(&now, &rowan, "assassination_debt").unwrap();
+    let debt = support::replay_meter(host::find_pack(world), &rowan, "assassination_debt").unwrap();
     assert_eq!((debt.base, debt.offset), (2, 0));
 }
 

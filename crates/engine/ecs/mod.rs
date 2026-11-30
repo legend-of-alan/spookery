@@ -9,7 +9,6 @@ mod transaction;
 pub(crate) mod undo;
 
 use std::ops::{Deref, DerefMut};
-use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -22,11 +21,10 @@ pub(crate) use transaction::Savepoint;
 use transaction::Transaction;
 
 use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::PackDefs;
 use crate::Reason;
 
-/// The save as the file holds it: the clock and each collection's components. It has no defs
-/// and no writers; `World::new` opens it to read and write.
+/// The save as the file holds it: the clock and each collection's components. It has no
+/// writers; `World::new` opens it to read and write.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Save {
@@ -57,11 +55,10 @@ pub struct Save {
     globals: entity::Globals,
 }
 
-/// The ECS world, which owns every component, like Bevy's `World`: the save, the pack's defs it
-/// is read against, and the round's transaction. A `World` never exists without its defs.
+/// The ECS world, which owns every component, like Bevy's `World`: the save, and the round's
+/// transaction.
 pub struct World {
     save: Save,
-    defs: Arc<PackDefs>,
     transaction: Transaction,
 }
 
@@ -165,17 +162,12 @@ impl<E: entity::Collection> Writer<'_, E> {
 }
 
 impl World {
-    /// The ECS world of `save`, read against `defs`.
-    pub fn new(save: Save, defs: Arc<PackDefs>) -> World {
+    /// The ECS world of `save`.
+    pub fn new(save: Save) -> World {
         World {
             save,
-            defs,
             transaction: Transaction::default(),
         }
-    }
-
-    pub fn defs(&self) -> &Arc<PackDefs> {
-        &self.defs
     }
 
     /// The save, given back when the world is done with it.

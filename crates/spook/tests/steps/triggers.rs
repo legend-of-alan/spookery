@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::Path;
-use std::sync::Arc;
 
 use cucumber::{given, then, when};
 use spookery::protocol::{self, ChangeView};
@@ -206,13 +205,13 @@ async fn check_warns_of_a_cycle_and_the_round_stops(world: &mut World) {
 
 fn a_round_stops_at_depth_4(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    let (now, _reports) = play(
+    play(
         world,
         &pack,
         vec![build_intent("raise-sun", "nell", "raise", None)],
     );
     let nell = entity::Id::Actor("nell".into());
-    let vigor = support::read_meter_value(&now, &nell, "vigor");
+    let vigor = support::replay_meter_value(&pack, &nell, "vigor");
     assert_eq!(vigor, Ok(5), "four passes add 4");
 }
 
@@ -861,8 +860,7 @@ pub(crate) fn edit_table(
 ) {
     let path = pack.join("state/save.yaml");
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
-    let defs = spookery_engine::loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let mut now = ecs::World::new(save, Arc::new(defs));
+    let mut now = ecs::World::new(save);
     let mut seated = Presence::default();
     edit(&mut now, &mut seated);
     remember_presence(world, pack, seated);

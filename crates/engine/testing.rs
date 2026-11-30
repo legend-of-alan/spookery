@@ -28,24 +28,26 @@ pub fn read_place(world: &crate::ecs::World, actor: &str) -> String {
     place.unwrap_or_else(|| panic!("{actor} stands nowhere"))
 }
 
-/// Meter `meter_id` on `entity_id`: its row, or the pack's base when it has none.
-pub fn read_meter(
-    world: &crate::ecs::World,
+/// Meter `meter_id` on `entity_id` in the world `pack` replays to: its row, or the pack's base
+/// when it has none.
+pub fn replay_meter(
+    pack: &Path,
     entity_id: &crate::entity::Id,
     meter_id: &str,
 ) -> Result<crate::Meter, crate::Reason> {
-    let defs = world.defs();
-    let def_and_meter = crate::rules::meter::read_with_def(defs, world, entity_id, meter_id);
+    let (defs, world) = (load_defs(pack), replay_world(pack));
+    let def_and_meter = crate::rules::meter::read_with_def(&defs, &world, entity_id, meter_id);
     def_and_meter.map(|(_, meter)| meter)
 }
 
-/// Meter `meter_id` on `entity_id` as rules read it.
-pub fn read_meter_value(
-    world: &crate::ecs::World,
+/// Meter `meter_id` on `entity_id` in the world `pack` replays to, as rules read it.
+pub fn replay_meter_value(
+    pack: &Path,
     entity_id: &crate::entity::Id,
     meter_id: &str,
 ) -> Result<i64, crate::Reason> {
-    crate::rules::meter::read_value(world.defs(), world, entity_id, meter_id)
+    let (defs, world) = (load_defs(pack), replay_world(pack));
+    crate::rules::meter::read_value(&defs, &world, entity_id, meter_id)
 }
 
 /// What `actor` is doing, read through `Reader::get`.
@@ -227,7 +229,12 @@ pub fn replay_pack(pack: &Path) -> Result<crate::replay::Report, crate::replay::
     replay::apply_journal(pack, &records, None, None)
 }
 
-/// The ECS world the pack's journal replays to, read against the pack's defs.
+/// The pack's defs.
+pub fn load_defs(pack: &Path) -> PackDefs {
+    crate::loader::run(pack).unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()))
+}
+
+/// The ECS world the pack's journal replays to.
 pub fn replay_world(pack: &Path) -> crate::ecs::World {
     let report =
         replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
@@ -235,9 +242,7 @@ pub fn replay_world(pack: &Path) -> crate::ecs::World {
         .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
     let save = crate::store::save::parse(yaml)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));
-    let defs = crate::loader::run(pack)
-        .unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()));
-    crate::ecs::World::new(save, std::sync::Arc::new(defs))
+    crate::ecs::World::new(save)
 }
 
 pub fn write_save(pack: &Path, save: &crate::ecs::Save) {
@@ -247,17 +252,15 @@ pub fn write_save(pack: &Path, save: &crate::ecs::Save) {
     fs::write(&path, bytes).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
 
-/// Edit the pack's save through the writers, with no round open, on the pack's defs, and
-/// write it back stamped with the pack's revision.
+/// Edit the pack's save through the writers, with no round open, and write it back stamped with
+/// the pack's revision.
 pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut crate::ecs::World)) {
     let path = pack.join(crate::store::save::FILE);
     let text =
         fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
     let save = crate::store::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
-    let defs = crate::loader::run(pack)
-        .unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()));
-    let mut world = crate::ecs::World::new(save, std::sync::Arc::new(defs));
+    let mut world = crate::ecs::World::new(save);
     edit(&mut world);
     world.accept();
     write_save(pack, &world);

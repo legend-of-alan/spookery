@@ -249,7 +249,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
     add_toll(&pack);
     edit_save(&pack, |now| {
         now.world_time = EVENING;
-        set_busy(now, "rowan", EVENING + 10, "docks_shop", "stairs");
+        set_busy(&pack, now, "rowan", EVENING + 10, "docks_shop", "stairs");
     });
     fs::write(
         pack.join("cast/pc-nell.md"),
@@ -259,6 +259,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
     edit_save(&pack, |now| {
         add_nell(now, "docks_shop");
         set_busy(
+            &pack,
             now,
             "nell",
             EVENING + 5,
@@ -306,7 +307,14 @@ async fn a_long_journey_and_the_cap(world: &mut World) {
     let pack = copy_pack("docks", "cap");
     edit_save(&pack, |now| {
         now.world_time = EVENING;
-        set_busy(now, "rowan", EVENING + 200 * 5, "docks_shop", "stairs");
+        set_busy(
+            &pack,
+            now,
+            "rowan",
+            EVENING + 200 * 5,
+            "docks_shop",
+            "stairs",
+        );
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;

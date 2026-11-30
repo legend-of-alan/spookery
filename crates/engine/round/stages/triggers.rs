@@ -108,8 +108,8 @@ fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>)
         return;
     }
     let ledger = &mut round.ledger;
-    let roller = round.dice.build_roller(ledger, &rule.id, subject_id);
-    match expand::expand(&context, rule, Cause::Trigger, roller) {
+    let mut roller = round.dice.build_roller(ledger, &rule.id, subject_id);
+    match expand::expand(&context, rule, Cause::Trigger, &mut roller) {
         Ok(expansion) => {
             apply::land(round, &intent, rule, expansion);
         }

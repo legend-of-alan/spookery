@@ -69,9 +69,9 @@ fn apply_changes(
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
     let nobody = ecs::Presence::default();
-    let defs = session.world().defs();
-    let mut world = parse_world(start_save, defs);
-    world.open_round();
+    let defs = session.defs();
+    let mut world = parse_world(start_save);
+    world.open_round(&defs.budget);
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");

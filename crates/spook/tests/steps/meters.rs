@@ -67,7 +67,7 @@ fn find_pack(world: &World) -> &Path {
 }
 
 fn read_replayed_value(pack: &Path, entity_id: &entity::Id, meter_id: &str) -> Option<i64> {
-    support::read_meter_value(&replay_world(pack), entity_id, meter_id).ok()
+    support::replay_meter_value(pack, entity_id, meter_id).ok()
 }
 
 fn build_mira_id() -> entity::Id {
@@ -192,7 +192,7 @@ fn rowan_and_mira_stand_in_the_shop(world: &mut World) {
     add_mira_meter_habit(&pack, "shop_day", 1);
     edit_table(world, &pack, |now, seated| {
         set_place(now, "mira", "docks_shop");
-        support::edit_meter(now, "mira", "shop_day", |shop_day| shop_day.base = 0);
+        support::edit_meter(&pack, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
         set_present(seated, &["rowan"]);
     });
     world.pack = Some(pack);

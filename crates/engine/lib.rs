@@ -3,6 +3,7 @@
 pub mod check;
 pub mod diagnostic;
 pub mod ecs;
+pub(crate) mod game;
 pub(crate) mod hash;
 pub mod intent;
 pub mod loader;

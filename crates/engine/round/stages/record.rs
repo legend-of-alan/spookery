@@ -59,6 +59,12 @@ pub(crate) fn run(
         prev: String::new(),
         chain: String::new(),
     };
-    output.commit = Some(store::commit_round(root, round.world, record, write_guard)?);
+    output.commit = Some(store::commit_round(
+        root,
+        round.defs,
+        round.world,
+        record,
+        write_guard,
+    )?);
     Ok(output)
 }

@@ -254,12 +254,11 @@ async fn play_shows_successes(world: &mut World, successes: usize) {
 }
 
 #[then(expr = "{word}'s hp is {int}")]
-async fn hp_is(world: &mut World, actor: String, expected: i64) {
+async fn hp_is(world: &mut World, actor_id: String, expected: i64) {
     let pack = host::find_pack(world).to_path_buf();
-    let entity_id = spookery_engine::entity::Id::Actor(actor.as_str().into());
-    host::poll_until(&format!("{actor} hp {expected}"), async || {
-        let now = replay_world(&pack);
-        match support::read_meter_value(&now, &entity_id, "hp") {
+    let entity_id = spookery_engine::entity::Id::Actor(actor_id.as_str().into());
+    host::poll_until(&format!("{actor_id} hp {expected}"), async || {
+        match support::replay_meter_value(&pack, &entity_id, "hp") {
             Ok(hp) if hp == expected => Ok(()),
             got => Err(format!("hp {got:?}")),
         }
@@ -292,10 +291,10 @@ fn insert_brace_habit(pack: &Path) {
     fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
 }
 
-/// Set `actor`'s vigor to `base`, through the writer.
-fn set_vigor(pack: &Path, actor: &str, base: i64) {
+/// Set `actor_id`'s vigor to `base`, through the writer.
+fn set_vigor(pack: &Path, actor_id: &str, base: i64) {
     support::edit_save(pack, |now| {
-        support::edit_meter(now, actor, "vigor", |vigor| vigor.base = base);
+        support::edit_meter(pack, now, actor_id, "vigor", |vigor| vigor.base = base);
     });
 }
 

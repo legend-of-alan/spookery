@@ -17,6 +17,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | Use | Never |
 | --- | --- |
 | entity: a game object with components, as in Bevy. component: plain data on an entity. | owner, carrier, holder, bearer, held |
+| session: an open pack, with its root, queue and lock. Instance: that pack's world and the defs the world is read against, as in `game::Instance`. | |
 | parent: any other composition | owner, holder, carrier, bearer |
 | file: the pack file a rule lives in | owner, rel |
 | Scope: what a rule is attached to (verb, place, item, cast, story) | owner |

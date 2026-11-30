@@ -3,11 +3,10 @@ use cucumber::{given, then, when};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use spookery_engine::testing::{
     self as support, play_empty_round, read_act, read_place, replay_world, resume, stamp_pack_rev,
-    write_save, PackDefs,
+    write_save,
 };
 use spookery_engine::{
     component, ecs, emit_save, entity, globals, loader, ActorId, Meter, Note, PlaceId, Presence,
@@ -360,7 +359,7 @@ Rowan.
         .unwrap_or_else(|err| panic!("copy {file}: {err}"));
     }
     let rev = loader::hash(&pack).unwrap();
-    let mut world = build_empty_world(loader::run(&pack).unwrap(), "ex", &rev);
+    let mut world = build_empty_world("ex", &rev);
     add_actor(&mut world, "rowan", component::ControlType::Pc, "gate", 1);
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
@@ -473,7 +472,7 @@ rules:
         fs::copy(rules.join(file), &dest).unwrap();
     }
     let rev = loader::hash(&pack).unwrap();
-    let mut world = build_empty_world(loader::run(&pack).unwrap(), "crowd", &rev);
+    let mut world = build_empty_world("crowd", &rev);
     for id in &npcs {
         add_actor(&mut world, id, component::ControlType::Npc, "yard", 1);
     }
@@ -516,8 +515,7 @@ fn a_gm_perceive_is_refused_and_writes_nothing() {
 fn put_mira_in_the_shop(pack: &Path) {
     let now_path = pack.join("state/save.yaml");
     let save = spookery_engine::parse_save(&fs::read_to_string(&now_path).unwrap()).unwrap();
-    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let mut world = ecs::World::new(save, Arc::new(defs));
+    let mut world = ecs::World::new(save);
     world
         .actors_mut()
         .get_mut::<component::Place>(&"mira".into())
@@ -586,7 +584,7 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
 
 fn read_rowan_debt(pack: &Path) -> i64 {
     let rowan = entity::Id::Actor("rowan".into());
-    support::read_meter_value(&replay_world(pack), &rowan, "assassination_debt")
+    support::replay_meter_value(pack, &rowan, "assassination_debt")
         .unwrap_or_else(|err| panic!("assassination_debt: {err}"))
 }
 
@@ -738,11 +736,10 @@ fn the_save_bytes_are_unchanged(world: &mut World) {
 
 #[then(expr = "the next host opens at the same state_rev with the same lamp oil")]
 fn the_next_host_opens_at_the_same_state(world: &mut World) {
-    let before = spookery_engine::parse_save(&world.scratch).unwrap();
-    let host = resume(world.pack());
-    assert_eq!(host.world().state_rev, before.state_rev);
-    let before = ecs::World::new(before, host.world().defs().clone());
-    assert_eq!(count_lamp_oil(host.world()), count_lamp_oil(&before));
+    let before = ecs::World::new(spookery_engine::parse_save(&world.scratch).unwrap());
+    let session = resume(world.pack());
+    assert_eq!(session.world().state_rev, before.state_rev);
+    assert_eq!(count_lamp_oil(session.world()), count_lamp_oil(&before));
 }
 
 #[then(expr = "no .tmp file remains under state\\/")]
@@ -770,8 +767,8 @@ fn effect_rows_and_outcome_lists_are_played(_world: &mut World) {
     effects_run_on_both_outcomes_and_lists_run_on_one();
 }
 
-/// A world with no actors, read against `defs`, for world `world_id` at pack revision `rev`.
-fn build_empty_world(defs: PackDefs, world_id: &str, rev: &str) -> ecs::World {
+/// A world with no actors, for world `world_id` at pack revision `rev`.
+fn build_empty_world(world_id: &str, rev: &str) -> ecs::World {
     let rules_rev = spookery_engine::testing::RULES_REV;
     let text = format!(
         "\
@@ -787,5 +784,5 @@ actors: {{}}
 "
     );
     let save = spookery_engine::parse_save(&text).unwrap_or_else(|err| panic!("save: {err:?}"));
-    ecs::World::new(save, Arc::new(defs))
+    ecs::World::new(save)
 }

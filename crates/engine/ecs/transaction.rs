@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use super::{change, undo, MemoryLine};
 use crate::ecs;
+use crate::pack_defs::budget::Budget;
 use crate::Reason;
 
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
@@ -80,10 +81,9 @@ pub(crate) struct Savepoint {
 }
 
 impl ecs::World {
-    /// Open a round on this save under its defs' budget. Opening it on writes not yet accepted
-    /// would forget what the round counted, so that panics in every build.
-    pub(crate) fn open_round(&mut self) {
-        let budget = &self.defs.budget;
+    /// Open a round on this save under `budget`. Opening it on writes not yet accepted would
+    /// forget what the round counted, so that panics in every build.
+    pub(crate) fn open_round(&mut self, budget: &Budget) {
         let transaction = &mut self.transaction;
         assert!(
             transaction.change_no == 0,
@@ -198,8 +198,6 @@ impl ecs::World {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use crate::ecs::{self, component};
     use crate::pack_defs::entity::ActorId;
     use crate::store::save;
@@ -208,8 +206,8 @@ mod tests {
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
         let (defs, save) = testing::load_docks();
-        let world = &mut ecs::World::new(save, Arc::new(defs));
-        world.open_round();
+        let world = &mut ecs::World::new(save);
+        world.open_round(&defs.budget);
         let before = save::emit(world).unwrap();
         let point = world.build_savepoint();
         let nell = ActorId::from("nell");

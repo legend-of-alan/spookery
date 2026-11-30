@@ -568,13 +568,14 @@ pub(crate) fn capture_play_stdout(world: &mut World) -> String {
 
 /// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
 pub(crate) fn set_busy(
+    pack: &Path,
     now: &mut ecs::World,
     actor_id: &str,
     until_ticks: u64,
     from_place_id: &str,
     path_id: &str,
 ) {
-    let defs = now.defs().clone();
+    let defs = support::load_defs(pack);
     let path_def = defs.paths.get(&path_id.into());
     let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
@@ -760,24 +761,25 @@ pub(crate) fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) 
 #[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 #[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 fn is_in(world: &mut World, actor: String, place: String) {
-    let now = replay_world(host::find_pack(world));
-    let [actor, place] =
-        [&actor, &place].map(|text| resolve_id(now.defs(), text.trim_matches('"')));
-    assert_eq!(read_place(&now, &actor), place);
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let [actor_id, place_id] =
+        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
+    assert_eq!(read_place(&now, &actor_id), place_id);
 }
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]
 fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
-    let now = replay_world(host::find_pack(world));
-    let actor = resolve_id(now.defs(), &actor);
-    let flags = read_flags(&now, &actor);
-    assert_eq!(flags.contains(&flag), has == "has", "{actor}: {flags:?}");
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let actor_id = resolve_id(&defs, &actor);
+    let flags = read_flags(&now, &actor_id);
+    assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
 }
 
 #[when(regex = r"^the player marks (?P<actor>\S+)$")]
 async fn the_player_marks(world: &mut World, actor: String) {
-    let defs = spookery_engine::loader::run(host::find_pack(world))
-        .unwrap_or_else(|err| panic!("load: {err:?}"));
+    let defs = support::load_defs(host::find_pack(world));
     let line = format!("mark {}", resolve_id(&defs, &actor));
     let (mark, added) = host::send_player_line(world, &line, "\"kind\":").await;
     world.mark = mark;

@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
@@ -115,8 +114,7 @@ pub(crate) fn find_saved_flags(world: &ecs::World) -> BTreeSet<&str> {
 }
 
 /// Meters an actor, place, story or the world lists that the pack no longer gives it.
-pub(crate) fn find_stale_meters(world: &ecs::World) -> Vec<DroppedMeter> {
-    let defs = world.defs();
+pub(crate) fn find_stale_meters(defs: &PackDefs, world: &ecs::World) -> Vec<DroppedMeter> {
     find_saved_meters(world)
         .filter(|(entity_id, id, _)| defs.get_meter_def(entity_id.as_ref(), id).is_none())
         .map(|(entity_id, id, _)| DroppedMeter {
@@ -128,11 +126,14 @@ pub(crate) fn find_stale_meters(world: &ecs::World) -> Vec<DroppedMeter> {
 
 /// Each actor's modifiers that the pack no longer defines, or now defines on another meter:
 /// the actor, the modifier id and the modifier as the save holds it.
-pub(crate) fn find_stale_modifiers(world: &ecs::World) -> Vec<(&ActorId, &str, &Modifier)> {
+pub(crate) fn find_stale_modifiers<'w>(
+    defs: &PackDefs,
+    world: &'w ecs::World,
+) -> Vec<(&'w ActorId, &'w str, &'w Modifier)> {
     let actors = world.actors().query::<&Modifier>();
     let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
     modifiers
-        .filter(|(_, id, modifier)| !modifier::is_defined(&world.defs().modifiers, id, modifier))
+        .filter(|(_, id, modifier)| !modifier::is_defined(&defs.modifiers, id, modifier))
         .collect()
 }
 
@@ -165,8 +166,7 @@ pub(crate) fn migrate(world: &mut ecs::World, record: &MigrateRecord) -> Result<
 /// or on a path the pack lacks, every meter, item and wielded slot the pack does not define,
 /// every meter outside its rules, every modifier the pack no longer gives that meter, and every
 /// empty id or zero count.
-pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
-    let defs = world.defs();
+pub(crate) fn check(defs: &PackDefs, world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let actors = world.actors();
     let ids_by_store = actors.list_ids_by_store();
@@ -200,7 +200,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             diagnostics.push(diagnostic.at_key_path(format!("actors.place.{id}")));
         }
     }
-    for meter in find_stale_meters(world) {
+    for meter in find_stale_meters(defs, world) {
         let message = format!(
             "lists meter '{}', which the pack does not give it",
             meter.id
@@ -221,14 +221,15 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
             diagnostics.push(build_meter_error(&entity_id, meter_id, &message, hint));
         }
     }
-    for (id, key, modifier) in find_stale_modifiers(world) {
+    for (actor_id, modifier_id, modifier) in find_stale_modifiers(defs, world) {
         let message = format!(
-            "actor '{id}' holds modifier '{key}' on meter '{}', which the pack does not define",
+            "actor '{actor_id}' holds modifier '{modifier_id}' on meter '{}', which the pack does not define",
             modifier.meter_id
         );
         let diagnostic =
             Diagnostic::schema_error(FILE, &message, "run spook migrate to drop the modifier");
-        diagnostics.push(diagnostic.at_key_path(format!("actors.modifiers.{id}.{key}")));
+        diagnostics
+            .push(diagnostic.at_key_path(format!("actors.modifiers.{actor_id}.{modifier_id}")));
     }
     let actor_items = actors.query::<&component::Item>();
     let actor_items: Vec<_> = actor_items
@@ -393,7 +394,7 @@ fn has_later_records(live: &[records::Record], save: &Save) -> bool {
 /// record continues is checked against `defs`.
 pub(crate) fn load(
     root: &Path,
-    defs: Option<&Arc<PackDefs>>,
+    defs: Option<&PackDefs>,
     bytes: &[u8],
 ) -> Result<Save, Vec<Diagnostic>> {
     let text = std::str::from_utf8(bytes).map_err(|_| {
@@ -439,8 +440,8 @@ pub(crate) fn load(
         }
     }
     if let Some(defs) = defs.filter(|_| !has_later) {
-        let world = ecs::World::new(save, Arc::clone(defs));
-        if let Err(more) = check(&world) {
+        let world = ecs::World::new(save);
+        if let Err(more) = check(defs, &world) {
             diagnostics.extend(more);
         }
         save = world.into_save();

@@ -8,7 +8,6 @@ use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
 use crate::rules::habits::list_whose_if_holds;
 use crate::rules::meter;
-use crate::session;
 use crate::Reason;
 pub(crate) use spookery_protocol::{ItemStack, MeterView};
 use spookery_protocol::{NoteView, PlaceView};
@@ -41,8 +40,9 @@ pub struct View {
     pub busy: String,
 }
 
-pub(crate) fn build_view_by_id<Lock>(
-    session: &session::Session<Lock>,
+pub(crate) fn build_view_by_id(
+    defs: &PackDefs,
+    world: &ecs::World,
     presence: &Presence,
     viewer_id: &str,
 ) -> Result<View, Reason> {
@@ -53,7 +53,6 @@ pub(crate) fn build_view_by_id<Lock>(
     {
         return Err(Reason::UnscopedPerceive);
     }
-    let (defs, world) = (session.defs(), session.world());
     let id = ActorId::from(viewer_id);
     if !world.actors().contains(&id) {
         return Err(Reason::UnknownId);

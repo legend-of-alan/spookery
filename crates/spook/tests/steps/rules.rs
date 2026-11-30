@@ -328,7 +328,7 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
     let pack = world.pack.clone().unwrap();
     edit_save(&pack, |now| {
         now.world_time = tick - 60;
-        edit_meter(now, "mira", "shop_day", |shop_day| shop_day.base = 0);
+        edit_meter(&pack, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
         let mira_place = read_place(now, "mira");
         let (mira, briar) = (&"mira".into(), &"briar".into());
         let mut actors = now.actors_mut();
@@ -508,7 +508,7 @@ fn harbormouse_attacks(world: &mut World) {
     )
     .unwrap_or_else(|err| panic!("faces {}", err.as_str()))[0];
     edit_save(&pack, |now| {
-        edit_meter(now, "harbormouse", "might", |might| {
+        edit_meter(&pack, now, "harbormouse", "might", |might| {
             (might.base, might.offset) = (21 - i64::from(face), 0);
         });
     });
@@ -650,7 +650,7 @@ fn steady_costs_five_vigor(world: &mut World) {
 "#,
     );
     edit_save(&pack, |now| {
-        edit_meter(now, "rowan", "vigor", |vigor| {
+        edit_meter(&pack, now, "rowan", "vigor", |vigor| {
             (vigor.base, vigor.offset) = (1, 0)
         });
     });
@@ -854,7 +854,7 @@ async fn check_is_quiet_about_time_and_the_nested_attempt(world: &mut World) {
 fn briar_holds_ask_with_miras_note_not_due(world: &mut World) {
     let pack = copy_pack("docks", "rules-scoped-here");
     edit_save(&pack, |now| {
-        edit_meter(now, "mira", "shop_day", |shop_day| shop_day.base = 0);
+        edit_meter(&pack, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
     });
     world.pack = Some(pack);
 }
