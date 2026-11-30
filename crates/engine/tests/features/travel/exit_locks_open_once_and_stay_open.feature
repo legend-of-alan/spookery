@@ -15,6 +15,12 @@ Feature: Exit locks open once and stay open
     When Aldric waits a round
     Then after that round the stair door is open
 
+  Scenario: The door stays locked in a round whose state keys are spent
+    Given the stair door in the shop needs brass_key, and Mira holds it in her rooms
+    And the pack allows 2 state keys per round, as many as a wait spends
+    When Aldric waits a round
+    Then after that round the stair door is locked
+
   Scenario: Another actor walks through an opened door
     Given Mira opened the stair door
     When Aldric, who has no key, takes the stairs

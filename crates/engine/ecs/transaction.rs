@@ -257,7 +257,7 @@ mod tests {
     use std::sync::Arc;
 
     use crate::ecs::component::meter::Meter;
-    use crate::ecs::id::{ActorId, PlaceId, StoryId};
+    use crate::ecs::id::{ActorId, PathId, PlaceId, StoryId};
     use crate::ecs::{self, component};
     use crate::store::save;
     use crate::{canon, Reason};
@@ -335,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn a_flag_goes_only_on_a_place_or_story_the_pack_defines() {
+    fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
         let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
@@ -348,6 +348,11 @@ mod tests {
             Err(Reason::UnknownId),
             "the pack has no place nowhere"
         );
+        let path = world
+            .paths_mut()
+            .get_mut::<component::Flag>(&PathId::from("nowhere"))
+            .set("open", true);
+        assert_eq!(path, Err(Reason::UnknownId), "the pack has no path nowhere");
         let story = world
             .stories_mut()
             .get_mut::<component::Flag>(&StoryId::from("nowhere"))

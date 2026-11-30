@@ -5,6 +5,7 @@ use cucumber::{given, then, when};
 use spookery_engine::testing as support;
 use spookery_engine::{component, entity, Presence};
 
+use super::round_play;
 use crate::World;
 
 /// One round in which the GM has `actor` play `verb` at `target`, keeping the keys the GM sees
@@ -68,7 +69,7 @@ fn the_stair_door_needs_the_key(world: &mut World) {
     when: { change: { flag: open, becomes: true } }
     do:
       - flag: { of: world, id: creaked, value: true }";
-    super::round_play::add_place_rules(&pack, "docks_shop", bolt);
+    round_play::add_place_rules(&pack, "docks_shop", bolt);
     let path = pack.join("cast/mira.md");
     let text = fs::read_to_string(&path).unwrap();
     fs::write(
@@ -104,6 +105,12 @@ fn the_key_holder_is_in_miras_rooms(world: &mut World) {
     assert!(!is_stairs_open(world.pack()));
 }
 
+#[given(expr = "the pack allows {int} state keys per round, as many as a wait spends")]
+fn the_round_has_room_for_a_wait(world: &mut World, limit: u64) {
+    round_play::set_budget(world.pack(), "max_state_keys_mutated", limit);
+    support::stamp_pack_rev(world.pack());
+}
+
 #[when(expr = "Aldric waits a round")]
 fn aldric_waits_a_round(world: &mut World) {
     plays(world, "aldric", "wait", None);
@@ -128,6 +135,11 @@ fn mira_opened_the_door(world: &mut World) {
 #[then(expr = "after that round the stair door is open")]
 fn the_door_is_open(world: &mut World) {
     assert!(is_stairs_open(world.pack()));
+}
+
+#[then(expr = "after that round the stair door is locked")]
+fn the_door_is_locked(world: &mut World) {
+    assert!(!is_stairs_open(world.pack()));
 }
 
 #[then(expr = "the GM sees {string} and {string} change")]
