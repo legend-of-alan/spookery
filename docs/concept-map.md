@@ -58,7 +58,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | poll: one non-blocking check for a ready value, as in std and tokio Poll. wait: loop until a condition holds, as in `wait_until`. | |
 | tip: the newest record of the hash-chained journal. base: the save the replay starts from, `state/journal/base.yaml`. Meter base is a different concept. | head (for the journal) |
 | commit | seal, settle |
-| read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `loader::load`. | |
+| read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `map::load`. | |
 | emit, write, render | convert, dump |
 | encode, decode: byte formats only. JSON and YAML use `to_json` and `from_json`, or emit and parse. | encode, decode (for text) |
 | parse: text into a typed value, such as pack YAML or JSON into its typed source form | |

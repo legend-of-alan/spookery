@@ -27,7 +27,7 @@ impl pack_defs::meter::Def {
 }
 
 impl PackDefs {
-    /// The def of meter `meter_id` on `id`, when that meter is on that entity.
+    /// The def of meter `meter_id` on `entity_id`, when that meter is on that entity.
     pub(crate) fn get_meter_def(
         &self,
         entity_id: entity::IdRef<'_>,

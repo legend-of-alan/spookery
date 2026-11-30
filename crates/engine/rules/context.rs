@@ -8,8 +8,8 @@ use crate::rules::expr::eval::LetValue;
 use crate::Reason;
 
 /// The defs, the save, who is present, and the intent a rule's conditions, costs and effects read.
-/// The defs have a lifetime of their own, so a rule found through it can outlive the borrow of the
-/// save.
+/// The defs have a lifetime of their own, so a rule found through them can outlive the borrow of
+/// the save.
 ///
 /// The bare name stands beside `std::task::Context`: the engine library has no async code, so
 /// that one is never in scope here, and two host files are its only users in the workspace.

@@ -4,13 +4,12 @@
 use crate::ecs::component::ActorLocation;
 use crate::pack_defs;
 use crate::pack_defs::entity::{PathId, PlaceId};
-use crate::pack_defs::map::PathDef;
 use crate::pack_defs::PackDefs;
 
 /// The one flag a path with an `if` carries, set once someone at either end meets the `if`.
 pub(crate) const OPEN_FLAG_ID: &str = "open";
 
-impl PathDef {
+impl pack_defs::path::Def {
     /// The path walked toward `to_place_id`: from its first end, or from its second when it
     /// goes both ways. `None` when it does not lead there.
     pub(crate) fn get_exit_to(&self, to_place_id: &str) -> Option<Exit<'_>> {
@@ -51,7 +50,7 @@ impl PathDef {
 /// A path as seen from a place it leaves.
 #[derive(Clone, Copy)]
 pub struct Exit<'d> {
-    pub path_def: &'d PathDef,
+    pub path_def: &'d pack_defs::path::Def,
     pub from_place_id: &'d PlaceId,
 }
 
@@ -84,8 +83,8 @@ impl<'d> Exit<'d> {
     }
 }
 
-impl pack_defs::map::Paths {
-    pub fn get(&self, id: &PathId) -> Option<&PathDef> {
+impl pack_defs::path::Paths {
+    pub fn get(&self, id: &PathId) -> Option<&pack_defs::path::Def> {
         (self.def_index_by_path_id.get(id)).map(|&index| &self.path_defs[index])
     }
 
@@ -106,7 +105,7 @@ impl pack_defs::map::Paths {
     }
 
     /// Each path, in file order.
-    pub fn iter(&self) -> impl Iterator<Item = &PathDef> {
+    pub fn iter(&self) -> impl Iterator<Item = &pack_defs::path::Def> {
         self.path_defs.iter()
     }
 }

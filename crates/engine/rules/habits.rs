@@ -66,8 +66,8 @@ fn is_eligible(defs: &PackDefs, world: &ecs::World, presence: &Presence, npc_id:
     if world.actors().get::<component::ControlType>(npc_id).is_pc() {
         return false;
     }
-    let idle = defs.cast.get(npc_id).and_then(|def| def.idle.as_ref());
-    if !idle.is_some_and(|profile| profile.eligible) {
+    let idle_profile = defs.cast.get(npc_id).and_then(|def| def.idle.as_ref());
+    if !idle_profile.is_some_and(|profile| profile.eligible) {
         return false;
     }
     let act = world.actors().get::<component::Act>(npc_id);

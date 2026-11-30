@@ -245,7 +245,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Check { pack, json, rules } => {
             let mut found = spookery_engine::check::run(&pack);
             if rules && found.is_empty() {
-                let defs = spookery_engine::loader::load(&pack).map_err(|diagnostics| {
+                let defs = spookery_engine::loader::run(&pack).map_err(|diagnostics| {
                     spookery_engine::diagnostic::find_reason(&diagnostics).to_string()
                 })?;
                 for id in defs.rules.list_ids_in_order() {

@@ -13,7 +13,7 @@ use crate::Reason;
 /// Read the pack and report every loader and lint diagnostic. Writes nothing.
 pub fn run(root: &Path) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let defs = match loader::load(root) {
+    let defs = match loader::run(root) {
         Ok(defs) => Some(Arc::new(defs)),
         Err(more) => {
             diagnostics.extend(more);

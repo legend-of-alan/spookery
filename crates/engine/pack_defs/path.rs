@@ -8,7 +8,7 @@ use crate::pack_defs::entity::{PathId, PlaceId};
 
 /// What the pack says about one path.
 #[derive(Clone)]
-pub struct PathDef {
+pub struct Def {
     /// The pack's `id`, or `<first place id>.<second place id>` when it leaves it out.
     pub id: PathId,
     /// What a player reads for it at either end. Left out, each end reads the place it goes to.
@@ -28,7 +28,7 @@ pub struct PathDef {
 
 /// The pack's paths, and the index of each place's exits and of each path's id.
 pub struct Paths {
-    pub(crate) path_defs: Vec<PathDef>,
+    pub(crate) path_defs: Vec<Def>,
     /// Each place's exits, as indexes into `path_defs` in file order.
     pub(crate) exit_def_indexes_by_place_id: BTreeMap<PlaceId, Vec<usize>>,
     pub(crate) def_index_by_path_id: BTreeMap<PathId, usize>,

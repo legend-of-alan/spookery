@@ -107,7 +107,7 @@ pub(in crate::loader) struct EntityDefs<'d> {
     pub world_meters: &'d BTreeMap<String, pack_defs::meter::Def>,
     pub cast: &'d BTreeMap<ActorId, pack_defs::cast::Def>,
     pub places: &'d BTreeMap<PlaceId, pack_defs::place::Def>,
-    pub paths: &'d pack_defs::map::Paths,
+    pub paths: &'d pack_defs::path::Paths,
     pub stories: &'d BTreeMap<StoryId, pack_defs::story::Def>,
 }
 

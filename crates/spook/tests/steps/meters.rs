@@ -125,7 +125,7 @@ fn mira_declares_a_meter(world: &mut World, key: String) {
 
 #[when(expr = "the pack loads")]
 fn the_pack_loads(world: &mut World) {
-    loader::load(find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
+    loader::run(find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
 }
 
 #[then(expr = "Mira has a shop_day meter")]

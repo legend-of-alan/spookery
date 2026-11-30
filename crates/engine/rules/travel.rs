@@ -4,8 +4,8 @@ use crate::ecs::entity::globals;
 use crate::ecs::{self, component, PendingAction, Presence};
 use crate::entity;
 use crate::intent::{Intent, Source, Target};
+use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
-use crate::pack_defs::map::PathDef;
 use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
 use crate::pack_defs::PackDefs;
 use crate::round::Ledger;
@@ -101,7 +101,7 @@ fn is_revealed(world: &ecs::World, actor_id: &ActorId, exit: Exit<'_>) -> bool {
 }
 
 /// Locked: the path has an `if` and its `open` flag is not set.
-fn is_locked(world: &ecs::World, path_def: &PathDef) -> bool {
+fn is_locked(world: &ecs::World, path_def: &pack_defs::path::Def) -> bool {
     let open = world
         .paths()
         .get::<component::Flag>(&path_def.id)

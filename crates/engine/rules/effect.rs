@@ -322,8 +322,8 @@ fn stack_modifier(
     ticks: u64,
 ) -> Result<(), Reason> {
     let def = defs.modifiers.get(id).ok_or(Reason::UnknownId)?;
-    let carried = defs.get_meter_def(entity::IdRef::Actor(actor_id), &def.meter_id);
-    carried.ok_or(Reason::UnknownId)?;
+    let meter_def = defs.get_meter_def(entity::IdRef::Actor(actor_id), &def.meter_id);
+    meter_def.ok_or(Reason::UnknownId)?;
     let now = world.world_time;
     let modifier = world.actors().get::<Modifier>(actor_id).get(id);
     let mut next = modifier.cloned().unwrap_or_else(|| Modifier {

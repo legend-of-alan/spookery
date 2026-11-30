@@ -1,4 +1,4 @@
-//! Loading a pack: its files read, parsed, compiled and linted into `PackDefs`.
+//! Loading a pack: its files read, parsed, compiled and linted into `PackDefs`, and their hash.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -30,28 +30,12 @@ use lint::{find_unknown_modifiers, find_unknown_path_ids, find_unknown_rule_item
 use pack_files::{collect_files, collect_markdown_files, read_text};
 use refusal::{Diagnostics, FileText, Locator};
 
-pub fn hash(root: &Path) -> Result<String, Reason> {
-    let mut files = Vec::new();
-    for dir in ["world", "cast", "rules"] {
-        collect_files(&root.join(dir), root, &mut files)?;
-    }
-    files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
-    let mut preimage = Vec::new();
-    for (file, bytes) in files {
-        preimage.extend(file.as_bytes());
-        preimage.push(0);
-        preimage.extend((bytes.len() as u64).to_be_bytes());
-        preimage.extend(bytes);
-    }
-    Ok(compute_blake2s_tagged(&preimage))
-}
-
 /// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places
 /// under `world/`, `world/map.yaml` and the optional `world/meters.yaml`; `rules/meters.yaml`, then each cast and
 /// place file's own meters; the optional `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or
 /// `rules/budget.yaml`; verbs; `story/` and each story's own meters; rule ids across files;
 /// the budget; lints across files; and `checkpoint_every`.
-pub fn load(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
+pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
     let mut cast = BTreeMap::new();
@@ -74,7 +58,7 @@ pub fn load(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     }
     let path_defs = diagnostics.keep(read_text(root, map::FILE).and_then(|text| map::load(&text)));
     let paths = (path_defs.as_ref())
-        .and_then(|path_defs| diagnostics.keep(pack_defs::map::Paths::new(path_defs.clone())));
+        .and_then(|path_defs| diagnostics.keep(pack_defs::path::Paths::new(path_defs.clone())));
     let world_meters = if root.join("world/meters.yaml").is_file() {
         let file = "world/meters.yaml";
         diagnostics.keep(
@@ -200,4 +184,20 @@ pub fn load(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         checkpoint_every,
         gm_notes: pack.gm_notes,
     })
+}
+
+pub fn hash(root: &Path) -> Result<String, Reason> {
+    let mut files = Vec::new();
+    for dir in ["world", "cast", "rules"] {
+        collect_files(&root.join(dir), root, &mut files)?;
+    }
+    files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    let mut preimage = Vec::new();
+    for (file, bytes) in files {
+        preimage.extend(file.as_bytes());
+        preimage.push(0);
+        preimage.extend((bytes.len() as u64).to_be_bytes());
+        preimage.extend(bytes);
+    }
+    Ok(compute_blake2s_tagged(&preimage))
 }

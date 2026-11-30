@@ -12,7 +12,6 @@ use crate::loader::map;
 use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::entity::PlaceId;
-use crate::pack_defs::map::PathDef;
 use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
 use crate::pack_defs::PackDefs;
 use crate::rules::cond;
@@ -20,7 +19,7 @@ use crate::rules::exit;
 
 /// Paths whose ends are not places, and items a path names but the pack does not.
 pub(super) fn find_unknown_path_ids(
-    path_defs: &[PathDef],
+    path_defs: &[pack_defs::path::Def],
     places: &BTreeMap<PlaceId, pack_defs::place::Def>,
     items: &BTreeMap<String, pack_defs::item::Def>,
 ) -> Vec<Diagnostic> {

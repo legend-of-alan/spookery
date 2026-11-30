@@ -85,7 +85,7 @@ pub(crate) struct Host {
     /// The `seq` of the last message sent.
     seq: u64,
     /// The pack's verbs, which are player commands too.
-    verbs: Vec<String>,
+    verb_ids: Vec<String>,
     /// Each send restarts the idle timer.
     idle: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
@@ -99,12 +99,12 @@ impl Host {
         idle: watch::Sender<u64>,
         out: Box<dyn Write>,
     ) -> Self {
-        let verbs = session.list_verb_ids();
+        let verb_ids = session.list_verb_ids();
         Self {
             session,
             seats: Seats::default(),
             seq: 0,
-            verbs,
+            verb_ids,
             idle,
             tool_call: None,
             out,
@@ -200,7 +200,7 @@ impl Host {
             .collect();
         let (mut open, mut taken, mut pc_names) = (Vec::new(), Vec::new(), BTreeMap::new());
         if seat == Seat::Player {
-            commands.extend(self.verbs.iter().cloned());
+            commands.extend(self.verb_ids.iter().cloned());
             (open, taken) = self.open_and_taken();
             let defs = self.session.defs();
             let ids = open.iter().chain(&taken);
@@ -264,7 +264,7 @@ impl Host {
             args,
         } = body;
         let built_in = is_built_in(Seat::Player, &command);
-        if !built_in && !self.verbs.contains(&command) {
+        if !built_in && !self.verb_ids.contains(&command) {
             return self.reply(conn, id, ServerBody::Refused(Reason::Schema.into()));
         }
         if command == "claim" {

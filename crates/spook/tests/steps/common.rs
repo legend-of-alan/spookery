@@ -776,7 +776,7 @@ fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
 
 #[when(regex = r"^the player marks (?P<actor>\S+)$")]
 async fn the_player_marks(world: &mut World, actor: String) {
-    let defs = spookery_engine::loader::load(host::find_pack(world))
+    let defs = spookery_engine::loader::run(host::find_pack(world))
         .unwrap_or_else(|err| panic!("load: {err:?}"));
     let line = format!("mark {}", resolve_id(&defs, &actor));
     let (mark, added) = host::send_player_line(world, &line, "\"kind\":").await;

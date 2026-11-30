@@ -285,7 +285,7 @@ mod tests {
     #[test]
     fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
         use crate::ecs::component::modifier::{self, Modifier};
-        let mut defs = loader::load(Path::new(DOCKS_DIR)).expect("the docks defs");
+        let mut defs = loader::run(Path::new(DOCKS_DIR)).expect("the docks defs");
         let fatigue = pack_defs::modifier::Def {
             meter_id: "rest".to_string(),
             max_stacks: 1,
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let world = &mut load_docks_world(loader::load(Path::new(DOCKS_DIR)).unwrap());
+        let world = &mut load_docks_world(loader::run(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
         let point = world.build_savepoint();
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
-        let world = &mut load_docks_world(loader::load(Path::new(DOCKS_DIR)).unwrap());
+        let world = &mut load_docks_world(loader::run(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
         let place = world

@@ -8,9 +8,9 @@ pub(crate) mod entity;
 pub(crate) mod expr;
 pub(crate) mod grammar;
 pub(crate) mod item;
-pub(crate) mod map;
 pub(crate) mod meter;
 pub(crate) mod modifier;
+pub(crate) mod path;
 pub(crate) mod place;
 pub(crate) mod rule;
 pub(crate) mod story;
@@ -26,7 +26,7 @@ pub struct PackDefs {
     pub places: BTreeMap<PlaceId, place::Def>,
     /// Every entry under `paths:` in `world/map.yaml`, in file order, and the index of each
     /// place's exits.
-    pub paths: map::Paths,
+    pub paths: path::Paths,
     pub cast: BTreeMap<ActorId, cast::Def>,
     pub(crate) stories: BTreeMap<StoryId, story::Def>,
     pub rules: rule::Rules,

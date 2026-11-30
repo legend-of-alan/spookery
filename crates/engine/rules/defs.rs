@@ -1,4 +1,6 @@
-//! Lookups in the pack's defs.
+//! What runtime code reads from the pack's defs: the verbs, the pack summary and a name.
+
+use std::collections::BTreeSet;
 
 use spookery_protocol::{MenuRow, PackSummary};
 
@@ -9,7 +11,7 @@ use crate::pack_defs::PackDefs;
 impl PackDefs {
     /// Every verb some rule names, sorted, once each.
     pub(crate) fn list_verb_ids(&self) -> Vec<String> {
-        let verb_ids: std::collections::BTreeSet<&str> = self
+        let verb_ids: BTreeSet<&str> = self
             .rules
             .iter()
             .filter_map(|rule| match &rule.kind {
@@ -70,13 +72,13 @@ impl PackDefs {
     /// the pack has no such id.
     pub fn get_name(&self, id: &str) -> Option<&str> {
         let cast_name = self.cast.get(id).map(|def| &def.name);
-        let place_name = || self.places.get(id).map(|def| &def.name);
-        let item_name = || self.items.get(id).map(|def| &def.name);
-        let story_name = || self.stories.get(id).map(|def| &def.name);
+        let get_place_name = || self.places.get(id).map(|def| &def.name);
+        let get_item_name = || self.items.get(id).map(|def| &def.name);
+        let get_story_name = || self.stories.get(id).map(|def| &def.name);
         cast_name
-            .or_else(place_name)
-            .or_else(item_name)
-            .or_else(story_name)
+            .or_else(get_place_name)
+            .or_else(get_item_name)
+            .or_else(get_story_name)
             .map(String::as_str)
     }
 }
@@ -90,7 +92,7 @@ mod tests {
     #[test]
     fn menu_rows_keep_verbs_and_habits_and_control_types() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
-        let mut defs = loader::load(&root).expect("the docks defs");
+        let mut defs = loader::run(&root).expect("the docks defs");
         defs.cast.get_mut("mira").unwrap().body = "CAST-BODY-SENTINEL".to_string();
         let summary = defs.to_pack_summary();
         assert!(summary.menu.iter().all(|row| row.kind != "system"));

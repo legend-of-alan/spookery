@@ -75,7 +75,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let edited = save::emit(&edited).expect("the edited save writes");
     std::fs::write(&path, edited).expect("write the save");
     let opened = session::Session::open(&pack.0).expect("docks pack opens");
-    let mut defs = loader::load(&pack.0).expect("the docks defs");
+    let mut defs = loader::run(&pack.0).expect("the docks defs");
     defs.budget.max_state_keys_mutated = 1000;
     let key = defs.items.get_mut("brass_key").expect("the brass key");
     key.tags.push("weapon".to_string());

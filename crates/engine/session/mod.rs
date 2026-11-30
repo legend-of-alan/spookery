@@ -564,7 +564,7 @@ impl Session<()> {
         }
         let now_bytes = journal::read_save(&root.join(save::FILE))?;
         let defs = Arc::new(
-            loader::load(root).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?,
+            loader::run(root).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?,
         );
         let save = save::load(root, Some(&defs), &now_bytes)
             .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;

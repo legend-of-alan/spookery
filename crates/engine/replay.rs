@@ -246,10 +246,10 @@ pub fn apply_journal(
     })
 }
 
-/// A replay world at `base` with the pack's defs.
+/// A replay session at `base` with the pack's defs.
 pub(crate) fn open_at(pack: &Path, base: &[u8]) -> Result<session::Session<()>, Error> {
     let save = parse_save_bytes(base)?;
-    let defs = loader::load(pack)?;
+    let defs = loader::run(pack)?;
     Ok(session::Session::from_parts(
         pack,
         ecs::World::new(save, Arc::new(defs)),

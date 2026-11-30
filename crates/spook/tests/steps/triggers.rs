@@ -864,7 +864,7 @@ pub(crate) fn edit_table(
 ) {
     let path = pack.join("state/save.yaml");
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
-    let defs = spookery_engine::loader::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let defs = spookery_engine::loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
     let mut now = ecs::World::new(save, Arc::new(defs));
     let mut seated = Presence::default();
     edit(&mut now, &mut seated);

@@ -1,4 +1,4 @@
-//! One cast member.
+//! What the pack says about one cast member.
 
 use serde::Deserialize;
 

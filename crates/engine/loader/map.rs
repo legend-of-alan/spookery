@@ -12,7 +12,6 @@ use crate::pack_defs::cond::Cond;
 use crate::pack_defs::cost::Cost;
 use crate::pack_defs::entity::{PathId, PlaceId};
 use crate::pack_defs::expr::Expr;
-use crate::pack_defs::map::PathDef;
 use crate::pack_defs::rule::TargetKind;
 use crate::rules::mentions;
 
@@ -21,7 +20,7 @@ pub(super) const FILE: &str = "world/map.yaml";
 const SCHEMA: &str = "map";
 
 /// Every entry under `paths:`, in file order, or the refusals of the entries that do not compile.
-pub(super) fn load(text: &str) -> Result<Vec<PathDef>, Vec<Diagnostic>> {
+pub(super) fn load(text: &str) -> Result<Vec<pack_defs::path::Def>, Vec<Diagnostic>> {
     let yaml: Yaml = parse_tagged(FILE, text, SCHEMA, true)?;
     let mut diagnostics = Diagnostics::default();
     let path_defs = (yaml.paths.iter().enumerate())
@@ -31,7 +30,7 @@ pub(super) fn load(text: &str) -> Result<Vec<PathDef>, Vec<Diagnostic>> {
 }
 
 /// The `index`th entry under `paths:`: its ends, its id, its name, its cost and its `if`.
-fn compile(index: usize, entry: &PathYaml) -> Result<PathDef, Vec<Diagnostic>> {
+fn compile(index: usize, entry: &PathYaml) -> Result<pack_defs::path::Def, Vec<Diagnostic>> {
     let file_text = FileText::without_text(FILE);
     let refuse = |field: &str, message: &str, hint: &str| {
         vec![Diagnostic::schema_error(FILE, message, hint)
@@ -77,7 +76,7 @@ fn compile(index: usize, entry: &PathYaml) -> Result<PathDef, Vec<Diagnostic>> {
         })
         .collect();
     diagnostics.into_result(())?;
-    let path_def = PathDef {
+    let path_def = pack_defs::path::Def {
         id,
         name: entry.name.clone(),
         end_place_ids,
@@ -118,7 +117,7 @@ fn split_ends(line: &str) -> Option<([PlaceId; 2], bool)> {
     Some(([place(first)?, place(second)?], bidirectional))
 }
 
-impl PathDef {
+impl pack_defs::path::Def {
     /// Every number the path holds: its cost's, then its conds'.
     pub(super) fn collect_exprs(&self) -> Vec<&Expr> {
         let cond_numbers = self.if_.iter().flat_map(Cond::collect_exprs);
@@ -131,11 +130,11 @@ impl PathDef {
     }
 }
 
-impl pack_defs::map::Paths {
+impl pack_defs::path::Paths {
     /// Index each path's id and each place's exits from `path_defs`, in file order: a path goes
     /// under its first place, and under its second too when it goes both ways. Two paths with one
     /// id are refused.
-    pub(super) fn new(path_defs: Vec<PathDef>) -> Result<Self, Vec<Diagnostic>> {
+    pub(super) fn new(path_defs: Vec<pack_defs::path::Def>) -> Result<Self, Vec<Diagnostic>> {
         let mut exit_def_indexes_by_place_id: BTreeMap<PlaceId, Vec<usize>> = BTreeMap::new();
         let mut def_index_by_path_id = BTreeMap::new();
         let mut diagnostics = Diagnostics::default();

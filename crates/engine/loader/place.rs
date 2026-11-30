@@ -16,7 +16,7 @@ use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "place";
 
-/// The meters one place file declares, by that file, for `loader::load` to add once the meters
+/// The meters one place file declares, by that file, for `loader::run` to add once the meters
 /// every actor carries have loaded.
 pub(super) type MetersByFile = Vec<(String, BTreeMap<String, pack_defs::meter::Def>)>;
 

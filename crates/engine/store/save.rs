@@ -14,7 +14,6 @@ use crate::ecs::{self, component, Save};
 use crate::entity;
 use crate::loader;
 use crate::loader::lint::refuse_unknown_item;
-use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
 use crate::store;
@@ -291,7 +290,7 @@ pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
         } else if !defs
             .items
             .get(item_id)
-            .is_some_and(|item: &pack_defs::item::Def| item.tags.iter().any(|tag| tag == "weapon"))
+            .is_some_and(|item| item.tags.iter().any(|tag| tag == "weapon"))
         {
             diagnostics.push(
                 Diagnostic::schema_error(

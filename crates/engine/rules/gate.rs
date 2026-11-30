@@ -85,8 +85,8 @@ pub(crate) fn find_verb_rule<'d>(
     verb_id: &str,
     hint: Option<&str>,
 ) -> Option<&'d Rule> {
-    let wielded_id = world.actors().get::<component::WieldedItem>(actor_id).get();
-    if let Some(id) = wielded_id.filter(|id| !id.is_empty()) {
+    let wielded_item_id = world.actors().get::<component::WieldedItem>(actor_id).get();
+    if let Some(id) = wielded_item_id.filter(|id| !id.is_empty()) {
         if let Some(rule) = find_scope_verb_rule(defs, &Scope::Item(id.to_string()), verb_id) {
             return Some(rule);
         }

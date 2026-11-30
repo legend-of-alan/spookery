@@ -253,7 +253,7 @@ pub mod testing {
             .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
         let save = crate::store::save::parse(yaml)
             .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));
-        let defs = crate::loader::load(pack)
+        let defs = crate::loader::run(pack)
             .unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()));
         crate::ecs::World::new(save, std::sync::Arc::new(defs))
     }
@@ -273,7 +273,7 @@ pub mod testing {
             .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
         let save = crate::store::save::parse(&text)
             .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
-        let defs = crate::loader::load(pack)
+        let defs = crate::loader::run(pack)
             .unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()));
         let mut world = crate::ecs::World::new(save, std::sync::Arc::new(defs));
         edit(&mut world);

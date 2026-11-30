@@ -52,11 +52,11 @@ pub(crate) fn stack(
     now_ticks: u64,
 ) {
     modifier.max_ticks = modifier.max_ticks.max(ticks);
-    let left = modifier
+    let left_ticks = modifier
         .until
         .saturating_sub(now_ticks)
         .saturating_add(ticks);
-    modifier.until = now_ticks.saturating_add(left.min(modifier.max_ticks));
+    modifier.until = now_ticks.saturating_add(left_ticks.min(modifier.max_ticks));
     while modifier.stacks.len() > def.max_stacks {
         if let Some(index) = find_weakest(&modifier.stacks) {
             modifier.stacks.remove(index);

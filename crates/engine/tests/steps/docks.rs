@@ -359,8 +359,8 @@ Rowan.
         })
         .unwrap_or_else(|err| panic!("copy {file}: {err}"));
     }
-    let rev = spookery_engine::loader::hash(&pack).unwrap();
-    let mut world = build_empty_save(loader::load(&pack).unwrap(), "ex", &rev);
+    let rev = loader::hash(&pack).unwrap();
+    let mut world = build_empty_world(loader::run(&pack).unwrap(), "ex", &rev);
     add_actor(&mut world, "rowan", component::ControlType::Pc, "gate", 1);
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
@@ -472,8 +472,8 @@ rules:
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
         fs::copy(rules.join(file), &dest).unwrap();
     }
-    let rev = spookery_engine::loader::hash(&pack).unwrap();
-    let mut world = build_empty_save(loader::load(&pack).unwrap(), "crowd", &rev);
+    let rev = loader::hash(&pack).unwrap();
+    let mut world = build_empty_world(loader::run(&pack).unwrap(), "crowd", &rev);
     for id in &npcs {
         add_actor(&mut world, id, component::ControlType::Npc, "yard", 1);
     }
@@ -516,7 +516,7 @@ fn a_gm_perceive_is_refused_and_writes_nothing() {
 fn put_mira_in_the_shop(pack: &Path) {
     let now_path = pack.join("state/save.yaml");
     let save = spookery_engine::parse_save(&fs::read_to_string(&now_path).unwrap()).unwrap();
-    let defs = loader::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
     let mut world = ecs::World::new(save, Arc::new(defs));
     world
         .actors_mut()
@@ -624,9 +624,9 @@ Rowan";
     let text = fs::read_to_string(&path).unwrap();
     write_text(&path, &text.replacen("---\nRowan", rule, 1));
     stamp_pack_rev(pack);
-    let defs = loader::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let rules = defs.rules.list_ids_in_order();
-    assert!(rules.contains(&"cast:rowan/debt_grows"), "{rules:?}");
+    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let rule_ids = defs.rules.list_ids_in_order();
+    assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");
 }
 
 #[when(expr = "twelve empty rounds pass")]
@@ -773,8 +773,8 @@ fn effect_rows_and_outcome_lists_are_played(_world: &mut World) {
     effects_run_on_both_outcomes_and_lists_run_on_one();
 }
 
-/// A save with no actors on `defs`, for world `world_id` at pack revision `rev`.
-fn build_empty_save(defs: PackDefs, world_id: &str, rev: &str) -> ecs::World {
+/// A world with no actors, read against `defs`, for world `world_id` at pack revision `rev`.
+fn build_empty_world(defs: PackDefs, world_id: &str, rev: &str) -> ecs::World {
     let rules_rev = spookery_engine::testing::RULES_REV;
     let text = format!(
         "\

@@ -41,7 +41,7 @@ struct ItemChange {
 fn random_item_changes_never_leave_a_negative_count() {
     let pack = TempPack(copy_pack("docks", "inventory"));
     let session = session::Session::open(&pack.0).expect("docks pack opens");
-    let actors: Vec<ActorId> = session
+    let actor_ids: Vec<ActorId> = session
         .world()
         .actors()
         .query::<ActorId>()
@@ -50,11 +50,11 @@ fn random_item_changes_never_leave_a_negative_count() {
         .collect();
     let place_ids: Vec<PlaceId> = session.defs().places.keys().cloned().collect();
     assert!(
-        actors.len() >= 2 && !place_ids.is_empty(),
+        actor_ids.len() >= 2 && !place_ids.is_empty(),
         "the pack needs actors and places to shift"
     );
     let mut runner = TestRunner::new(build_runner_config());
-    let strategy = pick_changes(&actors, &place_ids);
+    let strategy = pick_changes(&actor_ids, &place_ids);
     let start_save = save::emit(session.world()).expect("the docks save writes");
     runner
         .run(&strategy, |steps| {

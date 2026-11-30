@@ -2,7 +2,6 @@
 
 use crate::diagnostic::Diagnostic;
 use crate::pack_defs;
-use crate::pack_defs::map::PathDef;
 use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::pack_defs::PackDefs;
 use crate::rules::exit;
@@ -199,7 +198,8 @@ fn watches_world(defs: &PackDefs, watch: &ChangeWatch) -> bool {
                 || defs.meters.get(id).is_some_and(|def| !def.is_actor_meter())
         }
         ChangeWatch::Flag { id, .. } => {
-            (id == exit::OPEN_FLAG_ID && defs.paths.iter().any(PathDef::is_conditional))
+            (id == exit::OPEN_FLAG_ID
+                && defs.paths.iter().any(pack_defs::path::Def::is_conditional))
                 || super::find_flag_objects(defs, id)
                     .any(|of| !matches!(of, pack_defs::grammar::Object::Actor(_)))
         }
