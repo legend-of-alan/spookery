@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use crate::ecs::component::{self, Meter};
 use crate::ecs::{entity, nested_map, undo};
 use crate::pack_defs::entity::PathId;
-use crate::pack_defs::PackDefs;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -20,14 +19,6 @@ pub struct Paths {
 
 impl entity::Collection for Paths {
     type Id = PathId;
-
-    fn contains(&self, defs: &PackDefs, id: &PathId) -> bool {
-        defs.paths.get(id).is_some()
-    }
-
-    fn list_ids<'a>(&'a self, defs: &'a PackDefs) -> entity::query::Ids<'a, Self> {
-        Box::new(defs.paths.list_ids())
-    }
 }
 
 entity::has!(Paths, component::Flag, flags);

@@ -586,10 +586,7 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
 
 fn read_rowan_debt(pack: &Path) -> i64 {
     let rowan = entity::Id::Actor("rowan".into());
-    replay_world(pack)
-        .entities()
-        .get::<component::Meter>(&rowan)
-        .read_value("assassination_debt")
+    support::read_meter_value(&replay_world(pack), &rowan, "assassination_debt")
         .unwrap_or_else(|err| panic!("assassination_debt: {err}"))
 }
 

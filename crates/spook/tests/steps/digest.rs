@@ -4,9 +4,9 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery::protocol::ItemStack;
-use spookery_engine::{component, globals, Meter, Note, Presence};
+use spookery_engine::{component, entity, globals, Note, Presence};
 
-use crate::support::run_spook;
+use crate::support::{read_meter, run_spook};
 use crate::World;
 
 use super::host;
@@ -62,9 +62,8 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
             .copied(),
         Some(4u32)
     );
-    let rowan = "rowan".into();
-    let meters = now.actors().get::<Meter>(&rowan);
-    let debt = meters.get_or_base("assassination_debt").unwrap();
+    let rowan = entity::Id::Actor("rowan".into());
+    let debt = read_meter(&now, &rowan, "assassination_debt").unwrap();
     assert_eq!((debt.base, debt.offset), (2, 0));
 }
 

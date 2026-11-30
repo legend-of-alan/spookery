@@ -72,7 +72,7 @@ impl Mut<'_, entity::Actors, Act> {
         read: impl Fn(&Act) -> Option<ChangeValue>,
         edit: impl FnOnce(&mut Act),
     ) -> Result<(), Reason> {
-        self.check_exists()?;
+        self.check_write()?;
         let act = self.store().get(self.id).unwrap_or(&NOT_ACTED);
         let before = read(act);
         let mut next = act.clone();
@@ -125,7 +125,7 @@ impl Mut<'_, entity::Actors, Act> {
 impl Writer<'_, entity::Actors> {
     /// Set the `window` count back to 0 on every actor.
     pub(crate) fn reset_window_count(&mut self, window: WindowCount) -> Result<(), Reason> {
-        let actors = Reader::new(&*self.components, self.defs).query::<ActorId>();
+        let actors = Reader::new(&*self.components).query::<ActorId>();
         let actor_ids: Vec<ActorId> = actors.iter().cloned().collect();
         for actor_id in &actor_ids {
             let read = |act: &Act| Some(build_count_value(window.get(act).into()));

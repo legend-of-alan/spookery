@@ -29,7 +29,7 @@ impl<'a> Ref<'a, entity::Actors, Place> {
 impl Mut<'_, entity::Actors, Place> {
     /// Stand the actor at `to`: in a place, or on a path while they walk.
     pub fn set(&mut self, to: impl Into<ActorLocation>) -> Result<(), Reason> {
-        self.check_exists()?;
+        self.check_write()?;
         let to = to.into();
         let key = self.build_change_key(None);
         let before = build_text_value(self.store().get(self.id).map(ActorLocation::to_string));

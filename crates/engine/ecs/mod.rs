@@ -1,5 +1,4 @@
-//! The ECS: the save as the file holds it, and the `World` that owns its components and reads
-//! them against the pack's defs.
+//! The ECS: the save as the file holds it, and the `World` that owns its components.
 
 pub(crate) mod change;
 pub(crate) mod entity;
@@ -79,11 +78,10 @@ impl DerefMut for World {
     }
 }
 
-/// One collection with the pack's defs, borrowed to read. It is `Copy`, and reads through `get`,
-/// `contains` and `query`; only `World`'s getters build one.
+/// One collection, borrowed to read. It is `Copy`, and reads through `get`, `query` and its own
+/// methods; only `ecs` builds one.
 pub struct Reader<'a, E> {
     components: &'a E,
-    defs: &'a PackDefs,
 }
 
 impl<E> Clone for Reader<'_, E> {
@@ -95,8 +93,8 @@ impl<E> Clone for Reader<'_, E> {
 impl<E> Copy for Reader<'_, E> {}
 
 impl<'a, E> Reader<'a, E> {
-    fn new(components: &'a E, defs: &'a PackDefs) -> Self {
-        Reader { components, defs }
+    fn new(components: &'a E) -> Self {
+        Reader { components }
     }
 }
 
@@ -104,11 +102,6 @@ impl<'a, E: entity::Collection> Reader<'a, E> {
     /// `id`'s component `C`, borrowed. A collection that does not hold `C` has no reads on it.
     pub fn get<C: component::Component>(self, id: &'a E::Id) -> component::Ref<'a, E, C> {
         component::Ref::new(self, id)
-    }
-
-    /// Whether `id` is one of this collection's entities.
-    pub fn contains(self, id: &E::Id) -> bool {
-        self.components.contains(self.defs, id)
     }
 
     /// What `D` reads from each entity that holds it: Bevy's `World::query`.
@@ -131,9 +124,9 @@ impl<'a, E: entity::Collection> Reader<'a, E> {
     }
 }
 
-/// One collection's components, with the round's transaction and the pack's defs, borrowed
-/// apart from the rest of the save: the only way to write them. It reads and writes only
-/// through `get_mut` and its own methods, and only `World`'s `*_mut` getters build one.
+/// One collection's components, with the round's transaction, borrowed apart from the rest of the
+/// save: the only way to write them. It reads and writes only through `get_mut` and its own
+/// methods, and only `ecs` builds one.
 ///
 /// ```compile_fail
 /// # fn bypass(world: &mut spookery_engine::ecs::World) {
@@ -149,16 +142,13 @@ impl<'a, E: entity::Collection> Reader<'a, E> {
 pub struct Writer<'a, E> {
     components: &'a mut E,
     transaction: &'a mut Transaction,
-    defs: &'a PackDefs,
 }
 
 impl<'a, E> Writer<'a, E> {
-    /// The one place a `Writer` is built; only `World`'s `*_mut` getters call it.
-    fn new(components: &'a mut E, transaction: &'a mut Transaction, defs: &'a PackDefs) -> Self {
+    fn new(components: &'a mut E, transaction: &'a mut Transaction) -> Self {
         Writer {
             components,
             transaction,
-            defs,
         }
     }
 }
@@ -169,7 +159,7 @@ impl<E: entity::Collection> Writer<'_, E> {
     where
         C: component::Component,
     {
-        let writer = Writer::new(&mut *self.components, &mut *self.transaction, self.defs);
+        let writer = Writer::new(&mut *self.components, &mut *self.transaction);
         component::Mut::new(writer, id)
     }
 }
@@ -208,52 +198,52 @@ impl World {
     }
 
     pub fn actors(&self) -> Reader<'_, entity::Actors> {
-        Reader::new(&self.save.actors, &self.defs)
+        Reader::new(&self.save.actors)
     }
 
     pub fn places(&self) -> Reader<'_, entity::Places> {
-        Reader::new(&self.save.places, &self.defs)
+        Reader::new(&self.save.places)
     }
 
     pub fn paths(&self) -> Reader<'_, entity::Paths> {
-        Reader::new(&self.save.paths, &self.defs)
+        Reader::new(&self.save.paths)
     }
 
     pub fn stories(&self) -> Reader<'_, entity::Stories> {
-        Reader::new(&self.save.stories, &self.defs)
+        Reader::new(&self.save.stories)
     }
 
     pub fn globals(&self) -> Reader<'_, entity::Globals> {
-        Reader::new(&self.save.globals, &self.defs)
+        Reader::new(&self.save.globals)
     }
 
     pub fn actors_mut(&mut self) -> Writer<'_, entity::Actors> {
-        Writer::new(&mut self.save.actors, &mut self.transaction, &self.defs)
+        Writer::new(&mut self.save.actors, &mut self.transaction)
     }
 
     pub fn places_mut(&mut self) -> Writer<'_, entity::Places> {
-        Writer::new(&mut self.save.places, &mut self.transaction, &self.defs)
+        Writer::new(&mut self.save.places, &mut self.transaction)
     }
 
     pub fn paths_mut(&mut self) -> Writer<'_, entity::Paths> {
-        Writer::new(&mut self.save.paths, &mut self.transaction, &self.defs)
+        Writer::new(&mut self.save.paths, &mut self.transaction)
     }
 
     pub fn stories_mut(&mut self) -> Writer<'_, entity::Stories> {
-        Writer::new(&mut self.save.stories, &mut self.transaction, &self.defs)
+        Writer::new(&mut self.save.stories, &mut self.transaction)
     }
 
     pub fn globals_mut(&mut self) -> Writer<'_, entity::Globals> {
-        Writer::new(&mut self.save.globals, &mut self.transaction, &self.defs)
+        Writer::new(&mut self.save.globals, &mut self.transaction)
     }
 
     /// Every entity, each read and write going to the collection its `entity::Id` names.
     pub fn entities(&self) -> Reader<'_, Save> {
-        Reader::new(&self.save, &self.defs)
+        Reader::new(&self.save)
     }
 
     pub fn entities_mut(&mut self) -> Writer<'_, Save> {
-        Writer::new(&mut self.save, &mut self.transaction, &self.defs)
+        Writer::new(&mut self.save, &mut self.transaction)
     }
 }
 

@@ -1,4 +1,4 @@
-//! A path as an exit from a place it leaves, the flag that opens it, and the lookups in the pack's
+//! A path as an exit from a place it leaves, the flag that opens it, and the getters of the pack's
 //! paths.
 
 use crate::ecs::component::ActorLocation;
@@ -86,11 +86,6 @@ impl<'d> Exit<'d> {
 impl pack_defs::path::Paths {
     pub fn get(&self, id: &PathId) -> Option<&pack_defs::path::Def> {
         (self.def_index_by_path_id.get(id)).map(|&index| &self.path_defs[index])
-    }
-
-    /// Every path's id, in id order.
-    pub(crate) fn list_ids(&self) -> impl Iterator<Item = &PathId> {
-        self.def_index_by_path_id.keys()
     }
 
     /// The exits of `from_place_id`, in the file order of their paths.

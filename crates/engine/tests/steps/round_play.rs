@@ -345,11 +345,8 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
 #[then(regex = r"^(?P<actor>\S+)'s rest is (?P<rest>\d+)$")]
 fn rest_is(world: &mut World, actor: String, rest: i64) {
     let now = support::replay_world(world.pack());
-    let actor = spookery_engine::entity::Id::Actor(resolve_id(now.defs(), &actor).into());
-    let rest_now = now
-        .entities()
-        .get::<component::Meter>(&actor)
-        .read_value("rest");
+    let entity_id = spookery_engine::entity::Id::Actor(resolve_id(now.defs(), &actor).into());
+    let rest_now = support::read_meter_value(&now, &entity_id, "rest");
     assert_eq!(rest_now, Ok(rest), "{}", world.scratch);
 }
 

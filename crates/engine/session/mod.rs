@@ -16,12 +16,13 @@ use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
 use crate::loader;
 use crate::pack_defs::budget::Budget;
-use crate::pack_defs::entity::{ActorId, PlaceId};
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Rule, TargetKind};
 use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
+use crate::rules::meter;
 use crate::store::journal;
 use crate::store::records;
 use crate::store::save;
@@ -171,32 +172,36 @@ impl Session {
         &self,
         presence: &Presence,
         from: Speaker,
-        speaker: Option<&ActorId>,
+        speaker_id: Option<&ActorId>,
         audience: Option<&Audience>,
         text: &str,
     ) -> Result<tape::Record, Reason> {
         let text = check_speech_text(text)?.to_string();
         let actors = self.world.actors();
-        let here = speaker.and_then(|speaker| actors.get::<component::Place>(speaker).place_id());
+        let here_place_id = speaker_id.and_then(|id| actors.get::<component::Place>(id).place_id());
         let to = match audience {
-            Some(Audience::Actor(actor)) if !actors.contains(&ActorId::from(actor.as_str())) => {
-                return Err(Reason::Schema);
-            }
-            Some(Audience::Place(place))
-                if speaker.is_some() && here.is_none_or(|here| here != place.as_str()) =>
+            Some(Audience::Actor(actor_id))
+                if !actors.contains(&ActorId::from(actor_id.as_str())) =>
             {
                 return Err(Reason::Schema);
             }
-            Some(Audience::Place(place))
-                if !self.world.places().contains(&PlaceId::from(place.as_str())) =>
+            Some(Audience::Place(place_id))
+                if speaker_id.is_some()
+                    && here_place_id
+                        .is_none_or(|here_place_id| here_place_id != place_id.as_str()) =>
+            {
+                return Err(Reason::Schema);
+            }
+            Some(Audience::Place(place_id))
+                if !self.defs().places.contains_key(place_id.as_str()) =>
             {
                 return Err(Reason::Schema);
             }
             Some(audience) => audience.clone(),
-            None => Audience::Place(here.ok_or(Reason::Schema)?.to_string()),
+            None => Audience::Place(here_place_id.ok_or(Reason::Schema)?.to_string()),
         };
-        let recipient_ids = list_recipient_ids(&self.world, presence, speaker, &to);
-        let from_name = match speaker {
+        let recipient_ids = list_recipient_ids(&self.world, presence, speaker_id, &to);
+        let from_name = match speaker_id {
             Some(id) => self.defs().get_name(id.as_str()).ok_or(Reason::UnknownId)?,
             None => "",
         };
@@ -493,8 +498,7 @@ impl<Lock> Session<Lock> {
         carried
             .chain(world_meters)
             .filter_map(|(entity_id, id)| {
-                let meter = self.world.entities().get::<component::Meter>(&entity_id);
-                let value = meter.read_value(id).ok()?;
+                let value = meter::read_value(self.defs(), &self.world, &entity_id, id).ok()?;
                 let max = self.defs().get_meter_def(entity_id.as_ref(), id)?.max;
                 Some(format!("meter {entity_id} {id} {value} {max}"))
             })

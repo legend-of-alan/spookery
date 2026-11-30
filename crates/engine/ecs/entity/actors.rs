@@ -11,7 +11,6 @@ use crate::ecs::component::modifier::Modifier;
 use crate::ecs::component::{self, Act, Meter};
 use crate::ecs::{entity, nested_map, undo, Reader};
 use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::PackDefs;
 
 /// Every actor's components, by actor id. An actor exists when it has a control type;
 /// `control_type` and `place` have an entry for every actor, the rest only for actors holding
@@ -45,11 +44,11 @@ pub struct Actors {
 impl entity::Collection for Actors {
     type Id = ActorId;
 
-    fn contains(&self, _: &PackDefs, id: &ActorId) -> bool {
+    fn allows_write(&self, id: &ActorId) -> bool {
         self.control_type.contains_key(id)
     }
 
-    fn list_ids<'a>(&'a self, _: &'a PackDefs) -> entity::query::Ids<'a, Self> {
+    fn list_ids(&self) -> entity::query::Ids<'_, Self> {
         Box::new(self.control_type.keys())
     }
 }
@@ -65,6 +64,11 @@ entity::has!(Actors, component::WieldedItem, wielded: undo::Store<BTreeMap<Actor
 entity::has!(Actors, Act, acts: undo::Store<BTreeMap<ActorId, Act>>);
 
 impl Reader<'_, Actors> {
+    /// Whether the save lists actor `id`.
+    pub fn contains(self, id: &ActorId) -> bool {
+        entity::Collection::allows_write(self.components, id)
+    }
+
     /// Each store's key, as the save writes it, with each actor id that store lists. The
     /// control type is left out: an actor exists when it has one.
     pub(crate) fn list_ids_by_store(&self) -> BTreeSet<(&'static str, &ActorId)> {

@@ -66,12 +66,8 @@ fn find_pack(world: &World) -> &Path {
     world.pack.as_deref().unwrap()
 }
 
-fn read_replayed_value(pack: &Path, id: &entity::Id, key: &str) -> Option<i64> {
-    replay_world(pack)
-        .entities()
-        .get::<component::Meter>(id)
-        .read_value(key)
-        .ok()
+fn read_replayed_value(pack: &Path, entity_id: &entity::Id, meter_id: &str) -> Option<i64> {
+    support::read_meter_value(&replay_world(pack), entity_id, meter_id).ok()
 }
 
 fn build_mira_id() -> entity::Id {

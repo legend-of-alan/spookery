@@ -72,6 +72,26 @@ pub mod testing {
         place.unwrap_or_else(|| panic!("{actor} stands nowhere"))
     }
 
+    /// Meter `meter_id` on `entity_id`: its row, or the pack's base when it has none.
+    pub fn read_meter(
+        world: &crate::ecs::World,
+        entity_id: &crate::entity::Id,
+        meter_id: &str,
+    ) -> Result<crate::Meter, crate::Reason> {
+        let defs = world.defs();
+        let found = crate::rules::meter::read_with_def(defs, world, entity_id, meter_id);
+        found.map(|(_, meter)| meter)
+    }
+
+    /// Meter `meter_id` on `entity_id` as rules read it.
+    pub fn read_meter_value(
+        world: &crate::ecs::World,
+        entity_id: &crate::entity::Id,
+        meter_id: &str,
+    ) -> Result<i64, crate::Reason> {
+        crate::rules::meter::read_value(world.defs(), world, entity_id, meter_id)
+    }
+
     /// What `actor` is doing, read through `Reader::get`.
     pub fn read_act(world: &crate::ecs::World, actor: &str) -> Act {
         world.actors().get::<Act>(&actor.into()).get().clone()
@@ -221,6 +241,14 @@ pub mod testing {
         save.seed.clone_from(&save.world_id);
         write_save(&pack, &save);
         pack
+    }
+
+    /// The docks test pack's defs, and its save.
+    pub fn load_docks() -> (PackDefs, crate::ecs::Save) {
+        let docks = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
+        let text = fs::read_to_string(docks.join(crate::store::save::FILE)).expect("the save");
+        let save = crate::store::save::parse(&text).expect("the save reads");
+        (crate::loader::run(&docks).expect("the defs load"), save)
     }
 
     /// Lock the pack and open its save, for a test that plays rounds on it.

@@ -16,16 +16,16 @@ impl Component for Item {
 impl<E: entity::Has<Item, Store = entity::MapStore<E, Item>>> Mut<'_, E, Item> {
     /// Move the count of `entry_id` the entity holds as `shift_count` says. A count of 0 is no
     /// entry.
-    fn shift_held(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
-        self.check_exists()?;
+    fn shift_entry(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
+        self.check_write()?;
         let entry = (self.id.clone(), entry_id.to_string());
         let current = self.store().get(&entry).copied().unwrap_or(0);
         let next = shift_count(current, delta, max)?;
-        let count = |count: u32| Some(ChangeValue::Number(count.into()));
+        let build_value = |count: u32| Some(ChangeValue::Number(count.into()));
         let change = Change::new(
             self.build_change_key(Some(entry_id)),
-            count(current),
-            count(next),
+            build_value(current),
+            build_value(next),
         );
         let (store, transaction) = self.store_mut();
         store.set(
@@ -41,8 +41,8 @@ impl Mut<'_, entity::Actors, Item> {
     /// Move the actor's count of `entry_id` as `shift_count` says. An actor who no longer holds the
     /// item they wield lets go of it.
     pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
-        self.shift_held(entry_id, delta, max)?;
-        let actors = Reader::new(&*self.writer.components, self.writer.defs);
+        self.shift_entry(entry_id, delta, max)?;
+        let actors = Reader::new(&*self.writer.components);
         let wielded = actors.get::<WieldedItem>(self.id).get();
         if wielded.is_some_and(|item_id| !actors.get::<Item>(self.id).contains(item_id)) {
             (self.writer.get_mut::<WieldedItem>(self.id)).set(None)?;
@@ -52,10 +52,9 @@ impl Mut<'_, entity::Actors, Item> {
 }
 
 impl Mut<'_, entity::Places, Item> {
-    /// Move the count of `entry_id` lying in the place as `shift_count` says. A place the pack does
-    /// not define is `UNKNOWN_ID`.
+    /// Move the count of `entry_id` lying in the place as `shift_count` says.
     pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
-        self.shift_held(entry_id, delta, max)
+        self.shift_entry(entry_id, delta, max)
     }
 }
 

@@ -13,6 +13,7 @@ use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expand::{self, Cause};
 use crate::rules::gate;
+use crate::rules::net_change;
 use crate::store::records::Step;
 
 use crate::round;
@@ -25,7 +26,7 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
     let rules = list_change_rules(round.defs);
     let mut depth = 0u64;
     loop {
-        let changes = round.world.take_changes();
+        let changes = net_change::take(round.defs, round.world);
         if changes.is_empty() {
             break;
         }

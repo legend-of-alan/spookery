@@ -4,17 +4,16 @@
 use std::marker::PhantomData;
 
 use crate::ecs::component;
-use crate::ecs::entity::globals;
-use crate::ecs::entity::{self, Actors, Globals, Places, Stories};
+use crate::ecs::entity::{self, Actors};
 use crate::ecs::Reader;
-use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
+use crate::pack_defs::entity::ActorId;
 
 /// Entity ids, in id order, as a query walks them.
 pub(in crate::ecs) type Ids<'a, E> =
     Box<dyn Iterator<Item = &'a <E as entity::Collection>::Id> + 'a>;
 
-/// What a query reads from each entity: its id, a component, `Option` of one, or a tuple of up to
-/// four of them. `&C` gives the value of a component an entity holds one of, and a
+/// What a query reads from each entity: a component, for an actor also its id or an `Option` of a
+/// component, or a tuple of up to four of them. `&C` gives the value of a component an entity holds one of, and a
 /// `component::Ref` of one it holds many of, by entry id.
 pub trait QueryData<E: entity::Collection> {
     // repeats module: mirrors Bevy's QueryData (Naming rule 8)
@@ -58,7 +57,7 @@ impl<'w, E: entity::Collection, D: QueryData<E>, F: QueryFilter<E>> Query<'w, E,
         let entities = self.entities;
         let entity_ids =
             D::list_candidate_ids(entities).or_else(|| F::list_candidate_ids(entities));
-        let ids = entity_ids.unwrap_or_else(|| entities.components.list_ids(entities.defs));
+        let ids = entity_ids.unwrap_or_else(|| entities.components.list_ids());
         let passing = ids.filter(move |id| F::matches(entities, id));
         passing.filter_map(move |id| D::fetch(entities, id))
     }
@@ -135,34 +134,28 @@ where
 }
 
 /// `Option<&C>` gives what `&C` gives, or `None` for an entity without `C`. It names no entity ids,
-/// so it never picks which entities a query walks: alone, it walks every entity.
-impl<'a, E: entity::Collection, C> QueryData<E> for Option<&'a C>
+/// so it never picks which entities a query walks: alone, it walks every actor. Only the actors
+/// have it, as for the id.
+impl<'a, C> QueryData<Actors> for Option<&'a C>
 where
-    &'a C: QueryData<E>,
+    &'a C: QueryData<Actors>,
 {
-    type Item<'w>
-        = Option<<&'a C as QueryData<E>>::Item<'w>>
-    where
-        E: 'w;
+    type Item<'w> = Option<<&'a C as QueryData<Actors>>::Item<'w>>;
 
-    fn fetch<'w>(entities: Reader<'w, E>, id: &'w E::Id) -> Option<Self::Item<'w>> {
+    fn fetch<'w>(entities: Reader<'w, Actors>, id: &'w ActorId) -> Option<Self::Item<'w>> {
         Some(<&'a C>::fetch(entities, id))
     }
 }
 
-/// The entity's own id, in the place of Bevy's `Entity`.
-macro_rules! id_data {
-    ($($entities:ty: $id:ty),+) => {$(
-        impl QueryData<$entities> for $id {
-            type Item<'a> = &'a $id;
+/// The actor's own id, in the place of Bevy's `Entity`. Only the actors have it, since no other
+/// collection lists its entities.
+impl QueryData<Actors> for ActorId {
+    type Item<'a> = &'a ActorId;
 
-            fn fetch<'a>(_: Reader<'a, $entities>, id: &'a $id) -> Option<&'a $id> {
-                Some(id)
-            }
-        }
-    )+};
+    fn fetch<'a>(_: Reader<'a, Actors>, id: &'a ActorId) -> Option<&'a ActorId> {
+        Some(id)
+    }
 }
-id_data!(Actors: ActorId, Places: PlaceId, Stories: StoryId, Globals: globals::Id);
 
 /// Tuples of up to four parts read each part, and keep an entity when every part does.
 macro_rules! tuples {

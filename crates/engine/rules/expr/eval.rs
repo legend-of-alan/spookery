@@ -1,9 +1,9 @@
 //! Reading a number to a value, drawing its dice and writing the dice line.
 
-use crate::ecs::component;
 use crate::pack_defs;
 use crate::pack_defs::expr::{BinOp, Expr, Func, Keep};
 use crate::rules::context::Context;
+use crate::rules::meter;
 use crate::Reason;
 
 /// Faces for one expression. `start` starts a new roll seed. `push_line` records the shown line.
@@ -227,5 +227,5 @@ fn read_meter(
     meter_id: &str,
 ) -> Result<i64, Reason> {
     let entity_id = of.resolve_entity_id(context)?;
-    (context.world.entities().get::<component::Meter>(&entity_id)).read_value(meter_id)
+    meter::read_value(context.defs, context.world, &entity_id, meter_id)
 }
