@@ -46,9 +46,7 @@ These products are inspirations only. They did not endorse this project, and no 
 
 **Bevy**, for code structure. Borrow the split. The ECS (`ecs/`) is generic machinery for entities, components, queries and the undo transaction. Read-only pack defs (canon) are shared data that entities point to by id. Gameplay in `rules/` and `round/` reads both. Don't borrow real-time frames, Bevy's system scheduler, or a plugin system.
 
-**Old School RuneScape**, for the runtime. Old School RuneScape is MUD-descended. Borrow a tick as the unit of game time, queued player intents, an authoritative host, and persistent state kept in a journal. State is a journal (event sourcing, like a database transaction). Each round commits all-or-nothing, and `spook verify` can replay and check it. Don't borrow its client, its graphics, or its scale.
-
-**MUDs**, for the player experience and heritage. Borrow a persistent text world of places and exits that players and NPCs share, and the plain command line players type into (`spook play`, including `--plain`). Don't borrow telnet as the transport (the game port is WebSocket), or hardcoded places (a pack is data).
+**Old School RuneScape**, for the runtime. It is MUD-descended. Borrow a tick as the unit of game time, queued player intents, an authoritative host, and persistent state kept in a journal (event sourcing). Each round commits all-or-nothing, and `spook verify` can replay and check it. Don't borrow its scale.
 
 ## Testing
 
