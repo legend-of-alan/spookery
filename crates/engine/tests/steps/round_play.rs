@@ -546,10 +546,11 @@ fn a_refused_street_rule(world: &mut World, refused_rule: String) {
       - flag: { of: self, id: greeted, value: true }
       - flag: { of: self, id: welcomed, value: true }"
         .to_string();
-    if refused_rule.ends_with("lamp oil") {
-        rule.push_str("\n      - item: { of: self, id: lamp_oil, add: -1 }");
-    } else {
-        set_budget(&pack, "max_effects_per_intent", 1);
+    match refused_rule.as_str() {
+        "a street rule that sets 2 flags and then takes 1 lamp oil" => {
+            rule.push_str("\n      - item: { of: self, id: lamp_oil, add: -1 }");
+        }
+        _ => set_budget(&pack, "max_effects_per_intent", 1),
     }
     add_place_rules(&pack, "docks_street", &rule);
     support::stamp_pack_rev(&pack);
@@ -705,13 +706,13 @@ fn assert_budget_refusals(world: &World, expected: &str) {
 
 /// Set the budget's `key` line to `value`.
 pub(crate) fn set_budget(pack: &Path, key: &str, value: u64) {
-    let path = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&path).unwrap();
+    let file = pack.join("rules/budget.yaml");
+    let text = fs::read_to_string(&file).unwrap();
     let old = text
         .lines()
         .find(|line| line.starts_with(&format!("{key}:")))
         .unwrap_or_else(|| panic!("no {key} line"));
-    fs::write(&path, text.replacen(old, &format!("{key}: {value}"), 1)).unwrap();
+    fs::write(&file, text.replacen(old, &format!("{key}: {value}"), 1)).unwrap();
 }
 
 /// Rowan, seated, takes the street exit, then plays `then` in the same round.

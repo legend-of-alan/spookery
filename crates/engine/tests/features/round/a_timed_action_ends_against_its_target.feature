@@ -1,6 +1,6 @@
 Feature: A timed action ends against its target
 
-  Scenario: A ten-tick verb owned by the person it targets still finds its rule when it ends
+  Scenario: A ten-tick verb in the cast file of the actor it targets still finds its rule when it ends
     Given a docks pack where Aldric's cast file holds a ten-tick verb "ask" that lowers the target's rest
     When Rowan asks Aldric and the session plays until the action ends
     Then Aldric's rest is 2

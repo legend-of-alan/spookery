@@ -5,7 +5,7 @@ Feature: An intent the round has no room for is refused BUDGET
     When Harbormouse waits and Wren waits in the same round
     Then Wren's wait is refused BUDGET and nothing is left queued
 
-  Scenario: A rule over the state-key limit and every intent after it are refused BUDGET
+  Scenario: A rule over the state-key limit leaves its cost unpaid, and it and every intent after it are refused BUDGET
     Given the docks pack allows 1 state key per round and a row "overset" that costs 1 rest and sets 2 flags
     When Rowan plays overset and then Wren waits in the same round
     Then Rowan's overset and Wren's wait are both refused BUDGET and nothing is left queued

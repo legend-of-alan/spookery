@@ -70,10 +70,10 @@ fn the_stair_door_needs_the_key(world: &mut World) {
     do:
       - flag: { of: world, id: creaked, value: true }";
     round_play::add_place_rules(&pack, "docks_shop", bolt);
-    let path = pack.join("cast/mira.md");
-    let text = fs::read_to_string(&path).unwrap();
+    let cast_file = pack.join("cast/mira.md");
+    let text = fs::read_to_string(&cast_file).unwrap();
     fs::write(
-        &path,
+        &cast_file,
         text.replace("  eligible: true\n", "  eligible: false\n"),
     )
     .unwrap();
