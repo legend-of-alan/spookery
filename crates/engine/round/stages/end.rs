@@ -5,21 +5,21 @@ use crate::ecs::PendingAction;
 use crate::intent::Intent;
 use crate::Reason;
 
+use crate::round;
 use crate::round::stages::{apply, triggers};
-use crate::round::Round;
 
 /// End every due action, earliest first.
-pub(crate) fn run(round: &mut Round<'_>, until_ticks: u64) -> Result<(), Reason> {
+pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), Reason> {
     let due_actions = crate::rules::travel::take_due_actions(round.world, until_ticks)?;
     for due_action in due_actions {
         let PendingAction {
-            verb,
+            verb: verb_id,
             source,
             target,
             rule: rule_id,
         } = due_action.pending;
         let actor_id = &due_action.actor_id;
-        let intent = Intent::end(round.world, actor_id, source, &verb, target)?;
+        let intent = Intent::end(round.world, actor_id, source, &verb_id, target)?;
         let rule = round.canon.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
         apply::end(round, &intent, rule, due_action.until);
         triggers::run(round);

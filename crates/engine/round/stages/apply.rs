@@ -14,9 +14,9 @@ use crate::rules::travel;
 use crate::store::records::Step;
 use crate::Reason;
 
+use crate::round;
 use crate::round::stages::pick::{Candidate, Resolution};
 use crate::round::stages::triggers;
-use crate::round::{self, Round};
 
 /// What became of one rule's effects in `land`.
 pub(crate) enum Landing {
@@ -26,7 +26,11 @@ pub(crate) enum Landing {
     OverBudget,
 }
 
-pub(crate) fn run(round: &mut Round<'_>, candidates: Vec<Candidate<'_>>, time: &round::Time) {
+pub(crate) fn run(
+    round: &mut round::Round<'_>,
+    candidates: Vec<Candidate<'_>>,
+    time: &round::Time,
+) {
     let max_npcs = round.canon.budget.max_npcs_acting;
     let mut slots = 0u64;
     let mut keys_spent = false;
@@ -73,7 +77,7 @@ pub(crate) fn run(round: &mut Round<'_>, candidates: Vec<Candidate<'_>>, time: &
 /// Start an action at `at_ticks`: pay the start cost and the exit's, and count the act when the
 /// rule asks. An action that takes no time ends now. One that takes time is left pending
 /// until its ticks pass, and a walk puts the actor on the exit, in neither place.
-fn start(round: &mut Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
+fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
     let context = Context::new(round.canon, round.world, round.presence, intent);
     let exit = travel::find_exit(&context, rule).ok().flatten();
     let ticks = match travel::read_span_ticks(&context, rule) {
@@ -109,7 +113,7 @@ fn start(round: &mut Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> 
 
 /// Drop the actor's action under way, with no refund, if the gate still allows it now. Its
 /// end never runs.
-fn cancel(round: &mut Round<'_>, intent: &Intent) -> Landing {
+fn cancel(round: &mut round::Round<'_>, intent: &Intent) -> Landing {
     let context = Context::new(round.canon, round.world, round.presence, intent);
     if let Err(refusal) = gate::admit_cancel(&context) {
         refuse(round, intent, refusal);
@@ -129,7 +133,7 @@ fn cancel(round: &mut Round<'_>, intent: &Intent) -> Landing {
 
 /// Leave `rule` pending until `until_ticks`. A walk first puts the actor on its path.
 fn pend(
-    round: &mut Round<'_>,
+    round: &mut round::Round<'_>,
     intent: &Intent,
     rule: &Rule,
     exit: Option<Exit<'_>>,
@@ -163,7 +167,12 @@ fn pend(
 /// End an action at `at_ticks`: pay the end cost, count the act when the rule asks, keep
 /// the actor busy through the rule's cooldown, then land every effect the rule expands to, a
 /// walk's arrival stamped `at_ticks`. A refusal is journaled and the round goes on.
-pub(crate) fn end(round: &mut Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
+pub(crate) fn end(
+    round: &mut round::Round<'_>,
+    intent: &Intent,
+    rule: &Rule,
+    at_ticks: u64,
+) -> Landing {
     let context = Context::new(round.canon, round.world, round.presence, intent);
     let (ledger, actor_id) = (&mut round.ledger, intent.actor_id.as_ref());
     let roller = round.dice.build_roller(ledger, &rule.id, actor_id);
@@ -207,7 +216,7 @@ pub(crate) fn end(round: &mut Round<'_>, intent: &Intent, rule: &Rule, at_ticks:
     landing
 }
 
-fn count_act(round: &mut Round<'_>, intent: &Intent) -> Result<(), Reason> {
+fn count_act(round: &mut round::Round<'_>, intent: &Intent) -> Result<(), Reason> {
     let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
     let round_index = round.world.round_index;
     let mut actors = round.world.actors_mut();
@@ -228,7 +237,7 @@ fn classify_landing(reason: Reason) -> Landing {
 /// otherwise the effects and the rolls are kept and the rule takes its `Rule` step. The
 /// expansion's `Cause` decides the steps and who gets a refusal.
 pub(crate) fn land(
-    round: &mut Round<'_>,
+    round: &mut round::Round<'_>,
     intent: &Intent,
     rule: &Rule,
     expansion: Expansion,
@@ -263,8 +272,8 @@ pub(crate) fn land(
     Landing::Landed
 }
 
-/// Journal the refusal, and report it to the actor when that is a player.
-pub(crate) fn refuse(round: &mut Round<'_>, intent: &Intent, refusal: gate::Refusal) {
+/// Add the refusal to the ledger, and report it to the actor when that is a player.
+pub(crate) fn refuse(round: &mut round::Round<'_>, intent: &Intent, refusal: gate::Refusal) {
     let actor_id = intent.actor_id.as_ref();
     let actors = round.world.actors();
     if let Some(actor_id) = actor_id.filter(|id| actors.get::<component::ControlType>(id).is_pc()) {

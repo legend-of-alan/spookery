@@ -14,12 +14,12 @@ use crate::rules::grammar;
 use crate::rules::rule::{self, ChangeWatch, Rule};
 use crate::store::records::Step;
 
+use crate::round;
 use crate::round::stages::apply;
-use crate::round::Round;
 
 /// One trigger pass: fire the change rules the changes since the last pass match, and again on
 /// what they write, at most `max_trigger_depth` times. Every change record goes on the ledger.
-pub(crate) fn run(round: &mut Round<'_>) {
+pub(crate) fn run(round: &mut round::Round<'_>) {
     let max_depth = round.canon.budget.max_trigger_depth;
     let rules = list_change_rules(round.canon);
     let mut depth = 0u64;
@@ -97,7 +97,7 @@ fn match_rules<'c>(world: &ecs::World, rules: &[&'c Rule], changes: &[Change]) -
 
 /// Run a change rule for `subject_id`, or for no one on a world change, when its `if` holds. A
 /// refusal is journaled and told to nobody.
-fn fire(round: &mut Round<'_>, rule: &Rule, subject_id: Option<&ActorId>) {
+fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>) {
     let Ok(intent) = Intent::trigger(round.world, subject_id, &rule.id) else {
         return;
     };

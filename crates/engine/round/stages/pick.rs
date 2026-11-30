@@ -15,9 +15,9 @@ use crate::rules::habits::{self, is_player_at};
 use crate::rules::rule::{self, Rule, TargetKind};
 use crate::Reason;
 
+use crate::round;
 use crate::round::dice::build_shuffle_key;
 use crate::round::stages::apply;
-use crate::round::Round;
 
 /// One candidate and how pick left it for apply.
 pub(crate) struct Candidate<'c> {
@@ -39,7 +39,7 @@ pub(crate) enum Resolution<'c> {
 /// The queue and the habits, stamped, in priority order, cut to the budget, each with its rule.
 /// Each intent past the cut is refused `BUDGET`.
 pub(crate) fn run<'r>(
-    round: &mut Round<'r>,
+    round: &mut round::Round<'r>,
     queue: &[Intent],
 ) -> Result<Vec<Candidate<'r>>, Reason> {
     let (canon, presence) = (round.canon, round.presence);
@@ -128,11 +128,11 @@ fn check_unique_ids(intents: &[Intent]) -> Result<(), Reason> {
     Ok(())
 }
 
-/// Who acts first: players, then a claimed target, then the shuffle.
+/// Who acts first: players, then an intent that touches a present player, then the shuffle.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Priority {
     actor: ActorRank,
-    claim: SeatedRank,
+    touch: TouchRank,
     shuffle: [u8; 32],
 }
 
@@ -143,9 +143,9 @@ enum ActorRank {
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum SeatedRank {
-    Claimed,
-    Unclaimed,
+enum TouchRank {
+    PresentPlayer,
+    Other,
 }
 
 /// Player lines that share a priority keep the queue order. NPC ties shuffle.
@@ -164,19 +164,19 @@ fn build_priority(
         ),
         None => (ActorRank::Npc, [0u8; 32]),
     };
-    let claim = if touches_seated_player(canon, world, presence, intent) {
-        SeatedRank::Claimed
+    let touch = if touches_present_player(canon, world, presence, intent) {
+        TouchRank::PresentPlayer
     } else {
-        SeatedRank::Unclaimed
+        TouchRank::Other
     };
     Priority {
         actor,
-        claim,
+        touch,
         shuffle,
     }
 }
 
-fn touches_seated_player(
+fn touches_present_player(
     canon: &Canon,
     world: &ecs::World,
     presence: &Presence,

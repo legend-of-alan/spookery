@@ -8,11 +8,11 @@ use crate::store::records::RoundRecord;
 use crate::store::{self, RULES_REV};
 use crate::Reason;
 
+use crate::round;
 use crate::round::stages::recipient_filter;
-use crate::round::{self, Round};
 
 /// What the round showed, its reports taken off the ledger. A live round adds its commit outcome.
-pub(crate) fn take_output(round: &mut Round<'_>) -> round::Output {
+pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
     let mut output = round::Output {
         reports: std::mem::take(&mut round.ledger.reports),
         dice: round.ledger.dice.clone(),
@@ -29,7 +29,7 @@ pub(crate) fn take_output(round: &mut Round<'_>) -> round::Output {
 /// Write the record of `round`, which played `queue`, and commit it to the pack at `root`
 /// under `write_guard`.
 pub(crate) fn run(
-    round: &mut Round<'_>,
+    round: &mut round::Round<'_>,
     root: &Path,
     time: round::Time,
     queue: &[Intent],

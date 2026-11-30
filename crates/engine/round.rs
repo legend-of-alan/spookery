@@ -28,7 +28,7 @@ use crate::Reason;
 
 use crate::round::stages::{advance, apply, end, pick, record, triggers};
 
-/// A round under way, which its stages share. `run_stages` builds it.
+/// A round under way, which every stage after `advance` shares.
 pub(crate) struct Round<'r> {
     pub world: &'r mut ecs::World,
     pub canon: &'r Canon,
@@ -50,7 +50,7 @@ pub struct Output {
     pub commit: Option<store::Outcome>,
 }
 
-/// Play the rounds `real_hours` of absence earn, at an empty table. A short absence plays one.
+/// Play the rounds `real_hours` of absence earn, with no player present. A short absence plays one.
 pub(crate) fn run_idle(
     session: &mut session::Session,
     wall: &str,
@@ -68,7 +68,7 @@ pub(crate) fn run_idle(
     Ok(())
 }
 
-/// How many rounds `real_hours` of empty-table absence earn, within the budget's caps.
+/// How many rounds `real_hours` with no player present earn, within the budget's caps.
 fn count_idle(budget: &Budget, real_hours: u64) -> Result<u64, Reason> {
     let every = budget.round_every_real_seconds;
     let idle_ticks = budget.idle_ticks_per_round;
@@ -85,33 +85,32 @@ fn count_idle(budget: &Budget, real_hours: u64) -> Result<u64, Reason> {
     Ok(printed.min(budget.idle_catchup_max_rounds).min(by_ticks))
 }
 
-/// Keep playing while a seated PC is still busy. The burst starts only when every
-/// seated PC is busy. `already` counts a round this call did not play, and the burst
-/// stops at `max_fastforward_rounds` including that round.
+/// Keep playing while a present PC is still busy. It starts only when every
+/// present PC is busy, and stops at `max_fastforward_rounds`, counting the `rounds_played`
+/// before this call.
 pub(crate) fn fast_forward(
     session: &mut session::Session,
     presence: &Presence,
     wall: &str,
-    already: u32,
+    mut rounds_played: u32,
 ) -> Result<Vec<Output>, Reason> {
     let cap = session.budget().max_fastforward_rounds;
     let busy = list_busy(session, presence);
     if busy.is_empty() || busy.contains(&false) {
         return Ok(Vec::new());
     }
-    let mut ran = already;
     let mut outputs = Vec::new();
-    while u64::from(ran) < cap
+    while u64::from(rounds_played) < cap
         && list_busy(session, presence).contains(&true)
         && session.queued_intents().is_empty()
     {
         outputs.push(run(session, presence, wall, true)?);
-        ran += 1;
+        rounds_played += 1;
     }
     Ok(outputs)
 }
 
-/// Whether each seated PC is busy at the current world time.
+/// Whether each present PC is busy at the current world time.
 fn list_busy<Lock>(session: &session::Session<Lock>, presence: &Presence) -> Vec<bool> {
     let (world, actors) = (session.world(), session.world().actors());
     presence
@@ -140,7 +139,7 @@ pub(crate) fn run(
     })
 }
 
-/// Play the queue a journal line kept, in memory, with the seats it recorded.
+/// Play the queue a journal line kept, in memory, with the presence it recorded.
 pub(crate) fn replay(
     session: &mut session::Session<()>,
     wall: &str,
@@ -156,9 +155,8 @@ pub(crate) fn replay(
     })
 }
 
-/// Every stage but `record`, in order, on `world`, which has a round open on it. Returns
-/// the round to record and its time. The candidates' rules borrow the canon, not the world,
-/// while the later stages write it.
+/// Run the stages before `record`, in order, on `world`, which has a round open on it. Returns
+/// the round to record and its time.
 fn run_stages<'r>(
     canon: &'r Canon,
     world: &'r mut ecs::World,

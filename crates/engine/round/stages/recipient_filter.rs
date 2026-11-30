@@ -1,13 +1,13 @@
-//! Decide what the GM and each viewer may see and hear.
+//! Decide what the GM and each viewer may see.
 
 use crate::ecs::id::ActorId;
-use crate::round::{self, Round};
+use crate::round;
 use crate::rules::visibility::{self, Recipient, RecipientLine, ViewerChanges};
 
 /// Choose narrate lines and build each viewer's change summary.
 /// With no player present, only the GM gets a summary. Writes `changed_keys`, `lines` and `seen`
 /// on `output`.
-pub(crate) fn run(round: &Round<'_>, output: &mut round::Output) {
+pub(crate) fn run(round: &round::Round<'_>, output: &mut round::Output) {
     let (canon, world) = (round.canon, &*round.world);
     let (changes, effects) = (&round.ledger.changes, &round.ledger.effects);
     let gm = visibility::show_to(canon, world, &Recipient::Gm, changes, effects);
