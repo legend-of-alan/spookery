@@ -80,17 +80,17 @@ pub(crate) struct Savepoint {
 }
 
 impl ecs::World {
-    /// Open a round on this save that may change `max_changed_keys` keys and write
+    /// Open a round on this world that may change `max_state_keys_mutated` keys and write
     /// `max_memory_writes` memories. Opening it on writes not yet accepted would forget what the
     /// round counted, so that panics in every build.
-    pub(crate) fn open_round(&mut self, max_changed_keys: u64, max_memory_writes: u64) {
+    pub(crate) fn open_round(&mut self, max_state_keys_mutated: u64, max_memory_writes: u64) {
         let transaction = &mut self.transaction;
         assert!(
             transaction.change_no == 0,
             "a round opened on unaccepted writes"
         );
         transaction.limits = Some(Limits {
-            keys: usize::try_from(max_changed_keys).unwrap_or(usize::MAX),
+            keys: usize::try_from(max_state_keys_mutated).unwrap_or(usize::MAX),
             memory_writes: max_memory_writes,
         });
     }
