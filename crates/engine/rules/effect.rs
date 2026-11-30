@@ -207,14 +207,14 @@ impl Effect {
                 delta,
                 max,
             } => match (actor_id, place_id) {
-                (None, Some(place_id)) if !defs.places.contains_key(&place_id) => {
-                    Err(Reason::UnknownId)
-                }
                 (Some(actor_id), None) => {
                     (world.actors_mut().get_mut::<component::Item>(&actor_id))
                         .shift(&id, delta, max)
                 }
                 (None, Some(place_id)) => {
+                    if !defs.places.contains_key(&place_id) {
+                        return Err(Reason::UnknownId);
+                    }
                     (world.places_mut().get_mut::<component::Item>(&place_id))
                         .shift(&id, delta, max)
                 }
@@ -394,12 +394,12 @@ mod tests {
             (entity::Id::Path("nowhere".into()), "open"),
             (entity::Id::Story("nowhere".into()), "lit"),
         ] {
-            let kind = Kind::Flag {
+            let flag = Kind::Flag {
                 entity_id,
                 flag_id: flag_id.to_string(),
                 value: true,
             };
-            let effect = Effect::new(None, "", kind);
+            let effect = Effect::new(None, "", flag);
             let message = format!("the pack does not define the entity of {effect}");
             let applied = effect.apply(&defs, world, &Presence::default(), &intent);
             assert_eq!(applied, Err(Reason::UnknownId), "{message}");

@@ -43,8 +43,8 @@ impl Mut<'_, entity::Actors, Item> {
     pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.shift_entry(entry_id, delta, max)?;
         let actors = Reader::new(&*self.writer.components);
-        let wielded = actors.get::<WieldedItem>(self.id).get();
-        if wielded.is_some_and(|item_id| !actors.get::<Item>(self.id).contains(item_id)) {
+        let wielded_item_id = actors.get::<WieldedItem>(self.id).get();
+        if wielded_item_id.is_some_and(|item_id| !actors.get::<Item>(self.id).contains(item_id)) {
             (self.writer.get_mut::<WieldedItem>(self.id)).set(None)?;
         }
         Ok(())

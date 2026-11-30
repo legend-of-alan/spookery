@@ -66,7 +66,7 @@ entity::has!(Actors, Act, acts: undo::Store<BTreeMap<ActorId, Act>>);
 impl Reader<'_, Actors> {
     /// Whether the save lists actor `id`.
     pub fn contains(self, id: &ActorId) -> bool {
-        entity::Collection::allows_write(self.components, id)
+        self.components.control_type.contains_key(id)
     }
 
     /// Each store's key, as the save writes it, with each actor id that store lists. The

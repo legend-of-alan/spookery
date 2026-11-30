@@ -23,7 +23,7 @@ pub(crate) fn apply(
 ) -> Result<(), Reason> {
     let def = defs.modifiers.get(modifier_id).ok_or(Reason::UnknownId)?;
     let entity_id = pack_defs::entity::Id::Actor(actor_id.clone());
-    let (meter_def, meter) = meter::read_with_def(defs, world, &entity_id, &def.meter_id)?;
+    let (meter_def, current) = meter::read_with_def(defs, world, &entity_id, &def.meter_id)?;
     let now_ticks = world.world_time;
     let modifiers = world.actors().get::<Modifier>(actor_id);
     let previous = modifiers.get(modifier_id);
@@ -42,7 +42,7 @@ pub(crate) fn apply(
         let meter_key = change::Key::new(Meter::ID, entity_id.as_ref(), Some(&def.meter_id));
         world.count_key(&meter_key)?;
     }
-    meter::clamp_value(meter_def, &meter, sum_with_next?)?;
+    meter::clamp_value(meter_def, &current, sum_with_next?)?;
     (world.actors_mut().get_mut::<Modifier>(actor_id)).set(modifier_id, Some(next))
 }
 

@@ -72,10 +72,10 @@ pub(crate) struct Savepoint {
     state_rev: u64,
     last_round_at: String,
     change_no: u64,
-    keys: usize,
-    reports: usize,
+    key_count: usize,
+    report_count: usize,
     taken_count: usize,
-    memories: usize,
+    memory_count: usize,
     memory_writes: u64,
 }
 
@@ -103,10 +103,10 @@ impl ecs::World {
             state_rev: save.state_rev,
             last_round_at: save.last_round_at.clone(),
             change_no: transaction.change_no,
-            keys: transaction.key_order.len(),
-            reports: transaction.reports.len(),
+            key_count: transaction.key_order.len(),
+            report_count: transaction.reports.len(),
             taken_count: transaction.taken_count,
-            memories: transaction.memories.len(),
+            memory_count: transaction.memories.len(),
             memory_writes: transaction.memory_writes,
         }
     }
@@ -124,12 +124,12 @@ impl ecs::World {
         save.last_round_at = point.last_round_at;
         let transaction = &mut self.transaction;
         transaction.change_no = point.change_no;
-        for key in transaction.key_order.drain(point.keys..) {
+        for key in transaction.key_order.drain(point.key_count..) {
             transaction.keys.remove(&key);
         }
-        transaction.reports.truncate(point.reports);
+        transaction.reports.truncate(point.report_count);
         transaction.taken_count = point.taken_count;
-        transaction.memories.truncate(point.memories);
+        transaction.memories.truncate(point.memory_count);
         transaction.memory_writes = point.memory_writes;
     }
 

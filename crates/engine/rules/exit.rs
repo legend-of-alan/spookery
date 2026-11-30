@@ -1,5 +1,5 @@
-//! A path as an exit from a place it leaves, the flag that opens it, and the getters of the pack's
-//! paths.
+//! A path as an exit from a place it leaves, the flag that opens it, and the pack's paths by id,
+//! by place and in file order.
 
 use crate::ecs::component::ActorLocation;
 use crate::pack_defs;

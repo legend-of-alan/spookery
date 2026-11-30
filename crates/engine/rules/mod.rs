@@ -1,5 +1,5 @@
-//! Conditions, costs, gates, travel, rolls, effects, meters, modifiers, visibility, the player's
-//! text and the expression language.
+//! Conditions, costs, gates, travel, rolls, effects, meters, modifiers, net changes, visibility,
+//! the player's text and the expression language.
 
 pub(crate) mod cond;
 pub(crate) mod context;

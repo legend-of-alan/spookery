@@ -93,8 +93,8 @@ pub(crate) fn pay(
     for (item_id, expr) in &cost.items {
         let context = Context::new(defs, world, presence, intent);
         let count = build_item_count(eval::eval(&context, expr)?)?;
-        let taken = -i64::from(count);
-        match (world.actors_mut().get_mut::<component::Item>(actor_id)).shift(item_id, taken, None)
+        let delta = -i64::from(count);
+        match (world.actors_mut().get_mut::<component::Item>(actor_id)).shift(item_id, delta, None)
         {
             Err(Reason::Budget) => return Err(Reason::Budget),
             Err(_) => return Err(Reason::CantAfford),

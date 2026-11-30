@@ -127,7 +127,7 @@ fn roll_node(context: &Context, expr: &Expr, dice: &mut dyn Dice) -> Result<Show
                 faces,
             })
         }
-        Expr::Meter { of, id, .. } => Ok(ShownValue::from(read_meter(context, of, id)?)),
+        Expr::Meter { of, id, .. } => Ok(ShownValue::from(read_meter_value(context, of, id)?)),
         Expr::Let { id, keep } => {
             let stored = (context.lets.iter())
                 .find(|stored| stored.id == *id)
@@ -221,7 +221,7 @@ fn show_neg(text: &str) -> String {
     }
 }
 
-fn read_meter(
+fn read_meter_value(
     context: &Context,
     of: &pack_defs::grammar::Object,
     meter_id: &str,

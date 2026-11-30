@@ -52,17 +52,17 @@ fn build_meter_change(
     previous_sum: Option<Result<i64, Reason>>,
 ) -> Change {
     let (entity_id, meter_id) = (&key.entity_id, key.entry_id.as_deref().unwrap_or_default());
-    let Ok((def, meter)) = meter::read_with_def(defs, world, entity_id, meter_id) else {
+    let Ok((def, current)) = meter::read_with_def(defs, world, entity_id, meter_id) else {
         return Change::new(key, None, None);
     };
-    let previous = previous_row.map_or(meter, |row| row.unwrap_or(Meter::from_def(def)));
-    let sum = modifier::sum(world, entity_id, meter_id);
-    let build_value = |meter: Meter, sum: Result<i64, Reason>| {
-        let value = sum.and_then(|sum| meter::clamp_value(def, &meter, sum));
+    let previous_meter = previous_row.map_or(current, |row| row.unwrap_or(Meter::from_def(def)));
+    let modifier_sum = modifier::sum(world, entity_id, meter_id);
+    let build_value = |unmodified: Meter, modifier_sum: Result<i64, Reason>| {
+        let value = modifier_sum.and_then(|sum| meter::clamp_value(def, &unmodified, sum));
         value.ok().map(ChangeValue::Number)
     };
-    let before = build_value(previous, previous_sum.unwrap_or(sum));
-    Change::new(key, before, build_value(meter, sum))
+    let before = build_value(previous_meter, previous_sum.unwrap_or(modifier_sum));
+    Change::new(key, before, build_value(current, modifier_sum))
 }
 
 #[cfg(test)]
@@ -100,8 +100,8 @@ mod tests {
         assert_eq!(world.read_key_count(), 1, "and still counted");
         modifier::apply(&defs, &mut world, &mira, "fatigue", -2, 99).unwrap();
         assert_eq!(read_rest(&world), Ok(1));
-        let taken = (world.actors_mut().get_mut::<Modifier>(&mira)).set("fatigue", None);
-        taken.unwrap();
+        let removed = (world.actors_mut().get_mut::<Modifier>(&mira)).set("fatigue", None);
+        removed.unwrap();
         let changes = take(&defs, &mut world);
         assert_eq!(changes, [], "the meter and the modifier are dropped");
         assert_eq!(

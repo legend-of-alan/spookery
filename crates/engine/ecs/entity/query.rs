@@ -13,15 +13,16 @@ pub(in crate::ecs) type Ids<'a, E> =
     Box<dyn Iterator<Item = &'a <E as entity::Collection>::Id> + 'a>;
 
 /// What a query reads from each entity: a component, for an actor also its id or an `Option` of a
-/// component, or a tuple of up to four of them. `&C` gives the value of a component an entity holds one of, and a
-/// `component::Ref` of one it holds many of, by entry id.
+/// component, or a tuple of up to four of them. `&C` gives the value of a component an entity
+/// holds one of, and a `component::Ref` of one it holds many of, by entry id.
 pub trait QueryData<E: entity::Collection> {
     // repeats module: mirrors Bevy's QueryData (Naming rule 8)
     type Item<'a>
     where
         E: 'a;
 
-    /// The ids of the entities that have the first component this reads, or `None` when it reads none.
+    /// The ids of the entities that have the first component this reads, or `None` when it reads
+    /// none.
     fn list_candidate_ids<'a>(_: Reader<'a, E>) -> Option<Ids<'a, E>> {
         None
     }
@@ -33,7 +34,8 @@ pub trait QueryData<E: entity::Collection> {
 /// Which entities a query keeps: `With<C>`, `Without<C>`, or a tuple of up to four of them.
 pub trait QueryFilter<E: entity::Collection> {
     // repeats module: mirrors Bevy's QueryFilter (Naming rule 8)
-    /// The ids of the entities that have the first component this requires, or `None` when it requires none.
+    /// The ids of the entities that have the first component this requires, or `None` when it
+    /// requires none.
     fn list_candidate_ids<'a>(_: Reader<'a, E>) -> Option<Ids<'a, E>> {
         None
     }

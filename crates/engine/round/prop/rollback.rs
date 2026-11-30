@@ -130,7 +130,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
 struct OpenSavepoint {
     point: crate::ecs::Savepoint,
     saved: String,
-    keys: usize,
+    key_count: usize,
 }
 
 fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<(), TestCaseError> {
@@ -139,24 +139,24 @@ fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<
     world.open_round();
     let intent = build_mira_intent();
     let mira = ActorId::from("mira");
-    let open_at = |world: &ecs::World| OpenSavepoint {
+    let build_open_savepoint = |world: &ecs::World| OpenSavepoint {
         point: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
-        keys: world.read_key_count(),
+        key_count: world.read_key_count(),
     };
-    let mut open = vec![open_at(&world)];
+    let mut open_savepoints = vec![build_open_savepoint(&world)];
     let mut taken = parse_world(start_save, defs);
     for (index, step) in steps.iter().enumerate() {
         match step {
-            Step::Savepoint => open.push(open_at(&world)),
-            Step::Rollback if open.len() > 1 => {
-                let at = open.pop().expect("an open savepoint");
-                roll_back(&mut world, at)?;
+            Step::Savepoint => open_savepoints.push(build_open_savepoint(&world)),
+            Step::Rollback if open_savepoints.len() > 1 => {
+                let savepoint = open_savepoints.pop().expect("an open savepoint");
+                roll_back(&mut world, savepoint)?;
             }
             Step::Rollback => {}
-            Step::Take if open.len() == 1 => {
+            Step::Take if open_savepoints.len() == 1 => {
                 let changes = net_change::take(defs, &mut world);
-                check_moved_meters_reported(&taken, &world, &changes)?;
+                check_changed_meters_reported(&taken, &world, &changes)?;
                 taken = parse_world(&save::emit(&world).expect("the save writes"), defs);
             }
             Step::Take => {}
@@ -204,8 +204,8 @@ fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<
             }
         }
     }
-    while let Some(at) = open.pop() {
-        roll_back(&mut world, at)?;
+    while let Some(savepoint) = open_savepoints.pop() {
+        roll_back(&mut world, savepoint)?;
     }
     if !net_change::take(defs, &mut world).is_empty() {
         return Err(TestCaseError::fail("a rolled-back write is still reported"));
@@ -213,20 +213,20 @@ fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<
     Ok(())
 }
 
-fn roll_back(world: &mut ecs::World, at: OpenSavepoint) -> Result<(), TestCaseError> {
-    world.rollback(at.point);
+fn roll_back(world: &mut ecs::World, savepoint: OpenSavepoint) -> Result<(), TestCaseError> {
+    world.rollback(savepoint.point);
     let now = save::emit(world).expect("the save writes");
-    if now != at.saved {
+    if now != savepoint.saved {
         return Err(TestCaseError::fail(format!(
             "the rollback left\n{now}\ninstead of\n{}",
-            at.saved
+            savepoint.saved
         )));
     }
-    if world.read_key_count() != at.keys {
+    if world.read_key_count() != savepoint.key_count {
         return Err(TestCaseError::fail(format!(
             "the rollback left {} keys counted instead of {}",
             world.read_key_count(),
-            at.keys
+            savepoint.key_count
         )));
     }
     Ok(())
@@ -234,7 +234,7 @@ fn roll_back(world: &mut ecs::World, at: OpenSavepoint) -> Result<(), TestCaseEr
 
 /// Every actor meter whose value differs between `taken` and `now` is in `changes`, with the
 /// value it had at the last take and the value it has now.
-fn check_moved_meters_reported(
+fn check_changed_meters_reported(
     taken: &ecs::World,
     now: &ecs::World,
     changes: &[Change],
@@ -253,14 +253,14 @@ fn check_moved_meters_reported(
         if before == after {
             continue;
         }
-        let moved = Change {
+        let expected_change = Change {
             key: change::Key::new(Meter::ID, entity::IdRef::Actor(actor_id), Some(meter_id)),
             before,
             after,
         };
-        if !changes.contains(&moved) {
+        if !changes.contains(&expected_change) {
             return Err(TestCaseError::fail(format!(
-                "{moved:?} is missing from {changes:?}"
+                "{expected_change:?} is missing from {changes:?}"
             )));
         }
     }

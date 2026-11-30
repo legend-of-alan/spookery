@@ -55,9 +55,9 @@ impl Ref<'_, entity::Actors, Modifier> {
 }
 
 impl Mut<'_, entity::Actors, Modifier> {
-    /// Put `next` on as modifier `entry_id`, `None` taking it off. When the stacks change it reports the
-    /// meter's key with what the modifiers added before, and the change is read when the changes
-    /// are taken. Taking one off checks no parent: the entry is its own evidence.
+    /// Put `next` on as modifier `entry_id`, `None` taking it off. When the stacks change it
+    /// reports the meter's key with what the modifiers added before, and the change is read when
+    /// the changes are taken. Taking one off checks no parent: the entry is its own evidence.
     pub fn set(&mut self, entry_id: &str, next: Option<Modifier>) -> Result<(), Reason> {
         let modifiers = Reader::new(&*self.writer.components).get::<Modifier>(self.id);
         let previous = modifiers.get(entry_id);

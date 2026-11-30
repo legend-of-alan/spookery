@@ -77,7 +77,7 @@ fn read_stacks(pack: &Path, id: &str) -> Vec<i64> {
         .unwrap_or_default()
 }
 
-/// How far rowan's modifiers hold `meter` below its stored base and offset.
+/// How far rowan's modifiers hold meter `meter_id` below its stored base and offset.
 fn read_meter_drop(pack: &Path, meter_id: &str) -> i64 {
     let now = replay_world(pack);
     let entity_id = entity::Id::Actor("rowan".into());

@@ -1,4 +1,4 @@
-//! An entity's meters, read and moved against the pack's defs.
+//! An entity's meters, read and shifted against the pack's defs.
 
 use crate::ecs::component::Meter;
 use crate::ecs::{self, entity};
@@ -16,11 +16,11 @@ pub(crate) fn read_value(
     entity_id: &pack_defs::entity::Id,
     meter_id: &str,
 ) -> Result<i64, Reason> {
-    let (def, meter) = read_with_def(defs, world, entity_id, meter_id)?;
-    clamp_value(def, &meter, modifier::sum(world, entity_id, meter_id)?)
+    let (def, current) = read_with_def(defs, world, entity_id, meter_id)?;
+    clamp_value(def, &current, modifier::sum(world, entity_id, meter_id)?)
 }
 
-/// Move meter `meter_id` on `entity_id` by `delta` inside its bounds. A meter back at the pack's
+/// Shift meter `meter_id` on `entity_id` by `delta` inside its bounds. A meter back at the pack's
 /// base leaves the save. `UNKNOWN_ID` when the entity does not carry the meter.
 pub(crate) fn shift(
     defs: &PackDefs,
@@ -29,12 +29,15 @@ pub(crate) fn shift(
     meter_id: &str,
     delta: i64,
 ) -> Result<(), Reason> {
-    let (def, meter) = read_with_def(defs, world, entity_id, meter_id)?;
-    let offset = meter.offset.checked_add(delta).ok_or(Reason::OutOfRange)?;
-    if !is_storable(def, meter.base, offset) {
+    let (def, current) = read_with_def(defs, world, entity_id, meter_id)?;
+    let offset = current
+        .offset
+        .checked_add(delta)
+        .ok_or(Reason::OutOfRange)?;
+    if !is_storable(def, current.base, offset) {
         return Err(Reason::OutOfRange);
     }
-    let next = Meter { offset, ..meter };
+    let next = Meter { offset, ..current };
     let next = (next != Meter::from_def(def)).then_some(next);
     (world.entities_mut().get_mut::<Meter>(entity_id)).set(meter_id, next)
 }

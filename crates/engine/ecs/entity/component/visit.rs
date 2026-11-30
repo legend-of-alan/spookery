@@ -19,7 +19,7 @@ impl Mut<'_, entity::Actors, Visit> {
     pub fn set(&mut self, place_id: &str, path_ids: Vec<String>) -> Result<(), Reason> {
         self.check_write()?;
         let entry = (self.id.clone(), place_id.to_string());
-        let (visited, transaction) = self.store_mut();
-        visited.set(transaction, entry, Some(path_ids), [])
+        let (store, transaction) = self.store_mut();
+        store.set(transaction, entry, Some(path_ids), [])
     }
 }

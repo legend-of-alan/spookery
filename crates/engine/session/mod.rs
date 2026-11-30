@@ -178,7 +178,8 @@ impl Session {
     ) -> Result<tape::Record, Reason> {
         let text = check_speech_text(text)?.to_string();
         let actors = self.world.actors();
-        let here_place_id = speaker_id.and_then(|id| actors.get::<component::Place>(id).place_id());
+        let speaker_place_id =
+            speaker_id.and_then(|id| actors.get::<component::Place>(id).place_id());
         let to = match audience {
             Some(Audience::Actor(actor_id))
                 if !actors.contains(&ActorId::from(actor_id.as_str())) =>
@@ -187,8 +188,7 @@ impl Session {
             }
             Some(Audience::Place(place_id))
                 if speaker_id.is_some()
-                    && here_place_id
-                        .is_none_or(|here_place_id| here_place_id != place_id.as_str()) =>
+                    && speaker_place_id.is_none_or(|id| id != place_id.as_str()) =>
             {
                 return Err(Reason::Schema);
             }
@@ -198,7 +198,7 @@ impl Session {
                 return Err(Reason::Schema);
             }
             Some(audience) => audience.clone(),
-            None => Audience::Place(here_place_id.ok_or(Reason::Schema)?.to_string()),
+            None => Audience::Place(speaker_place_id.ok_or(Reason::Schema)?.to_string()),
         };
         let recipient_ids = list_recipient_ids(&self.world, presence, speaker_id, &to);
         let from_name = match speaker_id {

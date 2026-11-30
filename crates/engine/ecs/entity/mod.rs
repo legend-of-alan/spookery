@@ -1,5 +1,5 @@
 //! The entities: each collection's stores and the components it registers, how rules spell any
-//! entity's id, and the borrowed form the defs' getters take.
+//! entity's id, and the borrowed form the defs' `get_*` methods take.
 
 mod actors;
 pub mod component;
@@ -141,7 +141,7 @@ impl fmt::Display for pack_defs::entity::Id {
     }
 }
 
-/// An entity by reference, for the defs' getters: no id is cloned to ask what an entity
+/// An entity by reference, for the defs' `get_*` methods: no id is cloned to ask what an entity
 /// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdRef<'a> {
@@ -152,7 +152,7 @@ pub enum IdRef<'a> {
     Global,
 }
 
-/// An entity's id, lent as the `IdRef` the defs' getters take.
+/// An entity's id, lent as the `IdRef` the defs' `get_*` methods take.
 pub trait AsIdRef {
     fn as_id_ref(&self) -> IdRef<'_>;
 }

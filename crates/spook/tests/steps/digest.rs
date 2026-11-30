@@ -6,7 +6,7 @@ use cucumber::{given, then, when};
 use spookery::protocol::ItemStack;
 use spookery_engine::{component, entity, globals, Note, Presence};
 
-use crate::support::{read_meter, run_spook};
+use crate::support::{self, run_spook};
 use crate::World;
 
 use super::host;
@@ -63,7 +63,7 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
         Some(4u32)
     );
     let rowan = entity::Id::Actor("rowan".into());
-    let debt = read_meter(&now, &rowan, "assassination_debt").unwrap();
+    let debt = support::read_meter(&now, &rowan, "assassination_debt").unwrap();
     assert_eq!((debt.base, debt.offset), (2, 0));
 }
 

@@ -31,7 +31,7 @@ impl Mut<'_, entity::Actors, WieldedItem> {
         if item_id.is_some_and(|item_id| !items.contains(item_id)) {
             return Err(Reason::MissingItem);
         }
-        let (id, (wielded, transaction)) = (self.id.clone(), self.store_mut());
-        wielded.set(transaction, id, item_id.map(String::from), reports)
+        let (id, (store, transaction)) = (self.id.clone(), self.store_mut());
+        store.set(transaction, id, item_id.map(String::from), reports)
     }
 }
