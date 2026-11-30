@@ -40,6 +40,16 @@ Every issue gets a priority label from `P0` (most urgent) to `P3` (least urgent)
 - **Test it once.** Each behavior gets one test, at the layer where a player, GM or pack author sees it. [Testing](#testing) lists what that rules out.
 - **Libraries are for others too.** `protocol` and `agent` exist so other clients and GMs can be written. That a crate has one consumer in this repository today is not a reason to fold it into that consumer.
 
+## Reference designs
+
+These products are inspirations only. They did not endorse this project, and no code or art was copied from them.
+
+**Bevy**, for code structure. Borrow the split. The ECS (`ecs/`) is generic machinery for entities, components, queries and the undo transaction. Read-only pack defs (canon) are shared data that entities point to by id. Gameplay in `rules/` and `round/` reads both. Don't borrow real-time frames, Bevy's system scheduler, or a plugin system.
+
+**Old School RuneScape**, for the runtime. Old School RuneScape is MUD-descended. Borrow a tick as the unit of game time, queued player intents, an authoritative host, and persistent state kept in a journal. State is a journal (event sourcing, like a database transaction). Each round commits all-or-nothing, and `spook verify` can replay and check it. Don't borrow its client, its graphics, or its scale.
+
+**MUDs**, for the player experience and heritage. Borrow a persistent text world of places and exits that players and NPCs share, and the plain command line players type into (`spook play`, including `--plain`). Don't borrow telnet as the transport (the game port is WebSocket), or hardcoded places (a pack is data).
+
 ## Testing
 
 A test earns its place by failing when something a player, GM or pack author would notice changes. Check a new test against this list before you add it.
