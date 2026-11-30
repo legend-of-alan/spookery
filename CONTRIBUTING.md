@@ -20,16 +20,16 @@ Dependencies use normal caret versions, like `"1.4"`. An exact `=` pin needs a w
 
 ## Issues and PRs
 
-Issue titles are plain sentences. Every issue gets an area label and a size label.
+Issue titles are plain sentences. Every issue gets an area label, a size label, and a type label, which is `enhancement`, `bug` or `documentation`. It also gets a priority label from `P0` (most urgent) to `P3` (least urgent), except an `idea`, which carries none. Phases are milestones.
 
 A PR squashes into one commit titled after the PR, so the title starts with the first letter of its issue's area label and ends with its size label, like `N: Rename Hangup to Close [S]`. CI checks it.
-
-Every issue gets a priority label from `P0` (most urgent) to `P3` (least urgent), except an `idea`, which carries none. It also gets a type label, which is `enhancement`, `bug` or `documentation`. Phases are milestones.
 
 ## Design principles
 
 - **Keep it simple.** The best fix is often deleting code, not adding it. Before you write something new, check whether you can remove, reuse or derive what you need from what's already there. Build only as much as the job needs. CI shows a `Net: +N production, +M tests` notice on its check run for the lines it adds or removes. If it grows the code, say why in the PR body. Simple means no unnecessary abstractions, not cramming distinct jobs into one file: split a growing or mixed-job file into focused modules.
 - **Folders mirror the architecture.** Engine code, such as `ecs/` (component stores, queries and the undo transaction), lives apart from gameplay, such as Canon pack definitions, Save and rules. A lower layer never imports a higher one. The engine crate holds both on purpose, but the concepts are not mixed.
+- **A file reads top-down.** Put the public entry point first and the helpers below it, in the order they're called. Group code by the job it does, not by item type (all structs, then all functions).
+- **Similar modules share a shape.** Sibling modules that do parallel jobs, such as the round stages in `round/stages/`, use the same file layout, the same entry point name and signature, and the same section order. Then learning one teaches the rest.
 - **Say it once.** Each message, rule, check or format should live in one place. If you find the same thing in two places, merge them instead of adding a flag to keep them in sync.
 - **Derive only what a use needs.** A type derives or implements a trait, such as `Clone`, `PartialEq`, `Default` or `Serialize`, only when a use needs it. Game-state and authority types, such as `World`, `Save`, `Canon`, their collections and their `undo::Store`s, have one owner and never implement `Clone`, derived or by hand. Move, borrow, share an immutable value through an `Arc`, or build a fresh one instead. Only small values, such as ids, components, one rule or an effect, may be `Clone`. Reviewers check this, not CI.
 - **No side doors.** Tests should use the same code path as the real program. If a test needs a shortcut, fix the test or the design.
