@@ -153,8 +153,8 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
         match step {
             Step::Savepoint => open_savepoints.push(build_open_savepoint(&world)),
             Step::Rollback if open_savepoints.len() > 1 => {
-                let savepoint = open_savepoints.pop().expect("an open savepoint");
-                roll_back(&mut world, savepoint)?;
+                let open_savepoint = open_savepoints.pop().expect("an open savepoint");
+                roll_back(&mut world, open_savepoint)?;
             }
             Step::Rollback => {}
             Step::Take if open_savepoints.len() == 1 => {
@@ -197,8 +197,8 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
             }
         }
     }
-    while let Some(savepoint) = open_savepoints.pop() {
-        roll_back(&mut world, savepoint)?;
+    while let Some(open_savepoint) = open_savepoints.pop() {
+        roll_back(&mut world, open_savepoint)?;
     }
     if !net_change::take(defs, &mut world).is_empty() {
         return Err(TestCaseError::fail("a rolled-back write is still reported"));
@@ -208,21 +208,21 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
 
 fn roll_back(
     world: &mut ecs::Writer<'_, Save>,
-    savepoint: OpenSavepoint,
+    open_savepoint: OpenSavepoint,
 ) -> Result<(), TestCaseError> {
-    world.rollback(savepoint.savepoint);
+    world.rollback(open_savepoint.savepoint);
     let now = save::emit(world).expect("the save writes");
-    if now != savepoint.saved {
+    if now != open_savepoint.saved {
         return Err(TestCaseError::fail(format!(
             "the rollback left\n{now}\ninstead of\n{}",
-            savepoint.saved
+            open_savepoint.saved
         )));
     }
-    if world.read_key_count() != savepoint.key_count {
+    if world.read_key_count() != open_savepoint.key_count {
         return Err(TestCaseError::fail(format!(
             "the rollback left {} keys counted instead of {}",
             world.read_key_count(),
-            savepoint.key_count
+            open_savepoint.key_count
         )));
     }
     Ok(())
