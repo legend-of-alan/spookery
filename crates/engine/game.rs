@@ -44,7 +44,7 @@ impl Instance {
 }
 
 /// The save as the file holds it: how far it has come and each collection's components. It has no
-/// writers; `ecs::World::new` opens it to read and write.
+/// writers. `ecs::World::new` opens it to read and write.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Save {
@@ -83,7 +83,7 @@ pub struct Progress {
     last_round_at: String,
 }
 
-impl ecs::Contents for Save {
+impl ecs::Rollback for Save {
     type Report = change::Report;
     type WorldAccess = WorldAccess;
     type Progress = Progress;
@@ -113,8 +113,8 @@ impl ecs::Contents for Save {
     }
 }
 
-/// Opens a `Reader` or a `Writer` to an `ecs::World`. Only this file builds one, and only the
-/// modules of `game` are given it.
+/// Opens a `Reader` or a `Writer` to an `ecs::World`, or its save to write. Only this file
+/// builds one, and only the modules of `game` are given it.
 pub struct WorldAccess(());
 
 const WORLD_ACCESS: WorldAccess = WorldAccess(());
@@ -135,8 +135,30 @@ const WORLD_ACCESS: WorldAccess = WorldAccess(());
 impl ecs::World<Save> {
     /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.
     pub(crate) fn bump_state_rev(&mut self) -> Result<(), Reason> {
-        self.state_rev = self.state_rev.checked_add(1).ok_or(Reason::OutOfRange)?;
+        self.set_state_rev(self.state_rev.checked_add(1).ok_or(Reason::OutOfRange)?);
         Ok(())
+    }
+
+    pub(crate) fn set_state_rev(&mut self, state_rev: u64) {
+        let (save, _) = self.open_mut(WORLD_ACCESS);
+        save.state_rev = state_rev;
+    }
+
+    pub fn set_pack_rev(&mut self, pack_rev: String) {
+        let (save, _) = self.open_mut(WORLD_ACCESS);
+        save.pack_rev = pack_rev;
+    }
+
+    pub fn set_world_time(&mut self, world_time: u64) {
+        let (save, _) = self.open_mut(WORLD_ACCESS);
+        save.world_time = world_time;
+    }
+
+    /// Set the round the world is on, and when it was played.
+    pub(crate) fn set_round(&mut self, round_index: u64, last_round_at: &str) {
+        let (save, _) = self.open_mut(WORLD_ACCESS);
+        save.round_index = round_index;
+        save.last_round_at = last_round_at.to_string();
     }
 
     /// The actors at `position_text`, a place id or `path:<id>` for those walking that path, in

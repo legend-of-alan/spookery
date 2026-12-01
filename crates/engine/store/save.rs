@@ -166,8 +166,8 @@ pub(crate) fn migrate(world: &mut ecs::World<Save>, record: &MigrateRecord) -> R
             }
         }?;
     }
-    world.pack_rev = record.pack_rev_after.clone();
-    world.state_rev = record.state_rev_after;
+    world.set_pack_rev(record.pack_rev_after.clone());
+    world.set_state_rev(record.state_rev_after);
     world.accept();
     Ok(())
 }

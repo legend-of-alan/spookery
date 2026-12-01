@@ -1,18 +1,22 @@
-//! What a `World` holds: its collections of entities, and how each keeps its stores.
+//! What a `World` needs from its live state, the collections in it, and how each keeps its stores.
 
 use crate::ecs::{self, undo};
 
-/// Every collection of a world, beside the values no store holds. A collection's parent.
-pub trait Contents {
+/// What a `World` needs from its live state to run a round and undo it: the report type, the
+/// `WorldAccess` key, the progress, and the undo histories.
+pub trait Rollback {
     /// What the round's writes report.
     type Report: ecs::Report;
-    /// Opens a `Reader` or a `Writer`. Only code that can build one reaches the stores.
+    /// Opens a `Reader`, a `Writer` or the state to write. Only code that can build one reaches
+    /// them.
     type WorldAccess;
-    /// How far the world has come: the values no store holds that a rollback puts back.
+    /// How far the state has come: the values no store holds that `World::rollback`
+    /// puts back.
     type Progress;
     fn read_progress(&self) -> Self::Progress;
     fn set_progress(&mut self, progress: Self::Progress);
-    /// Every collection's stores, as the histories a rollback undoes and an accept clears.
+    /// Every collection's stores, as the histories `World::rollback` undoes and
+    /// `World::accept` clears.
     fn history_mut(&mut self) -> impl Iterator<Item = &mut dyn undo::History>;
 }
 
@@ -20,7 +24,7 @@ pub trait Contents {
 /// compile.
 pub trait Collection {
     type Id: Ord + Clone;
-    type Parent: Contents;
+    type Parent: Rollback;
 
     /// Whether a write may put a component on `id`.
     fn allows_write(&self, _: &Self::Id) -> bool {

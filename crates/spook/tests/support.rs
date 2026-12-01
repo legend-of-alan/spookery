@@ -47,7 +47,8 @@ pub(crate) fn read_save_json(pack: &Path) -> serde_json::Value {
 pub(crate) fn edit_as_saved(now: &mut ecs::World<Save>, edit: impl FnOnce(&mut serde_json::Value)) {
     let mut save = serde_json::to_value(&**now).unwrap();
     edit(&mut save);
-    **now = serde_json::from_value(save).unwrap_or_else(|err| panic!("edited save: {err}"));
+    let save = serde_json::from_value(save).unwrap_or_else(|err| panic!("edited save: {err}"));
+    *now = ecs::World::new(save);
 }
 
 /// Leave `id`, an actor or a place, holding `count` of `item`, through the writer.

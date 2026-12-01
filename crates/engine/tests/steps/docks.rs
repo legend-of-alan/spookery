@@ -126,7 +126,7 @@ fn morning_restock() {
     let pack = support::copy_pack("docks", "morning");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
+        world.set_world_time(600);
         leave_door_note(&mut world);
         world
             .actors_mut()
@@ -151,7 +151,7 @@ fn run_capped_restock() -> u32 {
     let pack = support::copy_pack("docks", "capped");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
+        world.set_world_time(600);
         leave_door_note(&mut world);
         world
             .actors_mut()
@@ -193,7 +193,7 @@ fn player_in_the_shop() {
     let pack = support::copy_pack("docks", "present");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
+        world.set_world_time(600);
         leave_door_note(&mut world);
         world
             .actors_mut()
@@ -239,7 +239,7 @@ fn gm_restocks() {
     let pack = support::copy_pack("docks", "gm-restock");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
+        world.set_world_time(600);
         leave_door_note(&mut world);
         world
             .actors_mut()
@@ -388,7 +388,7 @@ fn a_busy_npc_skips() {
     let pack = support::copy_pack("docks", "busy");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
+        world.set_world_time(600);
         leave_door_note(&mut world);
         let mut actors = world.actors_mut();
         actors

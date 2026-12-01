@@ -18,7 +18,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | --- | --- |
 | entity: a game object with components, as in Bevy. component: plain data on an entity. | owner, carrier, holder, bearer, held |
 | session: an open pack, with its root, queue and lock. Instance: that pack's world and the defs the world is read against, as in `game::Instance`. | |
-| Contents: what an `ecs::World` holds, its collections and how far it has come. `Save` is the game's. WorldAccess: the value that opens a Reader or a Writer to an `ecs::World`. Only `game.rs` builds one. Not Bevy's Access, which tracks what a query reads and writes. | |
+| Rollback: what an `ecs::World` needs from its live state to run a round and undo it: the report type, the WorldAccess key, Progress, and the undo histories. `Save` is the game's. WorldAccess: the value that opens a Reader or a Writer to an `ecs::World`. Only `game.rs` builds one. Not Bevy's Access, which tracks what a query reads and writes. | |
 | parent: any other composition | owner, holder, carrier, bearer |
 | file: the pack file a rule lives in | owner, rel |
 | Scope: what a rule is attached to (verb, place, item, cast, story) | owner |

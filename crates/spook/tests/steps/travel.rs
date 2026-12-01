@@ -198,7 +198,7 @@ async fn seated_rounds_are_five_ticks(world: &mut World) {
     let pack = copy_pack("docks", "exact-tick");
     edit_save(&pack, |now| {
         give_key(now);
-        now.world_time = EVENING;
+        now.set_world_time(EVENING);
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -249,7 +249,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
     add_toll(&pack);
     let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
-        now.world_time = EVENING;
+        now.set_world_time(EVENING);
         set_busy(&defs, now, "rowan", EVENING + 10, "docks_shop", "stairs");
     });
     fs::write(
@@ -308,7 +308,7 @@ async fn a_long_journey_and_the_cap(world: &mut World) {
     let pack = copy_pack("docks", "cap");
     let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
-        now.world_time = EVENING;
+        now.set_world_time(EVENING);
         set_busy(
             &defs,
             now,

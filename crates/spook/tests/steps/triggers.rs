@@ -864,7 +864,7 @@ pub(crate) fn edit_table(
     let mut seated = Presence::default();
     edit(&mut now, &mut seated);
     remember_presence(world, pack, seated);
-    now.pack_rev = spookery_engine::loader::hash(pack).unwrap();
+    now.set_pack_rev(spookery_engine::loader::hash(pack).unwrap());
     fs::write(path, emit_save(&now).unwrap()).unwrap();
 }
 

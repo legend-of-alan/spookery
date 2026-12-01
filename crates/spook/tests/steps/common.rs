@@ -882,7 +882,7 @@ async fn the_stairs_cost_ten_ticks(world: &mut World) {
     );
     edit_save(&pack, |now| {
         give_key(now);
-        now.world_time = EVENING;
+        now.set_world_time(EVENING);
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;

@@ -100,7 +100,7 @@ impl<T: Undo> Store<T> {
     /// history under the transaction's next change number, then count and keep each of `reports`
     /// in order. A `Budget` from a report leaves the change made, for the caller's savepoint to
     /// undo.
-    pub(super) fn record<Parent: ecs::Contents>(
+    pub(super) fn record<Parent: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<Parent>,
         change: impl FnOnce(&mut T) -> T::Inverse,
@@ -129,7 +129,7 @@ impl<T: Entries> Store<T> {
     /// onto the history and `reports` are counted and kept, as `record` says; if it does not,
     /// nothing is, and `reports` are dropped unread. The one way an entry changes, and the one
     /// place its write reports.
-    pub(crate) fn set<Parent: ecs::Contents>(
+    pub(crate) fn set<Parent: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<Parent>,
         key: T::Key,
@@ -170,7 +170,7 @@ impl<Id: Ord + Clone, V: PartialEq> Deref for DenseStore<Id, V> {
 
 impl<Id: Ord + Clone, V: PartialEq> DenseStore<Id, V> {
     /// Set `id`'s value as `Store::set` does: `UnknownId` for an entity with none.
-    pub(crate) fn set<Parent: ecs::Contents>(
+    pub(crate) fn set<Parent: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<Parent>,
         id: &Id,
@@ -183,7 +183,7 @@ impl<Id: Ord + Clone, V: PartialEq> DenseStore<Id, V> {
 
     /// Give `id` a value, or with `None` take it off: the entity lifecycle.
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn put<Parent: ecs::Contents>(
+    pub(crate) fn put<Parent: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<Parent>,
         id: &Id,

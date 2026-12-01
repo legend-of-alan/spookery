@@ -29,9 +29,8 @@ pub(crate) fn run(
         (WindowCount::Idle, budget.idle_act_window_ticks),
         (WindowCount::Live, budget.live_act_window_ticks),
     ];
-    world.round_index = round_index;
-    world.world_time = world_after;
-    world.last_round_at = wall.to_string();
+    world.set_round(round_index, wall);
+    world.set_world_time(world_after);
     world.actors_mut().expire_modifiers(world_after)?;
     for (window, ticks) in windows {
         if world_before / ticks != world_after / ticks {

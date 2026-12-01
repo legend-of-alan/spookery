@@ -8,9 +8,9 @@ mod query;
 mod transaction;
 pub(crate) mod undo;
 
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 
-pub(crate) use collection::{Collection, Contents, Has, MapStore};
+pub(crate) use collection::{Collection, Has, MapStore, Rollback};
 pub(crate) use component::{Component, Map, Mut, Ref};
 pub(crate) use query::Ids;
 pub use query::{Query, QueryData, QueryFilter, With, Without};
@@ -26,43 +26,37 @@ pub enum Error {
     Budget,
 }
 
-/// The ECS world, which owns every component, like Bevy's `World`: the contents `T`, and
-/// the round's transaction.
-pub struct World<T: Contents> {
-    contents: T,
+/// The ECS world, which owns every component, like Bevy's `World`: the live state `T`, and the
+/// round's transaction.
+pub struct World<T: Rollback> {
+    state: T,
     transaction: Transaction<T>,
 }
 
-impl<T: Contents> Deref for World<T> {
+impl<T: Rollback> Deref for World<T> {
     type Target = T;
     fn deref(&self) -> &T {
-        &self.contents
+        &self.state
     }
 }
 
-impl<T: Contents> DerefMut for World<T> {
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.contents
-    }
-}
-
-impl<T: Contents> World<T> {
-    /// The ECS world of `contents`.
-    pub fn new(contents: T) -> Self {
+impl<T: Rollback> World<T> {
+    /// The ECS world of `state`.
+    pub fn new(state: T) -> Self {
         World {
-            contents,
+            state,
             transaction: Transaction::default(),
         }
     }
 
-    /// The contents, given back when the world is done with them.
+    /// The state, given back when the world is done with it.
     pub(crate) fn into_inner(self) -> T {
-        self.contents
+        self.state
     }
 
-    /// The contents, and the transaction their writes go through.
+    /// The state to write, and the transaction its writes go through.
     pub(crate) fn open_mut(&mut self, _: T::WorldAccess) -> (&mut T, &mut Transaction<T>) {
-        (&mut self.contents, &mut self.transaction)
+        (&mut self.state, &mut self.transaction)
     }
 }
 
@@ -81,12 +75,12 @@ impl<E> Clone for Reader<'_, E> {
 impl<E> Copy for Reader<'_, E> {}
 
 impl<'w, E: Collection> Reader<'w, E> {
-    pub(crate) fn new(components: &'w E, _: <E::Parent as Contents>::WorldAccess) -> Self {
+    pub(crate) fn new(components: &'w E, _: <E::Parent as Rollback>::WorldAccess) -> Self {
         Reader { components }
     }
 
     /// The collection itself, with its stores.
-    pub(crate) fn open(self, _: <E::Parent as Contents>::WorldAccess) -> &'w E {
+    pub(crate) fn open(self, _: <E::Parent as Rollback>::WorldAccess) -> &'w E {
         self.components
     }
 
@@ -123,7 +117,7 @@ impl<'w, E: Collection> Writer<'w, E> {
     pub(crate) fn new(
         components: &'w mut E,
         transaction: &'w mut Transaction<E::Parent>,
-        _: <E::Parent as Contents>::WorldAccess,
+        _: <E::Parent as Rollback>::WorldAccess,
     ) -> Self {
         Writer {
             components,
@@ -134,7 +128,7 @@ impl<'w, E: Collection> Writer<'w, E> {
     /// The collection itself, with its stores, and the transaction their writes go through.
     pub(crate) fn open_mut(
         &mut self,
-        _: <E::Parent as Contents>::WorldAccess,
+        _: <E::Parent as Rollback>::WorldAccess,
     ) -> (&mut E, &mut Transaction<E::Parent>) {
         (self.components, self.transaction)
     }
