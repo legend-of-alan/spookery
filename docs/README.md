@@ -10,7 +10,12 @@ Start with the [README](../README.md) to build and play. This page points at eve
 | [Expressions](spec.md) | The small number language pack fields use, like `2d6` or `self.might`. |
 | [Seat protocol](seat-protocol.md) | The seat protocol for player clients and GMs, including how to point a coding agent at the host. |
 | [Concept map](concept-map.md) | The one word each concept gets in code, and the synonyms banned for it. |
-| [CONTRIBUTING](../CONTRIBUTING.md) | Issue rules and running the tests. |
+| [Architecture](ARCHITECTURE.md) | Repo layout and crate boundaries. |
+| [Engine architecture](ENGINE-ARCHITECTURE.md) | Engine layers, one writer, replay and visibility. |
+| [CONTRIBUTING](../CONTRIBUTING.md) | Issue rules, PR titles and CI. |
+| [Design principles](DESIGN-PRINCIPLES.md) | How to build and review the engine. |
+| [Style guide](STYLE-GUIDE.md) | Naming, logs and output. |
+| [Testing principles](TESTING-PRINCIPLES.md) | What belongs in a test. |
 
 Further down this page you'll find the [glossary](#glossary), [host options](#host-options), [GM setup](#game-master), [what the model sees](#privacy) and the [license](#license).
 
@@ -48,60 +53,7 @@ The model does not keep the world. It can talk, and it can ask the engine to com
 | **GM** | The storyteller seat. Usually an agent that talks to the MCP endpoint. `spook ai-gm` is the built-in model GM. |
 | **Log** | A `tracing` event about what `spook` did, for an operator or developer. `spook run`, `spook ai-gm` and the `spook play` window write theirs to `logs/` under the directory they start in, and `spook run` names the file on stderr. Other commands log to stderr. The journal and the tape are the game record. Neither is a log. |
 
-## Repo layout
-
-```text
-README.md              how to build and play
-docs/                  guarantees, first-pack guide, pack reference, expressions, seat protocol, this file
-packs/                 demo-d20, the demo to play first
-tests/packs/           docks, the one test pack: a fixture the tests copy, not a game
-.grok/skills/          the author-pack skill
-crates/
-  protocol/            spookery-protocol: the message envelope, its bodies, and the command table
-  engine/              spookery-engine: world model, rules, rounds, and journal
-  agent/               spookery-agent: the reusable GM brain: connection, model, chat_completions, context (the observation), tool, turn and task (the turn graph)
-  client/              spookery-client: player, gm, ai_gm (the three clients), terminal (plain lines or the play window), websocket, http_model, text
-  host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, seats, idle timer
-  spook/               package and binary spook, library spookery
-    tests/features/    BDD scenarios
-```
-
-`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the seat protocol. `protocol` and `agent` are built so others can write their own clients and GMs against the same host.
-
-## Engine layers
-
-Each box is a layer of `crates/engine`, and imports point down. The Base modules do not import each other. `lib.rs` only re-exports and `testing.rs` only serves tests, so neither is a layer.
-
-```mermaid
-flowchart TB
-  check["check.rs"]
-  subgraph R [Round]
-    session["session/"]
-    round["round/"]
-    replay["replay.rs"]
-  end
-  store["store/"]
-  subgraph L [Loader]
-    loader["loader/"]
-    diagnostic["diagnostic.rs"]
-  end
-  rules["rules/"]
-  subgraph W [World]
-    game["game.rs, game/"]
-    intent["intent.rs"]
-  end
-  subgraph B [Base]
-    ecs["ecs/"]
-    defs["pack_defs/"]
-    hash["hash.rs"]
-  end
-  check --> R
-  R --> store
-  store --> L
-  L --> rules
-  rules --> W
-  W --> B
-```
+Repo layout is in [Architecture](ARCHITECTURE.md#repo-layout). Engine layers are in the [engine architecture](ENGINE-ARCHITECTURE.md#engine-layers) doc.
 
 ## Host options
 

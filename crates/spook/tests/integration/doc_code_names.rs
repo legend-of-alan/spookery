@@ -13,6 +13,14 @@ const ITEM_KEYWORDS: &[&str] = &[
 /// HTTP headers the seat protocol names, which look like types but are not code.
 const HTTP_HEADERS: &[&str] = &["Accept", "Origin"];
 
+/// Docs that name std types, counterexamples or hypotheticals. A backticked
+/// `.rs` path still has to exist. A CamelCase or `a::b` name does not.
+const PATH_ONLY_DOCS: &[&str] = &[
+    "docs/DESIGN-PRINCIPLES.md",
+    "docs/STYLE-GUIDE.md",
+    "docs/TESTING-PRINCIPLES.md",
+];
+
 #[test]
 fn named_code_exists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -56,14 +64,22 @@ fn named_code_exists() {
         .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
         .chain([root.join("CLAUDE.md")])
     {
+        let doc_rel = doc.strip_prefix(&root).unwrap_or(&doc);
+        let path_only = PATH_ONLY_DOCS.iter().any(|name| doc_rel == Path::new(name));
         let text = fs::read_to_string(&doc).expect("read doc");
         let mut in_fence = false;
         for (number, line) in text.lines().enumerate() {
             in_fence ^= line.trim_start().starts_with("```");
             for code in line.split('`').skip(1).step_by(2).filter(|_| !in_fence) {
+                if path_only && !code.ends_with(".rs") {
+                    continue;
+                }
                 if let Some(message) = describe_missing(code, &paths, &declared) {
-                    let doc = doc.strip_prefix(&root).unwrap_or(&doc).display();
-                    missing.push(format!("{doc}:{}: `{code}` {message}", number + 1));
+                    missing.push(format!(
+                        "{}:{}: `{code}` {message}",
+                        doc_rel.display(),
+                        number + 1
+                    ));
                 }
             }
         }
