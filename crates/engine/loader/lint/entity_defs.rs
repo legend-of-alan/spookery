@@ -162,7 +162,7 @@ impl EntityDefs<'_> {
     /// The reason flag `flag_id` of the path `of` names can never be set or tested, or `None`
     /// when it may be or `of` names no path. `target` is the kind of thing the rule's verb
     /// targets, so `of: target` names a path only on a verb that targets one.
-    fn find_flag_not_carried_reason(
+    pub(super) fn find_flag_not_carried_reason(
         &self,
         of: &pack_defs::grammar::Object,
         flag_id: &str,

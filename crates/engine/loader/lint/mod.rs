@@ -1,11 +1,14 @@
-//! Lints on a pack: cross-file lints on rules, paths, meters, items and triggers, and the
-//! per-rule lints that compile runs (`rule`).
+//! Lints on a pack: cross-file lints on rules, paths, meters, items, triggers and start fields,
+//! and the per-rule lints that compile runs (`rule`).
 
 pub(super) mod entity_defs;
 pub(super) mod rule;
+pub(super) mod start_fields;
 mod trigger;
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use spookery_protocol::ControlType;
 
 use crate::diagnostic::Diagnostic;
 use crate::loader::map;
@@ -134,16 +137,23 @@ fn list_rule_and_path_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, Stri
     rules.chain(paths)
 }
 
-/// Flag conds, on a rule or a path, a change rule's flag watch and a path's `revealed_by`,
-/// that name an id no rule sets and `saved_flags` does not list, so its value never moves: most likely
-/// a misspelt id. `open` gets no warning here: the round sets it on paths, not through rules,
-/// and `find_missing_components` checks it in a cond.
+/// Flag conds, on a rule or a path, a change rule's flag watch and a path's `revealed_by`, that
+/// name an id no rule sets, no `flags:` list starts with and `saved_flags` does not list, so its
+/// value never moves: most likely a misspelt id. `open` gets no warning here: the round sets it on
+/// paths, not through rules, and `find_missing_components` checks it in a cond.
 fn find_unset_flags(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let is_ever_set = |id| saved_flags.contains(id) || find_flag_objects(defs, id).next().is_some();
-    let hint = "set the flag in a rule or the save, or name a flag that is set";
+    let start_flag_ids: BTreeSet<&str> = start_fields::list_start_values(defs)
+        .flat_map(|start_values| start_values.flag_ids.iter().map(String::as_str))
+        .collect();
+    let is_ever_set = |id| {
+        saved_flags.contains(id)
+            || start_flag_ids.contains(id)
+            || find_flag_objects(defs, id).next().is_some()
+    };
+    let hint = "set the flag in a rule or a flags list, or name a flag that is set";
     let build_unset_message =
-        |id: &str| format!("names flag '{id}', which no rule sets and no save holds");
+        |id: &str| format!("names flag '{id}', which no rule or flags list sets and no save holds");
     for (file, key_path, conds) in list_rule_and_path_conds(defs) {
         for cond in conds {
             cond.visit(|cond| {
@@ -251,26 +261,27 @@ fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
     diagnostics
 }
 
-/// Places no walk reaches from the start, including through hidden and locked exits.
+/// Places no walk reaches from where a PC starts, including through hidden and locked exits.
 fn find_unreachable_places(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut seen_place_ids = BTreeSet::new();
-    let mut place_id_queue = vec![defs.start_place_id.clone()];
+    let pcs = (defs.cast.values()).filter(|def| def.control_type == ControlType::PcTemplate);
+    let mut place_id_queue: Vec<&PlaceId> = pcs.map(|def| &def.place_id).collect();
     while let Some(place_id) = place_id_queue.pop() {
-        if !seen_place_ids.insert(place_id.clone()) {
+        if !seen_place_ids.insert(place_id) {
             continue;
         }
-        let exits = defs.paths.list_exits(&place_id);
-        place_id_queue.extend(exits.map(|exit| exit.to_place_id().to_string()));
+        let exits = defs.paths.list_exits(place_id.as_str());
+        place_id_queue.extend(exits.map(|exit| exit.to_place_id()));
     }
     let mut diagnostics = Vec::new();
     for id in defs.places.keys() {
-        if seen_place_ids.contains(id.as_str()) {
+        if seen_place_ids.contains(id) {
             continue;
         }
         diagnostics.push(
             Diagnostic::warning(
                 "world/places",
-                &format!("place '{id}' has no path from {}", defs.start_place_id),
+                &format!("place '{id}' has no path from any PC's place"),
                 "add a path in world/map.yaml that reaches it",
             )
             .at_key_path(id.clone()),

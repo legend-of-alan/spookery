@@ -11,15 +11,17 @@ use crate::loader::pack_files::Page;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, parse::RuleYaml};
 use crate::pack_defs;
-use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "cast";
 
-/// One cast page into `cast`, its own meters into `meters` when those loaded, and its rules.
+/// One cast page into `cast`, its file into `files_by_entity_id`, its own meters into `meters`
+/// when those loaded, and its rules.
 pub(super) fn add(
     page: Page,
     cast: &mut BTreeMap<ActorId, pack_defs::cast::Def>,
+    files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
@@ -43,8 +45,9 @@ pub(super) fn add(
         return None;
     }
     let id: ActorId = yaml.id.clone().into();
-    let entity_id = Some(entity::Id::Actor(id.clone()));
-    let own = diagnostics.keep(meters::compile(&page_text, yaml.meters, entity_id));
+    let entity_id = entity::Id::Actor(id.clone());
+    files_by_entity_id.insert(entity_id.clone(), page.file.clone());
+    let own = diagnostics.keep(meters::compile(&page_text, yaml.meters, Some(entity_id)));
     if let (Some(meters), Some(own)) = (meters, own) {
         meters::add_own(meters, own, None, &page_text, diagnostics);
     }
@@ -52,6 +55,10 @@ pub(super) fn add(
         id.clone(),
         pack_defs::cast::Def {
             control_type,
+            place_id: yaml.place_id,
+            item_counts: yaml.item_counts,
+            flag_ids: yaml.flag_ids,
+            meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or(yaml.id),
             body: page.body,
             idle: yaml.idle,
@@ -108,6 +115,14 @@ struct Yaml {
     _schema: String,
     id: String,
     control_type: String,
+    #[serde(rename = "place")]
+    place_id: PlaceId,
+    #[serde(rename = "items", default)]
+    item_counts: BTreeMap<String, u32>,
+    #[serde(rename = "flags", default)]
+    flag_ids: Vec<String>,
+    #[serde(default)]
+    meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
     /// The meters only this actor carries.
     #[serde(default)]

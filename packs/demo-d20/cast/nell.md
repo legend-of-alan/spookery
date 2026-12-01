@@ -2,6 +2,9 @@
 schema: cast
 id: nell
 control_type: npc
+place: lane
+meter_bases:
+  grace: 2
 name: Nell
 idle:
   eligible: false

@@ -10,9 +10,9 @@ spook new /tmp/mypack
 
 The pack is a waystation with two places, so travel has somewhere to go.
 
-- `yard` is the start place. `lane` is the other place. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
-- `ada` is the player character. The cast file `cast/pc-ada.md` is a `pc_template`, and `state/save.yaml` has a live `ada` actor. A template alone does not seat a player.
-- `keeper` is an NPC in the lane. One habit, `tend_the_yard`, runs while every seat is empty and sets the flag `tended`.
+- `yard` and `lane` are the places. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
+- `ada` is the player character. The cast file `cast/pc-ada.md` is a `pc_template` with `place: yard`, where `ada` starts, and `state/save.yaml` has a live `ada` actor there. A template alone does not seat a player.
+- `keeper` is an NPC who starts in the lane, as `place: lane` in `cast/keeper.md` says. One habit, `tend_the_yard`, runs while every seat is empty and sets the flag `tended`.
 
 `rules/meters.yaml` defines the meter the attempt uses:
 
@@ -53,7 +53,7 @@ The porch needs a path to the yard, or `spook check` warns that the porch cannot
   - path: yard <-> porch
 ```
 
-`travel porch` follows the exit `porch`. A place with no path from the start place is a warning from `spook check`.
+`travel porch` follows the exit `porch`. A place with no path from any PC's `place` is a warning from `spook check`.
 
 ## Add a player verb
 

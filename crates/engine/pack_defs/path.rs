@@ -11,6 +11,10 @@ use crate::pack_defs::entity::{PathId, PlaceId};
 pub struct Def {
     /// The pack's `id`, or `<first place id>.<second place id>` when it leaves it out.
     pub id: PathId,
+    /// The flags it starts with.
+    pub flag_ids: Vec<String>,
+    /// The base each meter starts at, where it is not the meter's own `base`.
+    pub meter_bases: BTreeMap<String, i64>,
     /// What a player reads for it at either end. Left out, each end reads the place it goes to.
     pub name: Option<String>,
     /// The two places the entry names, in its order.

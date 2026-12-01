@@ -14,6 +14,7 @@ pub(crate) mod path;
 pub(crate) mod place;
 pub(crate) mod rule;
 pub(crate) mod story;
+pub(crate) mod world;
 
 use std::collections::BTreeMap;
 
@@ -22,7 +23,7 @@ use entity::{ActorId, PlaceId, StoryId};
 
 /// Everything the pack defines. Loading builds it, nothing changes it, and one `Arc` shares it.
 pub struct PackDefs {
-    pub(crate) start_place_id: String,
+    pub world: world::Def,
     pub places: BTreeMap<PlaceId, place::Def>,
     /// Every entry under `paths:` in `world/map.yaml`, in file order, and the index of each
     /// place's exits.

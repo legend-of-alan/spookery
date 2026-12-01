@@ -19,13 +19,13 @@ async fn the_operator_runs_spook_check_json_again(world: &mut World) {
     super::common::run_check_json(world).await;
 }
 
-#[when(expr = "the street exit is removed")]
-fn the_street_exit_is_removed(world: &mut World) {
+#[when(expr = "the wheel shed's exit is removed")]
+fn the_wheel_sheds_exit_is_removed(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     super::common::replace_in_file(
         &pack.join("world/map.yaml"),
-        "  - path: docks_shop <-> docks_street\n",
-        "  - path: docks_street -> docks_shop\n",
+        "  - path: gate_yard <-> wheel_shed\n",
+        "  - path: wheel_shed -> gate_yard\n",
     );
 }
 
@@ -74,6 +74,15 @@ rules:
 fn an_exit_names_an_unset_flag(world: &mut World, flag: String) {
     let path_line = format!("  - path: loft -> mill_lane\n    revealed_by: {flag}\n");
     crate::support::append(&host::find_pack(world).join("world/map.yaml"), &path_line);
+}
+
+#[when(expr = "rowan's cast file gives rowan the flag {string}")]
+fn the_cast_file_gives_rowan_the_flag(world: &mut World, flag: String) {
+    super::common::add_after(
+        &host::find_pack(world).join("cast/pc-rowan.md"),
+        "place: docks_shop\n",
+        &format!("flags:\n  - {flag}\n"),
+    );
 }
 
 #[when(expr = "the save gives rowan the flag {string}")]

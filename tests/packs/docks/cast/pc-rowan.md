@@ -2,6 +2,7 @@
 schema: cast
 id: rowan
 control_type: pc_template
+place: docks_shop
 name: Rowan
 idle:
   eligible: false

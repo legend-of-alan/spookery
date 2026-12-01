@@ -1,0 +1,6 @@
+schema: world
+notes:
+  - id: note_ledger_short
+    to:
+      - mira
+    text: The lamp-oil ledger is short.

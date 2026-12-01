@@ -294,6 +294,7 @@ fn write_briar(pack: &Path, cycle: &str, from: u64, to: u64) {
 schema: cast
 id: briar
 control_type: npc
+place: gate_yard
 name: Briar
 idle:
   eligible: true
