@@ -187,8 +187,7 @@ fn rowan_tries_the_new_path(world: &mut World) {
     );
     let refused = session.queue_player_verb(&seated, &rowan, "travel", Some("hatch"));
     world.scratch = refused
-        .err()
-        .expect("the hatch is refused")
+        .expect_err("the hatch is refused")
         .code
         .as_str()
         .to_string();
