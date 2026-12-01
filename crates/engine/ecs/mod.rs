@@ -9,7 +9,6 @@ mod transaction;
 pub(crate) mod undo;
 
 use std::ops::Deref;
-use std::sync::Arc;
 
 pub(crate) use component::{Component, EntityId, EntityStore, Map, Mut, Ref};
 pub use query::{Query, QueryData, QueryFilter, With, Without};
@@ -31,8 +30,6 @@ pub enum Error {
 pub struct World<T: Rollback> {
     state: T,
     transaction: Transaction<T>,
-    /// Shared with each savepoint of this world, so a rollback can refuse another world's.
-    identity: Arc<()>,
 }
 
 impl<T: Rollback> Deref for World<T> {
@@ -48,7 +45,6 @@ impl<T: Rollback> World<T> {
         World {
             state,
             transaction: Transaction::default(),
-            identity: Arc::default(),
         }
     }
 

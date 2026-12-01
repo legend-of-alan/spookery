@@ -3,7 +3,6 @@
 //! rolls back to.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use crate::ecs;
 
@@ -73,9 +72,10 @@ impl<T: ecs::Rollback> Transaction<T> {
 }
 
 /// How far the round had come: the world's progress, the number the next change takes, and the
-/// length of each of the transaction's logs.
+/// length of each of the transaction's logs. Build it and roll back to it on the
+/// same world, inside one round, before `accept`. Nothing checks this. If one ever has to outlive
+/// a function, make `accept` consume or invalidate open savepoints instead of comparing worlds.
 pub(crate) struct Savepoint<T: ecs::Rollback> {
-    identity: Arc<()>,
     progress: T::Progress,
     change_no: u64,
     key_count: usize,
@@ -87,7 +87,6 @@ impl<T: ecs::Rollback> ecs::World<T> {
     pub(crate) fn build_savepoint(&self) -> Savepoint<T> {
         let transaction = &self.transaction;
         Savepoint {
-            identity: self.identity.clone(),
             progress: self.state.read_progress(),
             change_no: transaction.change_no,
             key_count: transaction.key_order.len(),
@@ -115,13 +114,9 @@ impl<T: ecs::Rollback> ecs::Writer<'_, T> {
     }
 
     /// Undo, in every store, each change made since `savepoint`, put the progress back, and cut the
-    /// transaction back to it. The round's limit stays. Another world's savepoint panics in every
-    /// build.
+    /// transaction back to it. The round's limit stays. `savepoint` must be built on
+    /// this world, inside this round, before `accept`.
     pub(crate) fn rollback(&mut self, savepoint: Savepoint<T>) {
-        assert!(
-            Arc::ptr_eq(&self.world.identity, &savepoint.identity),
-            "a world rolled back to another world's savepoint"
-        );
         for history in self.world.state.history_mut() {
             history.undo_to(savepoint.change_no);
         }

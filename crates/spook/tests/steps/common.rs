@@ -500,6 +500,12 @@ fn break_pack(pack: &Path, breakage: &str) {
             "cast/x.md",
             "---\nschema: cast\nid: place:x\ncontrol_type: npc\nname: X\n---\nA place's id.\n",
         ),
+        "a cast id bob:" => write_file(
+            pack,
+            "cast/bob.md",
+            "---\nschema: cast\nid: \"bob:\"\ncontrol_type: npc\nname: Bob\n---\nA colon.\n",
+        ),
+        "a saved actor x:" => add_saved_actor(pack, "\"x:\""),
         "a saved actor world" => add_saved_actor(pack, "world"),
         other => panic!("unknown breakage {other}"),
     }

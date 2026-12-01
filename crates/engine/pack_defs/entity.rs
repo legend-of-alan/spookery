@@ -18,6 +18,9 @@ pub enum Id {
     World,
 }
 
+/// The end of a refused save key's error, which `diagnose_yaml` knows it by.
+pub(crate) const NOT_AN_ID_MESSAGE: &str = "is not an entity id";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Actor,

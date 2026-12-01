@@ -94,7 +94,9 @@ Feature: spook check explains a broken pack
       | a nested partial_at without partial | rules/verbs.yaml           | SCHEMA            | rule 'press' sets partial_at without a partial list      |
       | a cast id world                     | cast/world.md              | SCHEMA            | id world names another kind of entity                    |
       | a cast id place:x                   | cast/x.md                  | SCHEMA            | id place:x names another kind of entity                  |
+      | a cast id bob:                      | cast/bob.md                | SCHEMA            | id bob: contains ':', which                              |
       | a saved actor world                 | state/save.yaml            | SCHEMA            | the world cannot have control_types                      |
+      | a saved actor x:                    | state/save.yaml            | SCHEMA            | 'x:' is not an entity id                                 |
 
   Scenario: Two problems in two files are both reported
     Given a docks table

@@ -75,13 +75,15 @@ fn parse(file: &str, frontmatter: &str) -> Result<Yaml, Vec<Diagnostic>> {
     diagnostics.extend(file_text.refuse_empty(&yaml.id, "id", Locator::Key("id:"), empty_words));
     let kind = entity::Id::parse(&yaml.id).map(|entity_id| entity_id.kind());
     if !yaml.id.is_empty() && kind != Some(entity::Kind::Actor) {
+        let id = &yaml.id;
+        let message = match kind {
+            Some(_) => format!("id {id} names another kind of entity, not a cast member"),
+            None => format!("id {id} contains ':', which an actor id cannot"),
+        };
         diagnostics.push(file_text.refuse_at(
             "id",
             Locator::Key("id:"),
-            format!(
-                "id {} names another kind of entity, not a cast member",
-                yaml.id
-            ),
+            message,
             "rename this cast member",
         ));
     }

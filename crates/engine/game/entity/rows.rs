@@ -89,7 +89,10 @@ pub(in crate::game) mod values {
         let rows = BTreeMap::<String, V>::deserialize(deserializer)?.into_iter();
         let rows = rows.map(|(text, value)| match entity::Id::parse(&text) {
             Some(id) => Ok((id, value)),
-            None => Err(D::Error::custom(format!("'{text}' is not an entity id"))),
+            None => Err(D::Error::custom(format!(
+                "'{text}' {}",
+                entity::NOT_AN_ID_MESSAGE
+            ))),
         });
         Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?.into())
     }

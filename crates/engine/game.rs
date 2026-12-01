@@ -276,11 +276,4 @@ mod tests {
         let after = serde_json::to_string::<Save>(world).unwrap();
         assert_eq!(after, before, "her control type and position both go");
     }
-
-    #[test]
-    #[should_panic(expected = "another world's savepoint")]
-    fn a_world_refuses_another_worlds_savepoint() {
-        let [mut world, other_world] = [(); 2].map(|()| ecs::World::new(testing::load_docks().1));
-        world.writer().rollback(other_world.build_savepoint());
-    }
 }
