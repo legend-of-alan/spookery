@@ -3,14 +3,12 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use crate::ecs::Presence;
 use crate::ecs::{self, component};
 use crate::intent::Target;
 use crate::loader;
 use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::PackDefs;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::store::journal;
@@ -48,12 +46,9 @@ impl Drop for TempPack {
     }
 }
 
-/// Parse `save_text` into a world against `defs`. Panics if the text is not a save.
-pub(crate) fn parse_world(save_text: &str, defs: &Arc<PackDefs>) -> ecs::World {
-    ecs::World::new(
-        save::parse(save_text).expect("the save reads"),
-        Arc::clone(defs),
-    )
+/// Parse `save_text` into a world. Panics if the text is not a save.
+pub(crate) fn parse_world(save_text: &str) -> ecs::World {
+    ecs::World::new(save::parse(save_text).expect("the save reads"))
 }
 
 pub(crate) fn build_runner_config() -> Config {

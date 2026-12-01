@@ -11,8 +11,9 @@ use std::sync::Arc;
 use spookery_protocol::{CommandView, PlaceView};
 
 use crate::diagnostic;
-use crate::ecs::{self, component, Presence};
+use crate::ecs::{self, component, Presence, Save};
 use crate::entity;
+use crate::game;
 use crate::intent::{self, Intent, Source, Target};
 use crate::loader;
 use crate::pack_defs::budget::Budget;
@@ -33,11 +34,11 @@ use spookery_protocol::{Audience, QueuedVerb, Refusal, Speaker};
 /// One say, in characters. Four kibibytes still fits in an 8 KiB client message.
 const MAX_SAY_CHARS: usize = 4 * 1024;
 
-/// An open pack: its root, the ECS world its save reads into, the queued intents and the pack
-/// lock `Lock`, which is `()` for a session that only reads.
+/// An open pack: its root, its `game::Instance`, the queued intents and the pack lock `Lock`,
+/// which is `()` for a session that only reads.
 pub struct Session<Lock = crate::PackGuard> {
     root: PathBuf,
-    world: ecs::World,
+    instance: game::Instance,
     queue: Vec<Intent>,
     lock: Lock,
 }
@@ -48,10 +49,11 @@ impl Session {
     pub fn resume(root: &Path, lock: crate::PackGuard) -> Result<Self, Reason> {
         let Session {
             root,
-            world,
+            instance,
             queue,
             lock: (),
         } = startup::load_tip(root, &lock)?;
+        let world = instance.world();
         tracing::info!(
             pack_rev = world.pack_rev.as_str(),
             state_rev = world.state_rev,
@@ -61,7 +63,7 @@ impl Session {
         );
         Ok(Session {
             root,
-            world,
+            instance,
             queue,
             lock,
         })
@@ -115,7 +117,7 @@ impl Session {
         audience: &Audience,
         text: &str,
     ) -> Result<tape::Record, Refusal> {
-        let actors = self.world.actors();
+        let actors = self.world().actors();
         if !actors.get::<component::ControlType>(actor_id).is_pc() {
             return Err(Reason::Schema.into());
         }
@@ -123,8 +125,8 @@ impl Session {
         let Audience::Actor(opening) = audience else {
             return Ok(self.append_speech(presence, from, Some(actor_id), Some(audience), text)?);
         };
-        let mut ids = gate::list_ids(self.defs(), &self.world, presence, actor_id);
-        let actors = self.world.actors();
+        let mut ids = gate::list_ids(self.defs(), self.world(), presence, actor_id);
+        let actors = self.world().actors();
         ids.retain(|named_id| actors.contains(&ActorId::from(named_id.id.as_str())));
         let line = format!("{opening} {text}");
         let line = line.trim();
@@ -155,7 +157,11 @@ impl Session {
         let from = match npc_id {
             None => Speaker::Gm,
             Some(id)
-                if self.world.actors().get::<component::ControlType>(id).get()
+                if self
+                    .world()
+                    .actors()
+                    .get::<component::ControlType>(id)
+                    .get()
                     == Some(component::ControlType::Npc) =>
             {
                 Speaker::Npc(id.to_string())
@@ -177,7 +183,7 @@ impl Session {
         text: &str,
     ) -> Result<tape::Record, Reason> {
         let text = check_speech_text(text)?.to_string();
-        let actors = self.world.actors();
+        let actors = self.world().actors();
         let speaker_place_id =
             speaker_id.and_then(|id| actors.get::<component::Place>(id).place_id());
         let to = match audience {
@@ -200,7 +206,7 @@ impl Session {
             Some(audience) => audience.clone(),
             None => Audience::Place(speaker_place_id.ok_or(Reason::Schema)?.to_string()),
         };
-        let recipient_ids = list_recipient_ids(&self.world, presence, speaker_id, &to);
+        let recipient_ids = list_recipient_ids(self.world(), presence, speaker_id, &to);
         let from_name = match speaker_id {
             Some(id) => self.defs().get_name(id.as_str()).ok_or(Reason::UnknownId)?,
             None => "",
@@ -212,8 +218,8 @@ impl Session {
             to,
             recipient_ids,
             text,
-            round_index: self.world.round_index,
-            world_time: self.world.world_time,
+            round_index: self.world().round_index,
+            world_time: self.world().world_time,
         };
         tape::append(&self.root, record)
     }
@@ -224,8 +230,8 @@ impl<Lock> Session<Lock> {
         &self.root
     }
 
-    pub fn defs(&self) -> &PackDefs {
-        self.world.defs()
+    pub fn defs(&self) -> &Arc<PackDefs> {
+        self.instance.defs()
     }
 
     pub fn pack_summary(&self) -> spookery_protocol::PackSummary {
@@ -239,7 +245,7 @@ impl<Lock> Session<Lock> {
 
     /// Every PC in the cast.
     pub fn list_pcs(&self) -> impl Iterator<Item = &ActorId> {
-        let actors = self.world.actors();
+        let actors = self.world().actors();
         let pcs = actors.query::<(ActorId, &component::ControlType)>();
         (pcs.iter())
             .filter(|(_, control_type)| matches!(control_type, component::ControlType::Pc))
@@ -259,32 +265,35 @@ impl<Lock> Session<Lock> {
     }
 
     pub fn world(&self) -> &ecs::World {
-        &self.world
+        self.instance.world()
     }
 
-    /// Open a round on the world and pass it, with the queue, to `play`. `Ok` keeps the round
-    /// and clears the queue. `Err` rolls the world back to where the round opened, clock
-    /// included, and keeps the queue. Either way the round closes. Only this and `migrate`
-    /// write the world in place.
+    /// Open a round on the world and pass it, with the defs and the queue, to `play`. `Ok` keeps
+    /// the round and clears the queue. `Err` rolls the world back to where the round opened,
+    /// clock included, and keeps the queue. Either way the round closes. Only this and `migrate`
+    /// write the session's world.
     pub(crate) fn play_or_rollback<T>(
         &mut self,
-        play: impl FnOnce(&mut ecs::World, &[Intent]) -> Result<T, Reason>,
+        play: impl FnOnce(&PackDefs, &mut ecs::World, &[Intent]) -> Result<T, Reason>,
     ) -> Result<T, Reason> {
-        self.world.open_round();
-        let point = self.world.build_savepoint();
-        let played = play(&mut self.world, &self.queue);
+        let (defs, world) = self.instance.split_mut();
+        let budget = &defs.budget;
+        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
+        let savepoint = world.build_savepoint();
+        let played = play(defs, world, &self.queue);
         match &played {
             Ok(_) => self.queue.clear(),
-            Err(_) => self.world.rollback(point),
+            Err(_) => world.rollback(savepoint),
         }
-        self.world.accept();
+        world.accept();
         played
     }
 
     /// Migrate the world in memory as `record` says, with no round open. Nothing here writes
     /// `save.yaml`.
     pub(crate) fn migrate(&mut self, record: &records::MigrateRecord) -> Result<(), Reason> {
-        save::migrate(&mut self.world, record)
+        let (_, world) = self.instance.split_mut();
+        save::migrate(world, record)
     }
 
     /// Gate a player's line with `presence` seated, then queue it. The line is an intent
@@ -302,7 +311,7 @@ impl<Lock> Session<Lock> {
     ) -> Result<(QueuedVerb, Option<String>), gate::Refusal> {
         let words = target.filter(|token| !token.is_empty());
         let ids = match words {
-            Some(_) => gate::list_ids(self.defs(), &self.world, presence, actor_id),
+            Some(_) => gate::list_ids(self.defs(), self.world(), presence, actor_id),
             None => Vec::new(),
         };
         let match_id = match words {
@@ -311,7 +320,7 @@ impl<Lock> Session<Lock> {
         };
         let id = match_id.clone().unwrap_or_default();
         let token = id.as_deref().or(words);
-        let Ok(mut intent) = Intent::player(&self.world, actor_id, verb, token) else {
+        let Ok(mut intent) = Intent::player(self.world(), actor_id, verb, token) else {
             return Err(gate::Refusal {
                 id: String::new(),
                 code: Reason::Schema,
@@ -328,12 +337,12 @@ impl<Lock> Session<Lock> {
             if token.is_some() || self.queue.iter().any(|queued| queued.id == intent.id) {
                 return Err(gate::Refusal::new(&intent, Reason::Schema));
             }
-            gate::admit_cancel(&Context::new(self.defs(), &self.world, presence, &intent))?;
+            gate::admit_cancel(&Context::new(self.defs(), self.world(), presence, &intent))?;
         } else {
-            let shaped = self.shape_line(&intent, token);
-            let (rule, target) = shaped.map_err(|code| gate::Refusal::new(&intent, code))?;
+            let picked = self.pick_rule_and_target(&intent, token);
+            let (rule, target) = picked.map_err(|code| gate::Refusal::new(&intent, code))?;
             intent.target = target;
-            let context = Context::new(self.defs(), &self.world, presence, &intent);
+            let context = Context::new(self.defs(), self.world(), presence, &intent);
             gate::admit(&context, rule, Some(&ids))?;
         }
         let queued = QueuedVerb {
@@ -346,20 +355,24 @@ impl<Lock> Session<Lock> {
         Ok((queued, target))
     }
 
-    /// The rule a PC's line picks, and the target the line names for it. A line already
+    /// The rule a PC's intent picks, and the target `token` names for it. An intent already
     /// queued is `SCHEMA`.
-    fn shape_line(&self, line: &Intent, token: Option<&str>) -> Result<(&Rule, Target), Reason> {
-        let Some(actor_id) = &line.actor_id else {
+    fn pick_rule_and_target(
+        &self,
+        intent: &Intent,
+        token: Option<&str>,
+    ) -> Result<(&Rule, Target), Reason> {
+        let Some(actor_id) = &intent.actor_id else {
             return Err(Reason::Schema);
         };
-        let actors = self.world.actors();
+        let actors = self.world().actors();
         if !(actors.get::<component::ControlType>(actor_id)).is_pc() {
             return Err(Reason::Schema);
         }
-        let (defs, verb_id) = (self.defs(), &line.verb_id);
-        let rule = gate::pick(defs, &self.world, actor_id, line.source, verb_id, token)?;
+        let (defs, verb_id) = (self.defs(), &intent.verb_id);
+        let rule = gate::pick(defs, self.world(), actor_id, intent.source, verb_id, token)?;
         let target = build_target(rule, token)?;
-        if self.queue.iter().any(|queued| queued.id == line.id) {
+        if self.queue.iter().any(|queued| queued.id == intent.id) {
             return Err(Reason::Schema);
         }
         Ok((rule, target))
@@ -382,11 +395,11 @@ impl<Lock> Session<Lock> {
             .verb_id
             .filter(|m| !m.is_empty())
             .ok_or(Reason::Schema)?;
-        if !self.world.actors().contains(&actor_id) {
+        if !self.world().actors().contains(&actor_id) {
             return Err(Reason::UnknownId);
         }
         let token = spec.target.as_deref().filter(|t| !t.is_empty());
-        let (defs, world) = (self.defs(), &self.world);
+        let (defs, world) = (self.defs(), self.world());
         let rule = gate::pick(defs, world, &actor_id, Source::Gm, &verb_id, token)?;
         let target = build_target(rule, token)?;
         let id = match spec.id {
@@ -400,7 +413,7 @@ impl<Lock> Session<Lock> {
         let round_index = match spec.round_index {
             Some(index) => index,
             None => self
-                .world
+                .world()
                 .round_index
                 .checked_add(1)
                 .ok_or(Reason::Schema)?,
@@ -451,7 +464,7 @@ impl<Lock> Session<Lock> {
         presence: &Presence,
         viewer_id: &str,
     ) -> Result<crate::rules::perceive::View, Reason> {
-        crate::rules::perceive::build_view_by_id(self, presence, viewer_id)
+        crate::rules::perceive::build_view_by_id(self.defs(), self.world(), presence, viewer_id)
     }
 
     /// The `help` commands for `actor_id`: what they can do now, and what they can name.
@@ -460,12 +473,12 @@ impl<Lock> Session<Lock> {
         presence: &Presence,
         actor_id: &ActorId,
     ) -> Result<Vec<CommandView>, Reason> {
-        crate::rules::lines::build_help(self.defs(), &self.world, presence, actor_id)
+        crate::rules::lines::build_help(self.defs(), self.world(), presence, actor_id)
     }
 
     /// The `map` for `actor_id`: each place they visited, with the exits they saw there last.
     pub fn map(&self, actor_id: &ActorId) -> Result<Vec<PlaceView>, Reason> {
-        crate::rules::lines::build_map(self.defs(), &self.world, actor_id, |_| true)
+        crate::rules::lines::build_map(self.defs(), self.world(), actor_id, |_| true)
     }
 
     fn read_digest(&self) -> Result<String, Reason> {
@@ -498,7 +511,7 @@ impl<Lock> Session<Lock> {
         carried
             .chain(world_meters)
             .filter_map(|(entity_id, id)| {
-                let value = meter::read_value(self.defs(), &self.world, &entity_id, id).ok()?;
+                let value = meter::read_value(self.defs(), self.world(), &entity_id, id).ok()?;
                 let max = self.defs().get_meter_def(entity_id.as_ref(), id)?.max;
                 Some(format!("meter {entity_id} {id} {value} {max}"))
             })
@@ -507,7 +520,7 @@ impl<Lock> Session<Lock> {
 
     /// Effect rows for `outputs`, which end at this world's `round_index`, then the meter rows.
     pub fn digest(&self, outputs: &[crate::round::Output]) -> String {
-        let start = self.world.round_index + 1 - outputs.len() as u64;
+        let start = self.world().round_index + 1 - outputs.len() as u64;
         let mut effects = Vec::new();
         for (offset, output) in outputs.iter().enumerate() {
             let round_index = start + offset as u64;
@@ -574,18 +587,18 @@ impl Session<()> {
             .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
         Ok(Self {
             root: root.to_path_buf(),
-            world: ecs::World::new(save, defs),
+            instance: game::Instance::new(save, defs),
             queue: Vec::new(),
             lock: (),
         })
     }
 
-    /// A session on an ECS world from memory, for replay. Nothing is checked: each journal
-    /// record's hash proves the save it reaches.
-    pub(crate) fn from_parts(pack: &Path, world: ecs::World) -> Self {
+    /// A session on a save from memory, for replay. Nothing is checked: each journal record's
+    /// hash proves the save it reaches.
+    pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Self {
         Self {
             root: pack.to_path_buf(),
-            world,
+            instance: game::Instance::new(save, defs),
             queue: Vec::new(),
             lock: (),
         }

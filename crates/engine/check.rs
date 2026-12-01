@@ -1,7 +1,6 @@
 //! The read-only check of a whole pack that `spook check` runs.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use crate::diagnostic::Diagnostic;
 use crate::ecs;
@@ -14,7 +13,7 @@ use crate::Reason;
 pub fn run(root: &Path) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let defs = match loader::run(root) {
-        Ok(defs) => Some(Arc::new(defs)),
+        Ok(defs) => Some(defs),
         Err(more) => {
             diagnostics.extend(more);
             None
@@ -38,7 +37,7 @@ pub fn run(root: &Path) -> Vec<Diagnostic> {
         ),
     }
     if let Some(defs) = &defs {
-        let world = save.map(|save| ecs::World::new(save, Arc::clone(defs)));
+        let world = save.map(ecs::World::new);
         let saved_flags = world
             .as_ref()
             .map(save::find_saved_flags)

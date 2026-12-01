@@ -8,7 +8,6 @@ use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
 use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
 use crate::pack_defs::PackDefs;
-use crate::round::Ledger;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::cost;
@@ -116,7 +115,8 @@ pub(crate) fn open_conditional_paths(
     defs: &PackDefs,
     world: &mut ecs::World,
     presence: &Presence,
-    ledger: &mut Ledger,
+    effects: &mut Vec<Effect>,
+    refusals: &mut Vec<gate::Refusal>,
 ) {
     let mut opens = Vec::new();
     let locked_path_defs = defs
@@ -146,12 +146,12 @@ pub(crate) fn open_conditional_paths(
         opens.push((Effect::new(None, &intent.id, kind), intent));
     }
     for (effect, intent) in opens {
-        let point = world.build_savepoint();
+        let savepoint = world.build_savepoint();
         match effect.clone().apply(defs, world, presence, &intent) {
-            Ok(()) => ledger.effects.push(effect),
-            Err(code) => {
-                world.rollback(point);
-                ledger.refused.push(gate::Refusal::new(&intent, code));
+            Ok(()) => effects.push(effect),
+            Err(reason) => {
+                world.rollback(savepoint);
+                refusals.push(gate::Refusal::new(&intent, reason));
             }
         }
     }

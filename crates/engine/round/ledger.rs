@@ -10,7 +10,7 @@ use crate::store::records::Step;
 /// Everything a round writes down, in the order it happened. `record` consumes it.
 #[derive(Default)]
 pub(crate) struct Ledger {
-    pub refused: Vec<gate::Refusal>,
+    pub refusals: Vec<gate::Refusal>,
     pub effects: Vec<Effect>,
     pub dice: Vec<String>,
     pub extra_steps: Vec<Step>,

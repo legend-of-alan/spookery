@@ -8,7 +8,7 @@ use crate::diagnostic;
 use crate::ecs::{self, sort_unique};
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
-use crate::session;
+use crate::pack_defs::PackDefs;
 use crate::store::durability::{fsync_dir, fsync_file, refuse_io, write_atomic};
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard, WriteGuard};
@@ -25,32 +25,32 @@ pub struct Outcome {
     pub world_time: u64,
 }
 
-/// Commit the round played on `world` to the pack at `root` under `write`: append it, then end
-/// a due checkpoint. An `Err` comes only before the append, and leaves the journal as it was.
+/// Commit the round played on `world` to the pack at `root` under `write_guard`: append it, then
+/// end a due checkpoint. An `Err` comes only before the append, and leaves the journal as it was.
 pub(crate) fn commit_round(
     root: &Path,
+    defs: &PackDefs,
     world: &mut ecs::World,
     record: RoundRecord,
-    write: &WriteGuard,
+    write_guard: &WriteGuard,
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
     let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let state_rev_before = world.state_rev;
     world.bump_state_rev()?;
-    let now_bytes = save::emit(world)?.into_bytes();
-    let line = build_round_line(record, state_rev_before, world, &now_bytes, &prev);
-    let due = is_checkpoint_due(world.defs().checkpoint_every, world.round_index);
+    let save_bytes = save::emit(world)?.into_bytes();
+    let line = build_round_line(record, state_rev_before, world, &save_bytes, &prev);
+    let due = is_checkpoint_due(defs.checkpoint_every, world.round_index);
     let (payload, chain) = if due {
-        let (payload, chain) = commit_checkpoint(line, world, &now_bytes)?;
+        let (payload, chain) = commit_checkpoint(line, world, &save_bytes)?;
         (payload, Some(chain))
     } else {
         (line, None)
     };
-    let mut journal_path = append_to_bundle(root, &payload, write)?;
+    let mut journal_path = append_to_bundle(root, &payload, write_guard)?;
     if let Some(chain) = chain {
-        if warn_if_left_open(end_checkpoint(root, world, &now_bytes, &chain, write))
-            && !journal_path.ends_with(".gz")
-        {
+        let end_result = end_checkpoint(root, world, &save_bytes, &chain, write_guard);
+        if warn_if_left_open(end_result) && !journal_path.ends_with(".gz") {
             journal_path.push_str(".gz");
         }
     }
@@ -77,16 +77,18 @@ pub(crate) fn commit_round(
 /// replays. The caller holds the pack lock.
 pub(crate) fn commit_migrate(
     root: &Path,
-    mut world: ecs::World,
+    defs: &PackDefs,
+    world: &mut ecs::World,
     edited: bool,
-    lock: &PackGuard,
+    pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
     let pack_rev_after = loader::hash(root)?;
     let pack_rev_before = world.pack_rev.clone();
     let state_rev_before = world.state_rev;
     let state_rev_after = state_rev_before.checked_add(1).ok_or(Reason::OutOfRange)?;
-    let stale = save::find_stale_modifiers(&world).into_iter();
-    let mut dropped_modifiers: Vec<String> = stale.map(|(_, id, _)| id.to_string()).collect();
+    let stale_modifiers = save::find_stale_modifiers(defs, world).into_iter();
+    let mut dropped_modifiers: Vec<String> =
+        stale_modifiers.map(|(_, id, _)| id.to_string()).collect();
     sort_unique(&mut dropped_modifiers);
     let mut record = MigrateRecord {
         pack_rev_before,
@@ -95,37 +97,37 @@ pub(crate) fn commit_migrate(
         state_rev_after,
         state_hash: String::new(),
         dropped_modifiers,
-        dropped_meters: save::find_stale_meters(&world),
+        dropped_meters: save::find_stale_meters(defs, world),
         edited,
         prev: String::new(),
         chain: String::new(),
     };
-    save::migrate(&mut world, &record)?;
-    save::check(&world).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
-    let emitted = save::emit(&world)?.into_bytes();
-    record.state_hash = compute_blake2s_tagged(&emitted);
+    save::migrate(world, &record)?;
+    save::check(defs, world).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
+    let save_bytes = save::emit(world)?.into_bytes();
+    record.state_hash = compute_blake2s_tagged(&save_bytes);
     let entry = records::Record::Migrate(record);
-    let write = lock::take_write(root, lock)?;
+    let write_guard = lock::take_write(root, pack_guard)?;
     let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let line = journal::commit(&entry, &prev);
     if edited {
         write_atomic(
             &journal::build_checkpoint_path(root, world.state_rev),
-            &emitted,
+            &save_bytes,
         )?;
-        let (payload, chain) = commit_checkpoint(line, &world, &emitted)?;
-        append_to_bundle(root, &payload, &write)?;
+        let (payload, chain) = commit_checkpoint(line, world, &save_bytes)?;
+        append_to_bundle(root, &payload, &write_guard)?;
         store_checkpoint(
             root,
-            &emitted,
+            &save_bytes,
             world.state_rev,
             world.round_index,
             &chain,
-            &write,
+            &write_guard,
         )?;
-        warn_if_left_open(close_checkpointed(root, &write));
+        warn_if_left_open(close_checkpointed(root, &write_guard));
     } else {
-        append_to_bundle(root, &line, &write)?;
+        append_to_bundle(root, &line, &write_guard)?;
     }
     tracing::info!(
         pack_rev = world.pack_rev.as_str(),
@@ -141,13 +143,13 @@ pub(crate) fn commit_migrate(
 fn commit_checkpoint(
     line: String,
     world: &ecs::World,
-    now_bytes: &[u8],
+    save_bytes: &[u8],
 ) -> Result<(String, String), Reason> {
     let prev = journal::read_chain(&line).map_err(|error| error.reason)?;
     let checkpoint = journal::build_checkpoint(
         world.round_index,
         world.state_rev,
-        &compute_blake2s_tagged(now_bytes),
+        &compute_blake2s_tagged(save_bytes),
     );
     let committed = journal::commit(&checkpoint, &prev);
     let chain = journal::read_chain(&committed).map_err(|error| error.reason)?;
@@ -158,13 +160,13 @@ fn build_round_line(
     mut record: RoundRecord,
     state_rev_before: u64,
     world: &mut ecs::World,
-    now_bytes: &[u8],
+    save_bytes: &[u8],
     prev: &str,
 ) -> String {
     record.state_rev_before = state_rev_before;
     record.state_rev_after = world.state_rev;
     record.memories = world.take_memories();
-    record.state_hash = compute_blake2s_tagged(now_bytes);
+    record.state_hash = compute_blake2s_tagged(save_bytes);
     journal::commit(&records::Record::Round(record), prev)
 }
 
@@ -172,8 +174,12 @@ fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
     every > 0 && round_index > 0 && round_index.is_multiple_of(every)
 }
 
-fn append_to_bundle(root: &Path, payload: &str, write: &WriteGuard) -> Result<String, Reason> {
-    warn_if_left_open(close_checkpointed(root, write));
+fn append_to_bundle(
+    root: &Path,
+    payload: &str,
+    write_guard: &WriteGuard,
+) -> Result<String, Reason> {
+    warn_if_left_open(close_checkpointed(root, write_guard));
     let path = journal::build_next_bundle_path(root);
     let created = !path.is_file();
     if let Some(parent) = path.parent() {
@@ -202,36 +208,36 @@ fn append_to_bundle(root: &Path, payload: &str, write: &WriteGuard) -> Result<St
 
 fn store_checkpoint(
     root: &Path,
-    now_bytes: &[u8],
+    save_bytes: &[u8],
     state_rev: u64,
     round_index: u64,
     chain: &str,
-    _write: &WriteGuard,
+    _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let json = serde_json::to_string(&journal::LatestCheckpointRef {
         rules_rev: crate::store::RULES_REV,
         state_rev,
         round_index,
-        state_hash: compute_blake2s_tagged(now_bytes),
+        state_hash: compute_blake2s_tagged(save_bytes),
         chain: chain.to_string(),
     })
     .map_err(|_| Reason::Schema)?;
     write_atomic(&root.join(journal::LATEST_CHECKPOINT_REF), json.as_bytes())?;
-    let save = root.join(save::FILE);
-    let base = root.join(journal::BASE);
-    if !base.is_file() {
-        fs::copy(&save, &base).map_err(refuse_io)?;
-        fsync_file(&base)?;
-        if let Some(parent) = base.parent() {
+    let save_path = root.join(save::FILE);
+    let base_path = root.join(journal::BASE);
+    if !base_path.is_file() {
+        fs::copy(&save_path, &base_path).map_err(refuse_io)?;
+        fsync_file(&base_path)?;
+        if let Some(parent) = base_path.parent() {
             fsync_dir(parent)?;
         }
     }
-    let snap = journal::build_checkpoint_path(root, state_rev);
-    if let Some(parent) = snap.parent() {
+    let checkpoint_path = journal::build_checkpoint_path(root, state_rev);
+    if let Some(parent) = checkpoint_path.parent() {
         fs::create_dir_all(parent).map_err(refuse_io)?;
     }
-    write_atomic(&save, now_bytes)?;
-    write_atomic(&snap, now_bytes)?;
+    write_atomic(&save_path, save_bytes)?;
+    write_atomic(&checkpoint_path, save_bytes)?;
     Ok(())
 }
 
@@ -240,13 +246,13 @@ fn store_checkpoint(
 fn end_checkpoint(
     root: &Path,
     world: &ecs::World,
-    now_bytes: &[u8],
+    save_bytes: &[u8],
     chain: &str,
-    write: &WriteGuard,
+    write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let (rev, round) = (world.state_rev, world.round_index);
-    store_checkpoint(root, now_bytes, rev, round, chain, write)?;
-    close_checkpointed(root, write)
+    store_checkpoint(root, save_bytes, rev, round, chain, write_guard)?;
+    close_checkpointed(root, write_guard)
 }
 
 /// A checkpointed bundle that could not be closed stays open, and the next commit closes it.
@@ -258,37 +264,38 @@ fn warn_if_left_open(closed: Result<(), Reason>) -> bool {
     closed.is_ok()
 }
 
-/// Write `save.yaml` and the snapshot for a checkpoint that is already in the
+/// Write `save.yaml` and the checkpoint file for a checkpoint that is already in the
 /// journal, then close that bundle. The next round can then start a new file.
-pub(crate) fn write_latest_checkpoint<Lock>(
-    session: &session::Session<Lock>,
-    write: &WriteGuard,
+pub(crate) fn write_latest_checkpoint(
+    root: &Path,
+    world: &ecs::World,
+    write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
-    let Some(path) = journal::find_live_bundle(session.root()) else {
+    let Some(bundle_path) = journal::find_live_bundle(root) else {
         return Ok(());
     };
-    let Some(checkpoint) = journal::read_trailing_checkpoint(&path) else {
+    let Some(checkpoint) = journal::read_trailing_checkpoint(&bundle_path) else {
         return Ok(());
     };
-    let now_bytes = save::emit(session.world())?.into_bytes();
-    if compute_blake2s_tagged(&now_bytes) != checkpoint.state_hash {
+    let save_bytes = save::emit(world)?.into_bytes();
+    if compute_blake2s_tagged(&save_bytes) != checkpoint.state_hash {
         return Ok(());
     }
-    let save = session.root().join(save::FILE);
-    let snap = journal::build_checkpoint_path(session.root(), checkpoint.state_rev);
-    let save_ok = journal::hashes_to(&save, &checkpoint.state_hash);
-    let snap_ok = journal::hashes_to(&snap, &checkpoint.state_hash);
-    if !save_ok || !snap_ok {
+    let save_path = root.join(save::FILE);
+    let checkpoint_path = journal::build_checkpoint_path(root, checkpoint.state_rev);
+    let save_matches = journal::hashes_to(&save_path, &checkpoint.state_hash);
+    let checkpoint_matches = journal::hashes_to(&checkpoint_path, &checkpoint.state_hash);
+    if !save_matches || !checkpoint_matches {
         store_checkpoint(
-            session.root(),
-            &now_bytes,
+            root,
+            &save_bytes,
             checkpoint.state_rev,
             checkpoint.round_index,
             &checkpoint.chain,
-            write,
+            write_guard,
         )?;
     }
-    warn_if_left_open(close_checkpointed(session.root(), write));
+    warn_if_left_open(close_checkpointed(root, write_guard));
     Ok(())
 }
 

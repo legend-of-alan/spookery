@@ -67,8 +67,6 @@ fn build_meter_change(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
     use crate::ecs::component::Modifier;
     use crate::pack_defs;
@@ -84,9 +82,9 @@ mod tests {
             hidden: false,
         };
         defs.modifiers.insert("fatigue".to_string(), fatigue);
-        let defs = Arc::new(defs);
-        let mut world = ecs::World::new(save, Arc::clone(&defs));
-        world.open_round();
+        let mut world = ecs::World::new(save);
+        let budget = &defs.budget;
+        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
         let mira = ActorId::from("mira");
         let entity_id = pack_defs::entity::Id::Actor(mira.clone());
         for delta in [-1, 1] {

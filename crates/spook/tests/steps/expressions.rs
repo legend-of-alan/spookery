@@ -1,7 +1,6 @@
 //! Dice and arithmetic in rule numbers.
 
 use spookery_engine::entity;
-use spookery_engine::testing::replay_world;
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -348,8 +347,10 @@ fn read_rowan_vigor(world: &World) -> i64 {
 }
 
 fn read_vigor(world: &World, actor_id: &str) -> i64 {
-    let now = replay_world(host::find_pack(world));
-    let meter = support::read_meter(&now, &entity::Id::Actor(actor_id.into()), "vigor")
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let meter = support::read_meter(&defs, &now, &entity_id, "vigor")
         .unwrap_or_else(|err| panic!("{actor_id}'s vigor: {err}"));
     meter.base + meter.offset
 }

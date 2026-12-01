@@ -374,8 +374,6 @@ fn remember(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
     use crate::intent::{Source, Target};
     use crate::store::save;
@@ -384,9 +382,9 @@ mod tests {
     #[test]
     fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
         let (defs, save) = testing::load_docks();
-        let defs = Arc::new(defs);
-        let world = &mut ecs::World::new(save, Arc::clone(&defs));
-        world.open_round();
+        let world = &mut ecs::World::new(save);
+        let budget = &defs.budget;
+        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
         let before = save::emit(world).unwrap();
         let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
         for (entity_id, flag_id) in [

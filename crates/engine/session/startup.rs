@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::Session;
-use crate::ecs;
+use crate::game;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::replay;
@@ -22,7 +22,8 @@ pub(crate) fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Re
     choose_seed(pack, guard)?;
     rebuild_save(pack, guard)?;
     let session = peek_tip(pack)?;
-    crate::store::write_latest_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
+    let write_guard = lock::take_write(pack, guard)?;
+    crate::store::write_latest_checkpoint(pack, session.world(), &write_guard)?;
     Ok(session)
 }
 
@@ -49,7 +50,7 @@ fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
 pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
     let mut session = Session::open(pack)?;
     if replay_live_records(&mut session)? {
-        save::check(session.world())?;
+        save::check(session.defs(), session.world())?;
     }
     Ok(session)
 }
@@ -58,14 +59,18 @@ pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
 pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
     let guard = lock::take(pack)?;
     choose_seed(pack, &guard)?;
-    let (world, edited) = load_migrate_tip(pack, &guard)?;
-    crate::store::commit_migrate(pack, world, edited, &guard)?;
+    let (mut instance, edited) = load_instance_to_migrate(pack, &guard)?;
+    let (defs, world) = instance.split_mut();
+    crate::store::commit_migrate(pack, defs, world, edited, &guard)?;
     Ok(())
 }
 
-/// The world to migrate, and whether it is a hand edit of the latest checkpoint. A hand edit
+/// The instance to migrate, and whether it is a hand edit of the latest checkpoint. A hand edit
 /// with live rounds past it is refused, because the tip does not hold it.
-fn load_migrate_tip(pack: &Path, guard: &PackGuard) -> Result<(ecs::World, bool), replay::Error> {
+fn load_instance_to_migrate(
+    pack: &Path,
+    guard: &PackGuard,
+) -> Result<(game::Instance, bool), replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = replay::parse_save_bytes(&bytes)?;
     let edited = journal::edits_latest_checkpoint_ref(pack, file_save.state_rev, &bytes)?;
@@ -75,9 +80,9 @@ fn load_migrate_tip(pack: &Path, guard: &PackGuard) -> Result<(ecs::World, bool)
     });
     match (ahead, edited) {
         (true, true) => Err(Reason::HandEdit.into()),
-        (true, false) => Ok((load_tip_unchecked(pack, guard)?.world, false)),
+        (true, false) => Ok((load_tip_unchecked(pack, guard)?.instance, false)),
         (false, _) => Ok((
-            ecs::World::new(file_save, Arc::new(loader::run(pack)?)),
+            game::Instance::new(file_save, Arc::new(loader::run(pack)?)),
             edited,
         )),
     }
@@ -89,7 +94,8 @@ fn load_tip_unchecked(pack: &Path, guard: &PackGuard) -> Result<Session<()>, rep
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let mut session = replay::open_at(pack, &bytes)?;
     replay_live_records(&mut session)?;
-    crate::store::write_latest_checkpoint(&session, &lock::take_write(session.root(), guard)?)?;
+    let write_guard = lock::take_write(pack, guard)?;
+    crate::store::write_latest_checkpoint(pack, session.world(), &write_guard)?;
     Ok(session)
 }
 

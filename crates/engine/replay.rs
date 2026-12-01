@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::diagnostic::{self, Diagnostic};
-use crate::ecs::{self, Presence, Save};
+use crate::ecs::{Presence, Save};
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::round;
@@ -250,10 +250,7 @@ pub fn apply_journal(
 pub(crate) fn open_at(pack: &Path, base: &[u8]) -> Result<session::Session<()>, Error> {
     let save = parse_save_bytes(base)?;
     let defs = loader::run(pack)?;
-    Ok(session::Session::from_parts(
-        pack,
-        ecs::World::new(save, Arc::new(defs)),
-    ))
+    Ok(session::Session::from_parts(pack, save, Arc::new(defs)))
 }
 
 impl From<crate::store::journal::Error> for Error {
@@ -457,12 +454,8 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
                 .with_replayed_bytes(bytes)
                 .into());
         }
-        let (root, defs) = (
-            session.root().to_path_buf(),
-            Arc::clone(session.world().defs()),
-        );
-        let world = ecs::World::new(parse_save_bytes(&bytes)?, defs);
-        *session = session::Session::from_parts(&root, world);
+        let (root, defs) = (session.root().to_path_buf(), Arc::clone(session.defs()));
+        *session = session::Session::from_parts(&root, parse_save_bytes(&bytes)?, defs);
         return Ok(());
     }
     session.migrate(record)?;

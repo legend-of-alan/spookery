@@ -49,7 +49,7 @@ pub(crate) fn run(
         actors_present: round.presence.actors_present.clone(),
         last_round_at: round.world.last_round_at.clone(),
         intents: queue.to_vec(),
-        refused: ledger.refused,
+        refused: ledger.refusals,
         effects: ledger.effects,
         fast_forward,
         dice: ledger.dice,
@@ -59,6 +59,12 @@ pub(crate) fn run(
         prev: String::new(),
         chain: String::new(),
     };
-    output.commit = Some(store::commit_round(root, round.world, record, write_guard)?);
+    output.commit = Some(store::commit_round(
+        root,
+        round.defs,
+        round.world,
+        record,
+        write_guard,
+    )?);
     Ok(output)
 }

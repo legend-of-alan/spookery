@@ -175,8 +175,8 @@ pub(crate) fn end(
 ) -> Landing {
     let context = Context::new(round.defs, round.world, round.presence, intent);
     let (ledger, actor_id) = (&mut round.ledger, intent.actor_id.as_ref());
-    let roller = round.dice.build_roller(ledger, &rule.id, actor_id);
-    let mut expansion = match expand::expand(&context, rule, Cause::End, roller) {
+    let mut roller = round.dice.build_roller(ledger, &rule.id, actor_id);
+    let mut expansion = match expand::expand(&context, rule, Cause::End, &mut roller) {
         Ok(expansion) => expansion,
         Err(reason) => {
             refuse(round, intent, gate::Refusal::new(intent, reason));
@@ -259,7 +259,7 @@ pub(crate) fn land(
         let refusal = gate::Refusal::new(intent, reason);
         match cause {
             Cause::End => refuse(round, intent, refusal),
-            Cause::Trigger => round.ledger.refused.push(refusal),
+            Cause::Trigger => round.ledger.refusals.push(refusal),
         }
         return classify_landing(reason);
     }
@@ -282,5 +282,5 @@ pub(crate) fn refuse(round: &mut round::Round<'_>, intent: &Intent, refusal: gat
             refusal: refusal.clone(),
         });
     }
-    round.ledger.refused.push(refusal);
+    round.ledger.refusals.push(refusal);
 }

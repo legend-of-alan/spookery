@@ -106,9 +106,11 @@ fn open_close_open(world: &mut World) {
 
 #[then(expr = "the bell rings twice this round, raising Rowan's vigor by 2")]
 fn the_bell_rings_twice(world: &mut World) {
-    let now = replay_world(world.pack.as_ref().unwrap());
+    let pack = world.pack.as_ref().unwrap();
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let rowan = entity::Id::Actor("rowan".into());
-    assert_eq!(support::read_meter_value(&now, &rowan, "vigor"), Ok(3));
+    let vigor = support::read_meter_value(&defs, &now, &rowan, "vigor");
+    assert_eq!(vigor, Ok(3));
 }
 
 #[given(expr = "a rule locks the gate when Rowan arrives in the street")]

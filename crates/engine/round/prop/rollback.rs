@@ -13,8 +13,6 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use std::sync::Arc;
-
 use crate::ecs::change::{self, Change, ChangeValue};
 use crate::ecs::component::{self, ActorLocation, Component, Meter};
 use crate::ecs::{self, Presence, WindowCount};
@@ -109,9 +107,9 @@ fn nested_rollbacks_put_the_save_back_exactly() {
         };
     }
     let opened_save = save::emit(opened.world()).expect("the docks save writes");
-    let mut world = parse_world(&opened_save, &Arc::new(defs));
+    let mut world = parse_world(&opened_save);
     for (entity_id, meter_id) in &carried {
-        let def = world.defs().get_meter_def(entity_id.as_ref(), meter_id);
+        let def = defs.get_meter_def(entity_id.as_ref(), meter_id);
         let base = Meter::from_def(def.expect("the meter's def"));
         let put = (world.entities_mut().get_mut::<Meter>(entity_id)).set(meter_id, Some(base));
         put.expect("the meter goes on");
@@ -121,7 +119,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let mut runner = TestRunner::new(build_runner_config());
     runner
         .run(&prop::collection::vec(pick_step(), 1..40), |steps| {
-            play_steps(&start_save, world.defs(), &steps)
+            play_steps(&start_save, &defs, &steps)
         })
         .unwrap_or_else(|err| panic!("rollback property failed: {err}"));
 }
@@ -133,10 +131,11 @@ struct OpenSavepoint {
     key_count: usize,
 }
 
-fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<(), TestCaseError> {
+fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
-    let mut world = parse_world(start_save, defs);
-    world.open_round();
+    let mut world = parse_world(start_save);
+    let budget = &defs.budget;
+    world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
     let intent = build_mira_intent();
     let mira = ActorId::from("mira");
     let build_open_savepoint = |world: &ecs::World| OpenSavepoint {
@@ -145,7 +144,7 @@ fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<
         key_count: world.read_key_count(),
     };
     let mut open_savepoints = vec![build_open_savepoint(&world)];
-    let mut taken = parse_world(start_save, defs);
+    let mut taken = parse_world(start_save);
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Savepoint => open_savepoints.push(build_open_savepoint(&world)),
@@ -156,8 +155,8 @@ fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<
             Step::Rollback => {}
             Step::Take if open_savepoints.len() == 1 => {
                 let changes = net_change::take(defs, &mut world);
-                check_changed_meters_reported(&taken, &world, &changes)?;
-                taken = parse_world(&save::emit(&world).expect("the save writes"), defs);
+                check_changed_meters_reported(defs, &taken, &world, &changes)?;
+                taken = parse_world(&save::emit(&world).expect("the save writes"));
             }
             Step::Take => {}
             Step::Expire => {
@@ -235,13 +234,14 @@ fn roll_back(world: &mut ecs::World, savepoint: OpenSavepoint) -> Result<(), Tes
 /// Every actor meter whose value differs between `taken` and `now` is in `changes`, with the
 /// value it had at the last take and the value it has now.
 fn check_changed_meters_reported(
+    defs: &PackDefs,
     taken: &ecs::World,
     now: &ecs::World,
     changes: &[Change],
 ) -> Result<(), TestCaseError> {
     let read_value = |world: &ecs::World, actor_id: &ActorId, meter_id: &str| {
         let entity_id = entity::Id::Actor(actor_id.clone());
-        let value = meter::read_value(world.defs(), world, &entity_id, meter_id);
+        let value = meter::read_value(defs, world, &entity_id, meter_id);
         value.ok().map(ChangeValue::Number)
     };
     let meters = now.actors().query::<&Meter>();

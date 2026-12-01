@@ -79,12 +79,12 @@ fn read_stacks(pack: &Path, id: &str) -> Vec<i64> {
 
 /// How far rowan's modifiers hold meter `meter_id` below its stored base and offset.
 fn read_meter_drop(pack: &Path, meter_id: &str) -> i64 {
-    let now = replay_world(pack);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let entity_id = entity::Id::Actor("rowan".into());
     let actor_id = "rowan".into();
     let meters = now.actors().get::<Meter>(&actor_id);
     let Meter { base, offset } = *meters.get(meter_id).unwrap();
-    let value = support::read_meter_value(&now, &entity_id, meter_id);
+    let value = support::read_meter_value(&defs, &now, &entity_id, meter_id);
     base + offset - value.unwrap()
 }
 
@@ -94,14 +94,15 @@ fn count_ticks_left(pack: &Path, id: &str) -> u64 {
     until.saturating_sub(replay_world(pack).world_time)
 }
 
-/// Give rowan these stacks of modifier `id`, expiring `left` ticks from now, `left` being the longest so far.
-fn hold(pack: &Path, id: &str, stacks: Vec<i64>, left: u64) {
+/// Give rowan these stacks of modifier `id`, expiring `left_ticks` from now, the longest so far.
+fn hold(pack: &Path, id: &str, stacks: Vec<i64>, left_ticks: u64) {
+    let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
-        let until = now.world_time + left;
+        let until_ticks = now.world_time + left_ticks;
         let modifier = Modifier {
-            meter_id: now.defs().modifiers[id].meter_id.clone(),
-            until,
-            max_ticks: left,
+            meter_id: defs.modifiers[id].meter_id.clone(),
+            until: until_ticks,
+            max_ticks: left_ticks,
             stacks,
         };
         let (mut actors, rowan) = (now.actors_mut(), "rowan".into());
@@ -129,6 +130,7 @@ fn docks_with_one_tick_rounds(world: &mut World) {
         "live_ticks_per_round: 5\n",
         "live_ticks_per_round: 1\n",
     );
+    let defs = support::load_defs(&pack);
     edit_table(world, &pack, |now, seated| {
         set_place(now, "wren", "docks_shop");
         set_place(now, "harbormouse", "docks_shop");
@@ -136,7 +138,7 @@ fn docks_with_one_tick_rounds(world: &mut World) {
             .get_mut::<component::Place>(&"rowan".into())
             .set("docks_shop")
             .unwrap();
-        support::edit_meter(now, "rowan", "vigor", |vigor| vigor.base = 20);
+        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| vigor.base = 20);
         set_present(seated, &["harbormouse", "rowan", "wren"]);
     });
     world.pack = Some(pack);
@@ -381,8 +383,10 @@ fn rowan_has_no_fatigue(world: &mut World) {
     assert_eq!(read_held(find_pack(world), "fatigue"), None);
     assert_eq!(read_meter_drop(find_pack(world), "vigor"), 0);
     let rowan = entity::Id::Actor("rowan".into());
-    let now = replay_world(find_pack(world));
-    assert_eq!(support::read_meter_value(&now, &rowan, "vigor"), Ok(20));
+    let pack = find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let vigor = support::read_meter_value(&defs, &now, &rowan, "vigor");
+    assert_eq!(vigor, Ok(20));
 }
 
 #[then(expr = "rowan has neither fatigue nor soaked")]
@@ -444,8 +448,9 @@ fn verify_reproduces_the_journal(world: &mut World) {
 )]
 fn fatigue_over_stored_vigor(world: &mut World, id: String) {
     add_modifier(find_pack(world), &id, "vigor", "    max_stacks: 4\n");
+    let defs = support::load_defs(find_pack(world));
     support::edit_save(find_pack(world), |now| {
-        support::edit_meter(now, "rowan", "vigor", |vigor| {
+        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| {
             *vigor = Meter { base: 5, offset: 0 }
         });
     });

@@ -12,8 +12,6 @@ pub(crate) use dice::Dice;
 pub(crate) use ledger::Ledger;
 pub(crate) use stages::advance::Time;
 
-use std::sync::Arc;
-
 use crate::ecs::{self, component, Presence};
 use crate::intent::Intent;
 use crate::pack_defs::budget::Budget;
@@ -129,12 +127,11 @@ pub(crate) fn run(
     wall: &str,
     fast_forward: bool,
 ) -> Result<Output, Reason> {
-    let defs = Arc::clone(session.world().defs());
     let root = session.root().to_path_buf();
     let write_guard = store::lock::take_write(&root, session.lock())?;
-    store::write_latest_checkpoint(session, &write_guard)?;
-    session.play_or_rollback(|world, queue| {
-        let (mut round, time) = run_stages(&defs, world, presence, wall, queue)?;
+    store::write_latest_checkpoint(&root, session.world(), &write_guard)?;
+    session.play_or_rollback(|defs, world, queue| {
+        let (mut round, time) = run_stages(defs, world, presence, wall, queue)?;
         record::run(&mut round, &root, time, queue, fast_forward, &write_guard)
     })
 }
@@ -146,9 +143,8 @@ pub(crate) fn replay(
     queue: &[Intent],
     presence: &Presence,
 ) -> Result<Output, Reason> {
-    let defs = Arc::clone(session.world().defs());
-    session.play_or_rollback(|world, _| {
-        let (mut round, _) = run_stages(&defs, world, presence, wall, queue)?;
+    session.play_or_rollback(|defs, world, _| {
+        let (mut round, _) = run_stages(defs, world, presence, wall, queue)?;
         let output = record::take_output(&mut round);
         round.world.bump_state_rev()?;
         Ok(output)
@@ -176,7 +172,8 @@ fn run_stages<'r>(
     let candidates = pick::run(&mut round, queue)?;
     apply::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
-    travel::open_conditional_paths(defs, round.world, presence, &mut round.ledger);
+    let (effects, refusals) = (&mut round.ledger.effects, &mut round.ledger.refusals);
+    travel::open_conditional_paths(defs, round.world, presence, effects, refusals);
     triggers::run(&mut round);
     travel::note_exits(defs, round.world)?;
     Ok((round, time))

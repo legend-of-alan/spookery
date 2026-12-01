@@ -51,7 +51,8 @@ fn the_host_text_lists_the_meters(world: &mut World) {
 #[then(expr = "the host text lists the door note")]
 fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(world.stdout, HOST);
-    let now = replay_world(host::find_pack(world));
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
     assert_eq!(now.round_index, 13);
     assert_eq!(now.world_time, 1860);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
@@ -63,7 +64,7 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
         Some(4u32)
     );
     let rowan = entity::Id::Actor("rowan".into());
-    let debt = support::read_meter(&now, &rowan, "assassination_debt").unwrap();
+    let debt = support::read_meter(&defs, &now, &rowan, "assassination_debt").unwrap();
     assert_eq!((debt.base, debt.offset), (2, 0));
 }
 

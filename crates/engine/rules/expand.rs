@@ -7,10 +7,9 @@ use crate::intent::Target;
 use crate::pack_defs;
 use crate::pack_defs::expr::Expr;
 use crate::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
-use crate::round::dice::Roller;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
-use crate::rules::expr::eval::{self, Dice};
+use crate::rules::expr::eval;
 use crate::rules::meter;
 use crate::rules::roll::{self, Outcome, Roll};
 use crate::Reason;
@@ -36,23 +35,23 @@ pub(crate) struct Expansion {
 }
 
 /// Roll the rule's `let:`, then its `attempt:`, then expand the lists its band picks, rolling
-/// each nested attempt on the way, all on `roller`. More effects than `max_effects_per_intent` is
+/// each nested attempt on the way, all on `dice`. More effects than `max_effects_per_intent` is
 /// `BUDGET`.
 pub(crate) fn expand(
     context: &Context,
     rule: &Rule,
     cause: Cause,
-    mut roller: Roller,
+    dice: &mut dyn eval::Dice,
 ) -> Result<Expansion, Reason> {
-    let lets = eval::roll_lets(context, &rule.lets, &mut roller)?;
+    let lets = eval::roll_lets(context, &rule.lets, dice)?;
     let context = &context.bind(&lets);
     let rolled = match &rule.attempt {
-        Some(attempt) => Some(attempt.roll(context, &mut roller)?),
+        Some(attempt) => Some(attempt.roll(context, dice)?),
         None => None,
     };
     let outcome = rolled.as_ref().map(|out| out.outcome);
     let mut reports = Vec::new();
-    let effects = build_effects(context, rule, outcome, &mut roller, &mut reports)?;
+    let effects = build_effects(context, rule, outcome, dice, &mut reports)?;
     if effects.len() > context.defs.budget.max_effects_per_intent as usize {
         return Err(Reason::Budget);
     }
@@ -79,7 +78,7 @@ fn build_effects(
     context: &Context,
     rule: &Rule,
     outcome: Option<Outcome>,
-    dice: &mut dyn Dice,
+    dice: &mut dyn eval::Dice,
     reports: &mut Vec<roll::Report>,
 ) -> Result<Vec<Effect>, Reason> {
     let picked =
@@ -110,7 +109,7 @@ fn push_effects(
     template: &EffectTemplate,
     effects: &mut Vec<Effect>,
     reports: &mut Vec<roll::Report>,
-    dice: &mut dyn Dice,
+    dice: &mut dyn eval::Dice,
 ) -> Result<(), Reason> {
     let (world, intent) = (context.world, context.intent);
     match template {
@@ -283,7 +282,7 @@ fn eval_meter_offset(
     meter_id: &str,
     add: Option<&Expr>,
     set: Option<&Expr>,
-    dice: &mut dyn Dice,
+    dice: &mut dyn eval::Dice,
 ) -> Result<component::meter::Write, Reason> {
     if let Some(expr) = add {
         return Ok(component::meter::Write::Offset(eval::roll_number(
@@ -324,7 +323,7 @@ fn build_move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Rea
 /// The round rolls the real faces when it applies the intent.
 struct PreviewDice;
 
-impl Dice for PreviewDice {
+impl eval::Dice for PreviewDice {
     fn start(&mut self) {}
 
     fn draw(&mut self, count: u32, _sides: u32) -> Result<Vec<u32>, Reason> {

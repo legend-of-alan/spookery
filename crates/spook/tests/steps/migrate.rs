@@ -94,10 +94,11 @@ fn the_pack_adds_meter(world: &mut World, id: String, base: i64) {
 #[then(expr = "every actor reads {string} at {int} with no row in the save")]
 fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64) {
     let pack = host::find_pack(world);
-    let (now, saved) = (replay_world(pack), support::read_save_json(pack));
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let saved = support::read_save_json(pack);
     for actor_id in now.actors().query::<ActorId>().iter() {
         let entity_id = entity::Id::Actor(actor_id.clone());
-        let value_now = support::read_meter_value(&now, &entity_id, &id);
+        let value_now = support::read_meter_value(&defs, &now, &entity_id, &id);
         assert_eq!(value_now, Ok(value), "{actor_id} {id}");
         let row = &saved["actors"]["meters"][actor_id.as_str()][&id];
         assert!(row.is_null(), "{actor_id} {id}: {row}");
@@ -219,8 +220,9 @@ fn rowan_moves_vigor_and_nell_joins(world: &mut World, offset: i64) {
     let pack = host::find_pack(world).to_path_buf();
     let nell = "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nname: Nell\n---\nNell.\n";
     fs::write(pack.join("cast/pc-nell.md"), nell).unwrap_or_else(|err| panic!("nell: {err}"));
+    let defs = support::load_defs(&pack);
     spookery_engine::testing::edit_save(&pack, |now| {
-        support::edit_meter(now, "rowan", "vigor", |vigor| vigor.offset = offset);
+        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| vigor.offset = offset);
         let nell = "nell".into();
         let mut actors = now.actors_mut();
         actors.add_actor(&nell, component::ControlType::Pc, "docks_shop");
