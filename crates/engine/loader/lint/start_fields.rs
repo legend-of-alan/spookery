@@ -222,10 +222,11 @@ fn find_unknown_to_ids(
     note: &pack_defs::world::Note,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
-    let unknown_ids = note.to_ids.iter().filter(|id| !defs.cast.contains_key(*id));
-    let refuse = |id| {
+    let to_ids = note.to_ids.iter().enumerate();
+    let unknown_ids = to_ids.filter(|(_, id)| !defs.cast.contains_key(*id));
+    let refuse = |(index, id)| {
         let message = format!("to names '{id}', which is not a cast member");
-        pack_entry.refuse("to", message, "name a cast id")
+        pack_entry.refuse(&format!("to[{index}]"), message, "name a cast id")
     };
     unknown_ids.map(refuse).collect()
 }

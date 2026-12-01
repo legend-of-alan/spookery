@@ -517,7 +517,10 @@ fn break_pack(pack: &Path, breakage: &str) {
         "an items list on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "items:\n  tonic: 1\n"),
         "an items list on the world" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "items:\n  tonic: 1\n"),
         "a cast place that is no place" => replace_in_file(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "place: nowhere\n"),
-        "a note place that is no place" => add_after(&pack.join("world/world.yaml"), "  - id: note_ledger_short\n", "    place: nowhere\n"),
+        "a note place that is no place" => crate::support::append(
+            &pack.join("world/world.yaml"),
+            "  - id: note_two\n    to: [mira]\n    place: nowhere\n    text: Again.\n",
+        ),
         "a cast file with no place" => replace_in_file(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", ""),
         "a start item count of 0" => replace_in_file(&pack.join("world/places/wheel_shed.md"), "  chock: 1\n", "  chock: 0\n"),
         "a start flag busy" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "flags:\n  - busy\n"),
@@ -535,7 +538,10 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a start base on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "meter_bases:\n  vigor: 1\n"),
         "a start base above base_cap" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  might: 41\n"),
         "a start note to nobody" => replace_in_file(&pack.join("world/world.yaml"), "    to:\n      - mira\n", "    to: []\n"),
-        "a start note to a stranger" => replace_in_file(&pack.join("world/world.yaml"), "      - mira\n", "      - ghost\n"),
+        "a start note to a stranger" => crate::support::append(
+            &pack.join("world/world.yaml"),
+            "  - id: note_two\n    to: [mira, ghost]\n    text: Again.\n",
+        ),
         "a start note listed twice" => crate::support::append(
             &pack.join("world/world.yaml"),
             "  - id: note_ledger_short\n    to: [mira]\n    text: Again.\n",

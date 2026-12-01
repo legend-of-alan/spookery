@@ -77,10 +77,10 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     } else {
         Some(BTreeMap::new())
     };
-    let world = if root.join(world::FILE).is_file() {
+    let world_and_note_indexes = if root.join(world::FILE).is_file() {
         diagnostics.keep(read_text(root, world::FILE).and_then(|text| world::load(&text)))
     } else {
-        Some(Default::default())
+        Some((pack_defs::world::Def::default(), BTreeMap::new()))
     };
     let file = "rules/meters.yaml";
     let mut meters =
@@ -181,7 +181,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         Some(checkpoint_every),
     ) = (
         pack,
-        world,
+        world_and_note_indexes,
         paths,
         meters,
         world_meters,

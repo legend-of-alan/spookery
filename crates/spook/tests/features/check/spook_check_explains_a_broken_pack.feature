@@ -102,7 +102,7 @@ Feature: spook check explains a broken pack
       | an items list on a story                 | story/ending.yaml          | SCHEMA            | unknown field 'items'                                                                                                                |
       | an items list on the world               | world/world.yaml           | SCHEMA            | unknown field 'items'                                                                                                                |
       | a cast place that is no place            | cast/pc-rowan.md           | SCHEMA            | place: place names 'nowhere', which is not a place                                                                                   |
-      | a note place that is no place            | world/world.yaml           | SCHEMA            | notes[0].place: place names 'nowhere', which is not a place                                                                          |
+      | a note place that is no place            | world/world.yaml           | SCHEMA            | notes[1].place: place names 'nowhere', which is not a place                                                                          |
       | a cast file with no place                | cast/pc-rowan.md           | SCHEMA            | missing field 'place'                                                                                                                |
       | a start item count of 0                  | world/places/wheel_shed.md | SCHEMA            | items.chock: item 'chock' has count 0                                                                                                |
       | a start flag busy                        | world/world.yaml           | SCHEMA            | flags[0]: flag id busy is not a flag                                                                                                 |
@@ -117,7 +117,7 @@ Feature: spook check explains a broken pack
       | a start base on a story                  | story/ending.yaml          | SCHEMA            | meter_bases.vigor: meter_bases names 'vigor', but story:ending carries no such meter from rules/meters.yaml                          |
       | a start base above base_cap              | cast/pc-rowan.md           | SCHEMA            | meter_bases.might: meter_bases sets 'might' to 41, outside min and base_cap                                                          |
       | a start note to nobody                   | world/world.yaml           | SCHEMA            | notes[0]: a note needs id, text, and to                                                                                              |
-      | a start note to a stranger               | world/world.yaml           | SCHEMA            | notes[0].to: to names 'ghost', which is not a cast member                                                                            |
+      | a start note to a stranger               | world/world.yaml           | SCHEMA            | notes[1].to[1]: to names 'ghost', which is not a cast member                                                                         |
       | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_ledger_short' is listed twice                                                                                             |
 
   Scenario: Two problems in two files are both reported
