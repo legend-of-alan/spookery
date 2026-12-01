@@ -1,45 +1,47 @@
 # Engine architecture
 
-How `crates/engine` is layered, and the rules that keep a round the one writer of world state.
+How `crates/engine` is layered, and the invariants that keep a round the one writer of world state.
 
 ## Engine layers
 
-Each box is a layer of `crates/engine`, and imports point down. The Base modules do not import each other. `lib.rs` only re-exports and `testing.rs` only serves tests, so neither is a layer.
+Each row is a layer. A module may import from its own row and from rows below it, never from a row above. `lib.rs` only re-exports. `testing.rs` only serves tests, so it is not a layer.
 
-```mermaid
-flowchart TB
-  check["check.rs"]
-  subgraph R [Round]
-    session["session/"]
-    round["round/"]
-    replay["replay.rs"]
-  end
-  store["store/"]
-  subgraph L [Loader]
-    loader["loader/"]
-    diagnostic["diagnostic.rs"]
-  end
-  rules["rules/"]
-  subgraph W [World]
-    game["game.rs, game/"]
-    intent["intent.rs"]
-  end
-  subgraph B [Base]
-    ecs["ecs/"]
-    defs["pack_defs/"]
-    hash["hash.rs"]
-  end
-  check --> R
-  R --> store
-  store --> L
-  L --> rules
-  rules --> W
-  W --> B
+Modules in the same row are peers. Two peer groups import each other, which is a cycle inside the row, not a downward layer break:
+
+- `session/`, `round/` and `replay.rs` import each other (`session/startup.rs` uses `replay`, `replay.rs` uses `round` and `session`, `round/verification.rs` uses `replay`).
+- `game.rs` and `intent.rs` import each other (`game/entity/component/act.rs` uses `intent::Target`, `intent.rs` uses `game::Save`).
+
+`ecs/`, `pack_defs/` and `hash.rs` import no other engine module, and not each other. `diagnostic.rs` imports only `pack_defs/`. `check.rs` imports `store/`, `loader/`, `diagnostic.rs` and `ecs/`. It does not import the live-path row.
+
+```text
+Live path                         Pack check
+session/   round/   replay.rs     check.rs
+
+store/
+
+loader/                           diagnostic.rs
+
+rules/
+
+game.rs                           intent.rs
+
+ecs/       pack_defs/             hash.rs
 ```
 
-## Engine
+## Invariants
 
-- **One writer.** State changes only inside a round, which `round.rs` runs as the stages in `round/stages/`: advance, pick, apply, end, triggers, recipient_filter, record. Stages write the session's world under the round's open transaction, and nothing reaches disk until `record` commits. A round that fails rolls the world back, clock included. The one exception is `spook migrate`.
-- **Live and replay share the path.** `replay.rs` runs the same stages on a lockless session, and `round/verification.rs` compares the result byte for byte. Keep a new mechanic inside this path. Dice come from `round/dice.rs`, never from ambient randomness or the model.
-- **Versions.** `store::RULES_REV` is stamped on every save and round, and a mismatch is refused, never migrated. Bump it only when the save or round format changes. After pack file edits, `spook check` reports `PACK_REV_MISMATCH` until `spook migrate`.
-- **Visibility.** `rules/perceive.rs` and `rules/visibility.rs` decide what each viewer sees. Treat any change there as a privacy change.
+### One writer
+
+A live `session` opens the pack and holds the world. World state changes only inside `round::run`, which plays the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then record. `record` runs `recipient_filter` and then commits. Stages write through the round's `ecs::Writer` over the session's `Save`. Nothing reaches disk until `store::commit_round` in `record`. A failed round is rolled back by `session::play_or_rollback`, clock included, because world time lives on the `Save`. The one exception is `session::migrate_pack`, which calls `store::commit_migrate` and does not play a round.
+
+### Live and replay share the path
+
+`replay.rs` walks the journal and rebuilds state. Each recorded round goes through `round::replay`, which runs the same stages on a lockless `Session` (no pack lock) and keeps the result in memory. `round/verification.rs` compares the rebuilt save to the recorded one, byte for byte. A new mechanic has to live on this path, or live play and `spook verify` diverge. Dice come from `round/dice.rs`, seeded from the world's seed and the round index, never from ambient randomness or the model.
+
+### Versions
+
+`store::RULES_REV` is stamped on every save and every journal round (`store/mod.rs`, `round/stages/record.rs`). `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or round format changes. After pack file edits, `check.rs` reports `PACK_REV_MISMATCH` until `session::migrate_pack` stores the new pack hash in the save.
+
+### Visibility
+
+`rules/perceive.rs` builds the view one actor is shown. A note is included only when `Note::is_read_by` says the viewer may read it: it was left to that actor, or it lies in the place they stand. Hidden meters are left out of the view. `rules/visibility.rs` and `recipient_filter` decide which round lines and changes each seat receives. A change in these modules is a privacy change.

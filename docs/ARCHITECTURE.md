@@ -1,12 +1,24 @@
 # Architecture
 
-How the Spookery repo and crates are laid out, and the edges between them.
+Product principles, repo layout, and the edges between crates.
+
+## Principles
+
+1. **Text is the source of truth.** If people and models can't diff it, it doesn't belong in the product.
+2. **Numbers live in code.** Dice and outcomes come from the engine. Models narrate after the tools return.
+3. **Idle worlds are boring on purpose.** Shops keep living while the table is away, but the plot doesn't finish itself.
+4. **Clients are swappable.** A terminal, Discord, voice or graphics client is a shell, not a second product.
+5. **The engine proves the format.** A feature that can't be written as a pack field isn't a feature.
+
+## How this differs
+
+The model does not keep the world. It can talk, and it can ask the engine to commit a round. Dice, items, and places change only inside that commit. The journal records the round. Replay repeats the recorded rolls. `spook verify` checks the journal. A player reads a note only when it is left to that character or lies where they stand, and never sees a flag.
 
 ## Repo layout
 
 ```text
 README.md              how to build and play
-docs/                  guarantees, first-pack guide, pack reference, expressions, seat protocol, the docs index
+docs/                  guides and references, indexed in docs/README.md
 packs/                 demo-d20, the demo to play first
 tests/packs/           docks, the one test pack: a fixture the tests copy, not a game
 .grok/skills/          the author-pack skill
@@ -33,4 +45,4 @@ crates/
 - `spook` is the clap binary, and its `host` and `client` features each build alone.
 - Crates other than `spook` keep sources at the crate root (`lib.rs`, not `src/lib.rs`).
 - The host's ports, wire format and MCP setup are in `docs/seat-protocol.md`.
-- Engine modules are `pub(crate)` except `entity`, `ecs` and `round`. The rest of the public surface is the re-export list in `crates/engine/lib.rs`, and the `unreachable_pub` lint enforces it.
+- The public surface is the `pub mod` and re-export lists in `crates/engine/lib.rs`, and the `unreachable_pub` lint enforces it.

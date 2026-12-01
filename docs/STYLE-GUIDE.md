@@ -2,6 +2,10 @@
 
 Naming, logs and output conventions for Spookery code.
 
+## Comments
+
+- **No plain comments.** Rust source has no `//` or `/* */` comments, except the `// repeats module: <reason>` marker from [Naming rule 8](#naming). Doc comments (`///` and `//!`) say what an item does and what it guarantees its callers, never why a workaround exists or why odd behavior is fine. If code needs explaining, fix the code.
+
 ## Logs and output
 
 **Output** is what a command is for: what `spook` shows a player, a GM, a pack author or the operator of `spook run` so they can play, run the game or fix a pack. Game text, refusals, the error a command exits with, the `spook check`, `status` and `verify` reports, the AI GM's `listening` and warning lines, and the host console are output. Output has fixed wording that tests check, and no log setting changes it.
@@ -50,7 +54,7 @@ The default at a use site is one module level. Two or more is acceptable if ther
 3. Borrow words from Rust, std, the crates we use and this codebase before inventing new ones. If std says `try_lock`, say that.
 4. No vague words. A name says what the thing shows, sends, reads or refuses.
 5. Two names that look alike must do alike jobs.
-6. Use game terms like tick and round only in the sense the [glossary](README.md#glossary) gives them. Game time is ticks, and a batch of work is a round. A bare game-time number carries the suffix `_ticks`. Minutes and hours are real time, or the time the client shows.
+6. Use game terms like tick and round only in the sense the [glossary](GLOSSARY.md) gives them. Game time is ticks, and a batch of work is a round. A bare game-time number carries the suffix `_ticks`. Minutes and hours are real time, or the time the client shows.
 7. A type that carries messages between layers, such as a request, reply, event or queue half, says in its doc comment which two layers it connects. Similar names get that comment, not a rename.
 8. Don't repeat the module name inside a name. A name that is the module name, such as `query::Query`, is fine. CI checks the files a PR touches. A `// repeats module: <reason>` marker is allowed only when the name is a true import of an outside library's name, or a name deliberately copied from a well-known library's API so readers who know that library recognize it, for example Bevy's `QueryData` and `QueryFilter`. Put it at the end of the item's line, or on the next line when rustfmt moves it there.
 9. A comment shouldn't have to explain a name. If it does, fix the name.

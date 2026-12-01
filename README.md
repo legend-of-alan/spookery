@@ -18,7 +18,7 @@ Bring a friend to GM or bring your own model key. Either way, the engine is the 
 - 🕰️ A world clock keeps time, and NPCs keep habits, like restocking the shop.
 - 🙈 Players see whether they succeeded, and only the GM sees the dice.
 
-New words like seat and tick are explained in the [glossary](docs/README.md#glossary).
+New words like seat and tick are explained in the [glossary](docs/GLOSSARY.md).
 
 ## Play
 
@@ -46,7 +46,7 @@ Leave that running. Open a second terminal in the same folder, join, and pick Co
 
 You're in the Yard. Daylight is running out. Press Ctrl+C in the host terminal when you're done. It saves and quits.
 
-Want a model to run the GM seat? Set three env vars and run `spook ai-gm`. See [Model GM](docs/README.md#model-gm).
+Want a model to run the GM seat? Set three env vars and run `spook ai-gm`. See [Model GM](docs/HOSTING.md#model-gm).
 
 ## Build from source
 
@@ -98,7 +98,7 @@ Run `spook --help` for the full list.
 
 ## Docs
 
-- [docs/README.md](docs/README.md) is the index, with the glossary and host flags.
+- [docs/README.md](docs/README.md) is the index of the docs.
 - [docs/first-pack.md](docs/first-pack.md) walks you through making a pack.
 - [docs/pack-reference.md](docs/pack-reference.md) lists every pack field.
 - [docs/engine-guarantees.md](docs/engine-guarantees.md) says what the engine promises.
@@ -107,4 +107,6 @@ Run `spook --help` for the full list.
 
 ## License
 
-The engine is AGPL-3.0-or-later, and the crates a game client needs are MIT. The full split is in [docs/README.md](docs/README.md#license). If AGPL doesn't fit your project, open an issue and we can talk.
+The engine is open source under AGPL-3.0. Runtime code, its tests, and the repo's tooling and scripts are AGPL-3.0-or-later. The `spookery-protocol`, `spookery-agent` and `spookery-client` crates are MIT, so a game client can reuse the wire codec, the GM brain and the connection freely. Docs, schemas and packs are CC BY 4.0.
+
+The copyright and license split are in [NOTICE](NOTICE). The full terms are in [LICENSE-AGPL](LICENSE-AGPL), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-CC-BY](LICENSE-CC-BY). If AGPL doesn't fit your project, open an issue and we can talk.

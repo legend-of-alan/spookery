@@ -1,0 +1,22 @@
+# Glossary
+
+Game terms for players and pack authors. Code and docs use these words in this sense. The [concept map](concept-map.md) is the word each concept gets in code, and the synonyms to avoid.
+
+
+| Term | Meaning |
+|---|---|
+| **Spookery** | The project name. The library is `spookery`. The package and binary are `spook`. |
+| **Pack** | A folder of text that is the world: its pack files and its current state. |
+| **Seat** | One place at the table. Each player character is a seat, and the GM is one more. |
+| **`spook`** | The program that loads a pack. It is the only thing that writes the pack's state. |
+| **Engine** | The code that decides what is legal, rolls attempts and decides what each seat sees. |
+| **Path** | A way from one place to another, one-way or both, in `world/map.yaml`. It is an entity, `path:<id>`, whose id is its `id`, or else its two place ids joined by a dot, and a door is a path's `open` flag. |
+| **Exit** | A path as seen from a place it leaves. It reads as its path's `name`, or else as the name of the place it goes to. |
+| **Tick** | The only unit of game time. The engine counts world time in ticks. The engine knows no day or hour: a pack names its own cycles, such as a day or a tide, in `rules/budget.yaml`. Talking takes no ticks. Moving and acting do. Players and the GM see plain ticks. |
+| **Speech** | One spoken line on the session tape. The command that writes it is `say`. Talking takes no ticks. |
+| **Round** | One batch of work, in which queued intents are settled together and the results are journaled. A round writes some ticks, but it is not a unit of time. |
+| **Intent** | A queued verb or habit, from a player, the GM or the engine's scheduler. |
+| **Effect** | A checked change to the world, produced from an intent. |
+| **Expression** | A number in a rule. An integer, dice such as `2d6` or `2d20kh1`, a meter read such as `self.might`, and `+`, `-`, `*`, `/`, `min`, and `max`. A condition's value does not roll dice. |
+| **GM** | The storyteller seat. Usually an agent that talks to the MCP endpoint. `spook ai-gm` is the built-in model GM. |
+| **Log** | A `tracing` event about what `spook` did, for an operator or developer. `spook run`, `spook ai-gm` and the `spook play` window write theirs to `logs/` under the directory they start in, and `spook run` names the file on stderr. Other commands log to stderr. The journal and the tape are the game record. Neither is a log. |

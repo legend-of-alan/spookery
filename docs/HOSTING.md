@@ -1,0 +1,113 @@
+# Hosting
+
+How to run a host, sit in the GM seat, and what a model GM is sent.
+
+## Host options
+
+These are the host options and the commands that touch a save.
+
+| Option or command | What it does |
+| --- | --- |
+| `--addr <addr>` | Sets the game address. The default is `127.0.0.1:9737`, and plain `127.0.0.1` means that same port. Only loopback is allowed. Anything else is refused before the pack opens. |
+| `--mcp-addr 127.0.0.1:<port>` | Sets the MCP endpoint's address. By default it's the game port plus one, so `127.0.0.1:9738`. |
+| `spook status <pack>` | Prints the host digest. It doesn't write the pack. |
+| `spook round <pack>` | Plays one round and writes `state/`. |
+| `spook migrate <pack>` | Stores the current pack hash in the save. |
+| `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, take the lock, or bind a port. |
+
+Each commit that changes the save appends one journal record under `state/journal`, and the first commit stores a replay base there. `verify` prints `verified <n> records, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `verified 0 records, state_rev 0`. A later commit from a running host is ignored, because verify reads the save once and stops at that counter.
+
+```sh
+cp -r tests/packs/docks /tmp/docks
+spook round /tmp/docks
+spook verify /tmp/docks
+```
+
+While `spook run` serves a pack, `round` and `migrate` on that pack exit 1 with `COMMIT_CONFLICT` and write nothing. Stop `spook run` to use them.
+
+At a terminal, `spook play` opens a game window: the transcript on the left, the place and the places past its exits on the right, a tab box with your meters (F2), what you carry (F3) and your notes (F4), and the line you type at the bottom. Pressing the open tab's key again hides the box. From 120 columns the place and the tab box stand side by side. F1 shows the commands you can use, and Esc closes them. Tab completes a command, Up and Down walk what you typed, PgUp and PgDn scroll the transcript, and typing quit or Ctrl+C releases your character. Piped, or with `--plain`, it prints plain lines instead, which suits screen readers. `--raw` prints each protocol message as one JSON line.
+
+If you join as a character who's already seated, `spook play` exits 1 with `That character is already taken. [SEAT_TAKEN]`. A fourth player gets `The session is full. [SESSION_FULL]`.
+
+`spook` builds with both the `host` and `client` features by default. To build just one, pass `--no-default-features --features host` or `--no-default-features --features client`.
+
+## Game master
+
+### No GM
+
+You can leave the GM seat empty. Then nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
+
+If a verb leaves every seated player busy, the clock runs on until they arrive.
+
+### Model GM
+
+`spook ai-gm` puts a model in the GM seat. It doesn't start the host, so run `spook run` first.
+
+It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM seat's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, plays the round: the AI GM sends `commit` for it.
+
+Each turn is a loop. A player's speech or a queued verb starts it. The model calls tools, and each call goes to the host as it is. The host's reply comes back as that call's result, refusals included, so the model can look around first, try again after a refusal, and queue verbs for several NPCs before it ends the turn. After `end_turn` it gets the rolls and can say what happened. The turn ends when the model answers with no tool calls.
+
+The engine still decides every effect. A turn commits when a verb is queued, and it commits that verb itself when the model stops without `end_turn`. A turn stops after 20 model calls and prints a `model call limit` warning. If a command goes out and its reply can't be read, `spook ai-gm` stops and names the command, because the host may have applied it. Start it again and it reads the host afresh.
+
+You need all three of these. There's no default URL.
+
+| Variable | What it holds |
+| --- | --- |
+| `SPOOK_GM_KEY` | Your API key, sent as a bearer token. It's read from the environment, never from the pack. |
+| `SPOOK_GM_URL` | The endpoint origin, including the `/v1` prefix your provider documents. |
+| `SPOOK_GM_MODEL` | The model name to send. |
+
+If one is missing, `spook ai-gm` prints `<NAME> is unset` and exits 1 before it connects. It checks them in the order shown in the table.
+
+For xAI:
+
+```sh
+SPOOK_GM_KEY=your-key SPOOK_GM_URL=https://api.x.ai/v1 SPOOK_GM_MODEL=grok-4.20-0309-non-reasoning spook ai-gm
+```
+
+For Claude, through its chat-completions endpoint. Swap in whichever Claude model you want.
+
+```sh
+SPOOK_GM_KEY=your-key SPOOK_GM_URL=https://api.anthropic.com/v1 SPOOK_GM_MODEL=claude-sonnet-4-5 spook ai-gm
+```
+
+For [Ollama](https://ollama.com) on your own machine:
+
+```sh
+ollama pull qwen2.5:0.5b
+SPOOK_GM_KEY=ollama SPOOK_GM_URL=http://127.0.0.1:11434/v1 SPOOK_GM_MODEL=qwen2.5:0.5b spook ai-gm
+```
+
+If the provider refuses a call, stderr shows `model call returned <status>: <text>`. The text is the provider's error on one line, cut to 200 characters, with your key replaced by `[key]`.
+
+Each model call is one line in the `spook ai-gm` log file: the model id, the attempts, the time it took and, when the reply has them, its `prompt_tokens`, `completion_tokens`, `cached_tokens` and `reasoning_tokens`. That file is where spend data collects, with no setting to change.
+
+`crates/spook/tests/integration/live_round.rs` plays one real round against whatever those variables point at. It's ignored by default. CI runs it as described in [Live AI CI](../CONTRIBUTING.md#live-ai-ci).
+
+### Human GM
+
+`spook gm` puts you in the same GM seat. Run `spook run` first, then:
+
+```sh
+spook gm
+```
+
+Type `help` to see the GM commands. A line is a command the hello listed, then its arguments: `queue mira restock_lamp_oil`, `say as aldric Mind the counter.` (heard where Aldric stands), or a JSON object such as `say {"to": {"place": "docks_shop"}, "text": "..."}`. `spook gm --raw` prints each message as one JSON line instead.
+
+`spook gm` and `spook ai-gm` connect to the GM seat on `/gm` on the game port, so `--addr` points them. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
+
+## Privacy
+
+`spook ai-gm` sends game text to whatever server `SPOOK_GM_URL` names. There's no default. The key comes from `SPOOK_GM_KEY` in your environment and never lives in the pack.
+
+Each call is one chat-completions POST. The body has the model name, `"stream": false`, the four tools and the turn's conversation so far.
+
+The conversation starts with one user message, a bounded JSON prompt. It holds the last 16 lines of speech this process has handled, the new player lines, the menu, the queued intents, what started the turn (`cause`) and who is seated. Then come the model's tool calls and the host's reply to each: the views it perceived, the speech, the queue replies and refusals, and after `end_turn` the rolls and their dice lines. The conversation lasts one turn. The next turn starts again from a new prompt.
+
+The views are trimmed on purpose. A player's view is only a room census: it drops notes. An NPC's view keeps its notes.
+
+A view does include the Markdown body of its place and of the viewer and each cast member it sees. Each body is cut at 800 characters.
+
+It never sends `save.yaml` or the tape file. Those stay on disk in the pack. A new `spook ai-gm` process starts fresh and remembers nothing from the last one.
+
+Log files and levels are in the [style guide](STYLE-GUIDE.md#logs-and-output). Logs never carry game text, prompts or model reply text. `rmcp` at `debug` or `trace` is the exception, and it logs whole MCP messages.

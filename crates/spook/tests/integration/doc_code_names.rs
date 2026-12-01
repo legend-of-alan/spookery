@@ -1,6 +1,7 @@
 //! Every code name `CLAUDE.md` and `docs/*.md` write in backticks is real: a `path/to/file.rs`
 //! names a file under `crates/`, and each part of a `module::Item` path or a CamelCase `Type`
-//! is declared somewhere under `crates/`. Plain words in backticks stay prose.
+//! is declared somewhere under `crates/`. Plain words in backticks stay prose. The docs in
+//! `PATH_ONLY_DOCS` check `.rs` paths only.
 
 use std::collections::HashSet;
 use std::fs;
@@ -64,8 +65,10 @@ fn named_code_exists() {
         .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
         .chain([root.join("CLAUDE.md")])
     {
-        let doc_rel = doc.strip_prefix(&root).unwrap_or(&doc);
-        let path_only = PATH_ONLY_DOCS.iter().any(|name| doc_rel == Path::new(name));
+        let doc_path = doc.strip_prefix(&root).unwrap_or(&doc);
+        let path_only = PATH_ONLY_DOCS
+            .iter()
+            .any(|path| doc_path == Path::new(path));
         let text = fs::read_to_string(&doc).expect("read doc");
         let mut in_fence = false;
         for (number, line) in text.lines().enumerate() {
@@ -77,7 +80,7 @@ fn named_code_exists() {
                 if let Some(message) = describe_missing(code, &paths, &declared) {
                     missing.push(format!(
                         "{}:{}: `{code}` {message}",
-                        doc_rel.display(),
+                        doc_path.display(),
                         number + 1
                     ));
                 }

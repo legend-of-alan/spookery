@@ -3,7 +3,7 @@
 Guidance for coding agents.
 
 - Before writing or reviewing code, read [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md).
-- Before adding or reviewing tests, read [docs/TESTING-PRINCIPLES.md](docs/TESTING-PRINCIPLES.md).
+- Before writing and reviewing tests, read [docs/TESTING-PRINCIPLES.md](docs/TESTING-PRINCIPLES.md).
 - For design and refactors, read [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - For design and refactors of the engine, also read [docs/ENGINE-ARCHITECTURE.md](docs/ENGINE-ARCHITECTURE.md).
 - [CONTRIBUTING.md](CONTRIBUTING.md) for issue labels, PR titles and CI.
@@ -45,7 +45,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 - Scenarios live in `crates/engine/tests/features/<folder>` and `crates/spook/tests/features/<folder>`. A new spook folder runs without being listed, and a new step module is registered with `#[path]` in `features_host.rs` or `features_world.rs`.
 - Every `##` section of `docs/engine-guarantees.md` cites feature files that exist (`engine_guarantees` test).
 - Every YAML fence in `docs/pack-reference.md` forms a pack that `spook check` accepts (`pack_reference` test).
-- Every backticked file path, Rust path and CamelCase name in this file and `docs/*.md` exists under `crates/` (`doc_code_names` test), so a rename updates the docs in the same PR. `docs/STYLE-GUIDE.md`, `docs/DESIGN-PRINCIPLES.md` and `docs/TESTING-PRINCIPLES.md` check file paths only, because they name std types, counterexamples and hypotheticals.
+- Every backticked file path, Rust path and CamelCase name in this file and `docs/*.md` exists under `crates/` (`doc_code_names` test), so a rename updates the docs in the same PR. The principles and style guides check file paths only, because they name std types, counterexamples and hypotheticals.
 - `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v10.jsonl` and `docs/seat-protocol.md` move with it.
 
 ## PRs

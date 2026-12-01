@@ -1,6 +1,6 @@
 # Concept map
 
-A short guide to the word each concept gets, and the synonyms to avoid for it. A different word is fine when it names a genuinely different concept. [Style guide](STYLE-GUIDE.md) Naming rule 19 points here. The [glossary](README.md#glossary) still defines game terms for players and pack authors.
+A short guide to the word each concept gets, and the synonyms to avoid for it. A different word is fine when it names a genuinely different concept. [Style guide](STYLE-GUIDE.md) Naming rule 19 points here. The [glossary](GLOSSARY.md) still defines game terms for players and pack authors.
 
 The map is exactly as big as it needs to be to tell terms apart and give each a predictable meaning, and no bigger. A big map buries itself, and a small one mixes concepts that should stay apart. Add a row only when two words could be confused, or a word needs one fixed meaning.
 
