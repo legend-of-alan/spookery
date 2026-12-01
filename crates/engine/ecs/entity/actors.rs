@@ -7,11 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::canon::Canon;
 use crate::ecs::component::modifier::Modifier;
 use crate::ecs::component::{self, Act, Meter};
 use crate::ecs::{entity, nested_map, undo, Reader};
 use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::PackDefs;
 
 /// Every actor's components, by actor id. An actor exists when it has a control type;
 /// `control_type` and `place` have an entry for every actor, the rest only for actors holding
@@ -45,11 +45,11 @@ pub struct Actors {
 impl entity::Collection for Actors {
     type Id = ActorId;
 
-    fn contains(&self, _: &Canon, id: &ActorId) -> bool {
+    fn contains(&self, _: &PackDefs, id: &ActorId) -> bool {
         self.control_type.contains_key(id)
     }
 
-    fn list_ids<'a>(&'a self, _: &'a Canon) -> entity::query::Ids<'a, Self> {
+    fn list_ids<'a>(&'a self, _: &'a PackDefs) -> entity::query::Ids<'a, Self> {
         Box::new(self.control_type.keys())
     }
 }

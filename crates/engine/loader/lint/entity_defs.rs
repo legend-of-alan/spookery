@@ -3,19 +3,18 @@
 
 use std::collections::BTreeMap;
 
-use crate::canon::map::{self, OPEN};
-use crate::canon::refusal::{FileText, Locator};
-use crate::canon::{cast, place, story};
 use crate::diagnostic::Diagnostic;
-use crate::ecs::component::meter;
 use crate::entity;
+use crate::loader::map;
+use crate::loader::refusal::{FileText, Locator};
 use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
 use crate::pack_defs::expr::Expr;
 use crate::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
+use crate::rules::exit;
 
-pub(in crate::canon) fn find_unknown_meters(
+pub(in crate::loader) fn find_unknown_meters(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
 ) -> Vec<Diagnostic> {
@@ -49,7 +48,7 @@ pub(in crate::canon) fn find_unknown_meters(
 /// Meter effects and conds whose entity is fixed by the pack and does not carry the meter, and
 /// flag effects and conds on a path that cannot carry the flag. Any other entity may carry any
 /// flag.
-pub(in crate::canon) fn find_missing_components(
+pub(in crate::loader) fn find_missing_components(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
 ) -> Vec<Diagnostic> {
@@ -103,13 +102,13 @@ fn resolve_fixed_self_id(rule: &Rule) -> Option<&str> {
 }
 
 /// The meters each entity carries, and the cast, places, exits and stories an `of` may name.
-pub(in crate::canon) struct EntityDefs<'c> {
-    pub meters: &'c BTreeMap<String, meter::Def>,
-    pub world_meters: &'c BTreeMap<String, meter::Def>,
-    pub cast: &'c BTreeMap<ActorId, cast::Def>,
-    pub places: &'c BTreeMap<PlaceId, place::Def>,
-    pub paths: &'c map::Paths,
-    pub stories: &'c BTreeMap<StoryId, story::Def>,
+pub(in crate::loader) struct EntityDefs<'d> {
+    pub meters: &'d BTreeMap<String, pack_defs::meter::Def>,
+    pub world_meters: &'d BTreeMap<String, pack_defs::meter::Def>,
+    pub cast: &'d BTreeMap<ActorId, pack_defs::cast::Def>,
+    pub places: &'d BTreeMap<PlaceId, pack_defs::place::Def>,
+    pub paths: &'d pack_defs::path::Paths,
+    pub stories: &'d BTreeMap<StoryId, pack_defs::story::Def>,
 }
 
 impl EntityDefs<'_> {
@@ -157,8 +156,11 @@ impl EntityDefs<'_> {
             }
             _ => return None,
         };
-        if flag_id != OPEN {
-            return Some(format!("a path carries only the flag '{OPEN}'"));
+        if flag_id != exit::OPEN_FLAG_ID {
+            return Some(format!(
+                "a path carries only the flag '{}'",
+                exit::OPEN_FLAG_ID
+            ));
         }
         let always_open_path = path_def.filter(|path_def| !path_def.is_conditional());
         always_open_path

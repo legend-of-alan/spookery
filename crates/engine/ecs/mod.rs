@@ -1,5 +1,5 @@
 //! The ECS: the save as the file holds it, and the `World` that owns its components and reads
-//! them against the pack's canon.
+//! them against the pack's defs.
 
 pub(crate) mod change;
 pub(crate) mod entity;
@@ -22,11 +22,11 @@ pub(crate) use component::WindowCount;
 pub(crate) use transaction::Savepoint;
 use transaction::Transaction;
 
-use crate::canon::Canon;
 use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::PackDefs;
 use crate::Reason;
 
-/// The save as the file holds it: the clock and each collection's components. It has no canon
+/// The save as the file holds it: the clock and each collection's components. It has no defs
 /// and no writers; `World::new` opens it to read and write.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,11 +58,11 @@ pub struct Save {
     globals: entity::Globals,
 }
 
-/// The ECS world, which owns every component, like Bevy's `World`: the save, the pack's canon it
-/// is read against, and the round's transaction. A `World` never exists without its canon.
+/// The ECS world, which owns every component, like Bevy's `World`: the save, the pack's defs it
+/// is read against, and the round's transaction. A `World` never exists without its defs.
 pub struct World {
     save: Save,
-    canon: Arc<Canon>,
+    defs: Arc<PackDefs>,
     transaction: Transaction,
 }
 
@@ -79,11 +79,11 @@ impl DerefMut for World {
     }
 }
 
-/// One collection with the pack's canon, borrowed to read. It is `Copy`, and reads through `get`,
+/// One collection with the pack's defs, borrowed to read. It is `Copy`, and reads through `get`,
 /// `contains` and `query`; only `World`'s getters build one.
 pub struct Reader<'a, E> {
     components: &'a E,
-    canon: &'a Canon,
+    defs: &'a PackDefs,
 }
 
 impl<E> Clone for Reader<'_, E> {
@@ -95,8 +95,8 @@ impl<E> Clone for Reader<'_, E> {
 impl<E> Copy for Reader<'_, E> {}
 
 impl<'a, E> Reader<'a, E> {
-    fn new(components: &'a E, canon: &'a Canon) -> Self {
-        Reader { components, canon }
+    fn new(components: &'a E, defs: &'a PackDefs) -> Self {
+        Reader { components, defs }
     }
 }
 
@@ -108,7 +108,7 @@ impl<'a, E: entity::Collection> Reader<'a, E> {
 
     /// Whether `id` is one of this collection's entities.
     pub fn contains(self, id: &E::Id) -> bool {
-        self.components.contains(self.canon, id)
+        self.components.contains(self.defs, id)
     }
 
     /// What `D` reads from each entity that holds it: Bevy's `World::query`.
@@ -131,7 +131,7 @@ impl<'a, E: entity::Collection> Reader<'a, E> {
     }
 }
 
-/// One collection's components, with the round's transaction and the pack's canon, borrowed
+/// One collection's components, with the round's transaction and the pack's defs, borrowed
 /// apart from the rest of the save: the only way to write them. It reads and writes only
 /// through `get_mut` and its own methods, and only `World`'s `*_mut` getters build one.
 ///
@@ -149,16 +149,16 @@ impl<'a, E: entity::Collection> Reader<'a, E> {
 pub struct Writer<'a, E> {
     components: &'a mut E,
     transaction: &'a mut Transaction,
-    canon: &'a Canon,
+    defs: &'a PackDefs,
 }
 
 impl<'a, E> Writer<'a, E> {
     /// The one place a `Writer` is built; only `World`'s `*_mut` getters call it.
-    fn new(components: &'a mut E, transaction: &'a mut Transaction, canon: &'a Canon) -> Self {
+    fn new(components: &'a mut E, transaction: &'a mut Transaction, defs: &'a PackDefs) -> Self {
         Writer {
             components,
             transaction,
-            canon,
+            defs,
         }
     }
 }
@@ -169,23 +169,23 @@ impl<E: entity::Collection> Writer<'_, E> {
     where
         C: component::Component,
     {
-        let writer = Writer::new(&mut *self.components, &mut *self.transaction, self.canon);
+        let writer = Writer::new(&mut *self.components, &mut *self.transaction, self.defs);
         component::Mut::new(writer, id)
     }
 }
 
 impl World {
-    /// The ECS world of `save`, read against `canon`.
-    pub fn new(save: Save, canon: Arc<Canon>) -> World {
+    /// The ECS world of `save`, read against `defs`.
+    pub fn new(save: Save, defs: Arc<PackDefs>) -> World {
         World {
             save,
-            canon,
+            defs,
             transaction: Transaction::default(),
         }
     }
 
-    pub fn canon(&self) -> &Arc<Canon> {
-        &self.canon
+    pub fn defs(&self) -> &Arc<PackDefs> {
+        &self.defs
     }
 
     /// The save, given back when the world is done with it.
@@ -208,52 +208,52 @@ impl World {
     }
 
     pub fn actors(&self) -> Reader<'_, entity::Actors> {
-        Reader::new(&self.save.actors, &self.canon)
+        Reader::new(&self.save.actors, &self.defs)
     }
 
     pub fn places(&self) -> Reader<'_, entity::Places> {
-        Reader::new(&self.save.places, &self.canon)
+        Reader::new(&self.save.places, &self.defs)
     }
 
     pub fn paths(&self) -> Reader<'_, entity::Paths> {
-        Reader::new(&self.save.paths, &self.canon)
+        Reader::new(&self.save.paths, &self.defs)
     }
 
     pub fn stories(&self) -> Reader<'_, entity::Stories> {
-        Reader::new(&self.save.stories, &self.canon)
+        Reader::new(&self.save.stories, &self.defs)
     }
 
     pub fn globals(&self) -> Reader<'_, entity::Globals> {
-        Reader::new(&self.save.globals, &self.canon)
+        Reader::new(&self.save.globals, &self.defs)
     }
 
     pub fn actors_mut(&mut self) -> Writer<'_, entity::Actors> {
-        Writer::new(&mut self.save.actors, &mut self.transaction, &self.canon)
+        Writer::new(&mut self.save.actors, &mut self.transaction, &self.defs)
     }
 
     pub fn places_mut(&mut self) -> Writer<'_, entity::Places> {
-        Writer::new(&mut self.save.places, &mut self.transaction, &self.canon)
+        Writer::new(&mut self.save.places, &mut self.transaction, &self.defs)
     }
 
     pub fn paths_mut(&mut self) -> Writer<'_, entity::Paths> {
-        Writer::new(&mut self.save.paths, &mut self.transaction, &self.canon)
+        Writer::new(&mut self.save.paths, &mut self.transaction, &self.defs)
     }
 
     pub fn stories_mut(&mut self) -> Writer<'_, entity::Stories> {
-        Writer::new(&mut self.save.stories, &mut self.transaction, &self.canon)
+        Writer::new(&mut self.save.stories, &mut self.transaction, &self.defs)
     }
 
     pub fn globals_mut(&mut self) -> Writer<'_, entity::Globals> {
-        Writer::new(&mut self.save.globals, &mut self.transaction, &self.canon)
+        Writer::new(&mut self.save.globals, &mut self.transaction, &self.defs)
     }
 
     /// Every entity, each read and write going to the collection its `entity::Id` names.
     pub fn entities(&self) -> Reader<'_, Save> {
-        Reader::new(&self.save, &self.canon)
+        Reader::new(&self.save, &self.defs)
     }
 
     pub fn entities_mut(&mut self) -> Writer<'_, Save> {
-        Writer::new(&mut self.save, &mut self.transaction, &self.canon)
+        Writer::new(&mut self.save, &mut self.transaction, &self.defs)
     }
 }
 

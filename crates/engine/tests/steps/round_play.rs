@@ -345,7 +345,7 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
 #[then(regex = r"^(?P<actor>\S+)'s rest is (?P<rest>\d+)$")]
 fn rest_is(world: &mut World, actor: String, rest: i64) {
     let now = support::replay_world(world.pack());
-    let actor = spookery_engine::entity::Id::Actor(resolve_id(now.canon(), &actor).into());
+    let actor = spookery_engine::entity::Id::Actor(resolve_id(now.defs(), &actor).into());
     let rest_now = now
         .entities()
         .get::<component::Meter>(&actor)
@@ -779,7 +779,7 @@ fn parse_strike(scratch: &str, actor: &str) -> (i64, i64) {
 /// The total of `actor_id`'s first strike key this round: the docks strike's `1d20 + self.might`.
 fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
     let session = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
-    let def = session.canon().meters.get("might").unwrap();
+    let def = session.defs().meters.get("might").unwrap();
     let actor = actor_id.into();
     let meter = session
         .world()

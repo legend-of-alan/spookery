@@ -6,33 +6,27 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::canon::meters::{self, MeterYaml};
-use crate::canon::pack_files::{collect_files, refuse_unreadable_dir};
-use crate::canon::refusal::{Diagnostics, FileText, Locator};
-use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::ecs::component::meter;
 use crate::entity;
+use crate::loader::meters::{self, MeterYaml};
+use crate::loader::pack_files::{collect_files, refuse_unreadable_dir};
+use crate::loader::refusal::{Diagnostics, FileText, Locator};
+use crate::loader::rule_list::{self, parse::RuleYaml};
+use crate::pack_defs;
 use crate::pack_defs::entity::StoryId;
 use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "story";
-
-#[derive(Clone)]
-pub(crate) struct Def {
-    /// The name a player reads, the id when the pack gives none.
-    pub name: String,
-}
 
 /// Every `story/*.yaml` file in directory order: its rules compiled, and its meters added to
 /// `meters` when those loaded. A file with an empty id, or an id an earlier file has, is refused
 /// and skipped. A pack without `story/` has none.
 pub(super) fn load_dir(
     root: &Path,
-    mut meters: Option<&mut BTreeMap<String, meter::Def>>,
-    world_meters: Option<&BTreeMap<String, meter::Def>>,
+    mut meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
+    world_meters: Option<&BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
-) -> (Vec<Rule>, BTreeMap<StoryId, Def>) {
+) -> (Vec<Rule>, BTreeMap<StoryId, pack_defs::story::Def>) {
     let dir = root.join("story");
     let mut files = Vec::new();
     if dir.is_dir() && collect_files(&dir, root, &mut files).is_err() {
@@ -77,7 +71,7 @@ pub(super) fn load_dir(
             meters::add_own(meters, own, world_meters, &file_text, diagnostics);
         }
         let name = yaml.name.unwrap_or_else(|| yaml.id.clone());
-        stories.insert(id, Def { name });
+        stories.insert(id, pack_defs::story::Def { name });
         let compiled = rule_list::compile::rules(&file, yaml.rules, &Scope::Story(yaml.id));
         rules.extend(diagnostics.keep(compiled).unwrap_or_default());
     }

@@ -14,11 +14,11 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use crate::canon::Canon;
 use crate::ecs::{self, component};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
 use crate::pack_defs::entity::{ActorId, PlaceId};
+use crate::pack_defs::PackDefs;
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::store::save;
@@ -41,20 +41,20 @@ struct ItemChange {
 fn random_item_changes_never_leave_a_negative_count() {
     let pack = TempPack(copy_pack("docks", "inventory"));
     let session = session::Session::open(&pack.0).expect("docks pack opens");
-    let actors: Vec<ActorId> = session
+    let actor_ids: Vec<ActorId> = session
         .world()
         .actors()
         .query::<ActorId>()
         .iter()
         .cloned()
         .collect();
-    let places: Vec<PlaceId> = session.canon().places.keys().cloned().collect();
+    let place_ids: Vec<PlaceId> = session.defs().places.keys().cloned().collect();
     assert!(
-        actors.len() >= 2 && !places.is_empty(),
+        actor_ids.len() >= 2 && !place_ids.is_empty(),
         "the pack needs actors and places to shift"
     );
     let mut runner = TestRunner::new(build_runner_config());
-    let strategy = pick_changes(&actors, &places);
+    let strategy = pick_changes(&actor_ids, &place_ids);
     let start_save = save::emit(session.world()).expect("the docks save writes");
     runner
         .run(&strategy, |steps| {
@@ -69,15 +69,15 @@ fn apply_changes(
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
     let nobody = ecs::Presence::default();
-    let canon = session.world().canon();
-    let mut world = parse_world(start_save, canon);
+    let defs = session.world().defs();
+    let mut world = parse_world(start_save, defs);
     world.open_round();
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");
-        let known = is_known_entity(canon, &world, &step.entity_id);
+        let known = is_known_entity(defs, &world, &step.entity_id);
         let count = count_of(&world, &step.entity_id, &step.id);
-        let outcome = build_item_effect(step).apply(canon, &mut world, &nobody, &intent);
+        let outcome = build_item_effect(step).apply(defs, &mut world, &nobody, &intent);
         assert_no_stored_zero(&world)?;
         if !known {
             if outcome.is_ok() {
@@ -137,10 +137,10 @@ fn assert_no_stored_zero(world: &ecs::World) -> Result<(), TestCaseError> {
     Ok(())
 }
 
-fn is_known_entity(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) -> bool {
+fn is_known_entity(defs: &PackDefs, world: &ecs::World, entity_id: &entity::Id) -> bool {
     match entity_id {
         entity::Id::Actor(id) => world.actors().contains(id),
-        entity::Id::Place(id) => canon.places.contains_key(id),
+        entity::Id::Place(id) => defs.places.contains_key(id),
         entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => false,
     }
 }

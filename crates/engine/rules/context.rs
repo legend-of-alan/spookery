@@ -1,20 +1,20 @@
 //! What a rule is read against.
 
-use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::Intent;
 use crate::pack_defs::entity::PlaceId;
+use crate::pack_defs::PackDefs;
 use crate::rules::expr::eval::LetValue;
 use crate::Reason;
 
-/// The canon, the save, who is seated, and the intent a rule's conditions, costs and effects read.
-/// The canon has a lifetime of its own, so a rule found through it can outlive the borrow of the
-/// save.
+/// The defs, the save, who is present, and the intent a rule's conditions, costs and effects read.
+/// The defs have a lifetime of their own, so a rule found through them can outlive the borrow of
+/// the save.
 ///
 /// The bare name stands beside `std::task::Context`: the engine library has no async code, so
 /// that one is never in scope here, and two host files are its only users in the workspace.
-pub(crate) struct Context<'c, 'a> {
-    pub canon: &'c Canon,
+pub(crate) struct Context<'d, 'a> {
+    pub defs: &'d PackDefs,
     pub world: &'a ecs::World,
     /// Who is seated, for the `players:` condition and NPC habits.
     pub presence: &'a Presence,
@@ -23,15 +23,15 @@ pub(crate) struct Context<'c, 'a> {
     pub lets: &'a [LetValue],
 }
 
-impl<'c, 'a> Context<'c, 'a> {
+impl<'d, 'a> Context<'d, 'a> {
     pub(crate) fn new(
-        canon: &'c Canon,
+        defs: &'d PackDefs,
         world: &'a ecs::World,
         presence: &'a Presence,
         intent: &'a Intent,
     ) -> Self {
         Self {
-            canon,
+            defs,
             world,
             presence,
             intent,
@@ -40,7 +40,7 @@ impl<'c, 'a> Context<'c, 'a> {
     }
 
     /// This context with `lets` as the `let:` values its numbers read.
-    pub(crate) fn bind<'b>(&'b self, lets: &'b [LetValue]) -> Context<'c, 'b> {
+    pub(crate) fn bind<'b>(&'b self, lets: &'b [LetValue]) -> Context<'d, 'b> {
         Context { lets, ..*self }
     }
 

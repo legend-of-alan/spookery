@@ -1,5 +1,5 @@
 //! The entities: each collection's stores and the components it registers, how rules spell any
-//! entity's id, and the borrowed form the canon's lookups take.
+//! entity's id, and the borrowed form the defs' lookups take.
 
 mod actors;
 pub mod component;
@@ -19,10 +19,10 @@ pub(crate) use places::Places;
 pub use query::{Query, QueryData, QueryFilter, With, Without};
 pub(crate) use stories::Stories;
 
-use crate::canon::Canon;
 use crate::ecs::Save;
 use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
+use crate::pack_defs::PackDefs;
 
 /// A collection of entities: the actors, the places, the paths, the stories, or the one world.
 /// Its id type is its own, so an id of another collection does not compile.
@@ -30,11 +30,11 @@ pub trait Collection {
     type Id: Ord + Clone + Debug + AsIdRef;
 
     /// Whether `id` is one of this collection's entities. The save lists the actors; the pack's
-    /// `canon` defines the places, the paths and the stories; the world always is.
-    fn contains(&self, canon: &Canon, id: &Self::Id) -> bool;
+    /// `defs` define the places, the paths and the stories; the world always is.
+    fn contains(&self, defs: &PackDefs, id: &Self::Id) -> bool;
 
     /// Every one of this collection's entities, in id order, as `contains` lists them.
-    fn list_ids<'a>(&'a self, canon: &'a Canon) -> query::Ids<'a, Self>;
+    fn list_ids<'a>(&'a self, defs: &'a PackDefs) -> query::Ids<'a, Self>;
 }
 
 /// How a collection keeps each component's store. Its module is private, so only the
@@ -118,12 +118,12 @@ pub(in crate::ecs) use in_collection;
 impl Collection for Save {
     type Id = pack_defs::entity::Id;
 
-    fn contains(&self, canon: &Canon, id: &Self::Id) -> bool {
-        in_collection!(id, [&self], |entities, id| entities.contains(canon, id))
+    fn contains(&self, defs: &PackDefs, id: &Self::Id) -> bool {
+        in_collection!(id, [&self], |entities, id| entities.contains(defs, id))
     }
 
     /// None: an `entity::Id` is built from a collection's id, not stored, so no query walks it.
-    fn list_ids<'a>(&'a self, _: &'a Canon) -> query::Ids<'a, Self> {
+    fn list_ids<'a>(&'a self, _: &'a PackDefs) -> query::Ids<'a, Self> {
         Box::new(std::iter::empty())
     }
 }
@@ -142,7 +142,7 @@ impl fmt::Display for pack_defs::entity::Id {
     }
 }
 
-/// An entity by reference, for the canon's lookups: no id is cloned to ask what an entity
+/// An entity by reference, for the defs' lookups: no id is cloned to ask what an entity
 /// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdRef<'a> {
@@ -153,7 +153,7 @@ pub enum IdRef<'a> {
     Global,
 }
 
-/// An entity's id, lent as the `IdRef` the canon's lookups take.
+/// An entity's id, lent as the `IdRef` the defs' lookups take.
 pub trait AsIdRef {
     fn as_id_ref(&self) -> IdRef<'_>;
 }

@@ -4,9 +4,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::Session;
-use crate::canon;
 use crate::ecs;
 use crate::hash::compute_blake2s_tagged;
+use crate::loader;
 use crate::replay;
 use crate::store::durability::write_atomic;
 use crate::store::journal;
@@ -77,7 +77,7 @@ fn load_migrate_tip(pack: &Path, guard: &PackGuard) -> Result<(ecs::World, bool)
         (true, true) => Err(Reason::HandEdit.into()),
         (true, false) => Ok((load_tip_unchecked(pack, guard)?.world, false)),
         (false, _) => Ok((
-            ecs::World::new(file_save, Arc::new(canon::load(pack)?)),
+            ecs::World::new(file_save, Arc::new(loader::run(pack)?)),
             edited,
         )),
     }

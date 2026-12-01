@@ -3,9 +3,9 @@
 use serde_saphyr::Spanned;
 use spookery_protocol::{is_built_in, Seat};
 
-use crate::canon::lint;
-use crate::canon::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::diagnostic::Diagnostic;
+use crate::loader::lint;
+use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::cost::Cost;
@@ -20,7 +20,7 @@ use super::parse::{
     ChangeYaml, CondYaml, CostYaml, CountsYaml, EffectYaml, ExprYaml, IfYaml, RuleYaml, WhenYaml,
 };
 
-pub(in crate::canon) fn rules(
+pub(in crate::loader) fn rules(
     file: &str,
     entries: Vec<RuleYaml>,
     scope: &Scope,
@@ -310,7 +310,7 @@ fn conds(yaml: &IfYaml) -> Result<Vec<Cond>, CompileError> {
     }
 }
 
-pub(in crate::canon) fn cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
+pub(in crate::loader) fn cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
     Ok(match yaml {
         CondYaml::HasItem(item) => Cond::HasItem {
             subject: compile::parse_actor(&item.subject)?,
@@ -359,7 +359,7 @@ pub(in crate::canon) fn cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
     })
 }
 
-pub(in crate::canon) fn cost(yaml: &CostYaml) -> Result<Cost, CompileError> {
+pub(in crate::loader) fn cost(yaml: &CostYaml) -> Result<Cost, CompileError> {
     Ok(Cost {
         ticks: (yaml.ticks.as_ref()).map_or(Ok(Expr::Num(0)), compile::expr_without_dice)?,
         meters: compile::counts(&yaml.meters)?,

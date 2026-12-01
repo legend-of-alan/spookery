@@ -1,6 +1,5 @@
 //! Change rules, edge-triggered, to a fixpoint, after each start and each end lands.
 
-use crate::canon::Canon;
 use crate::ecs::change::{Change, ChangeValue};
 use crate::ecs::component::{Component, Flag, Item, Meter, Place};
 use crate::ecs::{self, component};
@@ -9,6 +8,7 @@ use crate::intent::Intent;
 use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{ChangeWatch, Rule};
+use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expand::{self, Cause};
@@ -21,8 +21,8 @@ use crate::round::stages::apply;
 /// One trigger pass: fire the change rules the changes since the last pass match, and again on
 /// what they write, at most `max_trigger_depth` times. Every change record goes on the ledger.
 pub(crate) fn run(round: &mut round::Round<'_>) {
-    let max_depth = round.canon.budget.max_trigger_depth;
-    let rules = list_change_rules(round.canon);
+    let max_depth = round.defs.budget.max_trigger_depth;
+    let rules = list_change_rules(round.defs);
     let mut depth = 0u64;
     loop {
         let changes = round.world.take_changes();
@@ -47,13 +47,13 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
 }
 
 /// One change rule to fire, and the actor it fires for. A world change has none.
-struct Trigger<'c> {
-    rule: &'c Rule,
+struct Trigger<'d> {
+    rule: &'d Rule,
     subject_id: Option<ActorId>,
 }
 
-fn list_change_rules(canon: &Canon) -> Vec<&Rule> {
-    let mut rules: Vec<&Rule> = canon
+fn list_change_rules(defs: &PackDefs) -> Vec<&Rule> {
+    let mut rules: Vec<&Rule> = defs
         .rules
         .iter()
         .filter(|rule| matches!(rule.kind, pack_defs::rule::Kind::Change(_)))
@@ -69,7 +69,7 @@ fn list_change_rules(canon: &Canon) -> Vec<&Rule> {
 }
 
 /// Which rules a batch of changes triggers, and for whom.
-fn match_rules<'c>(world: &ecs::World, rules: &[&'c Rule], changes: &[Change]) -> Vec<Trigger<'c>> {
+fn match_rules<'d>(world: &ecs::World, rules: &[&'d Rule], changes: &[Change]) -> Vec<Trigger<'d>> {
     let mut matched_triggers = Vec::new();
     for &rule in rules {
         let pack_defs::rule::Kind::Change(watch) = &rule.kind else {
@@ -102,7 +102,7 @@ fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>)
     let Ok(intent) = Intent::trigger(round.world, subject_id, &rule.id) else {
         return;
     };
-    let context = Context::new(round.canon, round.world, round.presence, &intent);
+    let context = Context::new(round.defs, round.world, round.presence, &intent);
     if cond::eval_all(&context, &rule.if_).is_err() {
         return;
     }

@@ -84,10 +84,10 @@ pub(crate) struct Savepoint {
 }
 
 impl ecs::World {
-    /// Open a round on this save under its canon's budget. Opening it on writes not yet accepted
+    /// Open a round on this save under its defs' budget. Opening it on writes not yet accepted
     /// would forget what the round counted, so that panics in every build.
     pub(crate) fn open_round(&mut self) {
-        let budget = &self.canon.budget;
+        let budget = &self.defs.budget;
         let transaction = &mut self.transaction;
         assert!(
             transaction.change_no == 0,
@@ -188,11 +188,11 @@ impl ecs::World {
         previous: Option<Option<&Meter>>,
         sum: Option<Result<i64, Reason>>,
     ) -> Change {
-        let (canon, save) = (&*self.canon, &self.save);
+        let (defs, save) = (&*self.defs, &self.save);
         let (entity_id, entry_id) = (&key.entity_id, key.entry_id.as_deref().unwrap_or_default());
-        let def = canon.get_meter_def(entity_id.as_ref(), entry_id);
+        let def = defs.get_meter_def(entity_id.as_ref(), entry_id);
         let meter_now = entity::in_collection!(entity_id, [&save], |entities, id| {
-            Reader::new(entities, canon)
+            Reader::new(entities, defs)
                 .get::<Meter>(id)
                 .get_or_base(entry_id)
         });
@@ -269,29 +269,30 @@ mod tests {
     use crate::ecs::component::meter::Meter;
     use crate::ecs::{self, component};
     use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
+    use crate::pack_defs::{self, PackDefs};
     use crate::store::save;
-    use crate::{canon, Reason};
+    use crate::{loader, Reason};
 
     const DOCKS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/packs/docks");
 
-    /// The docks save on disk, read against `canon`.
-    fn load_docks_world(canon: canon::Canon) -> ecs::World {
+    /// The docks save on disk, read against `defs`.
+    fn load_docks_world(defs: PackDefs) -> ecs::World {
         let save_path = Path::new(DOCKS_DIR).join(save::FILE);
         let text = std::fs::read_to_string(save_path).expect("the docks save");
-        ecs::World::new(save::parse(&text).expect("the save reads"), Arc::new(canon))
+        ecs::World::new(save::parse(&text).expect("the save reads"), Arc::new(defs))
     }
 
     #[test]
     fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
         use crate::ecs::component::modifier::{self, Modifier};
-        let mut canon = canon::load(Path::new(DOCKS_DIR)).expect("the docks canon");
-        let fatigue = modifier::Def {
-            meter: "rest".to_string(),
+        let mut defs = loader::run(Path::new(DOCKS_DIR)).expect("the docks defs");
+        let fatigue = pack_defs::modifier::Def {
+            meter_id: "rest".to_string(),
             max_stacks: 1,
             hidden: false,
         };
-        canon.modifiers.insert("fatigue".to_string(), fatigue);
-        let mut world = load_docks_world(canon);
+        defs.modifiers.insert("fatigue".to_string(), fatigue);
+        let mut world = load_docks_world(defs);
         world.open_round();
         let mira = ActorId::from("mira");
         for delta in [-1, 1] {
@@ -309,7 +310,7 @@ mod tests {
         );
         assert_eq!(world.read_key_count(), 1, "and still counted");
         let lowers = Modifier {
-            meter: "rest".to_string(),
+            meter_id: "rest".to_string(),
             until: 99,
             max_ticks: 99,
             stacks: vec![-2],
@@ -330,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
+        let world = &mut load_docks_world(loader::run(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
         let point = world.build_savepoint();
@@ -346,7 +347,7 @@ mod tests {
 
     #[test]
     fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
-        let world = &mut load_docks_world(canon::load(Path::new(DOCKS_DIR)).unwrap());
+        let world = &mut load_docks_world(loader::run(Path::new(DOCKS_DIR)).unwrap());
         world.open_round();
         let before = save::emit(world).unwrap();
         let place = world

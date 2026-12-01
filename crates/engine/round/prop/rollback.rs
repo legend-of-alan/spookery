@@ -15,7 +15,6 @@
 
 use std::sync::Arc;
 
-use crate::canon::{self, story, Canon};
 use crate::ecs::change::{self, Change, ChangeValue};
 use crate::ecs::component::meter::{self, Meter};
 use crate::ecs::component::modifier;
@@ -23,7 +22,10 @@ use crate::ecs::component::{self, ActorLocation, Component};
 use crate::ecs::{self, Presence, WindowCount};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
+use crate::loader;
+use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::PackDefs;
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::store::save;
@@ -73,27 +75,27 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let edited = save::emit(&edited).expect("the edited save writes");
     std::fs::write(&path, edited).expect("write the save");
     let opened = session::Session::open(&pack.0).expect("docks pack opens");
-    let mut canon = canon::load(&pack.0).expect("the docks canon");
-    canon.budget.max_state_keys_mutated = 1000;
-    let key = canon.items.get_mut("brass_key").expect("the brass key");
+    let mut defs = loader::run(&pack.0).expect("the docks defs");
+    defs.budget.max_state_keys_mutated = 1000;
+    let key = defs.items.get_mut("brass_key").expect("the brass key");
     key.tags.push("weapon".to_string());
-    let tale = story::Def {
+    let tale = pack_defs::story::Def {
         name: "tale".to_string(),
     };
-    canon.stories.insert("tale".into(), tale);
-    let fatigue = modifier::Def {
-        meter: "vigor".to_string(),
+    defs.stories.insert("tale".into(), tale);
+    let fatigue = pack_defs::modifier::Def {
+        meter_id: "vigor".to_string(),
         max_stacks: 2,
         hidden: false,
     };
-    canon.modifiers.insert("fatigue".to_string(), fatigue);
+    defs.modifiers.insert("fatigue".to_string(), fatigue);
     let carried = [
         (entity::Id::Place("docks_street".into()), "glow"),
         (entity::Id::Story("tale".into()), "tension"),
         (entity::Id::Global, "tide"),
     ];
     for (entity_id, key) in &carried {
-        let def = meter::Def {
+        let def = pack_defs::meter::Def {
             name: String::new(),
             min: 0,
             base_cap: 10,
@@ -103,14 +105,14 @@ fn nested_rollbacks_put_the_save_back_exactly() {
             entity_id: Some(entity_id.clone()),
         };
         match entity_id {
-            entity::Id::Global => canon.world_meters.insert(key.to_string(), def),
-            _ => canon.meters.insert(key.to_string(), def),
+            entity::Id::Global => defs.world_meters.insert(key.to_string(), def),
+            _ => defs.meters.insert(key.to_string(), def),
         };
     }
     let opened_save = save::emit(opened.world()).expect("the docks save writes");
-    let mut world = parse_world(&opened_save, &Arc::new(canon));
+    let mut world = parse_world(&opened_save, &Arc::new(defs));
     for (entity_id, key) in &carried {
-        let def = world.canon().get_meter_def(entity_id.as_ref(), key);
+        let def = world.defs().get_meter_def(entity_id.as_ref(), key);
         let base = Meter::at_base(def.expect("the meter's def"));
         let put = (world.entities_mut().get_mut::<Meter>(entity_id)).set(key, Some(base));
         put.expect("the meter goes on");
@@ -120,7 +122,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let mut runner = TestRunner::new(build_runner_config());
     runner
         .run(&prop::collection::vec(pick_step(), 1..40), |steps| {
-            play_steps(&start_save, world.canon(), &steps)
+            play_steps(&start_save, world.defs(), &steps)
         })
         .unwrap_or_else(|err| panic!("rollback property failed: {err}"));
 }
@@ -132,9 +134,9 @@ struct Open {
     keys: usize,
 }
 
-fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<(), TestCaseError> {
+fn play_steps(start_save: &str, defs: &Arc<PackDefs>, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
-    let mut world = parse_world(start_save, canon);
+    let mut world = parse_world(start_save, defs);
     world.open_round();
     let intent = build_mira_intent();
     let mira = ActorId::from("mira");
@@ -144,7 +146,7 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
         keys: world.read_key_count(),
     };
     let mut open = vec![open_at(&world)];
-    let mut taken = parse_world(start_save, canon);
+    let mut taken = parse_world(start_save, defs);
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Savepoint => open.push(open_at(&world)),
@@ -156,7 +158,7 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
             Step::Take if open.len() == 1 => {
                 let changes = world.take_changes();
                 every_moved_meter_is_reported(&taken, &world, &changes)?;
-                taken = parse_world(&save::emit(&world).expect("the save writes"), canon);
+                taken = parse_world(&save::emit(&world).expect("the save writes"), defs);
             }
             Step::Take => {}
             Step::Expire => {
@@ -184,11 +186,11 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
                     .take_pending();
             }
             Step::NoteExits => {
-                let _ = crate::rules::travel::note_exits(canon, &mut world);
+                let _ = crate::rules::travel::note_exits(defs, &mut world);
             }
             Step::Advance => {
                 let wall = format!("wall {index}");
-                let _ = crate::round::stages::advance::run(canon, &mut world, &nobody, &wall);
+                let _ = crate::round::stages::advance::run(defs, &mut world, &nobody, &wall);
                 let _ = world.bump_state_rev();
             }
             Step::SeeExits(both) => {
@@ -199,7 +201,7 @@ fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<()
             }
             _ => {
                 let effect = build_effect(&world, step, index);
-                let _ = effect.apply(canon, &mut world, &nobody, &intent);
+                let _ = effect.apply(defs, &mut world, &nobody, &intent);
             }
         }
     }

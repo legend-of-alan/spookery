@@ -1,6 +1,5 @@
 //! The walks over conditions, whether they hold, and the comparison they and `crosses:` make.
 
-use crate::canon::Canon;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
 use crate::ecs::{self, component, Presence};
@@ -9,6 +8,7 @@ use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::expr::Expr;
+use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::Reason;
@@ -59,7 +59,7 @@ pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> 
 /// NPC's habit list read an `if` this way: they have no intent, so they read it against a
 /// probe with no id.
 pub(crate) fn eval_if(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     actor_id: &ActorId,
@@ -75,7 +75,7 @@ pub(crate) fn eval_if(
         verb,
         target,
     );
-    eval_all(&Context::new(canon, world, presence, &probe), conds).is_ok()
+    eval_all(&Context::new(defs, world, presence, &probe), conds).is_ok()
 }
 
 fn classify_refusal(cond: &Cond) -> Reason {
@@ -122,12 +122,12 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             Ok(position.is_some_and(|position| position.is_at(place_id)))
         }
         Cond::Cycle { id, from, to } => {
-            let cycles = &context.canon.budget.cycles;
-            let length = *cycles.get(id).ok_or(Reason::UnknownId)?;
+            let cycles = &context.defs.budget.cycles;
+            let length_ticks = *cycles.get(id).ok_or(Reason::UnknownId)?;
             let eval_tick = |expr| -> Result<u64, Reason> {
-                build_cycle_tick(eval::eval(context, expr)?, length).ok_or(Reason::OutOfRange)
+                build_cycle_tick(eval::eval(context, expr)?, length_ticks).ok_or(Reason::OutOfRange)
             };
-            let tick = world.world_time % length;
+            let tick = world.world_time % length_ticks;
             Ok(is_in_window(eval_tick(from)?, eval_tick(to)?, tick))
         }
         Cond::Players { op, value } => {

@@ -2,7 +2,7 @@
 
 use crate::pack_defs::expr::Expr;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Cost {
     pub ticks: Expr,
     pub meters: Vec<(String, Expr)>,

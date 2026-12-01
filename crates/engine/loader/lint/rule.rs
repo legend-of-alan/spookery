@@ -4,15 +4,15 @@
 
 use serde_saphyr::Spanned;
 
-use crate::canon::refusal::FileText;
 use crate::diagnostic::Diagnostic;
+use crate::loader::refusal::FileText;
 use crate::pack_defs;
 use crate::pack_defs::expr::Expr;
 use crate::pack_defs::rule::{EffectTemplate, Rule};
 
 /// A change rule with action fields (it sets a cost, start, end, cooldown_ticks or
 /// cancellable), refused on the line of `rule_id`, the id of rule `rule_index`.
-pub(in crate::canon) fn find_change_with_action_fields(
+pub(in crate::loader) fn find_change_with_action_fields(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
@@ -32,7 +32,7 @@ pub(in crate::canon) fn find_change_with_action_fields(
 
 /// Rule `rule_index` with no `attempt` but a success, partial or miss list, refused on the line
 /// of `rule_id`. The lists come as success, partial, miss.
-pub(in crate::canon) fn find_outcome_without_attempt(
+pub(in crate::loader) fn find_outcome_without_attempt(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
@@ -52,7 +52,7 @@ pub(in crate::canon) fn find_outcome_without_attempt(
 
 /// Rule `rule_index` with an `attempt` and a partial or miss list but no success list, refused
 /// on the line of `rule_id`. The lists come as success, partial, miss.
-pub(in crate::canon) fn find_attempt_without_success(
+pub(in crate::loader) fn find_attempt_without_success(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
@@ -71,7 +71,7 @@ pub(in crate::canon) fn find_attempt_without_success(
 
 /// The first key in `rule` whose `target` needs a target kind other than the rule's own,
 /// refused on the line of `rule_id`.
-pub(in crate::canon) fn find_misplaced_target(
+pub(in crate::loader) fn find_misplaced_target(
     rule: &Rule,
     rule_id: &Spanned<String>,
 ) -> Vec<Diagnostic> {
@@ -94,7 +94,7 @@ pub(in crate::canon) fn find_misplaced_target(
 /// `high` or `low` of an id whose number is not one dice group with no keep. The `let:`
 /// numbers come first in `Rule::collect_exprs`, so the one at `expr_index` reads only the ids
 /// above it.
-pub(in crate::canon) fn find_failing_let_variable(
+pub(in crate::loader) fn find_failing_let_variable(
     rule: &Rule,
     rule_id: &Spanned<String>,
 ) -> Vec<Diagnostic> {
@@ -131,7 +131,7 @@ pub(in crate::canon) fn find_failing_let_variable(
 /// The first broken partial band in rule `rule_index`, refused on the line of `rule_id`: in
 /// `own_attempt`, the rule's own attempt with its partial list, or in an attempt nested in one of
 /// `effect_lists`.
-pub(in crate::canon) fn find_broken_partial_band(
+pub(in crate::loader) fn find_broken_partial_band(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,

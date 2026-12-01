@@ -125,11 +125,11 @@ impl Mut<'_, entity::Actors, Act> {
 impl Writer<'_, entity::Actors> {
     /// Set the `window` count back to 0 on every actor.
     pub(crate) fn reset_window_count(&mut self, window: WindowCount) -> Result<(), Reason> {
-        let actors = Reader::new(&*self.components, self.canon).query::<ActorId>();
-        let actors: Vec<ActorId> = actors.iter().cloned().collect();
-        for actor in &actors {
+        let actors = Reader::new(&*self.components, self.defs).query::<ActorId>();
+        let actor_ids: Vec<ActorId> = actors.iter().cloned().collect();
+        for actor_id in &actor_ids {
             let read = |act: &Act| Some(build_count_value(window.get(act).into()));
-            let mut action_state = self.get_mut::<Act>(actor);
+            let mut action_state = self.get_mut::<Act>(actor_id);
             action_state.write(window.id(), read, |act| *window.get_mut(act) = 0)?;
         }
         Ok(())

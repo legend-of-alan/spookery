@@ -4,27 +4,20 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::canon::pack_files::Page;
-use crate::canon::refusal::{Diagnostics, FileText, Locator};
-use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::parse_tagged;
+use crate::loader::pack_files::Page;
+use crate::loader::refusal::{Diagnostics, FileText, Locator};
+use crate::loader::rule_list::{self, parse::RuleYaml};
+use crate::pack_defs;
 use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "item";
-
-#[derive(Clone)]
-pub struct Def {
-    /// The name a player reads, the id when the pack gives none.
-    pub name: String,
-    pub tags: Vec<String>,
-    pub body: String,
-}
 
 /// One item page into `items`, and its rules. The item is kept even when its rules do not
 /// compile, so a later item with the same id is still refused.
 pub(super) fn add(
     page: Page,
-    items: &mut BTreeMap<String, Def>,
+    items: &mut BTreeMap<String, pack_defs::item::Def>,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
     let yaml: Yaml = diagnostics.keep(parse_tagged(&page.file, &page.frontmatter, SCHEMA, true))?;
@@ -46,7 +39,7 @@ pub(super) fn add(
     let rules = rule_list::compile::rules(&page.file, yaml.rules, &Scope::Item(yaml.id.clone()));
     items.insert(
         yaml.id.clone(),
-        Def {
+        pack_defs::item::Def {
             name: yaml.name.unwrap_or(yaml.id),
             tags: yaml.tags,
             body: page.body.trim().to_string(),

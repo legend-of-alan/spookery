@@ -1,12 +1,12 @@
 //! What one viewer is shown.
 
-use crate::canon::Canon;
 use crate::ecs::component::Meter;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
 use crate::ecs::{self, component, Presence};
 use crate::entity;
 use crate::pack_defs::entity::{ActorId, PlaceId};
+use crate::pack_defs::PackDefs;
 use crate::rules::habits::list_whose_if_holds;
 use crate::session;
 use crate::Reason;
@@ -53,16 +53,16 @@ pub(crate) fn build_view_by_id<Lock>(
     {
         return Err(Reason::UnscopedPerceive);
     }
-    let (canon, world) = (session.canon(), session.world());
+    let (defs, world) = (session.defs(), session.world());
     let id = ActorId::from(viewer_id);
     if !world.actors().contains(&id) {
         return Err(Reason::UnknownId);
     }
-    build_view(canon, world, presence, &id)
+    build_view(defs, world, presence, &id)
 }
 
 pub(crate) fn build_view(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     viewer_id: &ActorId,
@@ -89,33 +89,33 @@ pub(crate) fn build_view(
     let place_store = world.places();
     let actor_store = world.actors();
     let items = match place_id {
-        Some(id) => build_item_stacks(canon, place_store.get::<component::Item>(id).iter())?,
+        Some(id) => build_item_stacks(defs, place_store.get::<component::Item>(id).iter())?,
         None => Vec::new(),
     };
     let items_carried =
-        build_item_stacks(canon, actor_store.get::<component::Item>(viewer_id).iter())?;
+        build_item_stacks(defs, actor_store.get::<component::Item>(viewer_id).iter())?;
     let wielded_item_id =
         (actor_store.get::<component::WieldedItem>(viewer_id).get()).map(str::to_string);
 
-    let meters = list_shown_meters(canon, world, &entity::Id::Actor(viewer_id.clone()));
-    let world_meters = list_shown_meters(canon, world, &entity::Id::Global);
+    let meters = list_shown_meters(defs, world, &entity::Id::Actor(viewer_id.clone()));
+    let world_meters = list_shown_meters(defs, world, &entity::Id::Global);
 
     let habits = if actor_store.get::<component::ControlType>(viewer_id).is_pc() {
         Vec::new()
     } else {
-        list_whose_if_holds(canon, world, presence, viewer_id)
+        list_whose_if_holds(defs, world, presence, viewer_id)
     };
-    let exits = crate::rules::travel::list_visible_exits(canon, world, viewer_id);
+    let exits = crate::rules::travel::list_visible_exits(defs, world, viewer_id);
     let is_past_an_exit = |place_id: &str| exits.iter().any(|exit| exit.place_id == place_id);
-    let nearby = crate::rules::lines::map(canon, world, viewer_id, is_past_an_exit)?;
+    let nearby = crate::rules::lines::build_map(defs, world, viewer_id, is_past_an_exit)?;
     let actor_names = visible_actors
         .iter()
-        .map(|id| canon.get_name(id.as_str()).map(str::to_string))
+        .map(|id| defs.get_name(id.as_str()).map(str::to_string))
         .collect::<Option<_>>()
         .ok_or(Reason::UnknownId)?;
-    let place_name = position.get_name(canon).ok_or(Reason::UnknownId)?;
-    let place_prose = crate::rules::lines::build_place_prose(canon, world, viewer_id);
-    let busy = crate::rules::lines::build_busy_line(canon, world, viewer_id).unwrap_or_default();
+    let place_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
+    let place_prose = crate::rules::lines::build_place_prose(defs, world, viewer_id);
+    let busy = crate::rules::lines::build_busy_line(defs, world, viewer_id).unwrap_or_default();
 
     Ok(View {
         viewer_id: viewer_id.clone(),
@@ -141,7 +141,7 @@ pub(crate) fn build_view(
 
 /// Each item of `item_counts`, with its count and name.
 fn build_item_stacks<'a>(
-    canon: &Canon,
+    defs: &PackDefs,
     item_counts: impl Iterator<Item = (&'a str, &'a u32)>,
 ) -> Result<Vec<ItemStack>, Reason> {
     item_counts
@@ -149,22 +149,27 @@ fn build_item_stacks<'a>(
             Ok(ItemStack {
                 id: id.to_string(),
                 count: *count,
-                name: canon.get_name(id).ok_or(Reason::UnknownId)?.to_string(),
+                name: defs.get_name(id).ok_or(Reason::UnknownId)?.to_string(),
             })
         })
         .collect()
 }
 
 /// The meters `entity_id` carries that are not hidden, in id order.
-fn list_shown_meters(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) -> Vec<MeterView> {
-    let defs = if *entity_id == entity::Id::Global {
-        &canon.world_meters
+fn list_shown_meters(
+    defs: &PackDefs,
+    world: &ecs::World,
+    entity_id: &entity::Id,
+) -> Vec<MeterView> {
+    let meter_defs = if *entity_id == entity::Id::Global {
+        &defs.world_meters
     } else {
-        &canon.meters
+        &defs.meters
     };
-    defs.keys()
+    meter_defs
+        .keys()
         .filter_map(|id| {
-            let def = canon
+            let def = defs
                 .get_meter_def(entity_id.as_ref(), id)
                 .filter(|def| !def.hidden)?;
             let value = world

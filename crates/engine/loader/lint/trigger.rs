@@ -1,16 +1,15 @@
 //! Which change rules set each other's watched values, and who their narrates and notes address.
 
-use crate::canon::map::{PathDef, OPEN};
-use crate::canon::Canon;
 use crate::diagnostic::Diagnostic;
-use crate::ecs::component::meter;
 use crate::pack_defs;
 use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule};
+use crate::pack_defs::PackDefs;
+use crate::rules::exit;
 use crate::Reason;
 
 /// Change rules that set each other's watched values.
-pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
-    let rules: Vec<&Rule> = canon
+pub(super) fn find_cycles(defs: &PackDefs) -> Vec<Diagnostic> {
+    let rules: Vec<&Rule> = defs
         .rules
         .iter()
         .filter(|rule| matches!(rule.kind, pack_defs::rule::Kind::Change(_)))
@@ -19,7 +18,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
         .iter()
         .map(|rule| {
             let mut writes = Vec::new();
-            rule.visit_templates(|effect| push_writes(canon, effect, &mut writes));
+            rule.visit_templates(|effect| push_writes(defs, effect, &mut writes));
             writes
         })
         .collect();
@@ -55,13 +54,13 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
 }
 
 /// Narrate and note on a change rule that address an audience wider than its recipients.
-pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
+pub(super) fn find_leaks(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for rule in canon.rules.iter() {
+    for rule in defs.rules.iter() {
         let pack_defs::rule::Kind::Change(watch) = &rule.kind else {
             continue;
         };
-        let recipients = classify_recipients(canon, watch);
+        let recipients = classify_recipients(defs, watch);
         let mut leak = false;
         rule.visit_templates(|effect| {
             leak |= classify_audience(effect)
@@ -110,11 +109,11 @@ enum Recipients {
     World,
 }
 
-fn push_writes(canon: &Canon, effect: &EffectTemplate, writes: &mut Vec<EffectWrite>) {
+fn push_writes(defs: &PackDefs, effect: &EffectTemplate, writes: &mut Vec<EffectWrite>) {
     match effect {
         EffectTemplate::Modifier { id, .. } => {
-            if let Some(def) = canon.modifiers.get(id) {
-                writes.push(EffectWrite::Meter(def.meter.clone()));
+            if let Some(def) = defs.modifiers.get(id) {
+                writes.push(EffectWrite::Meter(def.meter_id.clone()));
             }
         }
         EffectTemplate::Flag { id, value, .. } => {
@@ -161,8 +160,8 @@ fn sets_watch(watch: &ChangeWatch, write: &EffectWrite) -> bool {
     }
 }
 
-fn classify_recipients(canon: &Canon, watch: &ChangeWatch) -> Recipients {
-    if watches_world(canon, watch) && !watches_actor(canon, watch) {
+fn classify_recipients(defs: &PackDefs, watch: &ChangeWatch) -> Recipients {
+    if watches_world(defs, watch) && !watches_actor(defs, watch) {
         Recipients::World
     } else {
         Recipients::Place
@@ -192,18 +191,16 @@ fn is_too_wide(recipients: &Recipients, audience: &Audience) -> bool {
 /// Whether `watch` can match a change no actor holds, which has no subject: a meter the world,
 /// a place or a story carries, or a flag some rule sets on the world, a place, a story or an
 /// exit.
-fn watches_world(canon: &Canon, watch: &ChangeWatch) -> bool {
+fn watches_world(defs: &PackDefs, watch: &ChangeWatch) -> bool {
     match watch {
         ChangeWatch::Meter { id, .. } => {
-            canon.world_meters.contains_key(id)
-                || canon
-                    .meters
-                    .get(id)
-                    .is_some_and(|def| !def.is_actor_meter())
+            defs.world_meters.contains_key(id)
+                || defs.meters.get(id).is_some_and(|def| !def.is_actor_meter())
         }
         ChangeWatch::Flag { id, .. } => {
-            (id == OPEN && canon.paths.iter().any(PathDef::is_conditional))
-                || super::find_flag_objects(canon, id)
+            (id == exit::OPEN_FLAG_ID
+                && defs.paths.iter().any(pack_defs::path::Def::is_conditional))
+                || super::find_flag_objects(defs, id)
                     .any(|of| !matches!(of, pack_defs::grammar::Object::Actor(_)))
         }
         _ => false,
@@ -212,12 +209,13 @@ fn watches_world(canon: &Canon, watch: &ChangeWatch) -> bool {
 
 /// Whether an actor may also hold the meter or flag `watch` names, so the watch can match an
 /// actor's change as well as the world's.
-fn watches_actor(canon: &Canon, watch: &ChangeWatch) -> bool {
+fn watches_actor(defs: &PackDefs, watch: &ChangeWatch) -> bool {
     match watch {
-        ChangeWatch::Meter { id, .. } => {
-            canon.meters.get(id).is_some_and(meter::Def::is_actor_meter)
-        }
-        ChangeWatch::Flag { id, .. } => super::find_flag_objects(canon, id)
+        ChangeWatch::Meter { id, .. } => defs
+            .meters
+            .get(id)
+            .is_some_and(pack_defs::meter::Def::is_actor_meter),
+        ChangeWatch::Flag { id, .. } => super::find_flag_objects(defs, id)
             .any(|of| matches!(of, pack_defs::grammar::Object::Actor(_))),
         _ => false,
     }
@@ -225,12 +223,12 @@ fn watches_actor(canon: &Canon, watch: &ChangeWatch) -> bool {
 
 /// A change rule on a world change runs once, for no one, so it has no `self` and no `here`.
 /// Every other rule has a subject, so its `narrate` names who hears it.
-pub(super) fn find_world_change_subjects(canon: &Canon) -> Vec<Diagnostic> {
+pub(super) fn find_world_change_subjects(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for rule in canon.rules.iter() {
+    for rule in defs.rules.iter() {
         let on_world = matches!(
             &rule.kind,
-            pack_defs::rule::Kind::Change(watch) if watches_world(canon, watch)
+            pack_defs::rule::Kind::Change(watch) if watches_world(defs, watch)
         );
         let (message, hint) = if on_world && needs_subject(rule) {
             (

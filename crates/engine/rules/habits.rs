@@ -1,38 +1,42 @@
 //! Which habits an NPC may run this round.
 
-use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Target};
 use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expand;
 use crate::rules::gate;
 
 /// One habit intent per NPC whose habit the gate admits, its target not yet stamped.
-pub(crate) fn build_intents(canon: &Canon, world: &ecs::World, presence: &Presence) -> Vec<Intent> {
+pub(crate) fn build_intents(
+    defs: &PackDefs,
+    world: &ecs::World,
+    presence: &Presence,
+) -> Vec<Intent> {
     let actors = world.actors().query::<ActorId>();
     let intents = actors
         .iter()
-        .filter_map(|actor_id| find_intent(canon, world, presence, actor_id));
+        .filter_map(|actor_id| find_intent(defs, world, presence, actor_id));
     intents.collect()
 }
 
 /// For an NPC the engine may move now, the first habit, in file order, that the gate admits
 /// and whose effects expand.
 fn find_intent(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     actor_id: &ActorId,
 ) -> Option<Intent> {
-    if !is_eligible(canon, world, presence, actor_id) {
+    if !is_eligible(defs, world, presence, actor_id) {
         return None;
     }
-    let habits = canon.rules.list_habits(actor_id);
+    let habits = defs.rules.list_habits(actor_id);
     habits.into_iter().find_map(|rule| {
         let intent = Intent::habit(world, actor_id, &rule.local_id);
-        let context = Context::new(canon, world, presence, &intent);
+        let context = Context::new(defs, world, presence, &intent);
         let runs =
             gate::admit(&context, rule, None).is_ok() && expand::preview(&context, rule).is_ok();
         runs.then_some(intent)
@@ -41,16 +45,16 @@ fn find_intent(
 
 /// This NPC's habits whose `if` holds, for its view.
 pub(crate) fn list_whose_if_holds(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     npc_id: &ActorId,
 ) -> Vec<String> {
-    let habits = canon.rules.list_habits(npc_id).into_iter();
+    let habits = defs.rules.list_habits(npc_id).into_iter();
     habits
         .filter(|rule| {
-            let (verb, conds) = (&rule.local_id, &rule.if_);
-            cond::eval_if(canon, world, presence, npc_id, verb, Target::Empty, conds)
+            let (verb_id, conds) = (&rule.local_id, &rule.if_);
+            cond::eval_if(defs, world, presence, npc_id, verb_id, Target::Empty, conds)
         })
         .map(|rule| rule.local_id.clone())
         .collect()
@@ -58,14 +62,12 @@ pub(crate) fn list_whose_if_holds(
 
 /// Whether the engine may run one of this NPC's habits on its own this round: its idle
 /// profile allows it, it is free, no seated player is with it, and its act window has room.
-fn is_eligible(canon: &Canon, world: &ecs::World, presence: &Presence, npc_id: &ActorId) -> bool {
+fn is_eligible(defs: &PackDefs, world: &ecs::World, presence: &Presence, npc_id: &ActorId) -> bool {
     if world.actors().get::<component::ControlType>(npc_id).is_pc() {
         return false;
     }
-    let Some(profile) = canon.get_idle_profile(npc_id) else {
-        return false;
-    };
-    if !profile.eligible {
+    let idle_profile = defs.cast.get(npc_id).and_then(|def| def.idle.as_ref());
+    if !idle_profile.is_some_and(|profile| profile.eligible) {
         return false;
     }
     let act = world.actors().get::<component::Act>(npc_id);
@@ -80,9 +82,9 @@ fn is_eligible(canon: &Canon, world: &ecs::World, presence: &Presence, npc_id: &
         return false;
     }
     if presence.players == 0 {
-        u64::from(act_state.idle_acts_this_window) < canon.budget.idle_acts_per_window
+        u64::from(act_state.idle_acts_this_window) < defs.budget.idle_acts_per_window
     } else {
-        u64::from(act_state.live_acts_this_window) < canon.budget.live_acts_per_window
+        u64::from(act_state.live_acts_this_window) < defs.budget.live_acts_per_window
     }
 }
 

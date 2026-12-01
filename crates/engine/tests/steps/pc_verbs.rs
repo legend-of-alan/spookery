@@ -15,7 +15,7 @@ fn harbormouse_plays(world: &mut World, line: String) {
 fn is_in(world: &mut World, actor: String, place: String) {
     let now = support::replay_world(world.pack());
     let [actor, place] =
-        [&actor, &place].map(|text| resolve_id(now.canon(), text.trim_matches('"')));
+        [&actor, &place].map(|text| resolve_id(now.defs(), text.trim_matches('"')));
     assert_eq!(support::read_place(&now, &actor), place);
 }
 

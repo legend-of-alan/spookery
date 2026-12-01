@@ -4,10 +4,10 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 
-use crate::canon;
 use crate::diagnostic;
 use crate::ecs::{self, sort_unique};
 use crate::hash::compute_blake2s_tagged;
+use crate::loader;
 use crate::session;
 use crate::store::durability::{fsync_dir, fsync_file, refuse_io, write_atomic};
 use crate::store::journal;
@@ -39,7 +39,7 @@ pub(crate) fn commit_round(
     world.bump_state_rev()?;
     let now_bytes = save::emit(world)?.into_bytes();
     let line = build_round_line(record, state_rev_before, world, &now_bytes, &prev);
-    let due = is_checkpoint_due(world.canon().checkpoint_every, world.round_index);
+    let due = is_checkpoint_due(world.defs().checkpoint_every, world.round_index);
     let (payload, chain) = if due {
         let (payload, chain) = commit_checkpoint(line, world, &now_bytes)?;
         (payload, Some(chain))
@@ -81,7 +81,7 @@ pub(crate) fn commit_migrate(
     edited: bool,
     lock: &PackGuard,
 ) -> Result<(), Reason> {
-    let pack_rev_after = canon::hash(root)?;
+    let pack_rev_after = loader::hash(root)?;
     let pack_rev_before = world.pack_rev.clone();
     let state_rev_before = world.state_rev;
     let state_rev_after = state_rev_before.checked_add(1).ok_or(Reason::OutOfRange)?;

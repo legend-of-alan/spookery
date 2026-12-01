@@ -1,8 +1,8 @@
 //! Move world time forward.
 
-use crate::canon::budget::Budget;
-use crate::canon::Canon;
 use crate::ecs::{self, Presence, WindowCount};
+use crate::pack_defs::budget::Budget;
+use crate::pack_defs::PackDefs;
 use crate::Reason;
 
 /// Where the round stands: its index and the ticks it spans.
@@ -13,14 +13,14 @@ pub(crate) struct Time {
 }
 
 pub(crate) fn run(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &mut ecs::World,
     presence: &Presence,
     wall: &str,
 ) -> Result<Time, Reason> {
     let round_index = world.round_index + 1;
     let world_before = world.world_time;
-    let budget = &canon.budget;
+    let budget = &defs.budget;
     let ticks = choose_round_ticks(presence.players, budget);
     let world_after = world_before.saturating_add(ticks);
     let windows = [

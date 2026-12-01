@@ -16,9 +16,9 @@ impl Component for Flag {
 impl Ref<'_, Save, Flag> {
     /// As on its collection.
     pub fn contains(&self, entry_id: &str) -> bool {
-        let (save, canon) = (self.entities.components, self.entities.canon);
+        let (save, defs) = (self.entities.components, self.entities.defs);
         in_collection!(self.id, [&save], |entities, id| {
-            Reader::new(entities, canon)
+            Reader::new(entities, defs)
                 .get::<Flag>(id)
                 .contains(entry_id)
         })
@@ -28,9 +28,9 @@ impl Ref<'_, Save, Flag> {
 impl Mut<'_, Save, Flag> {
     /// As on its collection.
     pub fn set(&mut self, entry_id: &str, on: bool) -> Result<(), Reason> {
-        let (transaction, canon) = (&mut *self.writer.transaction, self.writer.canon);
+        let (transaction, defs) = (&mut *self.writer.transaction, self.writer.defs);
         in_collection!(self.id, [&mut self.writer.components], |entities, id| {
-            Writer::new(entities, transaction, canon)
+            Writer::new(entities, transaction, defs)
                 .get_mut::<Flag>(id)
                 .set(entry_id, on)
         })

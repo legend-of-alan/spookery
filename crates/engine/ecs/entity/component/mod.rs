@@ -123,7 +123,7 @@ impl<'a, E: entity::Collection, C: Component> Mut<'a, E, C> {
 
     /// `UNKNOWN_ID` unless the entity exists: a value goes only on one that does.
     fn check_exists(&self) -> Result<(), Reason> {
-        let exists = (self.writer.components).contains(self.writer.canon, self.id);
+        let exists = (self.writer.components).contains(self.writer.defs, self.id);
         exists.then_some(()).ok_or(Reason::UnknownId)
     }
 }

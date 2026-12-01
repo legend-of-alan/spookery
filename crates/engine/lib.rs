@@ -1,11 +1,11 @@
 //! The Spookery table engine: load a pack, run its rules, and commit or verify the journal.
 
-pub mod canon;
 pub mod check;
 pub mod diagnostic;
 pub mod ecs;
 pub(crate) mod hash;
 pub mod intent;
+pub mod loader;
 pub(crate) mod pack_defs;
 pub(crate) mod replay;
 pub mod round;
@@ -50,9 +50,9 @@ pub mod testing {
     use crate::ecs::component::Place;
     use crate::store::lock::WriteGuard;
 
-    pub use crate::canon::Canon;
     pub use crate::ecs::entity::Actors;
     pub use crate::ecs::{Act, PendingAction};
+    pub use crate::pack_defs::PackDefs;
 
     pub mod replay {
         pub use crate::replay::apply_journal;
@@ -245,7 +245,7 @@ pub mod testing {
         replay::apply_journal(pack, &records, None, None)
     }
 
-    /// The ECS world the pack's journal replays to, read against the pack's canon.
+    /// The ECS world the pack's journal replays to, read against the pack's defs.
     pub fn replay_world(pack: &Path) -> crate::ecs::World {
         let report =
             replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
@@ -253,9 +253,9 @@ pub mod testing {
             .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
         let save = crate::store::save::parse(yaml)
             .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));
-        let canon = crate::canon::load(pack)
-            .unwrap_or_else(|err| panic!("canon {}: {err:?}", pack.display()));
-        crate::ecs::World::new(save, std::sync::Arc::new(canon))
+        let defs = crate::loader::run(pack)
+            .unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()));
+        crate::ecs::World::new(save, std::sync::Arc::new(defs))
     }
 
     pub fn write_save(pack: &Path, save: &crate::ecs::Save) {
@@ -265,7 +265,7 @@ pub mod testing {
         fs::write(&path, bytes).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
     }
 
-    /// Edit the pack's save through the writers, with no round open, on the pack's canon, and
+    /// Edit the pack's save through the writers, with no round open, on the pack's defs, and
     /// write it back stamped with the pack's revision.
     pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut crate::ecs::World)) {
         let path = pack.join(crate::store::save::FILE);
@@ -273,16 +273,16 @@ pub mod testing {
             .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
         let save = crate::store::save::parse(&text)
             .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
-        let canon = crate::canon::load(pack)
-            .unwrap_or_else(|err| panic!("canon {}: {err:?}", pack.display()));
-        let mut world = crate::ecs::World::new(save, std::sync::Arc::new(canon));
+        let defs = crate::loader::run(pack)
+            .unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()));
+        let mut world = crate::ecs::World::new(save, std::sync::Arc::new(defs));
         edit(&mut world);
         world.accept();
         write_save(pack, &world);
         stamp_pack_rev(pack);
     }
 
-    /// Stamp the save with the pack's revision, as its file holds it: the canon need not load.
+    /// Stamp the save with the pack's revision, as its file holds it: the pack need not load.
     pub fn stamp_pack_rev(pack: &Path) {
         let path = pack.join(crate::store::save::FILE);
         let text = fs::read_to_string(&path)
@@ -290,7 +290,7 @@ pub mod testing {
         let mut save = crate::store::save::parse(&text)
             .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
         save.pack_rev =
-            crate::canon::hash(pack).unwrap_or_else(|err| panic!("rev {}: {err}", pack.display()));
+            crate::loader::hash(pack).unwrap_or_else(|err| panic!("rev {}: {err}", pack.display()));
         write_save(pack, &save);
     }
 

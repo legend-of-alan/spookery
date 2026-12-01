@@ -42,7 +42,7 @@ impl Mut<'_, entity::Actors, Item> {
     /// item they wield lets go of it.
     pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.shift_held(entry_id, delta, max)?;
-        let actors = Reader::new(&*self.writer.components, self.writer.canon);
+        let actors = Reader::new(&*self.writer.components, self.writer.defs);
         let wielded = actors.get::<WieldedItem>(self.id).get();
         if wielded.is_some_and(|item_id| !actors.get::<Item>(self.id).contains(item_id)) {
             (self.writer.get_mut::<WieldedItem>(self.id)).set(None)?;

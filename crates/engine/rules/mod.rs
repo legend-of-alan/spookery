@@ -3,7 +3,9 @@
 pub(crate) mod cond;
 pub(crate) mod context;
 pub(crate) mod cost;
+pub(crate) mod defs;
 pub(crate) mod effect;
+pub(crate) mod exit;
 pub(crate) mod expand;
 pub(crate) mod expr;
 pub(crate) mod gate;

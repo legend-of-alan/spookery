@@ -3,7 +3,7 @@
 use crate::pack_defs::grammar;
 
 /// A number in a rule. Parsed once, when the pack loads.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub enum Expr {
     Num(i64),
     Dice {
@@ -35,7 +35,7 @@ pub enum Expr {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum BinOp {
     Add,
     Sub,
@@ -43,20 +43,20 @@ pub enum BinOp {
     Div,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Keep {
     High,
     Low,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Func {
     Min,
     Max,
 }
 
 /// A line and column in a file. Both are 1-based.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FileLocation {
     pub line: u32,
     pub column: u32,

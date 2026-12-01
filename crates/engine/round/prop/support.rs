@@ -5,11 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::canon::{self, Canon};
 use crate::ecs::Presence;
 use crate::ecs::{self, component};
 use crate::intent::Target;
+use crate::loader;
 use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::PackDefs;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::store::journal;
@@ -47,11 +48,11 @@ impl Drop for TempPack {
     }
 }
 
-/// Parse `save_text` into a world against `canon`. Panics if the text is not a save.
-pub(crate) fn parse_world(save_text: &str, canon: &Arc<Canon>) -> ecs::World {
+/// Parse `save_text` into a world against `defs`. Panics if the text is not a save.
+pub(crate) fn parse_world(save_text: &str, defs: &Arc<PackDefs>) -> ecs::World {
     ecs::World::new(
         save::parse(save_text).expect("the save reads"),
-        Arc::clone(canon),
+        Arc::clone(defs),
     )
 }
 
@@ -131,7 +132,7 @@ fn add_exert_success(pack: &Path) -> Result<(), String> {
         return Err("the exert attempt was not where the property expected".to_string());
     }
     fs::write(&path, text.replacen(needle, replacement, 1)).map_err(|err| err.to_string())?;
-    let rev = canon::hash(pack).map_err(|err| err.to_string())?;
+    let rev = loader::hash(pack).map_err(|err| err.to_string())?;
     let save_path = pack.join(save::FILE);
     let save_text = fs::read_to_string(&save_path).map_err(|err| err.to_string())?;
     let mut save = save::parse(&save_text).map_err(|err| format!("{err:?}"))?;
@@ -172,7 +173,7 @@ fn choose_target(
     match verb {
         "wait" | "exert" | "unwield" => Some(Target::Empty),
         "travel" => {
-            let exits = list_visible_exits(session.canon(), session.world(), actor);
+            let exits = list_visible_exits(session.defs(), session.world(), actor);
             if exits.is_empty() {
                 return None;
             }
@@ -192,7 +193,7 @@ fn choose_target(
 }
 
 fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> {
-    let mut ids: Vec<String> = session.canon().items.keys().cloned().collect();
+    let mut ids: Vec<String> = session.defs().items.keys().cloned().collect();
     let world = session.world();
     if let Some(place) = world.actors().get::<component::Place>(actor).place_id() {
         let items = world.actors().get::<component::Item>(actor);

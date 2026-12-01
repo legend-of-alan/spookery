@@ -14,10 +14,10 @@ pub(crate) use stages::advance::Time;
 
 use std::sync::Arc;
 
-use crate::canon::budget::Budget;
-use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::Intent;
+use crate::pack_defs::budget::Budget;
+use crate::pack_defs::PackDefs;
 use crate::rules::effect::Effect;
 use crate::rules::roll;
 use crate::rules::travel;
@@ -31,7 +31,7 @@ use crate::round::stages::{advance, apply, end, pick, record, triggers};
 /// A round under way, which every stage after `advance` shares.
 pub(crate) struct Round<'r> {
     pub world: &'r mut ecs::World,
-    pub canon: &'r Canon,
+    pub defs: &'r PackDefs,
     pub presence: &'r Presence,
     pub dice: Dice,
     pub ledger: Ledger,
@@ -129,12 +129,12 @@ pub(crate) fn run(
     wall: &str,
     fast_forward: bool,
 ) -> Result<Output, Reason> {
-    let canon = Arc::clone(session.world().canon());
+    let defs = Arc::clone(session.world().defs());
     let root = session.root().to_path_buf();
     let write_guard = store::lock::take_write(&root, session.lock())?;
     store::write_latest_checkpoint(session, &write_guard)?;
     session.play_or_rollback(|world, queue| {
-        let (mut round, time) = run_stages(&canon, world, presence, wall, queue)?;
+        let (mut round, time) = run_stages(&defs, world, presence, wall, queue)?;
         record::run(&mut round, &root, time, queue, fast_forward, &write_guard)
     })
 }
@@ -146,9 +146,9 @@ pub(crate) fn replay(
     queue: &[Intent],
     presence: &Presence,
 ) -> Result<Output, Reason> {
-    let canon = Arc::clone(session.world().canon());
+    let defs = Arc::clone(session.world().defs());
     session.play_or_rollback(|world, _| {
-        let (mut round, _) = run_stages(&canon, world, presence, wall, queue)?;
+        let (mut round, _) = run_stages(&defs, world, presence, wall, queue)?;
         let output = record::take_output(&mut round);
         round.world.bump_state_rev()?;
         Ok(output)
@@ -158,17 +158,17 @@ pub(crate) fn replay(
 /// Run the stages before `record`, in order, on `world`, which has a round open on it. Returns
 /// the round to record and its time.
 fn run_stages<'r>(
-    canon: &'r Canon,
+    defs: &'r PackDefs,
     world: &'r mut ecs::World,
     presence: &'r Presence,
     wall: &str,
     queue: &[Intent],
 ) -> Result<(Round<'r>, Time), Reason> {
-    let time = advance::run(canon, world, presence, wall)?;
+    let time = advance::run(defs, world, presence, wall)?;
     let dice = Dice::new(world.seed.clone(), time.round_index);
     let mut round = Round {
         world,
-        canon,
+        defs,
         presence,
         dice,
         ledger: Ledger::default(),
@@ -176,8 +176,8 @@ fn run_stages<'r>(
     let candidates = pick::run(&mut round, queue)?;
     apply::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
-    travel::open_conditional_paths(canon, round.world, presence, &mut round.ledger);
+    travel::open_conditional_paths(defs, round.world, presence, &mut round.ledger);
     triggers::run(&mut round);
-    travel::note_exits(canon, round.world)?;
+    travel::note_exits(defs, round.world)?;
     Ok((round, time))
 }

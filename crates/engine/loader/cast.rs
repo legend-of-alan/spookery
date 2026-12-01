@@ -4,38 +4,23 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::canon::meters::{self, MeterYaml};
-use crate::canon::pack_files::Page;
-use crate::canon::refusal::{Diagnostics, FileText, Locator};
-use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::ecs::component::meter;
 use crate::entity;
+use crate::loader::meters::{self, MeterYaml};
+use crate::loader::pack_files::Page;
+use crate::loader::refusal::{Diagnostics, FileText, Locator};
+use crate::loader::rule_list::{self, parse::RuleYaml};
+use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "cast";
 
-#[derive(Clone)]
-pub struct Def {
-    pub control_type: spookery_protocol::ControlType,
-    /// The name a player reads, the id when the pack gives none.
-    pub name: String,
-    pub body: String,
-    pub idle: Option<IdleProfile>,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct IdleProfile {
-    pub eligible: bool,
-}
-
 /// One cast page into `cast`, its own meters into `meters` when those loaded, and its rules.
 pub(super) fn add(
     page: Page,
-    cast: &mut BTreeMap<ActorId, Def>,
-    meters: Option<&mut BTreeMap<String, meter::Def>>,
+    cast: &mut BTreeMap<ActorId, pack_defs::cast::Def>,
+    meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
     let yaml = diagnostics.keep(parse(&page.file, &page.frontmatter))?;
@@ -65,7 +50,7 @@ pub(super) fn add(
     }
     cast.insert(
         id.clone(),
-        Def {
+        pack_defs::cast::Def {
             control_type,
             name: yaml.name.unwrap_or(yaml.id),
             body: page.body,
@@ -121,7 +106,7 @@ struct Yaml {
     /// The meters only this actor carries.
     #[serde(default)]
     meters: Vec<MeterYaml>,
-    idle: Option<IdleProfile>,
+    idle: Option<pack_defs::cast::IdleProfile>,
     #[serde(default)]
     rules: Vec<RuleYaml>,
 }

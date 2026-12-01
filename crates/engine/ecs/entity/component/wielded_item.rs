@@ -27,7 +27,7 @@ impl Mut<'_, entity::Actors, WieldedItem> {
         let key = self.build_change_key(None);
         let before = build_text_value(self.store().get(self.id));
         let reports = [Change::new(key, before, build_text_value(item)).into()];
-        let items = Reader::new(&*self.writer.components, self.writer.canon).get::<Item>(self.id);
+        let items = Reader::new(&*self.writer.components, self.writer.defs).get::<Item>(self.id);
         if item.is_some_and(|item| !items.contains(item)) {
             return Err(Reason::MissingItem);
         }

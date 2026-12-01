@@ -3,12 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::canon::Canon;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Target};
 use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Rule, TargetKind};
+use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::effect;
 use crate::rules::expand;
@@ -21,16 +21,16 @@ use crate::round::dice::build_shuffle_key;
 use crate::round::stages::apply;
 
 /// One candidate and how pick left it for apply.
-pub(crate) struct Candidate<'c> {
+pub(crate) struct Candidate<'d> {
     pub intent: Intent,
-    pub resolution: Resolution<'c>,
+    pub resolution: Resolution<'d>,
 }
 
 /// How pick left an intent for apply.
-pub(crate) enum Resolution<'c> {
+pub(crate) enum Resolution<'d> {
     /// Picked against the state. Apply admits `rule` again against the round's world when it
     /// starts, then pays for and expands it, so a verb pays the cost of the rule it picked.
-    Ready { rule: &'c Rule },
+    Ready { rule: &'d Rule },
     /// A player's `cancel`, which runs no rule.
     Cancel,
     /// No rule picked: journaled, and told to a player.
@@ -43,15 +43,15 @@ pub(crate) fn run<'r>(
     round: &mut round::Round<'r>,
     queue: &[Intent],
 ) -> Result<Vec<Candidate<'r>>, Reason> {
-    let (canon, presence) = (round.canon, round.presence);
+    let (defs, presence) = (round.defs, round.presence);
     let mut intents = queue.to_vec();
-    intents.extend(habits::build_intents(canon, round.world, presence));
+    intents.extend(habits::build_intents(defs, round.world, presence));
     for intent in &mut intents {
-        stamp_target(canon, round.world, presence, intent);
+        stamp_target(defs, round.world, presence, intent);
     }
-    intents.sort_by_cached_key(|intent| build_priority(canon, round.world, presence, intent));
+    intents.sort_by_cached_key(|intent| build_priority(defs, round.world, presence, intent));
     check_unique_ids(&intents)?;
-    let limit = (canon.budget.max_intents_applied as usize).min(intents.len());
+    let limit = (defs.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
         let refusal = gate::Refusal::new(&intent, Reason::Budget);
         apply::refuse(round, &intent, refusal);
@@ -59,22 +59,22 @@ pub(crate) fn run<'r>(
     Ok(intents
         .into_iter()
         .map(|intent| Candidate {
-            resolution: resolve(canon, round.world, presence, &intent),
+            resolution: resolve(defs, round.world, presence, &intent),
             intent,
         })
         .collect())
 }
 
-fn resolve<'c>(
-    canon: &'c Canon,
+fn resolve<'d>(
+    defs: &'d PackDefs,
     world: &ecs::World,
     presence: &Presence,
     intent: &Intent,
-) -> Resolution<'c> {
+) -> Resolution<'d> {
     if gate::is_cancel(intent) {
         return Resolution::Cancel;
     }
-    match gate::pick_rule(&Context::new(canon, world, presence, intent)) {
+    match gate::pick_rule(&Context::new(defs, world, presence, intent)) {
         Ok(rule) => Resolution::Ready { rule },
         Err(refusal) => Resolution::Refused(refusal),
     }
@@ -83,15 +83,15 @@ fn resolve<'c>(
 /// Fill an empty target from a preview of the intent's effects, a place it moves to, and
 /// its note recipients, so priority sees what it touches. A verb
 /// with no target keeps it empty: a filled one would make the gate refuse `SCHEMA`.
-fn stamp_target(canon: &Canon, world: &ecs::World, presence: &Presence, intent: &mut Intent) {
-    let (verb, hint) = (&intent.verb_id, gate::read_hint(&intent.target));
+fn stamp_target(defs: &PackDefs, world: &ecs::World, presence: &Presence, intent: &mut Intent) {
+    let (verb_id, hint) = (&intent.verb_id, gate::read_hint(&intent.target));
     let Some(actor_id) = &intent.actor_id else {
         return;
     };
-    let Ok(rule) = gate::pick(canon, world, actor_id, intent.source, verb, hint) else {
+    let Ok(rule) = gate::pick(defs, world, actor_id, intent.source, verb_id, hint) else {
         return;
     };
-    let context = Context::new(canon, world, presence, intent);
+    let context = Context::new(defs, world, presence, intent);
     let Ok(effects) = expand::preview(&context, rule) else {
         return;
     };
@@ -151,7 +151,7 @@ enum TouchRank {
 
 /// Player lines that share a priority keep the queue order. NPC ties shuffle.
 fn build_priority(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     intent: &Intent,
@@ -165,7 +165,7 @@ fn build_priority(
         ),
         None => (ActorRank::Npc, [0u8; 32]),
     };
-    let touch = if touches_present_player(canon, world, presence, intent) {
+    let touch = if touches_present_player(defs, world, presence, intent) {
         TouchRank::PresentPlayer
     } else {
         TouchRank::Other
@@ -178,7 +178,7 @@ fn build_priority(
 }
 
 fn touches_present_player(
-    canon: &Canon,
+    defs: &PackDefs,
     world: &ecs::World,
     presence: &Presence,
     intent: &Intent,
@@ -192,7 +192,7 @@ fn touches_present_player(
             .actor_id
             .as_ref()
             .and_then(|actor_id| world.actors().get::<component::Place>(actor_id).place_id())
-            .and_then(|place_id| canon.paths.get(path_id)?.get_exit_from(place_id.as_str()))
+            .and_then(|place_id| defs.paths.get(path_id)?.get_exit_from(place_id.as_str()))
             .is_some_and(|exit| is_player_at(world, presence, exit.to_place_id().as_str())),
         _ => false,
     };

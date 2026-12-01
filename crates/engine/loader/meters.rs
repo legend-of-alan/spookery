@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::canon::refusal::{Diagnostics, DuplicateWords, FileText, Locator};
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::ecs::component::meter;
 use crate::entity;
+use crate::loader::refusal::{Diagnostics, DuplicateWords, FileText, Locator};
+use crate::pack_defs;
 
 const SCHEMA: &str = "meters";
 
@@ -17,7 +17,7 @@ pub(super) fn load(
     file: &str,
     text: &str,
     entity_id: Option<entity::Id>,
-) -> Result<BTreeMap<String, meter::Def>, Vec<Diagnostic>> {
+) -> Result<BTreeMap<String, pack_defs::meter::Def>, Vec<Diagnostic>> {
     let yaml: Yaml = parse_tagged(file, text, SCHEMA, false)?;
     let file_text = FileText { file, text };
     compile(&file_text, yaml.meters, entity_id)
@@ -29,7 +29,7 @@ pub(super) fn compile(
     file_text: &FileText,
     entries: Vec<MeterYaml>,
     entity_id: Option<entity::Id>,
-) -> Result<BTreeMap<String, meter::Def>, Vec<Diagnostic>> {
+) -> Result<BTreeMap<String, pack_defs::meter::Def>, Vec<Diagnostic>> {
     let hidden_by_default = !matches!(entity_id, None | Some(entity::Id::Actor(_)));
     let mut diagnostics = Diagnostics::default();
     let mut meters = BTreeMap::new();
@@ -63,7 +63,7 @@ pub(super) fn compile(
         }
         meters.insert(
             entry.id,
-            meter::Def {
+            pack_defs::meter::Def {
                 name: entry.name.unwrap_or_default(),
                 min: entry.min,
                 base_cap: entry.base_cap,
@@ -80,9 +80,9 @@ pub(super) fn compile(
 /// Add the meters one cast, place or story file declares to `meters`. An id that
 /// `rules/meters.yaml`, another file or, when given, `world_meters` has already is refused.
 pub(super) fn add_own(
-    meters: &mut BTreeMap<String, meter::Def>,
-    own: BTreeMap<String, meter::Def>,
-    world_meters: Option<&BTreeMap<String, meter::Def>>,
+    meters: &mut BTreeMap<String, pack_defs::meter::Def>,
+    own: BTreeMap<String, pack_defs::meter::Def>,
+    world_meters: Option<&BTreeMap<String, pack_defs::meter::Def>>,
     file_text: &FileText,
     diagnostics: &mut Diagnostics,
 ) {

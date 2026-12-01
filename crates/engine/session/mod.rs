@@ -10,14 +10,15 @@ use std::sync::Arc;
 
 use spookery_protocol::{CommandView, PlaceView};
 
-use crate::canon::budget::Budget;
-use crate::canon::{self, Canon};
 use crate::diagnostic;
 use crate::ecs::{self, component, Presence};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
+use crate::loader;
+use crate::pack_defs::budget::Budget;
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::rule::{Rule, TargetKind};
+use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
@@ -121,7 +122,7 @@ impl Session {
         let Audience::Actor(opening) = audience else {
             return Ok(self.append_speech(presence, from, Some(actor_id), Some(audience), text)?);
         };
-        let mut ids = gate::list_ids(self.canon(), &self.world, presence, actor_id);
+        let mut ids = gate::list_ids(self.defs(), &self.world, presence, actor_id);
         let actors = self.world.actors();
         ids.retain(|named_id| actors.contains(&ActorId::from(named_id.id.as_str())));
         let line = format!("{opening} {text}");
@@ -196,10 +197,7 @@ impl Session {
         };
         let recipient_ids = list_recipient_ids(&self.world, presence, speaker, &to);
         let from_name = match speaker {
-            Some(id) => self
-                .canon()
-                .get_name(id.as_str())
-                .ok_or(Reason::UnknownId)?,
+            Some(id) => self.defs().get_name(id.as_str()).ok_or(Reason::UnknownId)?,
             None => "",
         };
         let record = tape::Record {
@@ -221,17 +219,17 @@ impl<Lock> Session<Lock> {
         &self.root
     }
 
-    pub fn canon(&self) -> &Canon {
-        self.world.canon()
+    pub fn defs(&self) -> &PackDefs {
+        self.world.defs()
     }
 
     pub fn pack_summary(&self) -> spookery_protocol::PackSummary {
-        self.canon().to_pack_summary()
+        self.defs().to_pack_summary()
     }
 
     /// Every verb the pack's rules name: the commands a player seat may send as verbs.
-    pub fn list_verbs(&self) -> Vec<String> {
-        self.canon().list_verbs()
+    pub fn list_verb_ids(&self) -> Vec<String> {
+        self.defs().list_verb_ids()
     }
 
     /// Every PC in the cast.
@@ -247,10 +245,7 @@ impl<Lock> Session<Lock> {
     /// has that id or name, and `AMBIGUOUS_NAME` when two do.
     pub fn find_pc(&self, text: &str) -> Result<Option<ActorId>, Reason> {
         let pcs = self.list_pcs().map(|id| {
-            let name = self
-                .canon()
-                .get_name(id.as_str())
-                .ok_or(Reason::UnknownId)?;
+            let name = self.defs().get_name(id.as_str()).ok_or(Reason::UnknownId)?;
             Ok(gate::NamedId::new(id.as_str(), name.to_string()))
         });
         let pcs = pcs.collect::<Result<Vec<_>, Reason>>()?;
@@ -302,7 +297,7 @@ impl<Lock> Session<Lock> {
     ) -> Result<(QueuedVerb, Option<String>), gate::Refusal> {
         let words = target.filter(|token| !token.is_empty());
         let ids = match words {
-            Some(_) => gate::list_ids(self.canon(), &self.world, presence, actor_id),
+            Some(_) => gate::list_ids(self.defs(), &self.world, presence, actor_id),
             None => Vec::new(),
         };
         let match_id = match words {
@@ -328,12 +323,12 @@ impl<Lock> Session<Lock> {
             if token.is_some() || self.queue.iter().any(|queued| queued.id == intent.id) {
                 return Err(gate::Refusal::new(&intent, Reason::Schema));
             }
-            gate::admit_cancel(&Context::new(self.canon(), &self.world, presence, &intent))?;
+            gate::admit_cancel(&Context::new(self.defs(), &self.world, presence, &intent))?;
         } else {
             let shaped = self.shape_line(&intent, token);
             let (rule, target) = shaped.map_err(|code| gate::Refusal::new(&intent, code))?;
             intent.target = target;
-            let context = Context::new(self.canon(), &self.world, presence, &intent);
+            let context = Context::new(self.defs(), &self.world, presence, &intent);
             gate::admit(&context, rule, Some(&ids))?;
         }
         let queued = QueuedVerb {
@@ -356,15 +351,8 @@ impl<Lock> Session<Lock> {
         if !(actors.get::<component::ControlType>(actor_id)).is_pc() {
             return Err(Reason::Schema);
         }
-        let verb = &line.verb_id;
-        let rule = gate::pick(
-            self.canon(),
-            &self.world,
-            actor_id,
-            line.source,
-            verb,
-            token,
-        )?;
+        let (defs, verb_id) = (self.defs(), &line.verb_id);
+        let rule = gate::pick(defs, &self.world, actor_id, line.source, verb_id, token)?;
         let target = build_target(rule, token)?;
         if self.queue.iter().any(|queued| queued.id == line.id) {
             return Err(Reason::Schema);
@@ -393,8 +381,8 @@ impl<Lock> Session<Lock> {
             return Err(Reason::UnknownId);
         }
         let token = spec.target.as_deref().filter(|t| !t.is_empty());
-        let (canon, world) = (self.canon(), &self.world);
-        let rule = gate::pick(canon, world, &actor_id, Source::Gm, &verb_id, token)?;
+        let (defs, world) = (self.defs(), &self.world);
+        let rule = gate::pick(defs, world, &actor_id, Source::Gm, &verb_id, token)?;
         let target = build_target(rule, token)?;
         let id = match spec.id {
             Some(id) if !id.is_empty() => id,
@@ -427,7 +415,7 @@ impl<Lock> Session<Lock> {
             args,
             rationale_code: spec.rationale_code,
         };
-        let context = Context::new(canon, world, presence, &intent);
+        let context = Context::new(defs, world, presence, &intent);
         gate::admit(&context, rule, None).map_err(|refusal| refusal.code)?;
         self.queue_intent(intent);
         Ok(QueuedVerb {
@@ -442,7 +430,7 @@ impl<Lock> Session<Lock> {
     }
 
     pub fn budget(&self) -> &Budget {
-        &self.canon().budget
+        &self.defs().budget
     }
 
     pub fn queued_intents(&self) -> &[Intent] {
@@ -467,12 +455,12 @@ impl<Lock> Session<Lock> {
         presence: &Presence,
         actor_id: &ActorId,
     ) -> Result<Vec<CommandView>, Reason> {
-        crate::rules::lines::help(self.canon(), &self.world, presence, actor_id)
+        crate::rules::lines::build_help(self.defs(), &self.world, presence, actor_id)
     }
 
     /// The `map` for `actor_id`: each place they visited, with the exits they saw there last.
     pub fn map(&self, actor_id: &ActorId) -> Result<Vec<PlaceView>, Reason> {
-        crate::rules::lines::map(self.canon(), &self.world, actor_id, |_| true)
+        crate::rules::lines::build_map(self.defs(), &self.world, actor_id, |_| true)
     }
 
     fn read_digest(&self) -> Result<String, Reason> {
@@ -493,12 +481,12 @@ impl<Lock> Session<Lock> {
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
     fn format_carried_meter_rows(&self) -> Vec<String> {
         let carried = self
-            .canon()
+            .defs()
             .meters
             .iter()
             .filter_map(|(id, def)| Some((def.entity_id.clone()?, id)));
         let world_meters = self
-            .canon()
+            .defs()
             .world_meters
             .keys()
             .map(|id| (entity::Id::Global, id));
@@ -507,7 +495,7 @@ impl<Lock> Session<Lock> {
             .filter_map(|(entity_id, id)| {
                 let meter = self.world.entities().get::<component::Meter>(&entity_id);
                 let value = meter.read_value(id).ok()?;
-                let max = self.canon().get_meter_def(entity_id.as_ref(), id)?.max;
+                let max = self.defs().get_meter_def(entity_id.as_ref(), id)?.max;
                 Some(format!("meter {entity_id} {id} {value} {max}"))
             })
             .collect()
@@ -575,14 +563,14 @@ impl Session<()> {
             return Err(Reason::NotInSpec);
         }
         let now_bytes = journal::read_save(&root.join(save::FILE))?;
-        let canon = Arc::new(
-            canon::load(root).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?,
+        let defs = Arc::new(
+            loader::run(root).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?,
         );
-        let save = save::load(root, Some(&canon), &now_bytes)
+        let save = save::load(root, Some(&defs), &now_bytes)
             .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
         Ok(Self {
             root: root.to_path_buf(),
-            world: ecs::World::new(save, canon),
+            world: ecs::World::new(save, defs),
             queue: Vec::new(),
             lock: (),
         })

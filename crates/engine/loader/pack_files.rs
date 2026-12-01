@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::Path;
 
-use crate::canon::refusal::{FileText, Locator};
 use crate::diagnostic::Diagnostic;
+use crate::loader::refusal::{FileText, Locator};
 use crate::Reason;
 
 /// A Markdown file split at its frontmatter fence. `text` is the whole file, and

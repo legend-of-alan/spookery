@@ -7,7 +7,6 @@ use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::expr::Expr;
 use crate::pack_defs::grammar;
 
-#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Rule {
     pub id: String,
     pub local_id: String,
@@ -40,14 +39,13 @@ pub(crate) struct Rule {
 
 /// An `attempt:`, a rule's or a nested one: `total` against `success_at`, with an optional lower
 /// `partial_at` band.
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Attempt {
     pub total: Expr,
     pub success_at: Expr,
     pub partial_at: Option<Expr>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Scope {
     Verb,
     Place(String),
@@ -56,14 +54,13 @@ pub(crate) enum Scope {
     Story(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Verb { verb_id: String, target: TargetKind },
     Habit,
     Change(ChangeWatch),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum TargetKind {
     None,
     Actor,
@@ -72,7 +69,6 @@ pub enum TargetKind {
     Item,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ChangeWatch {
     Arrive {
         place_id: String,
@@ -97,7 +93,6 @@ pub(crate) enum ChangeWatch {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum EffectTemplate {
     Meter {
         of: grammar::Object,
@@ -160,14 +155,12 @@ pub(crate) enum EffectTemplate {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MoveDestination {
     Target,
     Place(String),
     Via(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NarrateAudience {
     Here,
     Self_,
