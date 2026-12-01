@@ -47,7 +47,7 @@ A def field is a start value or a shared value, never both. A start value is cop
 | A modifier row | none | `meter`, `max_stacks`, `hidden` |
 | `rules/verbs.yaml` and `rules/budget.yaml` | none | every field |
 
-Spawn arrives with issue #855, and until then the save is sparse. A meter with no row still reads `base` during play, as [Meters](#meters) and [Effects](#effects) say, and the GM's pack summary reads `control_type` from the cast file. Issue #855 makes `spook new` write every start value into the save and drops both reads.
+Spawn arrives with issue #855, and until then the save is sparse. A meter with no row still reads `base` during play, as [Meters](#meters) and [Effects](#effects) say, and the GM's pack summary reads `control_type` from the cast file. Issue #855 makes `spook new` write every start value into the save, drops both reads, and gives the cast file a `place:` start value for where its actor starts.
 
 ## Pack
 
