@@ -112,14 +112,13 @@ Feature: Dice and arithmetic in rule numbers
       | the strain's modifier ticks | self.rest - 3   | strain              |
       | the strain's cycle bound    | self.rest * 500 | strain              |
 
-  Scenario: Overflow refuses the effect and changes nothing
+  Scenario Outline: Overflow refuses the effect OUT_OF_RANGE and changes nothing
     Given a docks table
-    When the pack's hit adds "9223372036854775807 + 1" to vigor
-    And the player hits and the GM commits
-    Then Rowan's vigor is 1
-
-  Scenario: A meter shift too large to store is refused OUT_OF_RANGE and changes nothing
-    Given a docks table
-    When the pack's hit adds "9223372036854775807" to vigor
+    When the pack's hit adds "<add>" to vigor
     Then Rowan's "hit" is refused OUT_OF_RANGE
     And Rowan's vigor is 1
+
+    Examples:
+      | add                     |
+      | 9223372036854775807 + 1 |
+      | 9223372036854775807     |
