@@ -188,8 +188,8 @@ fn rowan_holds_fresh_stacks(world: &mut World, count: usize, id: String) {
 
 #[given(expr = "rowan has 3 stacks of fatigue and 1 of soaked")]
 fn rowan_holds_fatigue_and_soaked(world: &mut World) {
-    hold(find_pack(world), "fatigue", vec![-1, -2, -1], 10);
-    hold(find_pack(world), "soaked", vec![-1], 10);
+    hold(find_pack(world), "fatigue", vec![-1, -2, -1], 1000);
+    hold(find_pack(world), "soaked", vec![-1], 1000);
 }
 
 #[given(expr = "{string} modifies sight by -1 and {string} modifies sight by -2")]
@@ -337,11 +337,6 @@ async fn check_reports_rowan_holds(world: &mut World, id: String) {
 async fn check_reports_the_world_lists(world: &mut World, id: String) {
     run_check(world).await;
     assert_refused(world, &[&format!("the world lists meter '{id}'")]);
-}
-
-#[when(expr = "the operator migrates the pack")]
-fn the_operator_migrates(world: &mut World) {
-    support::stamp_or_migrate(find_pack(world));
 }
 
 #[then(regex = r"^rowan has (\d+) stacks? of (\w+) and (\w+) is (\d+) lower$")]

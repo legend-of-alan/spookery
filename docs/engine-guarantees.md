@@ -93,8 +93,8 @@ trusts the edit and names it as `operator edit trusted at state_rev N`. A hand
 edit made while the journal has rounds past `save.yaml` is refused with
 `HAND_EDIT`, and migrate writes nothing. Before round 1, migrate builds the
 starting save again from the pack and commits it the same way, so full
-verification names it as an operator edit too. Opening a pack whose journal does not
-replay to its recorded hash is refused with `JOURNAL_DIVERGED`.
+verification names it as an operator edit too. Opening a pack whose journal
+does not replay to its recorded hash is refused with `JOURNAL_DIVERGED`.
 
 Tested in `features/replay/the_journal_verifies.feature`,
 `features/commit/a_hand_edit_waits_for_migrate.feature`,
@@ -213,15 +213,15 @@ Tested in `features/meters/meters_belong_to_their_entity.feature` and
 
 ## The save holds what exists and every start value
 
-An entity exists because it was spawned, whatever its kind, and the save lists
+An entity exists because it was spawned, whatever it is, and the save lists
 it in `entity_ids`. Spawn copies every start value of its def into the save, and
 from then on only the save counts: a pack edit to a start value, such as a
 meter's `base`, reaches only entities spawned after it. Every meter a spawned
 entity carries has a row. An actor with no action state reads as one that has
 not acted, and a write that brings it back takes that row off. After round 1,
 migrate spawns nothing, despawns each entity the pack no longer defines and
-records it, and gives a row to each meter the pack newly gives an entity. Any actor, place, story or the world may carry any
-flag, and a `flags` list starts an entity with some. Check warns about a flag a
+records it, and gives a row to each meter the pack newly gives an entity. Any
+actor, place, story or the world may carry any flag, and a `flags` list starts an entity with some. Check warns about a flag a
 condition or a path's `revealed_by` names that no rule or flags list sets and no
 save holds.
 

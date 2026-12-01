@@ -51,7 +51,8 @@ fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
 pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
     let mut session = Session::open(pack)?;
     if replay_live_records(&mut session)? {
-        save::check(session.defs(), session.world())?;
+        let has_round = journal::has_round(pack, &journal::read_live_records(pack)?)?;
+        save::check(session.defs(), session.world(), has_round)?;
     }
     Ok(session)
 }
@@ -77,7 +78,9 @@ fn load_instance_to_migrate(
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = replay::parse_save_bytes(&bytes)?;
     let edited = journal::edits_latest_checkpoint_ref(pack, file_save.state_rev, &bytes)?;
-    let ahead = journal::read_live_records(pack)?.iter().any(|record| {
+    let live = journal::read_live_records(pack)?;
+    let has_round = journal::has_round(pack, &live)?;
+    let ahead = live.iter().any(|record| {
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
     });
@@ -86,8 +89,6 @@ fn load_instance_to_migrate(
         (true, false) => load_tip_unchecked(pack, guard)?.instance,
         (false, _) => game::Instance::new(file_save, Arc::new(loader::run(pack)?)),
     };
-    let has_round = (journal::read_records(pack)?.iter())
-        .any(|record| matches!(record, records::Record::Round(_)));
     if has_round {
         return Ok((instance, edited));
     }
@@ -103,7 +104,7 @@ fn build_starting_instance(instance: &game::Instance) -> Result<game::Instance, 
     Ok(instance)
 }
 
-/// The journal tip in memory and unchecked. Migrate checks it after adding its meters.
+/// The journal tip in memory and unchecked. Migrate checks it after its changes.
 fn load_tip_unchecked(pack: &Path, guard: &PackGuard) -> Result<Session<()>, replay::Error> {
     rebuild_save(pack, guard)?;
     let bytes = journal::read_save(&pack.join(save::FILE))?;

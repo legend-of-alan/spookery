@@ -59,7 +59,7 @@ fn list_change_rules<'d>(defs: &'d PackDefs, reader: ecs::Reader<'_, Save>) -> V
     let mut rules: Vec<&Rule> = defs
         .rules
         .iter()
-        .filter(|rule| rule.applies(reader))
+        .filter(|rule| rule.scope.exists(reader))
         .filter(|rule| matches!(rule.kind, pack_defs::rule::Kind::Change(_)))
         .collect();
     rules.sort_by(|left, right| {

@@ -84,16 +84,22 @@ Feature: Modifiers stack per application, add ticks on reapply, and expire at on
     Given "fatigue" modifies vigor and has max_stacks 4
     And "soaked" modifies vigor and has no max_stacks
     And rowan has 3 stacks of fatigue and 1 of soaked
+    And checkpoints are taken every 1 rounds
+    And one round has committed
     When the pack drops fatigue and soaked now modifies rest
     And spook check reports rowan holds fatigue
-    And the operator migrates the pack
-    Then rowan has neither fatigue nor soaked
+    And the operator runs migrate
+    Then the command exits 0
+    And rowan has neither fatigue nor soaked
     And spook verify reproduces the journal
 
   Scenario: Migrate drops a meter the pack no longer gives
     Given rowan carries meter "luck" and the world carries meter "tide"
+    And checkpoints are taken every 1 rounds
+    And one round has committed
     When the pack drops luck and tide
     And spook check reports the world lists meter tide
-    And the operator migrates the pack
-    Then rowan has no luck and the world has no tide
+    And the operator runs migrate
+    Then the command exits 0
+    And rowan has no luck and the world has no tide
     And spook verify reproduces the journal

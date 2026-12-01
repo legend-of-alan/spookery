@@ -60,11 +60,11 @@ impl<K: Ord + Clone> Entries for BTreeSet<K> {
         self.contains(key).then_some(&())
     }
     fn put(&mut self, key: &K, value: Option<()>) -> Option<()> {
-        let was_in = match value {
+        let had_key = match value {
             Some(()) => !self.insert(key.clone()),
             None => self.remove(key),
         };
-        was_in.then_some(())
+        had_key.then_some(())
     }
 }
 

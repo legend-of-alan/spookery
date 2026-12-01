@@ -115,11 +115,11 @@ pub(crate) fn open_conditional_paths(
     refusals: &mut Vec<gate::Refusal>,
 ) {
     let mut opens = Vec::new();
-    let locked_path_defs = defs.paths.iter().filter(|path_def| {
-        let entity_id = entity::Id::Path(path_def.id.clone());
-        world.reader().contains(&entity_id) && is_locked(world, path_def)
+    let path_defs = (world.reader().entity_ids().iter()).filter_map(|id| match id {
+        entity::Id::Path(path_id) => defs.paths.get(path_id),
+        _ => None,
     });
-    for path_def in locked_path_defs {
+    for path_def in path_defs.filter(|path_def| is_locked(world, path_def)) {
         let target = Target::Path(path_def.id.clone());
         let mut from_place_ids = (path_def.end_place_ids.iter())
             .filter(|place_id| path_def.get_exit_from(place_id.as_str()).is_some());

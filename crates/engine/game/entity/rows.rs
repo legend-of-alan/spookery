@@ -63,7 +63,7 @@ pub(in crate::game) mod lists {
     }
 }
 
-/// The entity whose row key is `text`.
+/// The id of the entity whose row key is `text`.
 fn parse_id<E: serde::de::Error>(text: &str) -> Result<entity::Id, E> {
     entity::Id::parse(text)
         .ok_or_else(|| E::custom(format!("'{text}' {}", entity::NOT_AN_ID_MESSAGE)))

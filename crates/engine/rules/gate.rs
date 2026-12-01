@@ -111,7 +111,7 @@ fn find_scope_verb_rule<'d>(
 ) -> Option<&'d Rule> {
     defs.rules.iter().find(|rule| {
         &rule.scope == scope
-            && rule.applies(reader)
+            && rule.scope.exists(reader)
             && matches!(
                 &rule.kind,
                 pack_defs::rule::Kind::Verb { verb_id: id, .. } if id == verb_id

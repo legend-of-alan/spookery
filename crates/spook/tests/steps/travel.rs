@@ -136,7 +136,7 @@ fn rowan_sees_locked_and_nothing_changes(world: &mut World, text: String) {
 }
 
 #[when(
-    expr = "the pack drops the stairs, and adds a cellar below the shop and a story that rings at the street"
+    expr = "the pack drops the stairs, and adds a cellar below the shop, its keeper and a story that rings at the street"
 )]
 fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
     let pack = host::find_pack(world);
@@ -152,6 +152,8 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
     fs::write(&map_path, format!("{head}{cellar_path}{tail}")).unwrap();
     let cellar = "---\nschema: place\nid: cellar\nname: Cellar\n---\nA cellar.\n";
     fs::write(pack.join("world/places/cellar.md"), cellar).unwrap();
+    let keeper = "---\nschema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\n---\nCounts casks.\n";
+    fs::write(pack.join("cast/cellarer.md"), keeper).unwrap();
     let bell = "schema: story\nid: bell\nrules:\n  - id: ring\n    when: { change: { arrive: docks_street, subject: pc } }\n    do: [flag: { of: world, id: rang, value: true }]\n";
     fs::write(pack.join("story/bell.yaml"), bell).unwrap();
 }
@@ -159,7 +161,7 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
 #[then(expr = "the save spawned none of what the pack added")]
 fn the_save_spawned_none_of_what_the_pack_added(world: &mut World) {
     let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
-    for text in ["place:cellar", "path:hatch", "story:bell"] {
+    for text in ["cellarer", "place:cellar", "path:hatch", "story:bell"] {
         let id = entity::Id::parse(text).unwrap();
         assert!(!session.world().reader().contains(&id), "{id} exists");
     }
@@ -204,6 +206,22 @@ fn the_try_is_refused(world: &mut World, code: String) {
     assert_eq!(read_position_text(now, "rowan"), "docks_street");
     let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     assert!(!flags.contains("rang"), "the story's rule fired");
+}
+
+#[then(
+    expr = "the GM's status lists the loft and Mira, and not the cellar, its keeper or the keeper's habit"
+)]
+async fn the_gms_status_lists_only_what_exists(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::listen(world, &pack).await;
+    host::seat_gm(world).await;
+    let status = host::send_gm_tool_call(world, 1, "status", "{}").await;
+    for id in ["loft", "mira", "restock_lamp_oil"] {
+        assert!(status.contains(id), "no {id}: {status}");
+    }
+    for id in ["cellar", "cellarer", "dust_casks"] {
+        assert!(!status.contains(id), "{id}: {status}");
+    }
 }
 
 #[given(expr = "a place rule with location to cellar, teleport true")]

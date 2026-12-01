@@ -226,13 +226,13 @@ impl Effect {
                 flag_id,
                 value,
             } => {
-                let can_hold_flag = match &entity_id {
+                let can_have_flag = match &entity_id {
                     entity::Id::Path(id) => {
                         (defs.paths.get(id)).is_some_and(|path_def| path_def.has_flag(&flag_id))
                     }
                     _ => true,
                 };
-                if flag_id.is_empty() || !can_hold_flag {
+                if flag_id.is_empty() || !can_have_flag {
                     return Err(Reason::UnknownId);
                 }
                 (world.get_mut::<component::Flag>(&entity_id)).set(&flag_id, value)

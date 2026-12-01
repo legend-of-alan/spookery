@@ -202,6 +202,14 @@ pub(crate) fn read_chain_tip(pack: &Path) -> Result<String, Error> {
     hash_base(pack)
 }
 
+/// Whether the pack has played a round, by the latest checkpoint and the `live_records` after it.
+pub(crate) fn has_round(pack: &Path, live_records: &[records::Record]) -> Result<bool, Error> {
+    let checkpoint_ref = read_latest_checkpoint_ref(pack)?;
+    let is_round = |record: &records::Record| matches!(record, records::Record::Round(_));
+    Ok(checkpoint_ref.is_some_and(|latest| latest.round_index > 0)
+        || live_records.iter().any(is_round))
+}
+
 /// Records in the uncompressed live bundle. Closed bundles stay unread.
 pub(crate) fn read_live_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
     let Some((bundle, text)) = read_live_bundle(pack)? else {

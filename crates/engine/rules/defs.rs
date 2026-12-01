@@ -32,7 +32,7 @@ impl PackDefs {
         let menu = self
             .rules
             .iter()
-            .filter(|rule| rule.applies(reader))
+            .filter(|rule| rule.scope.exists(reader))
             .filter_map(|rule| match &rule.kind {
                 pack_defs::rule::Kind::Verb { verb_id, target }
                     if matches!(rule.scope, Scope::Verb) =>

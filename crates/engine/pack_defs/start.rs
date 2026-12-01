@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pack_defs::entity::{self, PlaceId};
 use crate::pack_defs::PackDefs;
 
-/// What one entity starts with, whatever its kind.
+/// The start fields kinds share. A cast member's `control_type` and the world's notes are on
+/// their own defs.
 pub(crate) struct Values<'d> {
     pub(crate) entity_id: entity::Id,
     /// `None` on a kind that has no place.

@@ -73,10 +73,9 @@ pub(crate) fn commit_round(
 
 /// Commit a migrate record for `world`, which is already the journal tip or the on-disk save.
 /// `edited` means `world` is a hand edit of the latest checkpoint, or the starting save spawned
-/// again. The journal does not hold
-/// that edit, so a checkpoint of the migrated save follows the record and replay restarts
-/// from it. Its snapshot is on disk before the record, so a crash after the append still
-/// replays. The caller holds the pack lock.
+/// again. The journal does not hold that edit, so a checkpoint of the migrated save follows the
+/// record and replay restarts from it. Its snapshot is on disk before the record, so a crash after
+/// the append still replays. The caller holds the pack lock.
 pub(crate) fn commit_migrate(
     root: &Path,
     defs: &PackDefs,
@@ -87,7 +86,11 @@ pub(crate) fn commit_migrate(
     let mut record = save::build_migrate_record(defs, world, loader::hash(root)?)?;
     record.edited = edited;
     save::migrate(world, &record)?;
-    save::check(defs, world).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
+    let has_round = journal::read_live_records(root)
+        .and_then(|live| journal::has_round(root, &live))
+        .map_err(|error| error.reason)?;
+    save::check(defs, world, has_round)
+        .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let save_bytes = save::emit(world)?.into_bytes();
     record.state_hash = compute_blake2s_tagged(&save_bytes);
     let entry = records::Record::Migrate(record);

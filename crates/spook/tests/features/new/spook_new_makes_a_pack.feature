@@ -53,6 +53,16 @@ Feature: spook new makes a pack
     And the parent gained only the new pack
     And the starter template is unchanged
 
+  Scenario Outline: A shipped save is its pack spawned
+    When the operator migrates a copy of <pack>
+    Then the copy's save changes only its seed and state_rev
+
+    Examples:
+      | pack                           |
+      | packs/demo-d20                 |
+      | tests/packs/docks              |
+      | crates/spook/templates/starter |
+
   Scenario: The starter template passes check
     When the operator runs spook check --json on the starter template
     Then the check exits 0

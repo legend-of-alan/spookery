@@ -78,7 +78,7 @@ pub(crate) fn is_storable(def: &pack_defs::meter::Def, base: i64, offset: i64) -
 }
 
 impl Meter {
-    /// The meter spawn and migrate give an entity: `def`'s base, with no offset.
+    /// The meter at `def`'s base, with no offset.
     pub(crate) fn from_def(def: &pack_defs::meter::Def) -> Meter {
         Meter {
             base: def.base,

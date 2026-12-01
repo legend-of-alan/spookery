@@ -115,7 +115,7 @@ fn list_target_ids(
             .filter(|named_id| defs.items.contains_key(&named_id.id))
             .map(|named_id| named_id.id.clone())
             .collect(),
-        TargetKind::Place => list_visited_places(world.reader().get(&entity_id))
+        TargetKind::Place => list_existing_visits(world.reader().get(&entity_id))
             .map(|(place_id, _)| place_id.to_string())
             .collect(),
     };
@@ -128,8 +128,8 @@ fn list_target_ids(
     unique
 }
 
-/// Each place in `visits` that still exists, with the paths seen there.
-fn list_visited_places<'w, 'id>(
+/// Each visit in `visits` whose place still exists: the place's id, with the paths seen there.
+fn list_existing_visits<'w, 'id>(
     visits: ecs::Ref<'w, 'id, component::Visit>,
 ) -> impl Iterator<Item = (&'w str, &'w Vec<String>)> + use<'w, 'id> {
     let reader = visits.reader;
@@ -149,7 +149,7 @@ pub(crate) fn build_map(
         return Err(Reason::UnknownId);
     }
     let visits = world.reader().get::<component::Visit>(&entity_id);
-    let kept_visits = list_visited_places(visits).filter(|(place_id, _)| is_kept(place_id));
+    let kept_visits = list_existing_visits(visits).filter(|(place_id, _)| is_kept(place_id));
     let places = kept_visits.map(|(place_id, seen_path_ids)| {
         Ok(PlaceView {
             place_id: place_id.to_string(),

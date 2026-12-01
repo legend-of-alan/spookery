@@ -12,17 +12,6 @@ use crate::pack_defs::expr::Expr;
 use crate::pack_defs::rule::{EffectTemplate, Rule, Rules, Scope, TargetKind};
 
 impl Rule {
-    /// Whether the rule applies: the place, cast member or story it is on exists.
-    pub(crate) fn applies(&self, reader: ecs::Reader<'_, Save>) -> bool {
-        let entity_id = match &self.scope {
-            Scope::Verb | Scope::Item(_) => return true,
-            Scope::Place(id) => entity::Id::Place(id.as_str().into()),
-            Scope::Cast(id) => entity::Id::Actor(id.as_str().into()),
-            Scope::Story(id) => entity::Id::Story(id.as_str().into()),
-        };
-        reader.contains(&entity_id)
-    }
-
     /// The start cost, then the end cost. `collect_exprs` relies on this order.
     pub(crate) fn costs(&self) -> impl Iterator<Item = &Cost> {
         self.start_cost.iter().chain(&self.end_cost)
@@ -67,6 +56,17 @@ impl Rule {
 }
 
 impl Scope {
+    /// Whether the place, cast member or story the rule is on exists.
+    pub(crate) fn exists(&self, reader: ecs::Reader<'_, Save>) -> bool {
+        let entity_id = match self {
+            Scope::Verb | Scope::Item(_) => return true,
+            Scope::Place(id) => entity::Id::Place(id.as_str().into()),
+            Scope::Cast(id) => entity::Id::Actor(id.as_str().into()),
+            Scope::Story(id) => entity::Id::Story(id.as_str().into()),
+        };
+        reader.contains(&entity_id)
+    }
+
     pub(crate) fn rank(&self) -> u8 {
         match self {
             Scope::Verb => 0,

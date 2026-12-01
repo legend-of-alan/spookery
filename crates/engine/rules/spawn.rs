@@ -1,4 +1,4 @@
-//! Spawning: the one place that reads start values, and copies them into the save.
+//! Spawning: copies each entity's start values into the save.
 
 use std::collections::BTreeSet;
 
@@ -10,13 +10,16 @@ use crate::pack_defs::PackDefs;
 use crate::rules::travel;
 use crate::Reason;
 
-/// Make each of `entity_ids` that the pack defines exist, with every start value of its def
-/// copied into its components. From then on only the save's rows count.
+/// Make each of `entity_ids` exist, with every start value of its def copied into its components.
+/// `UNKNOWN_ID` when the pack does not define one. From then on only the save's rows count.
 pub(crate) fn spawn(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
     entity_ids: &BTreeSet<entity::Id>,
 ) -> Result<(), Reason> {
+    if !entity_ids.is_subset(&defs.list_def_ids()) {
+        return Err(Reason::UnknownId);
+    }
     let all_start_values = defs.list_start_values();
     for start_values in all_start_values.filter(|values| entity_ids.contains(&values.entity_id)) {
         let entity_id = &start_values.entity_id;
@@ -38,9 +41,7 @@ pub(crate) fn spawn(
     for entity_id in entity_ids {
         match entity_id {
             entity::Id::Actor(actor_id) => {
-                let Some(def) = defs.cast.get(actor_id) else {
-                    continue;
-                };
+                let def = defs.cast.get(actor_id).ok_or(Reason::UnknownId)?;
                 let control_type = def.control_type.into();
                 (world.get_mut::<component::ControlType>(entity_id)).set(control_type)?;
                 let place_id = def.place_id.as_str();

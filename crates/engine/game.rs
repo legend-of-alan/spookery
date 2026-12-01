@@ -44,8 +44,7 @@ impl Instance {
 }
 
 /// The save as the file holds it: how far it has come, the ids of the entities that exist and
-/// each component's store. It has no
-/// writers. `ecs::World::new` opens it to read and write.
+/// each component's store. It has no writers. `ecs::World::new` opens it to read and write.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Save {

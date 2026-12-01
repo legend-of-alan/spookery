@@ -128,9 +128,9 @@ fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMe
         .list_def_ids()
         .intersection(world.reader().entity_ids())
     {
-        let row = world.reader().get::<Meter>(entity_id);
+        let meters = world.reader().get::<Meter>(entity_id);
         let carried = defs.list_carried_meters(entity_id);
-        missing_meters.extend(carried.filter(|(id, _)| !row.contains(id)).map(
+        missing_meters.extend(carried.filter(|(id, _)| !meters.contains(id)).map(
             |(meter_id, def)| AddedMeter {
                 id: meter_id.clone(),
                 entity_id: entity_id.clone(),
@@ -142,7 +142,8 @@ fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMe
 }
 
 /// What a migrate of `world` to the pack changes: each stale modifier and meter off, each entity
-/// the pack no longer defines despawned, and each missing meter at its def's `base`. It spawns nothing.
+/// the pack no longer defines despawned, and each missing meter at its def's
+/// `base`. It spawns nothing.
 pub(crate) fn build_migrate_record(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -224,9 +225,13 @@ pub(crate) fn migrate(
 /// that is not there, every component on an entity of a kind that cannot have it or that does not
 /// exist, every actor without a control type or a position, every carried meter with no row, every
 /// actor in a place or on a path that does not exist, every meter, item and wielded item the pack
-/// does not define, every meter outside its rules, every modifier the
-/// pack no longer gives that meter, and every empty id or zero count.
-pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec<Diagnostic>> {
+/// does not define, every meter outside its rules, every modifier the pack no longer gives that
+/// meter, and every empty id or zero count.
+pub(crate) fn check(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    has_round: bool,
+) -> Result<(), Vec<Diagnostic>> {
     let reader = world.reader();
     if !reader.contains(&entity::Id::World) {
         let diagnostic = Diagnostic::schema_error(
@@ -236,7 +241,7 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
         );
         return Err(vec![diagnostic.at_key_path("entity_ids")]);
     }
-    let mut diagnostics = check_entity_ids(defs, world);
+    let mut diagnostics = check_entity_ids(defs, world, has_round);
     diagnostics.extend(check_store::<component::ControlType>(reader));
     diagnostics.extend(check_store::<component::Position>(reader));
     diagnostics.extend(check_store::<component::WieldedItem>(reader));
@@ -247,7 +252,7 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
     diagnostics.extend(check_store::<Modifier>(reader));
     diagnostics.extend(check_store::<component::Flag>(reader));
     diagnostics.extend(check_store::<component::Note>(reader));
-    let mut refuse_missing_row = |store_id: &str, entity_id: &entity::Id, component_name: &str| {
+    let mut report_missing_row = |store_id: &str, entity_id: &entity::Id, component_name: &str| {
         let message = format!("{} has no {component_name}", render_entity(entity_id));
         let hint = format!("give every actor a {component_name}");
         let diagnostic = Diagnostic::schema_error(FILE, &message, &hint);
@@ -256,10 +261,10 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
     let actor_ids = (reader.entity_ids().iter()).filter(|id| id.kind() == entity::Kind::Actor);
     for entity_id in actor_ids {
         if (reader.get::<component::ControlType>(entity_id).get()).is_none() {
-            refuse_missing_row(component::ControlType::STORE_ID, entity_id, "control type");
+            report_missing_row(component::ControlType::STORE_ID, entity_id, "control type");
         }
         if reader.get::<component::Position>(entity_id).get().is_none() {
-            refuse_missing_row(component::Position::STORE_ID, entity_id, "position");
+            report_missing_row(component::Position::STORE_ID, entity_id, "position");
         }
     }
     for meter in find_missing_meters(defs, world) {
@@ -370,7 +375,7 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
 
 /// Every id in `entity_ids` the pack lacks, and before round 1 every id the pack defines that is
 /// not there.
-fn check_entity_ids(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<Diagnostic> {
+fn check_entity_ids(defs: &PackDefs, world: &ecs::World<Save>, has_round: bool) -> Vec<Diagnostic> {
     let (def_ids, entity_ids) = (defs.list_def_ids(), world.reader().entity_ids());
     let build_diagnostic = |entity_id: &entity::Id, message_end: &str| {
         let message = format!("{} {message_end}", render_entity(entity_id));
@@ -381,7 +386,7 @@ fn check_entity_ids(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<Diagnostic
     let mut diagnostics: Vec<Diagnostic> = unknown_ids
         .map(|id| build_diagnostic(id, "is in entity_ids, but the pack does not define it"))
         .collect();
-    if world.round_index == 0 {
+    if !has_round {
         let missing_ids = def_ids.difference(entity_ids);
         diagnostics.extend(missing_ids.map(|id| build_diagnostic(id, "is not in entity_ids")));
     }
@@ -525,7 +530,8 @@ pub(crate) fn load(
     }
     if let Some(defs) = defs.filter(|_| !has_later) {
         let world = ecs::World::new(save);
-        if let Err(more) = check(defs, &world) {
+        let has_round = journal::has_round(root, &live).unwrap_or(true);
+        if let Err(more) = check(defs, &world, has_round) {
             diagnostics.extend(more);
         }
         save = world.into_inner();

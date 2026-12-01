@@ -452,7 +452,7 @@ fn a_rule_counts_tides(world: &mut World, of: String) {
     );
 }
 
-/// Add nell on the street beside rowan in the shop, seat both, and migrate the save.
+/// Add nell on the street beside rowan in the shop, seat both, and stamp the save.
 #[given(expr = "rowan and nell are seated")]
 fn rowan_and_nell_are_seated(world: &mut World) {
     let pack = world.pack.clone().unwrap();
