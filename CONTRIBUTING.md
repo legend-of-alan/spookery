@@ -20,7 +20,7 @@ Dependencies use normal caret versions, like `"1.4"`. An exact `=` pin needs a w
 
 ## Issues and PRs
 
-Issue titles are plain sentences. Every issue gets an area label, a size label, and a type label, which is `enhancement`, `bug` or `documentation`. It also gets a priority label from `P0` (most urgent) to `P3` (least urgent), except an `idea`, which carries none. Phases are milestones.
+Issue titles are plain sentences. Every issue gets an area label, a size label, and a type label, which is `feature`, `refactor`, `bug` or `documentation`. A `refactor` changes structure, not behavior. It also gets a priority label from `P0` (most urgent) to `P3` (least urgent), except an `idea`, which carries none. Phases are milestones.
 
 A PR squashes into one commit titled after the PR, so the title starts with the first letter of its issue's area label and ends with its size label, like `N: Rename Hangup to Close [S]`. CI checks it.
 
