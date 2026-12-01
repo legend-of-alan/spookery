@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, ecs, entity, ActorId, Meter, Save};
+use spookery_engine::{component, entity, ActorId, Presence};
 
 use super::common::{
     add_trapdoor, capture_play_stdout, edit_save, give_key, play_as_pc, set_busy, wait_play_until,
@@ -135,6 +135,78 @@ fn rowan_sees_locked_and_nothing_changes(world: &mut World, text: String) {
     );
 }
 
+#[when(
+    expr = "the pack drops the stairs, and adds a cellar below the shop and a story that rings at the street"
+)]
+fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
+    let pack = host::find_pack(world);
+    let map_path = pack.join("world/map.yaml");
+    let map = fs::read_to_string(&map_path).unwrap();
+    let (head, rest) = map
+        .split_once("  - path: docks_shop <-> mira_rooms\n")
+        .unwrap();
+    let (_, tail) = rest
+        .split_once("    locked_text: The stair door is locked.\n")
+        .unwrap();
+    let cellar_path = "  - path: docks_shop <-> cellar\n    id: hatch\n";
+    fs::write(&map_path, format!("{head}{cellar_path}{tail}")).unwrap();
+    let cellar = "---\nschema: place\nid: cellar\nname: Cellar\n---\nA cellar.\n";
+    fs::write(pack.join("world/places/cellar.md"), cellar).unwrap();
+    let bell = "schema: story\nid: bell\nrules:\n  - id: ring\n    when: { change: { arrive: docks_street, subject: pc } }\n    do: [flag: { of: world, id: rang, value: true }]\n";
+    fs::write(pack.join("story/bell.yaml"), bell).unwrap();
+}
+
+#[then(expr = "the save spawned none of what the pack added")]
+fn the_save_spawned_none_of_what_the_pack_added(world: &mut World) {
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    for text in ["place:cellar", "path:hatch", "story:bell"] {
+        let id = entity::Id::parse(text).unwrap();
+        assert!(!session.world().reader().contains(&id), "{id} exists");
+    }
+}
+
+#[then(expr = "rowan's only exit is docks_street")]
+fn rowans_only_exit_is_docks_street(world: &mut World) {
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    let view = session.perceive(&Presence::default(), "rowan").unwrap();
+    let place_ids: Vec<_> = (view.place.exits.iter())
+        .map(|exit| &exit.place_id)
+        .collect();
+    assert_eq!(place_ids, ["docks_street"]);
+}
+
+#[when(expr = "rowan tries the new path and then walks to the street")]
+fn rowan_tries_the_new_path(world: &mut World) {
+    let mut session = super::rules::open(host::find_pack(world));
+    let (rowan, seated) = (
+        "rowan".into(),
+        Presence {
+            players: 1,
+            actors_present: vec!["rowan".into()],
+        },
+    );
+    let refused = session.queue_player_verb(&seated, &rowan, "travel", Some("hatch"));
+    world.scratch = refused
+        .err()
+        .expect("the hatch is refused")
+        .code
+        .as_str()
+        .to_string();
+    let queued = session.queue_player_verb(&seated, &rowan, "travel", Some("docks_street"));
+    queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    session.play(&seated, "").unwrap();
+}
+
+#[then(expr = "the try is refused with {word} and the story has not rung")]
+fn the_try_is_refused(world: &mut World, code: String) {
+    assert_eq!(world.scratch, code);
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    let now = session.world();
+    assert_eq!(read_position_text(now, "rowan"), "docks_street");
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
+    assert!(!flags.contains("rang"), "the story's rule fired");
+}
+
 #[given(expr = "a place rule with location to cellar, teleport true")]
 async fn a_place_rule_teleports(world: &mut World) {
     let pack = copy_pack("docks", "teleport");
@@ -173,19 +245,6 @@ async fn rowans_line_shows(world: &mut World, place_id: String) {
     let needle = format!("\"place\":{{\"place\":\"{place_id}\"");
     let added = host::wait_player_from(world, world.mark, &needle).await;
     assert!(added.contains(&needle), "{added}");
-}
-
-/// Add nell, a PC with wren's meters and nothing else, at `place`.
-fn add_nell(now: &mut ecs::Writer<'_, Save>, place: &str) {
-    let nell = entity::Id::Actor("nell".into());
-    let wren = entity::Id::Actor("wren".into());
-    let meters: Vec<_> = (now.reader().get::<Meter>(&wren).iter())
-        .map(|(key, meter)| (key.to_string(), *meter))
-        .collect();
-    now.add_actor(&nell, component::ControlType::Pc, place);
-    for (key, meter) in meters {
-        now.get_mut::<Meter>(&nell).set(&key, Some(meter)).unwrap();
-    }
 }
 
 #[given(expr = "rounds are 5 ticks while seated and the stairs exit costs 2 ticks")]
@@ -253,7 +312,6 @@ async fn both_busy_without_a_gm(world: &mut World) {
     )
     .unwrap();
     edit_save(&pack, |now| {
-        add_nell(now, "docks_shop");
         set_busy(
             &defs,
             now,

@@ -1,7 +1,7 @@
 schema: meters
 meters:
   - id: nerve
+    base: 1
     min: 0
     base_cap: 100
     max: 110
-    base: 1

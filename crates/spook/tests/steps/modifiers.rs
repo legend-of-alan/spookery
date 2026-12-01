@@ -341,7 +341,7 @@ async fn check_reports_the_world_lists(world: &mut World, id: String) {
 
 #[when(expr = "the operator migrates the pack")]
 fn the_operator_migrates(world: &mut World) {
-    spookery_engine::migrate_pack(find_pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::stamp_or_migrate(find_pack(world));
 }
 
 #[then(regex = r"^rowan has (\d+) stacks? of (\w+) and (\w+) is (\d+) lower$")]

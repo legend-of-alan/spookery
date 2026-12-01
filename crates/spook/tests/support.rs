@@ -24,6 +24,16 @@ pub(crate) fn edit_meter(
         .unwrap();
 }
 
+/// Before round 1, stamp the pack's save with its files, because a migrate would discard the
+/// steps' edits. After it, migrate.
+pub(crate) fn stamp_or_migrate(pack: &Path) {
+    if spookery_engine::testing::journal::list_round_keys(pack).is_empty() {
+        stamp_pack_rev(pack);
+    } else {
+        spookery_engine::migrate_pack(pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    }
+}
+
 /// Give `entity_id` meter `meter_id` at `base`, with no offset, through the writer.
 pub(crate) fn put_meter(
     now: &mut ecs::Writer<'_, Save>,

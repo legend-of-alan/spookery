@@ -8,6 +8,7 @@ use cucumber::{given, then, when};
 use crate::support;
 use crate::World;
 
+use super::common::replace_in_file;
 use super::host;
 
 fn read_state_files(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
@@ -35,6 +36,7 @@ fn a_pack_file_gains_a_byte(world: &mut World) {
 }
 
 #[given(expr = "one round has committed")]
+#[when(expr = "one round has committed")]
 async fn one_round_has_committed(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["round", pack.to_str().unwrap()]).await;
@@ -91,16 +93,15 @@ fn the_pack_adds_meter(world: &mut World, id: String, base: i64) {
     fs::write(&path, text).unwrap();
 }
 
-#[then(expr = "every actor reads {string} at {int} with no row in the save")]
-fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64) {
+#[then(expr = "every actor reads {string} at {int} with a row at {int}")]
+fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64, base: i64) {
     let pack = host::find_pack(world);
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
-    let saved = support::read_save_json(pack);
     for (actor_id, _) in now.reader().query::<&component::ControlType>().iter() {
         let value_now = support::read_meter_value(&defs, &now, actor_id, &id);
         assert_eq!(value_now, Ok(value), "{actor_id} {id}");
-        let row = &saved["meters"][actor_id.to_string()][&id];
-        assert!(row.is_null(), "{actor_id} {id}: {row}");
+        let row = now.reader().get::<component::Meter>(actor_id).get(&id);
+        assert_eq!(row.map(|row| row.base), Some(base), "{actor_id} {id}");
     }
 }
 
@@ -166,8 +167,8 @@ fn state_rev_is_2(world: &mut World) {
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
 }
 
-#[then(expr = "migrate keeps the hand edit")]
-fn keeps_the_hand_edit(world: &mut World) {
+#[then(expr = "migrate keeps the header's hand edits and discards the others")]
+fn keeps_the_headers_hand_edits(world: &mut World) {
     let pack = host::find_pack(world);
     let rev = spookery_engine::loader::hash(pack).unwrap();
     assert_ne!(rev, read_docks_pack_rev());
@@ -177,7 +178,7 @@ fn keeps_the_hand_edit(world: &mut World) {
     assert_eq!(now.world_time, 7);
     assert_eq!(now.round_index, 0);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
-    assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
 }
 
 #[when(expr = "the shop's lamp oil is hand edited to {int}")]
@@ -214,19 +215,69 @@ async fn verify_trusts_the_operator_edit(world: &mut World, rev: u64) {
     assert!(world.stdout.contains(&line), "{}", world.stdout);
 }
 
-#[when(
-    expr = "Rowan's vigor offset is hand edited to {int} and Nell joins with no meter or act rows"
-)]
-fn rowan_moves_vigor_and_nell_joins(world: &mut World, offset: i64) {
-    let pack = host::find_pack(world).to_path_buf();
-    let nell = "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nplace: docks_shop\nname: Nell\n---\nNell.\n";
-    fs::write(pack.join("cast/pc-nell.md"), nell).unwrap_or_else(|err| panic!("nell: {err}"));
-    let defs = support::load_defs(&pack);
-    spookery_engine::testing::edit_save(&pack, |now| {
-        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| vigor.offset = offset);
-        let nell = entity::Id::Actor("nell".into());
-        now.add_actor(&nell, component::ControlType::Pc, "docks_shop");
-    });
+#[when(expr = "aldric's vigor row is taken off the save")]
+fn aldrics_vigor_row_is_taken_off(world: &mut World) {
+    let pack = host::find_pack(world);
+    let mut save = support::read_save_json(pack);
+    let rows = save["meters"]["aldric"].as_object_mut().unwrap();
+    rows.remove("vigor").expect("aldric had a vigor row");
+    support::write_save(pack, &serde_json::from_value(save).unwrap());
+}
+
+#[when(expr = "the pack sets vigor's base to {int}")]
+fn the_pack_sets_vigors_base(world: &mut World, base: i64) {
+    let path = host::find_pack(world).join("rules/meters.yaml");
+    let (from, to) = (
+        "- id: vigor\n    base: 1\n",
+        format!("- id: vigor\n    base: {base}\n"),
+    );
+    replace_in_file(&path, from, &to);
+}
+
+#[when(expr = "the pack drops the path from mill_lane to gate_yard")]
+fn the_pack_drops_a_path(world: &mut World) {
+    let path = host::find_pack(world).join("world/map.yaml");
+    replace_in_file(&path, "  - path: mill_lane -> gate_yard\n", "");
+}
+
+#[when(expr = "wren's cast file puts them in loft")]
+fn wrens_cast_file_puts_them_in_loft(world: &mut World) {
+    let path = host::find_pack(world).join("cast/pc-wren.md");
+    replace_in_file(&path, "place: docks_street\n", "place: loft\n");
+}
+
+#[when(expr = "the pack drops the loft")]
+fn the_pack_drops_the_loft(world: &mut World) {
+    let pack = host::find_pack(world);
+    fs::remove_file(pack.join("world/places/loft.md")).unwrap();
+    replace_in_file(
+        &pack.join("world/map.yaml"),
+        "  - path: gate_yard <-> loft\n",
+        "",
+    );
+    world.before = host::read_files(pack);
+}
+
+#[then(expr = "the migrate record lists {word} under despawned")]
+fn the_migrate_record_lists_despawned(world: &mut World, entity_text: String) {
+    let pack = host::find_pack(world);
+    let line = spookery_engine::testing::journal::read_record_line(pack, "migrate-0002").unwrap();
+    let record: serde_json::Value = serde_json::from_str(&line).unwrap();
+    let id = entity_text.trim_start_matches("path:");
+    assert_eq!(
+        record["despawned"],
+        serde_json::json!([{ "path": id }]),
+        "{line}"
+    );
+}
+
+#[then(expr = "{word} is gone, with its flags")]
+fn the_entity_is_gone(world: &mut World, entity_text: String) {
+    let now = replay_world(host::find_pack(world));
+    let id = entity::Id::parse(&entity_text).unwrap();
+    assert!(!now.reader().contains(&id), "{id} exists");
+    let flags = now.reader().get::<component::Flag>(&id);
+    assert_eq!(flags.iter().count(), 0, "{id} has flags");
 }
 
 #[then(expr = "{word}'s vigor is at base {int} and offset {int}")]

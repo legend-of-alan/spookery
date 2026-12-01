@@ -1,8 +1,8 @@
 schema: meters
 meters:
   - id: daylight
+    base: 12
     min: 0
     base_cap: 12
     max: 12
-    base: 12
     hidden: false

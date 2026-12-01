@@ -8,6 +8,7 @@ use crate::game;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::replay;
+use crate::rules;
 use crate::store::durability::write_atomic;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
@@ -55,7 +56,8 @@ pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
     Ok(session)
 }
 
-/// Migrate the journal tip. A save that the journal has not passed is migrated as it stands.
+/// Migrate the journal tip. A save that the journal has not passed is migrated as it stands, and
+/// before round 1 the starting save is built again from the pack.
 pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
     let guard = lock::take(pack)?;
     choose_seed(pack, &guard)?;
@@ -65,8 +67,9 @@ pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
     Ok(())
 }
 
-/// The instance to migrate, and whether it is a hand edit of the latest checkpoint. A hand edit
-/// with live rounds past it is refused, because the tip does not hold it.
+/// The instance to migrate, and whether it is an edit of the latest checkpoint: a hand edit, or
+/// the starting save spawned again. A hand edit with live rounds past it is refused, because the
+/// tip does not hold it.
 fn load_instance_to_migrate(
     pack: &Path,
     guard: &PackGuard,
@@ -78,14 +81,21 @@ fn load_instance_to_migrate(
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
     });
-    match (ahead, edited) {
-        (true, true) => Err(Reason::HandEdit.into()),
-        (true, false) => Ok((load_tip_unchecked(pack, guard)?.instance, false)),
-        (false, _) => Ok((
-            game::Instance::new(file_save, Arc::new(loader::run(pack)?)),
-            edited,
-        )),
+    let instance = match (ahead, edited) {
+        (true, true) => return Err(Reason::HandEdit.into()),
+        (true, false) => load_tip_unchecked(pack, guard)?.instance,
+        (false, _) => game::Instance::new(file_save, Arc::new(loader::run(pack)?)),
+    };
+    let has_round = (journal::read_records(pack)?.iter())
+        .any(|record| matches!(record, records::Record::Round(_)));
+    if has_round {
+        return Ok((instance, edited));
     }
+    let starting_save = instance.world().copy_header();
+    let mut instance = game::Instance::new(starting_save, Arc::clone(instance.defs()));
+    let (defs, mut world) = instance.split_mut();
+    rules::spawn(defs, &mut world, &defs.list_def_ids())?;
+    Ok((instance, true))
 }
 
 /// The journal tip in memory and unchecked. Migrate checks it after adding its meters.

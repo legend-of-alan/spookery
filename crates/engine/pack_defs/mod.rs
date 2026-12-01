@@ -13,6 +13,7 @@ pub(crate) mod modifier;
 pub(crate) mod path;
 pub(crate) mod place;
 pub(crate) mod rule;
+pub(crate) mod start;
 pub(crate) mod story;
 pub(crate) mod world;
 

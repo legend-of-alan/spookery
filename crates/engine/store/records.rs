@@ -18,6 +18,17 @@ pub struct DroppedMeter {
     pub entity_id: entity::Id,
 }
 
+/// One meter a migrate gave an entity, because the pack newly gives it, and the base it started
+/// at.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddedMeter {
+    pub id: String,
+    #[serde(rename = "entity")]
+    pub entity_id: entity::Id,
+    pub base: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MigrateRecord {
@@ -36,6 +47,13 @@ pub struct MigrateRecord {
     /// Meters this migrate dropped, each from its entity. Omitted when it dropped none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dropped_meters: Vec<DroppedMeter>,
+    /// Meters this migrate gave, each to its entity. Omitted when it gave none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added_meters: Vec<AddedMeter>,
+    /// Entities this migrate despawned, because the pack no longer defines them. Omitted when it
+    /// despawned none.
+    #[serde(rename = "despawned", default, skip_serializing_if = "Vec::is_empty")]
+    pub despawned_entity_ids: Vec<entity::Id>,
     /// The migrate started from a hand-edited save, and a checkpoint of its result follows it.
     /// Omitted when false, so a plain migrate keeps its bytes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -7,7 +7,7 @@ use spookery_engine::testing::replay_world;
 use spookery_engine::{self as engine, ecs, entity, Presence, Save};
 use spookery_engine::{component, emit_save, parse_save};
 
-use super::common::{add_verb, read_flags, replace_in_file, write_tide_story};
+use super::common::{add_verb, replace_in_file, write_tide_story};
 use super::meters::write_world_meter_rows;
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -461,7 +461,7 @@ fn rowan_and_nell_are_seated(world: &mut World) {
         insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
         set_present(seated, &["rowan", "nell"]);
     });
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::stamp_or_migrate(&pack);
 }
 
 #[when(expr = "nell sets the tide")]
@@ -787,7 +787,7 @@ rules:
         support::put_meter(now, &briar, "hp", hp);
         set_present(seated, &["rowan"]);
     });
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::stamp_or_migrate(&pack);
     pack
 }
 
@@ -827,6 +827,7 @@ Nell walks the docks.
     .unwrap();
 }
 
+/// Put `id`, whom the pack's cast adds, at `place` with the meters `from` has.
 fn insert_actor_copy(
     now: &mut ecs::Writer<'_, Save>,
     seated: &mut Presence,
@@ -835,15 +836,20 @@ fn insert_actor_copy(
 ) {
     let from = entity::Id::Actor(from.into());
     let to = entity::Id::Actor(id.into());
-    now.copy_actor(&from, &to, place).unwrap();
-    let flags = read_flags(now, id);
-    for key in flags {
-        now.get_mut::<component::Flag>(&to)
-            .set(&key, false)
+    let rows = now.reader().get::<component::Meter>(&to);
+    let meter_ids: Vec<String> = rows.iter().map(|(id, _)| id.to_string()).collect();
+    for id in meter_ids {
+        let meter = *now
+            .reader()
+            .get::<component::Meter>(&from)
+            .get(&id)
+            .unwrap();
+        (now.get_mut::<component::Meter>(&to))
+            .set(&id, Some(meter))
             .unwrap();
     }
-    now.get_mut::<component::Meter>(&to)
-        .set("assassination_debt", None)
+    (now.get_mut::<component::Position>(&to))
+        .set(place)
         .unwrap();
     set_present(seated, &[id]);
 }
@@ -858,6 +864,7 @@ pub(crate) fn edit_table(
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
     let mut now = ecs::World::new(save);
     let mut seated = Presence::default();
+    support::spawn_defs(pack, &mut now.writer());
     edit(&mut now.writer(), &mut seated);
     remember_presence(world, pack, seated);
     now.writer()

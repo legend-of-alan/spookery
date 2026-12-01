@@ -49,7 +49,10 @@ A def field is a start value or a shared value, never both. A start value is cop
 | A modifier row | none | `meter`, `max_stacks`, `hidden` |
 | `rules/verbs.yaml` and `rules/budget.yaml` | none | every field |
 
-Spawn arrives with issue #855, and until then the save is sparse. A meter with no row still reads `base` during play, as [Meters](#meters) and [Effects](#effects) say, and the GM's pack summary reads `control_type` from the cast file. Issue #855 makes `spook new` write every start value into the save, and drops both reads. Until then play reads only `control_type` of the start fields outside meter rows, so the starting save holds the same values too.
+`entity_ids` in the save lists every entity that exists: actors, places, paths and stories by id, and `world`. `spook new` writes a save with every def spawned. Opening a pack spawns nothing.
+
+- **Before round 1**, `spook migrate` builds the starting save again from the pack. It keeps only `world`, `seed`, `world_time`, `last_round_at` and `state_rev`, and discards any other hand edit. To change where an actor starts, change its cast file and migrate. Check refuses a def that is not in `entity_ids`, a story file included.
+- **After round 1**, migrate spawns nothing. A place, path, story or cast member added to the pack does not exist in that save: travel does not offer it, and its rules do not fire. One removed from the pack is despawned, with every component on it. While an actor still stands in a removed place or on a removed path, migrate refuses and writes nothing.
 
 The start fields read the same wherever they sit, and check refuses a bad one at its file and key:
 
@@ -786,7 +789,7 @@ rules:
 - `meters:` in `world/places/<id>.md` gives it to that one place, and `meters:` in `story/<id>.yaml` to that one story. The id is refused when `rules/meters.yaml`, a cast, place or other story file has it too, and a story's also when `world/meters.yaml` has it. `world/places/loft.md` declares `light`, and `story/samples.yaml` declares `dread`.
 - `world/meters.yaml` gives it to the world, saved once under `world.meters` and shared by every rule that names `of: world`. The world and an actor or place may each declare a meter with the same id, and `of` picks which one.
 
-`base` is what an entity with no row for the meter in the save reads, with an offset of 0. The save lists a meter only while it differs from that, and a write that brings it back takes the row off. So adding a meter to the pack writes no rows, and a changed `base` reaches every entity still at it. Migrate drops a meter from an entity the pack no longer gives it, and a save that lists a meter on an entity the pack does not give it, with no migrate to drop it, is refused. Issue #855 replaces the sparse rows with a row for every carried meter, as [Start and shared fields](#start-and-shared-fields) says.
+`base` is the base a spawned entity's row starts at, with an offset of 0, unless the entity's `meter_bases` names another. The save has a row for every meter a spawned entity carries, and a write that brings a meter back to its base keeps the row. A changed `base` reaches only entities spawned after it. After round 1, migrate gives each entity a row at `base` for a meter the pack newly gives it, and drops a meter the pack no longer gives it. A save with a missing row, or with a row the pack does not give, is refused until migrate fixes it.
 
 A meter effect, condition or read whose `of` is fixed by the pack names one entity: `world`, `place:<id>`, `story:<id>`, an actor id, or `self` on a cast member's own habit. Check refuses one that names a meter that entity does not carry. `target` and other entities known only at play time are not guessed.
 

@@ -1,11 +1,28 @@
 schema: save
 world: demo-d20
-pack_rev: blake2s:cb021c634d96c1d414389ca2b7b393a169dc911a83808e127de2fe2210d516ba
-rules_rev: 36
+pack_rev: blake2s:d78c17ca35a203de8964978d53c3659d9efb45c5ef88fb137e2635705d97d3e8
+rules_rev: 37
 state_rev: 0
 round_index: 0
 world_time: 1080
 last_round_at: "2026-01-01T00:00:00Z"
+entity_ids:
+  - briar
+  - corin
+  - goblin
+  - nell
+  - oden
+  - place:lane
+  - place:loft
+  - place:shed
+  - place:yard
+  - path:cart
+  - path:gate
+  - path:lane.yard
+  - path:yard.loft
+  - path:yard.shed
+  - story:ending
+  - world
 control_types:
   briar: npc
   corin: pc
@@ -22,8 +39,8 @@ wielded_item_ids: {}
 visits:
   corin:
     yard:
-      - cart
       - gate
+      - cart
       - yard.loft
       - yard.shed
 acts: {}
@@ -39,6 +56,9 @@ meters:
     defense:
       base: 14
       offset: 0
+    grace:
+      base: 1
+      offset: 0
     hp:
       base: 12
       offset: 0
@@ -52,12 +72,57 @@ meters:
     grace:
       base: 3
       offset: 0
+    hp:
+      base: 8
+      offset: 0
     might:
       base: 30
       offset: 0
+  goblin:
+    defense:
+      base: 10
+      offset: 0
+    grace:
+      base: 1
+      offset: 0
+    hp:
+      base: 8
+      offset: 0
+    might:
+      base: 1
+      offset: 0
+    nerve:
+      base: 3
+      offset: 0
   nell:
+    defense:
+      base: 10
+      offset: 0
     grace:
       base: 2
+      offset: 0
+    hp:
+      base: 8
+      offset: 0
+    might:
+      base: 1
+      offset: 0
+  oden:
+    defense:
+      base: 10
+      offset: 0
+    grace:
+      base: 1
+      offset: 0
+    hp:
+      base: 8
+      offset: 0
+    might:
+      base: 1
+      offset: 0
+  world:
+    daylight:
+      base: 12
       offset: 0
 modifiers: {}
 flags:

@@ -148,11 +148,7 @@ idle:
 Lark watches the street from a dry doorway.
 ";
     fs::write(pack.join("cast/pc-lark.md"), cast).unwrap_or_else(|err| panic!("cast: {err}"));
-    crate::support::edit_save(&pack, |now| {
-        let from = &entity::Id::Actor("wren".into());
-        let to = &entity::Id::Actor("lark".into());
-        now.copy_actor(from, to, "docks_street").unwrap();
-    });
+    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::Session::open(&pack).unwrap_or_else(|err| panic!("four-pc pack: {err}"));
     world.pack = Some(pack);
 }
@@ -190,11 +186,7 @@ async fn a_one_player_docks_table(world: &mut World) {
         .unwrap_or_else(|err| panic!("remove harbormouse: {err}"));
     fs::remove_file(pack.join("cast/pc-wren.md"))
         .unwrap_or_else(|err| panic!("remove wren: {err}"));
-    crate::support::edit_save(&pack, |now| {
-        for id in ["harbormouse", "wren"] {
-            now.remove_actor(&entity::Id::Actor(id.into())).unwrap();
-        }
-    });
+    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::Session::open(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
     host::listen(world, &pack).await;
     host::seat_actor(world, &pack, "rowan").await;

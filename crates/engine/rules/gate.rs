@@ -91,30 +91,27 @@ pub(crate) fn find_verb_rule<'d>(
     let entity_id = entity::Id::Actor(actor_id.clone());
     let reader = world.reader();
     let wielded_item_id = reader.get::<component::WieldedItem>(&entity_id).get();
-    if let Some(id) = wielded_item_id.filter(|id| !id.is_empty()) {
-        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Item(id.to_string()), verb_id) {
-            return Some(rule);
-        }
-    }
-    if let Some(id) = hint.filter(|id| !id.is_empty()) {
-        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Item(id.to_string()), verb_id) {
-            return Some(rule);
-        }
-        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Cast(id.to_string()), verb_id) {
-            return Some(rule);
-        }
-    }
-    if let Some(id) = reader.get::<component::Position>(&entity_id).place_id() {
-        if let Some(rule) = find_scope_verb_rule(defs, &Scope::Place(id.to_string()), verb_id) {
-            return Some(rule);
-        }
-    }
-    find_scope_verb_rule(defs, &Scope::Verb, verb_id)
+    let hint = hint.filter(|id| !id.is_empty());
+    let place_id = reader.get::<component::Position>(&entity_id).place_id();
+    let scopes = [
+        (wielded_item_id.filter(|id| !id.is_empty())).map(|id| Scope::Item(id.to_string())),
+        hint.map(|id| Scope::Item(id.to_string())),
+        hint.map(|id| Scope::Cast(id.to_string())),
+        place_id.map(|id| Scope::Place(id.to_string())),
+        Some(Scope::Verb),
+    ];
+    (scopes.iter().flatten()).find_map(|scope| find_scope_verb_rule(defs, reader, scope, verb_id))
 }
 
-fn find_scope_verb_rule<'d>(defs: &'d PackDefs, scope: &Scope, verb_id: &str) -> Option<&'d Rule> {
+fn find_scope_verb_rule<'d>(
+    defs: &'d PackDefs,
+    reader: ecs::Reader<'_, Save>,
+    scope: &Scope,
+    verb_id: &str,
+) -> Option<&'d Rule> {
     defs.rules.iter().find(|rule| {
         &rule.scope == scope
+            && rule.applies(reader)
             && matches!(
                 &rule.kind,
                 pack_defs::rule::Kind::Verb { verb_id: id, .. } if id == verb_id

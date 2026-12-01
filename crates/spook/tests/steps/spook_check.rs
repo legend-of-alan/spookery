@@ -96,12 +96,7 @@ fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
 
 #[when(expr = "the pack_rev is restamped")]
 fn the_pack_rev_is_restamped(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    let path = pack.join("state/save.yaml");
-    let mut now = spookery_engine::parse_save(&fs::read_to_string(&path).unwrap())
-        .unwrap_or_else(|err| panic!("load save: {err:?}"));
-    now.pack_rev = spookery_engine::loader::hash(&pack).unwrap_or_else(|err| panic!("{err:?}"));
-    fs::write(&path, spookery_engine::emit_save(&now).unwrap()).unwrap();
+    support::stamp_pack_rev(host::find_pack(world));
 }
 
 #[then(expr = "the report names {string}")]
@@ -305,5 +300,12 @@ fn the_save_gives_meters_to(world: &mut World, entity_text: String) {
     let mut save = support::read_save_json(&pack);
     save["meters"][entity_text] = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });
     support::write_save(&pack, &serde_json::from_value(save).unwrap());
-    support::stamp_pack_rev(&pack);
+}
+
+#[when(expr = "the save gives flag lit to {word}")]
+fn the_save_gives_flag_lit_to(world: &mut World, entity_text: String) {
+    let pack = host::find_pack(world).to_path_buf();
+    let mut save = support::read_save_json(&pack);
+    save["flags"][entity_text] = serde_json::json!(["lit"]);
+    support::write_save(&pack, &serde_json::from_value(save).unwrap());
 }

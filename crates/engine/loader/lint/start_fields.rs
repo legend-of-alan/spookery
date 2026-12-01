@@ -12,6 +12,7 @@ use crate::pack_defs;
 use crate::pack_defs::entity::PlaceId;
 use crate::pack_defs::grammar::Object;
 use crate::pack_defs::rule::TargetKind;
+use crate::pack_defs::start;
 use crate::pack_defs::PackDefs;
 use crate::rules::meter;
 
@@ -31,7 +32,7 @@ pub(in crate::loader) fn run(
         stories: &defs.stories,
     };
     let mut diagnostics = Vec::new();
-    for start_values in list_start_values(defs) {
+    for start_values in defs.list_start_values() {
         let (file, key_prefix) = match &start_values.entity_id {
             entity::Id::World => (world::FILE, String::new()),
             entity::Id::Path(id) => {
@@ -59,57 +60,6 @@ pub(in crate::loader) fn run(
         ));
     }
     diagnostics
-}
-
-/// What one entity starts with, whatever its kind.
-pub(super) struct StartValues<'d> {
-    entity_id: entity::Id,
-    /// `None` on a kind that has no place.
-    place_id: Option<&'d PlaceId>,
-    pub(super) flag_ids: &'d [String],
-    /// `None` on a kind that carries no items.
-    item_counts: Option<&'d BTreeMap<String, u32>>,
-    meter_bases: &'d BTreeMap<String, i64>,
-}
-
-/// The start fields of every cast member, place, path and story, and of the world.
-pub(super) fn list_start_values(defs: &PackDefs) -> impl Iterator<Item = StartValues<'_>> {
-    let cast = defs.cast.iter().map(|(id, def)| StartValues {
-        entity_id: entity::Id::Actor(id.clone()),
-        flag_ids: &def.flag_ids,
-        place_id: Some(&def.place_id),
-        item_counts: Some(&def.item_counts),
-        meter_bases: &def.meter_bases,
-    });
-    let places = defs.places.iter().map(|(id, def)| StartValues {
-        entity_id: entity::Id::Place(id.clone()),
-        flag_ids: &def.flag_ids,
-        place_id: None,
-        item_counts: Some(&def.item_counts),
-        meter_bases: &def.meter_bases,
-    });
-    let paths = defs.paths.iter().map(|def| StartValues {
-        entity_id: entity::Id::Path(def.id.clone()),
-        flag_ids: &def.flag_ids,
-        place_id: None,
-        item_counts: None,
-        meter_bases: &def.meter_bases,
-    });
-    let stories = defs.stories.iter().map(|(id, def)| StartValues {
-        entity_id: entity::Id::Story(id.clone()),
-        flag_ids: &def.flag_ids,
-        place_id: None,
-        item_counts: None,
-        meter_bases: &def.meter_bases,
-    });
-    let world = StartValues {
-        entity_id: entity::Id::World,
-        flag_ids: &defs.world.flag_ids,
-        place_id: None,
-        item_counts: None,
-        meter_bases: &defs.world.meter_bases,
-    };
-    (cast.chain(places).chain(paths).chain(stories)).chain([world])
 }
 
 /// The entry of a pack file that holds the start fields under check.
@@ -143,7 +93,7 @@ fn find_unknown_place(
 /// Items that do not exist or have count 0.
 fn find_bad_items(
     defs: &PackDefs,
-    start_values: &StartValues,
+    start_values: &start::Values,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
@@ -165,7 +115,7 @@ fn find_bad_items(
 /// `busy`, a flag listed twice, and a flag a path cannot carry.
 fn find_bad_flags(
     entity_defs: &EntityDefs,
-    start_values: &StartValues,
+    start_values: &start::Values,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
@@ -193,7 +143,7 @@ fn find_bad_flags(
 /// bases outside `min` and `base_cap`.
 fn find_bad_meter_bases(
     defs: &PackDefs,
-    start_values: &StartValues,
+    start_values: &start::Values,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
     let entity_id = &start_values.entity_id;

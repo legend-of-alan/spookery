@@ -18,7 +18,7 @@ type Key<T> = <<T as ecs::Rollback>::Report as Report>::Key;
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
 /// counted, each report for the next take, and the number the next inverse is tagged with. At rest
 /// it has no limit and no change made.
-pub(crate) struct Transaction<T: ecs::Rollback> {
+pub struct Transaction<T: ecs::Rollback> {
     /// The most keys the round may change, or `None` at rest.
     max_keys: Option<usize>,
     keys: BTreeSet<Key<T>>,

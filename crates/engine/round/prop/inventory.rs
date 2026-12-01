@@ -18,7 +18,6 @@ use crate::ecs;
 use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
-use crate::pack_defs::PackDefs;
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::store::save;
@@ -72,7 +71,7 @@ fn apply_changes(
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");
-        let known = is_known_entity(defs, &world, &step.entity_id);
+        let known = world.reader().contains(&step.entity_id);
         let count = count_item(&world, &step.entity_id, &step.id);
         let outcome = build_item_effect(step).apply(defs, &mut world, &nobody, &intent);
         assert_no_stored_zero(&world)?;
@@ -126,14 +125,6 @@ fn assert_no_stored_zero(world: &ecs::World<Save>) -> Result<(), TestCaseError> 
         }
     }
     Ok(())
-}
-
-fn is_known_entity(defs: &PackDefs, world: &ecs::World<Save>, entity_id: &entity::Id) -> bool {
-    match entity_id {
-        entity::Id::Actor(_) => world.reader().contains(entity_id),
-        entity::Id::Place(id) => defs.places.contains_key(id),
-        entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::World => false,
-    }
 }
 
 fn count_item(world: &ecs::World<Save>, entity_id: &entity::Id, id: &str) -> u32 {

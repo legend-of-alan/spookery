@@ -1,5 +1,5 @@
-//! Conditions, costs, gates, travel, rolls, effects, meters, modifiers, net changes, visibility,
-//! the player's text and the expression language.
+//! Spawning, conditions, costs, gates, travel, rolls, effects, meters, modifiers, net changes,
+//! visibility, the player's text and the expression language.
 
 pub(crate) mod cond;
 pub(crate) mod context;
@@ -20,5 +20,8 @@ pub(crate) mod net_change;
 pub(crate) mod perceive;
 pub(crate) mod roll;
 pub(crate) mod rule;
+mod spawn;
 pub(crate) mod travel;
 pub(crate) mod visibility;
+
+pub(crate) use spawn::spawn;

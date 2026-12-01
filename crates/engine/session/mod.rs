@@ -201,7 +201,7 @@ impl Session {
                 return Err(Reason::Schema);
             }
             Some(Audience::Place(place_id))
-                if !self.defs().places.contains_key(place_id.as_str()) =>
+                if !reader.contains(&entity::Id::Place(place_id.as_str().into())) =>
             {
                 return Err(Reason::Schema);
             }
@@ -237,7 +237,7 @@ impl<Lock> Session<Lock> {
     }
 
     pub fn pack_summary(&self) -> spookery_protocol::PackSummary {
-        self.defs().to_pack_summary()
+        self.defs().build_summary(self.world())
     }
 
     /// Every verb the pack's rules name: the commands a player seat may send as verbs.
@@ -504,22 +504,17 @@ impl<Lock> Session<Lock> {
     /// One row per meter that one actor, place or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
     fn format_carried_meter_rows(&self) -> Vec<String> {
-        let carried = self
-            .defs()
-            .meters
-            .iter()
-            .filter_map(|(id, def)| Some((def.entity_id.clone()?, id)));
-        let world_meters = self
-            .defs()
-            .world_meters
-            .keys()
-            .map(|id| (entity::Id::World, id));
-        carried
-            .chain(world_meters)
-            .filter_map(|(entity_id, id)| {
-                let value = meter::read_value(self.defs(), self.world(), &entity_id, id).ok()?;
-                let max = self.defs().get_meter_def(&entity_id, id)?.max;
-                Some(format!("meter {entity_id} {id} {value} {max}"))
+        let meters = self.world().reader().query::<&component::Meter>();
+        let mut rows: Vec<_> = (meters.iter())
+            .flat_map(|(_, meters)| meters.iter_with_id())
+            .collect();
+        rows.sort_by_key(|(entity_id, id, _)| (**entity_id == entity::Id::World, *id));
+        (rows.into_iter())
+            .filter_map(|(entity_id, id, _)| {
+                let def = self.defs().get_meter_def(entity_id, id)?;
+                def.entity_id.as_ref()?;
+                let value = meter::read_value(self.defs(), self.world(), entity_id, id).ok()?;
+                Some(format!("meter {entity_id} {id} {value} {}", def.max))
             })
             .collect()
     }

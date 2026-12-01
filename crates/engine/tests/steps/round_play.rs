@@ -963,6 +963,7 @@ fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64
 )]
 fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
+    support::play_empty_round(&pack);
     fs::write(
         pack.join("cast/pc-nell.md"),
         "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
@@ -983,7 +984,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
 "
         ),
     );
-    make_mira_ineligible(&pack);
+    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     world.pack = Some(pack);
 }
 

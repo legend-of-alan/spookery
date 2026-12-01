@@ -22,6 +22,18 @@ Feature: Travel follows the map
     When rowan travels via the trapdoor
     Then the intent is refused with NO_EXIT and rowan stays in docks_shop
 
+  Scenario: After a round, travel offers neither a path the pack drops nor a place it adds
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    And one round has committed
+    When the pack drops the stairs, and adds a cellar below the shop and a story that rings at the street
+    And the operator runs migrate
+    Then the command exits 0
+    And the save spawned none of what the pack added
+    And rowan's only exit is docks_street
+    When rowan tries the new path and then walks to the street
+    Then the try is refused with NO_EXIT and the story has not rung
+
   Scenario: Explicit teleport
     Given a place rule with location to cellar, teleport true
     Then the PC reaches cellar with no exit

@@ -64,11 +64,11 @@ pub(super) fn compile(
         meters.insert(
             entry.id,
             pack_defs::meter::Def {
+                base: entry.base,
                 name: entry.name.unwrap_or_default(),
                 min: entry.min,
                 base_cap: entry.base_cap,
                 max: entry.max,
-                base: entry.base,
                 hidden: entry.hidden.unwrap_or(hidden_by_default),
                 entity_id: entity_id.clone(),
             },
@@ -134,11 +134,11 @@ struct Yaml {
 #[serde(deny_unknown_fields)]
 pub(super) struct MeterYaml {
     id: String,
+    base: i64,
     name: Option<String>,
     min: i64,
     base_cap: i64,
     max: i64,
-    base: i64,
     hidden: Option<bool>,
 }
 

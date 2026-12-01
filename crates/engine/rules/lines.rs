@@ -10,6 +10,7 @@ use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Scope, TargetKind};
 use crate::pack_defs::PackDefs;
 use crate::rules::cond;
+use crate::rules::exit;
 use crate::rules::gate::{find_verb_rule, list_ids, NamedId};
 use crate::rules::travel::{build_exit_view, list_exits_at};
 use crate::Reason;
@@ -114,7 +115,7 @@ fn list_target_ids(
             .filter(|named_id| defs.items.contains_key(&named_id.id))
             .map(|named_id| named_id.id.clone())
             .collect(),
-        TargetKind::Place => (world.reader().get::<component::Visit>(&entity_id).iter())
+        TargetKind::Place => list_visited_places(world.reader().get(&entity_id))
             .map(|(place_id, _)| place_id.to_string())
             .collect(),
     };
@@ -127,8 +128,16 @@ fn list_target_ids(
     unique
 }
 
-/// `map`: each place in the actor's `visits` that `is_kept` keeps by id, with the exits they saw
-/// there last. Where an exit goes, its ticks and whether it is locked are read now.
+/// Each place in `visits` that still exists, with the paths seen there.
+fn list_visited_places<'w, 'id>(
+    visits: ecs::Ref<'w, 'id, component::Visit>,
+) -> impl Iterator<Item = (&'w str, &'w Vec<String>)> + use<'w, 'id> {
+    let reader = visits.reader;
+    (visits.iter()).filter(move |(id, _)| reader.contains(&entity::Id::Place((*id).into())))
+}
+
+/// `map`: each existing place in the actor's `visits` that `is_kept` keeps by id, with the exits
+/// they saw there last. Where an exit goes, its ticks and whether it is locked are read now.
 pub(crate) fn build_map(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -140,12 +149,12 @@ pub(crate) fn build_map(
         return Err(Reason::UnknownId);
     }
     let visits = world.reader().get::<component::Visit>(&entity_id);
-    let kept_visits = visits.iter().filter(|(place_id, _)| is_kept(place_id));
+    let kept_visits = list_visited_places(visits).filter(|(place_id, _)| is_kept(place_id));
     let places = kept_visits.map(|(place_id, seen_path_ids)| {
         Ok(PlaceView {
             place_id: place_id.to_string(),
             name: get_place_name(defs, place_id).ok_or(Reason::UnknownId)?,
-            exits: (defs.paths.list_exits(place_id))
+            exits: exit::list_existing(defs, world.reader(), place_id)
                 .filter(|exit| {
                     seen_path_ids
                         .iter()

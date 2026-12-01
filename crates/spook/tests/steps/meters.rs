@@ -78,7 +78,7 @@ fn build_mira_id() -> entity::Id {
 /// Give the save the meters the pack now declares, then play one round.
 pub(crate) fn migrate_and_play(world: &mut World, intents: Vec<spookery::protocol::QueueArgs>) {
     let pack = world.pack.clone().unwrap();
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::stamp_or_migrate(&pack);
     let played = play_round(world, &pack, intents);
     keep(world, played);
 }
@@ -248,18 +248,6 @@ fn rowan_takes_from_her_vigor(world: &mut World) {
     migrate_and_play(world, vec![build_intent("lower", "rowan", "lower", None)]);
 }
 
-#[then(expr = "{word}'s vigor reads {int} and the save lists no vigor for her")]
-fn vigor_reads_with_no_row(world: &mut World, actor: String, value: i64) {
-    let id = entity::Id::Actor(actor.as_str().into());
-    assert_eq!(
-        read_replayed_value(find_pack(world), &id, "vigor"),
-        Some(value),
-        "{actor}"
-    );
-    let row = &support::read_save_json(find_pack(world))["meters"][&actor]["vigor"];
-    assert!(row.is_null(), "{actor}: {row}");
-}
-
 #[then(expr = "the save lists an act row for {word}")]
 fn the_save_lists_an_act_row(world: &mut World, actor: String) {
     let row = &support::read_save_json(find_pack(world))["acts"][&actor];
@@ -360,7 +348,7 @@ fn vigil_watches_dawn(world: &mut World, crosses: String) {
 #[when(expr = "both rules run in one round, three rounds in a row")]
 fn both_rules_run_three_rounds(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::stamp_or_migrate(&pack);
     for round in 1..=3 {
         let take = build_intent(&format!("take-{round}"), "rowan", "take", Some("lamp_oil"));
         let played = play_round(world, &pack, vec![take]);

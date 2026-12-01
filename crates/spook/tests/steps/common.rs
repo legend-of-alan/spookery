@@ -200,7 +200,6 @@ fn break_pack(pack: &Path, breakage: &str) {
             let text = text.replacen("pack_rev: blake2s:", "pack_rev: blake2s:0", 1);
             fs::write(path, text).unwrap();
         }
-        "an actor the cast lacks" => add_saved_actor(pack, "ghost"),
         "a control type with two keys" => replace_in_file(
             &pack.join("state/save.yaml"),
             "  aldric: npc\n",
@@ -510,6 +509,20 @@ fn break_pack(pack: &Path, breakage: &str) {
             "cast/bob.md",
             "---\nschema: cast\nid: \"bob:\"\ncontrol_type: npc\nplace: docks_shop\nname: Bob\n---\nA colon.\n",
         ),
+        "a save with no entity_ids" => {
+            let path = pack.join("state/save.yaml");
+            let text = fs::read_to_string(&path).unwrap();
+            let (head, rest) = text.split_once("entity_ids:\n").expect("the save lists entity_ids");
+            let (_, tail) = rest.split_once("control_types:\n").expect("the save has control types");
+            fs::write(&path, format!("{head}control_types:\n{tail}")).unwrap();
+        }
+        "entity_ids without world" => replace_in_file(&pack.join("state/save.yaml"), "  - world\n", ""),
+        "a spawned place the pack lacks" => add_after(&pack.join("state/save.yaml"), "  - wren\n", "  - place:cellar\n"),
+        "a story file added before round 1" => {
+            fs::write(pack.join("story/later.yaml"), "schema: story\nid: later\nrules: []\n").unwrap();
+        }
+        "a spawned actor with no position" => replace_in_file(&pack.join("state/save.yaml"), "  rowan: docks_shop\n", ""),
+        "a spawned actor with no control type" => replace_in_file(&pack.join("state/save.yaml"), "  rowan: pc\n", ""),
         "a saved actor x:" => add_saved_actor(pack, "\"x:\""),
         "a saved actor world" => add_saved_actor(pack, "world"),
         "an unknown start item" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "items:\n  ghost: 1\n"),

@@ -38,11 +38,17 @@ pub(crate) type EntityId<C> = <<C as Component>::State as ecs::Rollback>::Entity
 /// id.
 pub(crate) type Map<Id, C> = BTreeMap<(Id, String), <C as Component>::Value>;
 
-/// Which entities a store has a component of.
+/// Which entities a store has a component of, and taking one entity off it.
 pub trait EntityStore<Id> {
     /// The ids of the entities in the store, each once, in id order.
     fn list_entity_ids<'w>(&'w self) -> Box<dyn Iterator<Item = &'w Id> + 'w>;
     fn contains_entity(&self, id: &Id) -> bool;
+    /// Take each of the entity's rows off, reporting nothing.
+    fn remove_entity<T: ecs::Rollback>(
+        &mut self,
+        transaction: &mut ecs::Transaction<T>,
+        id: &Id,
+    ) -> Result<(), ecs::Error>;
 }
 
 impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<(Id, String), V>> {
@@ -55,6 +61,17 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<(Id
     fn contains_entity(&self, id: &Id) -> bool {
         nested_map::list_entries(self, id).next().is_some()
     }
+
+    fn remove_entity<T: ecs::Rollback>(
+        &mut self,
+        transaction: &mut ecs::Transaction<T>,
+        id: &Id,
+    ) -> Result<(), ecs::Error> {
+        let entries = nested_map::list_entries(self, id);
+        let entry_ids: Vec<String> = entries.map(|(entry_id, _)| entry_id.to_string()).collect();
+        (entry_ids.into_iter())
+            .try_for_each(|entry_id| self.set(transaction, (id.clone(), entry_id), None, []))
+    }
 }
 
 impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<Id, V>> {
@@ -64,6 +81,14 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<Id,
 
     fn contains_entity(&self, id: &Id) -> bool {
         self.contains_key(id)
+    }
+
+    fn remove_entity<T: ecs::Rollback>(
+        &mut self,
+        transaction: &mut ecs::Transaction<T>,
+        id: &Id,
+    ) -> Result<(), ecs::Error> {
+        self.set(transaction, id.clone(), None, [])
     }
 }
 

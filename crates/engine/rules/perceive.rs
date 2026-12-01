@@ -2,7 +2,7 @@
 
 use crate::ecs;
 use crate::entity;
-use crate::game::component::Note;
+use crate::game::component::{Meter, Note};
 use crate::game::{component, Presence, Save};
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -162,14 +162,8 @@ fn list_shown_meters(
     world: &ecs::World<Save>,
     entity_id: &entity::Id,
 ) -> Vec<MeterView> {
-    let meter_defs = if *entity_id == entity::Id::World {
-        &defs.world_meters
-    } else {
-        &defs.meters
-    };
-    meter_defs
-        .keys()
-        .filter_map(|id| {
+    (world.reader().get::<Meter>(entity_id).iter())
+        .filter_map(|(id, _)| {
             let def = defs
                 .get_meter_def(entity_id, id)
                 .filter(|def| !def.hidden)?;

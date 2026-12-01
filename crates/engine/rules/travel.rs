@@ -55,6 +55,7 @@ pub(crate) fn find_exit_via<'d>(
     let reader = context.world.reader();
     let position = (entity_id.as_ref()).and_then(|id| reader.get::<component::Position>(id).get());
     let exit = position.and_then(|position| position.get_exit(context.defs, &path_id));
+    let exit = exit.filter(|exit| exit.exists(reader));
     exit.map(Some).ok_or(Reason::NoExit)
 }
 
@@ -114,10 +115,10 @@ pub(crate) fn open_conditional_paths(
     refusals: &mut Vec<gate::Refusal>,
 ) {
     let mut opens = Vec::new();
-    let locked_path_defs = defs
-        .paths
-        .iter()
-        .filter(|path_def| is_locked(world, path_def));
+    let locked_path_defs = defs.paths.iter().filter(|path_def| {
+        let entity_id = entity::Id::Path(path_def.id.clone());
+        world.reader().contains(&entity_id) && is_locked(world, path_def)
+    });
     for path_def in locked_path_defs {
         let target = Target::Path(path_def.id.clone());
         let mut from_place_ids = (path_def.end_place_ids.iter())
@@ -160,7 +161,7 @@ pub(crate) fn list_exits_at(
     actor_id: &ActorId,
     place_id: &str,
 ) -> Vec<ExitView> {
-    (defs.paths.list_exits(place_id))
+    exit::list_existing(defs, world.reader(), place_id)
         .filter(|exit| is_revealed(world, actor_id, *exit))
         .map(|exit| build_exit_view(defs, world, actor_id, exit))
         .collect()
@@ -203,8 +204,10 @@ pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> 
         let entity::Id::Actor(actor_id) = entity_id else {
             continue;
         };
-        let place_id = position.place_id();
-        if let Some(place_id) = place_id.filter(|id| defs.places.contains_key(*id)) {
+        let position = position
+            .get()
+            .filter(|position| position.is_known(defs, world.reader()));
+        if let Some(place_id) = position.and_then(component::Position::place_id) {
             let exits = list_visible_exits(defs, world, actor_id);
             let path_ids = exits.into_iter().map(|exit| exit.path_id).collect();
             seen.push((entity_id.clone(), place_id.clone(), path_ids));

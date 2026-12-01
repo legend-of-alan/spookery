@@ -143,7 +143,8 @@ fn list_rule_and_path_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, Stri
 /// paths, not through rules, and `find_missing_components` checks it in a cond.
 fn find_unset_flags(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let start_flag_ids: BTreeSet<&str> = start_fields::list_start_values(defs)
+    let start_flag_ids: BTreeSet<&str> = defs
+        .list_start_values()
         .flat_map(|start_values| start_values.flag_ids.iter().map(String::as_str))
         .collect();
     let is_ever_set = |id| {

@@ -194,12 +194,7 @@ impl Effect {
                 id,
                 delta,
                 max,
-            } => {
-                if matches!(&entity_id, entity::Id::Place(id) if !defs.places.contains_key(id)) {
-                    return Err(Reason::UnknownId);
-                }
-                (world.get_mut::<component::Item>(&entity_id)).shift(&id, delta, max)
-            }
+            } => (world.get_mut::<component::Item>(&entity_id)).shift(&id, delta, max),
             Kind::Modifier {
                 actor_id,
                 id,
@@ -232,12 +227,10 @@ impl Effect {
                 value,
             } => {
                 let can_hold_flag = match &entity_id {
-                    entity::Id::Place(id) => defs.places.contains_key(id),
                     entity::Id::Path(id) => {
                         (defs.paths.get(id)).is_some_and(|path_def| path_def.has_flag(&flag_id))
                     }
-                    entity::Id::Story(id) => defs.stories.contains_key(id),
-                    entity::Id::Actor(_) | entity::Id::World => true,
+                    _ => true,
                 };
                 if flag_id.is_empty() || !can_hold_flag {
                     return Err(Reason::UnknownId);
@@ -250,10 +243,8 @@ impl Effect {
                 place_id,
                 text,
             } => {
-                if place_id
-                    .as_ref()
-                    .is_some_and(|place_id| !defs.places.contains_key(place_id))
-                {
+                let place_entity_id = place_id.clone().map(entity::Id::Place);
+                if place_entity_id.is_some_and(|id| !world.reader().contains(&id)) {
                     return Err(Reason::UnknownId);
                 }
                 let note = Note {
@@ -321,7 +312,7 @@ fn move_to(
     if position.ok_or(Reason::UnknownId)? != from {
         return Err(Reason::OutOfRange);
     }
-    if !to.is_known(defs) {
+    if !to.is_known(defs, reader) {
         return Err(Reason::NoExit);
     }
     (world.get_mut::<component::Position>(&entity_id)).set(to.clone())
@@ -363,7 +354,7 @@ mod tests {
     use crate::testing;
 
     #[test]
-    fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
+    fn a_flag_goes_only_on_a_place_path_or_story_that_exists() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
         let world = &mut world.writer();
@@ -381,7 +372,7 @@ mod tests {
                 value: true,
             };
             let effect = Effect::new(None, "", flag);
-            let message = format!("the pack does not define the entity of {effect}");
+            let message = format!("the entity of {effect} does not exist");
             let applied = effect.apply(&defs, world, &Presence::default(), &intent);
             assert_eq!(applied, Err(Reason::UnknownId), "{message}");
         }

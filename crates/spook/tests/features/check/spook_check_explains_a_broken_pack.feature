@@ -31,7 +31,6 @@ Feature: spook check explains a broken pack
       | meter base_cap above max                 | rules/meters.yaml          | SCHEMA            | base_cap above max                                                                                                                   |
       | meter base outside its range             | rules/meters.yaml          | SCHEMA            | base outside min and base_cap                                                                                                        |
       | pack_rev mismatch                        | state/save.yaml            | PACK_REV_MISMATCH | pack_rev                                                                                                                             |
-      | an actor the cast lacks                  | state/save.yaml            | SCHEMA            | is not a cast member                                                                                                                 |
       | a control type with two keys             | state/save.yaml            | SCHEMA            | two keys where one belongs                                                                                                           |
       | an empty tags key                        | world/items/latch.md       | SCHEMA            | or write [] for none                                                                                                                 |
       | an empty modifiers key                   | state/save.yaml            | SCHEMA            | or write {} for none                                                                                                                 |
@@ -80,7 +79,7 @@ Feature: spook check explains a broken pack
       | an undeclared place meter                | rules/verbs.yaml           | SCHEMA            | place:docks_street carries no meter 'light'                                                                                          |
       | a repeated story id                      | story/later.yaml           | SCHEMA            | story 'ending' is already defined                                                                                                    |
       | an empty story id                        | story/ending.yaml          | SCHEMA            | id is empty                                                                                                                          |
-      | a walker on a missing exit               | state/save.yaml            | SCHEMA            | 'path:docks_shop.ladder', which the pack does not define                                                                             |
+      | a walker on a missing exit               | state/save.yaml            | SCHEMA            | 'path:docks_shop.ladder', which does not exist                                                                                      |
       | a verb named cancel                      | rules/verbs.yaml           | SCHEMA            | 'cancel' is a built-in command                                                                                                       |
       | a saved item with no definition          | state/save.yaml            | SCHEMA            | unknown item 'ghost'                                                                                                                 |
       | an item effect on a story                | rules/verbs.yaml           | SCHEMA            | item 'tonic', but story:ending cannot carry items                                                                                    |
@@ -97,6 +96,12 @@ Feature: spook check explains a broken pack
       | a cast id bob:                           | cast/bob.md                | SCHEMA            | id bob: contains ':', which                                                                                                          |
       | a saved actor world                      | state/save.yaml            | SCHEMA            | the world cannot have control_types                                                                                                  |
       | a saved actor x:                         | state/save.yaml            | SCHEMA            | 'x:' is not an entity id                                                                                                             |
+      | a save with no entity_ids                | state/save.yaml            | SCHEMA            | entity_ids does not list world                                                                                                       |
+      | entity_ids without world                 | state/save.yaml            | SCHEMA            | entity_ids does not list world                                                                                                       |
+      | a spawned place the pack lacks           | state/save.yaml            | SCHEMA            | place:cellar is in entity_ids, but the pack does not define it                                                                       |
+      | a story file added before round 1        | state/save.yaml            | SCHEMA            | story:later is not in entity_ids                                                                                                     |
+      | a spawned actor with no position         | state/save.yaml            | SCHEMA            | actor 'rowan' has no position                                                                                                        |
+      | a spawned actor with no control type     | state/save.yaml            | SCHEMA            | actor 'rowan' has no control type                                                                                                    |
       | an unknown start item                    | cast/pc-rowan.md           | SCHEMA            | items.ghost: unknown item 'ghost'                                                                                                    |
       | an items list on a path                  | world/map.yaml             | SCHEMA            | unknown field 'items'                                                                                                                |
       | an items list on a story                 | story/ending.yaml          | SCHEMA            | unknown field 'items'                                                                                                                |
@@ -149,12 +154,19 @@ Feature: spook check explains a broken pack
     And stderr is empty
     And the pack bytes are unchanged
 
-  Scenario: A component on an actor with no control type is refused
+  Scenario Outline: A component on an entity that is not spawned is refused
     Given a docks table
-    When the save gives meters to nobody
+    When the save gives flag lit to <entity>
     And the operator runs spook check --json
     Then the check exits 1
-    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "meters.nobody"
+    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "flags.<entity>"
+
+    Examples:
+      | entity        |
+      | nobody        |
+      | place:nowhere |
+      | path:nowhere  |
+      | story:nowhere |
 
   Scenario: JSON diagnostics stay in the same order
     Given a docks table

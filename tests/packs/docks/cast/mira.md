@@ -8,10 +8,10 @@ idle:
   eligible: true
 meters:
   - id: shop_day
+    base: 1
     min: 0
     base_cap: 1
     max: 1
-    base: 1
 rules:
   - id: leave_door_note
     when: habit

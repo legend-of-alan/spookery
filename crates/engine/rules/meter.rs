@@ -22,8 +22,8 @@ pub(crate) fn read_value(
     clamp_value(def, &current, modifier::sum(world, entity_id, meter_id)?)
 }
 
-/// Shift meter `meter_id` on `entity_id` by `delta` inside its bounds. A meter back at the pack's
-/// base leaves the save. `UNKNOWN_ID` when the entity does not carry the meter.
+/// Shift meter `meter_id` on `entity_id` by `delta` inside its bounds. `UNKNOWN_ID` when the
+/// entity does not carry the meter.
 pub(crate) fn shift(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
@@ -40,12 +40,11 @@ pub(crate) fn shift(
         return Err(Reason::OutOfRange);
     }
     let next = Meter { offset, ..current };
-    let next = (next != Meter::from_def(def)).then_some(next);
-    (world.get_mut::<Meter>(entity_id)).set(meter_id, next)
+    (world.get_mut::<Meter>(entity_id)).set(meter_id, Some(next))
 }
 
-/// Meter `meter_id`'s def, and the meter as `entity_id` holds it: its save row, or
-/// `Meter::from_def` when it has none. `UNKNOWN_ID` when the entity does not carry the meter.
+/// Meter `meter_id`'s def, and the meter as `entity_id` holds it, its save row. `UNKNOWN_ID` when
+/// the entity does not carry the meter.
 pub(crate) fn read_with_def<'d>(
     defs: &'d PackDefs,
     world: &ecs::World<Save>,
@@ -54,11 +53,8 @@ pub(crate) fn read_with_def<'d>(
 ) -> Result<(&'d pack_defs::meter::Def, Meter), Reason> {
     let def = defs.get_meter_def(entity_id, meter_id);
     let def = def.ok_or(Reason::UnknownId)?;
-    if !world.reader().contains(entity_id) {
-        return Err(Reason::UnknownId);
-    }
     let row = world.reader().get::<Meter>(entity_id).get(meter_id);
-    Ok((def, row.copied().unwrap_or(Meter::from_def(def))))
+    Ok((def, *row.ok_or(Reason::UnknownId)?))
 }
 
 /// `base + offset`, plus what the entity's modifiers add to this meter, clamped to the bounds.
@@ -82,7 +78,7 @@ pub(crate) fn is_storable(def: &pack_defs::meter::Def, base: i64, offset: i64) -
 }
 
 impl Meter {
-    /// The meter an entity with no save row reads: `def`'s base, with no offset.
+    /// The meter spawn and migrate give an entity: `def`'s base, with no offset.
     pub(crate) fn from_def(def: &pack_defs::meter::Def) -> Meter {
         Meter {
             base: def.base,
@@ -107,6 +103,18 @@ impl pack_defs::meter::Def {
 }
 
 impl PackDefs {
+    /// Each meter `entity_id` carries, by id.
+    pub(crate) fn list_carried_meters<'d, 'id>(
+        &'d self,
+        entity_id: &'id entity::Id,
+    ) -> impl Iterator<Item = (&'d String, &'d pack_defs::meter::Def)> + use<'d, 'id> {
+        let meters = match entity_id {
+            entity::Id::World => &self.world_meters,
+            _ => &self.meters,
+        };
+        (meters.iter()).filter(move |(_, def)| def.is_on(entity_id))
+    }
+
     /// The def of meter `meter_id` on `entity_id`, when that meter is on that entity.
     pub(crate) fn get_meter_def(
         &self,
@@ -126,11 +134,11 @@ mod tests {
 
     fn build_vigor() -> pack_defs::meter::Def {
         pack_defs::meter::Def {
+            base: 1,
             name: String::new(),
             min: 0,
             base_cap: 100,
             max: 110,
-            base: 1,
             hidden: false,
             entity_id: None,
         }

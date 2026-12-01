@@ -13,7 +13,7 @@ use crate::pack_defs::PackDefs;
 use crate::store::durability::{fsync_dir, fsync_file, refuse_io, write_atomic};
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard, WriteGuard};
-use crate::store::records::{self, MigrateRecord, RoundRecord};
+use crate::store::records::{self, RoundRecord};
 use crate::store::recovery::close_checkpointed;
 use crate::store::save;
 use crate::Reason;
@@ -72,7 +72,8 @@ pub(crate) fn commit_round(
 }
 
 /// Commit a migrate record for `world`, which is already the journal tip or the on-disk save.
-/// `edited` means `world` is a hand edit of the latest checkpoint. The journal does not hold
+/// `edited` means `world` is a hand edit of the latest checkpoint, or the starting save spawned
+/// again. The journal does not hold
 /// that edit, so a checkpoint of the migrated save follows the record and replay restarts
 /// from it. Its snapshot is on disk before the record, so a crash after the append still
 /// replays. The caller holds the pack lock.
@@ -83,27 +84,8 @@ pub(crate) fn commit_migrate(
     edited: bool,
     pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
-    let pack_rev_after = loader::hash(root)?;
-    let pack_rev_before = world.pack_rev.clone();
-    let state_rev_before = world.state_rev;
-    let state_rev_after = state_rev_before.checked_add(1).ok_or(Reason::OutOfRange)?;
-    let stale_modifiers = save::find_stale_modifiers(defs, world).into_iter();
-    let mut dropped_modifier_ids: Vec<String> =
-        stale_modifiers.map(|(_, id, _)| id.to_string()).collect();
-    dropped_modifier_ids.sort();
-    dropped_modifier_ids.dedup();
-    let mut record = MigrateRecord {
-        pack_rev_before,
-        pack_rev_after,
-        state_rev_before,
-        state_rev_after,
-        state_hash: String::new(),
-        dropped_modifier_ids,
-        dropped_meters: save::find_stale_meters(defs, world),
-        edited,
-        prev: String::new(),
-        chain: String::new(),
-    };
+    let mut record = save::build_migrate_record(defs, world, loader::hash(root)?)?;
+    record.edited = edited;
     save::migrate(world, &record)?;
     save::check(defs, world).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let save_bytes = save::emit(world)?.into_bytes();

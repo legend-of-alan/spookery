@@ -1,7 +1,10 @@
 //! A path as an exit from a place it leaves, where a walker on it stands, the flag that opens it,
 //! and the pack's paths by id, by place and in file order.
 
+use crate::ecs;
+use crate::entity;
 use crate::game::component::Position;
+use crate::game::Save;
 use crate::pack_defs;
 use crate::pack_defs::entity::{PathId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -65,6 +68,12 @@ impl<'d> Exit<'d> {
         }
     }
 
+    /// Whether its path and the place it goes to exist.
+    pub(crate) fn exists(self, reader: ecs::Reader<'_, Save>) -> bool {
+        reader.contains(&entity::Id::Path(self.path_def.id.clone()))
+            && reader.contains(&entity::Id::Place(self.to_place_id().clone()))
+    }
+
     /// Where someone walking this exit stands: on its path, heading where it leads.
     pub fn build_walker_position(self) -> Position {
         Position::Path {
@@ -113,12 +122,13 @@ impl Position {
         }
     }
 
-    /// The pack defines where they stand: their place, or their path walked toward where they
-    /// head.
-    pub(crate) fn is_known(&self, defs: &PackDefs) -> bool {
+    /// Where they stand exists: their place, or their path walked toward where they head.
+    pub(crate) fn is_known(&self, defs: &PackDefs, reader: ecs::Reader<'_, Save>) -> bool {
         match self {
-            Position::Place(id) => defs.places.contains_key(id),
-            Position::Path { .. } => self.get_walked_exit(defs).is_some(),
+            Position::Place(id) => reader.contains(&entity::Id::Place(id.clone())),
+            Position::Path { .. } => {
+                (self.get_walked_exit(defs)).is_some_and(|exit| exit.exists(reader))
+            }
         }
     }
 
@@ -134,12 +144,22 @@ impl Position {
     }
 }
 
+/// The exits of `from_place_id` that exist, in the file order of their paths.
+pub(crate) fn list_existing<'d, 'w>(
+    defs: &'d PackDefs,
+    reader: ecs::Reader<'w, Save>,
+    from_place_id: &str,
+) -> impl Iterator<Item = Exit<'d>> + use<'d, 'w> {
+    let exits = defs.paths.list_exits(from_place_id);
+    exits.filter(move |exit| exit.exists(reader))
+}
+
 impl pack_defs::path::Paths {
     pub fn get(&self, id: &PathId) -> Option<&pack_defs::path::Def> {
         (self.def_index_by_path_id.get(id)).map(|&index| &self.path_defs[index])
     }
 
-    /// The exits of `from_place_id`, in the file order of their paths.
+    /// The exits of `from_place_id`, in the file order of their paths, whether or not they exist.
     pub(crate) fn list_exits(&self, from_place_id: &str) -> impl Iterator<Item = Exit<'_>> {
         let entry = self
             .exit_def_indexes_by_place_id

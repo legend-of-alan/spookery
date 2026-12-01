@@ -270,7 +270,7 @@ fn the_docks_pack_gains_the_attic(world: &mut World) {
 #[given(expr = "the docks pack gains world\\/places\\/attic.md and is migrated")]
 fn the_docks_pack_gains_the_attic_and_is_migrated(world: &mut World) {
     write_attic(world, "");
-    spookery_engine::migrate_pack(find_pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
+    crate::support::stamp_or_migrate(find_pack(world));
 }
 
 #[when(expr = "a rule adds 1 to item lamp_oil of {string}")]
