@@ -1,79 +1,68 @@
 schema: save
 world: demo-d20
 pack_rev: blake2s:f32344028ab29abebe7aec36b70488cefe0df0c32f58fa5251ac92dfefd72531
-rules_rev: 35
+rules_rev: 36
 state_rev: 0
 round_index: 0
 world_time: 1080
 last_round_at: "2026-01-01T00:00:00Z"
-actors:
-  control_type:
-    briar: npc
-    corin: pc
-    goblin: npc
-    nell: npc
-    oden: npc
-  place:
-    briar: yard
-    corin: yard
-    goblin: loft
-    nell: lane
-    oden: shed
-  visited:
-    corin:
-      yard:
-        - cart
-        - gate
-        - yard.loft
-        - yard.shed
-  items:
-    corin:
-      tonic: 1
-    goblin:
-      nail: 1
-  meters:
-    briar:
-      defense:
-        base: 14
-        offset: 0
-      hp:
-        base: 12
-        offset: 0
-      might:
-        base: 2
-        offset: 0
-    corin:
-      defense:
-        base: 11
-        offset: 0
-      grace:
-        base: 3
-        offset: 0
-      might:
-        base: 30
-        offset: 0
-    nell:
-      grace:
-        base: 2
-        offset: 0
-  modifiers: {}
-  flags:
-    briar:
-      - warden
-    corin:
-      - carter
-places:
-  items:
-    shed:
-      cudgel: 1
-  meters: {}
-  flags: {}
-paths:
-  flags: {}
-stories:
-  meters: {}
-  flags: {}
-globals:
-  meters: {}
-  flags: []
-  notes: {}
+control_types:
+  briar: npc
+  corin: pc
+  goblin: npc
+  nell: npc
+  oden: npc
+positions:
+  briar: yard
+  corin: yard
+  goblin: loft
+  nell: lane
+  oden: shed
+wielded_item_ids: {}
+visits:
+  corin:
+    yard:
+      - cart
+      - gate
+      - yard.loft
+      - yard.shed
+acts: {}
+items:
+  corin:
+    tonic: 1
+  goblin:
+    nail: 1
+  "place:shed":
+    cudgel: 1
+meters:
+  briar:
+    defense:
+      base: 14
+      offset: 0
+    hp:
+      base: 12
+      offset: 0
+    might:
+      base: 2
+      offset: 0
+  corin:
+    defense:
+      base: 11
+      offset: 0
+    grace:
+      base: 3
+      offset: 0
+    might:
+      base: 30
+      offset: 0
+  nell:
+    grace:
+      base: 2
+      offset: 0
+modifiers: {}
+flags:
+  briar:
+    - warden
+  corin:
+    - carter
+notes: {}

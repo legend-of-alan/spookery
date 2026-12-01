@@ -2,8 +2,8 @@ use std::io::Write;
 
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
-use spookery_engine::testing::stamp_pack_rev;
 use spookery_engine::Meter;
+use spookery_engine::{entity, testing::stamp_pack_rev};
 
 use crate::support;
 use crate::World;
@@ -248,8 +248,7 @@ fn harbormouses_might_is_40(world: &mut World) {
             base: 40,
             offset: 0,
         };
-        now.actors_mut()
-            .get_mut::<Meter>(&"harbormouse".into())
+        now.get_mut::<Meter>(&entity::Id::Actor("harbormouse".into()))
             .set("might", Some(might))
             .unwrap();
     });

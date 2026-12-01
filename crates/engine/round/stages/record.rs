@@ -62,7 +62,7 @@ pub(crate) fn run(
     output.commit = Some(store::commit_round(
         root,
         round.defs,
-        round.world,
+        &mut round.world,
         record,
         write_guard,
     )?);

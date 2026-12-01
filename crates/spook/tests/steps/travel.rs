@@ -1,9 +1,9 @@
-use spookery_engine::testing::{is_busy, read_place, replay_world};
+use spookery_engine::testing::{is_busy, read_position_text, replay_world};
 use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, ecs, globals, ActorId, Meter, Save};
+use spookery_engine::{component, ecs, entity, ActorId, Meter, Save};
 
 use super::common::{
     add_trapdoor, capture_play_stdout, edit_save, give_key, play_as_pc, set_busy, wait_play_until,
@@ -43,8 +43,7 @@ async fn a_second_path_to_the_street(world: &mut World) {
 async fn docks_street_has_no_exit_to_mira_rooms(world: &mut World) {
     let pack = copy_pack("docks", "no-exit");
     edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_street")
             .unwrap();
     });
@@ -75,7 +74,7 @@ fn refused_no_exit_and_stays(world: &mut World, place: String) {
         world.player_added
     );
     let now = replay_world(host::find_pack(world));
-    assert_eq!(read_place(&now, "rowan"), place);
+    assert_eq!(read_position_text(&now, "rowan"), place);
     assert_eq!(now.world_time, 1080);
 }
 
@@ -86,8 +85,8 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
     let pack = copy_pack("docks", "locked");
     if place != "docks_shop" {
         edit_save(&pack, |now| {
-            let rowan = &"rowan".into();
-            (now.actors_mut().get_mut::<component::Place>(rowan))
+            let rowan = &entity::Id::Actor("rowan".into());
+            (now.get_mut::<component::Position>(rowan))
                 .set(place.as_str())
                 .unwrap();
         });
@@ -112,7 +111,7 @@ async fn rowan_travels_via_stairs(world: &mut World) {
         "{} {} {}",
         before.world_time,
         before.round_index,
-        read_place(&before, "rowan")
+        read_position_text(&before, "rowan")
     );
     let (_mark, added) = host::send_player_line(world, "travel stairs", "locked").await;
     world.player_added = added;
@@ -125,10 +124,10 @@ fn rowan_sees_locked_and_nothing_changes(world: &mut World, text: String) {
     let mut parts = world.scratch.split(' ');
     assert_eq!(now.world_time.to_string(), parts.next().unwrap());
     assert_eq!(now.round_index.to_string(), parts.next().unwrap());
-    assert_eq!(read_place(&now, "rowan"), parts.next().unwrap());
+    assert_eq!(read_position_text(&now, "rowan"), parts.next().unwrap());
     assert_eq!(
-        now.actors()
-            .get::<component::Item>(&"rowan".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Actor("rowan".into()))
             .get("brass_key")
             .copied()
             .unwrap_or(0),
@@ -156,7 +155,7 @@ async fn a_place_rule_teleports(world: &mut World) {
 async fn the_pc_reaches_the_cellar(world: &mut World) {
     let (_mark, added) = host::send_player_line(world, "slip", "cellar").await;
     assert_eq!(
-        read_place(&replay_world(host::find_pack(world)), "rowan"),
+        read_position_text(&replay_world(host::find_pack(world)), "rowan"),
         "cellar",
         "{added}"
     );
@@ -166,7 +165,7 @@ async fn the_pc_reaches_the_cellar(world: &mut World) {
 fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
     let now = replay_world(host::find_pack(world));
     assert_eq!(now.world_time, EVENING + 10);
-    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
 }
 
 #[then(expr = "rowan's line shows {string}")]
@@ -177,19 +176,15 @@ async fn rowans_line_shows(world: &mut World, place_id: String) {
 }
 
 /// Add nell, a PC with wren's meters and nothing else, at `place`.
-fn add_nell(now: &mut ecs::World<Save>, place: &str) {
-    let nell = ActorId::from("nell");
-    let wren = "wren".into();
-    let meters: Vec<_> = (now.actors().get::<Meter>(&wren).iter())
+fn add_nell(now: &mut ecs::Writer<'_, Save>, place: &str) {
+    let nell = entity::Id::Actor("nell".into());
+    let wren = entity::Id::Actor("wren".into());
+    let meters: Vec<_> = (now.reader().get::<Meter>(&wren).iter())
         .map(|(key, meter)| (key.to_string(), *meter))
         .collect();
-    let mut actors = now.actors_mut();
-    actors.add_actor(&nell, component::ControlType::Pc, place);
+    now.add_actor(&nell, component::ControlType::Pc, place);
     for (key, meter) in meters {
-        actors
-            .get_mut::<Meter>(&nell)
-            .set(&key, Some(meter))
-            .unwrap();
+        now.get_mut::<Meter>(&nell).set(&key, Some(meter)).unwrap();
     }
 }
 
@@ -282,8 +277,8 @@ async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
     let rounds = host::wait_rounds_to_view(world, mark).await;
     assert_eq!(rounds, [EVENING + 5, EVENING + 10]);
     let now = replay_world(host::find_pack(world));
-    assert_eq!(read_place(&now, "nell"), "docks_street");
-    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_position_text(&now, "nell"), "docks_street");
+    assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
 }
 
 #[given(expr = "a GM is seated and both PCs are busy")]
@@ -351,12 +346,11 @@ fn rowan_visited_both_rooms(world: &mut World) {
     let pack = copy_pack("docks", "map");
     add_trapdoor(&pack);
     edit_save(&pack, |now| {
-        support::edit_as_saved(now, |save| {
-            save["actors"]["visited"]["rowan"] = serde_json::json!({
-                "docks_shop": ["docks_street", "stairs"],
-                "mira_rooms": ["stairs"],
-            });
-        });
+        let rowan = entity::Id::Actor("rowan".into());
+        let mut visits = now.get_mut::<component::Visit>(&rowan);
+        let shop_path_ids = vec!["docks_street".into(), "stairs".into()];
+        visits.set("docks_shop", shop_path_ids).unwrap();
+        visits.set("mira_rooms", vec!["stairs".into()]).unwrap();
     });
     world.pack = Some(pack);
 }
@@ -450,9 +444,9 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     let lane_ticks = lane.unwrap().ticks;
     assert!(lane_ticks > 0);
     let now = replay_world(&pack);
-    assert_eq!(read_place(&now, "harbormouse"), "mill_lane");
+    assert_eq!(read_position_text(&now, "harbormouse"), "mill_lane");
     assert_eq!(now.world_time - world.start_ticks, lane_ticks);
-    let flags = now.globals().get::<component::Flag>(&globals::Id);
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     assert!(flags.contains("finished"), "finished is not set");
     host::wait_player_from(
         world,

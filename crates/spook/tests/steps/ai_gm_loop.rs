@@ -2,7 +2,7 @@
 //! recover from a refusal, queue several NPCs, stop at the model call limit, and outwait
 //! the graph's task timeout.
 
-use spookery_engine::component;
+use spookery_engine::{component, entity};
 use std::time::Duration;
 
 use cucumber::{given, then, when};
@@ -44,15 +44,17 @@ async fn start_docks_table_with_mira(world: &mut World, notes: Option<&str>) {
         host::append_gm_notes(&pack, notes);
     }
     super::common::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
     });
     let ecs_world = replay_world(&pack);
     for npc in ["mira", "aldric"] {
-        let npc = npc.into();
-        let place = ecs_world.actors().get::<component::Place>(&npc).place_id();
+        let npc = entity::Id::Actor(npc.into());
+        let place = ecs_world
+            .reader()
+            .get::<component::Position>(&npc)
+            .place_id();
         assert_eq!(
             place.map(|place| place.as_str()),
             Some("docks_shop"),

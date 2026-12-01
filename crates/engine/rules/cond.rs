@@ -3,7 +3,6 @@
 use crate::ecs;
 use crate::entity;
 use crate::game::component::Note;
-use crate::game::entity::globals;
 use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs;
@@ -64,15 +63,18 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
     let world = context.world;
     match cond {
         Cond::HasItem { subject, id, count } => {
-            let actor_id = subject.resolve_actor_id(context)?;
+            let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
             let item_id = context.resolve_item_id(id)?;
-            let items = world.actors().get::<component::Item>(actor_id);
+            let items = world.reader().get::<component::Item>(&entity_id);
             Ok(i64::from(items.get(&item_id).copied().unwrap_or(0)) >= eval::eval(context, count)?)
         }
         Cond::Wielding { subject, id } => {
-            let actor_id = subject.resolve_actor_id(context)?;
+            let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
             let item_id = context.resolve_item_id(id)?;
-            let wielded_id = world.actors().get::<component::WieldedItem>(actor_id).get();
+            let wielded_id = world
+                .reader()
+                .get::<component::WieldedItem>(&entity_id)
+                .get();
             Ok(wielded_id.is_some_and(|wielded_id| wielded_id == item_id))
         }
         Cond::Meter { of, id, op, value } => {
@@ -86,28 +88,13 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             id: flag_id,
             is,
         } => {
-            let is_set = match of.resolve_entity_id(context)? {
-                entity::Id::Actor(id) => {
-                    (world.actors().get::<component::Flag>(&id)).contains(flag_id)
-                }
-                entity::Id::Place(id) => {
-                    (world.places().get::<component::Flag>(&id)).contains(flag_id)
-                }
-                entity::Id::Path(id) => {
-                    (world.paths().get::<component::Flag>(&id)).contains(flag_id)
-                }
-                entity::Id::Story(id) => {
-                    (world.stories().get::<component::Flag>(&id)).contains(flag_id)
-                }
-                entity::Id::Global => {
-                    (world.globals().get::<component::Flag>(&globals::Id)).contains(flag_id)
-                }
-            };
+            let entity_id = of.resolve_entity_id(context)?;
+            let is_set = (world.reader().get::<component::Flag>(&entity_id)).contains(flag_id);
             Ok(is_set == *is)
         }
         Cond::At { subject, place_id } => {
-            let actor_id = subject.resolve_actor_id(context)?;
-            let position = world.actors().get::<component::Place>(actor_id).get();
+            let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
+            let position = world.reader().get::<component::Position>(&entity_id).get();
             Ok(position.is_some_and(|position| position.is_at(place_id)))
         }
         Cond::Cycle { id, from, to } => {
@@ -123,7 +110,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let players = i64::from(context.presence.players);
             Ok(op.holds(players, eval::eval(context, value)?))
         }
-        Cond::NoteExists(id) => Ok(world.globals().get::<Note>(&globals::Id).contains(id)),
+        Cond::NoteExists(id) => Ok(world.reader().get::<Note>(&entity::Id::World).contains(id)),
         Cond::All(inner) => {
             for cond in inner {
                 if !holds(context, cond)? {

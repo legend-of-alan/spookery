@@ -16,7 +16,7 @@ pub(crate) struct Time {
 
 pub(crate) fn run(
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
     wall: &str,
 ) -> Result<Time, Reason> {
@@ -31,10 +31,10 @@ pub(crate) fn run(
     ];
     world.set_round(round_index, wall);
     world.set_world_time(world_after);
-    world.actors_mut().expire_modifiers(world_after)?;
+    world.expire_modifiers(world_after)?;
     for (window, ticks) in windows {
         if world_before / ticks != world_after / ticks {
-            world.actors_mut().reset_window_count(window)?;
+            world.reset_window_count(window)?;
         }
     }
     Ok(Time {

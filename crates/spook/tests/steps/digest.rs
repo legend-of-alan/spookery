@@ -4,7 +4,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery::protocol::ItemStack;
-use spookery_engine::{component, entity, globals, Note, Presence};
+use spookery_engine::{component, entity, Note, Presence};
 
 use crate::support::{self, run_spook};
 use crate::World;
@@ -57,8 +57,8 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(now.world_time, 1860);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
     assert_eq!(
-        now.places()
-            .get::<component::Item>(&"docks_shop".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(4u32)
@@ -201,7 +201,7 @@ async fn the_player_resume_lists_the_door_message(world: &mut World) {
 async fn the_player_resume_for_does_not_list(world: &mut World, actor: String, note: String) {
     let pack = host::find_pack(world);
     let now = replay_world(pack);
-    let notes = now.globals().get::<Note>(&globals::Id);
+    let notes = now.reader().get::<Note>(&entity::Id::World);
     assert!(notes.contains(&note), "the save has no {note}");
     let resume = read_player_resume(world, &actor).await;
     assert!(!resume.contains(&note), "resume listed {note}:\n{resume}");

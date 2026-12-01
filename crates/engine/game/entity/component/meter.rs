@@ -3,8 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
-use crate::game::change;
-use crate::game::entity;
+use crate::game::{change, component, entity};
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,11 +23,17 @@ pub enum Write {
 impl ecs::Component for Meter {
     type Value = Meter;
     const ID: &'static str = "meter";
+    const KINDS: &'static [entity::Kind] = &[
+        entity::Kind::Actor,
+        entity::Kind::Place,
+        entity::Kind::Path,
+        entity::Kind::Story,
+        entity::Kind::World,
+    ];
+    component::store!(meters: ecs::Map<entity::Id, Self>);
 }
 
-impl<E: entity::Entities + ecs::Has<Meter, Store = ecs::MapStore<E, Meter>>>
-    ecs::Mut<'_, E, Meter>
-{
+impl ecs::Mut<'_, Meter> {
     /// Give the entity meter `entry_id` as `meter` says, `None` taking its row off. It reports the
     /// meter's key with the row it replaced; the change is read, as rules read the meter, when
     /// the changes are taken. Taking a row off checks no parent: the entry is its own evidence.

@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use crate::diagnostic::Diagnostic;
+use crate::ecs::Component as _;
 use crate::entity;
+use crate::game::component::{Flag, Item, Meter};
 use crate::loader::map;
 use crate::loader::refusal::{FileText, Locator};
 use crate::pack_defs;
@@ -46,32 +48,34 @@ pub(in crate::loader) fn find_unknown_meters(
 }
 
 /// Meter effects and conds whose entity is fixed by the pack and does not carry the meter, and
-/// flag effects and conds on a path that cannot carry the flag. Any other entity may carry any
-/// flag.
+/// flag effects and conds on a path that cannot carry the flag, and item effects on an entity of a
+/// kind that cannot carry items. Any other entity may carry any flag.
 pub(in crate::loader) fn find_missing_components(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
-        let mut named = Vec::new();
+        let mut mentions = Vec::new();
         for cond in &rule.if_ {
             cond.visit(|cond| match cond {
-                Cond::Meter { of, id, .. } => named.push(("meter", of, id.as_str())),
-                Cond::Flag { of, id, .. } => named.push(("flag", of, id.as_str())),
+                Cond::Meter { of, id, .. } => mentions.push((Meter::ID, of, id.as_str())),
+                Cond::Flag { of, id, .. } => mentions.push((Flag::ID, of, id.as_str())),
                 _ => {}
             });
         }
         rule.visit_templates(|effect| match effect {
-            EffectTemplate::Meter { of, id, .. } => named.push(("meter", of, id.as_str())),
-            EffectTemplate::Flag { of, id, .. } => named.push(("flag", of, id.as_str())),
+            EffectTemplate::Meter { of, id, .. } => mentions.push((Meter::ID, of, id.as_str())),
+            EffectTemplate::Flag { of, id, .. } => mentions.push((Flag::ID, of, id.as_str())),
+            EffectTemplate::Item { of, id, .. } => mentions.push((Item::ID, of, id.as_str())),
             _ => {}
         });
         let fixed_self_id = resolve_fixed_self_id(rule);
         let target = rule.kind.target_kind();
-        for (component, of, id) in named {
-            let reason = match component {
-                "meter" => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
+        for (component_id, of, id) in mentions {
+            let reason = match component_id {
+                Meter::ID => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
+                Item::ID => entity_defs.find_item_not_carried_reason(fixed_self_id, of, target),
                 _ => entity_defs.find_flag_not_carried_reason(of, id, target),
             };
             let Some(reason) = reason else {
@@ -81,7 +85,7 @@ pub(in crate::loader) fn find_missing_components(
                 Diagnostic::schema_error(
                     &rule.file,
                     &format!(
-                        "rule '{}' names {component} '{id}', but {reason}",
+                        "rule '{}' names {component_id} '{id}', but {reason}",
                         rule.local_id
                     ),
                     "declare it on that entity, or name an entity that has it",
@@ -112,17 +116,18 @@ pub(in crate::loader) struct EntityDefs<'d> {
 }
 
 impl EntityDefs<'_> {
-    /// The one entity `of` names whatever the round: `world`, a place, a story, a cast id, or
-    /// `self` on a cast member's own habit. `None` when only play time knows it.
+    /// The one entity `of` names whatever the round: `world`, a place, a path, a story, a cast id,
+    /// or `self` on a cast member's own habit. `None` when only play time knows it.
     fn find_fixed_entity_id(
         &self,
         fixed_self_id: Option<&str>,
         of: &pack_defs::grammar::Object,
     ) -> Option<entity::Id> {
         match of {
-            pack_defs::grammar::Object::Global => Some(entity::Id::Global),
+            pack_defs::grammar::Object::World => Some(entity::Id::World),
             pack_defs::grammar::Object::Place(id) => Some(entity::Id::Place(id.clone())),
             pack_defs::grammar::Object::Story(id) => Some(entity::Id::Story(id.clone())),
+            pack_defs::grammar::Object::Path(id) => Some(entity::Id::Path(id.clone())),
             pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Id(id))
                 if self.cast.contains_key(id) =>
             {
@@ -133,6 +138,25 @@ impl EntityDefs<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The reason the entity `of` names can never carry items, or `None` when it may. `target` is
+    /// the kind of thing the rule's verb targets, so `of: target` names a path only on a verb that
+    /// targets one.
+    fn find_item_not_carried_reason(
+        &self,
+        fixed_self_id: Option<&str>,
+        of: &pack_defs::grammar::Object,
+        target: TargetKind,
+    ) -> Option<String> {
+        let target_object = pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Target);
+        let (text, kind) = if *of == target_object && target == TargetKind::Path {
+            ("target".to_string(), entity::Kind::Path)
+        } else {
+            let entity_id = self.find_fixed_entity_id(fixed_self_id, of)?;
+            (entity_id.to_string(), entity_id.kind())
+        };
+        (!Item::KINDS.contains(&kind)).then(|| format!("{text} cannot carry items"))
     }
 
     /// The reason flag `flag_id` of the path `of` names can never be set or tested, or `None`
@@ -181,9 +205,9 @@ impl EntityDefs<'_> {
             return Some(format!("path:{id} carries no meter '{meter_id}'"));
         }
         match self.find_fixed_entity_id(fixed_self_id, of) {
-            Some(entity::Id::Global) if self.world_meters.contains_key(meter_id) => None,
-            Some(entity::Id::Global) => Some(format!("the world carries no meter '{meter_id}'")),
-            Some(id) if !def.is_some_and(|def| def.is_on(id.as_ref())) => {
+            Some(entity::Id::World) if self.world_meters.contains_key(meter_id) => None,
+            Some(entity::Id::World) => Some(format!("the world carries no meter '{meter_id}'")),
+            Some(id) if !def.is_some_and(|def| def.is_on(&id)) => {
                 Some(match def.and_then(|def| def.entity_id.as_ref()) {
                     Some(entity_id) => format!("only {entity_id} carries meter '{meter_id}'"),
                     None => format!("{id} carries no meter '{meter_id}'"),
@@ -201,7 +225,7 @@ impl EntityDefs<'_> {
                 pack_defs::grammar::Actor::Self_ | pack_defs::grammar::Actor::Target,
             )
             | pack_defs::grammar::Object::Here
-            | pack_defs::grammar::Object::Global => None,
+            | pack_defs::grammar::Object::World => None,
             pack_defs::grammar::Object::Place(id) if self.places.contains_key(id) => None,
             pack_defs::grammar::Object::Place(id) => Some(format!("place:{id}")),
             pack_defs::grammar::Object::Story(id) if self.stories.contains_key(id) => None,

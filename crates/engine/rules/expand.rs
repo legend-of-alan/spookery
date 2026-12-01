@@ -1,7 +1,7 @@
 //! Turn a rule template into effects for one intent.
 
 use crate::entity;
-use crate::game::component::{self, ActorLocation};
+use crate::game::component::{self, Position};
 use crate::intent::Target;
 use crate::pack_defs;
 use crate::pack_defs::expr::Expr;
@@ -149,7 +149,7 @@ fn push_effects(
                     return Err(Reason::NotInSpec)
                 }
             };
-            effects.push(build_move_effect(context, ActorLocation::Place(place_id))?);
+            effects.push(build_move_effect(context, Position::Place(place_id))?);
         }
         EffectTemplate::Meter { of, id, add, set } => {
             let entity_id = of.resolve_entity_id(context)?;
@@ -167,19 +167,11 @@ fn push_effects(
         }
         EffectTemplate::Item { of, id, add, max } => {
             let item_id = context.resolve_item_id(id)?;
-            let (actor_id, place_id) = match of.resolve_entity_id(context)? {
-                entity::Id::Actor(id) => (Some(id), None),
-                entity::Id::Place(id) => (None, Some(id)),
-                entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => {
-                    return Err(Reason::Schema)
-                }
-            };
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Item {
-                    actor_id,
-                    place_id,
+                    entity_id: of.resolve_entity_id(context)?,
                     id: item_id,
                     delta: eval::roll_number(context, add, dice)?,
                     max: (max.as_ref())
@@ -226,7 +218,7 @@ fn push_effects(
         }
         EffectTemplate::Narrate { to, text } => {
             let to_ids = match to {
-                NarrateAudience::Here => world.list_actors_at(context.resolve_actor_place_id()?),
+                NarrateAudience::Here => world.list_actor_ids_at(context.resolve_actor_place_id()?),
                 NarrateAudience::Self_ => {
                     vec![pack_defs::grammar::Actor::Self_
                         .resolve_actor_id(context)?
@@ -295,16 +287,14 @@ fn eval_meter_offset(
     ))
 }
 
-fn build_move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Reason> {
+fn build_move_effect(context: &Context, to: Position) -> Result<Effect, Reason> {
     let intent = context.intent;
     let actor_id = pack_defs::grammar::Actor::Self_
         .resolve_actor_id(context)?
         .clone();
-    let from = context
-        .world
-        .actors()
-        .get::<component::Place>(&actor_id)
-        .get();
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let reader = context.world.reader();
+    let from = reader.get::<component::Position>(&entity_id).get();
     let from = from.ok_or(Reason::UnknownId)?.clone();
     Ok(Effect::new(
         intent.actor_id.as_ref(),

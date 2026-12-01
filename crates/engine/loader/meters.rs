@@ -90,7 +90,7 @@ pub(super) fn add_own(
     for (key, def) in own {
         let duplicate_entity_id =
             if world_meters.is_some_and(|world_meters| world_meters.contains_key(&key)) {
-                Some(Some(entity::Id::Global))
+                Some(Some(entity::Id::World))
             } else {
                 meters
                     .get(&key)
@@ -105,7 +105,7 @@ pub(super) fn add_own(
                 "is already in rules/meters.yaml",
                 "rename it, or drop it and use the one every actor carries",
             ),
-            Some(Some(entity::Id::Global)) => ("is already in world/meters.yaml", KEEP_ONE),
+            Some(Some(entity::Id::World)) => ("is already in world/meters.yaml", KEEP_ONE),
             Some(Some(_)) => (
                 "is already declared in another cast, place or story file",
                 KEEP_ONE,

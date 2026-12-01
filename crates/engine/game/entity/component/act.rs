@@ -1,13 +1,13 @@
 //! Action state: how many times an actor has acted, and the action they are still on.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
 use crate::game::change::{self, Change, ChangeValue};
-use crate::game::entity;
-use crate::game::prelude::*;
+use crate::game::{component, entity, Save};
 use crate::intent::Target;
-use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 /// How many times an actor has acted, and the action they are still on.
@@ -37,9 +37,11 @@ static NOT_ACTED: Act = Act {
 impl ecs::Component for Act {
     type Value = Act;
     const ID: &'static str = "act";
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor];
+    component::store!(acts: BTreeMap<entity::Id, Self>);
 }
 
-/// The names `Act`'s change keys spell.
+/// The component ids `Act`'s change keys spell.
 impl Act {
     /// `busy_until` and `pending`.
     pub(crate) const BUSY: &'static str = "busy";
@@ -48,7 +50,7 @@ impl Act {
     const LIVE_ACTS_THIS_WINDOW: &'static str = "live_acts_this_window";
 }
 
-impl<'w> ecs::Ref<'w, entity::Actors, Act> {
+impl<'w> ecs::Ref<'w, '_, Act> {
     /// The actor's action state: its save row, or `NOT_ACTED` when it has none.
     pub fn get(&self) -> &'w Act {
         self.store().get(self.id).unwrap_or(&NOT_ACTED)
@@ -62,7 +64,7 @@ impl<'w> ecs::Ref<'w, entity::Actors, Act> {
     }
 }
 
-impl ecs::Mut<'_, entity::Actors, Act> {
+impl ecs::Mut<'_, Act> {
     /// The one write to the actor's action state: `edit` made to what they hold, reporting the
     /// change under `component_id` as `read` reads the action state before and after. An action
     /// state back at `NOT_ACTED` leaves the save.
@@ -77,7 +79,7 @@ impl ecs::Mut<'_, entity::Actors, Act> {
         let before = read(act);
         let mut next = act.clone();
         edit(&mut next);
-        let key = change::Key::new(component_id, self.id.as_id_ref(), None);
+        let key = change::Key::new(component_id, self.id, None);
         let change = Change::new(key, before, read(&next));
         let next = (next != NOT_ACTED).then_some(next);
         let (id, (acts, transaction)) = (self.id.clone(), self.store_mut());
@@ -122,14 +124,14 @@ impl ecs::Mut<'_, entity::Actors, Act> {
     }
 }
 
-impl ecs::Writer<'_, entity::Actors> {
+impl ecs::Writer<'_, Save> {
     /// Set the `window` count back to 0 on every actor.
     pub(crate) fn reset_window_count(&mut self, window: WindowCount) -> Result<(), Reason> {
-        let actors = self.reader().query::<ActorId>();
-        let actor_ids: Vec<ActorId> = actors.iter().cloned().collect();
-        for actor_id in &actor_ids {
+        let actors = self.reader().query::<&component::ControlType>();
+        let entity_ids: Vec<_> = actors.iter().map(|(id, _)| id.clone()).collect();
+        for entity_id in &entity_ids {
             let read = |act: &Act| Some(build_count_value(window.get(act).into()));
-            let mut action_state = self.get_mut::<Act>(actor_id);
+            let mut action_state = self.get_mut::<Act>(entity_id);
             action_state.write(window.id(), read, |act| *window.get_mut(act) = 0)?;
         }
         Ok(())

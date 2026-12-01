@@ -65,7 +65,7 @@ impl pack_defs::grammar::Object {
             "self" => Ok(Self::Actor(pack_defs::grammar::Actor::Self_)),
             "target" => Ok(Self::Actor(pack_defs::grammar::Actor::Target)),
             "here" => Ok(Self::Here),
-            "world" => Ok(Self::Global),
+            "world" => Ok(Self::World),
             "subject" => Err(
                 "'subject' is not an owner; use self, or target for the verb's target".to_string(),
             ),
@@ -82,7 +82,7 @@ impl pack_defs::grammar::Object {
     /// `target` on a verb whose target is a path is that path, and anyone else is an actor.
     pub(crate) fn resolve_entity_id(&self, context: &Context) -> Result<entity::Id, Reason> {
         match self {
-            Self::Global => Ok(entity::Id::Global),
+            Self::World => Ok(entity::Id::World),
             Self::Story(id) => Ok(entity::Id::Story(id.clone())),
             Self::Path(id) => Ok(entity::Id::Path(id.clone())),
             Self::Place(id) => Ok(entity::Id::Place(id.clone())),

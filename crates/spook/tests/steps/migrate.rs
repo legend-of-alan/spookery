@@ -1,5 +1,5 @@
-use spookery_engine::testing::{read_place, replay_world};
-use spookery_engine::{component, entity, ActorId};
+use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::{component, entity};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -76,7 +76,7 @@ fn the_save_is_hand_edited(world: &mut World) {
     let now_path = pack.join("state/save.yaml");
     let mut text = fs::read_to_string(&now_path).unwrap();
     text = text.replace("world_time: 1080", "world_time: 7");
-    text = text.replace("    rowan: docks_shop\n", "    rowan: mira_rooms\n");
+    text = text.replace("  rowan: docks_shop\n", "  rowan: mira_rooms\n");
     fs::write(&now_path, text).unwrap();
     a_pack_file_gains_a_byte(world);
 }
@@ -96,11 +96,10 @@ fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64) {
     let pack = host::find_pack(world);
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let saved = support::read_save_json(pack);
-    for actor_id in now.actors().query::<ActorId>().iter() {
-        let entity_id = entity::Id::Actor(actor_id.clone());
-        let value_now = support::read_meter_value(&defs, &now, &entity_id, &id);
+    for (actor_id, _) in now.reader().query::<&component::ControlType>().iter() {
+        let value_now = support::read_meter_value(&defs, &now, actor_id, &id);
         assert_eq!(value_now, Ok(value), "{actor_id} {id}");
-        let row = &saved["actors"]["meters"][actor_id.as_str()][&id];
+        let row = &saved["meters"][actor_id.to_string()][&id];
         assert!(row.is_null(), "{actor_id} {id}: {row}");
     }
 }
@@ -156,10 +155,10 @@ fn state_rev_is_2(world: &mut World) {
     let now = replay_world(host::find_pack(world));
     assert_eq!(now.state_rev, 2);
     assert_eq!(now.pack_rev, read_docks_pack_rev());
-    assert_eq!(read_place(&now, "rowan"), "docks_shop");
+    assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
     assert_eq!(
-        now.places()
-            .get::<component::Item>(&"docks_shop".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(4u32)
@@ -178,7 +177,7 @@ fn keeps_the_hand_edit(world: &mut World) {
     assert_eq!(now.world_time, 7);
     assert_eq!(now.round_index, 0);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
-    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
 }
 
 #[when(expr = "the shop's lamp oil is hand edited to {int}")]
@@ -186,21 +185,23 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
     let pack = host::find_pack(world);
     let path = pack.join("state/save.yaml");
     let text = fs::read_to_string(&path).unwrap();
-    let edited = text.replacen(
-        "      lamp_oil: 4\n",
-        &format!("      lamp_oil: {count}\n"),
-        1,
-    );
+    let edited = text.replacen("    lamp_oil: 4\n", &format!("    lamp_oil: {count}\n"), 1);
     assert_ne!(edited, text, "the shop did not hold 4 lamp oil\n{text}");
     fs::write(&path, edited).unwrap();
     world.before = host::read_files(pack);
 }
 
+#[then(expr = "the save lists no meters on {word}")]
+fn the_save_lists_no_meters_on(world: &mut World, entity_text: String) {
+    let row = &support::read_save_json(host::find_pack(world))["meters"][&entity_text];
+    assert!(row.is_null(), "{entity_text}: {row}");
+}
+
 #[then(expr = "the shop has {int} lamp oil")]
 fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
     let now = replay_world(host::find_pack(world));
-    let shop = "docks_shop".into();
-    let stock = now.places().get::<component::Item>(&shop);
+    let shop = entity::Id::Place("docks_shop".into());
+    let stock = now.reader().get::<component::Item>(&shop);
     assert_eq!(stock.get("lamp_oil").copied(), Some(count));
 }
 
@@ -223,17 +224,16 @@ fn rowan_moves_vigor_and_nell_joins(world: &mut World, offset: i64) {
     let defs = support::load_defs(&pack);
     spookery_engine::testing::edit_save(&pack, |now| {
         support::edit_meter(&defs, now, "rowan", "vigor", |vigor| vigor.offset = offset);
-        let nell = "nell".into();
-        let mut actors = now.actors_mut();
-        actors.add_actor(&nell, component::ControlType::Pc, "docks_shop");
+        let nell = entity::Id::Actor("nell".into());
+        now.add_actor(&nell, component::ControlType::Pc, "docks_shop");
     });
 }
 
 #[then(expr = "{word}'s vigor is at base {int} and offset {int}")]
 fn vigor_is_at(world: &mut World, actor: String, base: i64, offset: i64) {
     let now = replay_world(host::find_pack(world));
-    let id = actor.as_str().into();
-    let vigor = now.actors().get::<component::Meter>(&id).get("vigor");
+    let id = entity::Id::Actor(actor.as_str().into());
+    let vigor = now.reader().get::<component::Meter>(&id).get("vigor");
     let got = vigor.map(|vigor| (vigor.base, vigor.offset));
     assert_eq!(got, Some((base, offset)), "{actor}");
 }

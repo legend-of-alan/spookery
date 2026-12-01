@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::ecs::{self, Component as _};
 use crate::game::change::{self, Change, ChangeValue};
 use crate::game::component::Meter;
-use crate::game::entity;
-use crate::pack_defs::entity::ActorId;
+use crate::game::{component, entity, Save};
 use crate::Reason;
 
 /// One modifier on one actor: the meter it was applied to, the tick it expires at, the
@@ -27,6 +26,8 @@ pub struct Modifier {
 impl ecs::Component for Modifier {
     type Value = Modifier;
     const ID: &'static str = "modifier";
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor];
+    component::store!(modifiers: ecs::Map<entity::Id, Self>);
 }
 
 /// The modifier as a change value: its stacks, the tick it expires at and its longest ticks.
@@ -47,14 +48,14 @@ pub(crate) fn sum<'a>(
         .ok_or(Reason::OutOfRange)
 }
 
-impl ecs::Ref<'_, entity::Actors, Modifier> {
-    /// What the actor's modifiers add to meter `meter_id`.
+impl ecs::Ref<'_, '_, Modifier> {
+    /// What the entity's modifiers add to meter `meter_id`.
     pub fn sum(&self, meter_id: &str) -> Result<i64, Reason> {
         sum(self.iter().map(|(_, modifier)| modifier), meter_id)
     }
 }
 
-impl ecs::Mut<'_, entity::Actors, Modifier> {
+impl ecs::Mut<'_, Modifier> {
     /// Put `next` on as modifier `entry_id`, `None` taking it off. When the stacks change it
     /// reports the meter's key with what the modifiers added before, and the change is read when
     /// the changes are taken. Taking one off checks no parent: the entry is its own evidence.
@@ -68,7 +69,7 @@ impl ecs::Mut<'_, entity::Actors, Modifier> {
             self.check_write()?;
         }
         let meter_id = &modifier.meter_id;
-        let meter_key = change::Key::new(Meter::ID, entity::IdRef::Actor(self.id), Some(meter_id));
+        let meter_key = change::Key::new(Meter::ID, self.id, Some(meter_id));
         let report = change::Report::Modifiers(meter_key, modifiers.sum(meter_id));
         let stacks_changed =
             previous.map(|modifier| &modifier.stacks) != next.as_ref().map(|next| &next.stacks);
@@ -85,16 +86,16 @@ impl ecs::Mut<'_, entity::Actors, Modifier> {
     }
 }
 
-impl ecs::Writer<'_, entity::Actors> {
+impl ecs::Writer<'_, Save> {
     /// Take off every modifier whose tick has come by `world_time`, all its stacks at once.
     pub fn expire_modifiers(&mut self, world_time: u64) -> Result<(), Reason> {
-        let actors = self.reader().query::<&Modifier>();
-        let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
+        let modifiers = self.reader().query::<&Modifier>();
+        let modifiers = (modifiers.iter()).flat_map(|(_, modifiers)| modifiers.iter_with_id());
         let due = modifiers.filter(|(_, _, modifier)| modifier.until <= world_time);
-        let due: Vec<(ActorId, String)> =
-            (due.map(|(actor_id, id, _)| (actor_id.clone(), id.to_string()))).collect();
-        for (actor_id, id) in due {
-            self.get_mut::<Modifier>(&actor_id).set(&id, None)?;
+        let due: Vec<(entity::Id, String)> =
+            (due.map(|(entity_id, id, _)| (entity_id.clone(), id.to_string()))).collect();
+        for (entity_id, id) in due {
+            self.get_mut::<Modifier>(&entity_id).set(&id, None)?;
         }
         Ok(())
     }

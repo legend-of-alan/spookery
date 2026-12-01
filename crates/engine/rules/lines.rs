@@ -3,6 +3,7 @@
 use spookery_protocol::{CommandView, PlaceView, Seat, COMMANDS};
 
 use crate::ecs;
+use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::Target;
 use crate::pack_defs::entity::ActorId;
@@ -23,7 +24,8 @@ pub(crate) fn build_help(
     presence: &Presence,
     actor_id: &ActorId,
 ) -> Result<Vec<CommandView>, Reason> {
-    if !world.actors().contains(actor_id) {
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    if !world.reader().contains(&entity_id) {
         return Err(Reason::UnknownId);
     }
     let mut commands: Vec<CommandView> = COMMANDS
@@ -88,11 +90,12 @@ fn list_target_ids(
     kind: TargetKind,
     ids: &[NamedId],
 ) -> Vec<String> {
+    let entity_id = entity::Id::Actor(actor_id.clone());
     let picked: Vec<String> = match kind {
         TargetKind::None => Vec::new(),
         TargetKind::Path => world
-            .actors()
-            .get::<component::Place>(actor_id)
+            .reader()
+            .get::<component::Position>(&entity_id)
             .place_id()
             .map(|place_id| list_exits_at(defs, world, actor_id, place_id.as_str()))
             .unwrap_or_default()
@@ -102,9 +105,7 @@ fn list_target_ids(
         TargetKind::Actor => ids
             .iter()
             .filter(|named_id| {
-                world
-                    .actors()
-                    .contains(&ActorId::from(named_id.id.as_str()))
+                (world.reader()).contains(&entity::Id::Actor(named_id.id.as_str().into()))
             })
             .map(|named_id| named_id.id.clone())
             .collect(),
@@ -113,8 +114,8 @@ fn list_target_ids(
             .filter(|named_id| defs.items.contains_key(&named_id.id))
             .map(|named_id| named_id.id.clone())
             .collect(),
-        TargetKind::Place => (world.actors().get::<component::Visit>(actor_id).iter())
-            .map(|(place, _)| place.to_string())
+        TargetKind::Place => (world.reader().get::<component::Visit>(&entity_id).iter())
+            .map(|(place_id, _)| place_id.to_string())
             .collect(),
     };
     let mut unique = Vec::new();
@@ -126,7 +127,7 @@ fn list_target_ids(
     unique
 }
 
-/// `map`: each place in the actor's `visited` that `is_kept` keeps by id, with the exits they saw
+/// `map`: each place in the actor's `visits` that `is_kept` keeps by id, with the exits they saw
 /// there last. Where an exit goes, its ticks and whether it is locked are read now.
 pub(crate) fn build_map(
     defs: &PackDefs,
@@ -134,10 +135,11 @@ pub(crate) fn build_map(
     actor_id: &ActorId,
     is_kept: impl Fn(&str) -> bool,
 ) -> Result<Vec<PlaceView>, Reason> {
-    if !world.actors().contains(actor_id) {
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    if !world.reader().contains(&entity_id) {
         return Err(Reason::UnknownId);
     }
-    let visits = world.actors().get::<component::Visit>(actor_id);
+    let visits = world.reader().get::<component::Visit>(&entity_id);
     let kept_visits = visits.iter().filter(|(place_id, _)| is_kept(place_id));
     let places = kept_visits.map(|(place_id, seen_path_ids)| {
         Ok(PlaceView {
@@ -164,9 +166,13 @@ pub(crate) fn build_busy_line(
     world: &ecs::World<Save>,
     actor_id: &ActorId,
 ) -> Option<String> {
-    let act = world.actors().get::<component::Act>(actor_id);
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let act = world.reader().get::<component::Act>(&entity_id);
     let act_state = act.get();
-    let position = world.actors().get::<component::Place>(actor_id).get()?;
+    let position = world
+        .reader()
+        .get::<component::Position>(&entity_id)
+        .get()?;
     if !act.is_busy(world.world_time) {
         return None;
     }
@@ -196,7 +202,11 @@ pub(crate) fn build_place_prose(
     world: &ecs::World<Save>,
     actor_id: &ActorId,
 ) -> String {
-    let place_id = world.actors().get::<component::Place>(actor_id).place_id();
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let place_id = world
+        .reader()
+        .get::<component::Position>(&entity_id)
+        .place_id();
     let Some(def) = place_id.and_then(|place_id| defs.places.get(place_id)) else {
         return String::new();
     };

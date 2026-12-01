@@ -4,12 +4,12 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::{read_place, replay_world};
-use spookery_engine::{component, globals, Presence};
+use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::{component, entity, Presence};
 
 use super::common::{add_verb, format_meter_row};
 use super::meters::migrate_and_play;
-use super::triggers::{build_intent, edit_table, list_seen, set_place, set_present};
+use super::triggers::{build_intent, edit_table, list_seen, set_position, set_present};
 use crate::support::copy_pack;
 use crate::World;
 
@@ -71,8 +71,8 @@ fn add_verb_doing(pack: &Path, verb_id: &str, effects: &str) {
 fn stand_in_the_attic(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "rowan", "attic");
-        set_place(now, "mira", "docks_shop");
+        set_position(now, "rowan", "attic");
+        set_position(now, "mira", "docks_shop");
         set_present(seated, &["rowan"]);
     });
 }
@@ -104,8 +104,8 @@ fn story_declares_a_shown_meter(world: &mut World, story: String, key: String) {
 fn rowan_and_wren_are_seated_apart(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_table(world, &pack, |now, seated| {
-        assert_eq!(read_place(now, "rowan"), "docks_shop");
-        assert_eq!(read_place(now, "wren"), "docks_street");
+        assert_eq!(read_position_text(now, "rowan"), "docks_shop");
+        assert_eq!(read_position_text(now, "wren"), "docks_street");
         set_present(seated, &["rowan", "wren"]);
     });
 }
@@ -157,8 +157,8 @@ fn the_rule_runs(world: &mut World) {
 fn the_gm_sees_dread(world: &mut World) {
     assert_gm_saw(world, "story_meter ending dread");
     let now = replay_world(world.pack.as_deref().unwrap());
-    let ending = "ending".into();
-    let meters = now.stories().get::<component::Meter>(&ending);
+    let ending = entity::Id::Story("ending".into());
+    let meters = now.reader().get::<component::Meter>(&ending);
     assert_eq!(meters.get("dread").unwrap().offset, 1);
 }
 
@@ -190,8 +190,8 @@ fn a_rule_tests_the_flag(world: &mut World, id: String, of: String) {
         vec![build_intent("test", "rowan", "test_mark", None)],
     );
     assert!(replay_world(&pack)
-        .globals()
-        .get::<component::Flag>(&globals::Id)
+        .reader()
+        .get::<component::Flag>(&entity::Id::World)
         .contains("mark_seen"));
 }
 
@@ -289,8 +289,8 @@ fn a_rule_gives_lamp_oil(world: &mut World, of: String) {
 #[then(expr = "the attic holds 1 lamp_oil")]
 fn the_attic_holds_lamp_oil(world: &mut World) {
     let now = replay_world(world.pack.as_deref().unwrap());
-    let attic = "attic".into();
-    let oil = now.places().get::<component::Item>(&attic).get("lamp_oil");
+    let attic = entity::Id::Place("attic".into());
+    let oil = now.reader().get::<component::Item>(&attic).get("lamp_oil");
     assert_eq!(oil, Some(&1));
 }
 

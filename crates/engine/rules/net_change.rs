@@ -14,7 +14,7 @@ use crate::Reason;
 /// The changes since the last take, one per key from its first value to its last, less the
 /// keys that came back to where they were, in key order. A meter reads as rules read it,
 /// before its first write since the last take and now. The counted keys stay.
-pub(crate) fn take(defs: &PackDefs, world: &mut ecs::World<Save>) -> Vec<Change> {
+pub(crate) fn take(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> Vec<Change> {
     let mut net = BTreeMap::new();
     let mut meters_before: BTreeMap<_, (Option<Option<Meter>>, Option<_>)> = BTreeMap::new();
     for report in world.take_reports() {
@@ -70,6 +70,7 @@ fn build_meter_change(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity;
     use crate::game::component::Modifier;
     use crate::pack_defs;
     use crate::pack_defs::entity::ActorId;
@@ -85,9 +86,10 @@ mod tests {
         };
         defs.modifiers.insert("fatigue".to_string(), fatigue);
         let mut world = ecs::World::new(save);
+        let mut world = world.writer();
         world.open_round(defs.budget.max_state_keys_mutated);
         let mira = ActorId::from("mira");
-        let entity_id = pack_defs::entity::Id::Actor(mira.clone());
+        let entity_id = entity::Id::Actor(mira.clone());
         for delta in [-1, 1] {
             let shifted = meter::shift(&defs, &mut world, &entity_id, "rest", delta);
             shifted.expect("rest moves");
@@ -100,7 +102,7 @@ mod tests {
         assert_eq!(world.read_key_count(), 1, "and still counted");
         modifier::apply(&defs, &mut world, &mira, "fatigue", -2, 99).unwrap();
         assert_eq!(read_rest(&world), Ok(1));
-        let removed = (world.actors_mut().get_mut::<Modifier>(&mira)).set("fatigue", None);
+        let removed = (world.get_mut::<Modifier>(&entity_id)).set("fatigue", None);
         removed.unwrap();
         let changes = take(&defs, &mut world);
         assert_eq!(changes, [], "the meter and the modifier are dropped");

@@ -9,8 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::ecs;
 use crate::entity;
-use crate::game::component::{ActorLocation, Note};
-use crate::game::entity::globals;
+use crate::game::component::{Note, Position};
 use crate::game::{change, component, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::{ActorId, PlaceId};
@@ -46,10 +45,8 @@ pub enum Kind {
         write: component::meter::Write,
     },
     Item {
-        #[serde(rename = "actor", default, skip_serializing_if = "Option::is_none")]
-        actor_id: Option<ActorId>,
-        #[serde(rename = "place", default, skip_serializing_if = "Option::is_none")]
-        place_id: Option<PlaceId>,
+        #[serde(rename = "entity")]
+        entity_id: entity::Id,
         id: String,
         delta: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -75,8 +72,8 @@ pub enum Kind {
     Move {
         #[serde(rename = "actor")]
         actor_id: ActorId,
-        from: ActorLocation,
-        to: ActorLocation,
+        from: Position,
+        to: Position,
         /// Exact tick of a timed arrival. Instant moves leave this empty.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         arrived_at: Option<u64>,
@@ -155,14 +152,6 @@ impl<'de> Deserialize<'de> for Effect {
                 D::Error::custom(err)
             }
         })?;
-        if let Kind::Item {
-            actor_id, place_id, ..
-        } = &kind
-        {
-            if actor_id.is_some() == place_id.is_some() {
-                return Err(D::Error::custom(Reason::Schema));
-            }
-        }
         Ok(Effect {
             kind,
             actor_id,
@@ -184,7 +173,7 @@ impl Effect {
     pub(crate) fn apply(
         self,
         defs: &PackDefs,
-        world: &mut ecs::World<Save>,
+        world: &mut ecs::Writer<'_, Save>,
         presence: &Presence,
         intent: &Intent,
     ) -> Result<(), Reason> {
@@ -201,25 +190,16 @@ impl Effect {
                 meter::shift(defs, world, &entity_id, &meter_id, delta)
             }
             Kind::Item {
-                actor_id,
-                place_id,
+                entity_id,
                 id,
                 delta,
                 max,
-            } => match (actor_id, place_id) {
-                (Some(actor_id), None) => {
-                    (world.actors_mut().get_mut::<component::Item>(&actor_id))
-                        .shift(&id, delta, max)
+            } => {
+                if matches!(&entity_id, entity::Id::Place(id) if !defs.places.contains_key(id)) {
+                    return Err(Reason::UnknownId);
                 }
-                (None, Some(place_id)) => {
-                    if !defs.places.contains_key(&place_id) {
-                        return Err(Reason::UnknownId);
-                    }
-                    (world.places_mut().get_mut::<component::Item>(&place_id))
-                        .shift(&id, delta, max)
-                }
-                _ => Err(Reason::Schema),
-            },
+                (world.get_mut::<component::Item>(&entity_id)).shift(&id, delta, max)
+            }
             Kind::Modifier {
                 actor_id,
                 id,
@@ -231,12 +211,12 @@ impl Effect {
                 if !item.tags.iter().any(|tag| tag == "weapon") {
                     return Err(Reason::NotAWeapon);
                 }
-                let mut actors = world.actors_mut();
-                (actors.get_mut::<component::WieldedItem>(&actor_id)).set(Some(&id))
+                let entity_id = entity::Id::Actor(actor_id);
+                (world.get_mut::<component::WieldedItem>(&entity_id)).set(Some(&id))
             }
             Kind::Unwield { actor_id } => {
-                let mut actors = world.actors_mut();
-                (actors.get_mut::<component::WieldedItem>(&actor_id)).set(None)
+                let entity_id = entity::Id::Actor(actor_id);
+                (world.get_mut::<component::WieldedItem>(&entity_id)).set(None)
             }
             Kind::Move {
                 actor_id, from, to, ..
@@ -257,29 +237,12 @@ impl Effect {
                         (defs.paths.get(id)).is_some_and(|path_def| path_def.has_flag(&flag_id))
                     }
                     entity::Id::Story(id) => defs.stories.contains_key(id),
-                    entity::Id::Actor(_) | entity::Id::Global => true,
+                    entity::Id::Actor(_) | entity::Id::World => true,
                 };
                 if flag_id.is_empty() || !can_hold_flag {
                     return Err(Reason::UnknownId);
                 }
-                match &entity_id {
-                    entity::Id::Actor(id) => {
-                        (world.actors_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
-                    }
-                    entity::Id::Place(id) => {
-                        (world.places_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
-                    }
-                    entity::Id::Path(id) => {
-                        (world.paths_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
-                    }
-                    entity::Id::Story(id) => {
-                        (world.stories_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
-                    }
-                    entity::Id::Global => {
-                        (world.globals_mut().get_mut::<component::Flag>(&globals::Id))
-                            .set(&flag_id, value)
-                    }
-                }
+                (world.get_mut::<component::Flag>(&entity_id)).set(&flag_id, value)
             }
             Kind::Note {
                 note_id,
@@ -298,7 +261,7 @@ impl Effect {
                     place_id,
                     text,
                 };
-                (world.globals_mut().get_mut::<Note>(&globals::Id)).leave(&note_id, note)
+                (world.get_mut::<Note>(&entity::Id::World)).leave(&note_id, note)
             }
             Kind::Narrate { .. } => Ok(()),
         }
@@ -339,33 +302,34 @@ fn matches_viewer(intent: &Intent, effect: &Effect) -> bool {
 /// only while a player is seated.
 fn move_to(
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
     intent: &Intent,
     actor_id: &ActorId,
-    from: &ActorLocation,
-    to: &ActorLocation,
+    from: &Position,
+    to: &Position,
 ) -> Result<(), Reason> {
     if intent.actor_id.as_ref() != Some(actor_id) {
         return Err(Reason::ActorMismatch);
     }
-    let actors = world.actors();
-    if presence.players == 0 && actors.get::<component::ControlType>(actor_id).is_pc() {
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let reader = world.reader();
+    if presence.players == 0 && reader.get::<component::ControlType>(&entity_id).is_pc() {
         return Err(Reason::SessionEmpty);
     }
-    let place = actors.get::<component::Place>(actor_id).get();
-    if place.ok_or(Reason::UnknownId)? != from {
+    let position = reader.get::<component::Position>(&entity_id).get();
+    if position.ok_or(Reason::UnknownId)? != from {
         return Err(Reason::OutOfRange);
     }
     if !to.is_known(defs) {
         return Err(Reason::NoExit);
     }
-    (world.actors_mut().get_mut::<component::Place>(actor_id)).set(to.clone())
+    (world.get_mut::<component::Position>(&entity_id)).set(to.clone())
 }
 
 fn remember(
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     intent: &Intent,
     actor_id: &ActorId,
     mut tags: Vec<String>,
@@ -402,8 +366,9 @@ mod tests {
     fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
+        let world = &mut world.writer();
         world.open_round(defs.budget.max_state_keys_mutated);
-        let before = serde_json::to_string(&**world).unwrap();
+        let before = serde_json::to_string::<Save>(world).unwrap();
         let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
         for (entity_id, flag_id) in [
             (entity::Id::Place("nowhere".into()), "lit"),
@@ -420,7 +385,7 @@ mod tests {
             let applied = effect.apply(&defs, world, &Presence::default(), &intent);
             assert_eq!(applied, Err(Reason::UnknownId), "{message}");
         }
-        let after = serde_json::to_string(&**world).unwrap();
+        let after = serde_json::to_string::<Save>(world).unwrap();
         assert_eq!(after, before, "the save is unchanged");
     }
 }

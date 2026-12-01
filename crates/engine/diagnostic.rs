@@ -8,6 +8,7 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 use serde_saphyr::Error as YamlError;
 
+use crate::pack_defs::entity;
 use crate::pack_defs::expr::FileLocation;
 use crate::Reason;
 
@@ -293,6 +294,11 @@ pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool)
             None,
             format!("this value is not a valid {ty}"),
             format!("rewrite it as a {ty}"),
+        ),
+        YamlError::Message { msg, .. } if msg.ends_with(entity::NOT_AN_ID_MESSAGE) => (
+            None,
+            msg.clone(),
+            "write an actor id, place:<id>, path:<id>, story:<id> or world".to_string(),
         ),
         _ => (
             None,

@@ -1,6 +1,6 @@
 use spookery::protocol::{ServerBody, ServerMessage, VERSION};
 use spookery_engine::testing::{read_act, replay_world};
-use spookery_engine::{component, globals, Note};
+use spookery_engine::{component, entity, Note};
 use std::fs;
 use std::io::ErrorKind;
 use std::net;
@@ -148,9 +148,9 @@ Lark watches the street from a dry doorway.
 ";
     fs::write(pack.join("cast/pc-lark.md"), cast).unwrap_or_else(|err| panic!("cast: {err}"));
     crate::support::edit_save(&pack, |now| {
-        let (from, to) = (&"wren".into(), &"lark".into());
-        let mut actors = now.actors_mut();
-        actors.copy_actor(from, to, "docks_street").unwrap();
+        let from = &entity::Id::Actor("wren".into());
+        let to = &entity::Id::Actor("lark".into());
+        now.copy_actor(from, to, "docks_street").unwrap();
     });
     spookery_engine::Session::open(&pack).unwrap_or_else(|err| panic!("four-pc pack: {err}"));
     world.pack = Some(pack);
@@ -190,9 +190,9 @@ async fn a_one_player_docks_table(world: &mut World) {
     fs::remove_file(pack.join("cast/pc-wren.md"))
         .unwrap_or_else(|err| panic!("remove wren: {err}"));
     crate::support::edit_save(&pack, |now| {
-        let mut actors = now.actors_mut();
-        actors.remove_actor(&"harbormouse".into()).unwrap();
-        actors.remove_actor(&"wren".into()).unwrap();
+        for id in ["harbormouse", "wren"] {
+            now.remove_actor(&entity::Id::Actor(id.into())).unwrap();
+        }
     });
     spookery_engine::Session::open(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
     host::listen(world, &pack).await;
@@ -226,14 +226,16 @@ async fn the_present_actors_are_harbormouse_and_wren(world: &mut World) {
 fn a_docks_table_where_one_pc_has_a_private_note(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "private-note");
     crate::support::edit_save(&pack, |now| {
-        assert!(now.actors().contains(&"wren".into()), "wren");
+        assert!(
+            now.reader().contains(&entity::Id::Actor("wren".into())),
+            "wren"
+        );
         let note = Note {
             to_ids: ["wren".into()].into(),
             place_id: None,
             text: PRIVATE_NOTE_TEXT.to_string(),
         };
-        let mut globals = now.globals_mut();
-        (globals.get_mut::<Note>(&globals::Id))
+        (now.get_mut::<Note>(&entity::Id::World))
             .leave(PRIVATE_NOTE_ID, note)
             .unwrap();
     });
@@ -300,9 +302,7 @@ async fn each_wait_committed_its_own_round(world: &mut World) {
 async fn a_docks_table_with_two_pcs_in_the_shop(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "two-shop");
     crate::support::edit_save(&pack, |now| {
-        let mut actors = now.actors_mut();
-        actors
-            .get_mut::<component::Place>(&"harbormouse".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("harbormouse".into()))
             .set("docks_shop")
             .unwrap();
     });
@@ -429,8 +429,8 @@ async fn a_round_commits(world: &mut World) {
 
 fn read_street_oil(world: &World) -> u32 {
     let now = replay_world(host::find_pack(world));
-    now.places()
-        .get::<component::Item>(&"docks_street".into())
+    now.reader()
+        .get::<component::Item>(&entity::Id::Place("docks_street".into()))
         .get(HUMMED_OIL)
         .copied()
         .unwrap_or(0)

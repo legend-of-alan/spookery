@@ -83,6 +83,8 @@ Feature: spook check explains a broken pack
       | a walker on a missing exit          | state/save.yaml            | SCHEMA            | 'path:docks_shop.ladder', which the pack does not define |
       | a verb named cancel                 | rules/verbs.yaml           | SCHEMA            | 'cancel' is a built-in command                           |
       | a saved item with no definition     | state/save.yaml            | SCHEMA            | unknown item 'ghost'                                     |
+      | an item effect on a story           | rules/verbs.yaml           | SCHEMA            | item 'tonic', but story:ending cannot carry items        |
+      | an item effect on a path            | rules/verbs.yaml           | SCHEMA            | item 'tonic', but path:stairs cannot carry items         |
       | partial_at without partial          | rules/verbs.yaml           | SCHEMA            | without a partial                                        |
       | partial without partial_at          | rules/verbs.yaml           | SCHEMA            | without partial_at                                       |
       | partial_at above success_at         | rules/verbs.yaml           | SCHEMA            | at or above success_at                                   |
@@ -90,8 +92,11 @@ Feature: spook check explains a broken pack
       | a miss without success              | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' has an attempt without       |
       | a change rule with a cooldown       | story/ending.yaml          | SCHEMA            | ending.yaml:4: rule 'lane_clear' has a cost, start       |
       | a nested partial_at without partial | rules/verbs.yaml           | SCHEMA            | rule 'press' sets partial_at without a partial list      |
-      | a cast id world                     | cast/world.md              | SCHEMA            | rename this cast member                                  |
-      | a saved actor world                 | state/save.yaml            | SCHEMA            | actor id world is reserved                               |
+      | a cast id world                     | cast/world.md              | SCHEMA            | id world names another kind of entity                    |
+      | a cast id place:x                   | cast/x.md                  | SCHEMA            | id place:x names another kind of entity                  |
+      | a cast id bob:                      | cast/bob.md                | SCHEMA            | id bob: contains ':', which                              |
+      | a saved actor world                 | state/save.yaml            | SCHEMA            | the world cannot have control_types                      |
+      | a saved actor x:                    | state/save.yaml            | SCHEMA            | 'x:' is not an entity id                                 |
 
   Scenario: Two problems in two files are both reported
     Given a docks table
@@ -124,10 +129,10 @@ Feature: spook check explains a broken pack
 
   Scenario: A component on an actor with no control type is refused
     Given a docks table
-    When the save gives meters to an actor with no control type
+    When the save gives meters to nobody
     And the operator runs spook check --json
     Then the check exits 1
-    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "actors.meters.nobody"
+    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "meters.nobody"
 
   Scenario: JSON diagnostics stay in the same order
     Given a docks table

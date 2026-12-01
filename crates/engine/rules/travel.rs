@@ -3,7 +3,6 @@
 use crate::ecs;
 use crate::entity;
 use crate::game::component::{self, PendingAction};
-use crate::game::entity::globals;
 use crate::game::{Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs;
@@ -52,9 +51,9 @@ pub(crate) fn find_exit_via<'d>(
         ("target", _) => return Ok(None),
         (path_id, _) => PathId::from(path_id),
     };
-    let actors = context.world.actors();
-    let position =
-        (context.intent.actor_id.as_ref()).and_then(|id| actors.get::<component::Place>(id).get());
+    let entity_id = context.intent.actor_id.clone().map(entity::Id::Actor);
+    let reader = context.world.reader();
+    let position = (entity_id.as_ref()).and_then(|id| reader.get::<component::Position>(id).get());
     let exit = position.and_then(|position| position.get_exit(context.defs, &path_id));
     exit.map(Some).ok_or(Reason::NoExit)
 }
@@ -91,21 +90,15 @@ fn is_revealed(world: &ecs::World<Save>, actor_id: &ActorId, exit: Exit<'_>) -> 
     let Some(flag_id) = &exit.path_def.revealed_by_flag_id else {
         return true;
     };
-    world
-        .actors()
-        .get::<component::Flag>(actor_id)
-        .contains(flag_id)
-        || world
-            .globals()
-            .get::<component::Flag>(&globals::Id)
-            .contains(flag_id)
+    let entity_ids = [entity::Id::Actor(actor_id.clone()), entity::Id::World];
+    (entity_ids.iter()).any(|id| world.reader().get::<component::Flag>(id).contains(flag_id))
 }
 
 /// Locked: the path has an `if` and its `open` flag is not set.
 fn is_locked(world: &ecs::World<Save>, path_def: &pack_defs::path::Def) -> bool {
     let open = world
-        .paths()
-        .get::<component::Flag>(&path_def.id)
+        .reader()
+        .get::<component::Flag>(&entity::Id::Path(path_def.id.clone()))
         .contains(exit::OPEN_FLAG_ID);
     path_def.is_conditional() && !open
 }
@@ -115,7 +108,7 @@ fn is_locked(world: &ecs::World<Save>, path_def: &pack_defs::path::Def) -> bool 
 /// triggers.
 pub(crate) fn open_conditional_paths(
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
     effects: &mut Vec<Effect>,
     refusals: &mut Vec<gate::Refusal>,
@@ -130,7 +123,7 @@ pub(crate) fn open_conditional_paths(
         let mut from_place_ids = (path_def.end_place_ids.iter())
             .filter(|place_id| path_def.get_exit_from(place_id.as_str()).is_some());
         let meets_if = from_place_ids.any(|from_place_id| {
-            (world.list_actors_at(from_place_id.as_str()).iter()).any(|actor_id| {
+            (world.list_actor_ids_at(from_place_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
                 cond::eval_if(defs, world, presence, actor_id, "travel", target, if_)
             })
@@ -204,20 +197,21 @@ pub(crate) fn build_exit_view(
 
 /// Every actor notes the exits they see where they stand, for `map`. Runs once at the end
 /// of each round, after triggers, so an exit a flag reveals is seen in the round the flag is set.
-pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::World<Save>) -> Result<(), Reason> {
-    let actors = world.actors().query::<(ActorId, &component::Place)>();
-    let seen: Vec<(ActorId, PlaceId, Vec<String>)> = (actors.iter())
-        .filter_map(|(actor_id, position)| Some((actor_id, position.place_id()?)))
-        .filter(|(_, place_id)| defs.places.contains_key(*place_id))
-        .map(|(actor_id, place_id)| {
+pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> Result<(), Reason> {
+    let mut seen: Vec<(entity::Id, PlaceId, Vec<String>)> = Vec::new();
+    for (entity_id, position) in world.reader().query::<&component::Position>().iter() {
+        let entity::Id::Actor(actor_id) = entity_id else {
+            continue;
+        };
+        let place_id = position.place_id();
+        if let Some(place_id) = place_id.filter(|id| defs.places.contains_key(*id)) {
             let exits = list_visible_exits(defs, world, actor_id);
             let path_ids = exits.into_iter().map(|exit| exit.path_id).collect();
-            (actor_id.clone(), place_id.clone(), path_ids)
-        })
-        .collect();
-    let mut actors = world.actors_mut();
-    for (actor_id, place_id, path_ids) in seen {
-        (actors.get_mut::<component::Visit>(&actor_id)).set(place_id.as_str(), path_ids)?;
+            seen.push((entity_id.clone(), place_id.clone(), path_ids));
+        }
+    }
+    for (entity_id, place_id, path_ids) in seen {
+        (world.get_mut::<component::Visit>(&entity_id)).set(place_id.as_str(), path_ids)?;
     }
     Ok(())
 }
@@ -228,7 +222,11 @@ pub(crate) fn list_visible_exits(
     world: &ecs::World<Save>,
     actor_id: &ActorId,
 ) -> Vec<ExitView> {
-    let place_id = world.actors().get::<component::Place>(actor_id).place_id();
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let place_id = world
+        .reader()
+        .get::<component::Position>(&entity_id)
+        .place_id();
     place_id.map_or(Vec::new(), |place_id| {
         list_exits_at(defs, world, actor_id, place_id.as_str())
     })
@@ -254,24 +252,25 @@ pub(crate) struct DueAction {
 
 /// Clear every action that ends at or before `until`, earliest first.
 pub(crate) fn take_due_actions(
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     until: u64,
 ) -> Result<Vec<DueAction>, Reason> {
-    let mut due_keys: Vec<(u64, ActorId)> = (world.actors().query::<(ActorId, &component::Act)>())
-        .iter()
-        .filter_map(|(id, act)| {
-            let busy_until = act.busy_until?;
-            if act.pending.is_none() || busy_until > until {
-                return None;
+    let mut due_keys: Vec<(u64, ActorId)> = Vec::new();
+    for (entity_id, act) in world.reader().query::<&component::Act>().iter() {
+        let act = act.get();
+        if let (entity::Id::Actor(actor_id), Some(busy_until), Some(_)) =
+            (entity_id, act.busy_until, &act.pending)
+        {
+            if busy_until <= until {
+                due_keys.push((busy_until, actor_id.clone()));
             }
-            Some((busy_until, id.clone()))
-        })
-        .collect();
+        }
+    }
     due_keys.sort();
     let mut due_actions = Vec::new();
     for (busy_until, actor_id) in due_keys {
-        let mut actors = world.actors_mut();
-        let Some(pending) = actors.get_mut::<component::Act>(&actor_id).take_pending()? else {
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        let Some(pending) = world.get_mut::<component::Act>(&entity_id).take_pending()? else {
             continue;
         };
         due_actions.push(DueAction {

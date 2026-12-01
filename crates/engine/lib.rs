@@ -19,8 +19,7 @@ pub mod testing;
 /// Any entity's id, and queries over entities.
 pub mod entity {
     pub use crate::ecs::{Query, QueryData, QueryFilter, With, Without};
-    pub use crate::game::entity::IdRef;
-    pub use crate::pack_defs::entity::Id;
+    pub use crate::pack_defs::entity::{Id, Kind};
 }
 
 /// The report of each verb a round played: its roll or its refusal.
@@ -33,7 +32,6 @@ pub use game::component;
 pub use game::component::meter::Meter;
 pub use game::component::modifier::Modifier;
 pub use game::component::Note;
-pub use game::entity::globals;
 pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
 pub use pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};

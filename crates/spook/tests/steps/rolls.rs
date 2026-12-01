@@ -1,5 +1,5 @@
-use spookery_engine::component;
 use spookery_engine::testing::replay_world;
+use spookery_engine::{component, entity};
 use std::fs;
 use std::path::Path;
 
@@ -146,8 +146,7 @@ async fn a_docks_table_where_miras_vigor_contests_a_mark(world: &mut World) {
     common::add_verb(&pack, CONTESTED_MARK_ROW);
     set_vigor(&pack, "mira", MIRA_VIGOR);
     super::common::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
     });
@@ -303,9 +302,12 @@ fn set_vigor(pack: &Path, actor_id: &str, base: i64) {
 
 fn read_flags(world: &World, id: &str) -> Vec<String> {
     let now = replay_world(host::find_pack(world));
-    assert!(now.actors().contains(&id.into()), "{id} missing");
-    let id = id.into();
-    let flags = now.actors().get::<component::Flag>(&id);
+    assert!(
+        now.reader().contains(&entity::Id::Actor(id.into())),
+        "{id} missing"
+    );
+    let id = entity::Id::Actor(id.into());
+    let flags = now.reader().get::<component::Flag>(&id);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
@@ -535,8 +537,7 @@ async fn prepare_press(world: &mut World, base: i64, is_seated: bool) {
     common::add_verb(&pack, PRESS_ROW);
     set_vigor(&pack, "rowan", base);
     super::common::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
     });

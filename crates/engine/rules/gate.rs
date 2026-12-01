@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use spookery_protocol::is_named;
 
 use crate::ecs;
+use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs;
@@ -53,9 +54,10 @@ pub(crate) fn pick<'d>(
     hint: Option<&str>,
 ) -> Result<&'d Rule, Reason> {
     let found = find_verb_rule(defs, world, actor_id, verb_id, hint);
+    let entity_id = entity::Id::Actor(actor_id.clone());
     let is_pc = world
-        .actors()
-        .get::<component::ControlType>(actor_id)
+        .reader()
+        .get::<component::ControlType>(&entity_id)
         .is_pc();
     if source == Source::Player && is_pc {
         return found.ok_or(Reason::NotInSpec);
@@ -86,7 +88,9 @@ pub(crate) fn find_verb_rule<'d>(
     verb_id: &str,
     hint: Option<&str>,
 ) -> Option<&'d Rule> {
-    let wielded_item_id = world.actors().get::<component::WieldedItem>(actor_id).get();
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let reader = world.reader();
+    let wielded_item_id = reader.get::<component::WieldedItem>(&entity_id).get();
     if let Some(id) = wielded_item_id.filter(|id| !id.is_empty()) {
         if let Some(rule) = find_scope_verb_rule(defs, &Scope::Item(id.to_string()), verb_id) {
             return Some(rule);
@@ -100,7 +104,7 @@ pub(crate) fn find_verb_rule<'d>(
             return Some(rule);
         }
     }
-    if let Some(id) = world.actors().get::<component::Place>(actor_id).place_id() {
+    if let Some(id) = reader.get::<component::Position>(&entity_id).place_id() {
         if let Some(rule) = find_scope_verb_rule(defs, &Scope::Place(id.to_string()), verb_id) {
             return Some(rule);
         }
@@ -148,7 +152,8 @@ pub(crate) fn admit(
 ) -> Result<(), Refusal> {
     let (world, intent) = (context.world, context.intent);
     if let Some(id) = intent.actor_id.as_ref() {
-        let act = world.actors().get::<component::Act>(id);
+        let entity_id = entity::Id::Actor(id.clone());
+        let act = world.reader().get::<component::Act>(&entity_id);
         let acted = act.get().last_act_round == intent.round_index;
         if acted && rule.start_counts_as_act && matches!(rule.kind, pack_defs::rule::Kind::Habit) {
             return Err(Refusal::new(intent, Reason::Ineligible));
@@ -192,14 +197,13 @@ pub(crate) fn is_cancel(intent: &Intent) -> bool {
 /// `cancellable`. Anything else is `INELIGIBLE`.
 pub(crate) fn admit_cancel(context: &Context) -> Result<(), Refusal> {
     let intent = context.intent;
-    let actors = context.world.actors();
-    let actor_id = intent.actor_id.as_ref();
-    let pending = actor_id
-        .map(|id| actors.get::<component::Act>(id).get())
-        .and_then(|act| act.pending.as_ref());
-    let walking = actor_id
-        .and_then(|id| actors.get::<component::Place>(id).get())
-        .is_some_and(component::ActorLocation::is_walking);
+    let reader = context.world.reader();
+    let entity_id = intent.actor_id.clone().map(entity::Id::Actor);
+    let pending =
+        (entity_id.as_ref()).and_then(|id| reader.get::<component::Act>(id).get().pending.as_ref());
+    let walking = (entity_id.as_ref())
+        .and_then(|id| reader.get::<component::Position>(id).get())
+        .is_some_and(component::Position::is_walking);
     let rule = pending.and_then(|pending| context.defs.rules.get(&pending.rule));
     if walking || !rule.is_some_and(|rule| rule.cancellable) {
         return Err(Refusal::new(intent, Reason::Ineligible));

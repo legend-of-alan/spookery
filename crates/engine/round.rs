@@ -13,6 +13,7 @@ pub(crate) use ledger::Ledger;
 pub(crate) use stages::advance::Time;
 
 use crate::ecs;
+use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs::budget::Budget;
@@ -29,7 +30,7 @@ use crate::round::stages::{advance, apply, end, pick, record, triggers};
 
 /// A round under way, which every stage after `advance` shares.
 pub(crate) struct Round<'r> {
-    pub world: &'r mut ecs::World<Save>,
+    pub world: ecs::Writer<'r, Save>,
     pub defs: &'r PackDefs,
     pub presence: &'r Presence,
     pub dice: Dice,
@@ -94,13 +95,13 @@ pub(crate) fn fast_forward(
     mut rounds_played: u32,
 ) -> Result<Vec<Output>, Reason> {
     let cap = session.budget().max_fastforward_rounds;
-    let busy = list_busy(session, presence);
+    let busy = list_busy_states(session, presence);
     if busy.is_empty() || busy.contains(&false) {
         return Ok(Vec::new());
     }
     let mut outputs = Vec::new();
     while u64::from(rounds_played) < cap
-        && list_busy(session, presence).contains(&true)
+        && list_busy_states(session, presence).contains(&true)
         && session.queued_intents().is_empty()
     {
         outputs.push(run(session, presence, wall, true)?);
@@ -110,12 +111,15 @@ pub(crate) fn fast_forward(
 }
 
 /// Whether each present PC is busy at the current world time.
-fn list_busy<Lock>(session: &session::Session<Lock>, presence: &Presence) -> Vec<bool> {
-    let (world, actors) = (session.world(), session.world().actors());
+fn list_busy_states<Lock>(session: &session::Session<Lock>, presence: &Presence) -> Vec<bool> {
+    let world = session.world();
     presence
         .actors_present
         .iter()
-        .map(|id| actors.get::<component::Act>(id).is_busy(world.world_time))
+        .map(|id| {
+            let entity_id = entity::Id::Actor(id.clone());
+            (world.reader().get::<component::Act>(&entity_id)).is_busy(world.world_time)
+        })
         .collect()
 }
 
@@ -156,7 +160,7 @@ pub(crate) fn replay(
 /// the round to record and its time.
 fn run_stages<'r>(
     defs: &'r PackDefs,
-    world: &'r mut ecs::World<Save>,
+    world: &'r mut ecs::Writer<'_, Save>,
     presence: &'r Presence,
     wall: &str,
     queue: &[Intent],
@@ -164,7 +168,7 @@ fn run_stages<'r>(
     let time = advance::run(defs, world, presence, wall)?;
     let dice = Dice::new(world.seed.clone(), time.round_index);
     let mut round = Round {
-        world,
+        world: world.reborrow(),
         defs,
         presence,
         dice,
@@ -174,8 +178,8 @@ fn run_stages<'r>(
     apply::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
     let (effects, refusals) = (&mut round.ledger.effects, &mut round.ledger.refusals);
-    travel::open_conditional_paths(defs, round.world, presence, effects, refusals);
+    travel::open_conditional_paths(defs, &mut round.world, presence, effects, refusals);
     triggers::run(&mut round);
-    travel::note_exits(defs, round.world)?;
+    travel::note_exits(defs, &mut round.world)?;
     Ok((round, time))
 }

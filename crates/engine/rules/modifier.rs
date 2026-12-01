@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::ecs::{self, Component as _};
+use crate::entity;
 use crate::game::component::{self, Meter, Modifier};
 use crate::game::{change, Save};
 use crate::pack_defs;
@@ -16,17 +17,17 @@ use crate::Reason;
 /// with the stack on, then the modifier's own key is counted: the order the budget refuses in.
 pub(crate) fn apply(
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     actor_id: &ActorId,
     modifier_id: &str,
     add: i64,
     ticks: u64,
 ) -> Result<(), Reason> {
     let def = defs.modifiers.get(modifier_id).ok_or(Reason::UnknownId)?;
-    let entity_id = pack_defs::entity::Id::Actor(actor_id.clone());
+    let entity_id = entity::Id::Actor(actor_id.clone());
     let (meter_def, current) = meter::read_with_def(defs, world, &entity_id, &def.meter_id)?;
     let now_ticks = world.world_time;
-    let modifiers = world.actors().get::<Modifier>(actor_id);
+    let modifiers = world.reader().get::<Modifier>(&entity_id);
     let previous = modifiers.get(modifier_id);
     let mut next = previous.cloned().unwrap_or_else(|| Modifier {
         meter_id: def.meter_id.clone(),
@@ -40,11 +41,11 @@ pub(crate) fn apply(
     let other_modifiers = others.map(|(_, modifier)| modifier);
     let sum_with_next = component::modifier::sum(other_modifiers.chain([&next]), &def.meter_id);
     if stacks_changed {
-        let meter_key = change::Key::new(Meter::ID, entity_id.as_ref(), Some(&def.meter_id));
+        let meter_key = change::Key::new(Meter::ID, &entity_id, Some(&def.meter_id));
         world.count_key(&meter_key)?;
     }
     meter::clamp_value(meter_def, &current, sum_with_next?)?;
-    (world.actors_mut().get_mut::<Modifier>(actor_id)).set(modifier_id, Some(next))
+    (world.get_mut::<Modifier>(&entity_id)).set(modifier_id, Some(next))
 }
 
 /// Apply `add`, lasting `ticks`, at tick `now_ticks`. The ticks left plus `ticks` are the new
@@ -102,16 +103,13 @@ pub(crate) fn is_defined(
         .is_some_and(|def| def.meter_id == modifier.meter_id)
 }
 
-/// What `entity_id`'s modifiers add to meter `meter_id`. Only an actor holds modifiers.
+/// What `entity_id`'s modifiers add to meter `meter_id`.
 pub(crate) fn sum(
     world: &ecs::World<Save>,
-    entity_id: &pack_defs::entity::Id,
+    entity_id: &entity::Id,
     meter_id: &str,
 ) -> Result<i64, Reason> {
-    match entity_id {
-        pack_defs::entity::Id::Actor(id) => world.actors().get::<Modifier>(id).sum(meter_id),
-        _ => Ok(0),
-    }
+    world.reader().get::<Modifier>(entity_id).sum(meter_id)
 }
 
 #[cfg(test)]

@@ -63,7 +63,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         let file = "world/meters.yaml";
         diagnostics.keep(
             read_text(root, file)
-                .and_then(|text| meters::load(file, &text, Some(entity::Id::Global))),
+                .and_then(|text| meters::load(file, &text, Some(entity::Id::World))),
         )
     } else {
         Some(BTreeMap::new())

@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::ecs;
+use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Target};
 use crate::pack_defs;
@@ -46,11 +47,11 @@ pub(crate) fn run<'r>(
 ) -> Result<Vec<Candidate<'r>>, Reason> {
     let (defs, presence) = (round.defs, round.presence);
     let mut intents = queue.to_vec();
-    intents.extend(habits::build_intents(defs, round.world, presence));
+    intents.extend(habits::build_intents(defs, &round.world, presence));
     for intent in &mut intents {
-        stamp_target(defs, round.world, presence, intent);
+        stamp_target(defs, &round.world, presence, intent);
     }
-    intents.sort_by_cached_key(|intent| build_priority(defs, round.world, presence, intent));
+    intents.sort_by_cached_key(|intent| build_priority(defs, &round.world, presence, intent));
     check_unique_ids(&intents)?;
     let limit = (defs.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
@@ -60,7 +61,7 @@ pub(crate) fn run<'r>(
     Ok(intents
         .into_iter()
         .map(|intent| Candidate {
-            resolution: resolve(defs, round.world, presence, &intent),
+            resolution: resolve(defs, &round.world, presence, &intent),
             intent,
         })
         .collect())
@@ -111,7 +112,7 @@ fn stamp_target(
     for effect in &effects {
         if !keeps_empty && intent.target == Target::Empty {
             if let effect::Kind::Move {
-                to: component::ActorLocation::Place(to),
+                to: component::Position::Place(to),
                 ..
             } = &effect.kind
             {
@@ -162,7 +163,10 @@ fn build_priority(
     presence: &Presence,
     intent: &Intent,
 ) -> Priority {
-    let is_pc = |id: &ActorId| world.actors().get::<component::ControlType>(id).is_pc();
+    let is_pc = |id: &ActorId| {
+        let entity_id = entity::Id::Actor(id.clone());
+        (world.reader().get::<component::ControlType>(&entity_id)).is_pc()
+    };
     let (actor, shuffle) = match &intent.actor_id {
         Some(id) if is_pc(id) => (ActorRank::Player, [0u8; 32]),
         Some(id) => (
@@ -193,11 +197,12 @@ fn touches_present_player(
     let target_hit = match &intent.target {
         Target::Actor(id) => present.contains(id),
         Target::Item(id) => present.iter().any(|actor| *actor == **id),
-        Target::Place(place) => is_player_at(world, presence, place.as_str()),
+        Target::Place(place_id) => is_player_at(world, presence, place_id.as_str()),
         Target::Path(path_id) => intent
             .actor_id
-            .as_ref()
-            .and_then(|actor_id| world.actors().get::<component::Place>(actor_id).place_id())
+            .clone()
+            .map(entity::Id::Actor)
+            .and_then(|id| world.reader().get::<component::Position>(&id).place_id())
             .and_then(|place_id| defs.paths.get(path_id)?.get_exit_from(place_id.as_str()))
             .is_some_and(|exit| is_player_at(world, presence, exit.to_place_id().as_str())),
         _ => false,

@@ -1,5 +1,5 @@
-use spookery_engine::component;
-use spookery_engine::testing::{read_place, replay_world};
+use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::{component, entity};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -144,7 +144,7 @@ async fn the_travel_committed_a_round(world: &mut World) {
     wait_play(world, "You are in Lane.").await;
     let pack = host::find_pack(world);
     let now = replay_world(pack);
-    assert_eq!(read_place(&now, "ada"), "lane");
+    assert_eq!(read_position_text(&now, "ada"), "lane");
     assert!(now.round_index >= 1, "no round");
 }
 
@@ -171,8 +171,8 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     let now = replay_world(&idle);
     assert_eq!(now.world_time, 60, "idle round did not advance 60 ticks");
-    let keeper = "keeper".into();
-    let control_type = now.actors().get::<component::ControlType>(&keeper).get();
+    let keeper = entity::Id::Actor("keeper".into());
+    let control_type = now.reader().get::<component::ControlType>(&keeper).get();
     let npc = Some(component::ControlType::Npc);
     assert_eq!(control_type, npc, "keeper missing: {control_type:?}");
     let flags = read_flags(&now, "keeper");

@@ -7,9 +7,8 @@ use spookery_protocol::ChangeView;
 use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::change::{Change, ChangeValue};
-use crate::game::component::{Act, ActorLocation, Item, Meter, Modifier, Note, Place, WieldedItem};
-use crate::game::entity::globals;
-use crate::game::{component, Save};
+use crate::game::component::{Act, Item, Meter, Modifier, Note, Position, WieldedItem};
+use crate::game::Save;
 use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -78,7 +77,8 @@ pub(crate) fn show_to(
 }
 
 /// The entry a player is sent for a change they may know, or none while its value has no wire
-/// meaning: a modifier's and busy's values are the journal's.
+/// meaning: a modifier's and busy's values are the journal's. The protocol calls a
+/// position `place`.
 fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     let key = &change.key;
     if [Modifier::ID, Act::BUSY].contains(&key.component_id) {
@@ -89,22 +89,25 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
         entity::Id::Place(id) => crate::rules::lines::get_place_name(defs, id.as_str()),
         entity::Id::Path(_) => None,
         entity::Id::Story(id) => defs.get_name(id.as_str()).map(str::to_string),
-        entity::Id::Global => None,
+        entity::Id::World => None,
     };
     let entry_id = key.entry_id.clone().unwrap_or_default();
     let entry_name = match (key.component_id, &change.after) {
-        (Place::ID, Some(ChangeValue::Text(after_id))) => {
-            let before_id = change.before.as_ref().and_then(ChangeValue::as_text);
-            find_place_change_name(defs, before_id, after_id)
+        (Position::ID, Some(ChangeValue::Text(after_position_text))) => {
+            let before_position_text = change.before.as_ref().and_then(ChangeValue::as_text);
+            find_position_change_name(defs, before_position_text, after_position_text)
         }
         (Item::ID, _) => defs.get_name(&entry_id).map(str::to_string),
         (Meter::ID, _) => {
-            (defs.get_meter_def(key.entity_id.as_ref(), &entry_id)).map(|def| def.name.clone())
+            (defs.get_meter_def(&key.entity_id, &entry_id)).map(|def| def.name.clone())
         }
         _ => None,
     };
     Some(ChangeView {
-        component_id: key.component_id.to_string(),
+        component_id: match key.component_id {
+            Position::ID => "place".to_string(),
+            component_id => component_id.to_string(),
+        },
         entity_id: key.entity_id.to_string(),
         entity_name: entity_name.unwrap_or_default(),
         entry_name: entry_name.unwrap_or_default(),
@@ -114,21 +117,25 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     })
 }
 
-/// The name a player reads for a `place` change's `after_id`: the place's name, or for
-/// `path:<id>` the name of the exit that path leaves `before_id` by.
-fn find_place_change_name(
+/// The name a player reads for a `position` change's `after_position_text`: the place's name, or for
+/// `path:<id>` the name of the exit that path leaves `before_position_text` by.
+fn find_position_change_name(
     defs: &PackDefs,
-    before_id: Option<&str>,
-    after_id: &str,
+    before_position_text: Option<&str>,
+    after_position_text: &str,
 ) -> Option<String> {
-    if let Some(name) = crate::rules::lines::get_place_name(defs, after_id) {
+    if let Some(name) = crate::rules::lines::get_place_name(defs, after_position_text) {
         return Some(name);
     }
-    let Ok(pack_defs::grammar::Object::Path(path_id)) = pack_defs::grammar::Object::parse(after_id)
+    let Ok(pack_defs::grammar::Object::Path(path_id)) =
+        pack_defs::grammar::Object::parse(after_position_text)
     else {
         return None;
     };
-    let exit = defs.paths.get(&path_id)?.get_exit_from(before_id?)?;
+    let exit = defs
+        .paths
+        .get(&path_id)?
+        .get_exit_from(before_position_text?)?;
     Some(exit.get_name(defs).to_string())
 }
 
@@ -151,13 +158,16 @@ fn can_see(
     viewer_id: &ActorId,
     change: &Change,
 ) -> bool {
-    if !world.actors().contains(viewer_id) {
+    if !world
+        .reader()
+        .contains(&entity::Id::Actor(viewer_id.clone()))
+    {
         return false;
     }
     let key = &change.key;
     let entry_id = key.entry_id.as_deref().unwrap_or_default();
     match (key.component_id, &key.entity_id) {
-        (Meter::ID, entity::Id::Global | entity::Id::Story(_)) => {
+        (Meter::ID, entity::Id::World | entity::Id::Story(_)) => {
             is_shown(defs, &key.entity_id, entry_id)
         }
         (Meter::ID, entity::Id::Place(place)) => {
@@ -173,8 +183,8 @@ fn can_see(
         (Item::ID, entity::Id::Place(place)) => {
             read_place_id(world, viewer_id) == Some(place.as_str())
         }
-        (Note::ID, entity::Id::Global) => can_see_note(world, viewer_id, entry_id),
-        (Place::ID, entity::Id::Actor(actor_id)) => {
+        (Note::ID, entity::Id::World) => can_see_note(world, viewer_id, entry_id),
+        (Position::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id
                 || shares_place(world, viewer_id, actor_id)
                 || is_at(world, viewer_id, change.before.as_ref())
@@ -189,24 +199,20 @@ fn can_see(
 
 /// Whether the pack shows meter `meter_id` on `entity_id` to players.
 fn is_shown(defs: &PackDefs, entity_id: &entity::Id, meter_id: &str) -> bool {
-    defs.get_meter_def(entity_id.as_ref(), meter_id)
+    defs.get_meter_def(entity_id, meter_id)
         .is_some_and(|def| !def.hidden)
 }
 
-/// The place `viewer_id` stands in, `None` while they walk. The place is borrowed for as long as
-/// both the save and the id are.
-fn read_place_id<'w>(world: &'w ecs::World<Save>, viewer_id: &'w ActorId) -> Option<&'w str> {
-    let place = world.actors().get::<component::Place>(viewer_id).place_id();
-    place.map(PlaceId::as_str)
+/// The place `viewer_id` stands in, `None` while they walk.
+fn read_place_id<'w>(world: &'w ecs::World<Save>, viewer_id: &ActorId) -> Option<&'w str> {
+    let position = read_position(world, viewer_id);
+    position.and_then(Position::place_id).map(PlaceId::as_str)
 }
 
-/// Where `actor_id` stands. The position is borrowed for as long as both the save and the id
-/// are.
-fn read_position<'w>(
-    world: &'w ecs::World<Save>,
-    actor_id: &'w ActorId,
-) -> Option<&'w ActorLocation> {
-    world.actors().get::<component::Place>(actor_id).get()
+/// Where `actor_id` stands.
+fn read_position<'w>(world: &'w ecs::World<Save>, actor_id: &ActorId) -> Option<&'w Position> {
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    world.reader().get::<Position>(&entity_id).get()
 }
 
 /// The viewer stands where `actor_id` does: in one place, or on one path either way.
@@ -228,6 +234,6 @@ fn is_at(world: &ecs::World<Save>, viewer_id: &ActorId, change_side: Option<&Cha
 }
 
 fn can_see_note(world: &ecs::World<Save>, viewer_id: &ActorId, id: &str) -> bool {
-    let note = world.globals().get::<Note>(&globals::Id).get(id);
+    let note = world.reader().get::<Note>(&entity::Id::World).get(id);
     note.is_some_and(|note| note.is_read_by(viewer_id, read_place_id(world, viewer_id)))
 }

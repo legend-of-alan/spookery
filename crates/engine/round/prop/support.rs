@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::ecs;
+use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::Target;
 use crate::loader;
@@ -88,7 +89,7 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
         for plan in &round.verbs {
             queue_verb(&mut session, plan);
         }
-        let pcs = count_pcs(&session);
+        let pcs = session.list_pcs().count();
         for pc in 0..pcs {
             queue_verb(
                 &mut session,
@@ -104,16 +105,6 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
             .map_err(|err| format!("round {} refused to play: {err}", index + 1))?;
     }
     Ok(())
-}
-
-fn count_pcs(session: &session::Session) -> usize {
-    session
-        .world()
-        .actors()
-        .query::<&component::ControlType>()
-        .iter()
-        .filter(|control_type| matches!(control_type, component::ControlType::Pc))
-        .count()
 }
 
 /// A successful `exert` attempt adds one lamp oil. The docks list is empty, so the
@@ -140,14 +131,7 @@ fn add_exert_success(pack: &Path) -> Result<(), String> {
 }
 
 fn queue_verb(session: &mut session::Session, plan: &VerbPlan) {
-    let pcs: Vec<ActorId> = session
-        .world()
-        .actors()
-        .query::<(ActorId, &component::ControlType)>()
-        .iter()
-        .filter(|(_, control_type)| matches!(control_type, component::ControlType::Pc))
-        .map(|(id, _)| id.clone())
-        .collect();
+    let pcs: Vec<ActorId> = session.list_pcs().cloned().collect();
     if pcs.is_empty() {
         return;
     }
@@ -189,11 +173,13 @@ fn choose_target(
 
 fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> {
     let mut ids: Vec<String> = session.defs().items.keys().cloned().collect();
-    let world = session.world();
-    if let Some(place) = world.actors().get::<component::Place>(actor).place_id() {
-        let items = world.actors().get::<component::Item>(actor);
+    let reader = session.world().reader();
+    let entity_id = entity::Id::Actor(actor.clone());
+    if let Some(place_id) = reader.get::<component::Position>(&entity_id).place_id() {
+        let items = reader.get::<component::Item>(&entity_id);
         ids.extend(items.iter().map(|(id, _)| id.to_string()));
-        let lying = world.places().get::<component::Item>(place);
+        let place_entity_id = entity::Id::Place(place_id.clone());
+        let lying = reader.get::<component::Item>(&place_entity_id);
         ids.extend(lying.iter().map(|(id, _)| id.to_string()));
     }
     ids.sort();

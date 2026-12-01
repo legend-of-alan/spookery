@@ -1,6 +1,7 @@
 //! What a rule is read against.
 
 use crate::ecs;
+use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::PlaceId;
@@ -59,8 +60,9 @@ impl<'d, 'a> Context<'d, 'a> {
     /// is `UNKNOWN_ID`.
     pub(crate) fn resolve_actor_place_id(&self) -> Result<&'a str, Reason> {
         let actor_id = self.intent.actor_id.as_ref().ok_or(Reason::Schema)?;
-        let place = self.world.actors().get::<component::Place>(actor_id);
-        place
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        let position = self.world.reader().get::<component::Position>(&entity_id);
+        position
             .place_id()
             .map(PlaceId::as_str)
             .ok_or(Reason::UnknownId)
