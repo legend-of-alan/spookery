@@ -13,6 +13,8 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
+use std::collections::BTreeMap;
+
 use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::change::{self, Change, ChangeValue};
@@ -79,7 +81,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     key.tags.push("weapon".to_string());
     let tale = pack_defs::story::Def {
         flag_ids: Vec::new(),
-        meter_bases: Default::default(),
+        meter_bases: BTreeMap::new(),
         name: "tale".to_string(),
     };
     defs.stories.insert("tale".into(), tale);

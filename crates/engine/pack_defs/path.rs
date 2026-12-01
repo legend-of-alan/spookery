@@ -13,7 +13,7 @@ pub struct Def {
     pub id: PathId,
     /// The flags it starts with.
     pub flag_ids: Vec<String>,
-    /// Each meter's starting base, where it is not the meter's own `base`.
+    /// The base each meter starts at, where it is not the meter's own `base`.
     pub meter_bases: BTreeMap<String, i64>,
     /// What a player reads for it at either end. Left out, each end reads the place it goes to.
     pub name: Option<String>,

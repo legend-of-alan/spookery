@@ -4,7 +4,7 @@ use serde_saphyr::Spanned;
 use spookery_protocol::{is_built_in, Seat};
 
 use crate::diagnostic::Diagnostic;
-use crate::game::component::Act;
+use crate::game::component;
 use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::pack_defs;
@@ -549,7 +549,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
 
 /// Refuses `busy`, which names an actor's action state in change keys, as a flag id.
 pub(in crate::loader) fn check_flag_id(flag_id: &str) -> Result<(), CompileError> {
-    if flag_id == Act::BUSY {
+    if flag_id == component::Act::BUSY {
         return Err(format!("flag id {flag_id} is not a flag").into());
     }
     Ok(())

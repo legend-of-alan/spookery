@@ -18,10 +18,9 @@ use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "story";
 
-/// Every `story/*.yaml` file in directory order: its rules compiled, its name added to
+/// Every `story/*.yaml` file in directory order: its rules compiled, its file added to
 /// `files_by_entity_id`, and its meters added to `meters` when those loaded. A file with an empty
-/// id, or an id an earlier file has, is refused
-/// and skipped. A pack without `story/` has none.
+/// id, or an id an earlier file has, is refused and skipped. A pack without `story/` has none.
 pub(super) fn load_dir(
     root: &Path,
     files_by_entity_id: &mut BTreeMap<entity::Id, String>,

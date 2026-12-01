@@ -137,15 +137,14 @@ fn list_rule_and_path_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, Stri
     rules.chain(paths)
 }
 
-/// Flag conds, on a rule or a path, a change rule's flag watch and a path's `revealed_by`,
-/// that name an id no rule sets, no `flags:` list starts with and `saved_flags` does not list, so
-/// its value never moves: most likely a misspelt id. `open` gets no warning here: the round sets
-/// it on paths, not through rules,
-/// and `find_missing_components` checks it in a cond.
+/// Flag conds, on a rule or a path, a change rule's flag watch and a path's `revealed_by`, that
+/// name an id no rule sets, no `flags:` list starts with and `saved_flags` does not list, so its
+/// value never moves: most likely a misspelt id. `open` gets no warning here: the round sets it on
+/// paths, not through rules, and `find_missing_components` checks it in a cond.
 fn find_unset_flags(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let start_flag_ids: BTreeSet<&str> = start_fields::list_entity_starts(defs)
-        .flat_map(|entity_start| entity_start.flag_ids.iter().map(String::as_str))
+    let start_flag_ids: BTreeSet<&str> = start_fields::list_start_values(defs)
+        .flat_map(|start_values| start_values.flag_ids.iter().map(String::as_str))
         .collect();
     let is_ever_set = |id| {
         saved_flags.contains(id)

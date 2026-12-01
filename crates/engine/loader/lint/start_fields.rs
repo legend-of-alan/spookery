@@ -8,17 +8,19 @@ use crate::loader::lint::entity_defs::EntityDefs;
 use crate::loader::lint::refuse_unknown_item;
 use crate::loader::rule_list::compile;
 use crate::loader::{map, world};
+use crate::pack_defs;
 use crate::pack_defs::entity::PlaceId;
 use crate::pack_defs::grammar::Object;
 use crate::pack_defs::rule::TargetKind;
 use crate::pack_defs::PackDefs;
 use crate::rules::meter;
 
-/// The refusals of every start field in `defs`. `files_by_entity_id` holds each
-/// actor's, place's and story's file.
+/// The refusals of every start field in `defs`. `files_by_entity_id` holds each actor's, place's
+/// and story's file, and `note_indexes_by_id` each note's index in `world/world.yaml`.
 pub(in crate::loader) fn run(
     defs: &PackDefs,
     files_by_entity_id: &BTreeMap<entity::Id, String>,
+    note_indexes_by_id: &BTreeMap<String, usize>,
 ) -> Vec<Diagnostic> {
     let entity_defs = EntityDefs {
         meters: &defs.meters,
@@ -29,8 +31,8 @@ pub(in crate::loader) fn run(
         stories: &defs.stories,
     };
     let mut diagnostics = Vec::new();
-    for entity_start in list_entity_starts(defs) {
-        let (file, key_prefix) = match &entity_start.entity_id {
+    for start_values in list_start_values(defs) {
+        let (file, key_prefix) = match &start_values.entity_id {
             entity::Id::World => (world::FILE, String::new()),
             entity::Id::Path(id) => {
                 let index = defs.paths.def_index_by_path_id[id];
@@ -38,43 +40,32 @@ pub(in crate::loader) fn run(
             }
             entity_id => (files_by_entity_id[entity_id].as_str(), String::new()),
         };
-        let mut push_refusal = |key: String, message: String, hint: &str| {
-            let key_path = format!("{key_prefix}{key}");
-            diagnostics.push(Diagnostic::schema_error(file, &message, hint).at_key_path(key_path));
-        };
-        check_flags(&entity_defs, &entity_start, &mut push_refusal);
-        check_meter_bases(defs, &entity_start, &mut push_refusal);
-        diagnostics.extend(find_bad_items(defs, &entity_start, file));
+        let pack_entry = PackEntry { file, key_prefix };
+        diagnostics.extend(find_unknown_place(defs, start_values.place_id, &pack_entry));
+        diagnostics.extend(find_bad_items(defs, &start_values, &pack_entry));
+        diagnostics.extend(find_bad_flags(&entity_defs, &start_values, &pack_entry));
+        diagnostics.extend(find_bad_meter_bases(defs, &start_values, &pack_entry));
     }
-    for (id, def) in &defs.cast {
-        let file = &files_by_entity_id[&entity::Id::Actor(id.clone())];
-        diagnostics.extend(find_unknown_place(defs, file, "place", &def.place_id));
-    }
-    diagnostics.extend(find_bad_notes(defs));
-    diagnostics
-}
-
-/// The refusals of the notes in `world/world.yaml` that name no cast member or no place.
-fn find_bad_notes(defs: &PackDefs) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
     for (id, note) in &defs.world.notes {
-        for to_id in (note.to_ids.iter()).filter(|to_id| !defs.cast.contains_key(*to_id)) {
-            let message = format!("to names '{to_id}', which is not a cast member");
-            diagnostics.push(
-                Diagnostic::schema_error(world::FILE, &message, "name a cast id")
-                    .at_key_path(format!("notes.{id}.to")),
-            );
-        }
-        diagnostics.extend(note.place_id.as_ref().and_then(|place_id| {
-            find_unknown_place(defs, world::FILE, &format!("notes.{id}.place"), place_id)
-        }));
+        let pack_entry = PackEntry {
+            file: world::FILE,
+            key_prefix: format!("notes[{}].", note_indexes_by_id[id]),
+        };
+        diagnostics.extend(find_unknown_to_ids(defs, note, &pack_entry));
+        diagnostics.extend(find_unknown_place(
+            defs,
+            note.place_id.as_ref(),
+            &pack_entry,
+        ));
     }
     diagnostics
 }
 
 /// What one entity starts with, whatever its kind.
-pub(super) struct EntityStart<'d> {
+pub(super) struct StartValues<'d> {
     entity_id: entity::Id,
+    /// `None` on a kind that has no place.
+    place_id: Option<&'d PlaceId>,
     pub(super) flag_ids: &'d [String],
     /// `None` on a kind that carries no items.
     item_counts: Option<&'d BTreeMap<String, u32>>,
@@ -82,122 +73,159 @@ pub(super) struct EntityStart<'d> {
 }
 
 /// The start fields of every cast member, place, path and story, and of the world.
-pub(super) fn list_entity_starts(defs: &PackDefs) -> impl Iterator<Item = EntityStart<'_>> {
-    let cast = defs.cast.iter().map(|(id, def)| EntityStart {
+pub(super) fn list_start_values(defs: &PackDefs) -> impl Iterator<Item = StartValues<'_>> {
+    let cast = defs.cast.iter().map(|(id, def)| StartValues {
         entity_id: entity::Id::Actor(id.clone()),
         flag_ids: &def.flag_ids,
+        place_id: Some(&def.place_id),
         item_counts: Some(&def.item_counts),
         meter_bases: &def.meter_bases,
     });
-    let places = defs.places.iter().map(|(id, def)| EntityStart {
+    let places = defs.places.iter().map(|(id, def)| StartValues {
         entity_id: entity::Id::Place(id.clone()),
         flag_ids: &def.flag_ids,
+        place_id: None,
         item_counts: Some(&def.item_counts),
         meter_bases: &def.meter_bases,
     });
-    let paths = defs.paths.iter().map(|def| EntityStart {
+    let paths = defs.paths.iter().map(|def| StartValues {
         entity_id: entity::Id::Path(def.id.clone()),
         flag_ids: &def.flag_ids,
+        place_id: None,
         item_counts: None,
         meter_bases: &def.meter_bases,
     });
-    let stories = defs.stories.iter().map(|(id, def)| EntityStart {
+    let stories = defs.stories.iter().map(|(id, def)| StartValues {
         entity_id: entity::Id::Story(id.clone()),
         flag_ids: &def.flag_ids,
+        place_id: None,
         item_counts: None,
         meter_bases: &def.meter_bases,
     });
-    let world = EntityStart {
+    let world = StartValues {
         entity_id: entity::Id::World,
         flag_ids: &defs.world.flag_ids,
+        place_id: None,
         item_counts: None,
         meter_bases: &defs.world.meter_bases,
     };
     (cast.chain(places).chain(paths).chain(stories)).chain([world])
 }
 
-/// The refusals of the items that do not exist or have count 0.
-fn find_bad_items(defs: &PackDefs, entity_start: &EntityStart, file: &str) -> Vec<Diagnostic> {
+/// The entry of a pack file that holds the start fields under check.
+struct PackEntry<'d> {
+    file: &'d str,
+    /// What a key path to one of its fields starts with, such as `paths[0].`.
+    key_prefix: String,
+}
+
+impl PackEntry<'_> {
+    fn refuse(&self, key: &str, message: String, hint: &str) -> Diagnostic {
+        Diagnostic::schema_error(self.file, &message, hint).at_key_path(self.build_key_path(key))
+    }
+
+    fn build_key_path(&self, key: &str) -> String {
+        format!("{}{key}", self.key_prefix)
+    }
+}
+
+/// A `place` that is not a place.
+fn find_unknown_place(
+    defs: &PackDefs,
+    place_id: Option<&PlaceId>,
+    pack_entry: &PackEntry,
+) -> Option<Diagnostic> {
+    let place_id = place_id.filter(|id| !defs.places.contains_key(*id))?;
+    let message = format!("place names '{place_id}', which is not a place");
+    Some(pack_entry.refuse("place", message, "name a place from world/places"))
+}
+
+/// Items that do not exist or have count 0.
+fn find_bad_items(
+    defs: &PackDefs,
+    start_values: &StartValues,
+    pack_entry: &PackEntry,
+) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for (item_id, count) in entity_start.item_counts.into_iter().flatten() {
-        let key_path = format!("items.{item_id}");
+    for (item_id, count) in start_values.item_counts.into_iter().flatten() {
+        let key = format!("items.{item_id}");
         if *count == 0 {
             let message = format!("item '{item_id}' has count 0");
             let hint = "set the count to 1 or more, or drop the item";
-            diagnostics.push(Diagnostic::schema_error(file, &message, hint).at_key_path(&key_path));
+            diagnostics.push(pack_entry.refuse(&key, message, hint));
         }
         if !defs.items.contains_key(item_id) {
-            diagnostics.push(refuse_unknown_item(file, item_id, &key_path));
+            let key_path = pack_entry.build_key_path(&key);
+            diagnostics.push(refuse_unknown_item(pack_entry.file, item_id, &key_path));
         }
     }
     diagnostics
 }
 
-/// Refuses `busy`, a flag listed twice, and a flag a path cannot carry.
-fn check_flags(
+/// `busy`, a flag listed twice, and a flag a path cannot carry.
+fn find_bad_flags(
     entity_defs: &EntityDefs,
-    entity_start: &EntityStart,
-    push_refusal: &mut impl FnMut(String, String, &str),
-) {
-    let entity_id = &entity_start.entity_id;
+    start_values: &StartValues,
+    pack_entry: &PackEntry,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
     let mut seen_flag_ids = BTreeSet::new();
-    for (index, flag_id) in entity_start.flag_ids.iter().enumerate() {
+    for (index, flag_id) in start_values.flag_ids.iter().enumerate() {
         let key = format!("flags[{index}]");
         if !seen_flag_ids.insert(flag_id) {
             let message = format!("flag '{flag_id}' is listed twice");
-            push_refusal(key, message, "keep one");
+            diagnostics.push(pack_entry.refuse(&key, message, "keep one"));
         } else if let Err(error) = compile::check_flag_id(flag_id) {
-            push_refusal(key, error.message, "drop it");
-        } else if let entity::Id::Path(path_id) = entity_id {
+            diagnostics.push(pack_entry.refuse(&key, error.message, "drop it"));
+        } else if let entity::Id::Path(path_id) = &start_values.entity_id {
             let of = Object::Path(path_id.clone());
             let reason = entity_defs.find_flag_not_carried_reason(&of, flag_id, TargetKind::None);
-            if let Some(reason) = reason {
-                let message = format!("{entity_id} names flag '{flag_id}', but {reason}");
-                push_refusal(key, message, "list only open, on a path with an if");
-            }
+            diagnostics.extend(reason.map(|reason| {
+                let message = format!("path:{path_id} names flag '{flag_id}', but {reason}");
+                pack_entry.refuse(&key, message, "list only open, on a path with an if")
+            }));
         }
     }
+    diagnostics
 }
 
-/// Refuses a base of a meter that is not one every actor carries, or that this entity does not
-/// carry, and a base outside `min` and `base_cap`.
-fn check_meter_bases(
+/// Bases of a meter that is not one every actor carries, or that this entity does not carry, and
+/// bases outside `min` and `base_cap`.
+fn find_bad_meter_bases(
     defs: &PackDefs,
-    entity_start: &EntityStart,
-    push_refusal: &mut impl FnMut(String, String, &str),
-) {
-    let entity_id = &entity_start.entity_id;
-    for (meter_id, base) in entity_start.meter_bases {
-        let key = format!("meter_bases.{meter_id}");
-        let def = (defs.get_meter_def(entity_id, meter_id)).filter(|def| def.entity_id.is_none());
-        match def {
-            None => push_refusal(
-                key,
-                format!(
-                    "meter_bases names '{meter_id}', but {entity_id} carries no such meter from rules/meters.yaml"
-                ),
+    start_values: &StartValues,
+    pack_entry: &PackEntry,
+) -> Vec<Diagnostic> {
+    let entity_id = &start_values.entity_id;
+    let mut diagnostics = Vec::new();
+    for (meter_id, base) in start_values.meter_bases {
+        let def = defs.get_meter_def(entity_id, meter_id);
+        let (message, hint) = match def.filter(|def| def.entity_id.is_none()) {
+            None => (
+                format!("meter_bases names '{meter_id}', but {entity_id} carries no such meter from rules/meters.yaml"),
                 "name a meter from rules/meters.yaml on a cast member, or set base in the meter's own row",
             ),
-            Some(def) if !meter::is_storable(def, *base, 0) => push_refusal(
-                key,
+            Some(def) if !meter::is_storable(def, *base, 0) => (
                 format!("meter_bases sets '{meter_id}' to {base}, outside min and base_cap"),
                 "set it between min and base_cap",
             ),
-            Some(_) => {}
-        }
+            Some(_) => continue,
+        };
+        diagnostics.push(pack_entry.refuse(&format!("meter_bases.{meter_id}"), message, hint));
     }
+    diagnostics
 }
 
-/// The refusal of `place_id` at `key_path` when it is not a place.
-fn find_unknown_place(
+/// Ids in a note's `to` that are not in the cast.
+fn find_unknown_to_ids(
     defs: &PackDefs,
-    file: &str,
-    key_path: &str,
-    place_id: &PlaceId,
-) -> Option<Diagnostic> {
-    (!defs.places.contains_key(place_id)).then(|| {
-        let message = format!("place names '{place_id}', which is not a place");
-        Diagnostic::schema_error(file, &message, "name a place from world/places")
-            .at_key_path(key_path)
-    })
+    note: &pack_defs::world::Note,
+    pack_entry: &PackEntry,
+) -> Vec<Diagnostic> {
+    let unknown_ids = note.to_ids.iter().filter(|id| !defs.cast.contains_key(*id));
+    let refuse = |id| {
+        let message = format!("to names '{id}', which is not a cast member");
+        pack_entry.refuse("to", message, "name a cast id")
+    };
+    unknown_ids.map(refuse).collect()
 }

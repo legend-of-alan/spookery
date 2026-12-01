@@ -14,7 +14,7 @@ pub struct Def {
     pub item_counts: BTreeMap<String, u32>,
     /// The flags it starts with.
     pub flag_ids: Vec<String>,
-    /// Each meter's starting base, where it is not the meter's own `base`.
+    /// The base each meter starts at, where it is not the meter's own `base`.
     pub meter_bases: BTreeMap<String, i64>,
     /// The name a player reads, the id when the pack gives none.
     pub name: String,

@@ -31,12 +31,12 @@ use lint::{find_unknown_modifiers, find_unknown_path_ids, find_unknown_rule_item
 use pack_files::{collect_files, collect_markdown_files, read_text};
 use refusal::{Diagnostics, FileText, Locator};
 
-/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places
-/// under `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
-/// `rules/meters.yaml`, then each cast and place file's own meters; the optional `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or
-/// `rules/budget.yaml`; verbs; `story/` and each story's own meters; rule ids across files;
-/// the budget; lints across files; and `checkpoint_every`. A pack with none of those then has its
-/// start fields checked.
+/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
+/// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
+/// `rules/meters.yaml`, then each cast and place file's own meters; the optional
+/// `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or `rules/budget.yaml`; verbs; `story/` and
+/// each story's own meters; rule ids across files; the budget; lints across files; and
+/// `checkpoint_every`. When none of those report a diagnostic, its start fields are checked.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
@@ -80,7 +80,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let world = if root.join(world::FILE).is_file() {
         diagnostics.keep(read_text(root, world::FILE).and_then(|text| world::load(&text)))
     } else {
-        Some(pack_defs::world::Def::default())
+        Some(Default::default())
     };
     let file = "rules/meters.yaml";
     let mut meters =
@@ -172,7 +172,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     diagnostics.into_result(())?;
     let (
         Some(pack),
-        Some(world),
+        Some((world, note_indexes_by_id)),
         Some(paths),
         Some(meters),
         Some(world_meters),
@@ -208,7 +208,11 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         gm_notes: pack.gm_notes,
     };
     let mut diagnostics = Diagnostics::default();
-    diagnostics.extend(start_fields::run(&defs, &files_by_entity_id));
+    diagnostics.extend(start_fields::run(
+        &defs,
+        &files_by_entity_id,
+        &note_indexes_by_id,
+    ));
     diagnostics.into_result(defs)
 }
 
