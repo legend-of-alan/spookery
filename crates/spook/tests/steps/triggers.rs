@@ -864,7 +864,7 @@ pub(crate) fn edit_table(
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
     let mut now = ecs::World::new(save);
     let mut seated = Presence::default();
-    support::spawn_defs(pack, &mut now.writer());
+    support::spawn_and_migrate(pack, &mut now.writer());
     edit(&mut now.writer(), &mut seated);
     remember_presence(world, pack, seated);
     now.writer()

@@ -206,10 +206,9 @@ pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> 
         };
         let position = position
             .get()
-            .filter(|position| position.is_known(defs, world.reader()));
+            .filter(|position| position.exists(defs, world.reader()));
         if let Some(place_id) = position.and_then(component::Position::place_id) {
-            let exits = list_visible_exits(defs, world, actor_id);
-            let path_ids = exits.into_iter().map(|exit| exit.path_id).collect();
+            let path_ids = list_visible_path_ids(defs, world, actor_id);
             seen.push((entity_id.clone(), place_id.clone(), path_ids));
         }
     }
@@ -217,6 +216,16 @@ pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> 
         (world.get_mut::<component::Visit>(&entity_id)).set(place_id.as_str(), path_ids)?;
     }
     Ok(())
+}
+
+/// The paths of the exits this actor sees, as their visit to the place keeps them.
+pub(crate) fn list_visible_path_ids(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    actor_id: &ActorId,
+) -> Vec<String> {
+    let exits = list_visible_exits(defs, world, actor_id).into_iter();
+    exits.map(|exit| exit.path_id).collect()
 }
 
 /// The exits of this actor's place that they are allowed to see.

@@ -54,7 +54,8 @@ pub struct MigrateRecord {
     /// despawned none.
     #[serde(rename = "despawned", default, skip_serializing_if = "Vec::is_empty")]
     pub despawned_entity_ids: Vec<entity::Id>,
-    /// The migrate started from a hand-edited save, and a checkpoint of its result follows it.
+    /// The migrate started from a hand-edited save, or built the starting save again, and a
+    /// checkpoint of its result follows it.
     /// Omitted when false, so a plain migrate keeps its bytes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub edited: bool,

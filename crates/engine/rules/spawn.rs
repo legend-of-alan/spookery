@@ -46,8 +46,7 @@ pub(crate) fn spawn(
                 let place_id = def.place_id.as_str();
                 (world.get_mut::<component::Position>(entity_id)).set(place_id)?;
                 if control_type == component::ControlType::Pc {
-                    let exits = travel::list_visible_exits(defs, world, actor_id);
-                    let path_ids = exits.into_iter().map(|exit| exit.path_id).collect();
+                    let path_ids = travel::list_visible_path_ids(defs, world, actor_id);
                     (world.get_mut::<component::Visit>(entity_id)).set(place_id, path_ids)?;
                 }
             }

@@ -120,7 +120,7 @@ pub(crate) fn find_stale_modifiers<'w>(
         .collect()
 }
 
-/// Each meter an entity carries and the save has no row for, at the base the pack gives it. An
+/// Each meter an entity carries and the save has no row for, at its def's `base`. An
 /// entity the pack no longer defines is left out.
 fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMeter> {
     let mut missing_meters = Vec::new();
@@ -142,7 +142,7 @@ fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMe
 }
 
 /// What a migrate of `world` to the pack changes: each stale modifier and meter off, each entity
-/// the pack no longer defines despawned, and each missing meter at its base. It spawns nothing.
+/// the pack no longer defines despawned, and each missing meter at its def's `base`. It spawns nothing.
 pub(crate) fn build_migrate_record(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -247,9 +247,9 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
     diagnostics.extend(check_store::<Modifier>(reader));
     diagnostics.extend(check_store::<component::Flag>(reader));
     diagnostics.extend(check_store::<component::Note>(reader));
-    let mut refuse_missing_row = |store_id: &str, entity_id: &entity::Id, what: &str| {
-        let message = format!("{} has no {what}", render_entity(entity_id));
-        let hint = format!("give every actor a {what}");
+    let mut refuse_missing_row = |store_id: &str, entity_id: &entity::Id, component_name: &str| {
+        let message = format!("{} has no {component_name}", render_entity(entity_id));
+        let hint = format!("give every actor a {component_name}");
         let diagnostic = Diagnostic::schema_error(FILE, &message, &hint);
         diagnostics.push(diagnostic.at_key_path(format!("{store_id}.{entity_id}")));
     };
@@ -272,7 +272,7 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
     for (entity_id, position) in reader.query::<&component::Position>().iter() {
         if let Some(position) = position
             .get()
-            .filter(|position| !position.is_known(defs, reader))
+            .filter(|position| !position.exists(defs, reader))
         {
             let message = format!(
                 "{} is at '{position}', which does not exist",
@@ -372,18 +372,18 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
 /// not there.
 fn check_entity_ids(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<Diagnostic> {
     let (def_ids, entity_ids) = (defs.list_def_ids(), world.reader().entity_ids());
-    let refuse = |entity_id: &entity::Id, problem: &str| {
-        let message = format!("{} {problem}", render_entity(entity_id));
+    let build_diagnostic = |entity_id: &entity::Id, message_end: &str| {
+        let message = format!("{} {message_end}", render_entity(entity_id));
         Diagnostic::schema_error(FILE, &message, "run spook migrate")
             .at_key_path(format!("entity_ids.{entity_id}"))
     };
     let unknown_ids = entity_ids.difference(&def_ids);
     let mut diagnostics: Vec<Diagnostic> = unknown_ids
-        .map(|id| refuse(id, "is in entity_ids, but the pack does not define it"))
+        .map(|id| build_diagnostic(id, "is in entity_ids, but the pack does not define it"))
         .collect();
     if world.round_index == 0 {
         let missing_ids = def_ids.difference(entity_ids);
-        diagnostics.extend(missing_ids.map(|id| refuse(id, "is not in entity_ids")));
+        diagnostics.extend(missing_ids.map(|id| build_diagnostic(id, "is not in entity_ids")));
     }
     diagnostics
 }

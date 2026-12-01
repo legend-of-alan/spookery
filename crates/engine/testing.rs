@@ -268,7 +268,7 @@ pub fn write_save(pack: &Path, save: &Save) {
 
 /// Before round 1, spawn each entity the pack's files define and the save lacks, then migrate the
 /// save to the pack, keeping its other rows. A pack that does not load is left as it is.
-pub fn spawn_defs(pack: &Path, world: &mut ecs::Writer<'_, Save>) {
+pub fn spawn_and_migrate(pack: &Path, world: &mut ecs::Writer<'_, Save>) {
     let Ok(defs) = crate::loader::run(pack) else {
         return;
     };
@@ -293,27 +293,19 @@ pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
     let save = crate::store::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
     let mut world = ecs::World::new(save);
-    spawn_defs(pack, &mut world.writer());
+    spawn_and_migrate(pack, &mut world.writer());
     edit(&mut world.writer());
     world.writer().accept();
+    let pack_rev = crate::loader::hash(pack);
+    let pack_rev = pack_rev.unwrap_or_else(|err| panic!("rev {}: {err}", pack.display()));
+    world.writer().set_pack_rev(pack_rev);
     write_save(pack, &world);
-    stamp_pack_rev(pack);
 }
 
 /// Stamp the save with the pack's revision, as its file holds it: the pack need not load. Before
 /// round 1 the save of a pack that loads is brought to the pack's files first.
 pub fn stamp_pack_rev(pack: &Path) {
-    let path = pack.join(crate::store::save::FILE);
-    let text =
-        fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-    let save = crate::store::save::parse(&text)
-        .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
-    let mut world = ecs::World::new(save);
-    spawn_defs(pack, &mut world.writer());
-    let pack_rev = crate::loader::hash(pack);
-    let pack_rev = pack_rev.unwrap_or_else(|err| panic!("rev {}: {err}", pack.display()));
-    world.writer().set_pack_rev(pack_rev);
-    write_save(pack, &world);
+    edit_save(pack, |_| {});
 }
 
 pub fn append(path: &Path, extra: &str) {

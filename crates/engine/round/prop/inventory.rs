@@ -71,13 +71,13 @@ fn apply_changes(
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");
-        let known = world.reader().contains(&step.entity_id);
+        let exists = world.reader().contains(&step.entity_id);
         let count = count_item(&world, &step.entity_id, &step.id);
         let outcome = build_item_effect(step).apply(defs, &mut world, &nobody, &intent);
         assert_no_stored_zero(&world)?;
-        if !known {
+        if !exists {
             if outcome.is_ok() {
-                return fail("an unknown entity accepted an item effect");
+                return fail("an entity that does not exist accepted an item effect");
             }
             assert_same_save(&world, &before)?;
             continue;

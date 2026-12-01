@@ -123,7 +123,7 @@ impl Position {
     }
 
     /// Where they stand exists: their place, or their path walked toward where they head.
-    pub(crate) fn is_known(&self, defs: &PackDefs, reader: ecs::Reader<'_, Save>) -> bool {
+    pub(crate) fn exists(&self, defs: &PackDefs, reader: ecs::Reader<'_, Save>) -> bool {
         match self {
             Position::Place(id) => reader.contains(&entity::Id::Place(id.clone())),
             Position::Path { .. } => {

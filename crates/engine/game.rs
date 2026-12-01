@@ -65,7 +65,6 @@ pub struct Save {
     /// Ticks since the world started.
     pub world_time: u64,
     pub last_round_at: String,
-    /// The ids of the entities that exist.
     #[serde(default, with = "entity::rows::ids")]
     entity_ids: undo::Store<BTreeSet<entity::Id>>,
     #[serde(default, with = "entity::rows::values")]

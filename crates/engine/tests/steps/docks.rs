@@ -348,7 +348,7 @@ Rowan.
     }
     let rev = loader::hash(&pack).unwrap();
     let mut world = build_empty_world("ex", &rev);
-    support::spawn_defs(&pack, &mut world.writer());
+    support::spawn_and_migrate(&pack, &mut world.writer());
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
     let cast_before = fs::read(pack.join("cast/rowan.md")).unwrap();
@@ -460,7 +460,7 @@ rules:
     }
     let rev = loader::hash(&pack).unwrap();
     let mut world = build_empty_world("crowd", &rev);
-    support::spawn_defs(&pack, &mut world.writer());
+    support::spawn_and_migrate(&pack, &mut world.writer());
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     play_empty_round(&pack);
     let world = replay_world(&pack);

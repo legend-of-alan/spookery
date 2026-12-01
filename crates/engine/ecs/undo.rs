@@ -53,7 +53,6 @@ impl<K: Ord + Clone, V: PartialEq> Entries for BTreeMap<K, V> {
     }
 }
 
-/// A set, each key in it or not.
 impl<K: Ord + Clone> Entries for BTreeSet<K> {
     type Key = K;
     type Value = ();

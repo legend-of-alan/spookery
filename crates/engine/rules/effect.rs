@@ -312,7 +312,7 @@ fn move_to(
     if position.ok_or(Reason::UnknownId)? != from {
         return Err(Reason::OutOfRange);
     }
-    if !to.is_known(defs, reader) {
+    if !to.exists(defs, reader) {
         return Err(Reason::NoExit);
     }
     (world.get_mut::<component::Position>(&entity_id)).set(to.clone())

@@ -296,16 +296,18 @@ fn build_worked_example_row() -> String {
 /// Puts a meter row the pack does not define in the save as its file holds it.
 #[when(expr = "the save gives meters to {word}")]
 fn the_save_gives_meters_to(world: &mut World, entity_text: String) {
-    let pack = host::find_pack(world).to_path_buf();
-    let mut save = support::read_save_json(&pack);
-    save["meters"][entity_text] = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });
-    support::write_save(&pack, &serde_json::from_value(save).unwrap());
+    let row = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });
+    put_save_row(world, "meters", &entity_text, row);
 }
 
 #[when(expr = "the save gives flag lit to {word}")]
 fn the_save_gives_flag_lit_to(world: &mut World, entity_text: String) {
-    let pack = host::find_pack(world).to_path_buf();
-    let mut save = support::read_save_json(&pack);
-    save["flags"][entity_text] = serde_json::json!(["lit"]);
-    support::write_save(&pack, &serde_json::from_value(save).unwrap());
+    put_save_row(world, "flags", &entity_text, serde_json::json!(["lit"]));
+}
+
+fn put_save_row(world: &World, store_id: &str, entity_text: &str, row: serde_json::Value) {
+    let pack = host::find_pack(world);
+    let mut save = support::read_save_json(pack);
+    save[store_id][entity_text] = row;
+    support::write_save(pack, &serde_json::from_value(save).unwrap());
 }

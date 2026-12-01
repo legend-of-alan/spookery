@@ -91,11 +91,16 @@ fn load_instance_to_migrate(
     if has_round {
         return Ok((instance, edited));
     }
+    Ok((build_starting_instance(&instance)?, true))
+}
+
+/// `instance`'s starting save, spawned from its defs. Only the header is kept.
+fn build_starting_instance(instance: &game::Instance) -> Result<game::Instance, Reason> {
     let starting_save = instance.world().copy_header();
     let mut instance = game::Instance::new(starting_save, Arc::clone(instance.defs()));
     let (defs, mut world) = instance.split_mut();
     rules::spawn(defs, &mut world, &defs.list_def_ids())?;
-    Ok((instance, true))
+    Ok(instance)
 }
 
 /// The journal tip in memory and unchecked. Migrate checks it after adding its meters.
