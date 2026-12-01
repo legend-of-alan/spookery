@@ -78,6 +78,8 @@ fn compile(index: usize, entry: &PathYaml) -> Result<pack_defs::path::Def, Vec<D
     diagnostics.into_result(())?;
     let path_def = pack_defs::path::Def {
         id,
+        flag_ids: entry.flag_ids.clone(),
+        meter_bases: entry.meter_bases.clone(),
         name: entry.name.clone(),
         end_place_ids,
         bidirectional,
@@ -180,6 +182,10 @@ struct Yaml {
 struct PathYaml {
     path: String,
     id: Option<String>,
+    #[serde(rename = "flags", default)]
+    flag_ids: Vec<String>,
+    #[serde(default)]
+    meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
     cost: Option<rule_list::parse::CostYaml>,
     #[serde(default, rename = "if")]

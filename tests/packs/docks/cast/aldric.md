@@ -2,6 +2,7 @@
 schema: cast
 id: aldric
 control_type: npc
+place: docks_shop
 name: Aldric
 idle:
   eligible: false

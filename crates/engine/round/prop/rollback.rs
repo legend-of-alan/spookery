@@ -78,6 +78,8 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let key = defs.items.get_mut("brass_key").expect("the brass key");
     key.tags.push("weapon".to_string());
     let tale = pack_defs::story::Def {
+        flag_ids: Vec::new(),
+        meter_bases: Default::default(),
         name: "tale".to_string(),
     };
     defs.stories.insert("tale".into(), tale);

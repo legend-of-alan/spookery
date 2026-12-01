@@ -20,10 +20,12 @@ const SCHEMA: &str = "place";
 /// every actor carries have loaded.
 pub(super) type MetersByFile = Vec<(String, BTreeMap<String, pack_defs::meter::Def>)>;
 
-/// One place page into `places` and its meters into `meters`, and its rules.
+/// One place page into `places`, its file into `files_by_entity_id` and its meters into `meters`,
+/// and its rules.
 pub(super) fn add(
     page: Page,
     places: &mut BTreeMap<PlaceId, pack_defs::place::Def>,
+    files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     meters: &mut MetersByFile,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
@@ -41,13 +43,17 @@ pub(super) fn add(
         return None;
     }
     let id: PlaceId = yaml.id.clone().into();
-    let entity_id = Some(entity::Id::Place(id.clone()));
-    if let Some(own) = diagnostics.keep(meters::compile(&page_text, yaml.meters, entity_id)) {
+    let entity_id = entity::Id::Place(id.clone());
+    files_by_entity_id.insert(entity_id.clone(), page.file.clone());
+    if let Some(own) = diagnostics.keep(meters::compile(&page_text, yaml.meters, Some(entity_id))) {
         meters.push((page.file.clone(), own));
     }
     places.insert(
         id,
         pack_defs::place::Def {
+            item_counts: yaml.item_counts,
+            flag_ids: yaml.flag_ids,
+            meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or_else(|| yaml.id.clone()),
             body: page.body,
         },
@@ -77,6 +83,12 @@ struct Yaml {
     #[serde(rename = "schema")]
     _schema: String,
     id: String,
+    #[serde(rename = "items", default)]
+    item_counts: BTreeMap<String, u32>,
+    #[serde(rename = "flags", default)]
+    flag_ids: Vec<String>,
+    #[serde(default)]
+    meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
     #[serde(default)]
     meters: Vec<MeterYaml>,

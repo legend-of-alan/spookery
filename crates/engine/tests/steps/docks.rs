@@ -323,8 +323,6 @@ schema: pack
 id: ex
 title: Ex
 system: ex
-start:
-  place: gate
 ",
     );
     write_text(
@@ -351,6 +349,7 @@ A gate.
 schema: cast
 id: rowan
 control_type: pc_template
+place: gate
 name: Rowan
 ---
 Rowan.
@@ -433,8 +432,6 @@ schema: pack
 id: crowd
 title: Crowd
 system: crowd
-start:
-  place: yard
 ",
     );
     write_text(
@@ -465,6 +462,7 @@ A yard.
 schema: cast
 id: {id}
 control_type: npc
+place: yard
 idle:
   eligible: true
 rules:

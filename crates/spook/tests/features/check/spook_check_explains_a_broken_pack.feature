@@ -97,6 +97,28 @@ Feature: spook check explains a broken pack
       | a cast id bob:                      | cast/bob.md                | SCHEMA            | id bob: contains ':', which                              |
       | a saved actor world                 | state/save.yaml            | SCHEMA            | the world cannot have control_types                      |
       | a saved actor x:                    | state/save.yaml            | SCHEMA            | 'x:' is not an entity id                                 |
+      | an unknown start item               | cast/pc-rowan.md           | SCHEMA            | items.ghost: unknown item 'ghost'                        |
+      | an items list on a path             | world/map.yaml             | SCHEMA            | unknown field 'items'                                    |
+      | an items list on a story            | story/ending.yaml          | SCHEMA            | unknown field 'items'                                    |
+      | an items list on the world          | world/world.yaml           | SCHEMA            | unknown field 'items'                                    |
+      | a cast place that is no place       | cast/pc-rowan.md           | SCHEMA            | place: place names 'nowhere', which is not a place       |
+      | a note place that is no place       | world/world.yaml           | SCHEMA            | notes.note_ledger_short.place: place names 'nowhere', which is not a place |
+      | a cast file with no place           | cast/pc-rowan.md           | SCHEMA            | missing field 'place'                                    |
+      | a start item count of 0             | world/places/wheel_shed.md | SCHEMA            | items.chock: item 'chock' has count 0                                            |
+      | a start flag busy                   | world/world.yaml           | SCHEMA            | flags[0]: flag id busy is not a flag                     |
+      | a path start flag besides open      | world/map.yaml             | SCHEMA            | paths[1].flags[0]: path:stairs names flag 'sealed', but a path carries only the flag 'open' |
+      | a start flag on a path with no if   | world/map.yaml             | SCHEMA            | paths[0].flags[0]: path:docks_shop.docks_street names flag 'open', but path:docks_shop.docks_street has no if |
+      | a start flag listed twice           | world/places/loft.md       | SCHEMA            | flags[1]: flag 'dusty' is listed twice                   |
+      | a start base of an unknown meter    | cast/pc-rowan.md           | SCHEMA            | meter_bases.ghost: meter_bases names 'ghost', but rowan carries no such meter from rules/meters.yaml |
+      | a start base of the actor's own meter | cast/pc-rowan.md           | SCHEMA            | meter_bases.assassination_debt: meter_bases names 'assassination_debt', but rowan carries no such meter from rules/meters.yaml |
+      | a start base of a place's own meter | world/places/docks_shop.md | SCHEMA            | meter_bases.comfort: meter_bases names 'comfort', but place:docks_shop carries no such meter from rules/meters.yaml |
+      | a start base of a world meter       | world/world.yaml           | SCHEMA            | meter_bases.dawn: meter_bases names 'dawn', but world carries no such meter from rules/meters.yaml |
+      | a start base on a path              | world/map.yaml             | SCHEMA            | paths[0].meter_bases.vigor: meter_bases names 'vigor', but path:docks_shop.docks_street carries no such meter from rules/meters.yaml |
+      | a start base on a story             | story/ending.yaml          | SCHEMA            | meter_bases.vigor: meter_bases names 'vigor', but story:ending carries no such meter from rules/meters.yaml |
+      | a start base above base_cap         | cast/pc-rowan.md           | SCHEMA            | meter_bases.might: meter_bases sets 'might' to 41, outside min and base_cap |
+      | a start note to nobody              | world/world.yaml           | SCHEMA            | notes[0]: a note needs id, text, and to                  |
+      | a start note to a stranger          | world/world.yaml           | SCHEMA            | notes.note_ledger_short.to: to names 'ghost', which is not a cast member |
+      | a start note listed twice           | world/world.yaml           | SCHEMA            | note 'note_ledger_short' is listed twice                 |
 
   Scenario: Two problems in two files are both reported
     Given a docks table
@@ -149,7 +171,7 @@ Feature: spook check explains a broken pack
 
   Scenario: An unreachable place is a warning and the check still exits 0
     Given a docks table
-    When the street exit is removed
+    When the wheel shed's exit is removed
     And the pack_rev is restamped
     And the operator runs spook check
     Then the check exits 0
@@ -159,7 +181,7 @@ Feature: spook check explains a broken pack
     When the operator runs spook check --json
     Then the check exits 0
     And stdout is a JSON array of diagnostics
-    And a JSON diagnostic has code "WARNING" file "world/places" path "docks_street" and null line and column
+    And a JSON diagnostic has code "WARNING" file "world/places" path "wheel_shed" and null line and column
     And stderr is empty
 
   Scenario Outline: Teleport in verbs.yaml is a warning and the check still exits 0
@@ -182,26 +204,28 @@ Feature: spook check explains a broken pack
       | at once                 |
       | inside a nested attempt |
 
-  Scenario Outline: A flag <reader> names that no rule sets and no save holds is a warning
+  Scenario Outline: A flag <reader> names that no rule or flags list sets and no save holds is a warning
     Given a docks table
     When <reader> names flag "sealed", which no rule sets
     And the pack_rev is restamped
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
-    And the report says "flag 'sealed', which no rule sets and no save holds"
+    And the report says "flag 'sealed', which no rule or flags list sets and no save holds"
     When the operator runs spook check --json
     Then the JSON array is one diagnostic code "WARNING" file "<file>" path "<path>"
-    When the save gives rowan the flag "sealed"
+    When <setter> gives rowan the flag "sealed"
+    And the pack_rev is restamped
     And the operator runs spook check --json
     Then the check exits 0
     And stdout says "[]"
 
     Examples:
-      | reader                | file             | path                 |
-      | a verb's if           | rules/verbs.yaml | rules[8].if          |
-      | an exit's revealed_by | world/map.yaml   | paths[7].revealed_by |
-      | a change rule's when  | story/watch.yaml | rules[0].when        |
+      | reader                | file             | path                 | setter            |
+      | a verb's if           | rules/verbs.yaml | rules[8].if          | the save          |
+      | an exit's revealed_by | world/map.yaml   | paths[7].revealed_by | the save          |
+      | a change rule's when  | story/watch.yaml | rules[0].when        | the save          |
+      | a verb's if           | rules/verbs.yaml | rules[8].if          | rowan's cast file |
 
   Scenario: A change rule that watches an exit's open passes check
     Given a docks table

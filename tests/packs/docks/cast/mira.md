@@ -2,6 +2,7 @@
 schema: cast
 id: mira
 control_type: npc
+place: mira_rooms
 name: Mira
 idle:
   eligible: true

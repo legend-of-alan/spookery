@@ -73,6 +73,11 @@ pub(crate) fn replace_in_file(path: &Path, from: &str, to: &str) {
     fs::write(path, text.replacen(from, to, 1)).unwrap();
 }
 
+/// Writes `added` after `line` in the file at `path`.
+pub(crate) fn add_after(path: &Path, line: &str, added: &str) {
+    replace_in_file(path, line, &format!("{line}{added}"));
+}
+
 /// Adds `actor` to the save as a pc in the shop, whether or not the cast has them.
 fn add_saved_actor(pack: &Path, actor: &str) {
     for (after, row) in [
@@ -493,20 +498,48 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a cast id world" => write_file(
             pack,
             "cast/world.md",
-            "---\nschema: cast\nid: world\ncontrol_type: npc\nname: World\nidle:\n  eligible: false\n---\nReserved.\n",
+            "---\nschema: cast\nid: world\ncontrol_type: npc\nplace: docks_shop\nname: World\nidle:\n  eligible: false\n---\nReserved.\n",
         ),
         "a cast id place:x" => write_file(
             pack,
             "cast/x.md",
-            "---\nschema: cast\nid: place:x\ncontrol_type: npc\nname: X\n---\nA place's id.\n",
+            "---\nschema: cast\nid: place:x\ncontrol_type: npc\nplace: docks_shop\nname: X\n---\nA place's id.\n",
         ),
         "a cast id bob:" => write_file(
             pack,
             "cast/bob.md",
-            "---\nschema: cast\nid: \"bob:\"\ncontrol_type: npc\nname: Bob\n---\nA colon.\n",
+            "---\nschema: cast\nid: \"bob:\"\ncontrol_type: npc\nplace: docks_shop\nname: Bob\n---\nA colon.\n",
         ),
         "a saved actor x:" => add_saved_actor(pack, "\"x:\""),
         "a saved actor world" => add_saved_actor(pack, "world"),
+        "an unknown start item" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "items:\n  ghost: 1\n"),
+        "an items list on a path" => add_after(&pack.join("world/map.yaml"), "    id: stairs\n", "    items:\n      tonic: 1\n"),
+        "an items list on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "items:\n  tonic: 1\n"),
+        "an items list on the world" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "items:\n  tonic: 1\n"),
+        "a cast place that is no place" => replace_in_file(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "place: nowhere\n"),
+        "a note place that is no place" => add_after(&pack.join("world/world.yaml"), "  - id: note_ledger_short\n", "    place: nowhere\n"),
+        "a cast file with no place" => replace_in_file(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", ""),
+        "a start item count of 0" => replace_in_file(&pack.join("world/places/wheel_shed.md"), "  chock: 1\n", "  chock: 0\n"),
+        "a start flag busy" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "flags:\n  - busy\n"),
+        "a path start flag besides open" => add_after(&pack.join("world/map.yaml"), "    id: stairs\n", "    flags:\n      - sealed\n"),
+        "a start flag on a path with no if" => add_after(&pack.join("world/map.yaml"), "  - path: docks_shop <-> docks_street\n", "    flags:\n      - open\n"),
+        "a start flag listed twice" => replace_in_file(&pack.join("world/places/loft.md"), "name: Loft\n", "flags:\n  - dusty\n  - dusty\nname: Loft\n"),
+        "a start base of an unknown meter" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  ghost: 1\n"),
+        "a start base of the actor's own meter" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  assassination_debt: 1\n"),
+        "a start base of a place's own meter" => add_after(&pack.join("world/places/docks_shop.md"), "  lamp_oil: 4\n", "meter_bases:\n  comfort: 1\n"),
+        "a start base of a world meter" => {
+            write_world_dawn(pack);
+            add_after(&pack.join("world/world.yaml"), "schema: world\n", "meter_bases:\n  dawn: 1\n");
+        }
+        "a start base on a path" => add_after(&pack.join("world/map.yaml"), "  - path: docks_shop <-> docks_street\n", "    meter_bases:\n      vigor: 1\n"),
+        "a start base on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "meter_bases:\n  vigor: 1\n"),
+        "a start base above base_cap" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  might: 41\n"),
+        "a start note to nobody" => replace_in_file(&pack.join("world/world.yaml"), "    to:\n      - mira\n", "    to: []\n"),
+        "a start note to a stranger" => replace_in_file(&pack.join("world/world.yaml"), "      - mira\n", "      - ghost\n"),
+        "a start note listed twice" => crate::support::append(
+            &pack.join("world/world.yaml"),
+            "  - id: note_ledger_short\n    to: [mira]\n    text: Again.\n",
+        ),
         other => panic!("unknown breakage {other}"),
     }
 }

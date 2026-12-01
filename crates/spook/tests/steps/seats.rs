@@ -140,6 +140,7 @@ fn a_docks_table_whose_pack_defines_four_pcs(world: &mut World) {
 schema: cast
 id: lark
 control_type: pc_template
+place: docks_street
 name: Lark
 idle:
   eligible: false

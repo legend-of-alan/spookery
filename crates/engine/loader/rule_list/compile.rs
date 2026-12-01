@@ -4,6 +4,7 @@ use serde_saphyr::Spanned;
 use spookery_protocol::{is_built_in, Seat};
 
 use crate::diagnostic::Diagnostic;
+use crate::game::component::Act;
 use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::pack_defs;
@@ -17,7 +18,8 @@ use crate::rules::expr;
 
 use super::compile;
 use super::parse::{
-    ChangeYaml, CondYaml, CostYaml, CountsYaml, EffectYaml, ExprYaml, IfYaml, RuleYaml, WhenYaml,
+    ChangeYaml, CondYaml, CostYaml, CountsYaml, EffectYaml, ExprYaml, IfYaml, NoteYaml, RuleYaml,
+    WhenYaml,
 };
 
 pub(in crate::loader) fn rules(
@@ -455,14 +457,14 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             add: meter.add.as_ref().map(compile::expr).transpose()?,
             set: meter.set.as_ref().map(compile::expr).transpose()?,
         },
-        EffectYaml::Flag(flag) if flag.id == "busy" => {
-            return Err("flag id busy is not a flag".into());
+        EffectYaml::Flag(flag) => {
+            compile::check_flag_id(&flag.id)?;
+            EffectTemplate::Flag {
+                of: compile::parse_object(&flag.of)?,
+                id: flag.id.clone(),
+                value: flag.value,
+            }
         }
-        EffectYaml::Flag(flag) => EffectTemplate::Flag {
-            of: compile::parse_object(&flag.of)?,
-            id: flag.id.clone(),
-            value: flag.value,
-        },
         EffectYaml::Modifier(modifier) => {
             let ticks = compile::expr(&modifier.ticks)?;
             if ticks.eval_constant().is_some_and(|ticks| ticks < 1) {
@@ -486,17 +488,15 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             },
             teleport: location.teleport,
         },
-        EffectYaml::Note(note)
-            if note.id.is_empty() || note.text.is_empty() || note.to_ids.is_empty() =>
-        {
-            return Err("a note needs id, text, and to".into());
+        EffectYaml::Note(note) => {
+            compile::check_note(note)?;
+            EffectTemplate::Note {
+                id: note.id.clone(),
+                to_ids: note.to_ids.clone(),
+                place_id: note.place_id.clone(),
+                text: note.text.clone(),
+            }
         }
-        EffectYaml::Note(note) => EffectTemplate::Note {
-            id: note.id.clone(),
-            to_ids: note.to_ids.clone(),
-            place_id: note.place_id.clone(),
-            text: note.text.clone(),
-        },
         EffectYaml::Narrate(narrate) => EffectTemplate::Narrate {
             to: match narrate.to.as_deref() {
                 Some("here") => NarrateAudience::Here,
@@ -545,6 +545,22 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             }
         }
     })
+}
+
+/// Refuses `busy`, which names an actor's action state in change keys, as a flag id.
+pub(in crate::loader) fn check_flag_id(flag_id: &str) -> Result<(), CompileError> {
+    if flag_id == Act::BUSY {
+        return Err(format!("flag id {flag_id} is not a flag").into());
+    }
+    Ok(())
+}
+
+/// Refuses a note with no id, no text or nobody in `to`.
+pub(in crate::loader) fn check_note(note: &NoteYaml) -> Result<(), CompileError> {
+    if note.id.is_empty() || note.text.is_empty() || note.to_ids.is_empty() {
+        return Err("a note needs id, text, and to".into());
+    }
+    Ok(())
 }
 
 fn parse_object(yaml: &Spanned<String>) -> Result<pack_defs::grammar::Object, CompileError> {

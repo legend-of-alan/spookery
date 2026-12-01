@@ -293,7 +293,7 @@ pub(super) struct LocationYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NoteYaml {
+pub(in crate::loader) struct NoteYaml {
     pub id: String,
     #[serde(rename = "to", default)]
     pub to_ids: Vec<ActorId>,
