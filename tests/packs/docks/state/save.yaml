@@ -1,76 +1,66 @@
 schema: save
 world: docks-001
 pack_rev: blake2s:1c2671eadbcf9bbecb53fc43906f15f9731116a68f6e7cdd6c56d9009fc70503
-rules_rev: 35
+rules_rev: 36
 state_rev: 0
 round_index: 0
 world_time: 1080
 last_round_at: "2026-01-01T00:00:00Z"
-actors:
-  control_type:
-    aldric: npc
-    bram: npc
-    briar: npc
-    harbormouse: pc
-    mira: npc
-    rowan: pc
-    wren: pc
-  place:
-    aldric: docks_shop
-    bram: docks_street
-    briar: gate_yard
-    harbormouse: gate_yard
-    mira: mira_rooms
-    rowan: docks_shop
-    wren: docks_street
-  visited:
-    harbormouse:
-      gate_yard:
-        - gate_yard.mill_lane
-        - gate_yard.loft
-        - gate_yard.wheel_shed
-        - docks_street.gate_yard
-    rowan:
-      docks_shop:
-        - docks_shop.docks_street
-        - stairs
-    wren:
-      docks_street:
-        - docks_shop.docks_street
-        - docks_street.gate_yard
-  items:
-    harbormouse:
-      tonic: 1
-  meters:
-    briar:
-      might:
-        base: 2
-        offset: 0
-    harbormouse:
-      might:
-        base: 30
-        offset: 0
-  modifiers: {}
-  flags: {}
-places:
-  items:
+control_types:
+  aldric: npc
+  bram: npc
+  briar: npc
+  harbormouse: pc
+  mira: npc
+  rowan: pc
+  wren: pc
+positions:
+  aldric: docks_shop
+  bram: docks_street
+  briar: gate_yard
+  harbormouse: gate_yard
+  mira: mira_rooms
+  rowan: docks_shop
+  wren: docks_street
+wielded_item_ids: {}
+visits:
+  harbormouse:
+    gate_yard:
+      - gate_yard.mill_lane
+      - gate_yard.loft
+      - gate_yard.wheel_shed
+      - docks_street.gate_yard
+  rowan:
     docks_shop:
-      lamp_oil: 4
-    loft:
-      latch: 1
-    wheel_shed:
-      chock: 1
-  meters: {}
-  flags: {}
-paths:
-  flags: {}
-stories:
-  meters: {}
-  flags: {}
-globals:
-  meters: {}
-  flags: []
-  notes:
+      - docks_shop.docks_street
+      - stairs
+  wren:
+    docks_street:
+      - docks_shop.docks_street
+      - docks_street.gate_yard
+acts: {}
+items:
+  harbormouse:
+    tonic: 1
+  "place:docks_shop":
+    lamp_oil: 4
+  "place:loft":
+    latch: 1
+  "place:wheel_shed":
+    chock: 1
+meters:
+  briar:
+    might:
+      base: 2
+      offset: 0
+  harbormouse:
+    might:
+      base: 30
+      offset: 0
+modifiers: {}
+flags: {}
+notes:
+  world:
     note_ledger_short:
       to:
         - mira

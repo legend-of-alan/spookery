@@ -20,13 +20,12 @@ pub enum Actor {
 }
 
 /// A grammatical object a pack line names, including but not limited to a direct object, an
-/// indirect object or the object of a preposition. The pack writes `world` for
-/// `Object::Global`.
+/// indirect object or the object of a preposition.
 #[derive(Clone, PartialEq)]
 pub enum Object {
     Actor(Actor),
     Here,
-    Global,
+    World,
     Place(PlaceId),
     /// A path, `path:<id>`, whose one flag is `open`.
     Path(PathId),

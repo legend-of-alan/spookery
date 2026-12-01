@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_place, replay_world};
+use spookery_engine::testing::{read_position_text, replay_world};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -172,7 +172,10 @@ async fn play_and_ai_gm_and_a_stub(world: &mut World) {
     play_in.flush().unwrap();
     wait_stub(&seen, 2, 0).await;
     host::wait_suffix(&play.stdout, mark, "You are in Docks Street.").await;
-    assert_eq!(read_place(&replay_world(&pack), "rowan"), "docks_street");
+    assert_eq!(
+        read_position_text(&replay_world(&pack), "rowan"),
+        "docks_street"
+    );
     let second = seen.lock().unwrap().posts[1].clone();
     assert!(second.contains("end_turn"), "{second}");
     assert_chat_post(&second);

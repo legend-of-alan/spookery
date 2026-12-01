@@ -7,12 +7,12 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::replay_world;
-use spookery_engine::{component, entity, globals, loader, ActorId, Meter, Note, Presence};
+use spookery_engine::{component, entity, loader, Meter, Note, Presence};
 
 use super::common::{add_verb, replace_in_file};
 use super::host;
 use super::triggers::{
-    build_intent, edit_table, list_seen, play_round, set_place, set_present, PlayedRound,
+    build_intent, edit_table, list_seen, play_round, set_position, set_present, PlayedRound,
 };
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -137,8 +137,8 @@ fn mira_has_shop_day(world: &mut World) {
 fn bram_and_rowan_do_not(world: &mut World) {
     let now = replay_world(find_pack(world));
     for id in ["bram", "rowan"] {
-        let id = id.into();
-        assert!(!now.actors().get::<Meter>(&id).contains("shop_day"), "{id}");
+        let id = entity::Id::Actor(id.into());
+        assert!(!now.reader().get::<Meter>(&id).contains("shop_day"), "{id}");
     }
 }
 
@@ -157,7 +157,7 @@ fn miras_habit_reads_and_resets(world: &mut World) {
 #[then(expr = "the habit runs as it did when shop_day was a clock")]
 fn the_habit_runs_as_before(world: &mut World) {
     let now = replay_world(find_pack(world));
-    let notes = now.globals().get::<Note>(&globals::Id);
+    let notes = now.reader().get::<Note>(&entity::Id::World);
     let to_ids = notes.get("note_mira_door").map(|note| note.to_ids.clone());
     assert_eq!(to_ids, Some(BTreeSet::from(["rowan".into()])));
     assert_eq!(
@@ -193,7 +193,7 @@ fn rowan_and_mira_stand_in_the_shop(world: &mut World) {
     add_mira_meter_habit(&pack, "shop_day", 1);
     let defs = support::load_defs(&pack);
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "mira", "docks_shop");
+        set_position(now, "mira", "docks_shop");
         support::edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
         set_present(seated, &["rowan"]);
     });
@@ -256,19 +256,19 @@ fn vigor_reads_with_no_row(world: &mut World, actor: String, value: i64) {
         Some(value),
         "{actor}"
     );
-    let row = &support::read_save_json(find_pack(world))["actors"]["meters"][&actor]["vigor"];
+    let row = &support::read_save_json(find_pack(world))["meters"][&actor]["vigor"];
     assert!(row.is_null(), "{actor}: {row}");
 }
 
 #[then(expr = "the save lists an act row for {word}")]
 fn the_save_lists_an_act_row(world: &mut World, actor: String) {
-    let row = &support::read_save_json(find_pack(world))["actors"]["acts"][&actor];
+    let row = &support::read_save_json(find_pack(world))["acts"][&actor];
     assert!(row.is_object(), "{actor}: {row}");
 }
 
 #[then(expr = "the save lists no act row for {word}")]
 fn the_save_lists_no_act_row(world: &mut World, actor: String) {
-    let row = &support::read_save_json(find_pack(world))["actors"]["acts"][&actor];
+    let row = &support::read_save_json(find_pack(world))["acts"][&actor];
     assert!(row.is_null(), "{actor}: {row}");
 }
 
@@ -280,7 +280,7 @@ fn rowan_stands_in_the_shop(world: &mut World) {
         "\n  - id: ring_bells\n    when:\n      verb: ring_bells\n    do:\n      - flag:\n          of: world\n          id: bells_rung\n          value: true\n  - id: open_shop\n    when:\n      verb: open_shop\n    do:\n      - flag:\n          of: mira\n          id: shop_open\n          value: true\n",
     );
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "mira", "docks_shop");
+        set_position(now, "mira", "docks_shop");
         set_present(seated, &["rowan"]);
     });
     world.pack = Some(pack);
@@ -371,7 +371,7 @@ fn both_rules_run_three_rounds(world: &mut World) {
 #[then(expr = "dawn is 0, saved once on the world")]
 fn dawn_is_zero(world: &mut World) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &entity::Id::Global, "dawn"),
+        read_replayed_value(find_pack(world), &entity::Id::World, "dawn"),
         Some(0)
     );
 }
@@ -379,8 +379,8 @@ fn dawn_is_zero(world: &mut World) {
 #[then(expr = "no actor carries a dawn meter")]
 fn no_actor_carries_dawn(world: &mut World) {
     let now = replay_world(find_pack(world));
-    for id in now.actors().query::<ActorId>().iter() {
-        assert!(!now.actors().get::<Meter>(id).contains("dawn"), "{id}");
+    for (id, _) in now.reader().query::<&component::ControlType>().iter() {
+        assert!(!now.reader().get::<Meter>(id).contains("dawn"), "{id}");
     }
 }
 
@@ -512,7 +512,7 @@ fn the_worlds_dawn_is_still(world: &mut World, value: i64) {
 #[then(expr = "the world's {word} is {int}")]
 fn the_worlds_meter_is(world: &mut World, key: String, value: i64) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &entity::Id::Global, &key),
+        read_replayed_value(find_pack(world), &entity::Id::World, &key),
         Some(value)
     );
 }
@@ -565,14 +565,13 @@ fn dawn_has_fallen(world: &mut World, value: i64) {
             offset: value - 6,
         };
         let world_meters = now
-            .globals_mut()
-            .get_mut::<component::Meter>(&globals::Id)
+            .get_mut::<component::Meter>(&entity::Id::World)
             .set("dawn", Some(fallen));
         world_meters.unwrap();
-        support::put_meter(now, &entity::Id::Global, "doom", 6);
+        support::put_meter(now, &entity::Id::World, "doom", 6);
     });
     assert_eq!(
-        read_replayed_value(&pack, &entity::Id::Global, "dawn"),
+        read_replayed_value(&pack, &entity::Id::World, "dawn"),
         Some(value)
     );
 }

@@ -155,6 +155,14 @@ Feature: A hand edit waits for migrate
     Then stderr names HAND_EDIT
     And the host refuses to start with HAND_EDIT
 
+  Scenario: Migrate drops a stale meter on a path
+    Given a docks table
+    When the save gives meters to path:stairs
+    And the operator runs migrate
+    Then the command exits 0
+    And the save lists no meters on path:stairs
+    And spook verify passes
+
   Scenario: An actor with no meter or act rows reads the pack's base
     Given a docks table
     When Rowan's vigor offset is hand edited to 3 and Nell joins with no meter or act rows

@@ -1,6 +1,7 @@
 //! Which habits an NPC may run this round.
 
 use crate::ecs;
+use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Target};
 use crate::pack_defs::entity::ActorId;
@@ -16,10 +17,11 @@ pub(crate) fn build_intents(
     world: &ecs::World<Save>,
     presence: &Presence,
 ) -> Vec<Intent> {
-    let actors = world.actors().query::<ActorId>();
-    let intents = actors
-        .iter()
-        .filter_map(|actor_id| find_intent(defs, world, presence, actor_id));
+    let actors = world.reader().query::<&component::ControlType>();
+    let intents = actors.iter().filter_map(|(entity_id, _)| match entity_id {
+        entity::Id::Actor(actor_id) => find_intent(defs, world, presence, actor_id),
+        _ => None,
+    });
     intents.collect()
 }
 
@@ -69,19 +71,21 @@ fn is_eligible(
     presence: &Presence,
     npc_id: &ActorId,
 ) -> bool {
-    if world.actors().get::<component::ControlType>(npc_id).is_pc() {
+    let entity_id = entity::Id::Actor(npc_id.clone());
+    let reader = world.reader();
+    if reader.get::<component::ControlType>(&entity_id).is_pc() {
         return false;
     }
     let idle_profile = defs.cast.get(npc_id).and_then(|def| def.idle.as_ref());
     if !idle_profile.is_some_and(|profile| profile.eligible) {
         return false;
     }
-    let act = world.actors().get::<component::Act>(npc_id);
+    let act = reader.get::<component::Act>(&entity_id);
     let act_state = act.get();
-    let Some(place) = world.actors().get::<component::Place>(npc_id).place_id() else {
+    let Some(place_id) = reader.get::<component::Position>(&entity_id).place_id() else {
         return false;
     };
-    if act.is_busy(world.world_time) || is_player_at(world, presence, place.as_str()) {
+    if act.is_busy(world.world_time) || is_player_at(world, presence, place_id.as_str()) {
         return false;
     }
     if act_state.last_act_round == world.round_index {
@@ -94,10 +98,11 @@ fn is_eligible(
     }
 }
 
-/// A seated player's PC is in `place`.
-pub(crate) fn is_player_at(world: &ecs::World<Save>, presence: &Presence, place: &str) -> bool {
-    world.list_actors_at(place).iter().any(|id| {
-        let is_pc = world.actors().get::<component::ControlType>(id).is_pc();
+/// A seated player's PC is in `place_id`.
+pub(crate) fn is_player_at(world: &ecs::World<Save>, presence: &Presence, place_id: &str) -> bool {
+    world.list_actor_ids_at(place_id).iter().any(|id| {
+        let entity_id = entity::Id::Actor(id.clone());
+        let is_pc = (world.reader().get::<component::ControlType>(&entity_id)).is_pc();
         presence.actors_present.contains(id) && is_pc
     })
 }

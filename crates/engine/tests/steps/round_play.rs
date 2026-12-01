@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 
 use cucumber::{given, then, when};
 use spookery_engine::testing::roll;
-use spookery_engine::{self as engine, component, globals, Note};
+use spookery_engine::{self as engine, component, entity, Note};
 
 use crate::{resolve_id, World};
 use spookery_engine::round::Output;
-use spookery_engine::testing::{self as support, read_act, read_place};
+use spookery_engine::testing::{self as support, read_act, read_position_text};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
 fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
@@ -203,7 +203,7 @@ fn the_gm_queues_mira_wait(world: &mut World) {
 fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
     let ecs_world = support::replay_world(world.pack());
     assert_eq!(read_act(&ecs_world, "mira").last_act_round, 1);
-    let notes = ecs_world.globals().get::<Note>(&globals::Id);
+    let notes = ecs_world.reader().get::<Note>(&entity::Id::World);
     assert!(
         !notes.contains("note_mira_door"),
         "the door note was stored"
@@ -279,8 +279,8 @@ fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
     world.oil = format!(
         "{}",
         ecs_world
-            .places()
-            .get::<component::Item>(&"docks_shop".into())
+            .reader()
+            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
             .get("lamp_oil")
             .copied()
             .map(i64::from)
@@ -446,7 +446,7 @@ fn rowan_walks_and_wren_picks(world: &mut World) {
 fn wrens_pick_is_refused(world: &mut World, reason: String) {
     assert_eq!(world.scratch, format!("wren {reason}"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    assert_eq!(read_place(saved.world(), "rowan"), "docks_street");
+    assert_eq!(read_position_text(saved.world(), "rowan"), "docks_street");
 }
 
 #[then(expr = "the next round plays and spook verify passes")]
@@ -559,8 +559,8 @@ fn a_refused_street_rule(world: &mut World, refused_rule: String) {
 #[when(expr = "Rowan walks to the street")]
 fn rowan_walks_to_the_street(world: &mut World) {
     let (ecs_world, _output) = walk_rowan(world.pack(), Vec::new());
-    let rowan = "rowan".into();
-    let flags = ecs_world.actors().get::<component::Flag>(&rowan);
+    let rowan = entity::Id::Actor("rowan".into());
+    let flags = ecs_world.reader().get::<component::Flag>(&rowan);
     world.count = flags.iter().count();
 }
 
@@ -572,8 +572,7 @@ fn neither_flag_is_set(world: &mut World) {
 #[given(expr = "the stair door stands open")]
 fn the_stair_door_stands_open(world: &mut World) {
     support::edit_save(world.pack(), |now| {
-        let mut paths = now.paths_mut();
-        (paths.get_mut::<component::Flag>(&"stairs".into()))
+        (now.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
             .set("open", true)
             .unwrap();
     });
@@ -629,9 +628,9 @@ fn wrens_wait_is_picked_first(world: &mut World) {
 #[then(expr = "Mira has visited the Docks Shop")]
 fn mira_has_visited_the_shop(world: &mut World) {
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    let (ecs_world, mira) = (saved.world(), "mira".into());
-    assert_eq!(read_place(ecs_world, "mira"), "docks_shop");
-    let visits = ecs_world.actors().get::<component::Visit>(&mira);
+    let (ecs_world, mira) = (saved.world(), entity::Id::Actor("mira".into()));
+    assert_eq!(read_position_text(ecs_world, "mira"), "docks_shop");
+    let visits = ecs_world.reader().get::<component::Visit>(&mira);
     let visited: Vec<&str> = visits.iter().map(|(place, _)| place).collect();
     assert!(visits.contains("docks_shop"), "{visited:?}");
 }
@@ -775,7 +774,7 @@ fn walk_rowan(
     )];
     intents.extend(then);
     let (world, output) = run_queued(pack, &["rowan"], intents);
-    assert_eq!(read_place(&world, "rowan"), "docks_street");
+    assert_eq!(read_position_text(&world, "rowan"), "docks_street");
     (world, output)
 }
 
@@ -823,10 +822,10 @@ fn parse_strike(scratch: &str, actor: &str) -> (i64, i64) {
 fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
     let session = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let def = session.defs().meters.get("might").unwrap();
-    let actor = actor_id.into();
+    let actor = entity::Id::Actor(actor_id.into());
     let meter = session
         .world()
-        .actors()
+        .reader()
         .get::<component::Meter>(&actor)
         .get("might")
         .unwrap_or_else(|| panic!("missing {actor_id}'s might"));
@@ -989,8 +988,8 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String) {
 fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
     let (ecs_world, output) = run_queued(world.pack(), &[], vec![queued]);
-    let shop = "docks_shop".into();
-    let items = ecs_world.places().get::<component::Item>(&shop);
+    let shop = entity::Id::Place("docks_shop".into());
+    let items = ecs_world.reader().get::<component::Item>(&shop);
     let oil = items.get("lamp_oil").copied().map_or(-1, i64::from);
     world.oil = oil.to_string().into_bytes();
     world.scratch = list_refusals(&output.reports);

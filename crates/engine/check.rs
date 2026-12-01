@@ -38,11 +38,11 @@ pub fn run(root: &Path) -> Vec<Diagnostic> {
     }
     if let Some(defs) = &defs {
         let world = save.map(ecs::World::new);
-        let saved_flags = world
+        let saved_flag_ids = world
             .as_ref()
-            .map(save::find_saved_flags)
+            .map(save::list_saved_flag_ids)
             .unwrap_or_default();
-        diagnostics.extend(loader::lint::run(defs, &saved_flags));
+        diagnostics.extend(loader::lint::run(defs, &saved_flag_ids));
     }
     diagnostics
 }

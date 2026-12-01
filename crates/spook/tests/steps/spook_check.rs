@@ -4,7 +4,7 @@ use std::path::Path;
 
 use cucumber::{then, when};
 use serde_json::Value;
-use spookery_engine::component::Flag;
+use spookery_engine::{component::Flag, entity};
 
 use crate::support;
 use crate::World;
@@ -79,9 +79,9 @@ fn an_exit_names_an_unset_flag(world: &mut World, flag: String) {
 #[when(expr = "the save gives rowan the flag {string}")]
 fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
     support::edit_save(host::find_pack(world), |now| {
-        let mut actors = now.actors_mut();
-        (actors.get_mut::<Flag>(&"rowan".into()).set(&flag, true))
-            .unwrap_or_else(|err| panic!("set {flag}: {err}"));
+        (now.get_mut::<Flag>(&entity::Id::Actor("rowan".into()))
+            .set(&flag, true))
+        .unwrap_or_else(|err| panic!("set {flag}: {err}"));
     });
 }
 
@@ -289,15 +289,13 @@ fn build_worked_example_row() -> String {
     row
 }
 
-/// No writer gives a component to an actor with no control type, so the hand edit puts one in the save
+/// No writer gives meters to an entity that cannot have them, so the hand edit puts them in the save
 /// as its file holds it.
-#[when(expr = "the save gives meters to an actor with no control type")]
-fn the_save_gives_meters_to_an_actor_with_no_control_type(world: &mut World) {
+#[when(expr = "the save gives meters to {word}")]
+fn the_save_gives_meters_to(world: &mut World, entity_text: String) {
     let pack = host::find_pack(world).to_path_buf();
-    support::edit_save(&pack, |now| {
-        support::edit_as_saved(now, |save| {
-            let vigor = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });
-            save["actors"]["meters"]["nobody"] = vigor;
-        });
-    });
+    let mut save = support::read_save_json(&pack);
+    save["meters"][entity_text] = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });
+    support::write_save(&pack, &serde_json::from_value(save).unwrap());
+    support::stamp_pack_rev(&pack);
 }

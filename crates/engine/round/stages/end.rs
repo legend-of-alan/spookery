@@ -10,7 +10,7 @@ use crate::round::stages::{apply, triggers};
 
 /// End every due action, earliest first.
 pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), Reason> {
-    let due_actions = crate::rules::travel::take_due_actions(round.world, until_ticks)?;
+    let due_actions = crate::rules::travel::take_due_actions(&mut round.world, until_ticks)?;
     for due_action in due_actions {
         let PendingAction {
             verb: verb_id,
@@ -19,7 +19,7 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
             rule: rule_id,
         } = due_action.pending;
         let actor_id = &due_action.actor_id;
-        let intent = Intent::end(round.world, actor_id, source, &verb_id, target)?;
+        let intent = Intent::end(&round.world, actor_id, source, &verb_id, target)?;
         let rule = round.defs.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
         apply::end(round, &intent, rule, due_action.until);
         triggers::run(round);

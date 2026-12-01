@@ -3,7 +3,7 @@
 use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::change::{Change, ChangeValue};
-use crate::game::component::{Flag, Item, Meter, Place};
+use crate::game::component::{Flag, Item, Meter, Position};
 use crate::game::{component, Save};
 use crate::intent::Intent;
 use crate::pack_defs;
@@ -27,12 +27,12 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
     let rules = list_change_rules(round.defs);
     let mut depth = 0u64;
     loop {
-        let changes = net_change::take(round.defs, round.world);
+        let changes = net_change::take(round.defs, &mut round.world);
         if changes.is_empty() {
             break;
         }
         round.ledger.changes.extend(changes.iter().cloned());
-        let matched_triggers = match_rules(round.world, &rules, &changes);
+        let matched_triggers = match_rules(&round.world, &rules, &changes);
         if matched_triggers.is_empty() {
             break;
         }
@@ -105,10 +105,10 @@ fn match_rules<'d>(
 /// Run a change rule for `subject_id`, or for no one on a world change, when its `if` holds. A
 /// refusal is journaled and told to nobody.
 fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>) {
-    let Ok(intent) = Intent::trigger(round.world, subject_id, &rule.id) else {
+    let Ok(intent) = Intent::trigger(&round.world, subject_id, &rule.id) else {
         return;
     };
-    let context = Context::new(round.defs, round.world, round.presence, &intent);
+    let context = Context::new(round.defs, &round.world, round.presence, &intent);
     if cond::eval_all(&context, &rule.if_).is_err() {
         return;
     }
@@ -129,12 +129,12 @@ fn matches_watch(world: &ecs::World<Save>, watch: &ChangeWatch, change: &Change)
     let changed = &change.key;
     let (before, after) = (change.before.as_ref(), change.after.as_ref());
     match (watch, changed.component_id, &changed.entity_id) {
-        (ChangeWatch::Arrive { place_id, subject }, Place::ID, entity::Id::Actor(actor_id)) => {
+        (ChangeWatch::Arrive { place_id, subject }, Position::ID, entity::Id::Actor(actor_id)) => {
             before.and_then(ChangeValue::as_text) != Some(place_id.as_str())
                 && after.and_then(ChangeValue::as_text) == Some(place_id.as_str())
                 && matches_subject(world, subject, actor_id)
         }
-        (ChangeWatch::Leave { place_id, subject }, Place::ID, entity::Id::Actor(actor_id)) => {
+        (ChangeWatch::Leave { place_id, subject }, Position::ID, entity::Id::Actor(actor_id)) => {
             before.and_then(ChangeValue::as_text) == Some(place_id.as_str())
                 && after.and_then(ChangeValue::as_text) != Some(place_id.as_str())
                 && matches_subject(world, subject, actor_id)
@@ -172,7 +172,9 @@ fn matches_subject(
     subject: &pack_defs::grammar::Subject,
     actor_id: &ActorId,
 ) -> bool {
-    let Some(control_type) = world.actors().get::<component::ControlType>(actor_id).get() else {
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let Some(control_type) = (world.reader().get::<component::ControlType>(&entity_id)).get()
+    else {
         return false;
     };
     match subject {

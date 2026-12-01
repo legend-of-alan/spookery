@@ -1,9 +1,11 @@
 //! Who controls each actor: a player or the engine.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
-use crate::game::entity;
+use crate::game::{component, entity};
 
 /// Who controls an actor: a player, for a PC, or the engine, for an NPC. An actor exists when it
 /// has one.
@@ -17,9 +19,11 @@ pub enum ControlType {
 impl ecs::Component for ControlType {
     type Value = ControlType;
     const ID: &'static str = "control_type";
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor];
+    component::store!(control_types: BTreeMap<entity::Id, Self>);
 }
 
-impl ecs::Ref<'_, entity::Actors, ControlType> {
+impl ecs::Ref<'_, '_, ControlType> {
     /// Who controls the actor.
     pub fn get(&self) -> Option<ControlType> {
         self.store().get(self.id).copied()

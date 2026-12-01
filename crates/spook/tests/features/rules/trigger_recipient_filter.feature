@@ -29,8 +29,8 @@ Feature: Triggers tell the room what happened
 
   Scenario: Change summaries stay with the viewers who can see the change
     When nell travels into the shop and the bell narrates
-    Then the GM summary lists "actor_place nell"
-    And "nell"'s summary lists "actor_place nell"
+    Then the GM summary lists "actor_position nell"
+    And "nell"'s summary lists "actor_position nell"
     And "nell"'s summary does not list "actor_flag nell heard_bell"
     And "wren"'s summary does not list "actor_flag nell heard_bell"
 
@@ -47,11 +47,11 @@ Feature: Triggers tell the room what happened
 
   Scenario: Entering and leaving are seen from both rooms
     When nell travels from docks_street into docks_shop
-    Then the GM summary lists "actor_place nell"
-    And "nell"'s summary lists "actor_place nell"
-    And "wren"'s summary lists "actor_place nell"
-    And "rowan"'s summary lists "actor_place nell"
-    And "harbormouse"'s summary does not list "actor_place nell"
+    Then the GM summary lists "actor_position nell"
+    And "nell"'s summary lists "actor_position nell"
+    And "wren"'s summary lists "actor_position nell"
+    And "rowan"'s summary lists "actor_position nell"
+    And "harbormouse"'s summary does not list "actor_position nell"
 
   Scenario: Another person's item change is seen only in the same room
     When rowan takes an item while nell is in the same room

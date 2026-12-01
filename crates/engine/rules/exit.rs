@@ -1,7 +1,7 @@
 //! A path as an exit from a place it leaves, where a walker on it stands, the flag that opens it,
 //! and the pack's paths by id, by place and in file order.
 
-use crate::game::component::ActorLocation;
+use crate::game::component::Position;
 use crate::pack_defs;
 use crate::pack_defs::entity::{PathId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -66,8 +66,8 @@ impl<'d> Exit<'d> {
     }
 
     /// Where someone walking this exit stands: on its path, heading where it leads.
-    pub fn build_walker_position(self) -> ActorLocation {
-        ActorLocation::Path {
+    pub fn build_walker_position(self) -> Position {
+        Position::Path {
             path_id: self.path_def.id.clone(),
             to_place_id: self.to_place_id().clone(),
         }
@@ -83,11 +83,11 @@ impl<'d> Exit<'d> {
     }
 }
 
-impl ActorLocation {
+impl Position {
     /// The exit a walker stands on: their path, walked toward where they head. `None` in a
     /// place, or when the pack has no such path toward that place.
     pub(crate) fn get_walked_exit<'d>(&self, defs: &'d PackDefs) -> Option<Exit<'d>> {
-        let ActorLocation::Path {
+        let Position::Path {
             path_id,
             to_place_id,
         } = self
@@ -101,15 +101,15 @@ impl ActorLocation {
     /// for a walker on another path.
     pub(crate) fn get_exit<'d>(&self, defs: &'d PackDefs, path_id: &PathId) -> Option<Exit<'d>> {
         match self {
-            ActorLocation::Place(from_place_id) => defs
+            Position::Place(from_place_id) => defs
                 .paths
                 .get(path_id)?
                 .get_exit_from(from_place_id.as_str()),
-            ActorLocation::Path {
+            Position::Path {
                 path_id: walked_path_id,
                 ..
             } if walked_path_id == path_id => self.get_walked_exit(defs),
-            ActorLocation::Path { .. } => None,
+            Position::Path { .. } => None,
         }
     }
 
@@ -117,8 +117,8 @@ impl ActorLocation {
     /// head.
     pub(crate) fn is_known(&self, defs: &PackDefs) -> bool {
         match self {
-            ActorLocation::Place(id) => defs.places.contains_key(id),
-            ActorLocation::Path { .. } => self.get_walked_exit(defs).is_some(),
+            Position::Place(id) => defs.places.contains_key(id),
+            Position::Path { .. } => self.get_walked_exit(defs).is_some(),
         }
     }
 
@@ -126,8 +126,8 @@ impl ActorLocation {
     /// the exit they walk, which follows the way they head. `None` when the pack has neither.
     pub(crate) fn get_name(&self, defs: &PackDefs) -> Option<String> {
         match self {
-            ActorLocation::Place(id) => defs.places.get(id).map(|place| place.name.clone()),
-            ActorLocation::Path { .. } => {
+            Position::Place(id) => defs.places.get(id).map(|place| place.name.clone()),
+            Position::Path { .. } => {
                 (self.get_walked_exit(defs)).map(|exit| exit.get_name(defs).to_string())
             }
         }

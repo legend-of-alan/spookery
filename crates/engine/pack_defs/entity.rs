@@ -6,7 +6,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// The entity a meter, a flag or an item count is on, as the journal writes it: `world`,
+/// The entity a component is on, as the journal writes it: `world`,
 /// `{actor: id}`, `{place: id}`, `{path: id}` or `{story: id}`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -15,8 +15,41 @@ pub enum Id {
     Place(PlaceId),
     Path(PathId),
     Story(StoryId),
-    #[serde(rename = "world")]
-    Global,
+    World,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Actor,
+    Place,
+    Path,
+    Story,
+    World,
+}
+
+impl Id {
+    pub fn kind(&self) -> Kind {
+        match self {
+            Self::Actor(_) => Kind::Actor,
+            Self::Place(_) => Kind::Place,
+            Self::Path(_) => Kind::Path,
+            Self::Story(_) => Kind::Story,
+            Self::World => Kind::World,
+        }
+    }
+
+    /// The id `Display` spells as `text`, `None` when it spells none.
+    pub fn parse(text: &str) -> Option<Id> {
+        let (prefix, id) = text.split_once(':').unwrap_or(("", text));
+        match (prefix, id) {
+            (_, "") => None,
+            ("place", id) => Some(Self::Place(id.into())),
+            ("path", id) => Some(Self::Path(id.into())),
+            ("story", id) => Some(Self::Story(id.into())),
+            ("", "world") => Some(Self::World),
+            _ => Some(Self::Actor(text.into())),
+        }
+    }
 }
 
 /// The entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>`
@@ -28,7 +61,7 @@ impl fmt::Display for Id {
             Self::Place(id) => write!(f, "place:{id}"),
             Self::Path(id) => write!(f, "path:{id}"),
             Self::Story(id) => write!(f, "story:{id}"),
-            Self::Global => write!(f, "world"),
+            Self::World => write!(f, "world"),
         }
     }
 }

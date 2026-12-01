@@ -4,12 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::ecs;
-use crate::game::component::Place;
+use crate::entity;
+use crate::game::component::Position;
 use crate::game::{Presence, Save};
 use crate::store::lock::WriteGuard;
 
 pub use crate::game::component::{Act, PendingAction};
-pub use crate::game::entity::Actors;
 pub use crate::pack_defs::PackDefs;
 
 pub mod replay {
@@ -20,14 +20,14 @@ pub mod roll {
     pub use crate::rules::roll::{read_faces, Key};
 }
 
-/// Where `actor` stands, read through `Reader::get`. Panics when they stand nowhere.
-pub fn read_place(world: &ecs::World<Save>, actor: &str) -> String {
-    let actors = world.actors();
-    let place = actors
-        .get::<Place>(&actor.into())
+/// Where `actor_id` stands, read through `Reader::get`. Panics when they stand nowhere.
+pub fn read_position_text(world: &ecs::World<Save>, actor_id: &str) -> String {
+    let position_text = world
+        .reader()
+        .get::<Position>(&entity::Id::Actor(actor_id.into()))
         .get()
         .map(ToString::to_string);
-    place.unwrap_or_else(|| panic!("{actor} stands nowhere"))
+    position_text.unwrap_or_else(|| panic!("{actor_id} stands nowhere"))
 }
 
 /// Meter `meter_id` on `entity_id`: its row, or the pack's base when it has none.
@@ -51,16 +51,20 @@ pub fn read_meter_value(
     crate::rules::meter::read_value(defs, world, entity_id, meter_id)
 }
 
-/// What `actor` is doing, read through `Reader::get`.
-pub fn read_act(world: &ecs::World<Save>, actor: &str) -> Act {
-    world.actors().get::<Act>(&actor.into()).get().clone()
+/// What `actor_id` is doing, read through `Reader::get`.
+pub fn read_act(world: &ecs::World<Save>, actor_id: &str) -> Act {
+    (world
+        .reader()
+        .get::<Act>(&entity::Id::Actor(actor_id.into())))
+    .get()
+    .clone()
 }
 
-/// Whether `actor` is busy at the save's world time.
-pub fn is_busy(world: &ecs::World<Save>, actor: &str) -> bool {
+/// Whether `actor_id` is busy at the save's world time.
+pub fn is_busy(world: &ecs::World<Save>, actor_id: &str) -> bool {
     world
-        .actors()
-        .get::<Act>(&actor.into())
+        .reader()
+        .get::<Act>(&entity::Id::Actor(actor_id.into()))
         .is_busy(world.world_time)
 }
 
@@ -264,15 +268,15 @@ pub fn write_save(pack: &Path, save: &Save) {
 
 /// Edit the pack's save through the writers, with no round open, and write it back stamped with
 /// the pack's revision.
-pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::World<Save>)) {
+pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
     let path = pack.join(crate::store::save::FILE);
     let text =
         fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
     let save = crate::store::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
     let mut world = ecs::World::new(save);
-    edit(&mut world);
-    world.accept();
+    edit(&mut world.writer());
+    world.writer().accept();
     write_save(pack, &world);
     stamp_pack_rev(pack);
 }
@@ -305,12 +309,11 @@ pub fn insert_nell(pack: &Path) {
     fs::copy(&from, pack.join("cast/pc-nell.md"))
         .unwrap_or_else(|err| panic!("copy {}: {err}", from.display()));
     edit_save(pack, |world| {
-        let nell = crate::ActorId::from("nell");
-        let mut actors = world.actors_mut();
-        actors.add_actor(&nell, crate::component::ControlType::Pc, "docks_shop");
+        let nell = entity::Id::Actor("nell".into());
+        world.add_actor(&nell, crate::component::ControlType::Pc, "docks_shop");
         for (key, base) in [("hp", 8), ("might", 1), ("rest", 3), ("vigor", 100)] {
             let meter = crate::Meter { base, offset: 0 };
-            let set = (actors.get_mut::<crate::Meter>(&nell)).set(key, Some(meter));
+            let set = (world.get_mut::<crate::Meter>(&nell)).set(key, Some(meter));
             set.unwrap();
         }
     });

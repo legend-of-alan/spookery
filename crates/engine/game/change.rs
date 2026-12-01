@@ -7,9 +7,8 @@ use serde::{Deserialize, Serialize};
 pub(crate) use spookery_protocol::ChangeValue;
 
 use crate::ecs;
+use crate::entity;
 use crate::game::component::Meter;
-use crate::game::entity;
-use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
@@ -21,22 +20,22 @@ use crate::Reason;
 pub struct Key {
     /// The component's `ID` or, for an actor's action state, the part of it that moved.
     pub component_id: &'static str,
-    pub entity_id: pack_defs::entity::Id,
+    pub entity_id: entity::Id,
     /// The id of the entry under the component, such as meter `vigor` or item `rope`.
     pub entry_id: Option<String>,
 }
 
-/// `<collection>_<component> <id> [<entry>]`, such as `actor_meter rowan vigor` or
+/// `<kind>_<component> <id> [<entry>]`, such as `actor_meter rowan vigor` or
 /// `world_flag bells_rung`: the world has no id to spell.
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let component = self.component_id;
         match &self.entity_id {
-            pack_defs::entity::Id::Actor(id) => write!(f, "actor_{component} {id}")?,
-            pack_defs::entity::Id::Place(id) => write!(f, "place_{component} {id}")?,
-            pack_defs::entity::Id::Path(id) => write!(f, "path_{component} {id}")?,
-            pack_defs::entity::Id::Story(id) => write!(f, "story_{component} {id}")?,
-            pack_defs::entity::Id::Global => write!(f, "world_{component}")?,
+            entity::Id::Actor(id) => write!(f, "actor_{component} {id}")?,
+            entity::Id::Place(id) => write!(f, "place_{component} {id}")?,
+            entity::Id::Path(id) => write!(f, "path_{component} {id}")?,
+            entity::Id::Story(id) => write!(f, "story_{component} {id}")?,
+            entity::Id::World => write!(f, "world_{component}")?,
         }
         match &self.entry_id {
             Some(entry_id) => write!(f, " {entry_id}"),
@@ -50,18 +49,12 @@ impl Key {
     /// value of it.
     pub(crate) fn new(
         component_id: &'static str,
-        entity_id: entity::IdRef<'_>,
+        entity_id: &entity::Id,
         entry_id: Option<&str>,
     ) -> Key {
         Key {
             component_id,
-            entity_id: match entity_id {
-                entity::IdRef::Actor(id) => pack_defs::entity::Id::Actor(id.clone()),
-                entity::IdRef::Place(id) => pack_defs::entity::Id::Place(id.clone()),
-                entity::IdRef::Path(id) => pack_defs::entity::Id::Path(id.clone()),
-                entity::IdRef::Story(id) => pack_defs::entity::Id::Story(id.clone()),
-                entity::IdRef::Global => pack_defs::entity::Id::Global,
-            },
+            entity_id: entity_id.clone(),
             entry_id: entry_id.map(str::to_string),
         }
     }

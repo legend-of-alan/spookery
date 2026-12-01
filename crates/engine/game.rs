@@ -1,10 +1,10 @@
 //! The game: the instance an open pack plays, the save its ECS world holds, the only access to that
-//! world's collections, and who is seated.
+//! world's components, and who is seated.
 
 pub(crate) mod change;
 pub(crate) mod entity;
-pub(crate) mod prelude;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -38,12 +38,12 @@ impl Instance {
     }
 
     /// The defs, and the world to write against them.
-    pub(crate) fn split_mut(&mut self) -> (&PackDefs, &mut ecs::World<Save>) {
-        (&self.defs, &mut self.world)
+    pub(crate) fn split_mut(&mut self) -> (&PackDefs, ecs::Writer<'_, Save>) {
+        (&self.defs, self.world.writer())
     }
 }
 
-/// The save as the file holds it: how far it has come and each collection's components. It has no
+/// The save as the file holds it: how far it has come and each component's store. It has no
 /// writers. `ecs::World::new` opens it to read and write.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -64,15 +64,26 @@ pub struct Save {
     /// Ticks since the world started.
     pub world_time: u64,
     pub last_round_at: String,
-    actors: entity::Actors,
-    #[serde(default)]
-    places: entity::Places,
-    #[serde(default)]
-    paths: entity::Paths,
-    #[serde(default)]
-    stories: entity::Stories,
-    #[serde(default)]
-    globals: entity::Globals,
+    #[serde(default, with = "entity::rows::values")]
+    control_types: undo::Store<BTreeMap<entity::Id, component::ControlType>>,
+    #[serde(default, with = "entity::rows::values")]
+    positions: undo::Store<BTreeMap<entity::Id, component::Position>>,
+    #[serde(default, with = "entity::rows::values")]
+    wielded_item_ids: undo::Store<BTreeMap<entity::Id, String>>,
+    #[serde(default, with = "entity::rows")]
+    visits: undo::Store<ecs::Map<entity::Id, component::Visit>>,
+    #[serde(default, with = "entity::rows::values")]
+    acts: undo::Store<BTreeMap<entity::Id, component::Act>>,
+    #[serde(default, with = "entity::rows")]
+    items: undo::Store<ecs::Map<entity::Id, component::Item>>,
+    #[serde(default, with = "entity::rows")]
+    meters: undo::Store<ecs::Map<entity::Id, component::Meter>>,
+    #[serde(default, with = "entity::rows")]
+    modifiers: undo::Store<ecs::Map<entity::Id, component::Modifier>>,
+    #[serde(default, with = "entity::rows::lists")]
+    flags: undo::Store<ecs::Map<entity::Id, component::Flag>>,
+    #[serde(default, with = "entity::rows")]
+    notes: undo::Store<ecs::Map<entity::Id, component::Note>>,
 }
 
 /// How far the save has come: its round, its time and its revision, as a savepoint keeps them.
@@ -84,6 +95,8 @@ pub struct Progress {
 }
 
 impl ecs::Rollback for Save {
+    type EntityId = entity::Id;
+    type EntityKind = entity::Kind;
     type Report = change::Report;
     type WorldAccess = WorldAccess;
     type Progress = Progress;
@@ -105,34 +118,77 @@ impl ecs::Rollback for Save {
     }
 
     fn history_mut(&mut self) -> impl Iterator<Item = &mut dyn undo::History> {
-        (self.actors.history_mut().into_iter())
-            .chain(self.places.history_mut())
-            .chain(self.paths.history_mut())
-            .chain(self.stories.history_mut())
-            .chain(self.globals.history_mut())
+        let histories: [&mut dyn undo::History; 10] = [
+            &mut self.control_types,
+            &mut self.positions,
+            &mut self.wielded_item_ids,
+            &mut self.visits,
+            &mut self.acts,
+            &mut self.items,
+            &mut self.meters,
+            &mut self.modifiers,
+            &mut self.flags,
+            &mut self.notes,
+        ];
+        histories.into_iter()
     }
 }
 
 /// Opens a `Reader` or a `Writer` to an `ecs::World`, or its save to write. Only this file
 /// builds one, and only the modules of `game` are given it.
+#[derive(Clone, Copy)]
 pub struct WorldAccess(());
 
 const WORLD_ACCESS: WorldAccess = WorldAccess(());
 
-/// Each collection is read through a `Reader` and written through a `Writer`, never whole.
+/// Each component is read through a `Reader` and written through a `Writer`, never its whole store.
 ///
 /// ```compile_fail
-/// # fn bypass(world: &mut spookery_engine::ecs::World<spookery_engine::Save>) {
-/// *world.actors_mut() = Default::default();
+/// # use spookery_engine::{ecs, Save};
+/// # fn bypass(world: &mut ecs::World<Save>, save: Save) {
+/// *world.writer() = ecs::World::new(save);
 /// # }
 /// ```
 ///
 /// ```compile_fail
 /// # fn bypass(world: &spookery_engine::ecs::World<spookery_engine::Save>) {
-/// let _ = world.actors().control_type.len();
+/// let _ = world.control_types.len();
 /// # }
 /// ```
 impl ecs::World<Save> {
+    pub fn reader(&self) -> ecs::Reader<'_, Save> {
+        ecs::Reader::new(self, WORLD_ACCESS)
+    }
+
+    pub fn writer(&mut self) -> ecs::Writer<'_, Save> {
+        ecs::Writer::new(self, WORLD_ACCESS)
+    }
+
+    /// The actors at `position_text`, a place id or `path:<id>` for those walking that path, in
+    /// id order.
+    pub(crate) fn list_actor_ids_at(&self, position_text: &str) -> Vec<ActorId> {
+        let mut actor_ids = Vec::new();
+        for (entity_id, position) in self.reader().query::<&component::Position>().iter() {
+            let is_here = position
+                .get()
+                .is_some_and(|position| position.is_at(position_text));
+            if let (entity::Id::Actor(actor_id), true) = (entity_id, is_here) {
+                actor_ids.push(actor_id.clone());
+            }
+        }
+        actor_ids
+    }
+
+    /// The round's memory lines, in the order they were written.
+    pub(crate) fn list_memories(&self) -> impl Iterator<Item = &change::MemoryLine> {
+        self.reports().iter().filter_map(|report| match report {
+            change::Report::Memory(line) => Some(line),
+            _ => None,
+        })
+    }
+}
+
+impl ecs::Writer<'_, Save> {
     /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.
     pub(crate) fn bump_state_rev(&mut self) -> Result<(), Reason> {
         self.set_state_rev(self.state_rev.checked_add(1).ok_or(Reason::OutOfRange)?);
@@ -159,67 +215,6 @@ impl ecs::World<Save> {
         let (save, _) = self.open_mut(WORLD_ACCESS);
         save.round_index = round_index;
         save.last_round_at = last_round_at.to_string();
-    }
-
-    /// The actors at `position_text`, a place id or `path:<id>` for those walking that path, in
-    /// id order.
-    pub(crate) fn list_actors_at(&self, position_text: &str) -> Vec<ActorId> {
-        let actors = self.actors().query::<(ActorId, &component::Place)>();
-        let here = (actors.iter()).filter(|(_, at)| at.is_at(position_text));
-        here.map(|(id, _)| id.clone()).collect()
-    }
-
-    /// The round's memory lines, in the order they were written.
-    pub(crate) fn list_memories(&self) -> impl Iterator<Item = &change::MemoryLine> {
-        self.reports().iter().filter_map(|report| match report {
-            change::Report::Memory(line) => Some(line),
-            _ => None,
-        })
-    }
-
-    pub fn actors(&self) -> ecs::Reader<'_, entity::Actors> {
-        ecs::Reader::new(&self.actors, WORLD_ACCESS)
-    }
-
-    pub fn places(&self) -> ecs::Reader<'_, entity::Places> {
-        ecs::Reader::new(&self.places, WORLD_ACCESS)
-    }
-
-    pub fn paths(&self) -> ecs::Reader<'_, entity::Paths> {
-        ecs::Reader::new(&self.paths, WORLD_ACCESS)
-    }
-
-    pub fn stories(&self) -> ecs::Reader<'_, entity::Stories> {
-        ecs::Reader::new(&self.stories, WORLD_ACCESS)
-    }
-
-    pub fn globals(&self) -> ecs::Reader<'_, entity::Globals> {
-        ecs::Reader::new(&self.globals, WORLD_ACCESS)
-    }
-
-    pub fn actors_mut(&mut self) -> ecs::Writer<'_, entity::Actors> {
-        let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        ecs::Writer::new(&mut save.actors, transaction, WORLD_ACCESS)
-    }
-
-    pub fn places_mut(&mut self) -> ecs::Writer<'_, entity::Places> {
-        let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        ecs::Writer::new(&mut save.places, transaction, WORLD_ACCESS)
-    }
-
-    pub fn paths_mut(&mut self) -> ecs::Writer<'_, entity::Paths> {
-        let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        ecs::Writer::new(&mut save.paths, transaction, WORLD_ACCESS)
-    }
-
-    pub fn stories_mut(&mut self) -> ecs::Writer<'_, entity::Stories> {
-        let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        ecs::Writer::new(&mut save.stories, transaction, WORLD_ACCESS)
-    }
-
-    pub fn globals_mut(&mut self) -> ecs::Writer<'_, entity::Globals> {
-        let (save, transaction) = self.open_mut(WORLD_ACCESS);
-        ecs::Writer::new(&mut save.globals, transaction, WORLD_ACCESS)
     }
 }
 
@@ -249,16 +244,22 @@ mod tests {
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
+        let world = &mut world.writer();
         world.open_round(defs.budget.max_state_keys_mutated);
-        let before = serde_json::to_string(&**world).unwrap();
+        let before = serde_json::to_string::<Save>(world).unwrap();
         let point = world.build_savepoint();
-        let nell = ActorId::from("nell");
-        world
-            .actors_mut()
-            .add_actor(&nell, component::ControlType::Npc, "docks_shop");
-        assert!(world.actors().contains(&nell), "Nell is added");
+        let nell = entity::Id::Actor("nell".into());
+        world.add_actor(&nell, component::ControlType::Npc, "docks_shop");
+        assert!(world.reader().contains(&nell), "Nell is added");
         world.rollback(point);
-        let after = serde_json::to_string(&**world).unwrap();
-        assert_eq!(after, before, "her control type and place both go");
+        let after = serde_json::to_string::<Save>(world).unwrap();
+        assert_eq!(after, before, "her control type and position both go");
+    }
+
+    #[test]
+    #[should_panic(expected = "another world's savepoint")]
+    fn a_world_refuses_another_worlds_savepoint() {
+        let [mut world, other_world] = [(); 2].map(|()| ecs::World::new(testing::load_docks().1));
+        world.writer().rollback(other_world.build_savepoint());
     }
 }

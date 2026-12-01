@@ -1,23 +1,25 @@
-//! Item counts, and the rule for shifting one, the same in every collection that holds items.
+//! Item counts, and the rule for shifting one, the same on every entity that holds items.
 
 use crate::ecs;
 use crate::game::change::{Change, ChangeValue};
 use crate::game::component::WieldedItem;
-use crate::game::entity;
+use crate::game::{component, entity};
 use crate::Reason;
 
-/// An item: how many of it an entity holds. Actors and places hold items.
+/// An item: how many of it an entity holds.
 pub struct Item;
 
 impl ecs::Component for Item {
     type Value = u32;
     const ID: &'static str = "item";
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor, entity::Kind::Place];
+    component::store!(items: ecs::Map<entity::Id, Self>);
 }
 
-impl<E: entity::Entities + ecs::Has<Item, Store = ecs::MapStore<E, Item>>> ecs::Mut<'_, E, Item> {
+impl ecs::Mut<'_, Item> {
     /// Move the count of `entry_id` the entity holds as `shift_count` says. A count of 0 is no
-    /// entry.
-    fn shift_entry(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
+    /// entry. An actor who no longer holds the item they wield lets go of it.
+    pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.check_write()?;
         let entry = (self.id.clone(), entry_id.to_string());
         let current = self.store().get(&entry).copied().unwrap_or(0);
@@ -29,33 +31,14 @@ impl<E: entity::Entities + ecs::Has<Item, Store = ecs::MapStore<E, Item>>> ecs::
             build_value(next),
         );
         let (store, transaction) = self.store_mut();
-        Ok(store.set(
-            transaction,
-            entry,
-            (next > 0).then_some(next),
-            [change.into()],
-        )?)
-    }
-}
-
-impl ecs::Mut<'_, entity::Actors, Item> {
-    /// Move the actor's count of `entry_id` as `shift_count` says. An actor who no longer holds the
-    /// item they wield lets go of it.
-    pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
-        self.shift_entry(entry_id, delta, max)?;
-        let actors = self.writer.reader();
-        let wielded_item_id = actors.get::<WieldedItem>(self.id).get();
-        if wielded_item_id.is_some_and(|item_id| !actors.get::<Item>(self.id).contains(item_id)) {
+        let next = (next > 0).then_some(next);
+        store.set(transaction, entry, next, [change.into()])?;
+        let reader = self.writer.reader();
+        let wielded_item_id = reader.get::<WieldedItem>(self.id).get();
+        if wielded_item_id.is_some_and(|item_id| !reader.get::<Item>(self.id).contains(item_id)) {
             (self.writer.get_mut::<WieldedItem>(self.id)).set(None)?;
         }
         Ok(())
-    }
-}
-
-impl ecs::Mut<'_, entity::Places, Item> {
-    /// Move the count of `entry_id` lying in the place as `shift_count` says.
-    pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
-        self.shift_entry(entry_id, delta, max)
     }
 }
 

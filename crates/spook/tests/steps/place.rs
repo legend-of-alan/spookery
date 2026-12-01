@@ -1,4 +1,4 @@
-use spookery_engine::component;
+use spookery_engine::{component, entity};
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -10,8 +10,7 @@ use crate::World;
 fn rowan_starts_in_docks_street(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "arrive");
     crate::support::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_street")
             .unwrap();
     });
@@ -33,12 +32,11 @@ fn rowan_wields_the_latch_and_the_world_shows_dawn(world: &mut World) {
     crate::support::split_path(&pack, ["docks_shop", "docks_street"], ["", hidden]);
     crate::support::split_path(&pack, ["docks_street", "gate_yard"], [hidden, ""]);
     crate::support::edit_save(&pack, |now| {
-        let rowan = "rowan".into();
-        let mut actors = now.actors_mut();
-        let mut items = actors.get_mut::<component::Item>(&rowan);
+        let rowan = entity::Id::Actor("rowan".into());
+        let mut items = now.get_mut::<component::Item>(&rowan);
         items.shift("tonic", 2, None).unwrap();
         items.shift("latch", 1, None).unwrap();
-        let mut wielded = actors.get_mut::<component::WieldedItem>(&rowan);
+        let mut wielded = now.get_mut::<component::WieldedItem>(&rowan);
         wielded.set(Some("latch")).unwrap();
     });
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));

@@ -4,7 +4,7 @@ Feature: Exit locks open once and stay open
     Given the stair door in the shop needs brass_key
     When Mira arrives at the shop holding brass_key
     Then after that round the stair door is open
-    And the GM sees "path_flag stairs open" and "actor_place mira" change
+    And the GM sees "path_flag stairs open" and "actor_position mira" change
     And a change rule watching open has run in that round
     When Mira drops brass_key
     Then Mira can still take the stairs

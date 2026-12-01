@@ -3,6 +3,7 @@
 //! rolls back to.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use crate::ecs;
 
@@ -74,6 +75,7 @@ impl<T: ecs::Rollback> Transaction<T> {
 /// How far the round had come: the world's progress, the number the next change takes, and the
 /// length of each of the transaction's logs.
 pub(crate) struct Savepoint<T: ecs::Rollback> {
+    identity: Arc<()>,
     progress: T::Progress,
     change_no: u64,
     key_count: usize,
@@ -82,20 +84,10 @@ pub(crate) struct Savepoint<T: ecs::Rollback> {
 }
 
 impl<T: ecs::Rollback> ecs::World<T> {
-    /// Open a round on this world that may change `max_state_keys_mutated` keys. Opening it on
-    /// writes not yet accepted would forget what the round counted, so that panics in every build.
-    pub(crate) fn open_round(&mut self, max_state_keys_mutated: u64) {
-        let transaction = &mut self.transaction;
-        assert!(
-            transaction.change_no == 0,
-            "a round opened on unaccepted writes"
-        );
-        transaction.max_keys = Some(usize::try_from(max_state_keys_mutated).unwrap_or(usize::MAX));
-    }
-
     pub(crate) fn build_savepoint(&self) -> Savepoint<T> {
         let transaction = &self.transaction;
         Savepoint {
+            identity: self.identity.clone(),
             progress: self.state.read_progress(),
             change_no: transaction.change_no,
             key_count: transaction.key_order.len(),
@@ -104,35 +96,53 @@ impl<T: ecs::Rollback> ecs::World<T> {
         }
     }
 
-    /// Undo, in every store, each change made since `point`, put the progress back, and cut the
-    /// transaction back to it. The round's limit stays.
-    pub(crate) fn rollback(&mut self, point: Savepoint<T>) {
-        for history in self.state.history_mut() {
-            history.undo_to(point.change_no);
-        }
-        self.state.set_progress(point.progress);
-        let transaction = &mut self.transaction;
-        transaction.change_no = point.change_no;
-        for key in transaction.key_order.drain(point.key_count..) {
-            transaction.keys.remove(&key);
-        }
-        transaction.reports.truncate(point.report_count);
-        transaction.taken_count = point.taken_count;
-    }
-
-    /// Keep `report`, which no store's write made.
-    pub(crate) fn report(&mut self, report: T::Report) -> Result<(), ecs::Error> {
-        self.transaction.report(report)
-    }
-
     /// Every report of the round, in the order they were made.
     pub(crate) fn reports(&self) -> &[T::Report] {
         &self.transaction.reports
     }
+}
+
+impl<T: ecs::Rollback> ecs::Writer<'_, T> {
+    /// Open a round on this world that may change `max_state_keys_mutated` keys. Opening it on
+    /// writes not yet accepted would forget what the round counted, so that panics in every build.
+    pub(crate) fn open_round(&mut self, max_state_keys_mutated: u64) {
+        let transaction = &mut self.world.transaction;
+        assert!(
+            transaction.change_no == 0,
+            "a round opened on unaccepted writes"
+        );
+        transaction.max_keys = Some(usize::try_from(max_state_keys_mutated).unwrap_or(usize::MAX));
+    }
+
+    /// Undo, in every store, each change made since `savepoint`, put the progress back, and cut the
+    /// transaction back to it. The round's limit stays. Another world's savepoint panics in every
+    /// build.
+    pub(crate) fn rollback(&mut self, savepoint: Savepoint<T>) {
+        assert!(
+            Arc::ptr_eq(&self.world.identity, &savepoint.identity),
+            "a world rolled back to another world's savepoint"
+        );
+        for history in self.world.state.history_mut() {
+            history.undo_to(savepoint.change_no);
+        }
+        self.world.state.set_progress(savepoint.progress);
+        let transaction = &mut self.world.transaction;
+        transaction.change_no = savepoint.change_no;
+        for key in transaction.key_order.drain(savepoint.key_count..) {
+            transaction.keys.remove(&key);
+        }
+        transaction.reports.truncate(savepoint.report_count);
+        transaction.taken_count = savepoint.taken_count;
+    }
+
+    /// Keep `report`, which no store's write made.
+    pub(crate) fn report(&mut self, report: T::Report) -> Result<(), ecs::Error> {
+        self.world.transaction.report(report)
+    }
 
     /// What was reported since the last take, in the order it was made. The counted keys stay.
     pub(crate) fn take_reports(&mut self) -> Vec<T::Report> {
-        let transaction = &mut self.transaction;
+        let transaction = &mut self.world.transaction;
         let reports = transaction.reports[transaction.taken_count..].to_vec();
         transaction.taken_count = transaction.reports.len();
         reports
@@ -141,15 +151,15 @@ impl<T: ecs::Rollback> ecs::World<T> {
     /// Count `key` toward the budget apart from a write: for a cost of 0, or before the write that
     /// reports it.
     pub(crate) fn count_key(&mut self, key: &Key<T>) -> Result<(), ecs::Error> {
-        self.transaction.count_key(key)
+        self.world.transaction.count_key(key)
     }
 
     /// Close the round: every store forgets its inverses, and the transaction goes back to rest.
     pub fn accept(&mut self) {
-        for history in self.state.history_mut() {
+        for history in self.world.state.history_mut() {
             history.clear();
         }
-        self.transaction = Transaction::default();
+        self.world.transaction = Transaction::default();
     }
 }
 

@@ -1,12 +1,12 @@
 //! Steps used by more than one cucumber program.
 
-use spookery_engine::testing::{read_place, replay_world};
+use spookery_engine::testing::{read_position_text, replay_world};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, ecs, Save};
+use spookery_engine::{component, ecs, entity, Save};
 
 use super::host;
 use crate::support::{self, copy_pack};
@@ -18,20 +18,18 @@ pub(crate) use crate::support::edit_save;
 
 /// The flags `actor` holds, in name order.
 pub(crate) fn read_flags(world: &ecs::World<Save>, actor: &str) -> Vec<String> {
-    let actor = actor.into();
-    let flags = world.actors().get::<component::Flag>(&actor);
+    let actor = entity::Id::Actor(actor.into());
+    let flags = world.reader().get::<component::Flag>(&actor);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
 /// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
 /// shop would have left it.
-pub(crate) fn give_key(now: &mut ecs::World<Save>) {
-    now.actors_mut()
-        .get_mut::<component::Item>(&"rowan".into())
+pub(crate) fn give_key(now: &mut ecs::Writer<'_, Save>) {
+    now.get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
         .shift("brass_key", 1, None)
         .unwrap();
-    let mut paths = now.paths_mut();
-    (paths.get_mut::<component::Flag>(&"stairs".into()))
+    (now.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
         .set("open", true)
         .unwrap();
 }
@@ -78,11 +76,8 @@ pub(crate) fn replace_in_file(path: &Path, from: &str, to: &str) {
 /// Adds `actor` to the save as a pc in the shop, whether or not the cast has them.
 fn add_saved_actor(pack: &Path, actor: &str) {
     for (after, row) in [
-        ("    aldric: npc\n", format!("    {actor}: pc\n")),
-        (
-            "    aldric: docks_shop\n",
-            format!("    {actor}: docks_shop\n"),
-        ),
+        ("  aldric: npc\n", format!("  {actor}: pc\n")),
+        ("  aldric: docks_shop\n", format!("  {actor}: docks_shop\n")),
     ] {
         let path = pack.join("state/save.yaml");
         replace_in_file(&path, after, &format!("{after}{row}"));
@@ -203,8 +198,8 @@ fn break_pack(pack: &Path, breakage: &str) {
         "an actor the cast lacks" => add_saved_actor(pack, "ghost"),
         "a control type with two keys" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "    aldric: npc\n",
-            "    aldric: { npc: null, pc: null }\n",
+            "  aldric: npc\n",
+            "  aldric: { npc: null, pc: null }\n",
         ),
         "exit to an unknown place" => replace_in_file(
             &pack.join("world/map.yaml"),
@@ -259,8 +254,8 @@ fn break_pack(pack: &Path, breakage: &str) {
         ),
         "an empty modifiers key" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "  modifiers: {}\n",
-            "  modifiers:\n",
+            "modifiers: {}\n",
+            "modifiers:\n",
         ),
         "flags under idle" => replace_in_file(
             &pack.join("cast/pc-rowan.md"),
@@ -432,8 +427,8 @@ fn break_pack(pack: &Path, breakage: &str) {
         }
         "a walker on a missing exit" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "    rowan: docks_shop\n",
-            "    rowan: { path: docks_shop.ladder, to: mira_rooms }\n",
+            "  rowan: docks_shop\n",
+            "  rowan: { path: docks_shop.ladder, to: mira_rooms }\n",
         ),
         "a rule with id say" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
@@ -447,8 +442,18 @@ fn break_pack(pack: &Path, breakage: &str) {
         ),
         "a saved item with no definition" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "      tonic: 1\n",
-            "      tonic: 1\n      ghost: 1\n",
+            "    tonic: 1\n",
+            "    tonic: 1\n    ghost: 1\n",
+        ),
+        "an item effect on a story" => add_verb_rule(
+            pack,
+            "press",
+            "    do:\n      - item: { of: \"story:ending\", id: tonic, add: 1 }\n",
+        ),
+        "an item effect on a path" => add_verb_rule(
+            pack,
+            "press",
+            "    do:\n      - item: { of: \"path:stairs\", id: tonic, add: 1 }\n",
         ),
         "partial_at without partial" => add_verb_rule(
             pack,
@@ -569,7 +574,7 @@ pub(crate) fn capture_play_stdout(world: &mut World) -> String {
 /// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
 pub(crate) fn set_busy(
     defs: &spookery_engine::testing::PackDefs,
-    now: &mut ecs::World<Save>,
+    now: &mut ecs::Writer<'_, Save>,
     actor_id: &str,
     until_ticks: u64,
     from_place_id: &str,
@@ -578,13 +583,11 @@ pub(crate) fn set_busy(
     let path_def = defs.paths.get(&path_id.into());
     let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
-    let (mut actors, actor_id) = (now.actors_mut(), actor_id.into());
-    actors
-        .get_mut::<component::Place>(&actor_id)
+    let actor_id = entity::Id::Actor(actor_id.into());
+    now.get_mut::<component::Position>(&actor_id)
         .set(exit.build_walker_position())
         .unwrap();
-    actors
-        .get_mut::<component::Act>(&actor_id)
+    now.get_mut::<component::Act>(&actor_id)
         .set_busy(until_ticks, Some(walk_action(path_id)))
         .unwrap();
 }
@@ -764,7 +767,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let [actor_id, place_id] =
         [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
-    assert_eq!(read_place(&now, &actor_id), place_id);
+    assert_eq!(read_position_text(&now, &actor_id), place_id);
 }
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]

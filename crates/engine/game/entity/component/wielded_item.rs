@@ -1,8 +1,10 @@
 //! The item each actor wields.
 
+use std::collections::BTreeMap;
+
 use crate::ecs;
 use crate::game::change::Change;
-use crate::game::component::{build_text_value, Item};
+use crate::game::component::{self, build_text_value, Item};
 use crate::game::entity;
 use crate::Reason;
 
@@ -12,16 +14,18 @@ pub struct WieldedItem;
 impl ecs::Component for WieldedItem {
     type Value = String;
     const ID: &'static str = "wielded_item";
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor];
+    component::store!(wielded_item_ids: BTreeMap<entity::Id, String>);
 }
 
-impl<'w> ecs::Ref<'w, entity::Actors, WieldedItem> {
+impl<'w> ecs::Ref<'w, '_, WieldedItem> {
     /// The item the actor wields.
     pub fn get(&self) -> Option<&'w str> {
         self.store().get(self.id).map(String::as_str)
     }
 }
 
-impl ecs::Mut<'_, entity::Actors, WieldedItem> {
+impl ecs::Mut<'_, WieldedItem> {
     /// Wield `item_id`, which the actor must hold, or with `None` let go of what they wield.
     pub fn set(&mut self, item_id: Option<&str>) -> Result<(), Reason> {
         self.check_write()?;

@@ -5,17 +5,15 @@ use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::roll;
 
-use crate::support::{
-    edit_as_saved, edit_meter, insert_before_fence, load_defs, put_items, put_meter,
-};
+use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_meter};
 use spookery_engine::{
-    self as engine, component, entity, globals, ActorId, Meter, Note, Presence, Reason,
+    self as engine, component, ecs, entity, Meter, Note, Presence, Reason, Save,
 };
 
 use super::common::read_flags;
 use super::host;
 use crate::support::{
-    append, copy_pack, edit_save, read_place, replay_world, run_spook, stamp_pack_rev,
+    append, copy_pack, edit_save, read_position_text, replay_world, run_spook, stamp_pack_rev,
 };
 use crate::World;
 /// The first word of `line`, and the rest of it when there is any.
@@ -220,8 +218,7 @@ The ferry waits at the dock.
 ",
     );
     edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("ferry_dock")
             .unwrap();
     });
@@ -249,7 +246,7 @@ fn a_pc_at_ferry_dock_travels(world: &mut World) {
 fn the_ferry_rule_runs(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(
-        read_place(&now, "rowan"),
+        read_position_text(&now, "rowan"),
         "ferry_dock",
         "verb:travel moved the PC"
     );
@@ -332,32 +329,23 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
     edit_save(&pack, |now| {
         now.set_world_time(tick - 60);
         edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
-        let mira_place = read_place(now, "mira");
-        let (mira, briar) = (&"mira".into(), &"briar".into());
-        let mut actors = now.actors_mut();
-        actors.copy_actor(mira, briar, &mira_place).unwrap();
-        actors
-            .get_mut::<Meter>(briar)
-            .set("shop_day", None)
-            .unwrap();
-        actors
-            .get_mut::<component::Place>(briar)
+        let mira_place = read_position_text(now, "mira");
+        let mira = &entity::Id::Actor("mira".into());
+        let briar = &entity::Id::Actor("briar".into());
+        now.copy_actor(mira, briar, &mira_place).unwrap();
+        now.get_mut::<Meter>(briar).set("shop_day", None).unwrap();
+        now.get_mut::<component::Position>(briar)
             .set("docks_shop")
             .unwrap();
-        edit_as_saved(now, |save| {
-            save["actors"]["acts"]["mira"] = build_act_row_with_idle_acts(3)
-        });
+        count_3_idle_acts(now, mira);
     });
     play_an_empty_round(&pack);
 }
 
-/// The save row of an actor who has not acted but has used `count` idle acts this window.
-fn build_act_row_with_idle_acts(count: u32) -> serde_json::Value {
-    serde_json::json!({
-        "last_act_round": 0,
-        "idle_acts_this_window": count,
-        "live_acts_this_window": 0,
-    })
+fn count_3_idle_acts(now: &mut ecs::Writer<'_, Save>, actor_id: &entity::Id) {
+    for _ in 0..3 {
+        now.get_mut::<component::Act>(actor_id).count(0, 0).unwrap();
+    }
 }
 
 fn play_an_empty_round(pack: &Path) {
@@ -382,8 +370,8 @@ fn play_an_empty_round(pack: &Path) {
 fn lamp_oil_increases_by_4(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let oil = now
-        .places()
-        .get::<component::Item>(&"docks_shop".into())
+        .reader()
+        .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
         .get("lamp_oil")
         .copied();
     assert_eq!(oil, Some(8u32), "world_time {}", now.world_time);
@@ -401,17 +389,11 @@ fn every_actor_used_its_idle_acts(world: &mut World, window: u64, tick: u64) {
     );
     edit_save(&pack, |now| {
         now.set_world_time(tick);
-        edit_as_saved(now, |save| {
-            let actors: Vec<String> = save["actors"]["control_type"]
-                .as_object()
-                .unwrap()
-                .keys()
-                .cloned()
-                .collect();
-            for actor in actors {
-                save["actors"]["acts"][actor] = build_act_row_with_idle_acts(3);
-            }
-        });
+        let actors = now.reader().query::<&component::ControlType>();
+        let actor_ids: Vec<entity::Id> = actors.iter().map(|(id, _)| id.clone()).collect();
+        for actor_id in &actor_ids {
+            count_3_idle_acts(now, actor_id);
+        }
     });
     world.pack = Some(pack);
 }
@@ -434,17 +416,17 @@ fn a_seated_round_runs(world: &mut World) {
 fn every_actor_idle_acts(world: &mut World, tick: u64, acts: u32) {
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(now.world_time, tick);
-    let actors = now.actors().query::<(ActorId, &component::Act)>();
+    let actors = now.reader().query::<&component::Act>();
     for (id, act) in actors.iter() {
-        assert_eq!(act.idle_acts_this_window, acts, "{id}");
+        assert_eq!(act.get().idle_acts_this_window, acts, "{id}");
     }
 }
 
 #[then(expr = "docks_shop holds {int} lamp_oil")]
 fn docks_shop_holds_lamp_oil(world: &mut World, count: u32) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let shop = "docks_shop".into();
-    let stock = now.places().get::<component::Item>(&shop);
+    let shop = entity::Id::Place("docks_shop".into());
+    let stock = now.reader().get::<component::Item>(&shop);
     let oil = stock.get("lamp_oil").copied();
     assert_eq!(oil, Some(count), "world_time {}", now.world_time);
 }
@@ -484,9 +466,7 @@ fn attack_targets_defense(world: &mut World) {
     fs::write(&briar, next).unwrap();
     edit_save(&pack, |now| {
         put_meter(now, &entity::Id::Actor("briar".into()), "defense", 12);
-        let mut actors = now.actors_mut();
-        actors
-            .get_mut::<component::Act>(&"briar".into())
+        now.get_mut::<component::Act>(&entity::Id::Actor("briar".into()))
             .set_busy(u64::MAX, None)
             .unwrap();
     });
@@ -706,7 +686,7 @@ rules:
     );
     edit_save(&pack, |_| {});
     let now = replay_world(&pack);
-    assert_eq!(read_place(&now, "rowan"), "docks_shop");
+    assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
     world.pack = Some(pack);
 }
 
@@ -737,17 +717,17 @@ fn both_full_ids_are_refused(world: &mut World) {
         )
     );
     let now = replay_world(world.pack.as_ref().unwrap());
-    assert_eq!(read_place(&now, "rowan"), "docks_shop");
+    assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
     assert_eq!(now.world_time, 1080);
     assert_eq!(now.round_index, 0);
-    let notes = now.globals().get::<Note>(&globals::Id);
+    let notes = now.reader().get::<Note>(&entity::Id::World);
     assert!(
         !notes.contains("note_mira_door"),
         "the habit note was stored"
     );
     assert!(
-        !now.actors()
-            .get::<component::Flag>(&"rowan".into())
+        !now.reader()
+            .get::<component::Flag>(&entity::Id::Actor("rowan".into()))
             .contains("took_the_street"),
         "the far place rule ran"
     );
@@ -812,7 +792,7 @@ fn the_seated_pc_queues_use_tonic(world: &mut World) {
 fn the_queued_target_is_that_item(world: &mut World) {
     assert_eq!(world.scratch, "Item(\"tonic\") use");
     let now = replay_world(world.pack.as_ref().unwrap());
-    assert_eq!(read_place(&now, "rowan"), "docks_shop");
+    assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
     assert_eq!(now.world_time, 1080);
     assert_eq!(now.round_index, 0);
 }
@@ -871,8 +851,7 @@ fn briar_holds_ask_with_miras_note_not_due(world: &mut World) {
 fn briar_holds_ask_in_the_lane(world: &mut World) {
     let pack = copy_pack("docks", "rules-scoped-gone");
     edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"briar".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("briar".into()))
             .set("mill_lane")
             .unwrap();
     });
@@ -883,7 +862,7 @@ fn briar_holds_ask_in_the_lane(world: &mut World) {
 fn harbormouse_in_the_yard_plays(world: &mut World, line: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
     for actor in ["harbormouse", "briar"] {
-        assert_eq!(read_place(&now, actor), "gate_yard");
+        assert_eq!(read_position_text(&now, actor), "gate_yard");
     }
     play_harbormouse_line(world, &line);
 }
@@ -891,12 +870,12 @@ fn harbormouse_in_the_yard_plays(world: &mut World, line: String) {
 #[when(regex = r"^harbormouse, alone in the yard, plays (.+)$")]
 fn harbormouse_alone_plays(world: &mut World, line: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let actors = now.actors().query::<(ActorId, &component::Place)>();
+    let actors = now.reader().query::<&component::Position>();
     let yard = actors
         .iter()
-        .filter(|(_, place)| *place == &"gate_yard".into());
+        .filter(|(_, position)| position.get() == Some(&"gate_yard".into()));
     assert_eq!(
-        yard.map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+        yard.map(|(id, _)| id.to_string()).collect::<Vec<_>>(),
         ["harbormouse"]
     );
     play_harbormouse_line(world, &line);

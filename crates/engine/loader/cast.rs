@@ -73,11 +73,12 @@ fn parse(file: &str, frontmatter: &str) -> Result<Yaml, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let empty_words = ("id is empty", "set id to a short cast id");
     diagnostics.extend(file_text.refuse_empty(&yaml.id, "id", Locator::Key("id:"), empty_words));
-    if yaml.id == "world" {
+    let kind = entity::Id::parse(&yaml.id).map(|entity_id| entity_id.kind());
+    if !yaml.id.is_empty() && kind != Some(entity::Kind::Actor) {
         diagnostics.push(file_text.refuse_at(
             "id",
             Locator::Key("id:"),
-            "id world is reserved".into(),
+            format!("id {} is reserved", yaml.id),
             "rename this cast member",
         ));
     }

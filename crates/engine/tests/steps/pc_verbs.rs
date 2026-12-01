@@ -17,7 +17,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
     let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
     let [actor_id, place_id] =
         [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
-    assert_eq!(support::read_place(&now, &actor_id), place_id);
+    assert_eq!(support::read_position_text(&now, &actor_id), place_id);
 }
 
 #[then(expr = "the wait lands with nothing refused")]

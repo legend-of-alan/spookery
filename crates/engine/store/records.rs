@@ -26,9 +26,13 @@ pub struct MigrateRecord {
     pub state_rev_before: u64,
     pub state_rev_after: u64,
     pub state_hash: String,
-    /// Modifiers this migrate dropped from every actor. Omitted when it dropped none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub dropped_modifiers: Vec<String>,
+    /// Modifiers this migrate dropped from every entity. Omitted when it dropped none.
+    #[serde(
+        rename = "dropped_modifiers",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub dropped_modifier_ids: Vec<String>,
     /// Meters this migrate dropped, each from its entity. Omitted when it dropped none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dropped_meters: Vec<DroppedMeter>,

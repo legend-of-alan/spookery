@@ -31,7 +31,7 @@ pub struct Outcome {
 pub(crate) fn commit_round(
     root: &Path,
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     record: RoundRecord,
     write_guard: &WriteGuard,
 ) -> Result<Outcome, Reason> {
@@ -79,7 +79,7 @@ pub(crate) fn commit_round(
 pub(crate) fn commit_migrate(
     root: &Path,
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     edited: bool,
     pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
@@ -88,17 +88,17 @@ pub(crate) fn commit_migrate(
     let state_rev_before = world.state_rev;
     let state_rev_after = state_rev_before.checked_add(1).ok_or(Reason::OutOfRange)?;
     let stale_modifiers = save::find_stale_modifiers(defs, world).into_iter();
-    let mut dropped_modifiers: Vec<String> =
+    let mut dropped_modifier_ids: Vec<String> =
         stale_modifiers.map(|(_, id, _)| id.to_string()).collect();
-    dropped_modifiers.sort();
-    dropped_modifiers.dedup();
+    dropped_modifier_ids.sort();
+    dropped_modifier_ids.dedup();
     let mut record = MigrateRecord {
         pack_rev_before,
         pack_rev_after,
         state_rev_before,
         state_rev_after,
         state_hash: String::new(),
-        dropped_modifiers,
+        dropped_modifier_ids,
         dropped_meters: save::find_stale_meters(defs, world),
         edited,
         prev: String::new(),

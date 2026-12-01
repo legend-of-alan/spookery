@@ -17,7 +17,7 @@ pub(crate) use writer::{commit_migrate, commit_round, write_latest_checkpoint, O
 /// Rules version stamped on every save and every round.
 /// A different version is refused.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub const RULES_REV: u64 = 35;
+pub const RULES_REV: u64 = 36;
 
 pub(crate) fn check_rules_rev(rev: u64) -> Result<(), Reason> {
     if rev == RULES_REV {

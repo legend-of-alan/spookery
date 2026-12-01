@@ -1,7 +1,9 @@
 //! Start each action: gate it again, pay for it, and end it now or leave it pending.
 
+use crate::entity;
 use crate::game::component::{self, PendingAction};
 use crate::intent::Intent;
+use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::Rule;
 use crate::rules::context::Context;
 use crate::rules::cost;
@@ -36,9 +38,10 @@ pub(crate) fn run(
     let mut keys_spent = false;
     for Candidate { intent, resolution } in candidates {
         let intent = &intent;
-        let actors = round.world.actors();
-        let is_pc = |id| actors.get::<component::ControlType>(id).is_pc();
-        let spends_slot = intent.actor_id.as_ref().is_some_and(|id| !is_pc(id));
+        let entity_id = intent.actor_id.clone().map(entity::Id::Actor);
+        let reader = round.world.reader();
+        let is_pc = |id| reader.get::<component::ControlType>(id).is_pc();
+        let spends_slot = entity_id.as_ref().is_some_and(|id| !is_pc(id));
         if keys_spent || (spends_slot && slots >= max_npcs) {
             let refusal = gate::Refusal::new(intent, Reason::Budget);
             refuse(round, intent, refusal);
@@ -47,7 +50,7 @@ pub(crate) fn run(
         let savepoint = round.world.build_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
-                let context = Context::new(round.defs, round.world, round.presence, intent);
+                let context = Context::new(round.defs, &round.world, round.presence, intent);
                 if let Err(refusal) = gate::admit(&context, rule, None) {
                     refuse(round, intent, refusal);
                     continue;
@@ -78,7 +81,7 @@ pub(crate) fn run(
 /// rule asks. An action that takes no time ends now. One that takes time is left pending
 /// until its ticks pass, and a walk puts the actor on the exit, in neither place.
 fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
-    let context = Context::new(round.defs, round.world, round.presence, intent);
+    let context = Context::new(round.defs, &round.world, round.presence, intent);
     let exit = travel::find_exit(&context, rule).ok().flatten();
     let ticks = match travel::read_span_ticks(&context, rule) {
         Ok(ticks) => ticks,
@@ -91,8 +94,8 @@ fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u
         .start_cost
         .iter()
         .chain(exit.map(|exit| &exit.path_def.cost));
-    let mut started =
-        costs.try_for_each(|cost| cost::pay(round.defs, round.world, round.presence, intent, cost));
+    let mut started = costs
+        .try_for_each(|cost| cost::pay(round.defs, &mut round.world, round.presence, intent, cost));
     if rule.start_counts_as_act {
         started = started.and_then(|()| count_act(round, intent));
     }
@@ -114,15 +117,13 @@ fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u
 /// Drop the actor's action under way, with no refund, if the gate still allows it now. Its
 /// end never runs.
 fn cancel(round: &mut round::Round<'_>, intent: &Intent) -> Landing {
-    let context = Context::new(round.defs, round.world, round.presence, intent);
+    let context = Context::new(round.defs, &round.world, round.presence, intent);
     if let Err(refusal) = gate::admit_cancel(&context) {
         refuse(round, intent, refusal);
         return Landing::Refused;
     }
-    let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId);
-    match actor_id
-        .and_then(|id| (round.world.actors_mut().get_mut::<component::Act>(id)).take_pending())
-    {
+    let entity_id = (intent.actor_id.clone().map(entity::Id::Actor)).ok_or(Reason::UnknownId);
+    match entity_id.and_then(|id| (round.world.get_mut::<component::Act>(&id)).take_pending()) {
         Ok(_) => Landing::Landed,
         Err(reason) => {
             refuse(round, intent, gate::Refusal::new(intent, reason));
@@ -140,8 +141,9 @@ fn pend(
     until_ticks: u64,
 ) -> Result<(), Reason> {
     let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
+    let entity_id = entity::Id::Actor(actor_id.clone());
     if let Some(exit) = exit {
-        let from = round.world.actors().get::<component::Place>(actor_id).get();
+        let from = (round.world.reader().get::<component::Position>(&entity_id)).get();
         let kind = effect::Kind::Move {
             actor_id: actor_id.clone(),
             from: from.ok_or(Reason::UnknownId)?.clone(),
@@ -151,7 +153,7 @@ fn pend(
         let effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);
         effect
             .clone()
-            .apply(round.defs, round.world, round.presence, intent)?;
+            .apply(round.defs, &mut round.world, round.presence, intent)?;
         round.ledger.effects.push(effect);
     }
     let pending_action = PendingAction {
@@ -160,8 +162,7 @@ fn pend(
         target: intent.target.clone(),
         rule: rule.id.clone(),
     };
-    (round.world.actors_mut().get_mut::<component::Act>(actor_id))
-        .set_busy(until_ticks, Some(pending_action))
+    (round.world.get_mut::<component::Act>(&entity_id)).set_busy(until_ticks, Some(pending_action))
 }
 
 /// End an action at `at_ticks`: pay the end cost, count the act when the rule asks, keep
@@ -173,7 +174,7 @@ pub(crate) fn end(
     rule: &Rule,
     at_ticks: u64,
 ) -> Landing {
-    let context = Context::new(round.defs, round.world, round.presence, intent);
+    let context = Context::new(round.defs, &round.world, round.presence, intent);
     let (ledger, actor_id) = (&mut round.ledger, intent.actor_id.as_ref());
     let mut roller = round.dice.build_roller(ledger, &rule.id, actor_id);
     let mut expansion = match expand::expand(&context, rule, Cause::End, &mut roller) {
@@ -190,7 +191,7 @@ pub(crate) fn end(
     }
     let savepoint = round.world.build_savepoint();
     let mut ended = match &rule.end_cost {
-        Some(cost) => cost::pay(round.defs, round.world, round.presence, intent, cost),
+        Some(cost) => cost::pay(round.defs, &mut round.world, round.presence, intent, cost),
         None => Ok(()),
     };
     if rule.end_counts_as_act {
@@ -199,8 +200,8 @@ pub(crate) fn end(
     if rule.cooldown_ticks > 0 {
         ended = ended.and_then(|()| {
             let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
-            let mut actors = round.world.actors_mut();
-            (actors.get_mut::<component::Act>(actor_id))
+            let entity_id = entity::Id::Actor(actor_id.clone());
+            (round.world.get_mut::<component::Act>(&entity_id))
                 .set_busy(at_ticks + rule.cooldown_ticks, None)
         });
     }
@@ -219,8 +220,8 @@ pub(crate) fn end(
 fn count_act(round: &mut round::Round<'_>, intent: &Intent) -> Result<(), Reason> {
     let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
     let round_index = round.world.round_index;
-    let mut actors = round.world.actors_mut();
-    (actors.get_mut::<component::Act>(actor_id)).count(round_index, round.presence.players)
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    (round.world.get_mut::<component::Act>(&entity_id)).count(round_index, round.presence.players)
 }
 
 /// A refusal over the key budget spends the round's keys; any other refuses only this intent.
@@ -247,7 +248,7 @@ pub(crate) fn land(
     let written = expansion.effects.iter().try_for_each(|effect| {
         effect
             .clone()
-            .apply(round.defs, round.world, round.presence, intent)?;
+            .apply(round.defs, &mut round.world, round.presence, intent)?;
         match cause {
             Cause::End => round.ledger.extra_steps.push(Step::EffectApplied),
             Cause::Trigger => {}
@@ -274,9 +275,15 @@ pub(crate) fn land(
 
 /// Add the refusal to the ledger, and report it to the actor when that is a player.
 pub(crate) fn refuse(round: &mut round::Round<'_>, intent: &Intent, refusal: gate::Refusal) {
-    let actor_id = intent.actor_id.as_ref();
-    let actors = round.world.actors();
-    if let Some(actor_id) = actor_id.filter(|id| actors.get::<component::ControlType>(id).is_pc()) {
+    let is_pc = |id: &ActorId| {
+        let entity_id = entity::Id::Actor(id.clone());
+        (round
+            .world
+            .reader()
+            .get::<component::ControlType>(&entity_id))
+        .is_pc()
+    };
+    if let Some(actor_id) = intent.actor_id.as_ref().filter(|id| is_pc(id)) {
         round.ledger.reports.push(roll::Report::Refused {
             actor_id: actor_id.clone(),
             refusal: refusal.clone(),

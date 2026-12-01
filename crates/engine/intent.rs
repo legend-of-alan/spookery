@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
+use crate::entity;
 use crate::game::Save;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
 use crate::pack_defs::rule::TargetKind;
@@ -145,7 +146,10 @@ impl Intent {
     ) -> Result<Self, Reason> {
         let (actor_id, id) = match subject {
             Some(actor_id) => {
-                if !world.actors().contains(actor_id) {
+                if !world
+                    .reader()
+                    .contains(&entity::Id::Actor(actor_id.clone()))
+                {
                     return Err(Reason::UnknownId);
                 }
                 (
@@ -175,7 +179,10 @@ impl Intent {
         verb: &str,
         target: Target,
     ) -> Result<Self, Reason> {
-        if !world.actors().contains(actor_id) {
+        if !world
+            .reader()
+            .contains(&entity::Id::Actor(actor_id.clone()))
+        {
             return Err(Reason::UnknownId);
         }
         let id = format!("end:{actor_id}");

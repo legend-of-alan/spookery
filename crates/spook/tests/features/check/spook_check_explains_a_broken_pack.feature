@@ -83,6 +83,8 @@ Feature: spook check explains a broken pack
       | a walker on a missing exit          | state/save.yaml            | SCHEMA            | 'path:docks_shop.ladder', which the pack does not define |
       | a verb named cancel                 | rules/verbs.yaml           | SCHEMA            | 'cancel' is a built-in command                           |
       | a saved item with no definition     | state/save.yaml            | SCHEMA            | unknown item 'ghost'                                     |
+      | an item effect on a story           | rules/verbs.yaml           | SCHEMA            | item 'tonic', but story:ending cannot carry items        |
+      | an item effect on a path            | rules/verbs.yaml           | SCHEMA            | item 'tonic', but path:stairs cannot carry items         |
       | partial_at without partial          | rules/verbs.yaml           | SCHEMA            | without a partial                                        |
       | partial without partial_at          | rules/verbs.yaml           | SCHEMA            | without partial_at                                       |
       | partial_at above success_at         | rules/verbs.yaml           | SCHEMA            | at or above success_at                                   |
@@ -124,10 +126,10 @@ Feature: spook check explains a broken pack
 
   Scenario: A component on an actor with no control type is refused
     Given a docks table
-    When the save gives meters to an actor with no control type
+    When the save gives meters to nobody
     And the operator runs spook check --json
     Then the check exits 1
-    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "actors.meters.nobody"
+    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "meters.nobody"
 
   Scenario: JSON diagnostics stay in the same order
     Given a docks table

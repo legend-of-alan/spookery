@@ -60,8 +60,8 @@ pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
     let guard = lock::take(pack)?;
     choose_seed(pack, &guard)?;
     let (mut instance, edited) = load_instance_to_migrate(pack, &guard)?;
-    let (defs, world) = instance.split_mut();
-    crate::store::commit_migrate(pack, defs, world, edited, &guard)?;
+    let (defs, mut world) = instance.split_mut();
+    crate::store::commit_migrate(pack, defs, &mut world, edited, &guard)?;
     Ok(())
 }
 

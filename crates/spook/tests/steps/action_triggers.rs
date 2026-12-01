@@ -3,7 +3,7 @@
 use std::fs;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, entity, globals, Presence};
+use spookery_engine::{component, entity, Presence};
 
 use super::rules::open;
 use super::triggers::read_world_flags;
@@ -75,8 +75,7 @@ fn three_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "action-triggers");
     edit_save(&pack, |now| {
         for id in PCS {
-            now.actors_mut()
-                .get_mut::<component::Place>(&id.into())
+            now.get_mut::<component::Position>(&entity::Id::Actor(id.into()))
                 .set("docks_shop")
                 .unwrap();
         }
@@ -130,13 +129,17 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 fn wren_is_refused(world: &mut World) {
     assert_eq!(world.scratch, "wren NOT_IN_SPEC");
     let now = replay_world(world.pack.as_ref().unwrap());
-    assert_eq!(crate::support::read_place(&now, "rowan"), "docks_street");
-    let world_flags = now.globals();
-    assert!(world_flags
-        .get::<component::Flag>(&globals::Id)
+    assert_eq!(
+        crate::support::read_position_text(&now, "rowan"),
+        "docks_street"
+    );
+    assert!(now
+        .reader()
+        .get::<component::Flag>(&entity::Id::World)
         .contains("gate_locked"));
-    assert!(!world_flags
-        .get::<component::Flag>(&globals::Id)
+    assert!(!now
+        .reader()
+        .get::<component::Flag>(&entity::Id::World)
         .contains("gate_passed"));
 }
 
@@ -158,7 +161,7 @@ fn two_chains_at_depth_one(world: &mut World) {
 #[then(expr = "both rules ran")]
 fn both_chains_ran(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.globals().get::<component::Flag>(&globals::Id);
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     for flag in ["rang", "echoed"] {
         assert!(flags.contains(flag), "{:?}", read_world_flags(&now));
     }

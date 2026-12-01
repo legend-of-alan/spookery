@@ -3,7 +3,6 @@
 use crate::ecs;
 use crate::entity;
 use crate::game::component::Note;
-use crate::game::entity::globals;
 use crate::game::{component, Presence, Save};
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -55,7 +54,7 @@ pub(crate) fn build_view_by_id(
         return Err(Reason::UnscopedPerceive);
     }
     let id = ActorId::from(viewer_id);
-    if !world.actors().contains(&id) {
+    if !world.reader().contains(&entity::Id::Actor(id.clone())) {
         return Err(Reason::UnknownId);
     }
     build_view(defs, world, presence, &id)
@@ -67,14 +66,16 @@ pub(crate) fn build_view(
     presence: &Presence,
     viewer_id: &ActorId,
 ) -> Result<View, Reason> {
-    let position = world.actors().get::<component::Place>(viewer_id).get();
+    let entity_id = entity::Id::Actor(viewer_id.clone());
+    let reader = world.reader();
+    let position = reader.get::<component::Position>(&entity_id).get();
     let position = position.ok_or(Reason::UnknownId)?;
-    let (position_id, place_id) = (position.to_string(), position.place_id());
-    let mut visible_actors: Vec<ActorId> = world.list_actors_at(&position_id);
+    let (position_text, place_id) = (position.to_string(), position.place_id());
+    let mut visible_actors: Vec<ActorId> = world.list_actor_ids_at(&position_text);
     visible_actors.sort();
 
     let mut notes = Vec::new();
-    for (note_id, note) in world.globals().get::<Note>(&globals::Id).iter() {
+    for (note_id, note) in world.reader().get::<Note>(&entity::Id::World).iter() {
         if !note.is_read_by(viewer_id, place_id.map(PlaceId::as_str)) {
             continue;
         }
@@ -86,21 +87,21 @@ pub(crate) fn build_view(
         });
     }
 
-    let place_store = world.places();
-    let actor_store = world.actors();
     let items = match place_id {
-        Some(id) => build_item_stacks(defs, place_store.get::<component::Item>(id).iter())?,
+        Some(id) => {
+            let place_entity_id = entity::Id::Place(id.clone());
+            build_item_stacks(defs, reader.get::<component::Item>(&place_entity_id).iter())?
+        }
         None => Vec::new(),
     };
-    let items_carried =
-        build_item_stacks(defs, actor_store.get::<component::Item>(viewer_id).iter())?;
+    let items_carried = build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?;
     let wielded_item_id =
-        (actor_store.get::<component::WieldedItem>(viewer_id).get()).map(str::to_string);
+        (reader.get::<component::WieldedItem>(&entity_id).get()).map(str::to_string);
 
-    let meters = list_shown_meters(defs, world, &entity::Id::Actor(viewer_id.clone()));
-    let world_meters = list_shown_meters(defs, world, &entity::Id::Global);
+    let meters = list_shown_meters(defs, world, &entity_id);
+    let world_meters = list_shown_meters(defs, world, &entity::Id::World);
 
-    let habits = if actor_store.get::<component::ControlType>(viewer_id).is_pc() {
+    let habits = if reader.get::<component::ControlType>(&entity_id).is_pc() {
         Vec::new()
     } else {
         list_whose_if_holds(defs, world, presence, viewer_id)
@@ -120,7 +121,7 @@ pub(crate) fn build_view(
     Ok(View {
         viewer_id: viewer_id.clone(),
         place: PlaceView {
-            place_id: position_id,
+            place_id: position_text,
             name: place_name,
             exits,
         },
@@ -161,7 +162,7 @@ fn list_shown_meters(
     world: &ecs::World<Save>,
     entity_id: &entity::Id,
 ) -> Vec<MeterView> {
-    let meter_defs = if *entity_id == entity::Id::Global {
+    let meter_defs = if *entity_id == entity::Id::World {
         &defs.world_meters
     } else {
         &defs.meters
@@ -170,7 +171,7 @@ fn list_shown_meters(
         .keys()
         .filter_map(|id| {
             let def = defs
-                .get_meter_def(entity_id.as_ref(), id)
+                .get_meter_def(entity_id, id)
                 .filter(|def| !def.hidden)?;
             let value = meter::read_value(defs, world, entity_id, id).ok()?;
             Some(MeterView {

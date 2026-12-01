@@ -118,8 +118,9 @@ impl Session {
         audience: &Audience,
         text: &str,
     ) -> Result<tape::Record, Refusal> {
-        let actors = self.world().actors();
-        if !actors.get::<component::ControlType>(actor_id).is_pc() {
+        let reader = self.world().reader();
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        if !reader.get::<component::ControlType>(&entity_id).is_pc() {
             return Err(Reason::Schema.into());
         }
         let from = Speaker::Player(actor_id.to_string());
@@ -127,8 +128,7 @@ impl Session {
             return Ok(self.append_speech(presence, from, Some(actor_id), Some(audience), text)?);
         };
         let mut ids = gate::list_ids(self.defs(), self.world(), presence, actor_id);
-        let actors = self.world().actors();
-        ids.retain(|named_id| actors.contains(&ActorId::from(named_id.id.as_str())));
+        ids.retain(|named_id| reader.contains(&entity::Id::Actor(named_id.id.as_str().into())));
         let line = format!("{opening} {text}");
         let line = line.trim();
         let (mut to, mut text) = (Audience::Session, line);
@@ -160,8 +160,8 @@ impl Session {
             Some(id)
                 if self
                     .world()
-                    .actors()
-                    .get::<component::ControlType>(id)
+                    .reader()
+                    .get::<component::ControlType>(&entity::Id::Actor(id.clone()))
                     .get()
                     == Some(component::ControlType::Npc) =>
             {
@@ -184,12 +184,13 @@ impl Session {
         text: &str,
     ) -> Result<tape::Record, Reason> {
         let text = check_speech_text(text)?.to_string();
-        let actors = self.world().actors();
-        let speaker_place_id =
-            speaker_id.and_then(|id| actors.get::<component::Place>(id).place_id());
+        let reader = self.world().reader();
+        let speaker_entity_id = speaker_id.cloned().map(entity::Id::Actor);
+        let speaker_place_id = (speaker_entity_id.as_ref())
+            .and_then(|id| reader.get::<component::Position>(id).place_id());
         let to = match audience {
             Some(Audience::Actor(actor_id))
-                if !actors.contains(&ActorId::from(actor_id.as_str())) =>
+                if !reader.contains(&entity::Id::Actor(actor_id.as_str().into())) =>
             {
                 return Err(Reason::Schema);
             }
@@ -246,11 +247,11 @@ impl<Lock> Session<Lock> {
 
     /// Every PC in the cast.
     pub fn list_pcs(&self) -> impl Iterator<Item = &ActorId> {
-        let actors = self.world().actors();
-        let pcs = actors.query::<(ActorId, &component::ControlType)>();
-        (pcs.iter())
-            .filter(|(_, control_type)| matches!(control_type, component::ControlType::Pc))
-            .map(|(id, _)| id)
+        let actors = self.world().reader().query::<&component::ControlType>();
+        (actors.iter()).filter_map(|(entity_id, control_type)| match entity_id {
+            entity::Id::Actor(actor_id) if control_type.is_pc() => Some(actor_id),
+            _ => None,
+        })
     }
 
     /// The PC `text` names, by id or name, ignoring case and outer spaces. `None` when no PC
@@ -275,12 +276,12 @@ impl<Lock> Session<Lock> {
     /// write the session's world.
     pub(crate) fn play_or_rollback<T>(
         &mut self,
-        play: impl FnOnce(&PackDefs, &mut ecs::World<Save>, &[Intent]) -> Result<T, Reason>,
+        play: impl FnOnce(&PackDefs, &mut ecs::Writer<'_, Save>, &[Intent]) -> Result<T, Reason>,
     ) -> Result<T, Reason> {
-        let (defs, world) = self.instance.split_mut();
+        let (defs, mut world) = self.instance.split_mut();
         world.open_round(defs.budget.max_state_keys_mutated);
         let savepoint = world.build_savepoint();
-        let played = play(defs, world, &self.queue);
+        let played = play(defs, &mut world, &self.queue);
         match &played {
             Ok(_) => self.queue.clear(),
             Err(_) => world.rollback(savepoint),
@@ -292,8 +293,8 @@ impl<Lock> Session<Lock> {
     /// Migrate the world in memory as `record` says, with no round open. Nothing here writes
     /// `save.yaml`.
     pub(crate) fn migrate(&mut self, record: &records::MigrateRecord) -> Result<(), Reason> {
-        let (_, world) = self.instance.split_mut();
-        save::migrate(world, record)
+        let (_, mut world) = self.instance.split_mut();
+        save::migrate(&mut world, record)
     }
 
     /// Gate a player's line with `presence` seated, then queue it. The line is an intent
@@ -365,8 +366,13 @@ impl<Lock> Session<Lock> {
         let Some(actor_id) = &intent.actor_id else {
             return Err(Reason::Schema);
         };
-        let actors = self.world().actors();
-        if !(actors.get::<component::ControlType>(actor_id)).is_pc() {
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        if !(self
+            .world()
+            .reader()
+            .get::<component::ControlType>(&entity_id))
+        .is_pc()
+        {
             return Err(Reason::Schema);
         }
         let (defs, verb_id) = (self.defs(), &intent.verb_id);
@@ -395,7 +401,7 @@ impl<Lock> Session<Lock> {
             .verb_id
             .filter(|m| !m.is_empty())
             .ok_or(Reason::Schema)?;
-        if !self.world().actors().contains(&actor_id) {
+        if !(self.world().reader()).contains(&entity::Id::Actor(actor_id.clone())) {
             return Err(Reason::UnknownId);
         }
         let token = spec.target.as_deref().filter(|t| !t.is_empty());
@@ -507,12 +513,12 @@ impl<Lock> Session<Lock> {
             .defs()
             .world_meters
             .keys()
-            .map(|id| (entity::Id::Global, id));
+            .map(|id| (entity::Id::World, id));
         carried
             .chain(world_meters)
             .filter_map(|(entity_id, id)| {
                 let value = meter::read_value(self.defs(), self.world(), &entity_id, id).ok()?;
-                let max = self.defs().get_meter_def(entity_id.as_ref(), id)?.max;
+                let max = self.defs().get_meter_def(&entity_id, id)?.max;
                 Some(format!("meter {entity_id} {id} {value} {max}"))
             })
             .collect()
@@ -619,7 +625,7 @@ fn list_recipient_ids(
             ids.extend(seated.iter().map(ActorId::to_string));
         }
         Audience::Place(place) => {
-            let here = world.list_actors_at(place);
+            let here = world.list_actor_ids_at(place);
             ids.extend(
                 seated
                     .iter()

@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_place, replay_world};
+use spookery_engine::testing::{read_position_text, replay_world};
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -18,7 +18,7 @@ async fn the_player_says(world: &mut World, text: String) {
 
 #[when(expr = "the player says {string} to the place")]
 async fn the_player_says_to_the_place(world: &mut World, text: String) {
-    let place = read_place(&replay_world(host::find_pack(world)), "rowan");
+    let place = read_position_text(&replay_world(host::find_pack(world)), "rowan");
     let args = serde_json::json!({ "to": { "place": place }, "text": text });
     say_as_rowan(world, args).await;
 }

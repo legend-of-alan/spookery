@@ -48,7 +48,7 @@ pub(crate) fn afford(context: &Context, cost: &Cost) -> Result<(), gate::Refusal
     for (item_id, expr) in &cost.items {
         let amount = eval::eval(context, expr).map_err(|_| build_refusal(item_id))?;
         let count = build_item_count(amount).map_err(|_| build_refusal(item_id))?;
-        let items = world.actors().get::<component::Item>(actor_id);
+        let items = world.reader().get::<component::Item>(&entity_id);
         if items.get(item_id).copied().unwrap_or(0) < count {
             return Err(build_refusal(item_id));
         }
@@ -69,7 +69,7 @@ pub(crate) fn read_ticks(context: &Context, cost: &Cost) -> Result<u64, Reason> 
 /// cost of 0 leaves the meter as it was and still counts against the key budget.
 pub(crate) fn pay(
     defs: &PackDefs,
-    world: &mut ecs::World<Save>,
+    world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
     intent: &Intent,
     cost: &Cost,
@@ -84,19 +84,14 @@ pub(crate) fn pay(
         }
         meter::shift(defs, world, &entity_id, meter_id, -amount)?;
         if amount == 0 {
-            world.count_key(&change::Key::new(
-                Meter::ID,
-                entity_id.as_ref(),
-                Some(meter_id),
-            ))?;
+            world.count_key(&change::Key::new(Meter::ID, &entity_id, Some(meter_id)))?;
         }
     }
     for (item_id, expr) in &cost.items {
         let context = Context::new(defs, world, presence, intent);
         let count = build_item_count(eval::eval(&context, expr)?)?;
         let delta = -i64::from(count);
-        match (world.actors_mut().get_mut::<component::Item>(actor_id)).shift(item_id, delta, None)
-        {
+        match (world.get_mut::<component::Item>(&entity_id)).shift(item_id, delta, None) {
             Err(Reason::Budget) => return Err(Reason::Budget),
             Err(_) => return Err(Reason::CantAfford),
             Ok(()) => {}
