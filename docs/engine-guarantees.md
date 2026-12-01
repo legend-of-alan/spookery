@@ -221,9 +221,9 @@ entity carries has a row. An actor with no action state reads as one that has
 not acted, and a write that brings it back takes that row off. After round 1,
 migrate spawns nothing, despawns each entity the pack no longer defines and
 records it, and gives a row to each meter the pack newly gives an entity. Any
-actor, place, story or the world may carry any flag, and a `flags` list starts an entity with some. Check warns about a flag a
-condition or a path's `revealed_by` names that no rule or flags list sets and no
-save holds.
+actor, place, story or the world may carry any flag, and a `flags` list starts
+an entity with some. Check warns about a flag a condition or a path's
+`revealed_by` names that no rule or flags list sets and no save holds.
 
 Tested in `features/meters/meters_belong_to_their_entity.feature`,
 `features/commit/a_hand_edit_waits_for_migrate.feature`,

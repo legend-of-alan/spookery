@@ -203,27 +203,6 @@ async fn the_keeper_is_in_the_yard(world: &mut World) {
     let _ = fs::remove_dir_all(idle);
 }
 
-#[when(regex = r"^the operator migrates a copy of (\S+)$")]
-async fn the_operator_migrates_a_copy(world: &mut World, pack: String) {
-    let copy = support::create_fresh_dir("shipped-save");
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    support::copy_dir(&root.join(pack), &copy);
-    world.now_bytes = fs::read(copy.join("state/save.yaml")).unwrap();
-    host::run(world, &["migrate", copy.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
-    world.pack = Some(copy);
-}
-
-#[then(expr = "the copy's save changes only its seed and state_rev")]
-fn the_copys_save_changes_only_its_header(world: &mut World) {
-    let migrated = fs::read_to_string(host::find_pack(world).join("state/save.yaml")).unwrap();
-    let shipped = String::from_utf8(world.now_bytes.clone()).unwrap();
-    let is_kept = |line: &&str| !line.starts_with("seed:") && !line.starts_with("state_rev:");
-    let migrated: Vec<&str> = migrated.lines().filter(is_kept).collect();
-    let shipped: Vec<&str> = shipped.lines().filter(is_kept).collect();
-    assert_eq!(migrated, shipped);
-}
-
 #[when(expr = "the first-pack guide steps are applied in order")]
 async fn the_first_pack_guide_steps_are_applied_in_order(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();

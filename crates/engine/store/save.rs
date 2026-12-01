@@ -142,8 +142,8 @@ fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMe
 }
 
 /// What a migrate of `world` to the pack changes: each stale modifier and meter off, each entity
-/// the pack no longer defines despawned, and each missing meter at its def's
-/// `base`. It spawns nothing.
+/// the pack no longer defines despawned, and each missing meter at its def's `base`. It spawns
+/// nothing.
 pub(crate) fn build_migrate_record(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -530,7 +530,14 @@ pub(crate) fn load(
     }
     if let Some(defs) = defs.filter(|_| !has_later) {
         let world = ecs::World::new(save);
-        let has_round = journal::has_round(root, &live).unwrap_or(true);
+        let has_round = journal::has_round(root).unwrap_or_else(|err| {
+            let is_reported = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(err.reason);
+            if !diagnostics.iter().any(is_reported) {
+                let hint = "run spook verify to find what is damaged";
+                diagnostics.push(Diagnostic::error(&err.file, err.reason, &err.detail, hint));
+            }
+            true
+        });
         if let Err(more) = check(defs, &world, has_round) {
             diagnostics.extend(more);
         }

@@ -86,9 +86,7 @@ pub(crate) fn commit_migrate(
     let mut record = save::build_migrate_record(defs, world, loader::hash(root)?)?;
     record.edited = edited;
     save::migrate(world, &record)?;
-    let has_round = journal::read_live_records(root)
-        .and_then(|live| journal::has_round(root, &live))
-        .map_err(|error| error.reason)?;
+    let has_round = journal::has_round(root).map_err(|error| error.reason)?;
     save::check(defs, world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let save_bytes = save::emit(world)?.into_bytes();

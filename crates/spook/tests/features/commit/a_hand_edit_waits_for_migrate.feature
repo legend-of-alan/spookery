@@ -29,6 +29,16 @@ Feature: A hand edit waits for migrate
     And spook verify passes
     And every actor reads "stamina" at 6 with a row at 6
 
+  Scenario Outline: A shipped save is its pack spawned
+    When the operator migrates a copy of <pack>
+    Then the copy's save changes only its seed and state_rev
+
+    Examples:
+      | pack                           |
+      | packs/demo-d20                 |
+      | tests/packs/docks              |
+      | crates/spook/templates/starter |
+
   Scenario: A schema failure writes nothing
     Given a docks table
     When the save is replaced with a broken document

@@ -22,7 +22,7 @@ Feature: Travel follows the map
     When rowan travels via the trapdoor
     Then the intent is refused with NO_EXIT and rowan stays in docks_shop
 
-  Scenario: After a round, travel offers neither a path the pack drops nor a place it adds
+  Scenario: After a round, travel and the GM's summary leave out a path the pack drops and what it adds
     Given a docks table
     And checkpoints are taken every 1 rounds
     And one round has committed
