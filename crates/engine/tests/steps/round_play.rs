@@ -957,6 +957,32 @@ fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64
     world.pack = Some(pack);
 }
 
+/// A cast member the save does not list, and a rule that reads her vigor into Rowan.
+#[given(
+    expr = "the docks pack has a cast member nell the save does not list and a rule {string} that reads her vigor"
+)]
+fn a_cast_member_the_save_does_not_list_read(world: &mut World, rule_id: String) {
+    let pack = support::copy_pack("docks", "unlisted-actor-read");
+    fs::write(
+        pack.join("cast/pc-nell.md"),
+        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
+    )
+    .unwrap();
+    support::append(
+        &pack.join("rules/verbs.yaml"),
+        &format!(
+            "
+  - id: {rule_id}
+    when: {{ verb: {rule_id} }}
+    do:
+      - meter: {{ of: self, id: vigor, add: \"nell.vigor\" }}
+"
+        ),
+    );
+    make_mira_ineligible(&pack);
+    world.pack = Some(pack);
+}
+
 /// A cast member the save does not list, who has the flag `marked`, and a rule that sets it.
 #[given(
     expr = "the docks pack has a cast member nell the save does not list and a rule {string} that marks her"

@@ -117,3 +117,9 @@ Feature: Dice and arithmetic in rule numbers
     When the pack's hit adds "9223372036854775807 + 1" to vigor
     And the player hits and the GM commits
     Then Rowan's vigor is 1
+
+  Scenario: A meter shift that does not stay storable is refused OUT_OF_RANGE
+    Given a docks table
+    When the pack's hit adds "9223372036854775807" to vigor
+    Then Rowan's "hit" is refused OUT_OF_RANGE
+    And Rowan's vigor is 1
