@@ -10,7 +10,7 @@ Start with the [README](../README.md) to build and play. This page points at eve
 | [Expressions](spec.md) | The small number language pack fields use, like `2d6` or `self.might`. |
 | [Seat protocol](seat-protocol.md) | The seat protocol for player clients and GMs, including how to point a coding agent at the host. |
 | [Glossary](GLOSSARY.md) | Game terms for players and pack authors. |
-| [Concept map](concept-map.md) | The one word each concept gets in code, and the synonyms banned for it. |
+| [Concept map](concept-map.md) | The one word each concept gets in code, and the words not to substitute for it. |
 | [Hosting](HOSTING.md) | Host options, the GM seat, and what a model GM is sent. |
 | [Architecture](ARCHITECTURE.md) | Product principles, repo layout and crate boundaries. |
 | [Engine architecture](ENGINE-ARCHITECTURE.md) | Engine layers and the invariants of a round. |

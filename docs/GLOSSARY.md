@@ -1,6 +1,6 @@
 # Glossary
 
-Game terms for players and pack authors. Code and docs use these words in this sense. The [concept map](concept-map.md) is the word each concept gets in code, and the synonyms to avoid.
+Game terms for players and pack authors. Code and docs use these words in this sense. The [concept map](concept-map.md) is the word each concept gets in code, and the words not to substitute for it.
 
 
 | Term | Meaning |
