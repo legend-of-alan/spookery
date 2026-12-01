@@ -115,8 +115,10 @@ fn read_saved_seed(pack: &Path) -> String {
     spookery_engine::parse_save(&text).unwrap().seed
 }
 
-#[given(expr = "a docks row overreach that adds {int} lamp oil and then removes {int}")]
-fn a_docks_row_overreach(world: &mut World, add: i64, remove: i64) {
+#[given(
+    expr = "a docks rule overreach that costs {int} rest, adds {int} lamp oil and then removes {int}"
+)]
+fn a_docks_rule_overreach(world: &mut World, rest: i64, add: i64, remove: i64) {
     let pack = support::copy_pack("docks", "rollback");
     support::append(
         &pack.join("rules/verbs.yaml"),
@@ -125,6 +127,7 @@ fn a_docks_row_overreach(world: &mut World, add: i64, remove: i64) {
   - id: overreach
     when:
       verb: overreach
+    cost: {{ meters: {{ rest: {rest} }} }}
     do:
       - item:
           of: place:docks_shop
@@ -142,8 +145,8 @@ fn a_docks_row_overreach(world: &mut World, add: i64, remove: i64) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks row spilled that rolls exert and then removes {int} lamp oil")]
-fn a_docks_row_spilled(world: &mut World, remove: i64) {
+#[given(expr = "a docks rule spilled that rolls exert and then removes {int} lamp oil")]
+fn a_docks_rule_spilled(world: &mut World, remove: i64) {
     let pack = support::copy_pack("docks", "spilled");
     support::append(
         &pack.join("rules/verbs.yaml"),
@@ -245,8 +248,8 @@ fn each_strike_rolls_once_against_success_at(world: &mut World, expected: i64) {
     }
 }
 
-#[given(expr = "max_effects_per_intent is 1 and a row with 2 effects")]
-fn max_effects_per_intent_is_1_and_a_row_with_2_effects(world: &mut World) {
+#[given(expr = "max_effects_per_intent is 1 and a rule with 2 effects")]
+fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
     let pack = support::copy_pack("docks", "effect-cap");
     set_budget(&pack, "max_effects_per_intent", 1);
     support::append(
@@ -287,8 +290,8 @@ fn max_effects_per_intent_is_1_and_a_row_with_2_effects(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[then(expr = "no effect from that row applies")]
-fn no_effect_from_that_row_applies(world: &mut World) {
+#[then(expr = "no effect from that rule applies")]
+fn no_effect_from_that_rule_applies(world: &mut World) {
     assert_eq!(String::from_utf8_lossy(&world.oil), "4");
 }
 
@@ -314,7 +317,7 @@ rules:
     world.pack = Some(pack);
 }
 
-#[when(expr = "Rowan asks Aldric and the table plays until the action ends")]
+#[when(expr = "Rowan asks Aldric and the session plays until the action ends")]
 fn rowan_asks_aldric_until_it_ends(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
@@ -351,10 +354,14 @@ fn rest_is(world: &mut World, actor: String, rest: i64) {
 }
 
 #[given(
-    expr = "a docks pack whose verbs hold a ten-tick verb \"haul\" that takes {int} lamp oil from the actor"
+    regex = r#"^a docks pack whose verbs hold a ten-tick verb "haul" that ends with a cost of 1 rest and (8 lamp oil|takes 8 lamp oil from the actor)$"#
 )]
-fn a_docks_pack_with_a_timed_haul(world: &mut World, oil: i64) {
+fn a_docks_pack_with_a_timed_haul(world: &mut World, refused_cost_or_effect: String) {
     let pack = support::copy_pack("docks", "timed-refused");
+    let (item_cost, effect) = match refused_cost_or_effect.as_str() {
+        "8 lamp oil" => (", items: { lamp_oil: 8 }", ""),
+        _ => ("", "item: { of: self, id: lamp_oil, add: -8 }"),
+    };
     support::append(
         &pack.join("rules/verbs.yaml"),
         &format!(
@@ -362,7 +369,8 @@ fn a_docks_pack_with_a_timed_haul(world: &mut World, oil: i64) {
   - id: haul
     when: {{ verb: haul }}
     cost: {{ ticks: 10 }}
-    do: [item: {{ of: self, id: lamp_oil, add: -{oil} }}]
+    end: {{ cost: {{ meters: {{ rest: 1 }}{item_cost} }} }}
+    do: [{effect}]
 "
         ),
     );
@@ -371,7 +379,7 @@ fn a_docks_pack_with_a_timed_haul(world: &mut World, oil: i64) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "Rowan hauls with no lamp oil and the table plays until the action ends")]
+#[when(expr = "Rowan hauls with no lamp oil and the session plays until the action ends")]
 fn rowan_hauls_until_it_ends(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let mut session = support::resume(&pack);
@@ -400,11 +408,11 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
 }
 
 #[then(
-    expr = "the ending round commits with Rowan's haul refused MISSING_ITEM, Rowan is no longer busy, and spook verify passes"
+    expr = "the ending round commits with Rowan's haul refused {word}, Rowan is no longer busy, and spook verify passes"
 )]
-fn the_refused_end_commits(world: &mut World) {
+fn the_refused_end_commits(world: &mut World, reason: String) {
     assert!(world.scratch.is_empty(), "{}", world.scratch);
-    assert_eq!(world.seen, "rowan MISSING_ITEM");
+    assert_eq!(world.seen, format!("rowan {reason}"));
     let pack = world.pack();
     let saved = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let ecs_world = saved.world();
@@ -437,8 +445,8 @@ fn rowan_walks_and_wren_picks(world: &mut World) {
 }
 
 #[then(expr = "Wren's pick is refused {word} and Rowan is on the street")]
-fn wrens_pick_is_refused(world: &mut World, code: String) {
-    assert_eq!(world.scratch, format!("wren {code}"));
+fn wrens_pick_is_refused(world: &mut World, reason: String) {
+    assert_eq!(world.scratch, format!("wren {reason}"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     assert_eq!(read_place(saved.world(), "rowan"), "docks_street");
 }
@@ -528,17 +536,23 @@ fn the_gm_sees_rowans_roll_against_a_bar_of(world: &mut World, bar: i64) {
 }
 
 #[given(
-    expr = "max_effects_per_intent is 1 and a street rule that sets 2 flags when Rowan arrives"
+    regex = r"^(max_effects_per_intent is 1 and a street rule that sets 2 flags|a street rule that sets 2 flags and then takes 1 lamp oil) when Rowan arrives$"
 )]
-fn a_street_rule_over_the_cap(world: &mut World) {
-    let pack = support::copy_pack("docks", "trigger-cap");
-    set_budget(&pack, "max_effects_per_intent", 1);
-    let rule = "  - id: greeted
+fn a_refused_street_rule(world: &mut World, refused_rule: String) {
+    let pack = support::copy_pack("docks", "trigger-refused");
+    let mut rule = "  - id: greeted
     when: { change: { arrive: here, subject: rowan } }
     do:
       - flag: { of: self, id: greeted, value: true }
-      - flag: { of: self, id: welcomed, value: true }";
-    add_place_rules(&pack, "docks_street", rule);
+      - flag: { of: self, id: welcomed, value: true }"
+        .to_string();
+    match refused_rule.as_str() {
+        "a street rule that sets 2 flags and then takes 1 lamp oil" => {
+            rule.push_str("\n      - item: { of: self, id: lamp_oil, add: -1 }");
+        }
+        _ => set_budget(&pack, "max_effects_per_intent", 1),
+    }
+    add_place_rules(&pack, "docks_street", &rule);
     support::stamp_pack_rev(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
@@ -648,7 +662,7 @@ fn wrens_wait_is_refused_budget(world: &mut World) {
 }
 
 #[given(
-    expr = "the docks pack allows {int} state key per round and a row \"overset\" that sets 2 flags"
+    expr = "the docks pack allows {int} state key per round and a rule \"overset\" that costs 1 rest and sets 2 flags"
 )]
 fn the_docks_pack_allows_keys(world: &mut World, limit: u64) {
     let pack = support::copy_pack("docks", "key-limit");
@@ -658,6 +672,7 @@ fn the_docks_pack_allows_keys(world: &mut World, limit: u64) {
         "
   - id: overset
     when: { verb: overset }
+    cost: { meters: { rest: 1 } }
     do:
       - flag: { of: world, id: greeted, value: true }
       - flag: { of: world, id: welcomed, value: true }
@@ -690,14 +705,18 @@ fn assert_budget_refusals(world: &World, expected: &str) {
 }
 
 /// Set the budget's `key` line to `value`.
-fn set_budget(pack: &Path, key: &str, value: u64) {
-    let path = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&path).unwrap();
+pub(crate) fn set_budget(pack: &Path, key: &str, value: u64) {
+    let budget_file = pack.join("rules/budget.yaml");
+    let text = fs::read_to_string(&budget_file).unwrap();
     let old = text
         .lines()
         .find(|line| line.starts_with(&format!("{key}:")))
         .unwrap_or_else(|| panic!("no {key} line"));
-    fs::write(&path, text.replacen(old, &format!("{key}: {value}"), 1)).unwrap();
+    fs::write(
+        &budget_file,
+        text.replacen(old, &format!("{key}: {value}"), 1),
+    )
+    .unwrap();
 }
 
 /// Rowan, seated, takes the street exit, then plays `then` in the same round.
@@ -870,7 +889,7 @@ fn make_mira_ineligible(pack: &Path) {
 }
 
 #[given(
-    regex = r#"^the docks pack allows (\d+) state keys per round and a row "brace" that adds (\d+) to vigor through a modifier$"#
+    regex = r#"^the docks pack allows (\d+) state keys per round and a rule "brace" that adds (\d+) to vigor through a modifier$"#
 )]
 fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64) {
     let pack = support::copy_pack("docks", "key-limit-brace");
@@ -895,11 +914,11 @@ fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64
     world.pack = Some(pack);
 }
 
-/// A cast member the save does not list, who carries the flag `marked`, and a row that sets it.
+/// A cast member the save does not list, who has the flag `marked`, and a rule that sets it.
 #[given(
-    expr = "the docks pack has a cast member nell the save does not list and a row {string} that marks her"
+    expr = "the docks pack has a cast member nell the save does not list and a rule {string} that marks her"
 )]
-fn a_cast_member_the_save_does_not_list(world: &mut World, row: String) {
+fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
     fs::write(
         pack.join("cast/pc-nell.md"),
@@ -910,8 +929,8 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, row: String) {
         &pack.join("rules/verbs.yaml"),
         &format!(
             "
-  - id: {row}
-    when: {{ verb: {row} }}
+  - id: {rule_id}
+    when: {{ verb: {rule_id} }}
     do:
       - flag: {{ of: nell, id: marked, value: true }}
 "
@@ -937,8 +956,8 @@ fn rowan_plays(world: &mut World, verb: String) {
 }
 
 #[then(expr = "Rowan's verb is refused {word}")]
-fn rowans_verb_is_refused(world: &mut World, code: String) {
-    assert_eq!(world.scratch, format!("rowan {code}"));
+fn rowans_verb_is_refused(world: &mut World, reason: String) {
+    assert_eq!(world.scratch, format!("rowan {reason}"));
 }
 
 #[then(expr = "Rowan's brace lands, and the GM sees both {string} and {string} change")]
