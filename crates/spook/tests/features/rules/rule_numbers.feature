@@ -118,7 +118,7 @@ Feature: Dice and arithmetic in rule numbers
     And the player hits and the GM commits
     Then Rowan's vigor is 1
 
-  Scenario: A meter shift that does not stay storable is refused OUT_OF_RANGE
+  Scenario: A meter shift too large to store is refused OUT_OF_RANGE and changes nothing
     Given a docks table
     When the pack's hit adds "9223372036854775807" to vigor
     Then Rowan's "hit" is refused OUT_OF_RANGE

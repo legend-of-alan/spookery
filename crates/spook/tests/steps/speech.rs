@@ -53,7 +53,7 @@ async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Opti
     world.before = host::read_files(host::find_pack(world));
     let mut args = serde_json::json!({ "to": { "place": place }, "text": text });
     if let Some(speaker) = speaker {
-        args["as"] = serde_json::Value::String(speaker);
+        args["as"] = Value::String(speaker);
     }
     world.scratch = host::send_gm_tool_call(world, 1, "say", &args.to_string()).await;
 }
