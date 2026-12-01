@@ -96,7 +96,7 @@ fn a_docks_table_where_three_have_no_name(world: &mut World) {
         assert!(text.contains(line), "{file} has no {line}");
         std::fs::write(&path, text.replace(line, "")).unwrap_or_else(|err| panic!("{file}: {err}"));
     }
-    spookery_engine::testing::stamp_pack_rev(&pack);
+    spookery_engine::testing::match_save_to_pack(&pack);
     world.pack = Some(pack);
 }
 

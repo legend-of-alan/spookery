@@ -76,7 +76,7 @@ pub(crate) fn read_latest_checkpoint_ref(
 
 /// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
 /// `bytes`. A save from before that checkpoint is one that did not land, not an edit.
-pub(crate) fn edits_latest_checkpoint_ref(
+pub(crate) fn is_edit_of_latest_checkpoint(
     pack: &Path,
     state_rev: u64,
     bytes: &[u8],

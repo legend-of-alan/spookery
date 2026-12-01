@@ -43,7 +43,7 @@ fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
 /// The path ids of the exits Mira's map lists for the Docks Shop.
 fn list_shop_exits_mira_knows(pack: &Path) -> Vec<String> {
     let saved = spookery_engine::Session::peek(pack).unwrap();
-    let places = saved.map(&"mira".into()).unwrap();
+    let places = saved.build_map(&"mira".into()).unwrap();
     let shop = places
         .iter()
         .find(|place| place.name == "Docks Shop")

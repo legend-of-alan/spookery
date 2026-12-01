@@ -78,7 +78,7 @@ fn build_mira_id() -> entity::Id {
 /// Give the save the meters the pack now declares, then play one round.
 pub(crate) fn migrate_and_play(world: &mut World, intents: Vec<spookery::protocol::QueueArgs>) {
     let pack = world.pack.clone().unwrap();
-    support::stamp_or_migrate(&pack);
+    support::match_or_migrate_save(&pack);
     let played = play_round(world, &pack, intents);
     keep(world, played);
 }
@@ -348,7 +348,7 @@ fn vigil_watches_dawn(world: &mut World, crosses: String) {
 #[when(expr = "both rules run in one round, three rounds in a row")]
 fn both_rules_run_three_rounds(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    support::stamp_or_migrate(&pack);
+    support::match_or_migrate_save(&pack);
     for round in 1..=3 {
         let take = build_intent(&format!("take-{round}"), "rowan", "take", Some("lamp_oil"));
         let played = play_round(world, &pack, vec![take]);

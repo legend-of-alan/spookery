@@ -94,9 +94,9 @@ fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
     });
 }
 
-#[when(expr = "the pack_rev is restamped")]
-fn the_pack_rev_is_restamped(world: &mut World) {
-    support::stamp_pack_rev(host::find_pack(world));
+#[when(expr = "the save is matched to the pack")]
+fn the_save_is_matched_to_the_pack(world: &mut World) {
+    support::match_save_to_pack(host::find_pack(world));
 }
 
 #[then(expr = "the report names {string}")]

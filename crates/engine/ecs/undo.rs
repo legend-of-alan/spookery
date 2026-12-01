@@ -154,10 +154,10 @@ impl<T: Entries> Store<T> {
         if self.value.get(&key) == value.as_ref() {
             return Ok(());
         }
-        let undo = |store: &mut T| EntryInverse {
-            previous: store.put(&key, value),
+        let change = |entries: &mut T| EntryInverse {
+            previous: entries.put(&key, value),
             key,
         };
-        self.record(transaction, undo, reports)
+        self.record(transaction, change, reports)
     }
 }

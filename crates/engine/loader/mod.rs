@@ -27,7 +27,9 @@ mod verbs;
 mod world;
 
 use lint::entity_defs::{find_missing_components, find_unknown_meters, EntityDefs};
-use lint::{find_unknown_modifiers, find_unknown_path_ids, find_unknown_rule_items, start_fields};
+use lint::{
+    find_unknown_ids_on_paths, find_unknown_modifiers, find_unknown_rule_items, start_fields,
+};
 use pack_files::{collect_files, collect_markdown_files, read_text};
 use refusal::{Diagnostics, FileText, Locator};
 
@@ -164,7 +166,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     }
     diagnostics.extend(find_unknown_rule_items(&rules, &items));
     if let Some(path_defs) = &path_defs {
-        diagnostics.extend(find_unknown_path_ids(path_defs, &places, &items));
+        diagnostics.extend(find_unknown_ids_on_paths(path_defs, &places, &items));
     }
     let checkpoint_every = pack
         .as_ref()

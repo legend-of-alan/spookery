@@ -220,7 +220,7 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .unwrap_or_else(|err| panic!("Session::resume {}: {err}", pack.display()))
 }
 
-/// Play one round at an empty table, timed at the save's last round.
+/// Play one round with no player seated, timed at the save's last round.
 pub fn play_empty_round(pack: &Path) {
     let mut session = resume(pack);
     let wall = session.world().last_round_at.clone();
@@ -268,7 +268,7 @@ pub fn write_save(pack: &Path, save: &Save) {
 
 /// Before round 1, spawn each entity the pack's files define and the save lacks, then migrate the
 /// save to the pack, keeping its other rows. A pack that does not load is left as it is.
-pub fn spawn_and_migrate(pack: &Path, world: &mut ecs::Writer<'_, Save>) {
+pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_, Save>) {
     let Ok(defs) = crate::loader::run(pack) else {
         return;
     };
@@ -293,7 +293,7 @@ pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
     let save = crate::store::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
     let mut world = ecs::World::new(save);
-    spawn_and_migrate(pack, &mut world.writer());
+    spawn_and_migrate_before_round_1(pack, &mut world.writer());
     edit(&mut world.writer());
     world.writer().accept();
     let pack_rev = crate::loader::hash(pack);
@@ -302,9 +302,9 @@ pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
     write_save(pack, &world);
 }
 
-/// Stamp the save with the pack's revision, as its file holds it: the pack need not load. Before
-/// round 1 the save of a pack that loads is brought to the pack's files first.
-pub fn stamp_pack_rev(pack: &Path) {
+/// Match the save to the pack's files: stamped with their revision, and before round 1, when the
+/// pack loads, spawned and migrated to them.
+pub fn match_save_to_pack(pack: &Path) {
     edit_save(pack, |_| {});
 }
 

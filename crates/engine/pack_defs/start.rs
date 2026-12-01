@@ -1,11 +1,11 @@
-//! What each entity starts with: the start fields that spawn copies into the save.
+//! What each entity starts with: the start values that spawn copies into the save.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pack_defs::entity::{self, PlaceId};
 use crate::pack_defs::PackDefs;
 
-/// The start fields kinds share. A cast member's `control_type` and the world's notes are on
+/// The start values kinds share. A cast member's `control_type` and the world's notes are on
 /// their own defs.
 pub(crate) struct Values<'d> {
     pub(crate) entity_id: entity::Id,
@@ -18,7 +18,7 @@ pub(crate) struct Values<'d> {
 }
 
 impl PackDefs {
-    /// The start fields of every cast member, place, path and story, and of the world.
+    /// The start values of every cast member, place, path and story, and of the world.
     pub(crate) fn list_start_values(&self) -> impl Iterator<Item = Values<'_>> {
         let cast = self.cast.iter().map(|(id, def)| Values {
             entity_id: entity::Id::Actor(id.clone()),

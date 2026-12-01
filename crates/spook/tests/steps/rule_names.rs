@@ -4,7 +4,7 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use spookery_engine::Reason;
 
-use crate::support::{copy_pack, insert_nell, stamp_pack_rev};
+use crate::support::{copy_pack, insert_nell, match_save_to_pack};
 use crate::World;
 
 use super::host;
@@ -14,7 +14,7 @@ async fn mark_needs_a_knife(world: &mut World) {
     let pack = copy_pack("docks", "item");
     add_knife_and_mark_rule(&pack);
     insert_nell(&pack);
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
     world.pack = Some(pack);

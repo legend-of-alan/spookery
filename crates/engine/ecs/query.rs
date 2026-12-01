@@ -103,8 +103,7 @@ impl<C: ecs::Component> QueryData<C::State> for &C {
         id: &'w ecs::EntityId<C>,
     ) -> Option<Self::Item<'w>> {
         let component = reader.get::<C>(id);
-        component
-            .open_store(reader.access)
+        C::store(reader.state, reader.access)
             .contains_entity(id)
             .then_some(component)
     }

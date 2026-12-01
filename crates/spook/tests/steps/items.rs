@@ -488,7 +488,7 @@ fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
         let wren = entity::Id::Actor("wren".into());
         support::put_meter(now, &wren, "constitution", stat);
     });
-    support::stamp_or_migrate(&pack);
+    support::match_or_migrate_save(&pack);
     world.pack = Some(pack);
 }
 

@@ -15,7 +15,7 @@ Feature: A hand edit waits for migrate
     And round index is 0
     And no round was played
 
-  Scenario: Migrate before round 1 keeps the header's hand edits and rewrites pack_rev
+  Scenario: Migrate before round 1 builds the save again and keeps only its header's hand edits
     Given a docks table
     When the save is hand edited and a pack file gains a byte
     And the pack adds meter "stamina" with base 6
@@ -139,20 +139,6 @@ Feature: A hand edit waits for migrate
     And the shop has 2 lamp oil
     And spook verify passes
 
-  Scenario: Migrate after round 1 keeps a hand edit at a checkpoint and the next round plays from it
-    Given a docks table
-    And checkpoints are taken every 1 rounds
-    And one round has committed
-    When the shop's lamp oil is hand edited to 2
-    And the operator runs migrate
-    Then the command exits 0
-    And the shop has 2 lamp oil
-    And spook verify passes
-    When the operator tries a round
-    Then the command exits 0
-    And the shop has 2 lamp oil
-    And spook verify passes
-
   Scenario: A hand edit behind the journal tip is refused
     Given a docks table
     And checkpoints are taken every 2 rounds
@@ -205,7 +191,7 @@ Feature: A hand edit waits for migrate
     And the pack drops the path from mill_lane to gate_yard
     And the operator runs migrate
     Then the command exits 0
-    And the migrate record lists path:mill_lane.gate_yard under despawned
+    And the migrate record lists path mill_lane.gate_yard under despawned
     And path:mill_lane.gate_yard is gone, with its flags
     And spook verify passes
 

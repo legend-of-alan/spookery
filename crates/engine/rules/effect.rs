@@ -227,9 +227,8 @@ impl Effect {
                 value,
             } => {
                 let can_have_flag = match &entity_id {
-                    entity::Id::Path(id) => {
-                        (defs.paths.get(id)).is_some_and(|path_def| path_def.has_flag(&flag_id))
-                    }
+                    entity::Id::Path(id) => (defs.paths.get(id))
+                        .is_some_and(|path_def| path_def.can_have_flag(&flag_id)),
                     _ => true,
                 };
                 if flag_id.is_empty() || !can_have_flag {

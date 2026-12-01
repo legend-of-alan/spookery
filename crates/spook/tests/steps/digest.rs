@@ -239,7 +239,7 @@ fn rewrite_mira(pack: &Path, from: &str, to: &str) {
     let next = text.replacen(from, to, 1);
     assert_ne!(next, text, "Mira's door note was not rewritten");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
-    crate::support::stamp_pack_rev(pack);
+    crate::support::match_save_to_pack(pack);
 }
 
 #[then(expr = "the shop lists the oil and the rooms do not")]

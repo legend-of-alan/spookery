@@ -21,7 +21,7 @@ use crate::rules::cond;
 use crate::rules::exit;
 
 /// Paths whose ends are not places, and items a path names but the pack does not.
-pub(super) fn find_unknown_path_ids(
+pub(super) fn find_unknown_ids_on_paths(
     path_defs: &[pack_defs::path::Def],
     places: &BTreeMap<PlaceId, pack_defs::place::Def>,
     items: &BTreeMap<String, pack_defs::item::Def>,
@@ -109,9 +109,9 @@ pub(crate) fn refuse_unknown_item(file: &str, id: &str, key_path: &str) -> Diagn
     .at_key_path(key_path)
 }
 
-/// Static warnings and trigger-reach errors on `defs`, whose save lists the flag keys in
-/// `saved_flags`.
-pub(crate) fn run(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
+/// Static warnings and trigger-reach errors on `defs`, whose save lists the flag ids in
+/// `saved_flag_ids`.
+pub(crate) fn run(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = find_unreachable_places(defs);
     diagnostics.extend(find_teleport_verbs(defs));
     diagnostics.extend(trigger::find_cycles(defs));
@@ -119,7 +119,7 @@ pub(crate) fn run(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
     diagnostics.extend(trigger::find_world_change_subjects(defs));
     diagnostics.extend(find_bad_cycle_conds(defs));
     diagnostics.extend(find_long_gm_notes(defs));
-    diagnostics.extend(find_unset_flags(defs, saved_flags));
+    diagnostics.extend(find_unset_flags(defs, saved_flag_ids));
     diagnostics
 }
 
@@ -138,17 +138,17 @@ fn list_rule_and_path_conds(defs: &PackDefs) -> impl Iterator<Item = (&str, Stri
 }
 
 /// Flag conds, on a rule or a path, a change rule's flag watch and a path's `revealed_by`, that
-/// name an id no rule sets, no `flags:` list starts with and `saved_flags` does not list, so its
+/// name an id no rule sets, no `flags:` list starts with and `saved_flag_ids` does not list, so its
 /// value never moves: most likely a misspelt id. `open` gets no warning here: the round sets it on
 /// paths, not through rules, and `find_missing_components` checks it in a cond.
-fn find_unset_flags(defs: &PackDefs, saved_flags: &BTreeSet<&str>) -> Vec<Diagnostic> {
+fn find_unset_flags(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let start_flag_ids: BTreeSet<&str> = defs
         .list_start_values()
         .flat_map(|start_values| start_values.flag_ids.iter().map(String::as_str))
         .collect();
     let is_ever_set = |id| {
-        saved_flags.contains(id)
+        saved_flag_ids.contains(id)
             || start_flag_ids.contains(id)
             || find_flag_objects(defs, id).next().is_some()
     };
@@ -322,8 +322,8 @@ fn find_flag_objects<'d>(
     for rule in defs.rules.iter() {
         rule.visit_templates(|effect| match effect {
             EffectTemplate::Flag {
-                of, id: written, ..
-            } if written == id => objects.push(of),
+                of, id: written_id, ..
+            } if written_id == id => objects.push(of),
             _ => {}
         });
     }

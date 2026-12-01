@@ -3,7 +3,7 @@ use std::io::Write;
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
 use spookery_engine::Meter;
-use spookery_engine::{entity, testing::stamp_pack_rev};
+use spookery_engine::{entity, testing::match_save_to_pack};
 
 use crate::support;
 use crate::World;
@@ -270,7 +270,7 @@ fn a_spill_leaves_briar_a_note(world: &mut World) {
         &pack,
         "  - id: spill\n    when:\n      verb: spill\n    do:\n      - note:\n          id: note_sealed_name\n          to:\n            - briar\n          text: the sealed name\n      - flag:\n          of: world\n          id: sealed_name_spilled\n          value: true\n      - meter:\n          of: briar\n          id: hp\n          add: -1\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }
 
 #[given(expr = "a docks table where a sip costs harbormouse a tonic and gives Bram one")]
@@ -281,7 +281,7 @@ fn a_sip_gives_bram_a_tonic(world: &mut World) {
         &pack,
         "  - id: sip\n    when:\n      verb: sip\n    cost:\n      items:\n        tonic: 1\n    do:\n      - item:\n          of: bram\n          id: tonic\n          add: 1\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }
 
 #[given(expr = "a docks table where a juggle gains harbormouse a tonic and gives it back")]
@@ -292,5 +292,5 @@ fn a_juggle_gives_the_tonic_back(world: &mut World) {
         &pack,
         "  - id: juggle\n    when:\n      verb: juggle\n    do:\n      - item:\n          of: harbormouse\n          id: tonic\n          add: 1\n      - item:\n          of: harbormouse\n          id: tonic\n          add: -1\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }

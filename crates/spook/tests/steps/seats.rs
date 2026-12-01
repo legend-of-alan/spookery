@@ -375,7 +375,7 @@ rules:
     );
     assert_ne!(text, next, "bram's cast did not take the habit");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write bram: {err}"));
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
     host::listen(world, &pack).await;
     world.pack = Some(pack);
 }

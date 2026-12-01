@@ -44,8 +44,8 @@ impl pack_defs::path::Def {
         !self.if_.is_empty()
     }
 
-    /// Whether the path has flag `flag_id`: only `open`, and only on a path with an `if`.
-    pub(crate) fn has_flag(&self, flag_id: &str) -> bool {
+    /// Whether the path can have flag `flag_id`: only `open`, and only on a path with an `if`.
+    pub(crate) fn can_have_flag(&self, flag_id: &str) -> bool {
         flag_id == OPEN_FLAG_ID && self.is_conditional()
     }
 }

@@ -77,12 +77,12 @@ fn load_instance_to_migrate(
 ) -> Result<(game::Instance, bool), replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = replay::parse_save_bytes(&bytes)?;
-    let edited = journal::edits_latest_checkpoint_ref(pack, file_save.state_rev, &bytes)?;
-    let ahead = journal::read_live_records(pack)?.iter().any(|record| {
+    let edited = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
+    let has_later_record = journal::read_live_records(pack)?.iter().any(|record| {
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
     });
-    let instance = match (ahead, edited) {
+    let instance = match (has_later_record, edited) {
         (true, true) => return Err(Reason::HandEdit.into()),
         (true, false) => load_tip_unchecked(pack, guard)?.instance,
         (false, _) => game::Instance::new(file_save, Arc::new(loader::run(pack)?)),
@@ -95,8 +95,8 @@ fn load_instance_to_migrate(
 
 /// `instance`'s starting save, spawned from its defs. Only the header is kept.
 fn build_starting_instance(instance: &game::Instance) -> Result<game::Instance, Reason> {
-    let starting_save = instance.world().copy_header();
-    let mut instance = game::Instance::new(starting_save, Arc::clone(instance.defs()));
+    let empty_save = instance.world().copy_header();
+    let mut instance = game::Instance::new(empty_save, Arc::clone(instance.defs()));
     let (defs, mut world) = instance.split_mut();
     rules::spawn(defs, &mut world, &defs.list_def_ids())?;
     Ok(instance)

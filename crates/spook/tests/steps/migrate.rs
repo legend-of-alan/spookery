@@ -279,15 +279,14 @@ fn the_pack_drops_the_loft(world: &mut World) {
     world.before = host::read_files(pack);
 }
 
-#[then(expr = "the migrate record lists {word} under despawned")]
-fn the_migrate_record_lists_despawned(world: &mut World, entity_text: String) {
+#[then(expr = "the migrate record lists path {word} under despawned")]
+fn the_migrate_record_lists_a_despawned_path(world: &mut World, path_id: String) {
     let pack = host::find_pack(world);
     let line = spookery_engine::testing::journal::read_record_line(pack, "migrate-0002").unwrap();
     let record: serde_json::Value = serde_json::from_str(&line).unwrap();
-    let id = entity_text.trim_start_matches("path:");
     assert_eq!(
         record["despawned"],
-        serde_json::json!([{ "path": id }]),
+        serde_json::json!([{ "path": path_id }]),
         "{line}"
     );
 }

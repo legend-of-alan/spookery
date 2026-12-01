@@ -23,7 +23,7 @@ fn nell_travels_via_door(world: &mut World) {
     );
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     play(
         world,
@@ -105,7 +105,7 @@ rules:
     .unwrap();
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
         let nell = entity::Id::Actor("nell".into());
         now.get_mut::<component::Flag>(&nell)
             .set("found_key", true)
@@ -186,7 +186,7 @@ rules:
     )
     .unwrap();
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_shop");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_shop");
     });
     world.pack = Some(pack);
 }
@@ -279,7 +279,7 @@ The ground gives.
     .unwrap();
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     let (_now, rolls) = play(
         world,
@@ -321,7 +321,7 @@ fn nell_travels_and_the_bell_narrates(world: &mut World) {
     add_bell_narrate(&pack);
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     let played = play_round(
         world,
@@ -381,7 +381,7 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
     );
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     world.pack = Some(pack);
 }
@@ -452,16 +452,16 @@ fn a_rule_counts_tides(world: &mut World, of: String) {
     );
 }
 
-/// Add nell on the street beside rowan in the shop, seat both, and stamp the save.
+/// Add nell on the street beside rowan in the shop, seat both, and match the save to the pack.
 #[given(expr = "rowan and nell are seated")]
 fn rowan_and_nell_are_seated(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
         set_present(seated, &["rowan", "nell"]);
     });
-    support::stamp_or_migrate(&pack);
+    support::match_or_migrate_save(&pack);
 }
 
 #[when(expr = "nell sets the tide")]
@@ -519,7 +519,7 @@ fn a_round_runs(world: &mut World) {
     let pack = copy_pack("docks", "trigger-round-counter");
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     play_and_keep_summaries(world, pack, Vec::new());
 }
@@ -565,7 +565,7 @@ fn rowan_takes_an_item_beside_nell(world: &mut World) {
     let pack = copy_pack("docks", "trigger-actor-item");
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_shop");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_shop");
         set_present(seated, &["rowan", "nell", "wren"]);
     });
     play_and_keep_summaries(
@@ -632,7 +632,7 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "trigger-both-rooms");
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
         set_position(now, "harbormouse", "mira_rooms");
         set_present(seated, &["nell"]);
     });
@@ -657,7 +657,7 @@ fn a_message_hidden_from_wren_is_written(world: &mut World) {
     );
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
         set_present(seated, &["nell", "wren"]);
     });
     play_and_keep_summaries(
@@ -787,7 +787,7 @@ rules:
         support::put_meter(now, &briar, "hp", hp);
         set_present(seated, &["rowan"]);
     });
-    support::stamp_or_migrate(&pack);
+    support::match_or_migrate_save(&pack);
     pack
 }
 
@@ -827,12 +827,12 @@ Nell walks the docks.
     .unwrap();
 }
 
-/// Put `id`, whom the pack's cast adds, at `place` with the meters `from` has.
-fn insert_actor_copy(
+/// Seat `id`, whom the pack's cast adds, at `place_id` with the meters `from` has.
+fn seat_actor_with_meters_of(
     now: &mut ecs::Writer<'_, Save>,
     seated: &mut Presence,
     (from, id): (&str, &str),
-    place: &str,
+    place_id: &str,
 ) {
     let from = entity::Id::Actor(from.into());
     let to = entity::Id::Actor(id.into());
@@ -849,7 +849,7 @@ fn insert_actor_copy(
             .unwrap();
     }
     (now.get_mut::<component::Position>(&to))
-        .set(place)
+        .set(place_id)
         .unwrap();
     set_present(seated, &[id]);
 }
@@ -864,7 +864,7 @@ pub(crate) fn edit_table(
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
     let mut now = ecs::World::new(save);
     let mut seated = Presence::default();
-    support::spawn_and_migrate(pack, &mut now.writer());
+    support::spawn_and_migrate_before_round_1(pack, &mut now.writer());
     edit(&mut now.writer(), &mut seated);
     remember_presence(world, pack, seated);
     now.writer()

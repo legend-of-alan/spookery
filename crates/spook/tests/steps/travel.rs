@@ -97,7 +97,7 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
             "    do:\n      - location:\n          via: target\n",
             "    do:\n      - attempt:\n          total: 1\n          success_at: 1\n          success:\n            - location:\n                via: target\n",
         );
-        support::stamp_pack_rev(&pack);
+        support::match_save_to_pack(&pack);
     }
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -158,8 +158,8 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
     fs::write(pack.join("story/bell.yaml"), bell).unwrap();
 }
 
-#[then(expr = "the save spawned none of what the pack added")]
-fn the_save_spawned_none_of_what_the_pack_added(world: &mut World) {
+#[then(expr = "none of what the pack added exists")]
+fn none_of_what_the_pack_added_exists(world: &mut World) {
     let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
     for text in ["cellarer", "place:cellar", "path:hatch", "story:bell"] {
         let id = entity::Id::parse(text).unwrap();
@@ -178,7 +178,7 @@ fn rowans_only_exit_is_docks_street(world: &mut World) {
 }
 
 #[when(expr = "rowan tries the new path and then walks to the street")]
-fn rowan_tries_the_new_path(world: &mut World) {
+fn rowan_tries_the_new_path_and_walks(world: &mut World) {
     let mut session = super::rules::open(host::find_pack(world));
     let (rowan, seated) = (
         "rowan".into(),
@@ -198,7 +198,9 @@ fn rowan_tries_the_new_path(world: &mut World) {
     session.play(&seated, "").unwrap();
 }
 
-#[then(expr = "the try is refused with {word} and the story has not rung")]
+#[then(
+    expr = "the try is refused with {word}, rowan is in docks_street and the story has not rung"
+)]
 fn the_try_is_refused(world: &mut World, code: String) {
     assert_eq!(world.scratch, code);
     let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
@@ -513,7 +515,7 @@ async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
 async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let session = spookery_engine::Session::peek(&pack).unwrap();
-    let map = session.map(&ActorId::from("harbormouse")).unwrap();
+    let map = session.build_map(&ActorId::from("harbormouse")).unwrap();
     let lane = (map.iter().flat_map(|place| &place.exits))
         .find(|exit| exit.path_id == "gate_yard.mill_lane");
     let lane_ticks = lane.unwrap().ticks;

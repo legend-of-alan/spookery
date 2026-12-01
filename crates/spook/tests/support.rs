@@ -24,11 +24,11 @@ pub(crate) fn edit_meter(
         .unwrap();
 }
 
-/// Before round 1, stamp the pack's save with its files, because a migrate would discard the
+/// Before round 1, match the pack's save to its files, because a migrate would discard the
 /// steps' edits. After it, migrate.
-pub(crate) fn stamp_or_migrate(pack: &Path) {
+pub(crate) fn match_or_migrate_save(pack: &Path) {
     if spookery_engine::testing::journal::list_round_keys(pack).is_empty() {
-        stamp_pack_rev(pack);
+        match_save_to_pack(pack);
     } else {
         spookery_engine::migrate_pack(pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     }

@@ -270,7 +270,7 @@ fn the_docks_pack_gains_the_attic(world: &mut World) {
 #[given(expr = "the docks pack gains world\\/places\\/attic.md, spawned before round 1")]
 fn the_docks_pack_gains_the_attic_spawned_before_round_1(world: &mut World) {
     write_attic(world, "");
-    crate::support::stamp_pack_rev(find_pack(world));
+    crate::support::match_save_to_pack(find_pack(world));
 }
 
 #[when(expr = "a rule adds 1 to item lamp_oil of {string}")]

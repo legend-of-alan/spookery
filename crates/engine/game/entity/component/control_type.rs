@@ -42,7 +42,7 @@ impl From<ControlType> for spookery_protocol::ControlType {
 }
 
 impl ecs::Mut<'_, ControlType> {
-    /// Say who controls the actor. No key answers for it, so nothing is reported.
+    /// Say who controls the actor. It reports nothing.
     pub fn set(&mut self, control_type: ControlType) -> Result<(), Reason> {
         self.check_write()?;
         let (id, (store, transaction)) = (self.id.clone(), self.store_mut());

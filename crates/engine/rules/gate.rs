@@ -18,7 +18,7 @@ use crate::rules::perceive;
 use crate::Reason;
 
 /// One refused intent: its id, its code, and a detail when there is one. Returned from the
-/// gate or a stage to the host table, which turns it into a `protocol::Refusal`, and stored as
+/// gate or a stage to the host, which turns it into a `protocol::Refusal`, and stored as
 /// written on the round line's `refused`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,8 +41,9 @@ impl Refusal {
     }
 }
 
-/// The rule `viewer`'s `verb_id` runs, the queue's and the round's alike. An NPC's habit is
-/// picked by its local id first; any other verb is `find_verb_rule`'s, looking in `hint` first.
+/// The rule `actor_id`'s `verb_id` runs, the queue's and the round's alike. An NPC's habit is
+/// picked by its local id first; any other verb is `find_verb_rule`'s, looking in `target_id`
+/// first.
 /// A full rule id picks nothing. A player's verb never runs a habit, and a missing rule is
 /// `NOT_IN_SPEC` for it and `UNKNOWN_VERB` for anyone else.
 pub(crate) fn pick<'d>(
@@ -51,9 +52,9 @@ pub(crate) fn pick<'d>(
     actor_id: &ActorId,
     source: Source,
     verb_id: &str,
-    hint: Option<&str>,
+    target_id: Option<&str>,
 ) -> Result<&'d Rule, Reason> {
-    let found = find_verb_rule(defs, world, actor_id, verb_id, hint);
+    let found = find_verb_rule(defs, world, actor_id, verb_id, target_id);
     let entity_id = entity::Id::Actor(actor_id.clone());
     let is_pc = world
         .reader()
@@ -68,7 +69,7 @@ pub(crate) fn pick<'d>(
 }
 
 /// The entity an intent's target names for `pick` to look in first: an actor or an item.
-pub(crate) fn read_hint(target: &Target) -> Option<&str> {
+pub(crate) fn read_actor_or_item_id(target: &Target) -> Option<&str> {
     match target {
         Target::Actor(id) => Some(id.as_str()),
         Target::Item(token) => Some(token),
@@ -76,7 +77,7 @@ pub(crate) fn read_hint(target: &Target) -> Option<&str> {
     }
 }
 
-/// The wielded item's rule, then the rule of the item or cast member `hint` names, then the
+/// The wielded item's rule, then the rule of the item or cast member `target_id` names, then the
 /// place's own, then the shared verb. Only `when: verb` rules are read, never a habit. A
 /// cast member's rule is reached only by naming them, and the gate takes it only while they
 /// are in sight (`can_name`). A place's rule is picked only there, so its `here` is that
@@ -86,17 +87,17 @@ pub(crate) fn find_verb_rule<'d>(
     world: &ecs::World<Save>,
     actor_id: &ActorId,
     verb_id: &str,
-    hint: Option<&str>,
+    target_id: Option<&str>,
 ) -> Option<&'d Rule> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     let reader = world.reader();
     let wielded_item_id = reader.get::<component::WieldedItem>(&entity_id).get();
-    let hint = hint.filter(|id| !id.is_empty());
+    let target_id = target_id.filter(|id| !id.is_empty());
     let place_id = reader.get::<component::Position>(&entity_id).place_id();
     let scopes = [
         (wielded_item_id.filter(|id| !id.is_empty())).map(|id| Scope::Item(id.to_string())),
-        hint.map(|id| Scope::Item(id.to_string())),
-        hint.map(|id| Scope::Cast(id.to_string())),
+        target_id.map(|id| Scope::Item(id.to_string())),
+        target_id.map(|id| Scope::Cast(id.to_string())),
         place_id.map(|id| Scope::Place(id.to_string())),
         Some(Scope::Verb),
     ];
@@ -122,7 +123,7 @@ fn find_scope_verb_rule<'d>(
 /// The rule the intent's verb picks, for its actor and target.
 pub(crate) fn pick_rule<'d>(context: &Context<'d, '_>) -> Result<&'d Rule, Refusal> {
     let intent = context.intent;
-    let (verb_id, hint) = (&intent.verb_id, read_hint(&intent.target));
+    let (verb_id, target_id) = (&intent.verb_id, read_actor_or_item_id(&intent.target));
     let actor_id = intent
         .actor_id
         .as_ref()
@@ -133,7 +134,7 @@ pub(crate) fn pick_rule<'d>(context: &Context<'d, '_>) -> Result<&'d Rule, Refus
         actor_id,
         intent.source,
         verb_id,
-        hint,
+        target_id,
     );
     picked.map_err(|code| Refusal::new(intent, code))
 }
@@ -264,7 +265,7 @@ pub(crate) fn list_ids(
     let name_item = |item: perceive::ItemStack| NamedId::new(&item.id, item.name);
     let mut ids: Vec<NamedId> = view.items_carried.into_iter().map(name_item).collect();
     ids.push(NamedId::new(&view.place.place_id, view.place.name));
-    let actors = view.visible_actors.iter().zip(view.actor_names);
+    let actors = view.visible_actor_ids.iter().zip(view.actor_names);
     let others = actors.filter(|(id, _)| *id != actor_id);
     ids.extend(others.map(|(id, name)| NamedId::new(id.as_str(), name)));
     ids.extend(view.items.into_iter().map(name_item));
@@ -279,7 +280,7 @@ pub(crate) fn list_ids(
 /// The id `text` names among `ids`, by the id or any name, ignoring case and outer
 /// spaces. `None` when nothing has that name. When two or more ids have it, the `Err` is the
 /// detail of the `AMBIGUOUS_NAME` refusal: the text and those ids, `Briar: bram, briar`.
-pub(crate) fn find_id<'a>(ids: &'a [NamedId], text: &str) -> Result<Option<&'a str>, String> {
+pub(crate) fn resolve_id<'a>(ids: &'a [NamedId], text: &str) -> Result<Option<&'a str>, String> {
     let has_name = |named_id: &NamedId| {
         let mut candidates = [&named_id.id, &named_id.name]
             .into_iter()

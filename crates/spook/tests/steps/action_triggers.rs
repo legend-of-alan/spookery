@@ -7,7 +7,7 @@ use spookery_engine::{component, entity, Presence};
 
 use super::rules::open;
 use super::triggers::read_world_flags;
-use crate::support::{self, append, copy_pack, edit_save, replay_world, stamp_pack_rev};
+use crate::support::{self, append, copy_pack, edit_save, match_save_to_pack, replay_world};
 use crate::World;
 
 const PCS: [&str; 3] = ["rowan", "wren", "harbormouse"];
@@ -47,7 +47,7 @@ fn write_rules(world: &World, verbs: &str, story: &str, rules: &str) {
         format!("schema: story\nid: {story}\nrules:\n{rules}"),
     )
     .unwrap();
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 /// A verb that sets world flag `id` to `value`, when every condition in `if_` holds.

@@ -32,7 +32,7 @@ async fn listen_with_wren(world: &mut World, travelling: bool) {
         "\n  - id: hit\n    when:\n      verb: hit\n    do:\n      - meter:\n          of: self\n          id: vigor\n          add: \"2d6\"\n",
     );
     fs::write(&verbs, rules).unwrap_or_else(|err| panic!("write verbs: {err}"));
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     if travelling {
         let defs = support::load_defs(&pack);
         edit_save(&pack, |now| {

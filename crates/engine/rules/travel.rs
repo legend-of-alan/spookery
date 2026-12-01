@@ -15,7 +15,7 @@ use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::exit::{self, Exit};
 use crate::rules::gate;
-use crate::rules::lines::get_place_name;
+use crate::rules::lines;
 use crate::Reason;
 use spookery_protocol::ExitView;
 
@@ -155,7 +155,7 @@ pub(crate) fn open_conditional_paths(
 
 /// The exits of `place_id` this actor is allowed to see. An exit not yet revealed to them stays
 /// off the list.
-pub(crate) fn list_exits_at(
+pub(crate) fn list_visible_exits_at(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     actor_id: &ActorId,
@@ -190,16 +190,20 @@ pub(crate) fn build_exit_view(
         path_id: exit.path_def.id.to_string(),
         name: exit.get_name(defs).to_string(),
         place_id: exit.to_place_id().to_string(),
-        place_name: get_place_name(defs, exit.to_place_id().as_str()).unwrap_or_default(),
+        place_name: lines::get_place_name(defs, exit.to_place_id().as_str()).unwrap_or_default(),
         ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
         locked: is_locked(world, exit.path_def),
     }
 }
 
-/// Every actor notes the exits they see where they stand, for `map`. Runs once at the end
-/// of each round, after triggers, so an exit a flag reveals is seen in the round the flag is set.
-pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> Result<(), Reason> {
-    let mut seen: Vec<(entity::Id, PlaceId, Vec<String>)> = Vec::new();
+/// Write every actor's visit to the place they are in, with the exits they see, for `map`. Runs
+/// once at the end of each round, after triggers, so an exit a flag reveals is seen in the round
+/// the flag is set.
+pub(crate) fn write_visits(
+    defs: &PackDefs,
+    world: &mut ecs::Writer<'_, Save>,
+) -> Result<(), Reason> {
+    let mut visits: Vec<(entity::Id, PlaceId, Vec<String>)> = Vec::new();
     for (entity_id, position) in world.reader().query::<&component::Position>().iter() {
         let entity::Id::Actor(actor_id) = entity_id else {
             continue;
@@ -209,10 +213,10 @@ pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> 
             .filter(|position| position.exists(defs, world.reader()));
         if let Some(place_id) = position.and_then(component::Position::place_id) {
             let path_ids = list_visible_path_ids(defs, world, actor_id);
-            seen.push((entity_id.clone(), place_id.clone(), path_ids));
+            visits.push((entity_id.clone(), place_id.clone(), path_ids));
         }
     }
-    for (entity_id, place_id, path_ids) in seen {
+    for (entity_id, place_id, path_ids) in visits {
         (world.get_mut::<component::Visit>(&entity_id)).set(place_id.as_str(), path_ids)?;
     }
     Ok(())
@@ -240,7 +244,7 @@ pub(crate) fn list_visible_exits(
         .get::<component::Position>(&entity_id)
         .place_id();
     place_id.map_or(Vec::new(), |place_id| {
-        list_exits_at(defs, world, actor_id, place_id.as_str())
+        list_visible_exits_at(defs, world, actor_id, place_id.as_str())
     })
 }
 

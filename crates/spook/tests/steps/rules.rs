@@ -11,7 +11,7 @@ use spookery_engine::{self as engine, component, ecs, entity, Note, Presence, Re
 use super::common::read_flags;
 use super::host;
 use crate::support::{
-    append, copy_pack, edit_save, read_position_text, replay_world, run_spook, stamp_pack_rev,
+    append, copy_pack, edit_save, match_save_to_pack, read_position_text, replay_world, run_spook,
 };
 use crate::World;
 /// The first word of `line`, and the rest of it when there is any.
@@ -548,7 +548,7 @@ fn bogus_appears_in_earlier_text(world: &mut World) {
 fn an_effect_key_is_bogus(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     append(&pack.join("rules/verbs.yaml"), "      - bogus: true\n");
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }
 
 #[then(expr = "spook check reports that key at its own line and column")]
@@ -598,7 +598,7 @@ fn two_keys_in_one_line(world: &mut World, field: String, form: String) {
         "\n  - id: both\n    when:\n      verb: both\n    {field}:\n      {dash}{first}\n      {indent}{SECOND_KEY}, {second}\n"
     );
     append(&pack.join("rules/verbs.yaml"), &rule);
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
     world.pack = Some(pack);
 }
 

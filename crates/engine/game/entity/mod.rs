@@ -13,7 +13,7 @@ use crate::game::{Save, WORLD_ACCESS};
 impl<'w> ecs::Reader<'w, Save> {
     /// The ids of the entities that exist.
     pub fn entity_ids(self) -> &'w BTreeSet<Id> {
-        &self.open(WORLD_ACCESS).entity_ids
+        &self.state(WORLD_ACCESS).entity_ids
     }
 
     /// Whether the entity exists: it was spawned, and not despawned since.

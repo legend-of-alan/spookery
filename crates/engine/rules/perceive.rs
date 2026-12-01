@@ -6,13 +6,13 @@ use crate::game::component::{Meter, Note};
 use crate::game::{component, Presence, Save};
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
-use crate::rules::habits::list_whose_if_holds;
+use crate::rules::habits;
 use crate::rules::meter;
 use crate::Reason;
 pub(crate) use spookery_protocol::{ItemStack, MeterView};
 use spookery_protocol::{NoteView, PlaceView};
 
-/// What one viewer is shown. Returned from the engine to the host table, which renders it as
+/// What one viewer is shown. Returned from the engine to the host, which renders it as
 /// a player or GM view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
@@ -20,7 +20,7 @@ pub struct View {
     /// Where the viewer is, with the exits they see there.
     pub place: PlaceView,
     pub place_prose: String,
-    pub visible_actors: Vec<ActorId>,
+    pub visible_actor_ids: Vec<ActorId>,
     pub actor_names: Vec<String>,
     pub notes: Vec<NoteView>,
     /// The items lying in the viewer's place.
@@ -32,7 +32,7 @@ pub struct View {
     pub meters: Vec<MeterView>,
     /// The world's meters. A hidden one is not here.
     pub world_meters: Vec<MeterView>,
-    pub habits: Vec<String>,
+    pub habit_ids: Vec<String>,
     /// The places `place.exits` go to that the viewer's `map` knows, each with the exits the
     /// viewer saw there.
     pub nearby: Vec<PlaceView>,
@@ -71,8 +71,8 @@ pub(crate) fn build_view(
     let position = reader.get::<component::Position>(&entity_id).get();
     let position = position.ok_or(Reason::UnknownId)?;
     let (position_text, place_id) = (position.to_string(), position.place_id());
-    let mut visible_actors: Vec<ActorId> = world.list_actor_ids_at(&position_text);
-    visible_actors.sort();
+    let mut visible_actor_ids: Vec<ActorId> = world.list_actor_ids_at(&position_text);
+    visible_actor_ids.sort();
 
     let mut notes = Vec::new();
     for (note_id, note) in world.reader().get::<Note>(&entity::Id::World).iter() {
@@ -101,15 +101,15 @@ pub(crate) fn build_view(
     let meters = list_shown_meters(defs, world, &entity_id);
     let world_meters = list_shown_meters(defs, world, &entity::Id::World);
 
-    let habits = if reader.get::<component::ControlType>(&entity_id).is_pc() {
+    let habit_ids = if reader.get::<component::ControlType>(&entity_id).is_pc() {
         Vec::new()
     } else {
-        list_whose_if_holds(defs, world, presence, viewer_id)
+        habits::list_whose_if_holds(defs, world, presence, viewer_id)
     };
     let exits = crate::rules::travel::list_visible_exits(defs, world, viewer_id);
     let is_past_an_exit = |place_id: &str| exits.iter().any(|exit| exit.place_id == place_id);
     let nearby = crate::rules::lines::build_map(defs, world, viewer_id, is_past_an_exit)?;
-    let actor_names = visible_actors
+    let actor_names = visible_actor_ids
         .iter()
         .map(|id| defs.get_name(id.as_str()).map(str::to_string))
         .collect::<Option<_>>()
@@ -126,7 +126,7 @@ pub(crate) fn build_view(
             exits,
         },
         place_prose,
-        visible_actors,
+        visible_actor_ids,
         actor_names,
         notes,
         items,
@@ -134,7 +134,7 @@ pub(crate) fn build_view(
         wielded_item_id,
         meters,
         world_meters,
-        habits,
+        habit_ids,
         nearby,
         busy,
     })

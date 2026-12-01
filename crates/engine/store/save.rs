@@ -506,7 +506,7 @@ pub(crate) fn load(
     if migrate_follows {
         diagnostics.retain(|diagnostic| !is_hand_edit(diagnostic));
     } else if !diagnostics.iter().any(is_hand_edit) {
-        match journal::edits_latest_checkpoint_ref(root, save.state_rev, bytes) {
+        match journal::is_edit_of_latest_checkpoint(root, save.state_rev, bytes) {
             Ok(false) => {}
             Ok(true) => diagnostics.push(
                 Diagnostic::error(
@@ -615,7 +615,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn docks_now_round_trips_through_emitter() {
+    fn docks_save_round_trips_through_emitter() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/packs/docks/state/save.yaml");
         let original = fs::read_to_string(&path).unwrap();

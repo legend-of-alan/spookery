@@ -102,14 +102,6 @@ impl<'w, 'id, C: Component> Ref<'w, 'id, C> {
     pub(super) fn new(reader: ecs::Reader<'w, C::State>, id: &'id EntityId<C>) -> Self {
         Ref { reader, id }
     }
-
-    /// The component's store, which only code that has the key reaches.
-    pub(crate) fn open_store(
-        &self,
-        access: <C::State as ecs::Rollback>::WorldAccess,
-    ) -> &'w C::Store {
-        C::store(self.reader.state, access)
-    }
 }
 
 /// A component an entity holds many of, one under each id.
@@ -119,7 +111,11 @@ where
 {
     /// What the entity holds under `entry_id`.
     pub fn get(&self, entry_id: &str) -> Option<&'w C::Value> {
-        nested_map::get(self.open_store(self.reader.access), self.id, entry_id)
+        nested_map::get(
+            C::store(self.reader.state, self.reader.access),
+            self.id,
+            entry_id,
+        )
     }
 
     pub fn contains(&self, entry_id: &str) -> bool {
@@ -128,7 +124,7 @@ where
 
     /// Each id the entity holds with its value, in id order.
     pub fn iter(&self) -> impl Iterator<Item = (&'w str, &'w C::Value)> + use<'w, 'id, C> {
-        nested_map::list_entries(self.open_store(self.reader.access), self.id)
+        nested_map::list_entries(C::store(self.reader.state, self.reader.access), self.id)
     }
 
     /// The same, each after the entity's id: a query's entities, walked one value at a time.

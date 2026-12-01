@@ -53,16 +53,18 @@ impl PackDefs {
         let control_types = (reader.query::<&component::ControlType>().iter())
             .filter_map(|(id, control_type)| Some((id.to_string(), control_type.get()?.into())))
             .collect();
-        let clip = |body: &str| body.chars().take(800).collect();
+        let truncate = |body: &str| body.chars().take(800).collect();
         let places = (reader.entity_ids().iter())
             .filter_map(|id| match id {
-                entity::Id::Place(id) => Some((id.to_string(), clip(&self.places.get(id)?.body))),
+                entity::Id::Place(id) => {
+                    Some((id.to_string(), truncate(&self.places.get(id)?.body)))
+                }
                 _ => None,
             })
             .collect();
         let cast = (reader.entity_ids().iter())
             .filter_map(|id| match id {
-                entity::Id::Actor(id) => Some((id.to_string(), clip(&self.cast.get(id)?.body))),
+                entity::Id::Actor(id) => Some((id.to_string(), truncate(&self.cast.get(id)?.body))),
                 _ => None,
             })
             .collect();

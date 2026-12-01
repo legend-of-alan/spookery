@@ -11,8 +11,8 @@ use crate::pack_defs::rule::{Scope, TargetKind};
 use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::exit;
-use crate::rules::gate::{find_verb_rule, list_ids, NamedId};
-use crate::rules::travel::{build_exit_view, list_exits_at};
+use crate::rules::gate;
+use crate::rules::travel;
 use crate::Reason;
 
 /// `help`: the built-in player commands but `claim`, then each pack verb `find_verb_rule` reaches
@@ -39,40 +39,43 @@ pub(crate) fn build_help(
             owner: None,
         })
         .collect();
-    let ids = list_ids(defs, world, presence, actor_id);
-    let name_of = |id: &String| match ids.iter().find(|named_id| named_id.id == *id) {
+    let ids = gate::list_ids(defs, world, presence, actor_id);
+    let find_name = |id: &String| match ids.iter().find(|named_id| named_id.id == *id) {
         Some(named_id) => Ok(named_id.name.clone()),
         None => get_place_name(defs, id).ok_or(Reason::UnknownId),
     };
-    let hints: Vec<Option<&str>> = std::iter::once(None)
+    let rule_target_ids: Vec<Option<&str>> = std::iter::once(None)
         .chain(ids.iter().map(|named_id| Some(named_id.id.as_str())))
         .collect();
     for verb_id in defs.list_verb_ids() {
-        for &hint in &hints {
-            let Some(rule) = find_verb_rule(defs, world, actor_id, &verb_id, hint) else {
+        for &target_id in &rule_target_ids {
+            let Some(rule) = gate::find_verb_rule(defs, world, actor_id, &verb_id, target_id)
+            else {
                 continue;
             };
-            let (owner, target) = match (&rule.scope, hint) {
+            let (scope_id, target) = match (&rule.scope, target_id) {
                 (_, None) => (None, Target::Empty),
-                (Scope::Cast(id), Some(hint)) if id == hint => {
+                (Scope::Cast(id), Some(target_id)) if id == target_id => {
                     (Some(id), Target::Actor(id.clone().into()))
                 }
-                (Scope::Item(id), Some(hint)) if id == hint => (Some(id), Target::Item(id.clone())),
+                (Scope::Item(id), Some(target_id)) if id == target_id => {
+                    (Some(id), Target::Item(id.clone()))
+                }
                 _ => continue,
             };
             if !cond::eval_if(defs, world, presence, actor_id, &verb_id, target, &rule.if_) {
                 continue;
             }
             let kind = rule.kind.target_kind();
-            let target_ids = match owner {
-                Some(owner) => vec![owner.clone()],
+            let target_ids = match scope_id {
+                Some(scope_id) => vec![scope_id.clone()],
                 None => list_target_ids(defs, world, actor_id, kind, &ids),
             };
             let command = CommandView {
                 id: verb_id.clone(),
                 target: kind.as_str().to_string(),
-                names: target_ids.iter().map(name_of).collect::<Result<_, _>>()?,
-                owner: owner.cloned(),
+                names: target_ids.iter().map(find_name).collect::<Result<_, _>>()?,
+                owner: scope_id.cloned(),
             };
             if !commands.contains(&command) {
                 commands.push(command);
@@ -89,7 +92,7 @@ fn list_target_ids(
     world: &ecs::World<Save>,
     actor_id: &ActorId,
     kind: TargetKind,
-    ids: &[NamedId],
+    ids: &[gate::NamedId],
 ) -> Vec<String> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     let picked: Vec<String> = match kind {
@@ -98,7 +101,7 @@ fn list_target_ids(
             .reader()
             .get::<component::Position>(&entity_id)
             .place_id()
-            .map(|place_id| list_exits_at(defs, world, actor_id, place_id.as_str()))
+            .map(|place_id| travel::list_visible_exits_at(defs, world, actor_id, place_id.as_str()))
             .unwrap_or_default()
             .into_iter()
             .map(|exit| exit.path_id)
@@ -160,7 +163,7 @@ pub(crate) fn build_map(
                         .iter()
                         .any(|path_id| exit.path_def.id == **path_id)
                 })
-                .map(|exit| build_exit_view(defs, world, actor_id, exit))
+                .map(|exit| travel::build_exit_view(defs, world, actor_id, exit))
                 .collect(),
         })
     });

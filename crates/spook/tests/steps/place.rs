@@ -134,7 +134,7 @@ async fn add_rule_and_join(world: &mut World, label: &str, page: &str, from: &st
     let next = text.replacen(from, rules, 1);
     assert_ne!(text, next);
     fs::write(&path, next).unwrap();
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
     world.pack = Some(pack);
     common::play_as_pc(world, "rowan", &[]).await;
 }

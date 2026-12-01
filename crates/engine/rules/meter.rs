@@ -19,7 +19,7 @@ pub(crate) fn read_value(
     meter_id: &str,
 ) -> Result<i64, Reason> {
     let (def, current) = read_with_def(defs, world, entity_id, meter_id)?;
-    clamp_value(def, &current, modifier::sum(world, entity_id, meter_id)?)
+    compute_value(def, &current, modifier::sum(world, entity_id, meter_id)?)
 }
 
 /// Shift meter `meter_id` on `entity_id` by `delta` inside its bounds. `UNKNOWN_ID` when the
@@ -58,7 +58,7 @@ pub(crate) fn read_with_def<'d>(
 }
 
 /// `base + offset`, plus what the entity's modifiers add to this meter, clamped to the bounds.
-pub(crate) fn clamp_value(
+pub(crate) fn compute_value(
     def: &pack_defs::meter::Def,
     meter: &Meter,
     modifier_sum: i64,
@@ -72,7 +72,7 @@ pub(crate) fn clamp_value(
 }
 
 /// `base` is inside `[min, base_cap]`, and `base + offset` fits in `i64`.
-/// A sum outside `[min, max]` still returns true. `clamp_value` clamps that.
+/// A sum outside `[min, max]` still returns true. `compute_value` clamps that.
 pub(crate) fn is_storable(def: &pack_defs::meter::Def, base: i64, offset: i64) -> bool {
     (def.min..=def.base_cap).contains(&base) && base.checked_add(offset).is_some()
 }
@@ -145,15 +145,15 @@ mod tests {
     }
 
     #[test]
-    fn is_storable_accepts_a_sum_past_max_and_clamp_value_clamps_it() {
+    fn is_storable_accepts_a_sum_past_max_and_compute_value_clamps_it() {
         let def = build_vigor();
         assert!(is_storable(&def, 100, 20));
         let meter = Meter {
             base: 100,
             offset: 20,
         };
-        assert_eq!(clamp_value(&def, &meter, 0).unwrap(), 110);
-        assert_eq!(clamp_value(&def, &meter, -15).unwrap(), 105);
+        assert_eq!(compute_value(&def, &meter, 0).unwrap(), 110);
+        assert_eq!(compute_value(&def, &meter, -15).unwrap(), 105);
     }
 
     #[test]

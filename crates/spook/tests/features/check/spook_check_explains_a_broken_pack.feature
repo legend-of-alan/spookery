@@ -184,7 +184,7 @@ Feature: spook check explains a broken pack
   Scenario: An unreachable place is a warning and the check still exits 0
     Given a docks table
     When the wheel shed's exit is removed
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
@@ -199,7 +199,7 @@ Feature: spook check explains a broken pack
   Scenario Outline: Teleport in verbs.yaml is a warning and the check still exits 0
     Given a docks table
     When travel in verbs.yaml teleports <walk>
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
@@ -219,7 +219,7 @@ Feature: spook check explains a broken pack
   Scenario Outline: A flag <reader> names that no rule or flags list sets and no save holds is a warning
     Given a docks table
     When <reader> names flag "sealed", which no rule sets
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
@@ -227,7 +227,7 @@ Feature: spook check explains a broken pack
     When the operator runs spook check --json
     Then the JSON array is one diagnostic code "WARNING" file "<file>" path "<path>"
     When <setter> gives rowan the flag "sealed"
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check --json
     Then the check exits 0
     And stdout says "[]"
@@ -242,7 +242,7 @@ Feature: spook check explains a broken pack
   Scenario: A change rule that watches an exit's open passes check
     Given a docks table
     When a change rule's when names flag "open", which no rule sets
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check --json
     Then the check exits 0
     And stdout says "[]"

@@ -11,8 +11,7 @@ pub trait Rollback: Sized {
     type EntityKind: 'static;
     /// What the round's writes report.
     type Report: ecs::Report;
-    /// Opens a `Reader`, a `Writer` or the state to write. Only code that can build one reaches
-    /// them.
+    /// Opens a `Reader`, a `Writer` or the state. Only code that can build one reaches them.
     type WorldAccess: Copy;
     /// How far the state has come: the values no store holds that `Writer::rollback`
     /// puts back.

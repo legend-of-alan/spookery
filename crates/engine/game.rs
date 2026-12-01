@@ -176,8 +176,8 @@ impl ecs::Rollback for Save {
     }
 }
 
-/// Opens a `Reader` or a `Writer` to an `ecs::World`, or its save to write. Only this file
-/// builds one, and only the modules of `game` are given it.
+/// Opens a `Reader` or a `Writer` to an `ecs::World`, or its save. Only this file builds
+/// one, and only the modules of `game` are given it.
 #[derive(Clone, Copy)]
 pub struct WorldAccess(());
 
@@ -233,13 +233,13 @@ impl ecs::World<Save> {
 impl ecs::Writer<'_, Save> {
     /// Make `entity_id` exist, with no component on it. It reports nothing.
     pub fn spawn(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
-        let (save, transaction) = self.open_mut(WORLD_ACCESS);
+        let (save, transaction) = self.split_mut(WORLD_ACCESS);
         Ok((save.entity_ids).set(transaction, entity_id.clone(), Some(()), [])?)
     }
 
     /// Take `entity_id` out, with every component on it. It reports nothing.
     pub fn despawn(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
-        let (save, transaction) = self.open_mut(WORLD_ACCESS);
+        let (save, transaction) = self.split_mut(WORLD_ACCESS);
         let Save {
             schema: _,
             world_id: _,
@@ -282,23 +282,23 @@ impl ecs::Writer<'_, Save> {
     }
 
     pub(crate) fn set_state_rev(&mut self, state_rev: u64) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.state_rev = state_rev;
     }
 
     pub fn set_pack_rev(&mut self, pack_rev: String) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.pack_rev = pack_rev;
     }
 
     pub fn set_world_time(&mut self, world_time: u64) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.world_time = world_time;
     }
 
     /// Set the round the world is on, and when it was played.
     pub(crate) fn set_round(&mut self, round_index: u64, last_round_at: &str) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.round_index = round_index;
         save.last_round_at = last_round_at.to_string();
     }

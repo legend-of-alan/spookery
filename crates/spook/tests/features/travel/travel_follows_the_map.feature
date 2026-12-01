@@ -29,10 +29,10 @@ Feature: Travel follows the map
     When the pack drops the stairs, and adds a cellar below the shop, its keeper and a story that rings at the street
     And the operator runs migrate
     Then the command exits 0
-    And the save spawned none of what the pack added
+    And none of what the pack added exists
     And rowan's only exit is docks_street
     When rowan tries the new path and then walks to the street
-    Then the try is refused with NO_EXIT and the story has not rung
+    Then the try is refused with NO_EXIT, rowan is in docks_street and the story has not rung
     And the GM's status lists the loft and Mira, and not the cellar, its keeper or the keeper's habit
 
   Scenario: Explicit teleport

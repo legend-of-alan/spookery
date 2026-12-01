@@ -60,7 +60,7 @@ fn build_meter_change(
     let previous_meter = previous_row.unwrap_or(Some(current));
     let modifier_sum = modifier::sum(world, entity_id, meter_id);
     let build_value = |unmodified: Meter, modifier_sum: Result<i64, Reason>| {
-        let value = modifier_sum.and_then(|sum| meter::clamp_value(def, &unmodified, sum));
+        let value = modifier_sum.and_then(|sum| meter::compute_value(def, &unmodified, sum));
         value.ok().map(ChangeValue::Number)
     };
     let previous_sum = previous_sum.unwrap_or(modifier_sum);

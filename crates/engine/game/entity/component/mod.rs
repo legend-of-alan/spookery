@@ -49,7 +49,7 @@ use store;
 
 impl<'w, C: ecs::Component<State = Save>> ecs::Ref<'w, '_, C> {
     fn store(&self) -> &'w C::Store {
-        self.open_store(WORLD_ACCESS)
+        C::store(self.reader.state(WORLD_ACCESS), WORLD_ACCESS)
     }
 }
 
@@ -71,7 +71,7 @@ impl<C: ecs::Component<State = Save>> ecs::Mut<'_, C> {
 
     /// The component's store, and the round's transaction its writes go through.
     fn store_mut(&mut self) -> (&mut C::Store, &mut ecs::Transaction<Save>) {
-        let (save, transaction) = self.writer.open_mut(WORLD_ACCESS);
+        let (save, transaction) = self.writer.split_mut(WORLD_ACCESS);
         (C::store_mut(save, WORLD_ACCESS), transaction)
     }
 }

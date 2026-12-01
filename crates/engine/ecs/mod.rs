@@ -75,7 +75,7 @@ impl<'w, T: Rollback> Reader<'w, T> {
     }
 
     /// The state, which only code that has the key reaches.
-    pub(crate) fn open(self, _: T::WorldAccess) -> &'w T {
+    pub(crate) fn state(self, _: T::WorldAccess) -> &'w T {
         self.state
     }
 
@@ -119,7 +119,7 @@ impl<'w, T: Rollback> Writer<'w, T> {
     }
 
     /// The state to write, and the transaction its writes go through.
-    pub(crate) fn open_mut(&mut self, _: T::WorldAccess) -> (&mut T, &mut Transaction<T>) {
+    pub(crate) fn split_mut(&mut self, _: T::WorldAccess) -> (&mut T, &mut Transaction<T>) {
         (&mut self.world.state, &mut self.world.transaction)
     }
 
