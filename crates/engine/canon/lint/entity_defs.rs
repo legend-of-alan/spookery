@@ -8,16 +8,16 @@ use crate::canon::refusal::{FileText, Locator};
 use crate::canon::{cast, place, story};
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
-use crate::ecs::id::{ActorId, PlaceId, StoryId};
 use crate::entity;
-use crate::rules::cond::Cond;
-use crate::rules::expr::Expr;
-use crate::rules::grammar;
-use crate::rules::rule::{self, EffectTemplate, Rule, Scope, TargetKind};
+use crate::pack_defs;
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
 
 pub(in crate::canon) fn find_unknown_meters(
     entity_defs: &EntityDefs,
-    rules: &rule::Rules,
+    rules: &pack_defs::rule::Rules,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
@@ -51,7 +51,7 @@ pub(in crate::canon) fn find_unknown_meters(
 /// flag.
 pub(in crate::canon) fn find_missing_components(
     entity_defs: &EntityDefs,
-    rules: &rule::Rules,
+    rules: &pack_defs::rule::Rules,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in rules.iter() {
@@ -97,7 +97,7 @@ pub(in crate::canon) fn find_missing_components(
 /// The actor `self` always is on `rule`: the cast member, on its own habit.
 fn resolve_fixed_self_id(rule: &Rule) -> Option<&str> {
     match (&rule.scope, &rule.kind) {
-        (Scope::Cast(id), rule::Kind::Habit) => Some(id),
+        (Scope::Cast(id), pack_defs::rule::Kind::Habit) => Some(id),
         _ => None,
     }
 }
@@ -118,16 +118,18 @@ impl EntityDefs<'_> {
     fn find_fixed_entity_id(
         &self,
         fixed_self_id: Option<&str>,
-        of: &grammar::Object,
+        of: &pack_defs::grammar::Object,
     ) -> Option<entity::Id> {
         match of {
-            grammar::Object::Global => Some(entity::Id::Global),
-            grammar::Object::Place(id) => Some(entity::Id::Place(id.clone())),
-            grammar::Object::Story(id) => Some(entity::Id::Story(id.clone())),
-            grammar::Object::Actor(grammar::Actor::Id(id)) if self.cast.contains_key(id) => {
+            pack_defs::grammar::Object::Global => Some(entity::Id::Global),
+            pack_defs::grammar::Object::Place(id) => Some(entity::Id::Place(id.clone())),
+            pack_defs::grammar::Object::Story(id) => Some(entity::Id::Story(id.clone())),
+            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Id(id))
+                if self.cast.contains_key(id) =>
+            {
                 Some(entity::Id::Actor(id.clone()))
             }
-            grammar::Object::Actor(grammar::Actor::Self_) => {
+            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Self_) => {
                 fixed_self_id.map(|id| entity::Id::Actor(id.into()))
             }
             _ => None,
@@ -139,16 +141,20 @@ impl EntityDefs<'_> {
     /// targets, so `of: target` names a path only on a verb that targets one.
     fn find_flag_not_carried_reason(
         &self,
-        of: &grammar::Object,
+        of: &pack_defs::grammar::Object,
         flag_id: &str,
         target: TargetKind,
     ) -> Option<String> {
         let path_def = match of {
-            grammar::Object::Path(id) => match self.paths.get(id) {
+            pack_defs::grammar::Object::Path(id) => match self.paths.get(id) {
                 Some(path_def) => Some(path_def),
                 None => return Some(format!("path:{id} is not a path")),
             },
-            grammar::Object::Actor(grammar::Actor::Target) if target == TargetKind::Path => None,
+            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Target)
+                if target == TargetKind::Path =>
+            {
+                None
+            }
             _ => return None,
         };
         if flag_id != OPEN {
@@ -165,11 +171,11 @@ impl EntityDefs<'_> {
     fn find_meter_not_carried_reason(
         &self,
         fixed_self_id: Option<&str>,
-        of: &grammar::Object,
+        of: &pack_defs::grammar::Object,
         meter_id: &str,
     ) -> Option<String> {
         let def = self.meters.get(meter_id);
-        if let grammar::Object::Path(id) = of {
+        if let pack_defs::grammar::Object::Path(id) = of {
             return Some(format!("path:{id} carries no meter '{meter_id}'"));
         }
         match self.find_fixed_entity_id(fixed_self_id, of) {
@@ -187,19 +193,27 @@ impl EntityDefs<'_> {
     }
 
     /// The id `of` gives when no place, path, story or cast member has it.
-    fn find_unknown_object_id(&self, of: &grammar::Object) -> Option<String> {
+    fn find_unknown_object_id(&self, of: &pack_defs::grammar::Object) -> Option<String> {
         match of {
-            grammar::Object::Actor(grammar::Actor::Self_ | grammar::Actor::Target)
-            | grammar::Object::Here
-            | grammar::Object::Global => None,
-            grammar::Object::Place(id) if self.places.contains_key(id) => None,
-            grammar::Object::Place(id) => Some(format!("place:{id}")),
-            grammar::Object::Story(id) if self.stories.contains_key(id) => None,
-            grammar::Object::Story(id) => Some(format!("story:{id}")),
-            grammar::Object::Path(id) if self.paths.get(id).is_some() => None,
-            grammar::Object::Path(id) => Some(format!("path:{id}")),
-            grammar::Object::Actor(grammar::Actor::Id(id)) if self.cast.contains_key(id) => None,
-            grammar::Object::Actor(grammar::Actor::Id(id)) => Some(id.to_string()),
+            pack_defs::grammar::Object::Actor(
+                pack_defs::grammar::Actor::Self_ | pack_defs::grammar::Actor::Target,
+            )
+            | pack_defs::grammar::Object::Here
+            | pack_defs::grammar::Object::Global => None,
+            pack_defs::grammar::Object::Place(id) if self.places.contains_key(id) => None,
+            pack_defs::grammar::Object::Place(id) => Some(format!("place:{id}")),
+            pack_defs::grammar::Object::Story(id) if self.stories.contains_key(id) => None,
+            pack_defs::grammar::Object::Story(id) => Some(format!("story:{id}")),
+            pack_defs::grammar::Object::Path(id) if self.paths.get(id).is_some() => None,
+            pack_defs::grammar::Object::Path(id) => Some(format!("path:{id}")),
+            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Id(id))
+                if self.cast.contains_key(id) =>
+            {
+                None
+            }
+            pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Id(id)) => {
+                Some(id.to_string())
+            }
         }
     }
 

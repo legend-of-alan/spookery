@@ -5,14 +5,15 @@ use spookery_protocol::{is_built_in, Seat};
 
 use crate::canon::lint;
 use crate::canon::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
-use crate::diagnostic::{Diagnostic, FileLocation};
-use crate::rules::cond::{self, Cond};
-use crate::rules::cost::Cost;
-use crate::rules::expr::{self, stamp_file_locations, Expr};
-use crate::rules::rule::{
-    self, ChangeWatch, EffectTemplate, MoveTo, NarrateTo, Rule, Scope, TargetKind,
+use crate::diagnostic::Diagnostic;
+use crate::pack_defs;
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::cost::Cost;
+use crate::pack_defs::expr::{Expr, FileLocation};
+use crate::pack_defs::rule::{
+    ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule, Scope, TargetKind,
 };
-use crate::rules::{grammar, roll};
+use crate::rules::expr;
 
 use super::compile;
 use super::parse::{
@@ -32,7 +33,7 @@ pub(in crate::canon) fn rules(
         let Some(rule) = diagnostics.keep(compile::rule(file, index, entry, scope)) else {
             continue;
         };
-        if let rule::Kind::Verb { verb_id, .. } = &rule.kind {
+        if let pack_defs::rule::Kind::Verb { verb_id, .. } = &rule.kind {
             let hint = "keep one rule for that verb in this file";
             let duplicate_words = ("two verb rules for", "at the same level", hint);
             let is_duplicate = verb_ids.contains(verb_id);
@@ -206,9 +207,9 @@ fn rule(file: &str, index: usize, entry: RuleYaml, scope: &Scope) -> Result<Rule
     }
 }
 
-fn kind(yaml: &WhenYaml, scope: &Scope) -> Result<rule::Kind, String> {
+fn kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind, String> {
     match yaml {
-        WhenYaml::Word(word) if word == "habit" => Ok(rule::Kind::Habit),
+        WhenYaml::Word(word) if word == "habit" => Ok(pack_defs::rule::Kind::Habit),
         WhenYaml::Word(word) => Err(format!("when '{word}' is not habit")),
         WhenYaml::Map(map) => match (&map.verb_id, &map.change) {
             (Some(verb_id), None) => {
@@ -228,12 +229,14 @@ fn kind(yaml: &WhenYaml, scope: &Scope) -> Result<rule::Kind, String> {
                     Some("item") => TargetKind::Item,
                     Some(other) => return Err(format!("target '{other}' is not a target kind")),
                 };
-                Ok(rule::Kind::Verb {
+                Ok(pack_defs::rule::Kind::Verb {
                     verb_id: verb_id.clone(),
                     target,
                 })
             }
-            (None, Some(change)) => compile::change_watch(change, scope).map(rule::Kind::Change),
+            (None, Some(change)) => {
+                compile::change_watch(change, scope).map(pack_defs::rule::Kind::Change)
+            }
             _ => Err("when needs one of verb or change".to_string()),
         },
     }
@@ -246,10 +249,10 @@ fn change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch, String>
         _ => None,
     };
     let subject = match yaml.subject.as_deref() {
-        None | Some("any") => grammar::Subject::Any,
-        Some("pc") => grammar::Subject::Pc,
-        Some("npc") => grammar::Subject::Npc,
-        Some(actor_id) => grammar::Subject::Id(actor_id.to_string()),
+        None | Some("any") => pack_defs::grammar::Subject::Any,
+        Some("pc") => pack_defs::grammar::Subject::Pc,
+        Some("npc") => pack_defs::grammar::Subject::Npc,
+        Some(actor_id) => pack_defs::grammar::Subject::Id(actor_id.to_string()),
     };
     if let Some(place_id) = &yaml.arrive_place_id {
         let place_id = here_id.filter(|_| place_id == "here").unwrap_or(place_id);
@@ -374,8 +377,8 @@ fn attempt(
     total: &Spanned<ExprYaml>,
     success_at: &Spanned<ExprYaml>,
     partial_at: Option<&Spanned<ExprYaml>>,
-) -> Result<roll::Attempt, CompileError> {
-    Ok(roll::Attempt {
+) -> Result<pack_defs::rule::Attempt, CompileError> {
+    Ok(pack_defs::rule::Attempt {
         total: compile::expr(total)?,
         success_at: compile::expr(success_at)?,
         partial_at: partial_at.map(compile::expr).transpose()?,
@@ -418,7 +421,7 @@ fn expr(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
                 file_location,
             })?;
             if let Some(FileLocation { line, column }) = file_location {
-                stamp_file_locations(&mut expr, line, column);
+                expr::stamp_file_locations(&mut expr, line, column);
             }
             Ok(expr)
         }
@@ -476,9 +479,9 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
         }
         EffectYaml::Location(location) => EffectTemplate::Move {
             to: match (&location.to, &location.via) {
-                (Some(word), None) if word == "target" => MoveTo::Target,
-                (Some(place), None) => MoveTo::Place(place.clone()),
-                (None, Some(via)) => MoveTo::Via(via.clone()),
+                (Some(word), None) if word == "target" => MoveDestination::Target,
+                (Some(place_id), None) => MoveDestination::Place(place_id.clone()),
+                (None, Some(via)) => MoveDestination::Via(via.clone()),
                 _ => return Err("location needs to or via".into()),
             },
             teleport: location.teleport,
@@ -496,10 +499,10 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
         },
         EffectYaml::Narrate(narrate) => EffectTemplate::Narrate {
             to: match narrate.to.as_deref() {
-                Some("here") => NarrateTo::Here,
-                Some("self") => NarrateTo::Self_,
-                Some(other) => NarrateTo::Actors(vec![other.into()]),
-                None => NarrateTo::Present,
+                Some("here") => NarrateAudience::Here,
+                Some("self") => NarrateAudience::Self_,
+                Some(actor_id) => NarrateAudience::Actors(vec![actor_id.into()]),
+                None => NarrateAudience::Present,
             },
             text: narrate.text.clone(),
         },
@@ -521,7 +524,7 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             subject: compile::parse_actor(&unwield.subject)?,
         },
         EffectYaml::Attempt(nested) => {
-            let list_of = |list: &[EffectYaml]| {
+            let collect_templates = |list: &[EffectYaml]| {
                 list.iter()
                     .map(compile::effect_template)
                     .collect::<Result<Vec<_>, _>>()
@@ -529,45 +532,46 @@ fn effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
             EffectTemplate::Attempt {
                 by: match &nested.by {
                     Some(by) => compile::parse_actor(by)?,
-                    None => grammar::Actor::Self_,
+                    None => pack_defs::grammar::Actor::Self_,
                 },
                 attempt: compile::attempt(
                     &nested.total,
                     &nested.success_at,
                     nested.partial_at.as_ref(),
                 )?,
-                success: list_of(&nested.success)?,
-                partial: list_of(&nested.partial)?,
-                miss: list_of(&nested.miss)?,
+                success: collect_templates(&nested.success)?,
+                partial: collect_templates(&nested.partial)?,
+                miss: collect_templates(&nested.miss)?,
             }
         }
     })
 }
 
-fn parse_object(yaml: &Spanned<String>) -> Result<grammar::Object, CompileError> {
-    grammar::Object::parse(&yaml.value).map_err(|message| CompileError {
+fn parse_object(yaml: &Spanned<String>) -> Result<pack_defs::grammar::Object, CompileError> {
+    pack_defs::grammar::Object::parse(&yaml.value).map_err(|message| CompileError {
         message,
         file_location: build_file_location(yaml),
     })
 }
 
 /// The actor a slot that needs one names, refused on the word's line when it is another entity.
-fn parse_actor(yaml: &Spanned<String>) -> Result<grammar::Actor, CompileError> {
-    grammar::Actor::parse(&yaml.value).map_err(|message| CompileError {
+fn parse_actor(yaml: &Spanned<String>) -> Result<pack_defs::grammar::Actor, CompileError> {
+    pack_defs::grammar::Actor::parse(&yaml.value).map_err(|message| CompileError {
         message,
         file_location: build_file_location(yaml),
     })
 }
 
-fn parse_op(word: &str) -> Result<cond::Op, String> {
-    cond::Op::parse(word).ok_or_else(|| format!("op '{word}' is not <, <=, ==, >=, or >"))
+fn parse_op(word: &str) -> Result<pack_defs::cond::Op, String> {
+    pack_defs::cond::Op::parse(word)
+        .ok_or_else(|| format!("op '{word}' is not <, <=, ==, >=, or >"))
 }
 
-fn parse_crosses(text: &str) -> Result<(cond::Op, i64), String> {
+fn parse_crosses(text: &str) -> Result<(pack_defs::cond::Op, i64), String> {
     let text = text.trim();
     let split = text.find(|ch| !matches!(ch, '<' | '=' | '>'));
     let (op, bound) = text.split_at(split.unwrap_or(text.len()));
-    cond::Op::parse(op)
+    pack_defs::cond::Op::parse(op)
         .zip(bound.trim().parse::<i64>().ok())
         .ok_or_else(|| format!("crosses '{text}' needs an operator and a number"))
 }

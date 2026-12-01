@@ -10,11 +10,11 @@ use crate::ecs::component::{
     Act, ActorLocation, Component, Item, Meter, Modifier, Note, Place, WieldedItem,
 };
 use crate::ecs::entity::globals;
-use crate::ecs::id::{ActorId, PlaceId};
 use crate::ecs::{self, component};
 use crate::entity;
+use crate::pack_defs;
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::rules::effect::{self, Effect};
-use crate::rules::grammar;
 
 /// Who is asking.
 pub(crate) enum Recipient {
@@ -125,7 +125,8 @@ fn find_place_change_name(
     if let Some(name) = crate::rules::lines::get_place_name(canon, after_id) {
         return Some(name);
     }
-    let Ok(grammar::Object::Path(path_id)) = grammar::Object::parse(after_id) else {
+    let Ok(pack_defs::grammar::Object::Path(path_id)) = pack_defs::grammar::Object::parse(after_id)
+    else {
         return None;
     };
     let exit = canon.paths.get(&path_id)?.get_exit_from(before_id?)?;
@@ -135,10 +136,10 @@ fn find_place_change_name(
 fn list_narrations(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<String> {
     let mut lines = Vec::new();
     for effect in effects {
-        let effect::Kind::Narrate { to, text } = &effect.kind else {
+        let effect::Kind::Narrate { to_ids, text } = &effect.kind else {
             continue;
         };
-        if viewer_id.is_none_or(|id| to.contains(id)) {
+        if viewer_id.is_none_or(|id| to_ids.contains(id)) {
             lines.push(text.clone());
         }
     }

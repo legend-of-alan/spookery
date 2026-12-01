@@ -15,10 +15,10 @@
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
 use crate::canon::Canon;
-use crate::ecs::id::{ActorId, PlaceId};
 use crate::ecs::{self, component};
 use crate::entity;
 use crate::intent::{self, Intent, Source, Target};
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::store::save;
@@ -184,7 +184,7 @@ fn build_npc_intent() -> Intent {
 }
 
 fn build_item_effect(step: &ItemChange) -> Effect {
-    let (actor_id, place) = match &step.entity_id {
+    let (actor_id, place_id) = match &step.entity_id {
         entity::Id::Actor(id) => (Some(id.clone()), None),
         entity::Id::Place(id) => (None, Some(id.clone())),
         entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => (None, None),
@@ -192,7 +192,7 @@ fn build_item_effect(step: &ItemChange) -> Effect {
     Effect {
         kind: effect::Kind::Item {
             actor_id,
-            place,
+            place_id,
             id: step.id.clone(),
             delta: step.delta,
             max: step.max,

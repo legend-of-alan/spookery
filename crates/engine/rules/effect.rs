@@ -13,10 +13,10 @@ use crate::ecs::component::modifier::{self, Modifier};
 use crate::ecs::component::ActorLocation;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
-use crate::ecs::id::{ActorId, PlaceId};
 use crate::ecs::{self, component, MemoryLine, Presence};
 use crate::entity;
 use crate::intent::Intent;
+use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::Reason;
 
 /// One effect. JSON is `kind`, `as`, `intent`, then the fields of `kind`.
@@ -39,7 +39,8 @@ impl fmt::Display for Effect {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Kind {
     Meter {
-        entity: entity::Id,
+        #[serde(rename = "entity")]
+        entity_id: entity::Id,
         key: String,
         #[serde(flatten)]
         write: meter::Write,
@@ -47,8 +48,8 @@ pub enum Kind {
     Item {
         #[serde(rename = "actor", default, skip_serializing_if = "Option::is_none")]
         actor_id: Option<ActorId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        place: Option<PlaceId>,
+        #[serde(rename = "place", default, skip_serializing_if = "Option::is_none")]
+        place_id: Option<PlaceId>,
         id: String,
         delta: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -88,7 +89,8 @@ pub enum Kind {
         text: Option<String>,
     },
     Flag {
-        entity: entity::Id,
+        #[serde(rename = "entity")]
+        entity_id: entity::Id,
         key: String,
         value: bool,
     },
@@ -102,7 +104,8 @@ pub enum Kind {
         text: String,
     },
     Narrate {
-        to: Vec<ActorId>,
+        #[serde(rename = "to")]
+        to_ids: Vec<ActorId>,
         text: String,
     },
 }
@@ -152,10 +155,10 @@ impl<'de> Deserialize<'de> for Effect {
             }
         })?;
         if let Kind::Item {
-            actor_id, place, ..
+            actor_id, place_id, ..
         } = &kind
         {
-            if actor_id.is_some() == place.is_some() {
+            if actor_id.is_some() == place_id.is_some() {
                 return Err(D::Error::custom(Reason::Schema));
             }
         }
@@ -188,25 +191,31 @@ impl Effect {
             return Err(Reason::ViewerMismatch);
         }
         match self.kind {
-            Kind::Meter { entity, key, write } => {
+            Kind::Meter {
+                entity_id,
+                key,
+                write,
+            } => {
                 let meter::Write::Offset(delta) = write;
-                (world.entities_mut().get_mut::<component::Meter>(&entity)).shift(&key, delta)
+                (world.entities_mut().get_mut::<component::Meter>(&entity_id)).shift(&key, delta)
             }
             Kind::Item {
                 actor_id,
-                place,
+                place_id,
                 id,
                 delta,
                 max,
-            } => {
-                match (actor_id, place) {
-                    (Some(actor), None) => (world.actors_mut().get_mut::<component::Item>(&actor))
-                        .shift(&id, delta, max),
-                    (None, Some(place)) => (world.places_mut().get_mut::<component::Item>(&place))
-                        .shift(&id, delta, max),
-                    _ => Err(Reason::Schema),
+            } => match (actor_id, place_id) {
+                (Some(actor_id), None) => {
+                    (world.actors_mut().get_mut::<component::Item>(&actor_id))
+                        .shift(&id, delta, max)
                 }
-            }
+                (None, Some(place_id)) => {
+                    (world.places_mut().get_mut::<component::Item>(&place_id))
+                        .shift(&id, delta, max)
+                }
+                _ => Err(Reason::Schema),
+            },
             Kind::Modifier {
                 actor_id,
                 id,
@@ -233,15 +242,19 @@ impl Effect {
                 tags,
                 text,
             } => remember(world, intent, &actor_id, tags, text),
-            Kind::Flag { entity, key, value } => {
-                let path_def = match &entity {
+            Kind::Flag {
+                entity_id,
+                key,
+                value,
+            } => {
+                let path_def = match &entity_id {
                     entity::Id::Path(id) => canon.paths.get(id),
                     _ => None,
                 };
                 if key.is_empty() || path_def.is_some_and(|path_def| !path_def.has_flag(&key)) {
                     return Err(Reason::UnknownId);
                 }
-                (world.entities_mut().get_mut::<component::Flag>(&entity)).set(&key, value)
+                (world.entities_mut().get_mut::<component::Flag>(&entity_id)).set(&key, value)
             }
             Kind::Note {
                 note_id,

@@ -1,6 +1,6 @@
 //! Decide what the GM and each viewer may see.
 
-use crate::ecs::id::ActorId;
+use crate::pack_defs::entity::ActorId;
 use crate::round;
 use crate::rules::visibility::{self, Recipient, RecipientLine, ViewerChanges};
 

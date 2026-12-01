@@ -9,6 +9,7 @@ use super::change::{self, Change, ChangeValue};
 use super::component::{meter, Meter, Modifier};
 use super::{entity, undo, MemoryLine, Reader};
 use crate::ecs;
+use crate::pack_defs;
 use crate::Reason;
 
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
@@ -188,24 +189,33 @@ impl ecs::World {
         sum: Option<Result<i64, Reason>>,
     ) -> Change {
         let (canon, save) = (&*self.canon, &self.save);
-        let (id, entry_id) = (&key.entity_id, key.entry_id.as_deref().unwrap_or_default());
-        let def = canon.get_meter_def(id.as_ref(), entry_id);
-        let now = entity::in_collection!(id, [&save], |entities, id| {
+        let (entity_id, entry_id) = (&key.entity_id, key.entry_id.as_deref().unwrap_or_default());
+        let def = canon.get_meter_def(entity_id.as_ref(), entry_id);
+        let meter_now = entity::in_collection!(entity_id, [&save], |entities, id| {
             Reader::new(entities, canon)
                 .get::<Meter>(id)
                 .get_or_base(entry_id)
         });
-        let sum_now = match id {
-            entity::Id::Actor(actor) => self.actors().get::<Modifier>(actor).sum(entry_id),
+        let sum_now = match entity_id {
+            pack_defs::entity::Id::Actor(actor_id) => {
+                self.actors().get::<Modifier>(actor_id).sum(entry_id)
+            }
             _ => Ok(0),
         };
-        let reading = |meter: Option<&Meter>, sum: Result<i64, Reason>| {
+        let build_value = |meter: Option<&Meter>, sum: Result<i64, Reason>| {
             let value = (def.zip(meter).ok_or(Reason::UnknownId))
                 .and_then(|(def, meter)| meter::clamp_value(def, meter, sum?));
             value.ok().map(ChangeValue::Number)
         };
-        let before = reading(previous.unwrap_or(now.as_ref()), sum.unwrap_or(sum_now));
-        Change::new(key.clone(), before, reading(now.as_ref(), sum_now))
+        let before = build_value(
+            previous.unwrap_or(meter_now.as_ref()),
+            sum.unwrap_or(sum_now),
+        );
+        Change::new(
+            key.clone(),
+            before,
+            build_value(meter_now.as_ref(), sum_now),
+        )
     }
 
     pub(crate) fn take_memories(&mut self) -> Vec<MemoryLine> {
@@ -257,8 +267,8 @@ mod tests {
     use std::sync::Arc;
 
     use crate::ecs::component::meter::Meter;
-    use crate::ecs::id::{ActorId, PathId, PlaceId, StoryId};
     use crate::ecs::{self, component};
+    use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
     use crate::store::save;
     use crate::{canon, Reason};
 

@@ -6,10 +6,11 @@ use std::path::Path;
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
 use crate::ecs::component::modifier;
-use crate::ecs::id::{ActorId, PlaceId, StoryId};
 use crate::entity;
 use crate::hash::compute_blake2s_tagged;
-use crate::rules::rule::{self, Scope, TargetKind};
+use crate::pack_defs;
+use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
+use crate::pack_defs::rule::{Scope, TargetKind};
 use crate::Reason;
 use spookery_protocol::{MenuRow, PackSummary};
 
@@ -46,7 +47,7 @@ pub struct Canon {
     pub paths: Paths,
     pub cast: BTreeMap<ActorId, cast::Def>,
     pub(crate) stories: BTreeMap<StoryId, story::Def>,
-    pub rules: rule::Rules,
+    pub rules: pack_defs::rule::Rules,
     /// The meters `rules/meters.yaml` gives every actor, and those one cast, place or story
     /// file gives its entity. An id is listed once.
     pub meters: BTreeMap<String, meter::Def>,
@@ -69,7 +70,7 @@ impl Canon {
             .rules
             .iter()
             .filter_map(|rule| match &rule.kind {
-                rule::Kind::Verb { verb_id, .. } => Some(verb_id.as_str()),
+                pack_defs::rule::Kind::Verb { verb_id, .. } => Some(verb_id.as_str()),
                 _ => None,
             })
             .collect();
@@ -81,10 +82,12 @@ impl Canon {
             .rules
             .iter()
             .filter_map(|rule| match &rule.kind {
-                rule::Kind::Verb { verb_id, target } if matches!(rule.scope, Scope::Verb) => {
+                pack_defs::rule::Kind::Verb { verb_id, target }
+                    if matches!(rule.scope, Scope::Verb) =>
+                {
                     Some((verb_id.clone(), "verb", target.as_str()))
                 }
-                rule::Kind::Habit => {
+                pack_defs::rule::Kind::Habit => {
                     Some((rule.local_id.clone(), "habit", TargetKind::None.as_str()))
                 }
                 _ => None,
@@ -256,7 +259,7 @@ pub fn load(root: &Path) -> Result<Canon, Vec<Diagnostic>> {
             }),
         );
     }
-    let rules = rule::Rules::new(unsorted_rules);
+    let rules = pack_defs::rule::Rules::new(unsorted_rules);
     let budget = budget.and_then(|(file, text)| diagnostics.keep(budget::load(file, &text)));
     if let (Some(meters), Some(world_meters), Some(paths)) = (&meters, &world_meters, &paths) {
         let entity_defs = EntityDefs {

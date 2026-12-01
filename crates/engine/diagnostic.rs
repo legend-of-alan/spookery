@@ -8,6 +8,7 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 use serde_saphyr::Error as YamlError;
 
+use crate::pack_defs::expr::FileLocation;
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,13 +68,6 @@ fn unquote(value: &str) -> &str {
         }
     }
     value
-}
-
-/// A line and column in a file. Both are 1-based.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FileLocation {
-    pub line: u32,
-    pub column: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

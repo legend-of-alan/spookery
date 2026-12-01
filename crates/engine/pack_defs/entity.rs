@@ -1,11 +1,23 @@
-//! The id of an actor, of a place, of a story and of a path.
+//! Any entity's id, as the journal spells it, and the id of an actor, of a place, of a story and
+//! of a path.
 
 use std::borrow::Borrow;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::entity;
+/// The entity a meter, a flag or an item count is on, as the journal writes it: `world`,
+/// `{actor: id}`, `{place: id}`, `{path: id}` or `{story: id}`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Id {
+    Actor(ActorId),
+    Place(PlaceId),
+    Path(PathId),
+    Story(StoryId),
+    #[serde(rename = "world")]
+    Global,
+}
 
 /// Declares `$id_type`, the id of an entity in one collection: a string saved as itself, which an
 /// id from another collection cannot stand in for.
@@ -79,33 +91,4 @@ string_id! {
     /// A path's id: the first place its `world/map.yaml` line names, a dot, and the word a player
     /// types there, such as `docks_shop.stairs`.
     PathId
-}
-
-/// An id of one collection, in the borrowed form the canon's lookups take.
-pub trait AsIdRef {
-    fn as_id_ref(&self) -> entity::IdRef<'_>;
-}
-
-impl AsIdRef for ActorId {
-    fn as_id_ref(&self) -> entity::IdRef<'_> {
-        entity::IdRef::Actor(self)
-    }
-}
-
-impl AsIdRef for PlaceId {
-    fn as_id_ref(&self) -> entity::IdRef<'_> {
-        entity::IdRef::Place(self)
-    }
-}
-
-impl AsIdRef for StoryId {
-    fn as_id_ref(&self) -> entity::IdRef<'_> {
-        entity::IdRef::Story(self)
-    }
-}
-
-impl AsIdRef for PathId {
-    fn as_id_ref(&self) -> entity::IdRef<'_> {
-        entity::IdRef::Path(self)
-    }
 }

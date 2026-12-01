@@ -3,13 +3,13 @@
 use crate::canon::map::Exit;
 use crate::ecs::{component, PendingAction};
 use crate::intent::Intent;
+use crate::pack_defs::rule::Rule;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expand::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
-use crate::rules::rule::Rule;
 use crate::rules::travel;
 use crate::store::records::Step;
 use crate::Reason;

@@ -11,10 +11,11 @@ use crate::canon::map::{self, PathDef, OPEN};
 use crate::canon::{item, place, Canon};
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::modifier;
-use crate::ecs::id::PlaceId;
-use crate::rules::cond::{self, Cond};
-use crate::rules::grammar;
-use crate::rules::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
+use crate::pack_defs;
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::entity::PlaceId;
+use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
+use crate::rules::cond;
 
 /// Paths whose ends are not places, and items a path names but the pack does not.
 pub(super) fn find_unknown_path_ids(
@@ -142,7 +143,7 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
     let is_ever_set =
         |id| saved_flags.contains(id) || find_flag_objects(canon, id).next().is_some();
     let hint = "set the flag in a rule or the save, or name a flag that is set";
-    let unset_message =
+    let build_unset_message =
         |id: &str| format!("names flag '{id}', which no rule sets and no save holds");
     for (file, key_path, conds) in list_rule_and_path_conds(canon) {
         for cond in conds {
@@ -154,20 +155,21 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
                     return;
                 }
                 diagnostics.push(
-                    Diagnostic::warning(file, &unset_message(id), hint)
+                    Diagnostic::warning(file, &build_unset_message(id), hint)
                         .at_key_path(key_path.clone()),
                 );
             });
         }
     }
     for rule in canon.rules.iter() {
-        let crate::rules::rule::Kind::Change(ChangeWatch::Flag { id, .. }) = &rule.kind else {
+        let pack_defs::rule::Kind::Change(ChangeWatch::Flag { id, .. }) = &rule.kind else {
             continue;
         };
         if id != OPEN && !is_ever_set(id) {
             let key_path = format!("rules[{}].when", rule.index);
             diagnostics.push(
-                Diagnostic::warning(&rule.file, &unset_message(id), hint).at_key_path(key_path),
+                Diagnostic::warning(&rule.file, &build_unset_message(id), hint)
+                    .at_key_path(key_path),
             );
         }
     }
@@ -180,8 +182,9 @@ fn find_unset_flags(canon: &Canon, saved_flags: &BTreeSet<&str>) -> Vec<Diagnost
             continue;
         };
         let key_path = format!("paths[{index}].revealed_by");
-        diagnostics
-            .push(Diagnostic::warning(map::FILE, &unset_message(id), hint).at_key_path(key_path));
+        diagnostics.push(
+            Diagnostic::warning(map::FILE, &build_unset_message(id), hint).at_key_path(key_path),
+        );
     }
     diagnostics
 }
@@ -299,7 +302,10 @@ fn find_teleport_verbs(canon: &Canon) -> Vec<Diagnostic> {
 }
 
 /// The entities a rule can make hold flag `id`: the `of` of each flag effect that writes it.
-fn find_flag_objects<'c>(canon: &'c Canon, id: &str) -> impl Iterator<Item = &'c grammar::Object> {
+fn find_flag_objects<'c>(
+    canon: &'c Canon,
+    id: &str,
+) -> impl Iterator<Item = &'c pack_defs::grammar::Object> {
     let mut objects = Vec::new();
     for rule in canon.rules.iter() {
         rule.visit_templates(|effect| match effect {

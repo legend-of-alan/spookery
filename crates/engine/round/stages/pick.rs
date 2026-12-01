@@ -4,15 +4,16 @@
 use std::collections::BTreeSet;
 
 use crate::canon::Canon;
-use crate::ecs::id::ActorId;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Target};
+use crate::pack_defs;
+use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::rule::{Rule, TargetKind};
 use crate::rules::context::Context;
 use crate::rules::effect;
 use crate::rules::expand;
 use crate::rules::gate;
 use crate::rules::habits::{self, is_player_at};
-use crate::rules::rule::{self, Rule, TargetKind};
 use crate::Reason;
 
 use crate::round;
@@ -96,7 +97,7 @@ fn stamp_target(canon: &Canon, world: &ecs::World, presence: &Presence, intent: 
     };
     let keeps_empty = matches!(
         &rule.kind,
-        rule::Kind::Verb {
+        pack_defs::rule::Kind::Verb {
             target: TargetKind::None,
             ..
         }

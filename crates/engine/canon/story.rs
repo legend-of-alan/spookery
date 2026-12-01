@@ -12,9 +12,9 @@ use crate::canon::refusal::{Diagnostics, FileText, Locator};
 use crate::canon::rule_list::{self, parse::RuleYaml};
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::ecs::component::meter;
-use crate::ecs::id::StoryId;
 use crate::entity;
-use crate::rules::rule::{Rule, Scope};
+use crate::pack_defs::entity::StoryId;
+use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "story";
 

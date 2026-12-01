@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use crate::ecs::component::{self, Meter};
-use crate::ecs::id::ActorId;
 use crate::ecs::{entity, nested_map, Writer};
+use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 impl Writer<'_, entity::Actors> {

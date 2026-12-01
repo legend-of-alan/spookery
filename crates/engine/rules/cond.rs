@@ -1,57 +1,17 @@
-//! Whether the conditions on a rule hold, and the comparison a condition or a `crosses:` makes.
+//! The walks over conditions, whether they hold, and the comparison they and `crosses:` make.
 
 use crate::canon::Canon;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
-use crate::ecs::id::ActorId;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Source, Target};
+use crate::pack_defs;
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::expr::Expr;
 use crate::rules::context::Context;
-use crate::rules::expr::{eval, Expr};
-use crate::rules::grammar;
+use crate::rules::expr::eval;
 use crate::Reason;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Cond {
-    HasItem {
-        subject: grammar::Actor,
-        id: String,
-        count: Expr,
-    },
-    Meter {
-        of: grammar::Object,
-        id: String,
-        op: Op,
-        value: Expr,
-    },
-    Flag {
-        of: grammar::Object,
-        id: String,
-        is: bool,
-    },
-    At {
-        subject: grammar::Actor,
-        place_id: String,
-    },
-    /// A tick of cycle `id` in `from..to`, wrapping past the cycle's end when `from > to`.
-    Cycle {
-        id: String,
-        from: Expr,
-        to: Expr,
-    },
-    Players {
-        op: Op,
-        value: Expr,
-    },
-    NoteExists(String),
-    Wielding {
-        subject: grammar::Actor,
-        id: String,
-    },
-    All(Vec<Cond>),
-    Any(Vec<Cond>),
-    Not(Box<Cond>),
-}
 
 impl Cond {
     /// Calls `visit` on every leaf condition, walking into `all`, `any` and `not`.
@@ -135,40 +95,40 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
     match cond {
         Cond::HasItem { subject, id, count } => {
             let actor_id = subject.resolve_actor_id(context)?;
-            let id = context.resolve_item_id(id)?;
+            let item_id = context.resolve_item_id(id)?;
             let items = world.actors().get::<component::Item>(actor_id);
-            Ok(i64::from(items.get(&id).copied().unwrap_or(0)) >= eval::eval(context, count)?)
+            Ok(i64::from(items.get(&item_id).copied().unwrap_or(0)) >= eval::eval(context, count)?)
         }
         Cond::Wielding { subject, id } => {
             let actor_id = subject.resolve_actor_id(context)?;
-            let id = context.resolve_item_id(id)?;
-            let wielded = world.actors().get::<component::WieldedItem>(actor_id).get();
-            Ok(wielded.is_some_and(|wielded| wielded == id))
+            let item_id = context.resolve_item_id(id)?;
+            let wielded_id = world.actors().get::<component::WieldedItem>(actor_id).get();
+            Ok(wielded_id.is_some_and(|wielded_id| wielded_id == item_id))
         }
         Cond::Meter { of, id, op, value } => {
-            let entity = of.resolve_entity_id(context)?;
-            let current = (world.entities().get::<component::Meter>(&entity)).read_value(id)?;
-            let right = eval::eval(context, value)?;
-            Ok(op.holds(current, right))
+            let entity_id = of.resolve_entity_id(context)?;
+            let current = (world.entities().get::<component::Meter>(&entity_id)).read_value(id)?;
+            let bound = eval::eval(context, value)?;
+            Ok(op.holds(current, bound))
         }
         Cond::Flag { of, id, is } => {
-            let entity = of.resolve_entity_id(context)?;
-            let flag = world.entities().get::<component::Flag>(&entity);
-            Ok(flag.contains(id) == *is)
+            let entity_id = of.resolve_entity_id(context)?;
+            let flags = world.entities().get::<component::Flag>(&entity_id);
+            Ok(flags.contains(id) == *is)
         }
         Cond::At { subject, place_id } => {
             let actor_id = subject.resolve_actor_id(context)?;
-            let at = world.actors().get::<component::Place>(actor_id).get();
-            Ok(at.is_some_and(|at| at.is_at(place_id)))
+            let position = world.actors().get::<component::Place>(actor_id).get();
+            Ok(position.is_some_and(|position| position.is_at(place_id)))
         }
         Cond::Cycle { id, from, to } => {
             let cycles = &context.canon.budget.cycles;
             let length = *cycles.get(id).ok_or(Reason::UnknownId)?;
-            let read_tick = |expr| -> Result<u64, Reason> {
+            let eval_tick = |expr| -> Result<u64, Reason> {
                 build_cycle_tick(eval::eval(context, expr)?, length).ok_or(Reason::OutOfRange)
             };
             let tick = world.world_time % length;
-            Ok(is_in_window(read_tick(from)?, read_tick(to)?, tick))
+            Ok(is_in_window(eval_tick(from)?, eval_tick(to)?, tick))
         }
         Cond::Players { op, value } => {
             let players = i64::from(context.presence.players);
@@ -211,34 +171,25 @@ fn is_in_window(start: u64, end: u64, tick: u64) -> bool {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Op {
-    Lt,
-    Le,
-    Eq,
-    Ge,
-    Gt,
-}
-
-impl Op {
+impl pack_defs::cond::Op {
     pub(crate) fn parse(word: &str) -> Option<Self> {
         match word {
-            "<" => Some(Op::Lt),
-            "<=" => Some(Op::Le),
-            "==" => Some(Op::Eq),
-            ">=" => Some(Op::Ge),
-            ">" => Some(Op::Gt),
+            "<" => Some(Self::Lt),
+            "<=" => Some(Self::Le),
+            "==" => Some(Self::Eq),
+            ">=" => Some(Self::Ge),
+            ">" => Some(Self::Gt),
             _ => None,
         }
     }
 
     pub(crate) fn holds(self, left: i64, right: i64) -> bool {
         match self {
-            Op::Lt => left < right,
-            Op::Le => left <= right,
-            Op::Eq => left == right,
-            Op::Ge => left >= right,
-            Op::Gt => left > right,
+            Self::Lt => left < right,
+            Self::Le => left <= right,
+            Self::Eq => left == right,
+            Self::Ge => left >= right,
+            Self::Gt => left > right,
         }
     }
 }

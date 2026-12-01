@@ -5,14 +5,14 @@ use crate::ecs::component::meter;
 use crate::ecs::component::ActorLocation;
 use crate::entity;
 use crate::intent::Target;
+use crate::pack_defs;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::round::dice::Roller;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval::{self, Dice};
-use crate::rules::expr::Expr;
-use crate::rules::grammar;
 use crate::rules::roll::{self, Outcome, Roll};
-use crate::rules::rule::{EffectTemplate, MoveTo, NarrateTo, Rule};
 use crate::Reason;
 
 /// Why a rule's effects are expanded and applied, which decides what applying them journals.
@@ -116,7 +116,7 @@ fn push_effects(
     match template {
         EffectTemplate::Flag { of, id, value } => {
             let kind = effect::Kind::Flag {
-                entity: of.resolve_entity_id(context)?,
+                entity_id: of.resolve_entity_id(context)?,
                 key: id.clone(),
                 value: *value,
             };
@@ -138,27 +138,30 @@ fn push_effects(
         }
         EffectTemplate::Move { to, teleport } => {
             let place_id = match to {
-                MoveTo::Via(via) => {
+                MoveDestination::Via(via) => {
                     let exit = crate::rules::travel::find_exit_via(context, via)?;
                     exit.ok_or(Reason::Schema)?.to_place_id().clone()
                 }
-                MoveTo::Place(id) if *teleport => id.as_str().into(),
-                MoveTo::Target if *teleport => match &intent.target {
+                MoveDestination::Place(id) if *teleport => id.as_str().into(),
+                MoveDestination::Target if *teleport => match &intent.target {
                     Target::Place(id) => id.clone(),
                     _ => return Err(Reason::Schema),
                 },
-                MoveTo::Place(_) | MoveTo::Target => return Err(Reason::NotInSpec),
+                MoveDestination::Place(_) | MoveDestination::Target => {
+                    return Err(Reason::NotInSpec)
+                }
             };
             effects.push(build_move_effect(context, ActorLocation::Place(place_id))?);
         }
         EffectTemplate::Meter { of, id, add, set } => {
-            let entity = of.resolve_entity_id(context)?;
-            let write = eval_meter_offset(context, &entity, id, add.as_ref(), set.as_ref(), dice)?;
+            let entity_id = of.resolve_entity_id(context)?;
+            let write =
+                eval_meter_offset(context, &entity_id, id, add.as_ref(), set.as_ref(), dice)?;
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Meter {
-                    entity,
+                    entity_id,
                     key: id.clone(),
                     write,
                 },
@@ -166,7 +169,7 @@ fn push_effects(
         }
         EffectTemplate::Item { of, id, add, max } => {
             let item_id = context.resolve_item_id(id)?;
-            let (actor_id, place) = match of.resolve_entity_id(context)? {
+            let (actor_id, place_id) = match of.resolve_entity_id(context)? {
                 entity::Id::Actor(id) => (Some(id), None),
                 entity::Id::Place(id) => (None, Some(id)),
                 entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => {
@@ -178,7 +181,7 @@ fn push_effects(
                 &intent.id,
                 effect::Kind::Item {
                     actor_id,
-                    place,
+                    place_id,
                     id: item_id,
                     delta: eval::roll_number(context, add, dice)?,
                     max: (max.as_ref())
@@ -224,19 +227,21 @@ fn push_effects(
             ));
         }
         EffectTemplate::Narrate { to, text } => {
-            let to = match to {
-                NarrateTo::Here => world.list_actors_at(context.resolve_actor_place_id()?),
-                NarrateTo::Self_ => {
-                    vec![grammar::Actor::Self_.resolve_actor_id(context)?.clone()]
+            let to_ids = match to {
+                NarrateAudience::Here => world.list_actors_at(context.resolve_actor_place_id()?),
+                NarrateAudience::Self_ => {
+                    vec![pack_defs::grammar::Actor::Self_
+                        .resolve_actor_id(context)?
+                        .clone()]
                 }
-                NarrateTo::Actors(ids) => ids.clone(),
-                NarrateTo::Present => context.presence.actors_present.clone(),
+                NarrateAudience::Actors(ids) => ids.clone(),
+                NarrateAudience::Present => context.presence.actors_present.clone(),
             };
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Narrate {
-                    to,
+                    to_ids,
                     text: text.clone(),
                 },
             ));
@@ -262,9 +267,9 @@ fn push_effects(
         } => {
             let actor_id = by.resolve_actor_id(context)?.clone();
             let roll = attempt.roll(context, dice)?;
-            let picked = select_list(roll.outcome, success, partial, miss);
+            let picked_templates = select_list(roll.outcome, success, partial, miss);
             reports.push(roll::Report::Rolled { actor_id, roll });
-            for template in picked {
+            for template in picked_templates {
                 push_effects(context, template, effects, reports, dice)?;
             }
         }
@@ -295,7 +300,9 @@ fn eval_meter_offset(
 
 fn build_move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Reason> {
     let intent = context.intent;
-    let actor_id = grammar::Actor::Self_.resolve_actor_id(context)?.clone();
+    let actor_id = pack_defs::grammar::Actor::Self_
+        .resolve_actor_id(context)?
+        .clone();
     let from = context
         .world
         .actors()

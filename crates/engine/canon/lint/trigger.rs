@@ -4,8 +4,8 @@ use crate::canon::map::{PathDef, OPEN};
 use crate::canon::Canon;
 use crate::diagnostic::Diagnostic;
 use crate::ecs::component::meter;
-use crate::rules::grammar;
-use crate::rules::rule::{self, ChangeWatch, EffectTemplate, MoveTo, NarrateTo, Rule};
+use crate::pack_defs;
+use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::Reason;
 
 /// Change rules that set each other's watched values.
@@ -13,7 +13,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
     let rules: Vec<&Rule> = canon
         .rules
         .iter()
-        .filter(|rule| matches!(rule.kind, rule::Kind::Change(_)))
+        .filter(|rule| matches!(rule.kind, pack_defs::rule::Kind::Change(_)))
         .collect();
     let written: Vec<Vec<EffectWrite>> = rules
         .iter()
@@ -29,7 +29,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
             if from == to {
                 continue;
             }
-            let rule::Kind::Change(watch) = &rule.kind else {
+            let pack_defs::rule::Kind::Change(watch) = &rule.kind else {
                 continue;
             };
             if writes.iter().any(|write| sets_watch(watch, write)) {
@@ -58,7 +58,7 @@ pub(super) fn find_cycles(canon: &Canon) -> Vec<Diagnostic> {
 pub(super) fn find_leaks(canon: &Canon) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in canon.rules.iter() {
-        let rule::Kind::Change(watch) = &rule.kind else {
+        let pack_defs::rule::Kind::Change(watch) = &rule.kind else {
             continue;
         };
         let recipients = classify_recipients(canon, watch);
@@ -110,25 +110,25 @@ enum Recipients {
     World,
 }
 
-fn push_writes(canon: &Canon, effect: &EffectTemplate, out: &mut Vec<EffectWrite>) {
+fn push_writes(canon: &Canon, effect: &EffectTemplate, writes: &mut Vec<EffectWrite>) {
     match effect {
         EffectTemplate::Modifier { id, .. } => {
             if let Some(def) = canon.modifiers.get(id) {
-                out.push(EffectWrite::Meter(def.meter.clone()));
+                writes.push(EffectWrite::Meter(def.meter.clone()));
             }
         }
         EffectTemplate::Flag { id, value, .. } => {
-            out.push(EffectWrite::Flag {
+            writes.push(EffectWrite::Flag {
                 id: id.clone(),
                 value: *value,
             });
         }
-        EffectTemplate::Meter { id, .. } => out.push(EffectWrite::Meter(id.clone())),
+        EffectTemplate::Meter { id, .. } => writes.push(EffectWrite::Meter(id.clone())),
         EffectTemplate::Item { id, add, .. } => {
             let constant_sign = add.eval_constant().map(i64::signum);
             for (gained, sign) in [(true, 1), (false, -1)] {
-                if constant_sign.is_none_or(|constant| constant == sign) {
-                    out.push(EffectWrite::Item {
+                if constant_sign.is_none_or(|known_sign| known_sign == sign) {
+                    writes.push(EffectWrite::Item {
                         id: id.clone(),
                         gained,
                     });
@@ -136,9 +136,9 @@ fn push_writes(canon: &Canon, effect: &EffectTemplate, out: &mut Vec<EffectWrite
             }
         }
         EffectTemplate::Move {
-            to: MoveTo::Place(id),
+            to: MoveDestination::Place(place_id),
             ..
-        } => out.push(EffectWrite::Arrive(id.clone())),
+        } => writes.push(EffectWrite::Arrive(place_id.clone())),
         _ => {}
     }
 }
@@ -172,9 +172,9 @@ fn classify_recipients(canon: &Canon, watch: &ChangeWatch) -> Recipients {
 fn classify_audience(effect: &EffectTemplate) -> Option<Audience> {
     match effect {
         EffectTemplate::Narrate { to, .. } => Some(match to {
-            NarrateTo::Self_ => Audience::Subject,
-            NarrateTo::Here => Audience::Place,
-            NarrateTo::Actors(_) | NarrateTo::Present => Audience::Others,
+            NarrateAudience::Self_ => Audience::Subject,
+            NarrateAudience::Here => Audience::Place,
+            NarrateAudience::Actors(_) | NarrateAudience::Present => Audience::Others,
         }),
         EffectTemplate::Note { .. } => Some(Audience::Others),
         _ => None,
@@ -204,7 +204,7 @@ fn watches_world(canon: &Canon, watch: &ChangeWatch) -> bool {
         ChangeWatch::Flag { id, .. } => {
             (id == OPEN && canon.paths.iter().any(PathDef::is_conditional))
                 || super::find_flag_objects(canon, id)
-                    .any(|of| !matches!(of, grammar::Object::Actor(_)))
+                    .any(|of| !matches!(of, pack_defs::grammar::Object::Actor(_)))
         }
         _ => false,
     }
@@ -217,9 +217,8 @@ fn watches_actor(canon: &Canon, watch: &ChangeWatch) -> bool {
         ChangeWatch::Meter { id, .. } => {
             canon.meters.get(id).is_some_and(meter::Def::is_actor_meter)
         }
-        ChangeWatch::Flag { id, .. } => {
-            super::find_flag_objects(canon, id).any(|of| matches!(of, grammar::Object::Actor(_)))
-        }
+        ChangeWatch::Flag { id, .. } => super::find_flag_objects(canon, id)
+            .any(|of| matches!(of, pack_defs::grammar::Object::Actor(_))),
         _ => false,
     }
 }
@@ -229,8 +228,10 @@ fn watches_actor(canon: &Canon, watch: &ChangeWatch) -> bool {
 pub(super) fn find_world_change_subjects(canon: &Canon) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in canon.rules.iter() {
-        let on_world =
-            matches!(&rule.kind, rule::Kind::Change(watch) if watches_world(canon, watch));
+        let on_world = matches!(
+            &rule.kind,
+            pack_defs::rule::Kind::Change(watch) if watches_world(canon, watch)
+        );
         let (message, hint) = if on_world && needs_subject(rule) {
             (
                 "watches a world change, which has no self and no here",
@@ -257,37 +258,37 @@ pub(super) fn find_world_change_subjects(canon: &Canon) -> Vec<Diagnostic> {
 }
 
 fn narrates_to_present(rule: &Rule) -> bool {
-    let mut present = false;
+    let mut is_found = false;
     rule.visit_templates(|effect| {
-        present |= matches!(
+        is_found |= matches!(
             effect,
             EffectTemplate::Narrate {
-                to: NarrateTo::Present,
+                to: NarrateAudience::Present,
                 ..
             }
         );
     });
-    present
+    is_found
 }
 
 /// Whether `rule` needs a subject: `self` or `here` named as `of`, `subject` or `to`, a
 /// nested attempt's `by`, a narrate's `to`, a `location` effect, which moves the subject, or an
 /// attempt, which is the subject's.
 fn needs_subject(rule: &Rule) -> bool {
-    let mut needs = rule.attempt.is_some();
+    let mut is_needed = rule.attempt.is_some();
     rule.visit_templates(|effect| match effect {
         EffectTemplate::Narrate { to, .. } => {
-            needs |= matches!(to, NarrateTo::Self_ | NarrateTo::Here);
+            is_needed |= matches!(to, NarrateAudience::Self_ | NarrateAudience::Here);
         }
-        EffectTemplate::Move { .. } => needs = true,
+        EffectTemplate::Move { .. } => is_needed = true,
         _ => {}
     });
     let self_or_here = [
-        grammar::Object::Actor(grammar::Actor::Self_),
-        grammar::Object::Here,
+        pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Self_),
+        pack_defs::grammar::Object::Here,
     ];
     let entities = rule.collect_mentions().entities;
-    needs || self_or_here.iter().any(|of| entities.contains(of))
+    is_needed || self_or_here.iter().any(|object| entities.contains(object))
 }
 
 fn mark_cycles(next: &[Vec<usize>], in_cycle: &mut [bool]) {

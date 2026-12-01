@@ -1,5 +1,5 @@
-//! The entities: each collection's stores and the components it registers, any entity's id as
-//! rules and the journal spell it, and the borrowed form the canon's lookups take.
+//! The entities: each collection's stores and the components it registers, how rules spell any
+//! entity's id, and the borrowed form the canon's lookups take.
 
 mod actors;
 pub mod component;
@@ -11,8 +11,6 @@ mod stories;
 
 use std::fmt::{self, Debug};
 
-use serde::{Deserialize, Serialize};
-
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub use actors::Actors;
 pub(crate) use globals::Globals;
@@ -22,13 +20,14 @@ pub use query::{Query, QueryData, QueryFilter, With, Without};
 pub(crate) use stories::Stories;
 
 use crate::canon::Canon;
-use crate::ecs::id::{self, ActorId, PathId, PlaceId, StoryId};
 use crate::ecs::Save;
+use crate::pack_defs;
+use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 
 /// A collection of entities: the actors, the places, the paths, the stories, or the one world.
 /// Its id type is its own, so an id of another collection does not compile.
 pub trait Collection {
-    type Id: Ord + Clone + Debug + id::AsIdRef;
+    type Id: Ord + Clone + Debug + AsIdRef;
 
     /// Whether `id` is one of this collection's entities. The save lists the actors; the pack's
     /// `canon` defines the places, the paths and the stories; the world always is.
@@ -101,11 +100,11 @@ use has;
 macro_rules! in_collection {
     ($id:expr, [$($save:tt)+], |$entities:ident, $typed:ident| $body:expr) => {
         match $id {
-            $crate::ecs::entity::Id::Actor($typed) => { let $entities = $($save)+.actors; $body },
-            $crate::ecs::entity::Id::Place($typed) => { let $entities = $($save)+.places; $body },
-            $crate::ecs::entity::Id::Path($typed) => { let $entities = $($save)+.paths; $body },
-            $crate::ecs::entity::Id::Story($typed) => { let $entities = $($save)+.stories; $body },
-            $crate::ecs::entity::Id::Global => {
+            $crate::pack_defs::entity::Id::Actor($typed) => { let $entities = $($save)+.actors; $body },
+            $crate::pack_defs::entity::Id::Place($typed) => { let $entities = $($save)+.places; $body },
+            $crate::pack_defs::entity::Id::Path($typed) => { let $entities = $($save)+.paths; $body },
+            $crate::pack_defs::entity::Id::Story($typed) => { let $entities = $($save)+.stories; $body },
+            $crate::pack_defs::entity::Id::Global => {
                 let ($entities, $typed) = ($($save)+.globals, &$crate::ecs::entity::globals::Id);
                 $body
             }
@@ -117,9 +116,9 @@ pub(in crate::ecs) use in_collection;
 /// The save, as the collection of every entity: the `entity::Id` picks the collection. Only a
 /// component every collection holds has reads and writes on it, so an item does not compile.
 impl Collection for Save {
-    type Id = Id;
+    type Id = pack_defs::entity::Id;
 
-    fn contains(&self, canon: &Canon, id: &Id) -> bool {
+    fn contains(&self, canon: &Canon, id: &Self::Id) -> bool {
         in_collection!(id, [&self], |entities, id| entities.contains(canon, id))
     }
 
@@ -129,29 +128,16 @@ impl Collection for Save {
     }
 }
 
-/// Who holds a meter, a flag or an item count, as a rule's `of` names it and the journal
-/// writes it: `world`, `{actor: id}`, `{place: id}`, `{path: id}` or `{story: id}`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Id {
-    Actor(ActorId),
-    Place(PlaceId),
-    Path(PathId),
-    Story(StoryId),
-    #[serde(rename = "world")]
-    Global,
-}
-
 /// The entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>`
 /// or `world`.
-impl fmt::Display for Id {
+impl fmt::Display for pack_defs::entity::Id {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Id::Actor(id) => write!(f, "{id}"),
-            Id::Place(id) => write!(f, "place:{id}"),
-            Id::Path(id) => write!(f, "path:{id}"),
-            Id::Story(id) => write!(f, "story:{id}"),
-            Id::Global => write!(f, "world"),
+            Self::Actor(id) => write!(f, "{id}"),
+            Self::Place(id) => write!(f, "place:{id}"),
+            Self::Path(id) => write!(f, "path:{id}"),
+            Self::Story(id) => write!(f, "story:{id}"),
+            Self::Global => write!(f, "world"),
         }
     }
 }
@@ -167,20 +153,49 @@ pub enum IdRef<'a> {
     Global,
 }
 
-impl id::AsIdRef for Id {
+/// An entity's id, lent as the `IdRef` the canon's lookups take.
+pub trait AsIdRef {
+    fn as_id_ref(&self) -> IdRef<'_>;
+}
+
+impl AsIdRef for ActorId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Actor(self)
+    }
+}
+
+impl AsIdRef for PlaceId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Place(self)
+    }
+}
+
+impl AsIdRef for StoryId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Story(self)
+    }
+}
+
+impl AsIdRef for PathId {
+    fn as_id_ref(&self) -> IdRef<'_> {
+        IdRef::Path(self)
+    }
+}
+
+impl AsIdRef for pack_defs::entity::Id {
     fn as_id_ref(&self) -> IdRef<'_> {
         self.as_ref()
     }
 }
 
-impl Id {
+impl pack_defs::entity::Id {
     pub fn as_ref(&self) -> IdRef<'_> {
         match self {
-            Id::Actor(id) => IdRef::Actor(id),
-            Id::Place(id) => IdRef::Place(id),
-            Id::Path(id) => IdRef::Path(id),
-            Id::Story(id) => IdRef::Story(id),
-            Id::Global => IdRef::Global,
+            Self::Actor(id) => IdRef::Actor(id),
+            Self::Place(id) => IdRef::Place(id),
+            Self::Path(id) => IdRef::Path(id),
+            Self::Story(id) => IdRef::Story(id),
+            Self::Global => IdRef::Global,
         }
     }
 }

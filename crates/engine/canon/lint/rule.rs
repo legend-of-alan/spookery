@@ -6,9 +6,9 @@ use serde_saphyr::Spanned;
 
 use crate::canon::refusal::FileText;
 use crate::diagnostic::Diagnostic;
-use crate::rules::expr::Expr;
-use crate::rules::roll;
-use crate::rules::rule::{self, EffectTemplate, Rule};
+use crate::pack_defs;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::rule::{EffectTemplate, Rule};
 
 /// A change rule with action fields (it sets a cost, start, end, cooldown_ticks or
 /// cancellable), refused on the line of `rule_id`, the id of rule `rule_index`.
@@ -16,10 +16,10 @@ pub(in crate::canon) fn find_change_with_action_fields(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
-    kind: &rule::Kind,
+    kind: &pack_defs::rule::Kind,
     has_action_fields: bool,
 ) -> Vec<Diagnostic> {
-    if !matches!(kind, rule::Kind::Change(_)) || !has_action_fields {
+    if !matches!(kind, pack_defs::rule::Kind::Change(_)) || !has_action_fields {
         return Vec::new();
     }
     let message = format!(
@@ -36,7 +36,7 @@ pub(in crate::canon) fn find_outcome_without_attempt(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
-    attempt: Option<&roll::Attempt>,
+    attempt: Option<&pack_defs::rule::Attempt>,
     [success, partial, miss]: [&[EffectTemplate]; 3],
 ) -> Vec<Diagnostic> {
     if attempt.is_some() || (success.is_empty() && partial.is_empty() && miss.is_empty()) {
@@ -56,7 +56,7 @@ pub(in crate::canon) fn find_attempt_without_success(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
-    attempt: Option<&roll::Attempt>,
+    attempt: Option<&pack_defs::rule::Attempt>,
     [success, partial, miss]: [&[EffectTemplate]; 3],
 ) -> Vec<Diagnostic> {
     if attempt.is_none() || !success.is_empty() || (partial.is_empty() && miss.is_empty()) {
@@ -135,7 +135,7 @@ pub(in crate::canon) fn find_broken_partial_band(
     file_text: &FileText,
     rule_index: usize,
     rule_id: &Spanned<String>,
-    own_attempt: Option<(&roll::Attempt, &[EffectTemplate])>,
+    own_attempt: Option<(&pack_defs::rule::Attempt, &[EffectTemplate])>,
     effect_lists: [&[EffectTemplate]; 4],
 ) -> Vec<Diagnostic> {
     let mut attempts: Vec<_> = own_attempt.into_iter().collect();
@@ -162,23 +162,23 @@ pub(in crate::canon) fn find_broken_partial_band(
 /// runs, as the words after the rule's id and the hint: a `partial_at` with no list, a list
 /// with no `partial_at`, or a constant `partial_at` at or above a constant `success_at`.
 fn find_partial_band_message(
-    attempt: &roll::Attempt,
+    attempt: &pack_defs::rule::Attempt,
     partial: &[EffectTemplate],
 ) -> Option<(&'static str, &'static str)> {
-    let band = attempt.partial_at.as_ref();
-    if band.is_some() && partial.is_empty() {
+    let partial_at = attempt.partial_at.as_ref();
+    if partial_at.is_some() && partial.is_empty() {
         return Some((
             "sets partial_at without a partial list",
             "add a partial list or remove partial_at",
         ));
     }
-    if band.is_none() && !partial.is_empty() {
+    if partial_at.is_none() && !partial.is_empty() {
         return Some((
             "lists partial without partial_at",
             "set partial_at under attempt",
         ));
     }
-    let constants = band
+    let constants = partial_at
         .and_then(Expr::eval_constant)
         .zip(attempt.success_at.eval_constant());
     constants

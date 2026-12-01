@@ -4,14 +4,15 @@ use serde::{Deserialize, Serialize};
 use spookery_protocol::is_named;
 
 use crate::canon::Canon;
-use crate::ecs::id::ActorId;
 use crate::ecs::{self, component, Presence};
 use crate::intent::{Intent, Source, Target};
+use crate::pack_defs;
+use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::rule::{Rule, Scope, TargetKind};
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::perceive;
-use crate::rules::rule::{self, Rule, Scope, TargetKind};
 use crate::Reason;
 
 /// One refused intent: its id, its code, and a detail when there is one. Returned from the
@@ -109,7 +110,10 @@ pub(crate) fn find_verb_rule<'a>(
 fn find_scope_verb_rule<'a>(canon: &'a Canon, scope: &Scope, verb_id: &str) -> Option<&'a Rule> {
     canon.rules.iter().find(|rule| {
         &rule.scope == scope
-            && matches!(&rule.kind, rule::Kind::Verb { verb_id: id, .. } if id == verb_id)
+            && matches!(
+                &rule.kind,
+                pack_defs::rule::Kind::Verb { verb_id: id, .. } if id == verb_id
+            )
     })
 }
 
@@ -145,7 +149,7 @@ pub(crate) fn admit(
     if let Some(id) = intent.actor_id.as_ref() {
         let act = world.actors().get::<component::Act>(id);
         let acted = act.get().last_act_round == intent.round_index;
-        if acted && rule.start_counts_as_act && matches!(rule.kind, rule::Kind::Habit) {
+        if acted && rule.start_counts_as_act && matches!(rule.kind, pack_defs::rule::Kind::Habit) {
             return Err(Refusal::new(intent, Reason::Ineligible));
         }
         if act.is_busy(world.world_time) {
@@ -153,7 +157,7 @@ pub(crate) fn admit(
         }
     }
     crate::rules::travel::admit(context, rule)?;
-    if let rule::Kind::Verb { target, .. } = &rule.kind {
+    if let pack_defs::rule::Kind::Verb { target, .. } = &rule.kind {
         if !can_name(context, ids) {
             return Err(Refusal::new(intent, Reason::NotInSpec));
         }

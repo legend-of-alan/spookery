@@ -6,8 +6,8 @@ use std::marker::PhantomData;
 use crate::ecs::component;
 use crate::ecs::entity::globals;
 use crate::ecs::entity::{self, Actors, Globals, Places, Stories};
-use crate::ecs::id::{ActorId, PlaceId, StoryId};
 use crate::ecs::Reader;
+use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
 
 /// Entity ids, in id order, as a query walks them.
 pub(in crate::ecs) type Ids<'a, E> =
