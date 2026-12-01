@@ -13,7 +13,7 @@ Spookery is a Rust workspace that hosts a "pack" (a folder of YAML rules and Mar
 ## Before you write
 
 - Delete, reuse or derive before you add. Do not add a type, helper or flag that one caller needs.
-- Name things by the Naming rules in [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md). Reuse a word the code already has, and take the word from `docs/concept-map.md`. Do not coin a word, and do not use a metaphor.
+- Name things by the Naming rules in [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md). Reuse a word the code already has, and take the canonical word from `docs/concept-map.md`. Do not coin a word, and do not use a metaphor.
 - Say it once. When docs and code disagree, fix the one that is wrong in the same PR.
 
 ## Commands
