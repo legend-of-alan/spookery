@@ -70,6 +70,11 @@ Feature: Speech appends to the tape and does not play a round
       | nobody  |
       | mira    |
 
+  Scenario: The GM can't narrate to a place the pack does not have
+    Given a docks table with "rowan" seated
+    When the GM says "hello" to the place "nowhere"
+    Then that say is refused SCHEMA and nothing was written
+
   Scenario: A player can't speak as an NPC
     Given a docks table with "rowan" seated
     When "rowan" says "hello" to the session as "aldric"

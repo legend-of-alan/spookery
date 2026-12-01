@@ -956,17 +956,22 @@ fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64
     world.pack = Some(pack);
 }
 
-/// A cast member the save does not list, who has the flag `marked`, and a rule that sets it.
+/// A cast member nell the save does not list, and a rule that marks her or reads her vigor
+/// into Rowan.
 #[given(
-    expr = "the docks pack has a cast member nell the save does not list and a rule {string} that marks her"
+    regex = r#"^the docks pack has a cast member nell the save does not list and a rule "([^"]+)" that (marks her|reads her vigor)$"#
 )]
-fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String) {
+fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
     fs::write(
         pack.join("cast/pc-nell.md"),
         "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
     )
     .unwrap();
+    let effect = match effect.as_str() {
+        "marks her" => "flag: { of: nell, id: marked, value: true }",
+        _ => "meter: { of: self, id: vigor, add: \"nell.vigor\" }",
+    };
     support::append(
         &pack.join("rules/verbs.yaml"),
         &format!(
@@ -974,7 +979,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String) {
   - id: {rule_id}
     when: {{ verb: {rule_id} }}
     do:
-      - flag: {{ of: nell, id: marked, value: true }}
+      - {effect}
 "
         ),
     );
