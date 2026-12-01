@@ -15,9 +15,9 @@ use crate::rules::habits::{self, is_player_at};
 use crate::rules::rule::{self, Rule, TargetKind};
 use crate::Reason;
 
+use crate::round;
 use crate::round::dice::build_shuffle_key;
-use crate::round::stages::apply::refuse;
-use crate::round::Ledger;
+use crate::round::stages::apply;
 
 /// One candidate and how pick left it for apply.
 pub(crate) struct Candidate<'c> {
@@ -38,29 +38,27 @@ pub(crate) enum Resolution<'c> {
 
 /// The queue and the habits, stamped, in priority order, cut to the budget, each with its rule.
 /// Each intent past the cut is refused `BUDGET`.
-pub(crate) fn run<'c>(
-    canon: &'c Canon,
-    world: &ecs::World,
-    presence: &Presence,
+pub(crate) fn run<'r>(
+    round: &mut round::Round<'r>,
     queue: &[Intent],
-    ledger: &mut Ledger,
-) -> Result<Vec<Candidate<'c>>, Reason> {
+) -> Result<Vec<Candidate<'r>>, Reason> {
+    let (canon, presence) = (round.canon, round.presence);
     let mut intents = queue.to_vec();
-    intents.extend(habits::build_intents(canon, world, presence));
+    intents.extend(habits::build_intents(canon, round.world, presence));
     for intent in &mut intents {
-        stamp_target(canon, world, presence, intent);
+        stamp_target(canon, round.world, presence, intent);
     }
-    intents.sort_by_cached_key(|intent| build_priority(canon, world, presence, intent));
+    intents.sort_by_cached_key(|intent| build_priority(canon, round.world, presence, intent));
     check_unique_ids(&intents)?;
     let limit = (canon.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
         let refusal = gate::Refusal::new(&intent, Reason::Budget);
-        refuse(world, ledger, &intent, refusal);
+        apply::refuse(round, &intent, refusal);
     }
     Ok(intents
         .into_iter()
         .map(|intent| Candidate {
-            resolution: resolve(canon, world, presence, &intent),
+            resolution: resolve(canon, round.world, presence, &intent),
             intent,
         })
         .collect())
@@ -130,11 +128,11 @@ fn check_unique_ids(intents: &[Intent]) -> Result<(), Reason> {
     Ok(())
 }
 
-/// Who acts first: players, then a claimed target, then the shuffle.
+/// Who acts first: players, then an intent that touches a present player, then the shuffle.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Priority {
     actor: ActorRank,
-    claim: SeatedRank,
+    touch: TouchRank,
     shuffle: [u8; 32],
 }
 
@@ -145,9 +143,9 @@ enum ActorRank {
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum SeatedRank {
-    Claimed,
-    Unclaimed,
+enum TouchRank {
+    PresentPlayer,
+    Other,
 }
 
 /// Player lines that share a priority keep the queue order. NPC ties shuffle.
@@ -166,19 +164,19 @@ fn build_priority(
         ),
         None => (ActorRank::Npc, [0u8; 32]),
     };
-    let claim = if touches_seated_player(canon, world, presence, intent) {
-        SeatedRank::Claimed
+    let touch = if touches_present_player(canon, world, presence, intent) {
+        TouchRank::PresentPlayer
     } else {
-        SeatedRank::Unclaimed
+        TouchRank::Other
     };
     Priority {
         actor,
-        claim,
+        touch,
         shuffle,
     }
 }
 
-fn touches_seated_player(
+fn touches_present_player(
     canon: &Canon,
     world: &ecs::World,
     presence: &Presence,

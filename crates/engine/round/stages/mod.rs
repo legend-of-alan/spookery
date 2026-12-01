@@ -7,11 +7,3 @@ pub(crate) mod pick;
 pub(crate) mod recipient_filter;
 pub(crate) mod record;
 pub(crate) mod triggers;
-
-use crate::round::{Ledger, Time};
-
-/// What the stages leave for `record`: the round's time and its ledger.
-pub(crate) struct Output {
-    pub(crate) clock: Time,
-    pub(crate) ledger: Ledger,
-}
