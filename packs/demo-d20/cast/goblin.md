@@ -2,6 +2,9 @@
 schema: cast
 id: goblin
 control_type: npc
+place: loft
+items:
+  nail: 1
 name: Goblin
 idle:
   eligible: false

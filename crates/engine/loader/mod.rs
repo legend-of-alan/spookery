@@ -24,22 +24,25 @@ mod refusal;
 mod rule_list;
 mod story;
 mod verbs;
+mod world;
 
 use lint::entity_defs::{find_missing_components, find_unknown_meters, EntityDefs};
-use lint::{find_unknown_modifiers, find_unknown_path_ids, find_unknown_rule_items};
+use lint::{find_unknown_modifiers, find_unknown_path_ids, find_unknown_rule_items, start_fields};
 use pack_files::{collect_files, collect_markdown_files, read_text};
 use refusal::{Diagnostics, FileText, Locator};
 
-/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places
-/// under `world/`, `world/map.yaml` and the optional `world/meters.yaml`; `rules/meters.yaml`, then each cast and
-/// place file's own meters; the optional `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or
-/// `rules/budget.yaml`; verbs; `story/` and each story's own meters; rule ids across files;
-/// the budget; lints across files; and `checkpoint_every`.
+/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
+/// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
+/// `rules/meters.yaml`, then each cast and place file's own meters; the optional
+/// `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or `rules/budget.yaml`; verbs; `story/` and
+/// each story's own meters; rule ids across files; the budget; lints across files; and
+/// `checkpoint_every`. When none of those report a diagnostic, its start fields are checked.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
     let mut cast = BTreeMap::new();
     let mut items = BTreeMap::new();
+    let mut files_by_entity_id = BTreeMap::new();
     let mut place_meters = Vec::new();
     let mut unsorted_rules = Vec::new();
     let pack = diagnostics.keep(read_text(root, "pack.yaml").and_then(|text| pack::load(&text)));
@@ -50,7 +53,13 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         let rules = if page.file.starts_with("world/items/") {
             item::add(page, &mut items, &mut diagnostics)
         } else if page.file.starts_with("world/places/") {
-            place::add(page, &mut places, &mut place_meters, &mut diagnostics)
+            place::add(
+                page,
+                &mut places,
+                &mut files_by_entity_id,
+                &mut place_meters,
+                &mut diagnostics,
+            )
         } else {
             None
         };
@@ -68,6 +77,11 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     } else {
         Some(BTreeMap::new())
     };
+    let world_and_note_indexes = if root.join(world::FILE).is_file() {
+        diagnostics.keep(read_text(root, world::FILE).and_then(|text| world::load(&text)))
+    } else {
+        Some((pack_defs::world::Def::default(), BTreeMap::new()))
+    };
     let file = "rules/meters.yaml";
     let mut meters =
         diagnostics.keep(read_text(root, file).and_then(|text| meters::load(file, &text, None)));
@@ -75,7 +89,13 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         let Some(page) = diagnostics.keep(page) else {
             continue;
         };
-        let rules = cast::add(page, &mut cast, meters.as_mut(), &mut diagnostics);
+        let rules = cast::add(
+            page,
+            &mut cast,
+            &mut files_by_entity_id,
+            meters.as_mut(),
+            &mut diagnostics,
+        );
         unsorted_rules.extend(rules.unwrap_or_default());
     }
     for (file, own) in place_meters {
@@ -108,6 +128,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     }
     let (story_rules, stories) = story::load_dir(
         root,
+        &mut files_by_entity_id,
         meters.as_mut(),
         world_meters.as_ref(),
         &mut diagnostics,
@@ -151,6 +172,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     diagnostics.into_result(())?;
     let (
         Some(pack),
+        Some((world, note_indexes_by_id)),
         Some(paths),
         Some(meters),
         Some(world_meters),
@@ -159,6 +181,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         Some(checkpoint_every),
     ) = (
         pack,
+        world_and_note_indexes,
         paths,
         meters,
         world_meters,
@@ -169,8 +192,8 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     else {
         unreachable!("a part that did not load reported why");
     };
-    Ok(PackDefs {
-        start_place_id: pack.start.place_id,
+    let defs = PackDefs {
+        world,
         places,
         paths,
         cast,
@@ -183,7 +206,14 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         budget,
         checkpoint_every,
         gm_notes: pack.gm_notes,
-    })
+    };
+    let mut diagnostics = Diagnostics::default();
+    diagnostics.extend(start_fields::run(
+        &defs,
+        &files_by_entity_id,
+        &note_indexes_by_id,
+    ));
+    diagnostics.into_result(defs)
 }
 
 pub fn hash(root: &Path) -> Result<String, Reason> {

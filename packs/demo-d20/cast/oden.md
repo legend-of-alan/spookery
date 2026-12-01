@@ -2,6 +2,7 @@
 schema: cast
 id: oden
 control_type: npc
+place: shed
 name: Oden
 idle:
   eligible: true

@@ -1,4 +1,4 @@
-//! `pack.yaml`: the pack's id, title, system, start and the GM's tone and flavor.
+//! `pack.yaml`: the pack's id, title, system and the GM's tone and flavor.
 
 use serde::Deserialize;
 
@@ -45,15 +45,7 @@ pub(super) struct Yaml {
     _title: String,
     #[serde(rename = "system")]
     _system: String,
-    pub(super) start: StartYaml,
     checkpoint_every: Option<u64>,
     #[serde(default)]
     pub(super) gm_notes: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct StartYaml {
-    #[serde(rename = "place")]
-    pub(super) place_id: String,
 }

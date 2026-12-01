@@ -2,6 +2,7 @@
 schema: cast
 id: keeper
 control_type: npc
+place: lane
 name: Keeper
 idle:
   eligible: true

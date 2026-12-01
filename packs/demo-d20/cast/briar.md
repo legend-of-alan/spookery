@@ -2,6 +2,13 @@
 schema: cast
 id: briar
 control_type: npc
+place: yard
+flags:
+  - warden
+meter_bases:
+  might: 2
+  defense: 14
+  hp: 12
 name: Briar
 idle:
   eligible: true

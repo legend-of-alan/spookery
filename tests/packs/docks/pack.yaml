@@ -2,5 +2,3 @@ schema: pack
 id: docks-001
 title: Docks
 system: docks
-start:
-  place: docks_shop

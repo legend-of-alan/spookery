@@ -965,7 +965,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
     let pack = support::copy_pack("docks", "unlisted-actor");
     fs::write(
         pack.join("cast/pc-nell.md"),
-        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
+        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
     )
     .unwrap();
     let effect = match effect.as_str() {

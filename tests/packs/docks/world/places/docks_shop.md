@@ -1,6 +1,8 @@
 ---
 schema: place
 id: docks_shop
+items:
+  lamp_oil: 4
 name: Docks Shop
 meters:
   - id: comfort

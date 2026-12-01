@@ -18,11 +18,12 @@ use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "story";
 
-/// Every `story/*.yaml` file in directory order: its rules compiled, and its meters added to
-/// `meters` when those loaded. A file with an empty id, or an id an earlier file has, is refused
-/// and skipped. A pack without `story/` has none.
+/// Every `story/*.yaml` file in directory order: its rules compiled, its file added to
+/// `files_by_entity_id`, and its meters added to `meters` when those loaded. A file with an empty
+/// id, or an id an earlier file has, is refused and skipped. A pack without `story/` has none.
 pub(super) fn load_dir(
     root: &Path,
+    files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     mut meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
     world_meters: Option<&BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
@@ -65,13 +66,21 @@ pub(super) fn load_dir(
             continue;
         }
         let id: StoryId = yaml.id.clone().into();
-        let entity_id = Some(entity::Id::Story(id.clone()));
-        let own = diagnostics.keep(meters::compile(&file_text, yaml.meters, entity_id));
+        let entity_id = entity::Id::Story(id.clone());
+        files_by_entity_id.insert(entity_id.clone(), file.clone());
+        let own = diagnostics.keep(meters::compile(&file_text, yaml.meters, Some(entity_id)));
         if let (Some(meters), Some(own)) = (meters.as_deref_mut(), own) {
             meters::add_own(meters, own, world_meters, &file_text, diagnostics);
         }
         let name = yaml.name.unwrap_or_else(|| yaml.id.clone());
-        stories.insert(id, pack_defs::story::Def { name });
+        stories.insert(
+            id,
+            pack_defs::story::Def {
+                flag_ids: yaml.flag_ids,
+                meter_bases: yaml.meter_bases,
+                name,
+            },
+        );
         let compiled = rule_list::compile::rules(&file, yaml.rules, &Scope::Story(yaml.id));
         rules.extend(diagnostics.keep(compiled).unwrap_or_default());
     }
@@ -84,6 +93,10 @@ struct Yaml {
     #[serde(rename = "schema")]
     _schema: String,
     id: String,
+    #[serde(rename = "flags", default)]
+    flag_ids: Vec<String>,
+    #[serde(default)]
+    meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
     /// The meters only this story carries.
     #[serde(default)]

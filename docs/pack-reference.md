@@ -12,7 +12,7 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 
 | Path | What it holds |
 |---|---|
-| `pack.yaml` | Id, title, system, the start place and PC, and the GM's tone. Tag `pack`. |
+| `pack.yaml` | Id, title, system, and the GM's tone. Tag `pack`. |
 | `rules/verbs.yaml` | Shared verb rules. Tag `verbs`. |
 | `rules/meters.yaml` | The meters every actor carries. Tag `meters`. |
 | `rules/modifiers.yaml` | Optional. Modifiers that move an actor's meter for a while. Tag `modifiers`. |
@@ -21,6 +21,7 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 | `world/map.yaml` | Every path between places. Tag `map`. Required; `paths: []` when there are none. |
 | `world/items/<id>.md` | One item: name, tags, prose, and that item's rules. |
 | `world/meters.yaml` | Optional. The meters the world holds once. Tag `meters`. |
+| `world/world.yaml` | Optional. The flags, meter bases and notes the world starts with. Tag `world`. |
 | `cast/<name>.md` | One NPC or PC template, the meters only it carries, and its rules. |
 | `story/<id>.yaml` | Rules owned by a story, and the meters only it carries. Tag `story`. |
 | `state/save.yaml` | The live world. It is the save, not a pack file. |
@@ -31,9 +32,35 @@ A verb uses the wielded item's rule for it, then the target item's rule, then th
 
 `pack_rev` in the save is the hash of `world/`, `cast/`, and `rules/`. After those files change, `spook migrate <pack>` stores the new hash. What migrate promises is in `docs/engine-guarantees.md`. Migrate does not fix a shape error.
 
+## Start and shared fields
+
+A def field is a start value or a shared value, never both. A start value is copied into the save when spawn creates the entity, and from then on the save owns it: a later edit to the def reaches only entities spawned after it. A shared value is read through its id each time it is needed, and the save never holds it. To change something during play, give it a start value and a component, not a shared field. Each file lists `schema` and `id` first, then its start fields, then its shared fields, and a `world/map.yaml` row leads with its `path` line. `id` names the def and is neither. A `meters` list says which meters an entry carries, and each of its rows is tagged as a meter row.
+
+| Entry | Start | Shared |
+|---|---|---|
+| `pack.yaml` | none | `title`, `system`, `gm_notes`, `checkpoint_every` |
+| A place | `items`, `flags`, `meter_bases` | `name`, `meters`, `rules`, the body |
+| A path in `world/map.yaml` | `flags`, `meter_bases` | the `path` line, `name`, `cost`, `if`, `locked_text`, `revealed_by` |
+| An item | none | `name`, `tags`, `rules`, the body |
+| A cast member | `control_type`, `place`, `items`, `flags`, `meter_bases` | `name`, `idle`, `meters`, `rules`, the body |
+| A story | `flags`, `meter_bases` | `name`, `meters`, `rules` |
+| `world/world.yaml` | `flags`, `meter_bases`, `notes` | none |
+| A meter row | `base` | `name`, `min`, `base_cap`, `max`, `hidden` |
+| A modifier row | none | `meter`, `max_stacks`, `hidden` |
+| `rules/verbs.yaml` and `rules/budget.yaml` | none | every field |
+
+Spawn arrives with issue #855, and until then the save is sparse. A meter with no row still reads `base` during play, as [Meters](#meters) and [Effects](#effects) say, and the GM's pack summary reads `control_type` from the cast file. Issue #855 makes `spook new` write every start value into the save, and drops both reads. Until then play reads only `control_type` of the start fields outside meter rows, so the starting save holds the same values too.
+
+The start fields read the same wherever they sit, and check refuses a bad one at its file and key:
+
+- `place`, on a cast member, is where the actor starts. Every cast file names one.
+- `items` is a map of item id to count, 1 or more.
+- `flags` is a list of flag ids, each listed once, and never `busy`. A path lists only `open`, and only when it has an `if`.
+- `meter_bases` is a map of meter id to the base this entity starts at, between the meter's `min` and `base_cap`. It takes only a meter from `rules/meters.yaml` that the entity carries, so today only a cast file has one. Any other meter starts at its own row's `base`.
+
 ## Pack
 
-`start.place` is the root of the exit graph. `checkpoint_every` is optional. It is the number of rounds between journal checkpoints. The default is 100. Zero is rejected. The field is not part of the pack hash.
+`checkpoint_every` is optional. It is the number of rounds between journal checkpoints. The default is 100. Zero is rejected. The field is not part of the pack hash.
 
 `gm_notes` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM seat in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the seat rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_notes` still gets a working GM. The field is not part of the pack hash.
 
@@ -42,8 +69,6 @@ schema: pack
 id: reference
 title: Reference
 system: reference
-start:
-  place: yard
 gm_notes: >-
   A cold farmyard at dusk. Narrate in the second person, in short sentences.
 ```
@@ -54,13 +79,15 @@ A place file is Markdown. The header between the `---` lines is the frontmatter.
 
 A sentence everyone in the place should read belongs in the body. Words meant for one reader go in a `note`, and what someone has found out is a flag on them or on the world. See [Effects](#effects).
 
-`world/map.yaml` lists every path between places under `paths:`. Each `path` is one place id, then `->` or `<->`, then another place id. `a -> b` is a way from `a` to `b`, and `a <-> b` is a way both ways. A path may have `id`, `name`, `cost`, `if`, `locked_text`, and `revealed_by`, and on a `<->` line each one holds from both ends. When the two directions differ, write two one-way lines. A place's exits are the paths that leave it, in file order. `name` is what a player reads for the exit at either end; left out, each end reads the name of the place it goes to. A player names an exit by its path's id or name, or by the id or name of the place it goes to; a word that names two exits is refused `AMBIGUOUS_NAME`. Both ends are place ids. `revealed_by` names a flag, and the exit is hidden until it is set: an actor sees the exit in their view and on `map`, and may travel it, once they or the world carry that flag. A place no path reaches from the start, counting hidden and locked exits, is a warning. A player's `map` shows each place's exits as they last saw them: at the end of each round, every actor notes the exits they can see where they stand. A hidden exit revealed while they are elsewhere shows on the map only after they go back. Where an exit goes, its ticks and whether it is locked are read when `map` prints.
+`world/map.yaml` lists every path between places under `paths:`. Each `path` is one place id, then `->` or `<->`, then another place id. `a -> b` is a way from `a` to `b`, and `a <-> b` is a way both ways. A path may have `id`, `flags`, `meter_bases`, `name`, `cost`, `if`, `locked_text`, and `revealed_by`, and on a `<->` line each one holds from both ends. When the two directions differ, write two one-way lines. A place's exits are the paths that leave it, in file order. `name` is what a player reads for the exit at either end; left out, each end reads the name of the place it goes to. A player names an exit by its path's id or name, or by the id or name of the place it goes to; a word that names two exits is refused `AMBIGUOUS_NAME`. Both ends are place ids. `revealed_by` names a flag, and the exit is hidden until it is set: an actor sees the exit in their view and on `map`, and may travel it, once they or the world carry that flag. A place no path reaches from any PC's `place`, counting hidden and locked exits, is a warning. A player's `map` shows each place's exits as they last saw them: at the end of each round, every actor notes the exits they can see where they stand. A hidden exit revealed while they are elsewhere shows on the map only after they go back. Where an exit goes, its ticks and whether it is locked are read when `map` prints.
+
+`items`, `flags` and `meter_bases` are what the place starts with, as [Start and shared fields](#start-and-shared-fields) says.
 
 `meters` lists the meters only this place carries, in the shape of `rules/meters.yaml`. A rule names them, and the place's flags, with `of: place:<id>`, or `of: here` for the actor's own place. `world/places/loft.md` declares `light`.
 
 `cost.ticks` is the game time the walk takes, read for the walker like a rule's `cost.ticks`. Omitted means 0. An exit with an `if` starts locked, and the `if`, in the same conditions as a rule, is what it takes to open it. Travel through a locked exit shows `locked_text` and changes nothing.
 
-A path is an entity. Its `id` is one word with no dot, and left out it is `<first place id>.<second place id>`: `yard.cellar` for `yard <-> cellar`, or `stairs` for `docks_shop <-> mira_rooms` with `id: stairs`. Two paths with one id are rejected, so two paths from one place to another need their own ids. A rule names a path as `path:<id>`. A two-way path is one entity, so its door opens and locks for both ends at once. Meeting its `if` alone opens it only at the end of each round, after change rules, when any actor at an end it leaves from meets that `if`, and it stays open for everyone, whoever holds the key after. The engine opens it with a `flag` effect on `{path: <id>}` that it records in the journal. To start a path already open, list `open` under `path:<id>` in `flags` in the starting save.
+A path is an entity. Its `id` is one word with no dot, and left out it is `<first place id>.<second place id>`: `yard.cellar` for `yard <-> cellar`, or `stairs` for `docks_shop <-> mira_rooms` with `id: stairs`. Two paths with one id are rejected, so two paths from one place to another need their own ids. A rule names a path as `path:<id>`. A two-way path is one entity, so its door opens and locks for both ends at once. Meeting its `if` alone opens it only at the end of each round, after change rules, when any actor at an end it leaves from meets that `if`, and it stays open for everyone, whoever holds the key after. The engine opens it with a `flag` effect on `{path: <id>}` that it records in the journal. To start a path already open, list `open` in its row's `flags`. Until issue #855 lands, also list it under `path:<id>` in `flags` in the starting save.
 
 A path with an `if` carries one flag, `open`: a rule names it with `of: path:<id>` and `id: open`, or with `of: target` on a rule with `target: path`, which is the path of the exit it names. It sets it to `false` to lock the path again, and may watch it like any flag. A path with no `if` has no flag and is always open, and no path carries a meter. The `bar` rule below locks the cellar path again.
 
@@ -109,6 +136,8 @@ paths:
     revealed_by: found_stair
   - path: loft -> yard
   - path: yard <-> cellar
+    flags:
+      - open
     if:
       - has_item:
           subject: self
@@ -121,6 +150,10 @@ paths:
 ---
 schema: place
 id: lane
+items:
+  oil: 1
+flags:
+  - swept
 name: Lane
 ---
 The lane runs past the yard. The lane is empty.
@@ -133,10 +166,10 @@ id: loft
 name: Loft
 meters:
   - id: light
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
     hidden: false
 ---
 Rope, and a view of the yard. The loft smells of rope.
@@ -191,7 +224,7 @@ A short knife.
 
 `control_type` is `npc` or `pc_template`. A template does not seat a player. The save does. The file name is not the id: `cast/pc-ada.md` has id `ada`. What an actor has found out is a flag on that actor, and words meant for them alone are a `note`.
 
-An actor may carry any flag but `busy`, and the cast file does not list them. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands.
+`place`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands.
 
 A meter never pauses. To stop a rule from advancing a meter while no player is seated, give the rule `if: players >= 1`.
 
@@ -200,15 +233,22 @@ A meter never pauses. To stop a rule from advancing a meter while no player is s
 schema: cast
 id: ada
 control_type: pc_template
+place: yard
+items:
+  knife: 1
+flags:
+  - rested
+meter_bases:
+  nerve: 2
 name: Ada
 idle:
   eligible: false
 meters:
   - id: debt
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
 rules:
   - id: debt_grows
     when: habit
@@ -230,15 +270,16 @@ Ada keeps the yard.
 schema: cast
 id: keeper
 control_type: npc
+place: lane
 name: Keeper
 idle:
   eligible: true
 meters:
   - id: shop_day
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
 rules:
   - id: tend
     when: habit
@@ -307,17 +348,19 @@ Keeper sweeps the yard.
 
 ## Story
 
-A story file is YAML. Check refuses an empty `id` or one another story file has. Its rules take the id `story:<id>/<local>`. Verb resolution does not read them. `meters` lists the meters only it carries, in the shape of `rules/meters.yaml`. A rule names them, and the story's flags, with `of: story:<id>`.
+A story file is YAML. Check refuses an empty `id` or one another story file has. Its rules take the id `story:<id>/<local>`. Verb resolution does not read them. `flags` and `meter_bases` are what the story starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only it carries, in the shape of `rules/meters.yaml`. A rule names them, and the story's flags, with `of: story:<id>`.
 
 ```yaml file=story/samples.yaml
 schema: story
 id: samples
+flags:
+  - untold
 meters:
   - id: dread
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
 rules:
   - id: mark
     when:
@@ -743,7 +786,7 @@ rules:
 - `meters:` in `world/places/<id>.md` gives it to that one place, and `meters:` in `story/<id>.yaml` to that one story. The id is refused when `rules/meters.yaml`, a cast, place or other story file has it too, and a story's also when `world/meters.yaml` has it. `world/places/loft.md` declares `light`, and `story/samples.yaml` declares `dread`.
 - `world/meters.yaml` gives it to the world, saved once under `world.meters` and shared by every rule that names `of: world`. The world and an actor or place may each declare a meter with the same id, and `of` picks which one.
 
-`base` is what an entity with no row for the meter in the save reads, with an offset of 0. The save lists a meter only while it differs from that, and a write that brings it back takes the row off. So adding a meter to the pack writes no rows, and a changed `base` reaches every entity still at it. Migrate drops a meter from an entity the pack no longer gives it, and a save that lists a meter on an entity the pack does not give it, with no migrate to drop it, is refused.
+`base` is what an entity with no row for the meter in the save reads, with an offset of 0. The save lists a meter only while it differs from that, and a write that brings it back takes the row off. So adding a meter to the pack writes no rows, and a changed `base` reaches every entity still at it. Migrate drops a meter from an entity the pack no longer gives it, and a save that lists a meter on an entity the pack does not give it, with no migrate to drop it, is refused. Issue #855 replaces the sparse rows with a row for every carried meter, as [Start and shared fields](#start-and-shared-fields) says.
 
 A meter effect, condition or read whose `of` is fixed by the pack names one entity: `world`, `place:<id>`, `story:<id>`, an actor id, or `self` on a cast member's own habit. Check refuses one that names a meter that entity does not carry. `target` and other entities known only at play time are not guessed.
 
@@ -753,22 +796,36 @@ Visibility: the GM sees every meter change. An actor's meter change is shown to 
 schema: meters
 meters:
   - id: nerve
+    base: 1
     name: Nerve
     min: 0
     base_cap: 100
     max: 110
-    base: 1
 ```
 
 ```yaml file=world/meters.yaml
 schema: meters
 meters:
   - id: dawn
+    base: 6
     min: 0
     base_cap: 6
     max: 6
-    base: 6
     hidden: false
+```
+
+`world/world.yaml` holds what the world itself starts with: `flags`, `meter_bases` and `notes`, as [Start and shared fields](#start-and-shared-fields) says. Each note has `id`, `to`, an optional `place` and `text`, like the `note` [effect](#effects). Check refuses two notes with one id, a `to` that is not a cast id and a `place` that is not a place.
+
+```yaml file=world/world.yaml
+schema: world
+flags:
+  - snowed_in
+notes:
+  - id: note_oil_low
+    to:
+      - ada
+    place: yard
+    text: The oil is low.
 ```
 
 ## Modifiers
@@ -829,9 +886,9 @@ One effect under each dash. The rules in `rules/verbs.yaml` are the examples. `s
 
 `location.via` names a path id, walked as an exit from the actor's current place. `travel` uses `via: target`, which needs a rule with `target: path`. `location.to` names a place, or `target`, which needs a rule that targets a place. Playing `to` without `teleport: true` is refused. `teleport: true` in `rules/verbs.yaml` is a warning.
 
-`note` names its readers as `to` and its place as `place`. It is stored on the save under `notes.world`, keyed by the note's `id`, with its `to` in order and listed once. A note is shown to everyone named in `to`, wherever they are, and to anyone standing in `place`. Place bodies and note text are shown as written to everyone who reads them. `narrate` is one-off text for the people its `to` names, written on the round and left out of the save. `to` is `self`, `here`, or an actor id. A world change rule may leave it out, and then it is every player present; check refuses a missing `to` anywhere else. A rule that should not speak to everyone it names gets an `if`. `memory` writes a memory line to the actor `to` names. The save has one key for each component, such as `meters`, `flags`, `items` and `modifiers`, and under it one row for each entity that holds the component. A row's key is the entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>` or `world`. An actor is also listed under `control_types` and `positions`. The save lists no places, paths or stories of its own: every place, path and story the pack defines exists. It lists an actor's action state under `acts` only while it differs from that of an actor who has not acted, and a meter only while it differs from its `base`.
+`note` names its readers as `to` and its place as `place`. It is stored on the save under `notes.world`, keyed by the note's `id`, with its `to` in order and listed once. A note is shown to everyone named in `to`, wherever they are, and to anyone standing in `place`. Place bodies and note text are shown as written to everyone who reads them. `narrate` is one-off text for the people its `to` names, written on the round and left out of the save. `to` is `self`, `here`, or an actor id. A world change rule may leave it out, and then it is every player present; check refuses a missing `to` anywhere else. A rule that should not speak to everyone it names gets an `if`. `memory` writes a memory line to the actor `to` names. The save has one key for each component, such as `meters`, `flags`, `items` and `modifiers`, and under it one row for each entity that holds the component. A row's key is the entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>` or `world`. An actor is also listed under `control_types` and `positions`. The save lists no places, paths or stories of its own: every place, path and story the pack defines exists. It lists an actor's action state under `acts` only while it differs from that of an actor who has not acted, and a meter only while it differs from its `base`. Issue #855 changes both of these, as [Start and shared fields](#start-and-shared-fields) says.
 
-`flag` sets a flag on its `of` or takes it off. Any actor, place, story or the world may carry any flag but `busy`, and no file lists them. A flag that is not set reads false. Check warns about a flag a condition or a path's `revealed_by` names that no rule sets and no save holds, which is most often a misspelt id.
+`flag` sets a flag on its `of` or takes it off. Any actor, place, story or the world may carry any flag but `busy`, and a `flags` list starts an entity with some. A flag that is not set reads false. Check warns about a flag a condition or a path's `revealed_by` names that no rule or flags list sets and no save holds, which is most often a misspelt id.
 
 `wield` fills the actor's one wielded slot. `unwield` empties it. `subject` on those effects, and on `has_item`, `at`, and `wielding`, is the subject of that verb. `to` on `modifier` and `memory` is who the modifier or the memory line lands on: an actor, as `subject` is. `of` on a meter, flag, or item is the owner whose value or count the line reads or changes.
 
