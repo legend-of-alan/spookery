@@ -7,8 +7,6 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::ecs::component::meter;
-use crate::ecs::component::modifier::{self, Modifier};
 use crate::ecs::component::ActorLocation;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
@@ -17,6 +15,7 @@ use crate::entity;
 use crate::intent::Intent;
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
+use crate::rules::{meter, modifier};
 use crate::Reason;
 
 /// One effect. JSON is `kind`, `as`, `intent`, then the fields of `kind`.
@@ -41,9 +40,10 @@ pub enum Kind {
     Meter {
         #[serde(rename = "entity")]
         entity_id: entity::Id,
-        key: String,
+        #[serde(rename = "key")]
+        meter_id: String,
         #[serde(flatten)]
-        write: meter::Write,
+        write: component::meter::Write,
     },
     Item {
         #[serde(rename = "actor", default, skip_serializing_if = "Option::is_none")]
@@ -91,7 +91,8 @@ pub enum Kind {
     Flag {
         #[serde(rename = "entity")]
         entity_id: entity::Id,
-        key: String,
+        #[serde(rename = "key")]
+        flag_id: String,
         value: bool,
     },
     Note {
@@ -193,11 +194,11 @@ impl Effect {
         match self.kind {
             Kind::Meter {
                 entity_id,
-                key,
+                meter_id,
                 write,
             } => {
-                let meter::Write::Offset(delta) = write;
-                (world.entities_mut().get_mut::<component::Meter>(&entity_id)).shift(&key, delta)
+                let component::meter::Write::Offset(delta) = write;
+                meter::shift(defs, world, &entity_id, &meter_id, delta)
             }
             Kind::Item {
                 actor_id,
@@ -211,6 +212,9 @@ impl Effect {
                         .shift(&id, delta, max)
                 }
                 (None, Some(place_id)) => {
+                    if !defs.places.contains_key(&place_id) {
+                        return Err(Reason::UnknownId);
+                    }
                     (world.places_mut().get_mut::<component::Item>(&place_id))
                         .shift(&id, delta, max)
                 }
@@ -221,7 +225,7 @@ impl Effect {
                 id,
                 add,
                 ticks,
-            } => stack_modifier(defs, world, &actor_id, &id, add, ticks),
+            } => modifier::apply(defs, world, &actor_id, &id, add, ticks),
             Kind::Wield { actor_id, id } => {
                 let item = defs.items.get(&id).ok_or(Reason::UnknownId)?;
                 if !item.tags.iter().any(|tag| tag == "weapon") {
@@ -244,17 +248,21 @@ impl Effect {
             } => remember(world, intent, &actor_id, tags, text),
             Kind::Flag {
                 entity_id,
-                key,
+                flag_id,
                 value,
             } => {
-                let path_def = match &entity_id {
-                    entity::Id::Path(id) => defs.paths.get(id),
-                    _ => None,
+                let can_hold_flag = match &entity_id {
+                    entity::Id::Place(id) => defs.places.contains_key(id),
+                    entity::Id::Path(id) => {
+                        (defs.paths.get(id)).is_some_and(|path_def| path_def.has_flag(&flag_id))
+                    }
+                    entity::Id::Story(id) => defs.stories.contains_key(id),
+                    entity::Id::Actor(_) | entity::Id::Global => true,
                 };
-                if key.is_empty() || path_def.is_some_and(|path_def| !path_def.has_flag(&key)) {
+                if flag_id.is_empty() || !can_hold_flag {
                     return Err(Reason::UnknownId);
                 }
-                (world.entities_mut().get_mut::<component::Flag>(&entity_id)).set(&key, value)
+                (world.entities_mut().get_mut::<component::Flag>(&entity_id)).set(&flag_id, value)
             }
             Kind::Note {
                 note_id,
@@ -311,31 +319,6 @@ fn matches_viewer(intent: &Intent, effect: &Effect) -> bool {
     effect.actor_id == intent.actor_id
 }
 
-/// Apply one stack of modifier `id` to an actor that carries its meter, lasting `ticks`, as
-/// `modifier::stack` says.
-fn stack_modifier(
-    defs: &PackDefs,
-    world: &mut ecs::World,
-    actor_id: &ActorId,
-    id: &str,
-    add: i64,
-    ticks: u64,
-) -> Result<(), Reason> {
-    let def = defs.modifiers.get(id).ok_or(Reason::UnknownId)?;
-    let meter_def = defs.get_meter_def(entity::IdRef::Actor(actor_id), &def.meter_id);
-    meter_def.ok_or(Reason::UnknownId)?;
-    let now = world.world_time;
-    let modifier = world.actors().get::<Modifier>(actor_id).get(id);
-    let mut next = modifier.cloned().unwrap_or_else(|| Modifier {
-        meter_id: def.meter_id.clone(),
-        until: now,
-        max_ticks: 0,
-        stacks: Vec::new(),
-    });
-    modifier::stack(def, &mut next, add, ticks, now);
-    (world.actors_mut().get_mut::<Modifier>(actor_id)).set(id, Some(next))
-}
-
 /// Move the intent's own actor from `from` to `to`, a place or the exit they walk. A PC moves
 /// only while a player is seated.
 fn move_to(
@@ -387,4 +370,40 @@ fn remember(
         text,
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::intent::{Source, Target};
+    use crate::store::save;
+    use crate::testing;
+
+    #[test]
+    fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
+        let (defs, save) = testing::load_docks();
+        let defs = Arc::new(defs);
+        let world = &mut ecs::World::new(save, Arc::clone(&defs));
+        world.open_round();
+        let before = save::emit(world).unwrap();
+        let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
+        for (entity_id, flag_id) in [
+            (entity::Id::Place("nowhere".into()), "lit"),
+            (entity::Id::Path("nowhere".into()), "open"),
+            (entity::Id::Story("nowhere".into()), "lit"),
+        ] {
+            let flag = Kind::Flag {
+                entity_id,
+                flag_id: flag_id.to_string(),
+                value: true,
+            };
+            let effect = Effect::new(None, "", flag);
+            let message = format!("the pack does not define the entity of {effect}");
+            let applied = effect.apply(&defs, world, &Presence::default(), &intent);
+            assert_eq!(applied, Err(Reason::UnknownId), "{message}");
+        }
+        assert_eq!(save::emit(world).unwrap(), before, "the save is unchanged");
+    }
 }

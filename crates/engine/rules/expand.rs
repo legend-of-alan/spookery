@@ -1,7 +1,6 @@
 //! Turn a rule template into effects for one intent.
 
 use crate::ecs::component;
-use crate::ecs::component::meter;
 use crate::ecs::component::ActorLocation;
 use crate::entity;
 use crate::intent::Target;
@@ -12,6 +11,7 @@ use crate::round::dice::Roller;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval::{self, Dice};
+use crate::rules::meter;
 use crate::rules::roll::{self, Outcome, Roll};
 use crate::Reason;
 
@@ -117,7 +117,7 @@ fn push_effects(
         EffectTemplate::Flag { of, id, value } => {
             let kind = effect::Kind::Flag {
                 entity_id: of.resolve_entity_id(context)?,
-                key: id.clone(),
+                flag_id: id.clone(),
                 value: *value,
             };
             effects.push(Effect::new(intent.actor_id.as_ref(), &intent.id, kind));
@@ -162,7 +162,7 @@ fn push_effects(
                 &intent.id,
                 effect::Kind::Meter {
                     entity_id,
-                    key: id.clone(),
+                    meter_id: id.clone(),
                     write,
                 },
             ));
@@ -284,16 +284,15 @@ fn eval_meter_offset(
     add: Option<&Expr>,
     set: Option<&Expr>,
     dice: &mut dyn Dice,
-) -> Result<meter::Write, Reason> {
+) -> Result<component::meter::Write, Reason> {
     if let Some(expr) = add {
-        return Ok(meter::Write::Offset(eval::roll_number(
+        return Ok(component::meter::Write::Offset(eval::roll_number(
             context, expr, dice,
         )?));
     }
     let desired = eval::roll_number(context, set.ok_or(Reason::Schema)?, dice)?;
-    let current =
-        (context.world.entities().get::<component::Meter>(entity_id)).read_value(meter_id)?;
-    Ok(meter::Write::Offset(
+    let current = meter::read_value(context.defs, context.world, entity_id, meter_id)?;
+    Ok(component::meter::Write::Offset(
         desired.checked_sub(current).ok_or(Reason::OutOfRange)?,
     ))
 }

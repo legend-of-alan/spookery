@@ -11,6 +11,7 @@ use crate::pack_defs::expr::Expr;
 use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
+use crate::rules::meter;
 use crate::Reason;
 
 impl Cond {
@@ -107,7 +108,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
         }
         Cond::Meter { of, id, op, value } => {
             let entity_id = of.resolve_entity_id(context)?;
-            let current = (world.entities().get::<component::Meter>(&entity_id)).read_value(id)?;
+            let current = meter::read_value(context.defs, world, &entity_id, id)?;
             let bound = eval::eval(context, value)?;
             Ok(op.holds(current, bound))
         }

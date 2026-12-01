@@ -8,14 +8,14 @@ use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
 
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Code, Diagnostic};
-use crate::ecs::component::meter::{self, Meter};
-use crate::ecs::component::modifier::{self, Modifier};
+use crate::ecs::component::{Meter, Modifier};
 use crate::ecs::{self, component, Save};
 use crate::entity;
 use crate::loader;
 use crate::loader::lint::refuse_unknown_item;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
+use crate::rules::{meter, modifier};
 use crate::store;
 use crate::store::journal;
 use crate::store::records::{self, DroppedMeter, MigrateRecord};

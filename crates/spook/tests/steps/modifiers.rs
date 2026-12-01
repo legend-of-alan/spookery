@@ -77,17 +77,14 @@ fn read_stacks(pack: &Path, id: &str) -> Vec<i64> {
         .unwrap_or_default()
 }
 
-/// How far rowan's modifiers hold `meter` below its stored base and offset.
-fn read_meter_drop(pack: &Path, meter: &str) -> i64 {
+/// How far rowan's modifiers hold meter `meter_id` below its stored base and offset.
+fn read_meter_drop(pack: &Path, meter_id: &str) -> i64 {
     let now = replay_world(pack);
-    let rowan = entity::Id::Actor("rowan".into());
-    let actor = "rowan".into();
-    let meters = now.actors().get::<Meter>(&actor);
-    let Meter { base, offset } = *meters.get(meter).unwrap();
-    let value = now
-        .entities()
-        .get::<component::Meter>(&rowan)
-        .read_value(meter);
+    let entity_id = entity::Id::Actor("rowan".into());
+    let actor_id = "rowan".into();
+    let meters = now.actors().get::<Meter>(&actor_id);
+    let Meter { base, offset } = *meters.get(meter_id).unwrap();
+    let value = support::read_meter_value(&now, &entity_id, meter_id);
     base + offset - value.unwrap()
 }
 
@@ -384,13 +381,8 @@ fn rowan_has_no_fatigue(world: &mut World) {
     assert_eq!(read_held(find_pack(world), "fatigue"), None);
     assert_eq!(read_meter_drop(find_pack(world), "vigor"), 0);
     let rowan = entity::Id::Actor("rowan".into());
-    assert_eq!(
-        replay_world(find_pack(world))
-            .entities()
-            .get::<component::Meter>(&rowan)
-            .read_value("vigor"),
-        Ok(20)
-    );
+    let now = replay_world(find_pack(world));
+    assert_eq!(support::read_meter_value(&now, &rowan, "vigor"), Ok(20));
 }
 
 #[then(expr = "rowan has neither fatigue nor soaked")]

@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use crate::ecs::component::{self, Meter, Note};
 use crate::ecs::entity::{self, AsIdRef};
 use crate::ecs::{nested_map, undo};
-use crate::pack_defs::PackDefs;
 
 /// The world's id. There is one world, so its id says nothing more.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -35,14 +34,6 @@ pub struct Globals {
 
 impl entity::Collection for Globals {
     type Id = Id;
-
-    fn contains(&self, _: &PackDefs, _: &Id) -> bool {
-        true
-    }
-
-    fn list_ids<'a>(&'a self, _: &'a PackDefs) -> entity::query::Ids<'a, Self> {
-        Box::new(std::iter::once(&Id))
-    }
 }
 
 entity::has!(Globals, Meter, meters);

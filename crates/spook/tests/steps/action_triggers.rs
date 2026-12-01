@@ -7,7 +7,7 @@ use spookery_engine::{component, entity, Presence};
 
 use super::rules::open;
 use super::triggers::read_world_flags;
-use crate::support::{append, copy_pack, edit_save, replay_world, stamp_pack_rev};
+use crate::support::{self, append, copy_pack, edit_save, replay_world, stamp_pack_rev};
 use crate::World;
 
 const PCS: [&str; 3] = ["rowan", "wren", "harbormouse"];
@@ -108,12 +108,7 @@ fn open_close_open(world: &mut World) {
 fn the_bell_rings_twice(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let rowan = entity::Id::Actor("rowan".into());
-    assert_eq!(
-        now.entities()
-            .get::<component::Meter>(&rowan)
-            .read_value("vigor"),
-        Ok(3)
-    );
+    assert_eq!(support::read_meter_value(&now, &rowan, "vigor"), Ok(3));
 }
 
 #[given(expr = "a rule locks the gate when Rowan arrives in the street")]

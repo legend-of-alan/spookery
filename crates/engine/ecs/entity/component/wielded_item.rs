@@ -21,17 +21,17 @@ impl<'a> Ref<'a, entity::Actors, WieldedItem> {
 }
 
 impl Mut<'_, entity::Actors, WieldedItem> {
-    /// Wield `item`, which the actor must hold, or with `None` let go of what they wield.
-    pub fn set(&mut self, item: Option<&str>) -> Result<(), Reason> {
-        self.check_exists()?;
+    /// Wield `item_id`, which the actor must hold, or with `None` let go of what they wield.
+    pub fn set(&mut self, item_id: Option<&str>) -> Result<(), Reason> {
+        self.check_write()?;
         let key = self.build_change_key(None);
         let before = build_text_value(self.store().get(self.id));
-        let reports = [Change::new(key, before, build_text_value(item)).into()];
-        let items = Reader::new(&*self.writer.components, self.writer.defs).get::<Item>(self.id);
-        if item.is_some_and(|item| !items.contains(item)) {
+        let reports = [Change::new(key, before, build_text_value(item_id)).into()];
+        let items = Reader::new(&*self.writer.components).get::<Item>(self.id);
+        if item_id.is_some_and(|item_id| !items.contains(item_id)) {
             return Err(Reason::MissingItem);
         }
-        let (id, (wielded, transaction)) = (self.id.clone(), self.store_mut());
-        wielded.set(transaction, id, item.map(String::from), reports)
+        let (id, (store, transaction)) = (self.id.clone(), self.store_mut());
+        store.set(transaction, id, item_id.map(String::from), reports)
     }
 }

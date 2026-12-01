@@ -195,7 +195,7 @@ fn watches_world(defs: &PackDefs, watch: &ChangeWatch) -> bool {
     match watch {
         ChangeWatch::Meter { id, .. } => {
             defs.world_meters.contains_key(id)
-                || defs.meters.get(id).is_some_and(|def| !def.is_actor_meter())
+                || defs.meters.get(id).is_some_and(|def| !def.is_on_actor())
         }
         ChangeWatch::Flag { id, .. } => {
             (id == exit::OPEN_FLAG_ID
@@ -214,7 +214,7 @@ fn watches_actor(defs: &PackDefs, watch: &ChangeWatch) -> bool {
         ChangeWatch::Meter { id, .. } => defs
             .meters
             .get(id)
-            .is_some_and(pack_defs::meter::Def::is_actor_meter),
+            .is_some_and(pack_defs::meter::Def::is_on_actor),
         ChangeWatch::Flag { id, .. } => super::find_flag_objects(defs, id)
             .any(|of| matches!(of, pack_defs::grammar::Object::Actor(_))),
         _ => false,

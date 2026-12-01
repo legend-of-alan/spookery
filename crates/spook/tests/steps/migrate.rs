@@ -95,12 +95,12 @@ fn the_pack_adds_meter(world: &mut World, id: String, base: i64) {
 fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64) {
     let pack = host::find_pack(world);
     let (now, saved) = (replay_world(pack), support::read_save_json(pack));
-    for actor in now.actors().query::<ActorId>().iter() {
-        let entity_id = entity::Id::Actor(actor.clone());
-        let meter = now.entities().get::<component::Meter>(&entity_id);
-        assert_eq!(meter.read_value(&id), Ok(value), "{actor} {id}");
-        let row = &saved["actors"]["meters"][actor.as_str()][&id];
-        assert!(row.is_null(), "{actor} {id}: {row}");
+    for actor_id in now.actors().query::<ActorId>().iter() {
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        let value_now = support::read_meter_value(&now, &entity_id, &id);
+        assert_eq!(value_now, Ok(value), "{actor_id} {id}");
+        let row = &saved["actors"]["meters"][actor_id.as_str()][&id];
+        assert!(row.is_null(), "{actor_id} {id}: {row}");
     }
 }
 

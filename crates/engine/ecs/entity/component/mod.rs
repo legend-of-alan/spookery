@@ -121,10 +121,10 @@ impl<'a, E: entity::Collection, C: Component> Mut<'a, E, C> {
         change::Key::new(C::ID, self.id.as_id_ref(), entry_id)
     }
 
-    /// `UNKNOWN_ID` unless the entity exists: a value goes only on one that does.
-    fn check_exists(&self) -> Result<(), Reason> {
-        let exists = (self.writer.components).contains(self.writer.defs, self.id);
-        exists.then_some(()).ok_or(Reason::UnknownId)
+    /// `UNKNOWN_ID` unless the collection allows a write on the entity.
+    fn check_write(&self) -> Result<(), Reason> {
+        let allowed = self.writer.components.allows_write(self.id);
+        allowed.then_some(()).ok_or(Reason::UnknownId)
     }
 }
 
@@ -148,7 +148,7 @@ where
 {
     /// Put `entry_id` on or take it off: set a flag or clear it.
     pub fn set(&mut self, entry_id: &str, on: bool) -> Result<(), Reason> {
-        self.check_exists()?;
+        self.check_write()?;
         let (before, after) = (Some(ChangeValue::Bool(!on)), Some(ChangeValue::Bool(on)));
         let change = Change::new(self.build_change_key(Some(entry_id)), before, after);
         let entry = (self.id.clone(), entry_id.to_string());

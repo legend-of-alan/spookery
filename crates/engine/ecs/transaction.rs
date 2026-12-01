@@ -1,19 +1,15 @@
-//! The round's transaction: the keys counted toward the budget, each change for the next take,
+//! The round's transaction: the keys counted toward the budget, each report for the next take,
 //! the memory lines, the change number each store's inverses are tagged with, and the savepoints
 //! a refused action rolls back to.
 
-use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use super::change::{self, Change, ChangeValue};
-use super::component::{meter, Meter, Modifier};
-use super::{entity, undo, MemoryLine, Reader};
+use super::{change, undo, MemoryLine};
 use crate::ecs;
-use crate::pack_defs;
 use crate::Reason;
 
 /// What the round's writes owe it: the keys counted toward the budget, in the order they were
-/// counted, each change for the next take, the memory lines, and the number the next inverse is
+/// counted, each report for the next take, the memory lines, and the number the next inverse is
 /// tagged with. At rest it has no limits and no change made.
 #[derive(Default)]
 pub(crate) struct Transaction {
@@ -21,8 +17,8 @@ pub(crate) struct Transaction {
     limits: Option<Limits>,
     keys: BTreeSet<change::Key>,
     key_order: Vec<change::Key>,
-    changes: Vec<change::Report>,
-    taken: usize,
+    reports: Vec<change::Report>,
+    taken_count: usize,
     memories: Vec<MemoryLine>,
     memory_writes: u64,
     /// The number the next change's inverse is tagged with: how many changes the round made.
@@ -57,7 +53,7 @@ impl Transaction {
     /// calls it, with the reports the writer handed the write.
     pub(super) fn report(&mut self, report: change::Report) -> Result<(), Reason> {
         self.count_key(report.key())?;
-        self.changes.push(report);
+        self.reports.push(report);
         Ok(())
     }
 
@@ -76,10 +72,10 @@ pub(crate) struct Savepoint {
     state_rev: u64,
     last_round_at: String,
     change_no: u64,
-    keys: usize,
-    changes: usize,
-    taken: usize,
-    memories: usize,
+    key_count: usize,
+    report_count: usize,
+    taken_count: usize,
+    memory_count: usize,
     memory_writes: u64,
 }
 
@@ -107,10 +103,10 @@ impl ecs::World {
             state_rev: save.state_rev,
             last_round_at: save.last_round_at.clone(),
             change_no: transaction.change_no,
-            keys: transaction.key_order.len(),
-            changes: transaction.changes.len(),
-            taken: transaction.taken,
-            memories: transaction.memories.len(),
+            key_count: transaction.key_order.len(),
+            report_count: transaction.reports.len(),
+            taken_count: transaction.taken_count,
+            memory_count: transaction.memories.len(),
             memory_writes: transaction.memory_writes,
         }
     }
@@ -128,12 +124,12 @@ impl ecs::World {
         save.last_round_at = point.last_round_at;
         let transaction = &mut self.transaction;
         transaction.change_no = point.change_no;
-        for key in transaction.key_order.drain(point.keys..) {
+        for key in transaction.key_order.drain(point.key_count..) {
             transaction.keys.remove(&key);
         }
-        transaction.changes.truncate(point.changes);
-        transaction.taken = point.taken;
-        transaction.memories.truncate(point.memories);
+        transaction.reports.truncate(point.report_count);
+        transaction.taken_count = point.taken_count;
+        transaction.memories.truncate(point.memory_count);
         transaction.memory_writes = point.memory_writes;
     }
 
@@ -147,82 +143,21 @@ impl ecs::World {
             .chain(save.globals.history_mut())
     }
 
-    /// The changes since the last take, one per key from its first value to its last, less the
-    /// keys that came back to where they were, in key order. A meter reads as rules read it,
-    /// before its first write since the last take and now. The counted keys stay.
-    pub(crate) fn take_changes(&mut self) -> Vec<Change> {
-        let transaction = &self.transaction;
-        let mut net = BTreeMap::new();
-        let mut meters_before: BTreeMap<_, (Option<Option<&Meter>>, Option<_>)> = BTreeMap::new();
-        for report in &transaction.changes[transaction.taken..] {
-            match report {
-                change::Report::Change(change) => match net.entry(change.key.clone()) {
-                    Entry::Vacant(entry) => {
-                        entry.insert(change.clone());
-                    }
-                    Entry::Occupied(mut entry) => entry.get_mut().after = change.after.clone(),
-                },
-                change::Report::Meter(key, meter) => {
-                    (meters_before.entry(key).or_default().0).get_or_insert(meter.as_ref());
-                }
-                change::Report::Modifiers(key, sum) => {
-                    (meters_before.entry(key).or_default().1).get_or_insert(*sum);
-                }
-            }
-        }
-        for (key, (previous, sum)) in meters_before {
-            net.insert(key.clone(), self.read_meter_change(key, previous, sum));
-        }
-        self.transaction.taken = self.transaction.changes.len();
-        let moved = net
-            .into_values()
-            .filter(|change| change.before != change.after);
-        moved.collect()
-    }
-
-    /// Meter `key`'s change as rules read it: before, from `previous` and `sum` where a write
-    /// handed them over and from the meter as it is where none did; and as it is now.
-    fn read_meter_change(
-        &self,
-        key: &change::Key,
-        previous: Option<Option<&Meter>>,
-        sum: Option<Result<i64, Reason>>,
-    ) -> Change {
-        let (defs, save) = (&*self.defs, &self.save);
-        let (entity_id, entry_id) = (&key.entity_id, key.entry_id.as_deref().unwrap_or_default());
-        let def = defs.get_meter_def(entity_id.as_ref(), entry_id);
-        let meter_now = entity::in_collection!(entity_id, [&save], |entities, id| {
-            Reader::new(entities, defs)
-                .get::<Meter>(id)
-                .get_or_base(entry_id)
-        });
-        let sum_now = match entity_id {
-            pack_defs::entity::Id::Actor(actor_id) => {
-                self.actors().get::<Modifier>(actor_id).sum(entry_id)
-            }
-            _ => Ok(0),
-        };
-        let build_value = |meter: Option<&Meter>, sum: Result<i64, Reason>| {
-            let value = (def.zip(meter).ok_or(Reason::UnknownId))
-                .and_then(|(def, meter)| meter::clamp_value(def, meter, sum?));
-            value.ok().map(ChangeValue::Number)
-        };
-        let before = build_value(
-            previous.unwrap_or(meter_now.as_ref()),
-            sum.unwrap_or(sum_now),
-        );
-        Change::new(
-            key.clone(),
-            before,
-            build_value(meter_now.as_ref(), sum_now),
-        )
+    /// What the writes since the last take reported, in the order they were made. The counted
+    /// keys stay.
+    pub(crate) fn take_reports(&mut self) -> Vec<change::Report> {
+        let transaction = &mut self.transaction;
+        let reports = transaction.reports[transaction.taken_count..].to_vec();
+        transaction.taken_count = transaction.reports.len();
+        reports
     }
 
     pub(crate) fn take_memories(&mut self) -> Vec<MemoryLine> {
         std::mem::take(&mut self.transaction.memories)
     }
 
-    /// Count `key` with no write of its own: a cost of 0 still takes a key of the budget.
+    /// Count `key` toward the budget apart from a write: for a cost of 0, or before the write that
+    /// reports it.
     pub(crate) fn count_key(&mut self, key: &change::Key) -> Result<(), Reason> {
         self.transaction.count_key(key)
     }
@@ -263,75 +198,17 @@ impl ecs::World {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
     use std::sync::Arc;
 
-    use crate::ecs::component::meter::Meter;
     use crate::ecs::{self, component};
-    use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
-    use crate::pack_defs::{self, PackDefs};
+    use crate::pack_defs::entity::ActorId;
     use crate::store::save;
-    use crate::{loader, Reason};
-
-    const DOCKS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/packs/docks");
-
-    /// The docks save on disk, read against `defs`.
-    fn load_docks_world(defs: PackDefs) -> ecs::World {
-        let save_path = Path::new(DOCKS_DIR).join(save::FILE);
-        let text = std::fs::read_to_string(save_path).expect("the docks save");
-        ecs::World::new(save::parse(&text).expect("the save reads"), Arc::new(defs))
-    }
-
-    #[test]
-    fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
-        use crate::ecs::component::modifier::{self, Modifier};
-        let mut defs = loader::run(Path::new(DOCKS_DIR)).expect("the docks defs");
-        let fatigue = pack_defs::modifier::Def {
-            meter_id: "rest".to_string(),
-            max_stacks: 1,
-            hidden: false,
-        };
-        defs.modifiers.insert("fatigue".to_string(), fatigue);
-        let mut world = load_docks_world(defs);
-        world.open_round();
-        let mira = ActorId::from("mira");
-        for delta in [-1, 1] {
-            let shifted = world
-                .actors_mut()
-                .get_mut::<Meter>(&mira)
-                .shift("rest", delta);
-            shifted.expect("rest moves");
-        }
-        assert_eq!(modifier::read_value(world.actors(), &mira, "rest"), Ok(3));
-        assert_eq!(
-            world.take_changes(),
-            [],
-            "the key that came back is dropped"
-        );
-        assert_eq!(world.read_key_count(), 1, "and still counted");
-        let lowers = Modifier {
-            meter_id: "rest".to_string(),
-            until: 99,
-            max_ticks: 99,
-            stacks: vec![-2],
-        };
-        let put = (world.actors_mut().get_mut::<Modifier>(&mira)).set("fatigue", Some(lowers));
-        put.unwrap();
-        assert_eq!(modifier::read_value(world.actors(), &mira, "rest"), Ok(1));
-        let taken = (world.actors_mut().get_mut::<Modifier>(&mira)).set("fatigue", None);
-        taken.unwrap();
-        let changes = world.take_changes();
-        assert_eq!(changes, [], "the meter and the modifier are dropped");
-        assert_eq!(
-            world.read_key_count(),
-            2,
-            "the meter's key was counted already; the modifier's key is new"
-        );
-    }
+    use crate::testing;
 
     #[test]
     fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
-        let world = &mut load_docks_world(loader::run(Path::new(DOCKS_DIR)).unwrap());
+        let (defs, save) = testing::load_docks();
+        let world = &mut ecs::World::new(save, Arc::new(defs));
         world.open_round();
         let before = save::emit(world).unwrap();
         let point = world.build_savepoint();
@@ -343,36 +220,5 @@ mod tests {
         world.rollback(point);
         let after = save::emit(world).unwrap();
         assert_eq!(after, before, "her control type and place both go");
-    }
-
-    #[test]
-    fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
-        let world = &mut load_docks_world(loader::run(Path::new(DOCKS_DIR)).unwrap());
-        world.open_round();
-        let before = save::emit(world).unwrap();
-        let place = world
-            .places_mut()
-            .get_mut::<component::Flag>(&PlaceId::from("nowhere"))
-            .set("lit", true);
-        assert_eq!(
-            place,
-            Err(Reason::UnknownId),
-            "the pack has no place nowhere"
-        );
-        let path = world
-            .paths_mut()
-            .get_mut::<component::Flag>(&PathId::from("nowhere"))
-            .set("open", true);
-        assert_eq!(path, Err(Reason::UnknownId), "the pack has no path nowhere");
-        let story = world
-            .stories_mut()
-            .get_mut::<component::Flag>(&StoryId::from("nowhere"))
-            .set("lit", true);
-        assert_eq!(
-            story,
-            Err(Reason::UnknownId),
-            "the pack has no story nowhere"
-        );
-        assert_eq!(save::emit(world).unwrap(), before, "the save is unchanged");
     }
 }

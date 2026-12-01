@@ -1,6 +1,5 @@
 //! What one viewer is shown.
 
-use crate::ecs::component::Meter;
 use crate::ecs::component::Note;
 use crate::ecs::entity::globals;
 use crate::ecs::{self, component, Presence};
@@ -8,6 +7,7 @@ use crate::entity;
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
 use crate::rules::habits::list_whose_if_holds;
+use crate::rules::meter;
 use crate::session;
 use crate::Reason;
 pub(crate) use spookery_protocol::{ItemStack, MeterView};
@@ -172,11 +172,7 @@ fn list_shown_meters(
             let def = defs
                 .get_meter_def(entity_id.as_ref(), id)
                 .filter(|def| !def.hidden)?;
-            let value = world
-                .entities()
-                .get::<Meter>(entity_id)
-                .read_value(id)
-                .ok()?;
+            let value = meter::read_value(defs, world, entity_id, id).ok()?;
             Some(MeterView {
                 id: id.to_string(),
                 name: def.name.clone(),

@@ -212,10 +212,7 @@ fn a_round_stops_at_depth_4(world: &mut World) {
         vec![build_intent("raise-sun", "nell", "raise", None)],
     );
     let nell = entity::Id::Actor("nell".into());
-    let vigor = now
-        .entities()
-        .get::<component::Meter>(&nell)
-        .read_value("vigor");
+    let vigor = support::read_meter_value(&now, &nell, "vigor");
     assert_eq!(vigor, Ok(5), "four passes add 4");
 }
 

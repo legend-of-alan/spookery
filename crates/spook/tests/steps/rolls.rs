@@ -256,10 +256,10 @@ async fn play_shows_successes(world: &mut World, successes: usize) {
 #[then(expr = "{word}'s hp is {int}")]
 async fn hp_is(world: &mut World, actor: String, expected: i64) {
     let pack = host::find_pack(world).to_path_buf();
-    let id = spookery_engine::entity::Id::Actor(actor.as_str().into());
+    let entity_id = spookery_engine::entity::Id::Actor(actor.as_str().into());
     host::poll_until(&format!("{actor} hp {expected}"), async || {
         let now = replay_world(&pack);
-        match now.entities().get::<component::Meter>(&id).read_value("hp") {
+        match support::read_meter_value(&now, &entity_id, "hp") {
             Ok(hp) if hp == expected => Ok(()),
             got => Err(format!("hp {got:?}")),
         }

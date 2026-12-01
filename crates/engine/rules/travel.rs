@@ -140,7 +140,7 @@ pub(crate) fn open_conditional_paths(
         let intent = Intent::new(id, world.round_index, None, Source::Engine, "open", target);
         let kind = effect::Kind::Flag {
             entity_id: entity::Id::Path(path_def.id.clone()),
-            key: exit::OPEN_FLAG_ID.to_string(),
+            flag_id: exit::OPEN_FLAG_ID.to_string(),
             value: true,
         };
         opens.push((Effect::new(None, &intent.id, kind), intent));

@@ -20,13 +20,10 @@ fn give(now: &mut ecs::World, actor: &str, item: &str) {
     items.shift(item, 1, None).unwrap();
 }
 
-fn read_hp(pack: &Path, actor: &str) -> i64 {
+fn read_hp(pack: &Path, actor_id: &str) -> i64 {
     let now = support::replay_world(pack);
-    let id = spookery_engine::entity::Id::Actor(actor.into());
-    now.entities()
-        .get::<component::Meter>(&id)
-        .read_value("hp")
-        .unwrap()
+    let entity_id = spookery_engine::entity::Id::Actor(actor_id.into());
+    support::read_meter_value(&now, &entity_id, "hp").unwrap()
 }
 
 fn count(pack: &Path, actor: &str, item: &str) -> u32 {

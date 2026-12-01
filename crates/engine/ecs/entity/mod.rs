@@ -1,5 +1,5 @@
 //! The entities: each collection's stores and the components it registers, how rules spell any
-//! entity's id, and the borrowed form the defs' lookups take.
+//! entity's id, and the borrowed form the defs' `get_*` methods take.
 
 mod actors;
 pub mod component;
@@ -22,19 +22,23 @@ pub(crate) use stories::Stories;
 use crate::ecs::Save;
 use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
-use crate::pack_defs::PackDefs;
 
 /// A collection of entities: the actors, the places, the paths, the stories, or the one world.
 /// Its id type is its own, so an id of another collection does not compile.
 pub trait Collection {
     type Id: Ord + Clone + Debug + AsIdRef;
 
-    /// Whether `id` is one of this collection's entities. The save lists the actors; the pack's
-    /// `defs` define the places, the paths and the stories; the world always is.
-    fn contains(&self, defs: &PackDefs, id: &Self::Id) -> bool;
+    /// Whether a write may put a component on `id`: for an actor, only on one the save lists. The
+    /// pack defines the places, the paths and the stories, so rules check those ids first.
+    fn allows_write(&self, _: &Self::Id) -> bool {
+        true
+    }
 
-    /// Every one of this collection's entities, in id order, as `contains` lists them.
-    fn list_ids<'a>(&'a self, defs: &'a PackDefs) -> query::Ids<'a, Self>;
+    /// Every entity the save lists, in id order: the actors. No query walks another collection by
+    /// id alone.
+    fn list_ids(&self) -> query::Ids<'_, Self> {
+        Box::new(std::iter::empty())
+    }
 }
 
 /// How a collection keeps each component's store. Its module is private, so only the
@@ -96,7 +100,7 @@ use has;
 
 /// `$body`, with `$typed` the id in the collection `$id` names and `$entities` that collection,
 /// the field of the save `$save` (`&save` or `&mut save`). The one place an `entity::Id` picks
-/// its collection, except a meter's value, whose actor arm adds modifiers.
+/// its collection.
 macro_rules! in_collection {
     ($id:expr, [$($save:tt)+], |$entities:ident, $typed:ident| $body:expr) => {
         match $id {
@@ -118,13 +122,8 @@ pub(in crate::ecs) use in_collection;
 impl Collection for Save {
     type Id = pack_defs::entity::Id;
 
-    fn contains(&self, defs: &PackDefs, id: &Self::Id) -> bool {
-        in_collection!(id, [&self], |entities, id| entities.contains(defs, id))
-    }
-
-    /// None: an `entity::Id` is built from a collection's id, not stored, so no query walks it.
-    fn list_ids<'a>(&'a self, _: &'a PackDefs) -> query::Ids<'a, Self> {
-        Box::new(std::iter::empty())
+    fn allows_write(&self, id: &Self::Id) -> bool {
+        in_collection!(id, [&self], |entities, id| entities.allows_write(id))
     }
 }
 
@@ -142,7 +141,7 @@ impl fmt::Display for pack_defs::entity::Id {
     }
 }
 
-/// An entity by reference, for the defs' lookups: no id is cloned to ask what an entity
+/// An entity by reference, for the defs' `get_*` methods: no id is cloned to ask what an entity
 /// carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdRef<'a> {
@@ -153,7 +152,7 @@ pub enum IdRef<'a> {
     Global,
 }
 
-/// An entity's id, lent as the `IdRef` the defs' lookups take.
+/// An entity's id, lent as the `IdRef` the defs' `get_*` methods take.
 pub trait AsIdRef {
     fn as_id_ref(&self) -> IdRef<'_>;
 }
