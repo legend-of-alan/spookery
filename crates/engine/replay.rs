@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::diagnostic::{self, Diagnostic};
-use crate::ecs::{Presence, Save};
+use crate::game::{Presence, Save};
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::round;

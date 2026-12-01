@@ -11,9 +11,10 @@ use std::sync::Arc;
 use spookery_protocol::{CommandView, PlaceView};
 
 use crate::diagnostic;
-use crate::ecs::{self, component, Presence, Save};
+use crate::ecs;
 use crate::entity;
 use crate::game;
+use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::loader;
 use crate::pack_defs::budget::Budget;
@@ -264,7 +265,7 @@ impl<Lock> Session<Lock> {
         Ok(id.map(ActorId::from))
     }
 
-    pub fn world(&self) -> &ecs::World {
+    pub fn world(&self) -> &ecs::World<Save> {
         self.instance.world()
     }
 
@@ -274,11 +275,10 @@ impl<Lock> Session<Lock> {
     /// write the session's world.
     pub(crate) fn play_or_rollback<T>(
         &mut self,
-        play: impl FnOnce(&PackDefs, &mut ecs::World, &[Intent]) -> Result<T, Reason>,
+        play: impl FnOnce(&PackDefs, &mut ecs::World<Save>, &[Intent]) -> Result<T, Reason>,
     ) -> Result<T, Reason> {
         let (defs, world) = self.instance.split_mut();
-        let budget = &defs.budget;
-        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
+        world.open_round(defs.budget.max_state_keys_mutated);
         let savepoint = world.build_savepoint();
         let played = play(defs, world, &self.queue);
         match &played {
@@ -607,7 +607,7 @@ impl Session<()> {
 
 /// Seated players who hear this speech. A seated speaker is included.
 fn list_recipient_ids(
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     speaker: Option<&ActorId>,
     audience: &Audience,

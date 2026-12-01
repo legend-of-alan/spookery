@@ -86,7 +86,7 @@ its attempt's `total`, `success_at` and `partial_at`, then each effect as it
 runs. A `let:` id rolls once however often it is read, and an effect that
 does not run rolls nothing. A condition's value does not roll; dice there fail `spook check`. A change of who is present, and a migrate between rounds, verify too.
 A pack author can edit the pack's world, cast, or rules while a save exists,
-and migrate fits that save to the new canon.
+and migrate fits that save to the new pack files.
 Migrate may carry a hand edit of `save.yaml`. It writes a checkpoint of the
 migrated save, replay restarts from that checkpoint, and full verification
 trusts the edit and names it as `operator edit trusted at state_rev N`. A hand

@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Target};
 use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
@@ -67,7 +68,7 @@ pub(crate) fn run<'r>(
 
 fn resolve<'d>(
     defs: &'d PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     intent: &Intent,
 ) -> Resolution<'d> {
@@ -83,7 +84,12 @@ fn resolve<'d>(
 /// Fill an empty target from a preview of the intent's effects, a place it moves to, and
 /// its note recipients, so priority sees what it touches. A verb
 /// with no target keeps it empty: a filled one would make the gate refuse `SCHEMA`.
-fn stamp_target(defs: &PackDefs, world: &ecs::World, presence: &Presence, intent: &mut Intent) {
+fn stamp_target(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    presence: &Presence,
+    intent: &mut Intent,
+) {
     let (verb_id, hint) = (&intent.verb_id, gate::read_hint(&intent.target));
     let Some(actor_id) = &intent.actor_id else {
         return;
@@ -152,7 +158,7 @@ enum TouchRank {
 /// Player lines that share a priority keep the queue order. NPC ties shuffle.
 fn build_priority(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     intent: &Intent,
 ) -> Priority {
@@ -179,7 +185,7 @@ fn build_priority(
 
 fn touches_present_player(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     intent: &Intent,
 ) -> bool {

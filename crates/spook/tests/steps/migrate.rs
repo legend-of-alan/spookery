@@ -24,8 +24,8 @@ fn read_docks_pack_rev() -> String {
     spookery_engine::loader::hash(&root).unwrap()
 }
 
-#[when(expr = "a canon file gains a byte")]
-fn a_canon_file_gains_a_byte(world: &mut World) {
+#[when(expr = "a pack file gains a byte")]
+fn a_pack_file_gains_a_byte(world: &mut World) {
     let pack = host::find_pack(world);
     let mira = pack.join("cast/mira.md");
     let mut body = fs::read_to_string(&mira).unwrap();
@@ -70,7 +70,7 @@ async fn the_operator_migrates_twice(world: &mut World) {
     }
 }
 
-#[when(expr = "the save is hand edited and the canon gains a byte")]
+#[when(expr = "the save is hand edited and a pack file gains a byte")]
 fn the_save_is_hand_edited(world: &mut World) {
     let pack = host::find_pack(world);
     let now_path = pack.join("state/save.yaml");
@@ -78,7 +78,7 @@ fn the_save_is_hand_edited(world: &mut World) {
     text = text.replace("world_time: 1080", "world_time: 7");
     text = text.replace("    rowan: docks_shop\n", "    rowan: mira_rooms\n");
     fs::write(&now_path, text).unwrap();
-    a_canon_file_gains_a_byte(world);
+    a_pack_file_gains_a_byte(world);
 }
 
 #[when(expr = "the pack adds meter {string} with base {int}")]

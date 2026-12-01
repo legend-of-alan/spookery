@@ -1,50 +1,19 @@
-//! The walks over conditions, whether they hold, and the comparison they and `crosses:` make.
+//! Whether conditions hold, and the comparison they and `crosses:` make.
 
-use crate::ecs::component::Note;
-use crate::ecs::entity::globals;
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::entity;
+use crate::game::component::Note;
+use crate::game::entity::globals;
+use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs;
 use crate::pack_defs::cond::Cond;
 use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::expr::Expr;
 use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::rules::meter;
 use crate::Reason;
-
-impl Cond {
-    /// Calls `visit` on every leaf condition, walking into `all`, `any` and `not`.
-    pub(crate) fn visit<'a>(&'a self, mut visit: impl FnMut(&'a Cond)) {
-        fn walk<'a>(cond: &'a Cond, visit: &mut impl FnMut(&'a Cond)) {
-            match cond {
-                Cond::All(inner) | Cond::Any(inner) => {
-                    for cond in inner {
-                        walk(cond, visit);
-                    }
-                }
-                Cond::Not(inner) => walk(inner, visit),
-                leaf => visit(leaf),
-            }
-        }
-        walk(self, &mut visit);
-    }
-
-    /// Every number a leaf holds: an item count, a meter or player value, a cycle's bounds,
-    /// walking into `all`, `any` and `not`.
-    pub(crate) fn collect_exprs(&self) -> Vec<&Expr> {
-        let mut exprs = Vec::new();
-        self.visit(|cond| match cond {
-            Cond::HasItem { count: value, .. }
-            | Cond::Meter { value, .. }
-            | Cond::Players { value, .. } => exprs.push(value),
-            Cond::Cycle { from, to, .. } => exprs.extend([from, to]),
-            _ => {}
-        });
-        exprs
-    }
-}
 
 /// Every condition holds. A failed `has_item` is [`Reason::MissingItem`].
 pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> {
@@ -61,7 +30,7 @@ pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> 
 /// probe with no id.
 pub(crate) fn eval_if(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     actor_id: &ActorId,
     verb: &str,
@@ -112,10 +81,29 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let bound = eval::eval(context, value)?;
             Ok(op.holds(current, bound))
         }
-        Cond::Flag { of, id, is } => {
-            let entity_id = of.resolve_entity_id(context)?;
-            let flags = world.entities().get::<component::Flag>(&entity_id);
-            Ok(flags.contains(id) == *is)
+        Cond::Flag {
+            of,
+            id: flag_id,
+            is,
+        } => {
+            let is_set = match of.resolve_entity_id(context)? {
+                entity::Id::Actor(id) => {
+                    (world.actors().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Place(id) => {
+                    (world.places().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Path(id) => {
+                    (world.paths().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Story(id) => {
+                    (world.stories().get::<component::Flag>(&id)).contains(flag_id)
+                }
+                entity::Id::Global => {
+                    (world.globals().get::<component::Flag>(&globals::Id)).contains(flag_id)
+                }
+            };
+            Ok(is_set == *is)
         }
         Cond::At { subject, place_id } => {
             let actor_id = subject.resolve_actor_id(context)?;

@@ -1,7 +1,8 @@
 //! The numbers in a cost, whether an actor can pay it, paying it, and how long it takes.
 
-use crate::ecs::component::{self, Component, Meter};
-use crate::ecs::{self, change, Presence};
+use crate::ecs::{self, Component as _};
+use crate::game::component::{self, Meter};
+use crate::game::{change, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs;
 use crate::pack_defs::cost::Cost;
@@ -68,7 +69,7 @@ pub(crate) fn read_ticks(context: &Context, cost: &Cost) -> Result<u64, Reason> 
 /// cost of 0 leaves the meter as it was and still counts against the key budget.
 pub(crate) fn pay(
     defs: &PackDefs,
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     presence: &Presence,
     intent: &Intent,
     cost: &Cost,

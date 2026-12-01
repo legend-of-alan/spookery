@@ -2,7 +2,8 @@
 
 use spookery_protocol::{CommandView, PlaceView, Seat, COMMANDS};
 
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::game::{component, Presence, Save};
 use crate::intent::Target;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Scope, TargetKind};
@@ -18,7 +19,7 @@ use crate::Reason;
 /// player reads. Cost is not checked.
 pub(crate) fn build_help(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     actor_id: &ActorId,
 ) -> Result<Vec<CommandView>, Reason> {
@@ -82,7 +83,7 @@ pub(crate) fn build_help(
 /// actors or items among `ids`, or the places they visited.
 fn list_target_ids(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
     kind: TargetKind,
     ids: &[NamedId],
@@ -129,7 +130,7 @@ fn list_target_ids(
 /// there last. Where an exit goes, its ticks and whether it is locked are read now.
 pub(crate) fn build_map(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
     is_kept: impl Fn(&str) -> bool,
 ) -> Result<Vec<PlaceView>, Reason> {
@@ -160,7 +161,7 @@ pub(crate) fn build_map(
 /// `recovering until tick 1300` in a cooldown.
 pub(crate) fn build_busy_line(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
 ) -> Option<String> {
     let act = world.actors().get::<component::Act>(actor_id);
@@ -190,7 +191,11 @@ fn build_gerund(verb: &str) -> String {
 }
 
 /// Place prose for this actor's current place.
-pub(crate) fn build_place_prose(defs: &PackDefs, world: &ecs::World, actor_id: &ActorId) -> String {
+pub(crate) fn build_place_prose(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    actor_id: &ActorId,
+) -> String {
     let place_id = world.actors().get::<component::Place>(actor_id).place_id();
     let Some(def) = place_id.and_then(|place_id| defs.places.get(place_id)) else {
         return String::new();

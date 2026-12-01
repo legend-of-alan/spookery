@@ -5,12 +5,12 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 pub(crate) use spookery_engine::testing::*;
-use spookery_engine::{component, ecs, entity, Meter};
+use spookery_engine::{component, ecs, entity, globals, Meter, Save};
 
 /// Change `actor_id`'s meter `meter_id` as `edit` says, through the writer.
 pub(crate) fn edit_meter(
     defs: &PackDefs,
-    now: &mut ecs::World,
+    now: &mut ecs::World<Save>,
     actor_id: &str,
     meter_id: &str,
     edit: impl FnOnce(&mut Meter),
@@ -19,18 +19,22 @@ pub(crate) fn edit_meter(
     let meter = read_meter(defs, now, &entity_id, meter_id);
     let mut meter = meter.unwrap_or_else(|err| panic!("{actor_id} has no {meter_id}: {err}"));
     edit(&mut meter);
-    (now.entities_mut().get_mut::<Meter>(&entity_id))
+    (now.actors_mut().get_mut::<Meter>(&actor_id.into()))
         .set(meter_id, Some(meter))
         .unwrap();
 }
 
 /// Give `id` meter `key` at `base`, with no offset, through the writer.
-pub(crate) fn put_meter(now: &mut ecs::World, id: &entity::Id, key: &str, base: i64) {
-    let meter = Meter { base, offset: 0 };
-    now.entities_mut()
-        .get_mut::<component::Meter>(id)
-        .set(key, Some(meter))
-        .unwrap();
+pub(crate) fn put_meter(now: &mut ecs::World<Save>, id: &entity::Id, key: &str, base: i64) {
+    let meter = Some(Meter { base, offset: 0 });
+    let put = match id {
+        entity::Id::Actor(id) => now.actors_mut().get_mut::<Meter>(id).set(key, meter),
+        entity::Id::Place(id) => now.places_mut().get_mut::<Meter>(id).set(key, meter),
+        entity::Id::Path(id) => now.paths_mut().get_mut::<Meter>(id).set(key, meter),
+        entity::Id::Story(id) => now.stories_mut().get_mut::<Meter>(id).set(key, meter),
+        entity::Id::Global => (now.globals_mut().get_mut::<Meter>(&globals::Id)).set(key, meter),
+    };
+    put.unwrap();
 }
 
 /// The save at `pack`'s journal tip, as its file holds it.
@@ -40,14 +44,15 @@ pub(crate) fn read_save_json(pack: &Path) -> serde_json::Value {
 
 /// Edit the save as its file holds it, for a fixture no writer makes, such as a count set
 /// outright.
-pub(crate) fn edit_as_saved(now: &mut ecs::World, edit: impl FnOnce(&mut serde_json::Value)) {
+pub(crate) fn edit_as_saved(now: &mut ecs::World<Save>, edit: impl FnOnce(&mut serde_json::Value)) {
     let mut save = serde_json::to_value(&**now).unwrap();
     edit(&mut save);
-    **now = serde_json::from_value(save).unwrap_or_else(|err| panic!("edited save: {err}"));
+    let save = serde_json::from_value(save).unwrap_or_else(|err| panic!("edited save: {err}"));
+    *now = ecs::World::new(save);
 }
 
 /// Leave `id`, an actor or a place, holding `count` of `item`, through the writer.
-pub(crate) fn put_items(now: &mut ecs::World, id: &entity::Id, item: &str, count: u32) {
+pub(crate) fn put_items(now: &mut ecs::World<Save>, id: &entity::Id, item: &str, count: u32) {
     let to_count = |have: Option<&u32>| i64::from(count) - i64::from(have.copied().unwrap_or(0));
     let put = match id {
         entity::Id::Actor(actor) => {

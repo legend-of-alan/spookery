@@ -4,7 +4,7 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use spookery::protocol::{self, ChangeView};
 use spookery_engine::testing::replay_world;
-use spookery_engine::{self as engine, ecs, entity, Presence};
+use spookery_engine::{self as engine, ecs, entity, globals, Presence, Save};
 use spookery_engine::{component, emit_save, parse_save};
 
 use super::common::{add_verb, read_flags, replace_in_file, write_tide_story};
@@ -106,8 +106,8 @@ rules:
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
         insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
-        let nell = entity::Id::Actor("nell".into());
-        now.entities_mut()
+        let nell = "nell".into();
+        now.actors_mut()
             .get_mut::<component::Flag>(&nell)
             .set("found_key", true)
             .unwrap();
@@ -477,7 +477,7 @@ fn nell_sets_the_tide(world: &mut World) {
 }
 
 /// The flags the world holds, in name order, for a failure message.
-pub(crate) fn read_world_flags(world: &ecs::World) -> Vec<String> {
+pub(crate) fn read_world_flags(world: &ecs::World<Save>) -> Vec<String> {
     let globals = world.globals().query::<&component::Flag>();
     let flags = globals.iter().flat_map(|entry| entry.iter_with_id());
     flags.map(|(_, flag, ())| flag.to_string()).collect()
@@ -486,7 +486,7 @@ pub(crate) fn read_world_flags(world: &ecs::World) -> Vec<String> {
 #[then(expr = "the world has flag {word}")]
 fn the_world_has_flag(world: &mut World, flag: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
+    let flags = now.globals().get::<component::Flag>(&globals::Id);
     assert!(flags.contains(&flag), "{:?}", read_world_flags(&now));
 }
 
@@ -736,7 +736,7 @@ fn play_and_keep_summaries(
     world.pack = Some(pack);
 }
 
-pub(crate) fn set_place(now: &mut ecs::World, id: &str, place: &str) {
+pub(crate) fn set_place(now: &mut ecs::World<Save>, id: &str, place: &str) {
     now.actors_mut()
         .get_mut::<component::Place>(&id.into())
         .set(place)
@@ -830,7 +830,7 @@ Nell walks the docks.
 }
 
 fn insert_actor_copy(
-    now: &mut ecs::World,
+    now: &mut ecs::World<Save>,
     seated: &mut Presence,
     (from, id): (&str, &str),
     place: &str,
@@ -838,16 +838,15 @@ fn insert_actor_copy(
     let (from, to) = (from.into(), id.into());
     now.actors_mut().copy_actor(&from, &to, place).unwrap();
     let flags = read_flags(now, id);
-    let copy = entity::Id::Actor(to);
-    let mut actors = now.entities_mut();
+    let mut actors = now.actors_mut();
     for key in flags {
         actors
-            .get_mut::<component::Flag>(&copy)
+            .get_mut::<component::Flag>(&to)
             .set(&key, false)
             .unwrap();
     }
     actors
-        .get_mut::<component::Meter>(&copy)
+        .get_mut::<component::Meter>(&to)
         .set("assassination_debt", None)
         .unwrap();
     set_present(seated, &[id]);
@@ -857,7 +856,7 @@ fn insert_actor_copy(
 pub(crate) fn edit_table(
     world: &mut World,
     pack: &Path,
-    edit: impl FnOnce(&mut ecs::World, &mut Presence),
+    edit: impl FnOnce(&mut ecs::World<Save>, &mut Presence),
 ) {
     let path = pack.join("state/save.yaml");
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
@@ -865,7 +864,7 @@ pub(crate) fn edit_table(
     let mut seated = Presence::default();
     edit(&mut now, &mut seated);
     remember_presence(world, pack, seated);
-    now.pack_rev = spookery_engine::loader::hash(pack).unwrap();
+    now.set_pack_rev(spookery_engine::loader::hash(pack).unwrap());
     fs::write(path, emit_save(&now).unwrap()).unwrap();
 }
 
@@ -883,7 +882,7 @@ fn get_presence(world: &World, pack: &Path) -> Option<Presence> {
 }
 
 pub(crate) struct PlayedRound {
-    now: ecs::World,
+    now: ecs::World<Save>,
     reports: Vec<engine::roll::Report>,
     pub(crate) changed_keys: Vec<String>,
     pub(crate) seen: Vec<(String, Vec<String>)>,
@@ -896,7 +895,7 @@ fn play(
     world: &mut World,
     pack: &Path,
     intents: Vec<protocol::QueueArgs>,
-) -> (ecs::World, Vec<engine::roll::Report>) {
+) -> (ecs::World<Save>, Vec<engine::roll::Report>) {
     let played = play_round(world, pack, intents);
     (played.now, played.reports)
 }

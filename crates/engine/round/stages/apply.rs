@@ -1,6 +1,6 @@
 //! Start each action: gate it again, pay for it, and end it now or leave it pending.
 
-use crate::ecs::{component, PendingAction};
+use crate::game::component::{self, PendingAction};
 use crate::intent::Intent;
 use crate::pack_defs::rule::Rule;
 use crate::rules::context::Context;

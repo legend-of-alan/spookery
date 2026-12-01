@@ -2,10 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::change::{self, Change, ChangeValue};
-use crate::ecs::component::{Component, Mut, Ref};
-use crate::ecs::prelude::*;
-use crate::ecs::{entity, Reader, Writer};
+use crate::ecs;
+use crate::game::change::{self, Change, ChangeValue};
+use crate::game::entity;
+use crate::game::prelude::*;
 use crate::intent::Target;
 use crate::pack_defs::entity::ActorId;
 use crate::Reason;
@@ -34,7 +34,7 @@ static NOT_ACTED: Act = Act {
 
 /// Its change keys name what moved instead: `busy`, `last_act_round` or an act window's count,
 /// such as `actor_busy rowan`.
-impl Component for Act {
+impl ecs::Component for Act {
     type Value = Act;
     const ID: &'static str = "act";
 }
@@ -48,9 +48,9 @@ impl Act {
     const LIVE_ACTS_THIS_WINDOW: &'static str = "live_acts_this_window";
 }
 
-impl<'a> Ref<'a, entity::Actors, Act> {
+impl<'w> ecs::Ref<'w, entity::Actors, Act> {
     /// The actor's action state: its save row, or `NOT_ACTED` when it has none.
-    pub fn get(&self) -> &'a Act {
+    pub fn get(&self) -> &'w Act {
         self.store().get(self.id).unwrap_or(&NOT_ACTED)
     }
 
@@ -62,7 +62,7 @@ impl<'a> Ref<'a, entity::Actors, Act> {
     }
 }
 
-impl Mut<'_, entity::Actors, Act> {
+impl ecs::Mut<'_, entity::Actors, Act> {
     /// The one write to the actor's action state: `edit` made to what they hold, reporting the
     /// change under `component_id` as `read` reads the action state before and after. An action
     /// state back at `NOT_ACTED` leaves the save.
@@ -81,7 +81,7 @@ impl Mut<'_, entity::Actors, Act> {
         let change = Change::new(key, before, read(&next));
         let next = (next != NOT_ACTED).then_some(next);
         let (id, (acts, transaction)) = (self.id.clone(), self.store_mut());
-        acts.set(transaction, id, next, [change.into()])
+        Ok(acts.set(transaction, id, next, [change.into()])?)
     }
 
     /// Keep the actor busy until `until`, on `pending` while an action is under way and on
@@ -122,10 +122,10 @@ impl Mut<'_, entity::Actors, Act> {
     }
 }
 
-impl Writer<'_, entity::Actors> {
+impl ecs::Writer<'_, entity::Actors> {
     /// Set the `window` count back to 0 on every actor.
     pub(crate) fn reset_window_count(&mut self, window: WindowCount) -> Result<(), Reason> {
-        let actors = Reader::new(&*self.components).query::<ActorId>();
+        let actors = self.reader().query::<ActorId>();
         let actor_ids: Vec<ActorId> = actors.iter().cloned().collect();
         for actor_id in &actor_ids {
             let read = |act: &Act| Some(build_count_value(window.get(act).into()));

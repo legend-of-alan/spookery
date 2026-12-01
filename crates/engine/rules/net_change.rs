@@ -4,8 +4,9 @@ use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 
 use crate::ecs;
-use crate::ecs::change::{self, Change, ChangeValue};
-use crate::ecs::component::Meter;
+use crate::game::change::{self, Change, ChangeValue};
+use crate::game::component::Meter;
+use crate::game::Save;
 use crate::pack_defs::PackDefs;
 use crate::rules::{meter, modifier};
 use crate::Reason;
@@ -13,7 +14,7 @@ use crate::Reason;
 /// The changes since the last take, one per key from its first value to its last, less the
 /// keys that came back to where they were, in key order. A meter reads as rules read it,
 /// before its first write since the last take and now. The counted keys stay.
-pub(crate) fn take(defs: &PackDefs, world: &mut ecs::World) -> Vec<Change> {
+pub(crate) fn take(defs: &PackDefs, world: &mut ecs::World<Save>) -> Vec<Change> {
     let mut net = BTreeMap::new();
     let mut meters_before: BTreeMap<_, (Option<Option<Meter>>, Option<_>)> = BTreeMap::new();
     for report in world.take_reports() {
@@ -30,6 +31,7 @@ pub(crate) fn take(defs: &PackDefs, world: &mut ecs::World) -> Vec<Change> {
             change::Report::Modifiers(key, sum) => {
                 (meters_before.entry(key).or_default().1).get_or_insert(sum);
             }
+            change::Report::Memory(_) => {}
         }
     }
     for (key, (row, sum)) in meters_before {
@@ -46,7 +48,7 @@ pub(crate) fn take(defs: &PackDefs, world: &mut ecs::World) -> Vec<Change> {
 /// write handed them over and from the meter as it is where none did; and as it is now.
 fn build_meter_change(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     key: change::Key,
     previous_row: Option<Option<Meter>>,
     previous_sum: Option<Result<i64, Reason>>,
@@ -68,7 +70,7 @@ fn build_meter_change(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ecs::component::Modifier;
+    use crate::game::component::Modifier;
     use crate::pack_defs;
     use crate::pack_defs::entity::ActorId;
     use crate::testing;
@@ -83,15 +85,15 @@ mod tests {
         };
         defs.modifiers.insert("fatigue".to_string(), fatigue);
         let mut world = ecs::World::new(save);
-        let budget = &defs.budget;
-        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
+        world.open_round(defs.budget.max_state_keys_mutated);
         let mira = ActorId::from("mira");
         let entity_id = pack_defs::entity::Id::Actor(mira.clone());
         for delta in [-1, 1] {
             let shifted = meter::shift(&defs, &mut world, &entity_id, "rest", delta);
             shifted.expect("rest moves");
         }
-        let read_rest = |world: &ecs::World| meter::read_value(&defs, world, &entity_id, "rest");
+        let read_rest =
+            |world: &ecs::World<Save>| meter::read_value(&defs, world, &entity_id, "rest");
         assert_eq!(read_rest(&world), Ok(3));
         let changes = take(&defs, &mut world);
         assert_eq!(changes, [], "the key that came back is dropped");

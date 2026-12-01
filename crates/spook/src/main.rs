@@ -75,7 +75,7 @@ enum Command {
         /// Pack directory.
         pack: PathBuf,
     },
-    /// Store the current canon hash in the save.
+    /// Store the current pack hash in the save.
     #[cfg(feature = "host")]
     Migrate {
         /// Pack directory.

@@ -7,11 +7,11 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::ecs::component::ActorLocation;
-use crate::ecs::component::Note;
-use crate::ecs::entity::globals;
-use crate::ecs::{self, component, MemoryLine, Presence};
+use crate::ecs;
 use crate::entity;
+use crate::game::component::{ActorLocation, Note};
+use crate::game::entity::globals;
+use crate::game::{change, component, Presence, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -184,7 +184,7 @@ impl Effect {
     pub(crate) fn apply(
         self,
         defs: &PackDefs,
-        world: &mut ecs::World,
+        world: &mut ecs::World<Save>,
         presence: &Presence,
         intent: &Intent,
     ) -> Result<(), Reason> {
@@ -245,7 +245,7 @@ impl Effect {
                 actor_id,
                 tags,
                 text,
-            } => remember(world, intent, &actor_id, tags, text),
+            } => remember(defs, world, intent, &actor_id, tags, text),
             Kind::Flag {
                 entity_id,
                 flag_id,
@@ -262,7 +262,24 @@ impl Effect {
                 if flag_id.is_empty() || !can_hold_flag {
                     return Err(Reason::UnknownId);
                 }
-                (world.entities_mut().get_mut::<component::Flag>(&entity_id)).set(&flag_id, value)
+                match &entity_id {
+                    entity::Id::Actor(id) => {
+                        (world.actors_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
+                    }
+                    entity::Id::Place(id) => {
+                        (world.places_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
+                    }
+                    entity::Id::Path(id) => {
+                        (world.paths_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
+                    }
+                    entity::Id::Story(id) => {
+                        (world.stories_mut().get_mut::<component::Flag>(id)).set(&flag_id, value)
+                    }
+                    entity::Id::Global => {
+                        (world.globals_mut().get_mut::<component::Flag>(&globals::Id))
+                            .set(&flag_id, value)
+                    }
+                }
             }
             Kind::Note {
                 note_id,
@@ -281,8 +298,7 @@ impl Effect {
                     place_id,
                     text,
                 };
-                let mut globals = world.globals_mut();
-                globals.get_mut::<Note>(&globals::Id).leave(&note_id, note)
+                (world.globals_mut().get_mut::<Note>(&globals::Id)).leave(&note_id, note)
             }
             Kind::Narrate { .. } => Ok(()),
         }
@@ -323,7 +339,7 @@ fn matches_viewer(intent: &Intent, effect: &Effect) -> bool {
 /// only while a player is seated.
 fn move_to(
     defs: &PackDefs,
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     presence: &Presence,
     intent: &Intent,
     actor_id: &ActorId,
@@ -348,7 +364,8 @@ fn move_to(
 }
 
 fn remember(
-    world: &mut ecs::World,
+    defs: &PackDefs,
+    world: &mut ecs::World<Save>,
     intent: &Intent,
     actor_id: &ActorId,
     mut tags: Vec<String>,
@@ -360,32 +377,33 @@ fn remember(
     if text.as_ref().is_some_and(|text| text.chars().count() > 240) {
         return Err(Reason::Schema);
     }
-    world.count_memory_write()?;
-    ecs::sort_unique(&mut tags);
-    world.push_memory(MemoryLine {
+    if world.list_memories().count() as u64 >= defs.budget.max_memory_writes {
+        return Err(Reason::Budget);
+    }
+    tags.sort();
+    tags.dedup();
+    let line = change::MemoryLine {
         round_index: world.round_index,
         actor_id: actor_id.clone(),
         intent_id: intent.id.clone(),
         tags,
         text,
-    });
-    Ok(())
+    };
+    Ok(world.report(change::Report::Memory(line))?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::intent::{Source, Target};
-    use crate::store::save;
     use crate::testing;
 
     #[test]
     fn a_flag_goes_only_on_a_place_path_or_story_the_pack_defines() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
-        let budget = &defs.budget;
-        world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
-        let before = save::emit(world).unwrap();
+        world.open_round(defs.budget.max_state_keys_mutated);
+        let before = serde_json::to_string(&**world).unwrap();
         let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
         for (entity_id, flag_id) in [
             (entity::Id::Place("nowhere".into()), "lit"),
@@ -402,6 +420,7 @@ mod tests {
             let applied = effect.apply(&defs, world, &Presence::default(), &intent);
             assert_eq!(applied, Err(Reason::UnknownId), "{message}");
         }
-        assert_eq!(save::emit(world).unwrap(), before, "the save is unchanged");
+        let after = serde_json::to_string(&**world).unwrap();
+        assert_eq!(after, before, "the save is unchanged");
     }
 }

@@ -13,10 +13,12 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use crate::ecs::change::{self, Change, ChangeValue};
-use crate::ecs::component::{self, ActorLocation, Component, Meter};
-use crate::ecs::{self, Presence, WindowCount};
+use crate::ecs::{self, Component as _};
 use crate::entity;
+use crate::game::change::{self, Change, ChangeValue};
+use crate::game::component::{self, ActorLocation, Meter, WindowCount};
+use crate::game::entity::globals;
+use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::loader;
 use crate::pack_defs;
@@ -110,8 +112,15 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let mut world = parse_world(&opened_save);
     for (entity_id, meter_id) in &carried {
         let def = defs.get_meter_def(entity_id.as_ref(), meter_id);
-        let base = Meter::from_def(def.expect("the meter's def"));
-        let put = (world.entities_mut().get_mut::<Meter>(entity_id)).set(meter_id, Some(base));
+        let base = Some(Meter::from_def(def.expect("the meter's def")));
+        let put = match entity_id {
+            entity::Id::Place(id) => world.places_mut().get_mut::<Meter>(id).set(meter_id, base),
+            entity::Id::Story(id) => world.stories_mut().get_mut::<Meter>(id).set(meter_id, base),
+            entity::Id::Global => {
+                (world.globals_mut().get_mut::<Meter>(&globals::Id)).set(meter_id, base)
+            }
+            _ => unreachable!("no case carries a meter on {entity_id}"),
+        };
         put.expect("the meter goes on");
     }
     world.accept();
@@ -126,7 +135,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
 
 /// A savepoint, with the save text and the counted keys as they were when it was taken.
 struct OpenSavepoint {
-    point: crate::ecs::Savepoint,
+    point: ecs::Savepoint<Save>,
     saved: String,
     key_count: usize,
 }
@@ -134,11 +143,10 @@ struct OpenSavepoint {
 fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
     let mut world = parse_world(start_save);
-    let budget = &defs.budget;
-    world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
+    world.open_round(defs.budget.max_state_keys_mutated);
     let intent = build_mira_intent();
     let mira = ActorId::from("mira");
-    let build_open_savepoint = |world: &ecs::World| OpenSavepoint {
+    let build_open_savepoint = |world: &ecs::World<Save>| OpenSavepoint {
         point: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
         key_count: world.read_key_count(),
@@ -212,7 +220,7 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
     Ok(())
 }
 
-fn roll_back(world: &mut ecs::World, savepoint: OpenSavepoint) -> Result<(), TestCaseError> {
+fn roll_back(world: &mut ecs::World<Save>, savepoint: OpenSavepoint) -> Result<(), TestCaseError> {
     world.rollback(savepoint.point);
     let now = save::emit(world).expect("the save writes");
     if now != savepoint.saved {
@@ -235,11 +243,11 @@ fn roll_back(world: &mut ecs::World, savepoint: OpenSavepoint) -> Result<(), Tes
 /// value it had at the last take and the value it has now.
 fn check_changed_meters_reported(
     defs: &PackDefs,
-    taken: &ecs::World,
-    now: &ecs::World,
+    taken: &ecs::World<Save>,
+    now: &ecs::World<Save>,
     changes: &[Change],
 ) -> Result<(), TestCaseError> {
-    let read_value = |world: &ecs::World, actor_id: &ActorId, meter_id: &str| {
+    let read_value = |world: &ecs::World<Save>, actor_id: &ActorId, meter_id: &str| {
         let entity_id = entity::Id::Actor(actor_id.clone());
         let value = meter::read_value(defs, world, &entity_id, meter_id);
         value.ok().map(ChangeValue::Number)
@@ -267,7 +275,7 @@ fn check_changed_meters_reported(
     Ok(())
 }
 
-fn build_effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
+fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
     let mira = ActorId::from("mira");
     let kind = match step {
         Step::Item(entity_id, id, delta) => {

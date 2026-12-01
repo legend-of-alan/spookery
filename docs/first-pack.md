@@ -32,7 +32,7 @@ meters:
 
 `rules/budget.yaml` uses the same counters as the docks pack and sets `idle: on`, so the host still wakes with every seat empty.
 
-`state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `world/`, `cast/`, and `rules/` only. `spook new` computes it. Leave that line for `spook migrate` when the canon changes.
+`state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `world/`, `cast/`, and `rules/` only. `spook new` computes it. Leave that line for `spook migrate` when the pack files change.
 
 ## Add a place
 
@@ -112,7 +112,7 @@ A habit is a rule on the cast file with `when: habit`. The cast file keeps a `# 
 
 ## Check, migrate, and play
 
-The canon changed, so `pack_rev` no longer matches. The save edit is also not the canonical text until migrate rewrites it. Stop `spook run` first. While it serves the pack, migrate exits 1 with `COMMIT_CONFLICT` and writes nothing.
+The pack files changed, so `pack_rev` no longer matches. The save edit is also not the canonical text until migrate rewrites it. Stop `spook run` first. While it serves the pack, migrate exits 1 with `COMMIT_CONFLICT` and writes nothing.
 
 ```sh
 spook check --json /tmp/mypack

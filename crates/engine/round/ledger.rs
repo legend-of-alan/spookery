@@ -1,6 +1,6 @@
 //! What a round writes down.
 
-use crate::ecs::change::Change;
+use crate::game::change::Change;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;

@@ -2,8 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::ecs::component::{self, Component, Meter, Modifier};
-use crate::ecs::{self, change};
+use crate::ecs::{self, Component as _};
+use crate::game::component::{self, Meter, Modifier};
+use crate::game::{change, Save};
 use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
@@ -15,7 +16,7 @@ use crate::Reason;
 /// with the stack on, then the modifier's own key is counted: the order the budget refuses in.
 pub(crate) fn apply(
     defs: &PackDefs,
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     actor_id: &ActorId,
     modifier_id: &str,
     add: i64,
@@ -103,7 +104,7 @@ pub(crate) fn is_defined(
 
 /// What `entity_id`'s modifiers add to meter `meter_id`. Only an actor holds modifiers.
 pub(crate) fn sum(
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     entity_id: &pack_defs::entity::Id,
     meter_id: &str,
 ) -> Result<i64, Reason> {

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery_engine::testing as support;
-use spookery_engine::{component, entity, Presence};
+use spookery_engine::{component, globals, Presence};
 
 use super::round_play;
 use crate::World;
@@ -242,7 +242,7 @@ fn the_watch_ran(world: &mut World) {
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     assert!(saved
         .world()
-        .entities()
-        .get::<component::Flag>(&entity::Id::Global)
+        .globals()
+        .get::<component::Flag>(&globals::Id)
         .contains("creaked"));
 }

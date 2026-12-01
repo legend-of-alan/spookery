@@ -19,6 +19,20 @@ pub enum Id {
     Global,
 }
 
+/// The entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>`
+/// or `world`.
+impl fmt::Display for Id {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Actor(id) => write!(f, "{id}"),
+            Self::Place(id) => write!(f, "place:{id}"),
+            Self::Path(id) => write!(f, "path:{id}"),
+            Self::Story(id) => write!(f, "story:{id}"),
+            Self::Global => write!(f, "world"),
+        }
+    }
+}
+
 /// Declares `$id_type`, the id of an entity in one collection: a string saved as itself, which an
 /// id from another collection cannot stand in for.
 macro_rules! string_id {

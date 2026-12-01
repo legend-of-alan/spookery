@@ -14,8 +14,9 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use crate::ecs::{self, component};
+use crate::ecs;
 use crate::entity;
+use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::pack_defs::PackDefs;
@@ -68,16 +69,15 @@ fn apply_changes(
     start_save: &str,
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
-    let nobody = ecs::Presence::default();
+    let nobody = Presence::default();
     let defs = session.defs();
     let mut world = parse_world(start_save);
-    let budget = &defs.budget;
-    world.open_round(budget.max_state_keys_mutated, budget.max_memory_writes);
+    world.open_round(defs.budget.max_state_keys_mutated);
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");
         let known = is_known_entity(defs, &world, &step.entity_id);
-        let count = count_of(&world, &step.entity_id, &step.id);
+        let count = count_item(&world, &step.entity_id, &step.id);
         let outcome = build_item_effect(step).apply(defs, &mut world, &nobody, &intent);
         assert_no_stored_zero(&world)?;
         if !known {
@@ -91,7 +91,7 @@ fn apply_changes(
             assert_same_save(&world, &before)?;
             continue;
         }
-        let got = count_of(&world, &step.entity_id, &step.id);
+        let got = count_item(&world, &step.entity_id, &step.id);
         if takes_more_than_count(count, step.delta) {
             return fail(format!(
                 "taking {} from {count} of {} was accepted and the count is {got}",
@@ -113,7 +113,7 @@ fn fail(message: impl Into<String>) -> Result<(), TestCaseError> {
     Err(TestCaseError::fail(message.into()))
 }
 
-fn assert_same_save(world: &ecs::World, before: &str) -> Result<(), TestCaseError> {
+fn assert_same_save(world: &ecs::World<Save>, before: &str) -> Result<(), TestCaseError> {
     if save::emit(world).as_deref() == Ok(before) {
         Ok(())
     } else {
@@ -122,7 +122,7 @@ fn assert_same_save(world: &ecs::World, before: &str) -> Result<(), TestCaseErro
 }
 
 /// A stored count is a `u32`, so it cannot be negative. A count of 0 is omitted.
-fn assert_no_stored_zero(world: &ecs::World) -> Result<(), TestCaseError> {
+fn assert_no_stored_zero(world: &ecs::World<Save>) -> Result<(), TestCaseError> {
     let actor_items = world.actors().query::<&component::Item>();
     for (actor_id, item_id, count) in actor_items.iter().flat_map(|entry| entry.iter_with_id()) {
         if *count == 0 {
@@ -138,7 +138,7 @@ fn assert_no_stored_zero(world: &ecs::World) -> Result<(), TestCaseError> {
     Ok(())
 }
 
-fn is_known_entity(defs: &PackDefs, world: &ecs::World, entity_id: &entity::Id) -> bool {
+fn is_known_entity(defs: &PackDefs, world: &ecs::World<Save>, entity_id: &entity::Id) -> bool {
     match entity_id {
         entity::Id::Actor(id) => world.actors().contains(id),
         entity::Id::Place(id) => defs.places.contains_key(id),
@@ -146,7 +146,7 @@ fn is_known_entity(defs: &PackDefs, world: &ecs::World, entity_id: &entity::Id) 
     }
 }
 
-fn count_of(world: &ecs::World, entity_id: &entity::Id, id: &str) -> u32 {
+fn count_item(world: &ecs::World<Save>, entity_id: &entity::Id, id: &str) -> u32 {
     match entity_id {
         entity::Id::Actor(actor_id) => world
             .actors()

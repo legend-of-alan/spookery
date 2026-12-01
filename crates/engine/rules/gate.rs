@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 use spookery_protocol::is_named;
 
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs;
 use crate::pack_defs::entity::ActorId;
@@ -45,7 +46,7 @@ impl Refusal {
 /// `NOT_IN_SPEC` for it and `UNKNOWN_VERB` for anyone else.
 pub(crate) fn pick<'d>(
     defs: &'d PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
     source: Source,
     verb_id: &str,
@@ -80,7 +81,7 @@ pub(crate) fn read_hint(target: &Target) -> Option<&str> {
 /// place.
 pub(crate) fn find_verb_rule<'d>(
     defs: &'d PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
     verb_id: &str,
     hint: Option<&str>,
@@ -252,7 +253,7 @@ impl NamedId {
 /// names its own actor.
 pub(crate) fn list_ids(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     presence: &Presence,
     actor_id: &ActorId,
 ) -> Vec<NamedId> {

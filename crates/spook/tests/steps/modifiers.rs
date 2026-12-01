@@ -510,9 +510,9 @@ fn rowan_pays_one_vigor(world: &mut World) {
 }
 
 fn is_strained(pack: &Path, flag: &str) -> bool {
-    let strain = entity::Id::Story("strain".into());
+    let strain = "strain".into();
     replay_world(pack)
-        .entities()
+        .stories()
         .get::<component::Flag>(&strain)
         .contains(flag)
 }

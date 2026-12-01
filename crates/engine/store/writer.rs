@@ -5,7 +5,8 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::diagnostic;
-use crate::ecs::{self, sort_unique};
+use crate::ecs;
+use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::pack_defs::PackDefs;
@@ -30,7 +31,7 @@ pub struct Outcome {
 pub(crate) fn commit_round(
     root: &Path,
     defs: &PackDefs,
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     record: RoundRecord,
     write_guard: &WriteGuard,
 ) -> Result<Outcome, Reason> {
@@ -78,7 +79,7 @@ pub(crate) fn commit_round(
 pub(crate) fn commit_migrate(
     root: &Path,
     defs: &PackDefs,
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     edited: bool,
     pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
@@ -89,7 +90,8 @@ pub(crate) fn commit_migrate(
     let stale_modifiers = save::find_stale_modifiers(defs, world).into_iter();
     let mut dropped_modifiers: Vec<String> =
         stale_modifiers.map(|(_, id, _)| id.to_string()).collect();
-    sort_unique(&mut dropped_modifiers);
+    dropped_modifiers.sort();
+    dropped_modifiers.dedup();
     let mut record = MigrateRecord {
         pack_rev_before,
         pack_rev_after,
@@ -142,7 +144,7 @@ pub(crate) fn commit_migrate(
 /// checkpoint's chain.
 fn commit_checkpoint(
     line: String,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     save_bytes: &[u8],
 ) -> Result<(String, String), Reason> {
     let prev = journal::read_chain(&line).map_err(|error| error.reason)?;
@@ -159,13 +161,13 @@ fn commit_checkpoint(
 fn build_round_line(
     mut record: RoundRecord,
     state_rev_before: u64,
-    world: &mut ecs::World,
+    world: &ecs::World<Save>,
     save_bytes: &[u8],
     prev: &str,
 ) -> String {
     record.state_rev_before = state_rev_before;
     record.state_rev_after = world.state_rev;
-    record.memories = world.take_memories();
+    record.memories = world.list_memories().cloned().collect();
     record.state_hash = compute_blake2s_tagged(save_bytes);
     journal::commit(&records::Record::Round(record), prev)
 }
@@ -245,7 +247,7 @@ fn store_checkpoint(
 /// not land. The round stays committed either way.
 fn end_checkpoint(
     root: &Path,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     save_bytes: &[u8],
     chain: &str,
     write_guard: &WriteGuard,
@@ -268,7 +270,7 @@ fn warn_if_left_open(closed: Result<(), Reason>) -> bool {
 /// journal, then close that bundle. The next round can then start a new file.
 pub(crate) fn write_latest_checkpoint(
     root: &Path,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let Some(bundle_path) = journal::find_live_bundle(root) else {
@@ -304,10 +306,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use crate::ecs::Presence;
-    use crate::session;
     use crate::store::durability;
-    use crate::testing::copy_pack;
+    use crate::testing::{copy_pack, play_round};
 
     #[test]
     fn a_failed_gzip_keeps_the_round_and_the_next_commit_starts_a_bundle() {
@@ -391,13 +391,5 @@ mod tests {
         }
         text.push_str(&format!("checkpoint_every: {every}\n"));
         fs::write(path, text).unwrap();
-    }
-
-    fn play_round(session: &mut session::Session, round_index: u64) {
-        let played = session.play(&Presence::default(), "").unwrap();
-        assert_eq!(
-            played.commit.map(|outcome| outcome.round_index),
-            Some(round_index)
-        );
     }
 }

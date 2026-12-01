@@ -3,7 +3,7 @@
 use std::fs;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, entity, roll, Presence};
+use spookery_engine::{component, globals, roll, Presence};
 
 use super::common::give_key;
 use super::rules::{open, split_line};
@@ -163,7 +163,7 @@ fn travel_is_cancellable(world: &mut World) {
 #[then(expr = "{string} never ended and Rowan paid {int} rest")]
 fn never_ended(world: &mut World, verb: String, rest: i64) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
+    let flags = now.globals().get::<component::Flag>(&globals::Id);
     let done = format!("{verb}_done");
     assert!(!flags.contains(&done), "{:?}", read_world_flags(&now));
     let act = read_act(&now, "rowan");
@@ -178,7 +178,7 @@ fn never_ended(world: &mut World, verb: String, rest: i64) {
 #[then(expr = "{string} ended")]
 fn ended(world: &mut World, verb: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
+    let flags = now.globals().get::<component::Flag>(&globals::Id);
     let done = format!("{verb}_done");
     assert!(flags.contains(&done), "{:?}", read_world_flags(&now));
 }

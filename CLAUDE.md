@@ -51,7 +51,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 
 - **One writer.** State changes only inside a round, which `round.rs` runs as the stages in `round/stages/`: advance, pick, apply, end, triggers, recipient_filter, record. Stages write the session's world under the round's open transaction, and nothing reaches disk until `record` commits. A round that fails rolls the world back, clock included. The one exception is `spook migrate`.
 - **Live and replay share the path.** `replay.rs` runs the same stages on a lockless session, and `round/verification.rs` compares the result byte for byte. Keep a new mechanic inside this path. Dice come from `round/dice.rs`, never from ambient randomness or the model.
-- **Versions.** `store::RULES_REV` is stamped on every save and round, and a mismatch is refused, never migrated. Bump it only when the save or round format changes. After canon edits, `spook check` reports `PACK_REV_MISMATCH` until `spook migrate`.
+- **Versions.** `store::RULES_REV` is stamped on every save and round, and a mismatch is refused, never migrated. Bump it only when the save or round format changes. After pack file edits, `spook check` reports `PACK_REV_MISMATCH` until `spook migrate`.
 - **Visibility.** `rules/perceive.rs` and `rules/visibility.rs` decide what each viewer sees. Treat any change there as a privacy change.
 
 ## Tests and docs wired together
@@ -60,7 +60,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 - Every `##` section of `docs/engine-guarantees.md` cites feature files that exist (`engine_guarantees` test).
 - Every YAML fence in `docs/pack-reference.md` forms a pack that `spook check` accepts (`pack_reference` test).
 - Every backticked file path, Rust path and CamelCase name in this file and `docs/*.md` exists under `crates/` (`doc_code_names` test), so a rename updates the docs in the same PR.
-- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A canon edit there moves its `pack_rev`, so `crates/protocol/sessions/v10.jsonl` and `docs/seat-protocol.md` move with it.
+- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v10.jsonl` and `docs/seat-protocol.md` move with it.
 
 ## PRs
 

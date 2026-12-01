@@ -3,24 +3,26 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::component::{self, Meter};
-use crate::ecs::{entity, nested_map, undo};
+use crate::ecs::{self, nested_map, undo};
+use crate::game::component::{self, Meter};
+use crate::game::{entity, Save};
 use crate::pack_defs::entity::PlaceId;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Places {
     #[serde(with = "nested_map")]
-    items: undo::Store<component::Map<PlaceId, component::Item>>,
+    items: undo::Store<ecs::Map<PlaceId, component::Item>>,
     /// The meters each place file declares.
     #[serde(with = "nested_map")]
-    meters: undo::Store<component::Map<PlaceId, Meter>>,
+    meters: undo::Store<ecs::Map<PlaceId, Meter>>,
     #[serde(with = "nested_map::lists")]
-    flags: undo::Store<component::Map<PlaceId, component::Flag>>,
+    flags: undo::Store<ecs::Map<PlaceId, component::Flag>>,
 }
 
-impl entity::Collection for Places {
+impl ecs::Collection for Places {
     type Id = PlaceId;
+    type Parent = Save;
 }
 
 entity::has!(Places, component::Item, items);
@@ -29,7 +31,7 @@ entity::has!(Places, component::Flag, flags);
 
 impl Places {
     /// Every store, as the history a rollback undoes and an accept clears.
-    pub(in crate::ecs) fn history_mut(&mut self) -> [&mut dyn undo::History; 3] {
+    pub(in crate::game) fn history_mut(&mut self) -> [&mut dyn undo::History; 3] {
         let Places {
             items,
             meters,

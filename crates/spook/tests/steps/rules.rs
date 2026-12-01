@@ -330,7 +330,7 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
     let pack = world.pack.clone().unwrap();
     let defs = load_defs(&pack);
     edit_save(&pack, |now| {
-        now.world_time = tick - 60;
+        now.set_world_time(tick - 60);
         edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
         let mira_place = read_place(now, "mira");
         let (mira, briar) = (&"mira".into(), &"briar".into());
@@ -400,7 +400,7 @@ fn every_actor_used_its_idle_acts(world: &mut World, window: u64, tick: u64) {
         &format!("idle_act_window_ticks: {window}\n"),
     );
     edit_save(&pack, |now| {
-        now.world_time = tick;
+        now.set_world_time(tick);
         edit_as_saved(now, |save| {
             let actors: Vec<String> = save["actors"]["control_type"]
                 .as_object()

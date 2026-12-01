@@ -1,8 +1,10 @@
 //! Exits, admission, and the journeys that follow them.
 
-use crate::ecs::entity::globals;
-use crate::ecs::{self, component, PendingAction, Presence};
+use crate::ecs;
 use crate::entity;
+use crate::game::component::{self, PendingAction};
+use crate::game::entity::globals;
+use crate::game::{Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::pack_defs;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
@@ -85,7 +87,7 @@ pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal>
     cost::afford(context, &exit.path_def.cost)
 }
 
-fn is_revealed(world: &ecs::World, actor_id: &ActorId, exit: Exit<'_>) -> bool {
+fn is_revealed(world: &ecs::World<Save>, actor_id: &ActorId, exit: Exit<'_>) -> bool {
     let Some(flag_id) = &exit.path_def.revealed_by_flag_id else {
         return true;
     };
@@ -100,7 +102,7 @@ fn is_revealed(world: &ecs::World, actor_id: &ActorId, exit: Exit<'_>) -> bool {
 }
 
 /// Locked: the path has an `if` and its `open` flag is not set.
-fn is_locked(world: &ecs::World, path_def: &pack_defs::path::Def) -> bool {
+fn is_locked(world: &ecs::World<Save>, path_def: &pack_defs::path::Def) -> bool {
     let open = world
         .paths()
         .get::<component::Flag>(&path_def.id)
@@ -113,7 +115,7 @@ fn is_locked(world: &ecs::World, path_def: &pack_defs::path::Def) -> bool {
 /// triggers.
 pub(crate) fn open_conditional_paths(
     defs: &PackDefs,
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     presence: &Presence,
     effects: &mut Vec<Effect>,
     refusals: &mut Vec<gate::Refusal>,
@@ -161,7 +163,7 @@ pub(crate) fn open_conditional_paths(
 /// off the list.
 pub(crate) fn list_exits_at(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
     place_id: &str,
 ) -> Vec<ExitView> {
@@ -176,7 +178,7 @@ pub(crate) fn list_exits_at(
 /// id, with no one seated, since a number reads no presence.
 pub(crate) fn build_exit_view(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
     exit: Exit<'_>,
 ) -> ExitView {
@@ -202,7 +204,7 @@ pub(crate) fn build_exit_view(
 
 /// Every actor notes the exits they see where they stand, for `map`. Runs once at the end
 /// of each round, after triggers, so an exit a flag reveals is seen in the round the flag is set.
-pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::World) -> Result<(), Reason> {
+pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::World<Save>) -> Result<(), Reason> {
     let actors = world.actors().query::<(ActorId, &component::Place)>();
     let seen: Vec<(ActorId, PlaceId, Vec<String>)> = (actors.iter())
         .filter_map(|(actor_id, position)| Some((actor_id, position.place_id()?)))
@@ -223,7 +225,7 @@ pub(crate) fn note_exits(defs: &PackDefs, world: &mut ecs::World) -> Result<(), 
 /// The exits of this actor's place that they are allowed to see.
 pub(crate) fn list_visible_exits(
     defs: &PackDefs,
-    world: &ecs::World,
+    world: &ecs::World<Save>,
     actor_id: &ActorId,
 ) -> Vec<ExitView> {
     let place_id = world.actors().get::<component::Place>(actor_id).place_id();
@@ -252,7 +254,7 @@ pub(crate) struct DueAction {
 
 /// Clear every action that ends at or before `until`, earliest first.
 pub(crate) fn take_due_actions(
-    world: &mut ecs::World,
+    world: &mut ecs::World<Save>,
     until: u64,
 ) -> Result<Vec<DueAction>, Reason> {
     let mut due_keys: Vec<(u64, ActorId)> = (world.actors().query::<(ActorId, &component::Act)>())
