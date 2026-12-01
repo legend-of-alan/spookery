@@ -31,6 +31,24 @@ A verb uses the wielded item's rule for it, then the target item's rule, then th
 
 `pack_rev` in the save is the hash of `world/`, `cast/`, and `rules/`. After those files change, `spook migrate <pack>` stores the new hash. What migrate promises is in `docs/engine-guarantees.md`. Migrate does not fix a shape error.
 
+## Start and shared fields
+
+A def field is a start value or a shared value, never both. Spawn reads a start value once and copies it into a component on the new entity, and from then on the save holds it. Rules read a shared value through the entity's id each time it is needed, and the save never holds it. To change something during play, give it a start value and a component, not a shared field. Each file lists `schema` and `id` first, then its start fields, then its shared fields. `id` names the def and is neither.
+
+| Entry | Start | Shared |
+|---|---|---|
+| `pack.yaml` | `start.place` | `title`, `system`, `gm_notes`, `checkpoint_every` |
+| A place | none | `name`, `meters`, `rules`, the body |
+| A path in `world/map.yaml` | none | the `path` line, `name`, `cost`, `if`, `locked_text`, `revealed_by` |
+| An item | none | `name`, `tags`, `rules`, the body |
+| A cast member | `control_type` | `name`, `idle`, `meters`, `rules`, the body |
+| A story | none | `name`, `meters`, `rules` |
+| A meter row | `base` | `name`, `min`, `base_cap`, `max`, `hidden` |
+| A modifier row | none | `meter`, `max_stacks`, `hidden` |
+| `rules/verbs.yaml` and `rules/budget.yaml` | none | every field |
+
+Spawn arrives with issue #855. Until then the starting save holds what spawn will copy, `base` is also read during play as [Meters](#meters) says, and the GM's pack summary reads `control_type` from the cast file. Issue #855 makes both start values only.
+
 ## Pack
 
 `start.place` is the root of the exit graph. `checkpoint_every` is optional. It is the number of rounds between journal checkpoints. The default is 100. Zero is rejected. The field is not part of the pack hash.
@@ -40,10 +58,10 @@ A verb uses the wielded item's rule for it, then the target item's rule, then th
 ```yaml file=pack.yaml
 schema: pack
 id: reference
-title: Reference
-system: reference
 start:
   place: yard
+title: Reference
+system: reference
 gm_notes: >-
   A cold farmyard at dusk. Narrate in the second person, in short sentences.
 ```
@@ -133,10 +151,10 @@ id: loft
 name: Loft
 meters:
   - id: light
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
     hidden: false
 ---
 Rope, and a view of the yard. The loft smells of rope.
@@ -205,10 +223,10 @@ idle:
   eligible: false
 meters:
   - id: debt
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
 rules:
   - id: debt_grows
     when: habit
@@ -235,10 +253,10 @@ idle:
   eligible: true
 meters:
   - id: shop_day
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
 rules:
   - id: tend
     when: habit
@@ -314,10 +332,10 @@ schema: story
 id: samples
 meters:
   - id: dread
+    base: 0
     min: 0
     base_cap: 6
     max: 6
-    base: 0
 rules:
   - id: mark
     when:
@@ -753,21 +771,21 @@ Visibility: the GM sees every meter change. An actor's meter change is shown to 
 schema: meters
 meters:
   - id: nerve
+    base: 1
     name: Nerve
     min: 0
     base_cap: 100
     max: 110
-    base: 1
 ```
 
 ```yaml file=world/meters.yaml
 schema: meters
 meters:
   - id: dawn
+    base: 6
     min: 0
     base_cap: 6
     max: 6
-    base: 6
     hidden: false
 ```
 
