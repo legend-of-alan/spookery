@@ -81,8 +81,7 @@ fn read_stacks(pack: &Path, id: &str) -> Vec<i64> {
 fn read_meter_drop(pack: &Path, meter_id: &str) -> i64 {
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let entity_id = entity::Id::Actor("rowan".into());
-    let actor_id = entity::Id::Actor("rowan".into());
-    let meters = now.reader().get::<Meter>(&actor_id);
+    let meters = now.reader().get::<Meter>(&entity_id);
     let Meter { base, offset } = *meters.get(meter_id).unwrap();
     let value = support::read_meter_value(&defs, &now, &entity_id, meter_id);
     base + offset - value.unwrap()

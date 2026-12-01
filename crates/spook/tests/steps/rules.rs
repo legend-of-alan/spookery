@@ -329,10 +329,10 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
     edit_save(&pack, |now| {
         now.set_world_time(tick - 60);
         edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
-        let mira_place = read_position_text(now, "mira");
+        let mira_position_text = read_position_text(now, "mira");
         let mira = &entity::Id::Actor("mira".into());
         let briar = &entity::Id::Actor("briar".into());
-        now.copy_actor(mira, briar, &mira_place).unwrap();
+        now.copy_actor(mira, briar, &mira_position_text).unwrap();
         now.get_mut::<Meter>(briar).set("shop_day", None).unwrap();
         now.get_mut::<component::Position>(briar)
             .set("docks_shop")

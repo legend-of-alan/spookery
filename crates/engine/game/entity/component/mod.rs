@@ -47,13 +47,19 @@ macro_rules! store {
 }
 use store;
 
+impl<'w, C: ecs::Component<State = Save>> ecs::Ref<'w, '_, C> {
+    fn store(&self) -> &'w C::Store {
+        self.open_store(WORLD_ACCESS)
+    }
+}
+
 impl<C: ecs::Component<State = Save>> ecs::Mut<'_, C> {
     /// The key a write of the entity's `entry_id` reports: `None` when it holds one value of `C`.
     fn build_change_key(&self, entry_id: Option<&str>) -> change::Key {
         change::Key::new(C::ID, self.id, entry_id)
     }
 
-    /// `UNKNOWN_ID` unless the entity exists and is of a kind that may have the component.
+    /// `UNKNOWN_ID` unless the save has the entity and it is of a kind that may have the component.
     fn check_write(&self) -> Result<(), Reason> {
         let allowed = C::KINDS.contains(&self.id.kind()) && self.writer.reader().contains(self.id);
         allowed.then_some(()).ok_or(Reason::UnknownId)

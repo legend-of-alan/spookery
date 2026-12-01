@@ -289,8 +289,7 @@ fn build_worked_example_row() -> String {
     row
 }
 
-/// No writer gives meters to an entity that cannot have them, so the hand edit puts them in the save
-/// as its file holds it.
+/// Puts a meter row the pack does not define in the save as its file holds it.
 #[when(expr = "the save gives meters to {word}")]
 fn the_save_gives_meters_to(world: &mut World, entity_text: String) {
     let pack = host::find_pack(world).to_path_buf();

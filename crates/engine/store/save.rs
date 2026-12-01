@@ -155,7 +155,7 @@ pub(crate) fn migrate(
 /// Check the save against the pack without changing it. Refuse every component on an entity of a
 /// kind that cannot have it or on an actor with no control type, every actor the cast lacks, every
 /// actor without a position, every actor in a place or on a path the pack lacks, every meter, item
-/// and wielded slot the pack does not define, every meter outside its rules, every modifier the
+/// and wielded item the pack does not define, every meter outside its rules, every modifier the
 /// pack no longer gives that meter, and every empty id or zero count.
 pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec<Diagnostic>> {
     let reader = world.reader();
@@ -266,7 +266,7 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
         let (message, hint) = if !item.tags.iter().any(|tag| tag == "weapon") {
             (
                 format!("{entity_text} wields '{item_id}', which is not a weapon"),
-                "wield an item tagged weapon, or leave the slot empty",
+                "wield an item tagged weapon, or clear its wielded_item_ids row",
             )
         } else if !reader.get::<component::Item>(entity_id).contains(item_id) {
             (
@@ -434,15 +434,9 @@ pub(crate) fn load(
     }
 }
 
-/// The reserved actor id `world` in the save, and a save that is not its own canonical text.
+/// A save that is not its own canonical text.
 fn diagnose_text(save: &Save, bytes: &[u8]) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let saved = serde_json::to_value(save).unwrap_or_default();
-    if saved["control_types"].get("world").is_some() {
-        let diagnostic =
-            Diagnostic::schema_error(FILE, "actor id world is reserved", "rename that actor");
-        diagnostics.push(diagnostic.at_key_path("control_types.world"));
-    }
     match emit(save) {
         Ok(emitted) if emitted.as_bytes() != bytes => {
             let line = std::str::from_utf8(bytes).ok().and_then(|live| {

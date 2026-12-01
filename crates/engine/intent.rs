@@ -137,14 +137,14 @@ impl Intent {
         )
     }
 
-    /// The engine firing change rule `rule_id` this round: for `subject` as
+    /// The engine firing change rule `rule_id` this round: for `subject_id` as
     /// `trigger:<rule>:<actor>`, or for a world change, with no subject, as `trigger:<rule>`.
     pub(crate) fn trigger(
         world: &ecs::World<Save>,
-        subject: Option<&ActorId>,
+        subject_id: Option<&ActorId>,
         rule_id: &str,
     ) -> Result<Self, Reason> {
-        let (actor_id, id) = match subject {
+        let (actor_id, id) = match subject_id {
             Some(actor_id) => {
                 if !world
                     .reader()

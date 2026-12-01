@@ -14,8 +14,8 @@ pub(in crate::game) fn serialize<S: Serializer, V: Serialize>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     let mut rows: BTreeMap<&entity::Id, BTreeMap<&str, &V>> = BTreeMap::new();
-    for ((entity_id, id), value) in map {
-        rows.entry(entity_id).or_default().insert(id, value);
+    for ((entity_id, entry_id), value) in map {
+        rows.entry(entity_id).or_default().insert(entry_id, value);
     }
     values::serialize(&rows, serializer)
 }
@@ -44,8 +44,8 @@ pub(in crate::game) mod lists {
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         let mut rows: BTreeMap<&entity::Id, Vec<&str>> = BTreeMap::new();
-        for (entity_id, id) in map.keys() {
-            rows.entry(entity_id).or_default().push(id);
+        for (entity_id, entry_id) in map.keys() {
+            rows.entry(entity_id).or_default().push(entry_id);
         }
         values::serialize(&rows, serializer)
     }

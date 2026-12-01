@@ -474,7 +474,7 @@ fn nell_sets_the_tide(world: &mut World) {
     );
 }
 
-/// The flags the world holds, in name order, for a failure message.
+/// The flags the world holds, in id order, for a failure message.
 pub(crate) fn read_world_flags(world: &ecs::World<Save>) -> Vec<String> {
     let flags = world.reader().get::<component::Flag>(&entity::Id::World);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
@@ -734,9 +734,9 @@ fn play_and_keep_summaries(
     world.pack = Some(pack);
 }
 
-pub(crate) fn set_position(now: &mut ecs::Writer<'_, Save>, id: &str, place: &str) {
-    now.get_mut::<component::Position>(&entity::Id::Actor(id.into()))
-        .set(place)
+pub(crate) fn set_position(now: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
+    now.get_mut::<component::Position>(&entity::Id::Actor(actor_id.into()))
+        .set(place_id)
         .unwrap();
 }
 

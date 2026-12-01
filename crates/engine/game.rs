@@ -118,17 +118,38 @@ impl ecs::Rollback for Save {
     }
 
     fn history_mut(&mut self) -> impl Iterator<Item = &mut dyn undo::History> {
+        let Save {
+            schema: _,
+            world_id: _,
+            seed: _,
+            pack_rev: _,
+            rules_rev: _,
+            state_rev: _,
+            round_index: _,
+            world_time: _,
+            last_round_at: _,
+            control_types,
+            positions,
+            wielded_item_ids,
+            visits,
+            acts,
+            items,
+            meters,
+            modifiers,
+            flags,
+            notes,
+        } = self;
         let histories: [&mut dyn undo::History; 10] = [
-            &mut self.control_types,
-            &mut self.positions,
-            &mut self.wielded_item_ids,
-            &mut self.visits,
-            &mut self.acts,
-            &mut self.items,
-            &mut self.meters,
-            &mut self.modifiers,
-            &mut self.flags,
-            &mut self.notes,
+            control_types,
+            positions,
+            wielded_item_ids,
+            visits,
+            acts,
+            items,
+            meters,
+            modifiers,
+            flags,
+            notes,
         ];
         histories.into_iter()
     }
@@ -247,11 +268,11 @@ mod tests {
         let world = &mut world.writer();
         world.open_round(defs.budget.max_state_keys_mutated);
         let before = serde_json::to_string::<Save>(world).unwrap();
-        let point = world.build_savepoint();
+        let savepoint = world.build_savepoint();
         let nell = entity::Id::Actor("nell".into());
         world.add_actor(&nell, component::ControlType::Npc, "docks_shop");
         assert!(world.reader().contains(&nell), "Nell is added");
-        world.rollback(point);
+        world.rollback(savepoint);
         let after = serde_json::to_string::<Save>(world).unwrap();
         assert_eq!(after, before, "her control type and position both go");
     }

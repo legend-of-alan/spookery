@@ -78,7 +78,10 @@ fn parse(file: &str, frontmatter: &str) -> Result<Yaml, Vec<Diagnostic>> {
         diagnostics.push(file_text.refuse_at(
             "id",
             Locator::Key("id:"),
-            format!("id {} is reserved", yaml.id),
+            format!(
+                "id {} names another kind of entity, not a cast member",
+                yaml.id
+            ),
             "rename this cast member",
         ));
     }

@@ -177,12 +177,12 @@ fn build_item_effect(step: &ItemChange) -> Effect {
 /// Two actors, every place, and three item ids stay under `max_state_keys_mutated`.
 /// A budget miss is the round's rollback, not a count change this property watches.
 fn pick_changes(
-    actors: &[entity::Id],
-    places: &[entity::Id],
+    actor_ids: &[entity::Id],
+    place_ids: &[entity::Id],
 ) -> impl Strategy<Value = Vec<ItemChange>> {
     prop::collection::vec(
         (
-            pick_entity(actors, places),
+            pick_entity(actor_ids, place_ids),
             pick_item_id(),
             pick_delta(),
             pick_max(),
@@ -197,8 +197,11 @@ fn pick_changes(
     )
 }
 
-fn pick_entity(actors: &[entity::Id], places: &[entity::Id]) -> impl Strategy<Value = entity::Id> {
-    let known: Vec<_> = actors.iter().take(2).chain(places).cloned().collect();
+fn pick_entity(
+    actor_ids: &[entity::Id],
+    place_ids: &[entity::Id],
+) -> impl Strategy<Value = entity::Id> {
+    let known: Vec<_> = actor_ids.iter().take(2).chain(place_ids).cloned().collect();
     prop_oneof![
         8 => select(known),
         1 => Just(entity::Id::Actor("nobody".into())),

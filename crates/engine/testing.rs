@@ -311,9 +311,9 @@ pub fn insert_nell(pack: &Path) {
     edit_save(pack, |world| {
         let nell = entity::Id::Actor("nell".into());
         world.add_actor(&nell, crate::component::ControlType::Pc, "docks_shop");
-        for (key, base) in [("hp", 8), ("might", 1), ("rest", 3), ("vigor", 100)] {
+        for (meter_id, base) in [("hp", 8), ("might", 1), ("rest", 3), ("vigor", 100)] {
             let meter = crate::Meter { base, offset: 0 };
-            let set = (world.get_mut::<crate::Meter>(&nell)).set(key, Some(meter));
+            let set = (world.get_mut::<crate::Meter>(&nell)).set(meter_id, Some(meter));
             set.unwrap();
         }
     });

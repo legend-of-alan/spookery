@@ -19,15 +19,22 @@ pub(crate) fn edit_meter(
     let meter = read_meter(defs, now, &entity_id, meter_id);
     let mut meter = meter.unwrap_or_else(|err| panic!("{actor_id} has no {meter_id}: {err}"));
     edit(&mut meter);
-    (now.get_mut::<Meter>(&entity::Id::Actor(actor_id.into())))
+    (now.get_mut::<Meter>(&entity_id))
         .set(meter_id, Some(meter))
         .unwrap();
 }
 
-/// Give `id` meter `key` at `base`, with no offset, through the writer.
-pub(crate) fn put_meter(now: &mut ecs::Writer<'_, Save>, id: &entity::Id, key: &str, base: i64) {
+/// Give `entity_id` meter `meter_id` at `base`, with no offset, through the writer.
+pub(crate) fn put_meter(
+    now: &mut ecs::Writer<'_, Save>,
+    entity_id: &entity::Id,
+    meter_id: &str,
+    base: i64,
+) {
     let meter = Some(Meter { base, offset: 0 });
-    now.get_mut::<Meter>(id).set(key, meter).unwrap();
+    now.get_mut::<Meter>(entity_id)
+        .set(meter_id, meter)
+        .unwrap();
 }
 
 /// The save at `pack`'s journal tip, as its file holds it.
@@ -35,12 +42,21 @@ pub(crate) fn read_save_json(pack: &Path) -> serde_json::Value {
     serde_json::to_value(&*replay_world(pack)).unwrap_or_else(|err| panic!("save: {err}"))
 }
 
-/// Leave `id`, an actor or a place, holding `count` of `item`, through the writer.
-pub(crate) fn put_items(now: &mut ecs::Writer<'_, Save>, id: &entity::Id, item: &str, count: u32) {
-    let current = now.reader().get::<component::Item>(id).get(item).copied();
+/// Leave `entity_id`, an actor or a place, holding `count` of `item_id`, through the writer.
+pub(crate) fn put_items(
+    now: &mut ecs::Writer<'_, Save>,
+    entity_id: &entity::Id,
+    item_id: &str,
+    count: u32,
+) {
+    let current = now
+        .reader()
+        .get::<component::Item>(entity_id)
+        .get(item_id)
+        .copied();
     let delta = i64::from(count) - i64::from(current.unwrap_or(0));
-    (now.get_mut::<component::Item>(id))
-        .shift(item, delta, None)
+    (now.get_mut::<component::Item>(entity_id))
+        .shift(item_id, delta, None)
         .unwrap();
 }
 

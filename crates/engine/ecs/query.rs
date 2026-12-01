@@ -46,13 +46,13 @@ impl<'w, T: ecs::Rollback, D: QueryData<T>, F: QueryFilter<T>> Query<'w, T, D, F
         passing.filter_map(move |id| Some((id, D::fetch(reader, id)?)))
     }
 
-    /// What entity `id` gives, if it passes. No caller uses it yet.
+    /// What entity `id` gives, if it passes.
     pub fn get(&self, id: &'w T::EntityId) -> Option<D::Item<'w>> {
         let passes = F::matches(self.reader, id);
         passes.then(|| D::fetch(self.reader, id)).flatten()
     }
 
-    /// Whether entity `id` passes and gives what `D` reads. No caller uses it yet.
+    /// Whether entity `id` passes and gives what `D` reads.
     pub fn contains(&self, id: &'w T::EntityId) -> bool {
         self.get(id).is_some()
     }
@@ -103,7 +103,10 @@ impl<C: ecs::Component> QueryData<C::State> for &C {
         id: &'w ecs::EntityId<C>,
     ) -> Option<Self::Item<'w>> {
         let component = reader.get::<C>(id);
-        component.store().contains_entity(id).then_some(component)
+        component
+            .open_store(reader.access)
+            .contains_entity(id)
+            .then_some(component)
     }
 }
 

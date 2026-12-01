@@ -11,8 +11,8 @@ use crate::ecs;
 use crate::game::Save;
 
 impl ecs::Reader<'_, Save> {
-    /// Whether the entity exists: an actor does when it has a control type, and any other entity
-    /// when the pack defines it, which rules check before they write.
+    /// Whether the save has the entity: an actor when it has a control type, and any other entity
+    /// always, because only the pack knows which exist. Rules check those before they write.
     pub fn contains(self, id: &Id) -> bool {
         match id {
             Id::Actor(_) => self.get::<component::ControlType>(id).get().is_some(),

@@ -41,7 +41,7 @@ impl ecs::Component for Act {
     component::store!(acts: BTreeMap<entity::Id, Self>);
 }
 
-/// The names `Act`'s change keys spell.
+/// The component ids `Act`'s change keys spell.
 impl Act {
     /// `busy_until` and `pending`.
     pub(crate) const BUSY: &'static str = "busy";

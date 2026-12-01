@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ecs::{self, undo, Component};
+use crate::ecs::{self, undo, Component as _};
 use crate::game::component::{Act, ControlType, Flag, Item, Meter, Modifier, Visit, WieldedItem};
 use crate::game::{component, entity, Save, WORLD_ACCESS};
 use crate::Reason;
@@ -30,7 +30,11 @@ impl ecs::Writer<'_, Save> {
     ) -> Result<(), Reason> {
         let reader = self.reader();
         let control_type = reader.get::<ControlType>(from_id).get();
-        let act = reader.get::<Act>(from_id).store().get(from_id).cloned();
+        let act = reader
+            .get::<Act>(from_id)
+            .open_store(WORLD_ACCESS)
+            .get(from_id)
+            .cloned();
         let wielded_item_id = reader.get::<WieldedItem>(from_id).get().map(str::to_string);
         let items = collect_entries::<Item>(reader, from_id);
         let visits = collect_entries::<Visit>(reader, from_id);
@@ -93,9 +97,9 @@ impl ecs::Writer<'_, Save> {
     /// Give `entity_id` the one value of `C` it holds, or with `None` take it off, reporting nothing.
     fn put_value<C>(&mut self, entity_id: &entity::Id, value: Option<C::Value>)
     where
-        C: Component<
+        C: ecs::Component<
             State = Save,
-            Store = undo::Store<BTreeMap<entity::Id, <C as Component>::Value>>,
+            Store = undo::Store<BTreeMap<entity::Id, <C as ecs::Component>::Value>>,
         >,
     {
         let (save, transaction) = self.open_mut(WORLD_ACCESS);
@@ -107,7 +111,7 @@ impl ecs::Writer<'_, Save> {
 /// `id`'s entries of `C`, as owned pairs.
 fn collect_entries<C>(reader: ecs::Reader<'_, Save>, id: &entity::Id) -> Vec<(String, C::Value)>
 where
-    C: Component<State = Save, Store = undo::Store<ecs::Map<entity::Id, C>>>,
+    C: ecs::Component<State = Save, Store = undo::Store<ecs::Map<entity::Id, C>>>,
     C::Value: Clone,
 {
     let component = reader.get::<C>(id);

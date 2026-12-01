@@ -115,7 +115,7 @@ fn list_target_ids(
             .map(|named_id| named_id.id.clone())
             .collect(),
         TargetKind::Place => (world.reader().get::<component::Visit>(&entity_id).iter())
-            .map(|(place, _)| place.to_string())
+            .map(|(place_id, _)| place_id.to_string())
             .collect(),
     };
     let mut unique = Vec::new();

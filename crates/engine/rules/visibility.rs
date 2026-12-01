@@ -93,9 +93,9 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     };
     let entry_id = key.entry_id.clone().unwrap_or_default();
     let entry_name = match (key.component_id, &change.after) {
-        (Position::ID, Some(ChangeValue::Text(after_id))) => {
-            let before_id = change.before.as_ref().and_then(ChangeValue::as_text);
-            find_position_change_name(defs, before_id, after_id)
+        (Position::ID, Some(ChangeValue::Text(after_position_text))) => {
+            let before_position_text = change.before.as_ref().and_then(ChangeValue::as_text);
+            find_position_change_name(defs, before_position_text, after_position_text)
         }
         (Item::ID, _) => defs.get_name(&entry_id).map(str::to_string),
         (Meter::ID, _) => {
@@ -117,21 +117,25 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     })
 }
 
-/// The name a player reads for a `position` change's `after_id`: the place's name, or for
-/// `path:<id>` the name of the exit that path leaves `before_id` by.
+/// The name a player reads for a `position` change's `after_position_text`: the place's name, or for
+/// `path:<id>` the name of the exit that path leaves `before_position_text` by.
 fn find_position_change_name(
     defs: &PackDefs,
-    before_id: Option<&str>,
-    after_id: &str,
+    before_position_text: Option<&str>,
+    after_position_text: &str,
 ) -> Option<String> {
-    if let Some(name) = crate::rules::lines::get_place_name(defs, after_id) {
+    if let Some(name) = crate::rules::lines::get_place_name(defs, after_position_text) {
         return Some(name);
     }
-    let Ok(pack_defs::grammar::Object::Path(path_id)) = pack_defs::grammar::Object::parse(after_id)
+    let Ok(pack_defs::grammar::Object::Path(path_id)) =
+        pack_defs::grammar::Object::parse(after_position_text)
     else {
         return None;
     };
-    let exit = defs.paths.get(&path_id)?.get_exit_from(before_id?)?;
+    let exit = defs
+        .paths
+        .get(&path_id)?
+        .get_exit_from(before_position_text?)?;
     Some(exit.get_name(defs).to_string())
 }
 

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::diagnostic::Diagnostic;
 use crate::ecs::Component as _;
 use crate::entity;
-use crate::game::component::Item;
+use crate::game::component::{Flag, Item, Meter};
 use crate::loader::map;
 use crate::loader::refusal::{FileText, Locator};
 use crate::pack_defs;
@@ -59,23 +59,23 @@ pub(in crate::loader) fn find_missing_components(
         let mut mentions = Vec::new();
         for cond in &rule.if_ {
             cond.visit(|cond| match cond {
-                Cond::Meter { of, id, .. } => mentions.push(("meter", of, id.as_str())),
-                Cond::Flag { of, id, .. } => mentions.push(("flag", of, id.as_str())),
+                Cond::Meter { of, id, .. } => mentions.push((Meter::ID, of, id.as_str())),
+                Cond::Flag { of, id, .. } => mentions.push((Flag::ID, of, id.as_str())),
                 _ => {}
             });
         }
         rule.visit_templates(|effect| match effect {
-            EffectTemplate::Meter { of, id, .. } => mentions.push(("meter", of, id.as_str())),
-            EffectTemplate::Flag { of, id, .. } => mentions.push(("flag", of, id.as_str())),
-            EffectTemplate::Item { of, id, .. } => mentions.push(("item", of, id.as_str())),
+            EffectTemplate::Meter { of, id, .. } => mentions.push((Meter::ID, of, id.as_str())),
+            EffectTemplate::Flag { of, id, .. } => mentions.push((Flag::ID, of, id.as_str())),
+            EffectTemplate::Item { of, id, .. } => mentions.push((Item::ID, of, id.as_str())),
             _ => {}
         });
         let fixed_self_id = resolve_fixed_self_id(rule);
         let target = rule.kind.target_kind();
-        for (component, of, id) in mentions {
-            let reason = match component {
-                "meter" => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
-                "item" => entity_defs.find_item_not_carried_reason(fixed_self_id, of, target),
+        for (component_id, of, id) in mentions {
+            let reason = match component_id {
+                Meter::ID => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
+                Item::ID => entity_defs.find_item_not_carried_reason(fixed_self_id, of, target),
                 _ => entity_defs.find_flag_not_carried_reason(of, id, target),
             };
             let Some(reason) = reason else {
@@ -85,7 +85,7 @@ pub(in crate::loader) fn find_missing_components(
                 Diagnostic::schema_error(
                     &rule.file,
                     &format!(
-                        "rule '{}' names {component} '{id}', but {reason}",
+                        "rule '{}' names {component_id} '{id}', but {reason}",
                         rule.local_id
                     ),
                     "declare it on that entity, or name an entity that has it",

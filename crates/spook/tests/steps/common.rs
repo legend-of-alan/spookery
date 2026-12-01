@@ -16,7 +16,7 @@ pub(crate) const EVENING: u64 = 1290;
 
 pub(crate) use crate::support::edit_save;
 
-/// The flags `actor` holds, in name order.
+/// The flags `actor` holds, in id order.
 pub(crate) fn read_flags(world: &ecs::World<Save>, actor: &str) -> Vec<String> {
     let actor = entity::Id::Actor(actor.into());
     let flags = world.reader().get::<component::Flag>(&actor);
@@ -494,6 +494,11 @@ fn break_pack(pack: &Path, breakage: &str) {
             pack,
             "cast/world.md",
             "---\nschema: cast\nid: world\ncontrol_type: npc\nname: World\nidle:\n  eligible: false\n---\nReserved.\n",
+        ),
+        "a cast id place:x" => write_file(
+            pack,
+            "cast/x.md",
+            "---\nschema: cast\nid: place:x\ncontrol_type: npc\nname: X\n---\nA place's id.\n",
         ),
         "a saved actor world" => add_saved_actor(pack, "world"),
         other => panic!("unknown breakage {other}"),

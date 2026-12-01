@@ -130,7 +130,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
 
 /// A savepoint, with the save text and the counted keys as they were when it was taken.
 struct OpenSavepoint {
-    point: ecs::Savepoint<Save>,
+    savepoint: ecs::Savepoint<Save>,
     saved: String,
     key_count: usize,
 }
@@ -143,7 +143,7 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
     let intent = build_mira_intent();
     let mira = entity::Id::Actor("mira".into());
     let build_open_savepoint = |world: &ecs::World<Save>| OpenSavepoint {
-        point: world.build_savepoint(),
+        savepoint: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
         key_count: world.read_key_count(),
     };
@@ -210,7 +210,7 @@ fn roll_back(
     world: &mut ecs::Writer<'_, Save>,
     savepoint: OpenSavepoint,
 ) -> Result<(), TestCaseError> {
-    world.rollback(savepoint.point);
+    world.rollback(savepoint.savepoint);
     let now = save::emit(world).expect("the save writes");
     if now != savepoint.saved {
         return Err(TestCaseError::fail(format!(

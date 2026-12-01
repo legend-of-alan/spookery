@@ -92,8 +92,9 @@ Feature: spook check explains a broken pack
       | a miss without success              | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' has an attempt without       |
       | a change rule with a cooldown       | story/ending.yaml          | SCHEMA            | ending.yaml:4: rule 'lane_clear' has a cost, start       |
       | a nested partial_at without partial | rules/verbs.yaml           | SCHEMA            | rule 'press' sets partial_at without a partial list      |
-      | a cast id world                     | cast/world.md              | SCHEMA            | rename this cast member                                  |
-      | a saved actor world                 | state/save.yaml            | SCHEMA            | actor id world is reserved                               |
+      | a cast id world                     | cast/world.md              | SCHEMA            | id world names another kind of entity                    |
+      | a cast id place:x                   | cast/x.md                  | SCHEMA            | id place:x names another kind of entity                  |
+      | a saved actor world                 | state/save.yaml            | SCHEMA            | the world cannot have control_types                      |
 
   Scenario: Two problems in two files are both reported
     Given a docks table
