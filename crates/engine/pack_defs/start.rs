@@ -59,7 +59,7 @@ impl PackDefs {
     }
 
     /// The id of every entity the pack defines, the world's too.
-    pub(crate) fn list_def_ids(&self) -> BTreeSet<entity::Id> {
+    pub(crate) fn list_entity_def_ids(&self) -> BTreeSet<entity::Id> {
         let start_values = self.list_start_values();
         start_values.map(|values| values.entity_id).collect()
     }

@@ -125,7 +125,7 @@ pub(crate) fn find_stale_modifiers<'w>(
 fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMeter> {
     let mut missing_meters = Vec::new();
     for entity_id in defs
-        .list_def_ids()
+        .list_entity_def_ids()
         .intersection(world.reader().entity_ids())
     {
         let meters = world.reader().get::<Meter>(entity_id);
@@ -164,7 +164,7 @@ pub(crate) fn build_migrate_record(
         dropped_modifier_ids,
         dropped_meters: find_stale_meters(defs, world),
         added_meters: find_missing_meters(defs, world),
-        despawned_entity_ids: (entity_ids.difference(&defs.list_def_ids()))
+        despawned_entity_ids: (entity_ids.difference(&defs.list_entity_def_ids()))
             .cloned()
             .collect(),
         edited: false,
@@ -376,18 +376,18 @@ pub(crate) fn check(
 /// Every id in `entity_ids` the pack lacks, and before round 1 every id the pack defines that is
 /// not there.
 fn check_entity_ids(defs: &PackDefs, world: &ecs::World<Save>, has_round: bool) -> Vec<Diagnostic> {
-    let (def_ids, entity_ids) = (defs.list_def_ids(), world.reader().entity_ids());
+    let (entity_def_ids, entity_ids) = (defs.list_entity_def_ids(), world.reader().entity_ids());
     let build_diagnostic = |entity_id: &entity::Id, message_end: &str| {
         let message = format!("{} {message_end}", render_entity(entity_id));
         Diagnostic::schema_error(FILE, &message, "run spook migrate")
             .at_key_path(format!("entity_ids.{entity_id}"))
     };
-    let unknown_ids = entity_ids.difference(&def_ids);
+    let unknown_ids = entity_ids.difference(&entity_def_ids);
     let mut diagnostics: Vec<Diagnostic> = unknown_ids
         .map(|id| build_diagnostic(id, "is in entity_ids, but the pack does not define it"))
         .collect();
     if !has_round {
-        let missing_ids = def_ids.difference(entity_ids);
+        let missing_ids = entity_def_ids.difference(entity_ids);
         diagnostics.extend(missing_ids.map(|id| build_diagnostic(id, "is not in entity_ids")));
     }
     diagnostics

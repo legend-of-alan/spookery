@@ -232,7 +232,7 @@ impl ecs::World<Save> {
 
 impl ecs::Writer<'_, Save> {
     /// Make `entity_id` exist, with no component on it. It reports nothing.
-    pub fn spawn(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
+    pub fn spawn_empty(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
         let (save, transaction) = self.split_mut(WORLD_ACCESS);
         Ok((save.entity_ids).set(transaction, entity_id.clone(), Some(()), [])?)
     }
@@ -335,7 +335,7 @@ mod tests {
         let before = serde_json::to_string::<Save>(world).unwrap();
         let savepoint = world.build_savepoint();
         let nell = entity::Id::Actor("nell".into());
-        world.spawn(&nell).expect("Nell is spawned");
+        world.spawn_empty(&nell).expect("Nell is spawned");
         let rowan = entity::Id::Actor("rowan".into());
         world.despawn(&rowan).expect("Rowan is despawned");
         assert!(world.reader().contains(&nell) && !world.reader().contains(&rowan));

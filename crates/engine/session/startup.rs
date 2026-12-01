@@ -8,7 +8,7 @@ use crate::game;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::replay;
-use crate::rules;
+use crate::rules::spawn;
 use crate::store::durability::write_atomic;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
@@ -98,7 +98,7 @@ fn build_starting_instance(instance: &game::Instance) -> Result<game::Instance, 
     let empty_save = instance.world().copy_header();
     let mut instance = game::Instance::new(empty_save, Arc::clone(instance.defs()));
     let (defs, mut world) = instance.split_mut();
-    rules::spawn(defs, &mut world, &defs.list_def_ids())?;
+    spawn::run(defs, &mut world, &defs.list_entity_def_ids())?;
     Ok(instance)
 }
 

@@ -13,18 +13,18 @@ use crate::Reason;
 /// Make each of `entity_ids` exist, with every start value of its def copied into its components.
 /// `UNKNOWN_ID` when the pack does not define one. From then on only the save's rows count. It
 /// ends with `accept`, so no rollback reaches past it.
-pub(crate) fn spawn(
+pub(crate) fn run(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
     entity_ids: &BTreeSet<entity::Id>,
 ) -> Result<(), Reason> {
-    if !entity_ids.is_subset(&defs.list_def_ids()) {
+    if !entity_ids.is_subset(&defs.list_entity_def_ids()) {
         return Err(Reason::UnknownId);
     }
     let all_start_values = defs.list_start_values();
     for start_values in all_start_values.filter(|values| entity_ids.contains(&values.entity_id)) {
         let entity_id = &start_values.entity_id;
-        world.spawn(entity_id)?;
+        world.spawn_empty(entity_id)?;
         for flag_id in start_values.flag_ids {
             (world.get_mut::<component::Flag>(entity_id)).set(flag_id, true)?;
         }

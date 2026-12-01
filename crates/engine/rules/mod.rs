@@ -20,8 +20,6 @@ pub(crate) mod net_change;
 pub(crate) mod perceive;
 pub(crate) mod roll;
 pub(crate) mod rule;
-mod spawn;
+pub(crate) mod spawn;
 pub(crate) mod travel;
 pub(crate) mod visibility;
-
-pub(crate) use spawn::spawn;

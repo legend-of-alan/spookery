@@ -275,8 +275,8 @@ pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_,
     if world.round_index > 0 {
         return;
     }
-    let new_ids = &defs.list_def_ids() - world.reader().entity_ids();
-    crate::rules::spawn(&defs, world, &new_ids).expect("the new entities spawn");
+    let new_ids = &defs.list_entity_def_ids() - world.reader().entity_ids();
+    crate::rules::spawn::run(&defs, world, &new_ids).expect("the new entities spawn");
     let pack_rev = crate::loader::hash(pack).expect("the pack files hash");
     let record = crate::store::save::build_migrate_record(&defs, world, pack_rev);
     let mut record = record.expect("the record builds");
