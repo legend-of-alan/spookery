@@ -38,11 +38,23 @@ async fn say_as_rowan(world: &World, args: Value) {
 
 #[when(expr = "the GM says {string} to the place {string} as {string}")]
 async fn the_gm_says_as(world: &mut World, text: String, place: String, speaker: String) {
+    say_as_gm(world, text, place, Some(speaker)).await;
+}
+
+#[when(expr = "the GM says {string} to the place {string}")]
+async fn the_gm_says_to_the_place(world: &mut World, text: String, place: String) {
+    say_as_gm(world, text, place, None).await;
+}
+
+async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Option<String>) {
     if host::find_live_mut(world).gm.is_none() {
         host::seat_gm(world).await;
     }
     world.before = host::read_files(host::find_pack(world));
-    let args = serde_json::json!({ "to": { "place": place }, "text": text, "as": speaker });
+    let mut args = serde_json::json!({ "to": { "place": place }, "text": text });
+    if let Some(speaker) = speaker {
+        args["as"] = Value::String(speaker);
+    }
     world.scratch = host::send_gm_tool_call(world, 1, "say", &args.to_string()).await;
 }
 

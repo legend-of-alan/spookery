@@ -12,6 +12,11 @@ Feature: A rule's effects are all or nothing
     When Rowan plays mark
     Then Rowan's verb is refused UNKNOWN_ID
 
+  Scenario: A meter read on a cast member the save does not list is refused UNKNOWN_ID
+    Given the docks pack has a cast member nell the save does not list and a rule "peek" that reads her vigor
+    When Rowan plays peek
+    Then Rowan's verb is refused UNKNOWN_ID
+
   Scenario: A rule over the effect cap is refused, not truncated
     Given max_effects_per_intent is 1 and a rule with 2 effects
     Then no effect from that rule applies
