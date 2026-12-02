@@ -154,7 +154,12 @@ fn stderr_names_that_record(world: &mut World) {
 
 #[then(expr = "stderr names the first differing save line")]
 fn stderr_names_the_first_differing_save_line(world: &mut World) {
-    assert!(world.stderr.contains("save.yaml:"), "{}", world.stderr);
+    let names_a_line = world
+        .stderr
+        .split("save.yaml:")
+        .skip(1)
+        .any(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    assert!(names_a_line, "{}", world.stderr);
 }
 
 #[when(expr = "the round record's round_index is a string")]
