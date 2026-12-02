@@ -30,6 +30,7 @@ Feature: spook check explains a broken pack
       | meter min above base_cap                 | rules/meters.yaml          | SCHEMA            | min above base_cap                                                                                                                   |
       | meter base_cap above max                 | rules/meters.yaml          | SCHEMA            | base_cap above max                                                                                                                   |
       | meter base outside its range             | rules/meters.yaml          | SCHEMA            | base outside min and base_cap                                                                                                        |
+      | unknown meter key                        | rules/meters.yaml          | SCHEMA            | meters.yaml:4: unknown field 'kind'                                                                                                  |
       | pack_rev mismatch                        | state/save.yaml            | PACK_REV_MISMATCH | pack_rev                                                                                                                             |
       | a control type with two keys             | state/save.yaml            | SCHEMA            | two keys where one belongs                                                                                                           |
       | an empty tags key                        | world/items/latch.md       | SCHEMA            | or write [] for none                                                                                                                 |
@@ -47,6 +48,7 @@ Feature: spook check explains a broken pack
       | flags under idle                         | cast/pc-rowan.md           | SCHEMA            | unknown field                                                                                                                        |
       | a cast role named kind                   | cast/pc-rowan.md           | SCHEMA            | unknown field 'kind'                                                                                                                 |
       | idle maybe                               | rules/budget.yaml          | SCHEMA            | not on or off                                                                                                                        |
+      | empty idle                               | rules/budget.yaml          | SCHEMA            | budget.yaml:2: this YAML could not be read                                                                                           |
       | zero round interval                      | rules/budget.yaml          | SCHEMA            | round_every_real_seconds                                                                                                             |
       | zero idle ticks                          | rules/budget.yaml          | SCHEMA            | idle_ticks_per_round                                                                                                                 |
       | zero idle window                         | rules/budget.yaml          | SCHEMA            | idle_act_window_ticks                                                                                                                |
@@ -188,7 +190,7 @@ Feature: spook check explains a broken pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
-    And the report says "no path"
+    And the report says "world/places: wheel_shed: place 'wheel_shed' has no path"
     And stdout is empty
     When the operator runs spook check --json
     Then the check exits 0

@@ -178,6 +178,14 @@ fn break_pack(pack: &Path, breakage: &str) {
     base_cap: 100
 ",
         ),
+        "unknown meter key" => replace_in_file(
+            &pack.join("rules/meters.yaml"),
+            "  - id: vigor
+",
+            "  - id: vigor
+    kind: stat
+",
+        ),
         "meter base_cap above max" => replace_in_file(
             &pack.join("rules/meters.yaml"),
             "    base_cap: 5
@@ -270,6 +278,14 @@ fn break_pack(pack: &Path, breakage: &str) {
             &pack.join("rules/budget.yaml"),
             "schema: budget\n",
             "schema: budget\nidle: maybe\n",
+        ),
+        "empty idle" => replace_in_file(
+            &pack.join("rules/budget.yaml"),
+            "schema: budget
+",
+            "schema: budget
+idle:
+",
         ),
         "zero round interval" => replace_in_file(
             &pack.join("rules/budget.yaml"),

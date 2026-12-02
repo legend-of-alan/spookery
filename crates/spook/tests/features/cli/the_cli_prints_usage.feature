@@ -25,8 +25,13 @@ Feature: The CLI prints usage
       | new     |
       | verify  |
 
-  Scenario: A mistyped command is a usage error
-    When the operator runs the arguments "rnu" and "x"
+  Scenario Outline: A mistyped or missing command is a usage error
+    When the operator runs spook with the arguments "<arguments>"
     Then the command exits 2
     And stderr shows usage
     And stdout is empty
+
+    Examples:
+      | arguments |
+      | rnu x     |
+      |           |

@@ -138,6 +138,15 @@ fn stdout_is_a_json_array_of_diagnostics(world: &mut World) {
         assert!(item["file"].is_string(), "{item}");
         assert!(item["code"].is_string(), "{item}");
         assert!(item["message"].is_string(), "{item}");
+        assert!(item["line"].is_u64() || item["line"].is_null(), "{item}");
+        assert!(
+            item["column"].is_u64() || item["column"].is_null(),
+            "{item}"
+        );
+        assert!(
+            item["hint"].as_str().is_some_and(|hint| !hint.is_empty()),
+            "{item}"
+        );
     }
 }
 
@@ -160,31 +169,6 @@ fn a_json_diagnostic_has_code_file_path_and_null_line(
     assert!(
         found,
         "missing {code} in {file} at {path}\n{}",
-        world.stdout
-    );
-}
-
-#[then(
-    expr = "a JSON diagnostic has code {string} file {string} path {string} at line {int} column {int}"
-)]
-fn a_json_diagnostic_has_code_file_path_at_line(
-    world: &mut World,
-    code: String,
-    file: String,
-    path: String,
-    line: u64,
-    column: u64,
-) {
-    let found = parse_json_stdout(world).into_iter().any(|item| {
-        item["code"].as_str() == Some(code.as_str())
-            && item["file"].as_str() == Some(file.as_str())
-            && item["path"].as_str() == Some(path.as_str())
-            && item["line"].as_u64() == Some(line)
-            && item["column"].as_u64() == Some(column)
-    });
-    assert!(
-        found,
-        "missing {code} in {file} at {path} line {line} column {column}\n{}",
         world.stdout
     );
 }

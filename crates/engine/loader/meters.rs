@@ -141,27 +141,3 @@ pub(super) struct MeterYaml {
     max: i64,
     hidden: Option<bool>,
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::diagnostic;
-    use crate::Reason;
-
-    #[test]
-    fn load_meters_rejects_an_unknown_key_at_its_line() {
-        let unknown = "schema: meters
-meters:
-  - id: vigor
-    min: 0
-    base_cap: 1
-    max: 1
-    base: 1
-    kind: stat
-";
-        let err = super::load("rules/meters.yaml", unknown, None).unwrap_err();
-        assert_eq!(err.len(), 1, "{err:?}");
-        assert!(err[0].message.contains("unknown field 'kind'"), "{err:?}");
-        assert_eq!(err[0].line, Some(8), "{err:?}");
-        assert_eq!(diagnostic::find_reason(&err), Reason::Schema);
-    }
-}
