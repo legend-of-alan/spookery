@@ -47,14 +47,22 @@ Feature: A hand edit waits for migrate
     And stderr is SCHEMA
     And the pack bytes are unchanged
 
-  Scenario: A pack file edit after a committed round is refused
+  Scenario Outline: An edit to <file> after a committed round is refused
     Given a docks table
     And one round has committed
-    When a pack file gains a byte
+    When the pack file <file> gains a byte
     And the operator tries a round
     Then the command exits 1
     And stderr names PACK_REV_MISMATCH
     And the round writes nothing
+
+    Examples:
+      | file              |
+      | pack.yaml         |
+      | world/map.yaml    |
+      | cast/mira.md      |
+      | rules/verbs.yaml  |
+      | story/ending.yaml |
 
   Scenario: Check and run agree on an edit after a round
     Given a docks table

@@ -32,7 +32,7 @@ meters:
 
 `rules/budget.yaml` uses the same counters as the docks pack and sets `idle: on`, so the host still wakes with every seat empty.
 
-`state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `world/`, `cast/`, and `rules/` only. `spook new` computes it. Leave that line for `spook migrate` when the pack files change. `entity_ids` lists everything that exists. Before the first round, migrate builds the save again from the pack files, so change those and not the save.
+`state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `pack.yaml`, `world/`, `cast/`, `rules/` and `story/`. `spook new` computes it. Leave that line for `spook migrate` when the pack files change. `entity_ids` lists everything that exists. Before the first round, migrate builds the save again from the pack files, so change those and not the save.
 
 ## Add a place
 

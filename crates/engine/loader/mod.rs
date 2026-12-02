@@ -218,10 +218,12 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     diagnostics.into_result(defs)
 }
 
+/// The pack's `pack_rev`: a hash of `pack.yaml` and every file under `world/`, `cast/`, `rules/`
+/// and `story/`. Any edit to a file that `run` reads moves it.
 pub fn hash(root: &Path) -> Result<String, Reason> {
     let mut files = Vec::new();
-    for dir in ["world", "cast", "rules"] {
-        collect_files(&root.join(dir), root, &mut files)?;
+    for entry_path in ["pack.yaml", "world", "cast", "rules", "story"] {
+        collect_files(&root.join(entry_path), root, &mut files)?;
     }
     files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
     let mut preimage = Vec::new();

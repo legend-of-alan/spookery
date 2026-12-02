@@ -463,7 +463,7 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
                 FILE,
                 Reason::Schema,
                 "the pack files could not be hashed",
-                "check that world/, cast/, and rules/ are readable",
+                "check that pack.yaml, world/, cast/, rules/ and story/ are readable",
             )
             .at_key_path("pack_rev"),
         ),

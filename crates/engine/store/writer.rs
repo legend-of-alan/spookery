@@ -374,5 +374,6 @@ mod tests {
         }
         text.push_str(&format!("checkpoint_every: {every}\n"));
         fs::write(path, text).unwrap();
+        crate::testing::match_save_to_pack(root);
     }
 }

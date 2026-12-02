@@ -16,7 +16,7 @@ pub(super) struct Page {
     pub body: String,
 }
 
-/// Each `.md` file under `dir` in directory order, split at its frontmatter, or its UTF-8
+/// Each `.md` file under `dir` in file-name order, split at its frontmatter, or its UTF-8
 /// or frontmatter refusal. An unreadable directory comes first; the files read before it
 /// failed still follow.
 pub(super) fn collect_markdown_files(root: &Path, dir: &str) -> Vec<Result<Page, Vec<Diagnostic>>> {
@@ -81,33 +81,35 @@ pub(super) fn read_text(root: &Path, file: &str) -> Result<String, Vec<Diagnosti
     })
 }
 
+/// Pushes `(file, bytes)` onto `out` for the file at `entry_path`, or for each file under it in
+/// file-name order at each level, where `file` is the path from `root` joined by `/`. A missing
+/// `entry_path` pushes nothing. An unreadable entry is `Reason::Schema`.
 pub(super) fn collect_files(
-    dir: &Path,
+    entry_path: &Path,
     root: &Path,
     out: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), Reason> {
-    if !dir.exists() {
+    if !entry_path.exists() {
         return Ok(());
     }
-    let mut entries = fs::read_dir(dir)
-        .map_err(|_| Reason::Schema)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| Reason::Schema)?;
-    entries.sort_by_key(|entry| entry.file_name());
-    for entry in entries {
-        let file_path = entry.path();
-        if file_path.is_dir() {
-            collect_files(&file_path, root, out)?;
-            continue;
-        }
-        let file = file_path.strip_prefix(root).map_err(|_| Reason::Schema)?;
+    if !entry_path.is_dir() {
+        let file = entry_path.strip_prefix(root).map_err(|_| Reason::Schema)?;
         let file = file
             .components()
             .map(|component| component.as_os_str().to_string_lossy())
             .collect::<Vec<_>>()
             .join("/");
-        let bytes = fs::read(&file_path).map_err(|_| Reason::Schema)?;
+        let bytes = fs::read(entry_path).map_err(|_| Reason::Schema)?;
         out.push((file, bytes));
+        return Ok(());
+    }
+    let mut entries = fs::read_dir(entry_path)
+        .map_err(|_| Reason::Schema)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| Reason::Schema)?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        collect_files(&entry.path(), root, out)?;
     }
     Ok(())
 }

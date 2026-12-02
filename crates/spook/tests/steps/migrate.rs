@@ -27,11 +27,16 @@ fn read_docks_pack_rev() -> String {
 
 #[when(expr = "a pack file gains a byte")]
 fn a_pack_file_gains_a_byte(world: &mut World) {
+    the_pack_file_gains_a_byte(world, "cast/mira.md".to_string());
+}
+
+#[when(expr = "the pack file {word} gains a byte")]
+fn the_pack_file_gains_a_byte(world: &mut World, file: String) {
     let pack = host::find_pack(world);
-    let mira = pack.join("cast/mira.md");
-    let mut body = fs::read_to_string(&mira).unwrap();
+    let file_path = pack.join(file);
+    let mut body = fs::read_to_string(&file_path).unwrap();
     body.push('\n');
-    fs::write(&mira, body).unwrap();
+    fs::write(&file_path, body).unwrap();
     world.now_bytes = fs::read(pack.join("state/save.yaml")).unwrap();
 }
 

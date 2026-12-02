@@ -11,14 +11,15 @@ the [seat protocol](seat-protocol.md).
 
 ## One writer
 
-A round commit and a migrate, which stores a new hash of the world, cast, and
-rules files, each bump `state_rev`. Claiming or leaving writes nothing. A GM `say` is
-speech. A commit runs the queued intents as one round, in queue order. With no GM,
-each player line commits its own round. A call off the GM menu is refused.
-Speech goes on the tape and leaves the journal and the clock alone. A world,
-cast, or rules file that no longer matches the save is refused, and that round
-writes nothing, until migrate stores the new hash. `save.yaml` is written at a
-checkpoint, not on every commit. One process writes a pack at a time.
+A round commit and a migrate each bump `state_rev`. Migrate stores a new hash of
+the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
+`story/`. Claiming or leaving writes nothing. A GM `say` is speech. A commit
+runs the queued intents as one round, in queue order. With no GM, each player
+line commits its own round. A call off the GM menu is refused. Speech goes on
+the tape and leaves the journal and the clock alone. When a pack file no longer
+matches the save, a round is refused and writes nothing until migrate stores
+the new hash. `save.yaml` is written at a checkpoint, not on every commit. One
+process writes a pack at a time.
 `spook run`, `spook round` and `spook migrate` each hold `state/.pack.lock` for
 as long as they have the pack open, and a second one is refused with
 `COMMIT_CONFLICT` and writes nothing. Crash recovery runs when a writer takes
@@ -85,8 +86,8 @@ rule's dice roll in the order it reads: its `let:` ids top to bottom, then
 its attempt's `total`, `success_at` and `partial_at`, then each effect as it
 runs. A `let:` id rolls once however often it is read, and an effect that
 does not run rolls nothing. A condition's value does not roll; dice there fail `spook check`. A change of who is present, and a migrate between rounds, verify too.
-A pack author can edit the pack's world, cast, or rules while a save exists,
-and migrate fits that save to the new pack files.
+A pack author can edit any pack file while a save exists, and migrate fits that
+save to the new pack files.
 Migrate may carry a hand edit of `save.yaml`. It writes a checkpoint of the
 migrated save, replay restarts from that checkpoint, and full verification
 trusts the edit and names it as `operator edit trusted at state_rev N`. A hand
