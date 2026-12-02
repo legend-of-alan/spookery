@@ -1,6 +1,6 @@
 # Write your first pack
 
-`spook new <dir>` writes a small pack and prints the next three commands. This page edits that pack. Each change is a fenced block the test can apply. A larger example is `packs/demo-d20`, a short demo with a fight, a locked gate, a daylight clock and two losses. Field reference: [Pack reference](pack-reference.md).
+`spook new <dir>` writes a small pack and prints the next three commands. This page edits that pack. Each change is a fenced block to apply in order. Its opening fence line names the file and whether to create it, append to it, or insert before the line its `anchor` names. A larger example is `packs/demo-d20`, a short demo with a fight, a locked gate, a daylight clock and two losses. Field reference: [Pack reference](pack-reference.md).
 
 ## Start
 
@@ -70,7 +70,7 @@ Append a yield to `rules/verbs.yaml`. A yield commits a round and changes no num
 
 ## Add an attempt with partial_at
 
-`partial_at` is an absolute total, strictly below `success_at`. The rule needs `attempt` and a `partial` list. A total at or above `success_at` takes `success`. A total at or above `partial_at` and below `success_at` takes `partial`. A lower total is a miss. This rule rolls the same `2d6 + self.nerve` as `steady`. `success_at` is 8 and `partial_at` is 4, so the total can land in either band.
+`partial_at` is an absolute total, strictly below `success_at`. The rule needs `attempt` and a `partial` list. A total at or above `success_at` takes `success`. A total at or above `partial_at` and below `success_at` takes `partial`. A lower total is a miss. This rule rolls the same `2d6 + self.nerve` as `steady`. `success_at` is 8 and `partial_at` is 4, so the total can land in either band. Append it to `rules/verbs.yaml` too.
 
 ```yaml path=rules/verbs.yaml mode=append
   - id: press
