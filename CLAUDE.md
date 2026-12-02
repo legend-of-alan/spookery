@@ -1,14 +1,14 @@
 # CLAUDE.md
 
-Guidance for coding agents. [CONTRIBUTING.md](CONTRIBUTING.md) is the authority for names, tests, logs, titles and design principles, so this file points there and does not repeat it.
+Guidance for coding agents.
+
+- Before writing or reviewing code, read [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) and [docs/concept-map.md](docs/concept-map.md).
+- Before writing and reviewing tests, read [docs/TESTING-PRINCIPLES.md](docs/TESTING-PRINCIPLES.md).
+- For design and refactors, read [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- For design and refactors of the engine, also read [docs/ENGINE-ARCHITECTURE.md](docs/ENGINE-ARCHITECTURE.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md) for issue labels, PR titles and CI.
 
 Spookery is a Rust workspace that hosts a "pack" (a folder of YAML rules and Markdown pages) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
-
-## Before you write
-
-- Delete, reuse or derive before you add. Do not add a type, helper or flag that one caller needs.
-- Name things by the Naming rules in `CONTRIBUTING.md`. Reuse a word the code already has, and take the canonical word from `docs/concept-map.md`. Do not coin a word, and do not use a metaphor.
-- Say it once. When docs and code disagree, fix the one that is wrong in the same PR.
 
 ## Commands
 
@@ -34,32 +34,12 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 
 `spook run <pack>` writes `state/` into the pack it is given, so run it on a copy and never on `packs/*` or `tests/packs/*`. Pack authoring is in `.grok/skills/author-pack/SKILL.md`.
 
-## Crates
-
-`.github/workflows/ci.yml` lists every allowed crate edge and feature, and fails any other. Beyond that list:
-
-- `protocol`, `agent` and `client` are MIT licensed, so their dependencies must be permissive.
-- `engine` is synchronous and depends only on `protocol`. It logs through `tracing`.
-- `agent` is async but runtime-free: it never builds, enters or blocks on a runtime.
-- `client` talks to the host only over the wire.
-- `spook` is the clap binary, and its `host` and `client` features each build alone.
-- Crates other than `spook` keep sources at the crate root (`lib.rs`, not `src/lib.rs`).
-- The host's ports, wire format and MCP setup are in `docs/seat-protocol.md`.
-- Engine modules are `pub(crate)` except `entity`, `ecs` and `round`. The rest of the public surface is the re-export list in `crates/engine/lib.rs`, and the `unreachable_pub` lint enforces it.
-
-## Engine
-
-- **One writer.** State changes only inside a round, which `round.rs` runs as the stages in `round/stages/`: advance, pick, apply, end, triggers, recipient_filter, record. Stages write the session's world under the round's open transaction, and nothing reaches disk until `record` commits. A round that fails rolls the world back, clock included. The one exception is `spook migrate`.
-- **Live and replay share the path.** `replay.rs` runs the same stages on a lockless session, and `round/verification.rs` compares the result byte for byte. Keep a new mechanic inside this path. Dice come from `round/dice.rs`, never from ambient randomness or the model.
-- **Versions.** `store::RULES_REV` is stamped on every save and round, and a mismatch is refused, never migrated. Bump it only when the save or round format changes. After pack file edits, `spook check` reports `PACK_REV_MISMATCH` until `spook migrate`.
-- **Visibility.** `rules/perceive.rs` and `rules/visibility.rs` decide what each viewer sees. Treat any change there as a privacy change.
-
 ## Tests and docs wired together
 
 - Scenarios live in `crates/engine/tests/features/<folder>` and `crates/spook/tests/features/<folder>`. A new spook folder runs without being listed, and a new step module is registered with `#[path]` in `features_host.rs` or `features_world.rs`.
 - Every `##` section of `docs/engine-guarantees.md` cites feature files that exist (`engine_guarantees` test).
 - Every YAML fence in `docs/pack-reference.md` forms a pack that `spook check` accepts (`pack_reference` test).
-- Every backticked file path, Rust path and CamelCase name in this file and `docs/*.md` exists under `crates/` (`doc_code_names` test), so a rename updates the docs in the same PR.
+- Every backticked file path, Rust path and CamelCase name in this file and `docs/*.md` exists under `crates/` (`doc_code_names` test), so a rename updates the docs in the same PR. The principles and style guides check file paths only, because they name std types, counterexamples and hypotheticals.
 - `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v10.jsonl` and `docs/seat-protocol.md` move with it.
 
 ## PRs
