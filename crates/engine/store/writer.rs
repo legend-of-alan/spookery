@@ -167,7 +167,6 @@ fn append_to_bundle(
 ) -> Result<String, Reason> {
     warn_if_left_open(close_checkpointed(root, write_guard));
     let path = journal::build_next_bundle_path(root);
-    let created = !path.is_file();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(refuse_io)?;
     }
@@ -183,7 +182,7 @@ fn append_to_bundle(
         .map_err(refuse_io)
         .and_then(|()| fsync_open_file(&file, &path))
         .and_then(|()| match path.parent() {
-            Some(parent) if created => fsync_dir(parent),
+            Some(parent) if len_before_bytes == 0 => fsync_dir(parent),
             _ => Ok(()),
         });
     if let Err(reason) = append_result {
