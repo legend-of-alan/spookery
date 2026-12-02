@@ -108,7 +108,7 @@ pub(crate) fn fast_forward(
         match run(session, presence, wall, true) {
             Ok(output) => outputs.push(output),
             Err(reason) => {
-                let round_index = session.world().round_index;
+                let round_index = session.world().round_index + 1;
                 tracing::warn!(code = %reason, round_index, "fast-forward stopped at a failed round");
                 break;
             }
