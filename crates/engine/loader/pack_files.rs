@@ -19,10 +19,10 @@ pub(super) struct Page {
 /// Each `.md` file under `dir` in file-name order, split at its frontmatter, or its UTF-8
 /// or frontmatter refusal. An unreadable directory comes first; the files read before it
 /// failed still follow.
-pub(super) fn collect_markdown_files(root: &Path, dir: &str) -> Vec<Result<Page, Vec<Diagnostic>>> {
+pub(super) fn collect_markdown(root: &Path, dir: &str) -> Vec<Result<Page, Vec<Diagnostic>>> {
     let mut files = Vec::new();
     let mut pages = Vec::new();
-    if collect_files(&root.join(dir), root, &mut files).is_err() {
+    if collect(&root.join(dir), root, &mut files).is_err() {
         pages.push(Err(vec![refuse_unreadable_dir(dir)]));
     }
     for (file, bytes) in files {
@@ -84,12 +84,12 @@ pub(super) fn read_text(root: &Path, file: &str) -> Result<String, Vec<Diagnosti
 /// Pushes `(file, bytes)` onto `out` for the file at `entry_path`, or for each file under it in
 /// file-name order at each level, where `file` is the path from `root` joined by `/`. A missing
 /// `entry_path` pushes nothing. An unreadable entry is `Reason::Schema`.
-pub(super) fn collect_files(
+pub(super) fn collect(
     entry_path: &Path,
     root: &Path,
     out: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), Reason> {
-    if !entry_path.exists() {
+    if fs::symlink_metadata(entry_path).is_err() {
         return Ok(());
     }
     if !entry_path.is_dir() {
@@ -109,7 +109,7 @@ pub(super) fn collect_files(
         .map_err(|_| Reason::Schema)?;
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
-        collect_files(&entry.path(), root, out)?;
+        collect(&entry.path(), root, out)?;
     }
     Ok(())
 }

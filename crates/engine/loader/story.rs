@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::entity;
 use crate::loader::meters::{self, MeterYaml};
-use crate::loader::pack_files::{collect_files, refuse_unreadable_dir};
+use crate::loader::pack_files::{self, refuse_unreadable_dir};
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, parse::RuleYaml};
 use crate::pack_defs;
@@ -18,7 +18,7 @@ use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "story";
 
-/// Every `story/*.yaml` file in directory order: its rules compiled, its file added to
+/// Every `story/*.yaml` file in file-name order: its rules compiled, its file added to
 /// `files_by_entity_id`, and its meters added to `meters` when those loaded. A file with an empty
 /// id, or an id an earlier file has, is refused and skipped. A pack without `story/` has none.
 pub(super) fn load_dir(
@@ -30,7 +30,7 @@ pub(super) fn load_dir(
 ) -> (Vec<Rule>, BTreeMap<StoryId, pack_defs::story::Def>) {
     let dir = root.join("story");
     let mut files = Vec::new();
-    if dir.is_dir() && collect_files(&dir, root, &mut files).is_err() {
+    if dir.is_dir() && pack_files::collect(&dir, root, &mut files).is_err() {
         diagnostics.push(refuse_unreadable_dir("story"));
     }
     let mut rules = Vec::new();

@@ -30,7 +30,7 @@ use lint::entity_defs::{find_missing_components, find_unknown_meters, EntityDefs
 use lint::{
     find_unknown_ids_on_paths, find_unknown_modifiers, find_unknown_rule_items, start_fields,
 };
-use pack_files::{collect_files, collect_markdown_files, read_text};
+use pack_files::read_text;
 use refusal::{Diagnostics, FileText, Locator};
 
 /// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
@@ -48,7 +48,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut place_meters = Vec::new();
     let mut unsorted_rules = Vec::new();
     let pack = diagnostics.keep(read_text(root, "pack.yaml").and_then(|text| pack::load(&text)));
-    for page in collect_markdown_files(root, "world") {
+    for page in pack_files::collect_markdown(root, "world") {
         let Some(page) = diagnostics.keep(page) else {
             continue;
         };
@@ -87,7 +87,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let file = "rules/meters.yaml";
     let mut meters =
         diagnostics.keep(read_text(root, file).and_then(|text| meters::load(file, &text, None)));
-    for page in collect_markdown_files(root, "cast") {
+    for page in pack_files::collect_markdown(root, "cast") {
         let Some(page) = diagnostics.keep(page) else {
             continue;
         };
@@ -223,7 +223,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
 pub fn hash(root: &Path) -> Result<String, Reason> {
     let mut files = Vec::new();
     for entry_path in ["pack.yaml", "world", "cast", "rules", "story"] {
-        collect_files(&root.join(entry_path), root, &mut files)?;
+        pack_files::collect(&root.join(entry_path), root, &mut files)?;
     }
     files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
     let mut preimage = Vec::new();
