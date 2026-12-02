@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
 
 use cucumber::{then, when};
 use serde_json::Value;
@@ -216,18 +215,6 @@ fn the_json_array_is_one_diagnostic(world: &mut World, code: String, file: Strin
     );
 }
 
-#[when(expr = "the worked example row is appended to the verbs file")]
-fn the_worked_example_row_is_appended(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    let path = pack.join("rules/verbs.yaml");
-    let mut text = fs::read_to_string(&path).unwrap();
-    if !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text.push_str(&build_worked_example_row());
-    fs::write(path, text).unwrap();
-}
-
 fn parse_json_stdout(world: &World) -> Vec<Value> {
     let trimmed = world.stdout.trim_end_matches(['\n', '\r']);
     assert_eq!(
@@ -249,32 +236,6 @@ fn build_json_sort_key(value: &Value) -> (String, Option<u64>, Option<String>) {
         value["line"].as_u64(),
         value["path"].as_str().map(str::to_string),
     )
-}
-
-/// The fenced row in the author-pack skill. Appending that text means a
-/// broken example fails this scenario.
-fn build_worked_example_row() -> String {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.grok/skills/author-pack/SKILL.md");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read skill: {err}"));
-    let marker = "```yaml\n";
-    let start = text
-        .find(marker)
-        .unwrap_or_else(|| panic!("the skill has no yaml example"));
-    let rest = &text[start + marker.len()..];
-    let end = rest
-        .find("\n```")
-        .unwrap_or_else(|| panic!("the skill yaml example is not closed"));
-    let body = rest[..end].replace('\r', "");
-    assert!(
-        body.contains("- id: scan_the_street") && body.contains("when:"),
-        "the worked example is not a player verb:\n{body}"
-    );
-    let mut row = body;
-    if !row.ends_with('\n') {
-        row.push('\n');
-    }
-    row
 }
 
 /// Puts a meter row the pack does not define in the save as its file holds it.

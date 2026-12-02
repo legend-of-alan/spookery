@@ -3158,7 +3158,6 @@ dependencies = [
  "cucumber",
  "reqwest",
  "rmcp",
- "serde-saphyr",
  "serde_json",
  "socket2",
  "spookery-agent",
