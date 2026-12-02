@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::fs;
 
 use cucumber::{then, when};
 use serde_json::Value;
