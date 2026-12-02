@@ -46,7 +46,7 @@ pub trait EntityStore<Id> {
 }
 
 /// Taking one entity's rows off a store.
-pub(crate) trait RemoveEntity<Id> {
+pub(crate) trait EntityRemoval<Id> {
     /// Take each of the entity's rows off, reporting nothing.
     fn remove_entity<T: ecs::Rollback>(
         &mut self,
@@ -67,7 +67,7 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<(Id
     }
 }
 
-impl<Id: Ord + Clone, V: PartialEq> RemoveEntity<Id> for undo::Store<BTreeMap<(Id, String), V>> {
+impl<Id: Ord + Clone, V: PartialEq> EntityRemoval<Id> for undo::Store<BTreeMap<(Id, String), V>> {
     fn remove_entity<T: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<T>,
@@ -90,7 +90,7 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<Id,
     }
 }
 
-impl<Id: Ord + Clone, V: PartialEq> RemoveEntity<Id> for undo::Store<BTreeMap<Id, V>> {
+impl<Id: Ord + Clone, V: PartialEq> EntityRemoval<Id> for undo::Store<BTreeMap<Id, V>> {
     fn remove_entity<T: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<T>,

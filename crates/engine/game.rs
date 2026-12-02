@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, undo, RemoveEntity as _};
+use crate::ecs::{self, undo, EntityRemoval as _};
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
 use crate::Reason;

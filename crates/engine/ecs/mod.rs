@@ -10,7 +10,7 @@ pub(crate) mod undo;
 
 use std::ops::Deref;
 
-pub(crate) use component::{Component, EntityId, EntityStore, Map, Mut, Ref, RemoveEntity};
+pub(crate) use component::{Component, EntityId, EntityRemoval, EntityStore, Map, Mut, Ref};
 pub use query::{Query, QueryData, QueryFilter, With, Without};
 pub(crate) use rollback::Rollback;
 #[cfg(test)]
