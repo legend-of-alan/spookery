@@ -10,10 +10,6 @@ Guidance for coding agents.
 
 Spookery is a Rust workspace that hosts a "pack" (a folder of YAML rules and Markdown pages) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
 
-## Before you write
-
-- When docs and code disagree, fix the one that is wrong in the same PR.
-
 ## Commands
 
 The Rust version is pinned in `rust-toolchain.toml`. CI runs exactly these, and all must be clean:
