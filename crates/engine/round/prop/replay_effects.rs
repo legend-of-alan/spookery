@@ -40,12 +40,12 @@ fn running_a_round_again_matches_the_logged_effects() {
 }
 
 fn replay_each_round(played: &Path) -> Result<(), TestCaseError> {
-    let entries = journal::read_verified(played)
+    let journal_records = journal::read_checked_records(played)
         .map_err(|error| TestCaseError::fail(format!("{}: {}", error.file, error.detail)))?;
-    let round_records: Vec<_> = entries
+    let round_records: Vec<_> = journal_records
         .into_iter()
-        .filter_map(|entry| match entry {
-            records::Record::Round(record) => Some(record),
+        .filter_map(|record| match record {
+            records::Record::Round(round) => Some(round),
             _ => None,
         })
         .collect();

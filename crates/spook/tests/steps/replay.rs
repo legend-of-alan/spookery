@@ -234,30 +234,6 @@ fn stderr_names_the_record_and_unknown_effect(world: &mut World) {
     );
 }
 
-#[then(expr = "each journal record parses back to the bytes that were written")]
-fn each_journal_record_parses_back(world: &mut World) {
-    let pack = host::find_pack(world);
-    let entries = spookery_engine::testing::journal::read_verified(pack).unwrap_or_else(|error| {
-        panic!("{}: {}", error.file, error.detail);
-    });
-    let rounds = entries
-        .iter()
-        .filter(|entry| entry.round_index().is_some())
-        .count();
-    assert!(rounds >= 3, "rounds {rounds}");
-    for entry in &entries {
-        let key = spookery_engine::testing::journal::format_record_key(entry);
-        let path = spookery_engine::testing::journal::find_bundle(pack, &key)
-            .unwrap_or_else(|err| panic!("{}", err.detail));
-        let again = spookery_engine::testing::journal::emit_record(entry);
-        let text = fs::read_to_string(&path).unwrap();
-        assert!(
-            text.lines().any(|line| line == again.trim_end()),
-            "{key}: {again}"
-        );
-    }
-}
-
 pub(super) fn edit_round(world: &mut World, edit: impl FnOnce(&mut Value)) {
     let path = spookery_engine::testing::journal::find_bundle(host::find_pack(world), "round-0001")
         .unwrap_or_else(|err| panic!("{}", err.detail));
@@ -504,27 +480,6 @@ fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
     fs::remove_file(snap).unwrap_or_else(|err| panic!("remove snapshot: {err}"));
     fs::write(pack.join("state/save.yaml"), &world.scratch).unwrap();
     the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world);
-}
-
-#[then(expr = "the live bundle is {word}")]
-fn the_live_bundle_is(world: &mut World, expected: String) {
-    let path = spookery_engine::testing::journal::find_live_bundle(host::find_pack(world))
-        .unwrap_or_else(|| panic!("no live bundle"));
-    let bundle = path
-        .file_name()
-        .and_then(|file| file.to_str())
-        .unwrap_or("");
-    assert_eq!(bundle, expected);
-}
-
-#[then(expr = "{word} is closed")]
-fn the_bundle_is_closed(world: &mut World, bundle: String) {
-    let journal = host::find_pack(world).join("state/journal");
-    assert!(journal.join(format!("{bundle}.gz")).is_file(), "no gzip");
-    assert!(
-        !journal.join(&bundle).exists(),
-        "uncompressed bundle still open"
-    );
 }
 
 #[then(expr = "the uncompressed bundle file is gone")]

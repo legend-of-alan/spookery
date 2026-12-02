@@ -16,7 +16,8 @@ use crate::World;
 
 use super::host;
 use super::scripted_gm::{
-    read_tool_results, render_completion, start_ai_gm, stop_ai_gm, AiGm, ScriptedModel, Seen, HOLD,
+    read_tool_results, render_completion, start_ai_gm, stop_ai_gm, AiGm, ScriptedModel, StubLog,
+    HOLD,
 };
 
 #[when(expr = "the operator runs ai-gm with an extra argument")]
@@ -132,7 +133,7 @@ fn the_tape_from_is_gm(world: &mut World) {
 #[when(expr = "play and the AI GM and a stub run a speech turn and a travel turn")]
 async fn play_and_ai_gm_and_a_stub(world: &mut World) {
     let pack = copy_pack("docks", "host-stub");
-    let (stub_port, seen) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
+    let (stub_port, stub_log) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
     host::listen(world, &pack).await;
     let addr = host::read_game_addr(world);
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
@@ -158,25 +159,25 @@ async fn play_and_ai_gm_and_a_stub(world: &mut World) {
     let mut play_in = play.stdin.take().unwrap();
     writeln!(play_in, "say hello").unwrap();
     play_in.flush().unwrap();
-    wait_stub(&seen, 1, 0).await;
+    wait_stub(&stub_log, 1, 0).await;
     assert_eq!(
         replay_world(&pack).world_time,
         1080,
         "speech played a round"
     );
-    let first = seen.lock().unwrap().posts[0].clone();
+    let first = stub_log.lock().unwrap().posts[0].clone();
     assert!(first.contains("end_turn"), "{first}");
     assert_chat_post(&first);
     let mark = support::read_text(&play.stdout).len();
     writeln!(play_in, "travel docks_street").unwrap();
     play_in.flush().unwrap();
-    wait_stub(&seen, 2, 0).await;
+    wait_stub(&stub_log, 2, 0).await;
     host::wait_suffix(&play.stdout, mark, "You are in Docks Street.").await;
     assert_eq!(
         read_position_text(&replay_world(&pack), "rowan"),
         "docks_street"
     );
-    let second = seen.lock().unwrap().posts[1].clone();
+    let second = stub_log.lock().unwrap().posts[1].clone();
     assert!(second.contains("end_turn"), "{second}");
     assert_chat_post(&second);
     let mark = support::read_text(&play.stdout).len();
@@ -188,7 +189,7 @@ async fn play_and_ai_gm_and_a_stub(world: &mut World) {
         1085,
         "travel played two rounds"
     );
-    assert_eq!(seen.lock().unwrap().posts.len(), 2);
+    assert_eq!(stub_log.lock().unwrap().posts.len(), 2);
     assert!(
         support::read_text(&ai_gm_stdout).is_empty(),
         "{}",
@@ -356,24 +357,23 @@ const STUB_SAY: &[(&str, &str)] = &[("say", r#"{"to":"session","text":"STUB-SAY-
 #[when(expr = "a hung model call meets a queued player line")]
 async fn a_hung_model_call_meets_a_queued_player_line(world: &mut World) {
     let (pack, _) = queue_travel(world, "host-hang").await;
-    let (stub, seen) = start_model_stub([Reply::Hang, Reply::Hang]);
-    let gm = start_ai_gm(world, build_http_model(stub)).await;
-    wait_stub(&seen, 1, 0).await;
+    let (stub_port, stub_log) = start_model_stub([Reply::Hang, Reply::Hang]);
+    let gm = start_ai_gm(world, build_http_model(stub_port)).await;
+    wait_stub(&stub_log, 1, 0).await;
     gm.advance(MODEL_CALL_TIMEOUT).await;
-    wait_stub(&seen, 1, 1).await;
+    wait_stub(&stub_log, 1, 1).await;
     assert_eq!(
-        seen.lock().unwrap().posts.len(),
+        stub_log.lock().unwrap().posts.len(),
         1,
         "retried before the delay"
     );
     gm.advance(RETRY_BACKOFF).await;
-    wait_stub(&seen, 2, 1).await;
+    wait_stub(&stub_log, 2, 1).await;
     gm.advance(MODEL_CALL_TIMEOUT).await;
-    wait_stub(&seen, 2, 2).await;
+    wait_stub(&stub_log, 2, 2).await;
     world.round_ticks = host::wait_rounds_to_view(world, world.mark).await;
     world.ai_gm = Some(gm);
     world.pack = Some(pack);
-    world.stub_seen = Some(seen);
 }
 
 #[when(expr = "a model answers 500 once and then speaks")]
@@ -384,20 +384,20 @@ async fn a_model_answers_500_once_and_then_speaks(world: &mut World) {
         Reply::Tools(STUB_SAY),
         Reply::Tools(&[]),
     ];
-    let (stub, seen) = start_model_stub(replies);
-    let gm = start_ai_gm(world, build_http_model(stub)).await;
-    wait_stub(&seen, 1, 1).await;
+    let (stub_port, stub_log) = start_model_stub(replies);
+    let gm = start_ai_gm(world, build_http_model(stub_port)).await;
+    wait_stub(&stub_log, 1, 1).await;
     gm.advance(RETRY_BACKOFF).await;
-    end_http_turn(world, gm, pack, seen).await;
+    end_http_turn(world, gm, pack, stub_log).await;
 }
 
 #[when(expr = "a model answers 401")]
 async fn a_model_answers_401(world: &mut World) {
     let (pack, _) = queue_travel(world, "host-unauthorized").await;
-    let (stub, seen) = start_model_stub([Reply::Status(401, UNAUTHORIZED_BODY)]);
-    let gm = start_ai_gm(world, build_http_model(stub)).await;
+    let (stub_port, stub_log) = start_model_stub([Reply::Status(401, UNAUTHORIZED_BODY)]);
+    let gm = start_ai_gm(world, build_http_model(stub_port)).await;
     host::wait_suffix(&gm.err, 0, "model call returned 401").await;
-    end_http_turn(world, gm, pack, seen).await;
+    end_http_turn(world, gm, pack, stub_log).await;
 }
 
 /// A provider 401 body that echoes the key back, the way some providers do.
@@ -416,21 +416,6 @@ fn the_error_line_shows_the_providers_text_without_the_key(world: &mut World) {
     assert!(!err.contains("test-key"), "{err}");
 }
 
-#[then(expr = "the hung call retried once after the delay")]
-fn the_hung_call_retried_once_after_the_delay(world: &mut World) {
-    assert_eq!(lock_stub_seen(world).posts.len(), 2);
-}
-
-#[then(expr = "the stub saw {int} model post")]
-fn the_stub_saw_model_posts(world: &mut World, count: usize) {
-    assert_eq!(lock_stub_seen(world).posts.len(), count);
-}
-
-#[then(expr = "both hung calls closed")]
-fn both_hung_calls_closed(world: &mut World) {
-    assert_eq!(lock_stub_seen(world).closes, 2);
-}
-
 #[then(expr = "the model's say landed")]
 fn the_models_say_landed(world: &mut World) {
     let tape = read_tape_text(host::find_pack(world));
@@ -443,26 +428,16 @@ fn the_models_say_did_not_land(world: &mut World) {
     assert!(!tape.contains("STUB-SAY-FIXTURE"), "{tape}");
 }
 
-fn lock_stub_seen(world: &World) -> std::sync::MutexGuard<'_, Seen> {
-    world
-        .stub_seen
-        .as_ref()
-        .expect("a model stub")
-        .lock()
-        .unwrap()
-}
-
-/// Waits for the queued travel's round, then stops the AI GM and keeps its error text, the
-/// pack and what the stub saw.
-async fn end_http_turn(world: &mut World, gm: AiGm, pack: PathBuf, seen: Arc<Mutex<Seen>>) {
+/// Waits for the queued travel's round, stops the AI GM, checks each post the stub read, and
+/// keeps the AI GM's error text and the pack.
+async fn end_http_turn(world: &mut World, gm: AiGm, pack: PathBuf, stub_log: Arc<Mutex<StubLog>>) {
     world.round_ticks = host::wait_rounds_to_view(world, world.mark).await;
     world.stderr = support::read_text(&gm.err);
     stop_ai_gm(world, gm);
-    for post in &seen.lock().unwrap().posts {
+    for post in &stub_log.lock().unwrap().posts {
         assert_chat_post(post);
     }
     world.pack = Some(pack);
-    world.stub_seen = Some(seen);
 }
 
 /// A pack copy with Rowan seated and travel queued while a GM held the seat, then let go.
@@ -508,21 +483,25 @@ enum Reply {
 /// the stub waits for the client to close it. When the replies run out it stops listening.
 fn start_model_stub(
     replies: impl IntoIterator<Item = Reply, IntoIter: Send + 'static>,
-) -> (u16, Arc<Mutex<Seen>>) {
+) -> (u16, Arc<Mutex<StubLog>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|err| panic!("bind: {err}"));
     let port = listener
         .local_addr()
         .unwrap_or_else(|err| panic!("local_addr: {err}"))
         .port();
-    let seen = Arc::new(Mutex::new(Seen::default()));
-    let log = Arc::clone(&seen);
+    let stub_log = Arc::new(Mutex::new(StubLog::default()));
+    let thread_stub_log = Arc::clone(&stub_log);
     let mut replies = replies.into_iter();
     thread::spawn(move || {
         for stream in listener.incoming() {
             let (Ok(mut stream), Some(reply)) = (stream, replies.next()) else {
                 break;
             };
-            log.lock().unwrap().posts.push(read_http(&mut stream));
+            thread_stub_log
+                .lock()
+                .unwrap()
+                .posts
+                .push(read_http(&mut stream));
             let answer = match reply {
                 Reply::Hang => None,
                 Reply::Status(status, body) => Some((status, body.to_string())),
@@ -541,26 +520,29 @@ fn start_model_stub(
             let _ = stream.set_read_timeout(None);
             let mut buf = [0u8; 8];
             while matches!(stream.read(&mut buf), Ok(read) if read > 0) {}
-            log.lock().unwrap().closes += 1;
+            thread_stub_log.lock().unwrap().close_count += 1;
         }
     });
-    (port, seen)
+    (port, stub_log)
 }
 
-/// Waits until the stub has read `posts` requests and seen `closes` of their connections close.
-async fn wait_stub(seen: &Mutex<Seen>, posts: usize, closes: usize) {
-    host::poll_until(&format!("{posts} posts and {closes} closes"), async || {
-        let seen = seen.lock().unwrap();
-        if seen.posts.len() >= posts && seen.closes >= closes {
-            Ok(())
-        } else {
-            Err(format!(
-                "{} posts and {} closes",
-                seen.posts.len(),
-                seen.closes
-            ))
-        }
-    })
+/// Waits until the stub has read `posts` requests and seen `close_count` of their connections close.
+async fn wait_stub(stub_log: &Mutex<StubLog>, posts: usize, close_count: usize) {
+    host::poll_until(
+        &format!("{posts} posts and {close_count} closes"),
+        async || {
+            let stub_log = stub_log.lock().unwrap();
+            if stub_log.posts.len() >= posts && stub_log.close_count >= close_count {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{} posts and {} closes",
+                    stub_log.posts.len(),
+                    stub_log.close_count
+                ))
+            }
+        },
+    )
     .await;
 }
 

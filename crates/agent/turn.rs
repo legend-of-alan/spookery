@@ -12,7 +12,7 @@ use crate::task::{AskModel, EndTurn, RunToolCall};
 use crate::{Agent, Connection, Model, ToolCall};
 
 /// The most model calls one turn makes. It stops a model that never ends its turn.
-pub const MAX_MODEL_CALLS: usize = 20;
+pub(crate) const MAX_MODEL_CALLS: usize = 20;
 
 /// The graph's nodes.
 pub(crate) const ASK_MODEL: &str = "ask_model";

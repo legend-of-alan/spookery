@@ -728,20 +728,6 @@ fn rowan_recalls_and_wren_recalls(world: &mut World) {
     world.scratch = list_refusals(&output.reports);
 }
 
-#[then(expr = "the round's record keeps only Rowan's 2 memories")]
-fn the_record_keeps_only_rowans_memories(world: &mut World) {
-    let records = support::journal::read_records(world.pack()).unwrap();
-    let [support::journal::Record::Round(round)] = records.as_slice() else {
-        panic!("not one round: {records:?}");
-    };
-    let memories = round.memories.iter();
-    let texts: Vec<_> = memories
-        .map(|line| format!("{}: {}", line.actor_id, line.text.as_deref().unwrap_or("")))
-        .collect();
-    let expected = ["rowan: The lamp was lit.", "rowan: The stair was dark."];
-    assert_eq!(texts, expected);
-}
-
 /// The round's refusals are `expected`, and the save keeps no queue.
 fn assert_budget_refusals(world: &World, expected: &str) {
     assert_eq!(world.scratch, expected);

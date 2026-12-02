@@ -488,14 +488,15 @@ impl<Lock> Session<Lock> {
     }
 
     fn read_digest(&self) -> Result<String, Reason> {
-        let entries = journal::read_verified(&self.root).map_err(|error| error.reason)?;
+        let journal_records =
+            journal::read_checked_records(&self.root).map_err(|error| error.reason)?;
         let mut effects = Vec::new();
-        for entry in &entries {
-            let records::Record::Round(record) = entry else {
+        for record in &journal_records {
+            let records::Record::Round(round) = record else {
                 continue;
             };
-            for effect in &record.effects {
-                effects.push((record.round_index, effect));
+            for effect in &round.effects {
+                effects.push((round.round_index, effect));
             }
         }
         Ok(self.render_effects_and_meters(&effects))

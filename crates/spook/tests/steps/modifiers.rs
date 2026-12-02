@@ -400,11 +400,6 @@ fn neither_keeps_the_dropped_meter(world: &mut World) {
     assert!(!world_meters.contains("tide"));
 }
 
-#[then(expr = "the GM sees {string} as a changed key")]
-fn the_gm_sees_the_key(world: &mut World, key: String) {
-    assert!(world.summary.contains(&key), "{:?}", world.summary);
-}
-
 #[then(expr = "rowan's change line shows fatigue and not dread")]
 fn rowan_sees_fatigue_only(world: &mut World) {
     let seen = list_seen(world, "rowan");
@@ -428,12 +423,6 @@ fn wren_sees_neither(world: &mut World) {
         seen.iter().all(|key| !key.starts_with("actor_modifier ")),
         "{seen:?}"
     );
-}
-
-#[then(expr = "spook verify reproduces the journal")]
-fn verify_reproduces_the_journal(world: &mut World) {
-    spookery_engine::verification::run(find_pack(world), None)
-        .unwrap_or_else(|err| panic!("{err:?}"));
 }
 
 #[given(

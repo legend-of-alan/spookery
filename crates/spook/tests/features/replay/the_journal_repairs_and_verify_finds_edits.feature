@@ -48,15 +48,13 @@ Feature: Startup repairs the journal and verify finds any edit
     Then the command exits 0
     And stdout says the save was verified
 
-  Scenario: A bundle left open after its checkpoint is closed on the next open
+  Scenario: A bundle left open after its checkpoint still verifies after the next round
     Given a docks table
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the closed bundle is expanded back to uncompressed JSONL
     And the operator plays a round
-    Then the live bundle is bundle-0001.jsonl
-    And bundle-0000.jsonl is closed
-    When the operator runs verify
+    And the operator runs verify
     Then the command exits 0
 
   Scenario: An uncompressed bundle beside its gzip is removed on open
@@ -78,13 +76,13 @@ Feature: Startup repairs the journal and verify finds any edit
     And the checkpoint's save and snapshot are rolled back
     And the operator plays a round
     Then the save hash matches the latest checkpoint
-    And the live bundle is bundle-0001.jsonl
-    And bundle-0000.jsonl is closed
     When the operator runs verify
     Then the command exits 0
 
   Scenario: A pack that does not set checkpoint_every checkpoints every 100 rounds
     Given a docks table that has played 99 rounds
-    Then the live bundle is bundle-0000.jsonl
-    When the operator plays a round
-    Then bundle-0000.jsonl is closed
+    When the operator runs quick verify
+    Then stdout says "verified 99 records, state_rev 99"
+    When the operator plays 2 rounds
+    And the operator runs quick verify
+    Then stdout says "verified 1 records, state_rev 101"

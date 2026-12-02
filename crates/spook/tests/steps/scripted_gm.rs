@@ -145,9 +145,9 @@ pub(crate) fn read_tool_results(messages: &[model::Message]) -> Vec<String> {
 /// What the HTTP model stub has seen: each request in order, and how many of their
 /// connections the client has closed.
 #[derive(Default)]
-pub struct Seen {
-    pub posts: Vec<String>,
-    pub closes: usize,
+pub(crate) struct StubLog {
+    pub(crate) posts: Vec<String>,
+    pub(crate) close_count: usize,
 }
 
 /// `ai_gm::play` on its own thread, on a current-thread runtime whose clock starts paused.

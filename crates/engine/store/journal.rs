@@ -110,8 +110,7 @@ pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
 }
 
 /// Read the bundles and check that each record's chain matches the one before it.
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn read_verified(pack: &Path) -> Result<Vec<records::Record>, Error> {
+pub(crate) fn read_checked_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
     let bundles = read_bundle_records(pack)?;
     check_chain(pack, &bundles)?;
     Ok(flatten_bundles(&bundles))
@@ -312,9 +311,8 @@ pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
         .join(format!("bundle-{index:04}.jsonl"))
 }
 
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn emit_record(entry: &records::Record) -> String {
-    let json = serde_json::to_string(entry).expect("record");
+pub(crate) fn emit_record(record: &records::Record) -> String {
+    let json = serde_json::to_string(record).expect("record");
     format!("{json}\n")
 }
 
