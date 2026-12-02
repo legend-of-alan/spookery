@@ -15,31 +15,44 @@ Modules in the same row are peers. Two peer groups import each other, which is a
 
 ```mermaid
 flowchart TB
-  subgraph top ["Run and check"]
+  subgraph runtime ["Run and check"]
     direction LR
-    session["session/"] ~~~ round["round/"] ~~~ replay["replay.rs"] ~~~ check["check.rs"]
+    subgraph live ["Live path"]
+      direction LR
+      session["session/"] ~~~ round["round/"] ~~~ replay["replay.rs"]
+    end
+    subgraph packcheck ["Pack check"]
+      check["check.rs"]
+    end
+    live ~~~ packcheck
   end
-  subgraph storage ["Storage"]
-    direction LR
-    store["store/"]
+  subgraph data ["Saves and packs"]
+    direction TB
+    subgraph storage ["Storage"]
+      store["store/"]
+    end
+    subgraph loading ["Pack loading"]
+      direction LR
+      loader["loader/"] ~~~ diagnostic["diagnostic.rs"]
+    end
+    storage ~~~ loading
   end
-  subgraph loading ["Pack loading"]
-    direction LR
-    loader["loader/"] ~~~ diagnostic["diagnostic.rs"]
-  end
-  subgraph gameplay ["Rules"]
-    direction LR
-    rules["rules/"]
-  end
-  subgraph state ["Game state"]
-    direction LR
-    game["game.rs"] ~~~ intent["intent.rs"]
+  subgraph gameplay ["Gameplay"]
+    direction TB
+    subgraph rulesg ["Rules"]
+      rules["rules/"]
+    end
+    subgraph state ["Game state"]
+      direction LR
+      game["game.rs"] ~~~ intent["intent.rs"]
+    end
+    rulesg ~~~ state
   end
   subgraph base ["Foundation"]
     direction LR
     ecs["ecs/"] ~~~ pack_defs["pack_defs/"] ~~~ hash["hash.rs"]
   end
-  top --> storage --> loading --> gameplay --> state --> base
+  runtime ~~~ data ~~~ gameplay ~~~ base
 ```
 
 ## Invariants
