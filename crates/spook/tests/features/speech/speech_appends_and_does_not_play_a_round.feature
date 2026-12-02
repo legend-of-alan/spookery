@@ -45,7 +45,7 @@ Feature: Speech appends to the tape and does not play a round
     When "rowan" leaves and claims again
     Then "rowan" gets exactly those 3 lines, in order
 
-  Scenario: A long chatty world still accepts speech
+  Scenario: A full tape takes a new line, and a rejoining player gets it
     Given a docks table with "rowan" seated
     And the tape already holds a full 1 MiB of old speech
     When the player says "still here"

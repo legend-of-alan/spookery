@@ -40,9 +40,6 @@ mod expressions;
 #[path = "steps/spook_check.rs"]
 mod spook_check;
 
-#[path = "steps/rule_names.rs"]
-mod rule_names;
-
 #[path = "steps/travel.rs"]
 mod travel;
 
