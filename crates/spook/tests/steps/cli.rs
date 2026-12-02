@@ -30,9 +30,10 @@ async fn the_operator_asks_a_command_for_help(world: &mut World, command: String
     host::run(world, &[&command, "--help"]).await;
 }
 
-#[when(expr = "the operator runs the arguments {string} and {string}")]
-async fn the_operator_runs_two_arguments(world: &mut World, first: String, second: String) {
-    host::run(world, &[&first, &second]).await;
+#[when(expr = "the operator runs spook with the arguments {string}")]
+async fn the_operator_runs_spook_with_the_arguments(world: &mut World, arguments: String) {
+    let args: Vec<&str> = arguments.split_whitespace().collect();
+    host::run(world, &args).await;
 }
 
 #[then(expr = "stdout shows usage")]
