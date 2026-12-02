@@ -122,15 +122,15 @@ pub(crate) fn find_stale_modifiers<'w>(
 
 /// Each meter an entity carries and the save has no row for, at its def's `base`. An
 /// entity the pack no longer defines is left out.
-fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMeter> {
-    let mut missing_meters = Vec::new();
+fn find_added_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMeter> {
+    let mut added_meters = Vec::new();
     for entity_id in defs
         .list_entity_def_ids()
         .intersection(world.reader().entity_ids())
     {
         let meters = world.reader().get::<Meter>(entity_id);
         let carried = defs.list_carried_meters(entity_id);
-        missing_meters.extend(carried.filter(|(id, _)| !meters.contains(id)).map(
+        added_meters.extend(carried.filter(|(id, _)| !meters.contains(id)).map(
             |(meter_id, def)| AddedMeter {
                 id: meter_id.clone(),
                 entity_id: entity_id.clone(),
@@ -138,11 +138,11 @@ fn find_missing_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMe
             },
         ));
     }
-    missing_meters
+    added_meters
 }
 
 /// What a migrate of `world` to the pack changes: each stale modifier and meter off, each entity
-/// the pack no longer defines despawned, and each missing meter at its def's `base`. It spawns
+/// the pack no longer defines despawned, and each added meter at its def's `base`. It spawns
 /// nothing.
 pub(crate) fn build_migrate_record(
     defs: &PackDefs,
@@ -163,7 +163,7 @@ pub(crate) fn build_migrate_record(
         state_hash: String::new(),
         dropped_modifier_ids,
         dropped_meters: find_stale_meters(defs, world),
-        added_meters: find_missing_meters(defs, world),
+        added_meters: find_added_meters(defs, world),
         despawned_entity_ids: (entity_ids.difference(&defs.list_entity_def_ids()))
             .cloned()
             .collect(),
@@ -267,7 +267,7 @@ pub(crate) fn check(
             report_missing_row(component::Position::STORE_ID, entity_id, "position");
         }
     }
-    for meter in find_missing_meters(defs, world) {
+    for meter in find_added_meters(defs, world) {
         let entity_text = render_entity(&meter.entity_id);
         let message = format!("{entity_text} has no row for meter '{}'", meter.id);
         let hint = "run spook migrate to add the row";

@@ -21,7 +21,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | Rollback: what an `ecs::World` needs from its live state to run a round and undo it: the entity id and kind types, the report type, the WorldAccess key, Progress, and the undo histories. `Save` is the game's. WorldAccess: the value that opens a Reader or a Writer to an `ecs::World`. Only `game.rs` builds one. Not Bevy's Access, which tracks what a query reads and writes. | |
 | entity kind: actor, place, path, story or world, as entity::Kind. KINDS: the entity kinds a component may be on. | collection, type (for an entity kind) |
 | start value: a def field spawn copies into the save, which owns it from then on. shared value: a def field read through its id and never copied. Not a rule's `start:` phase. | starting value, static field |
-| spawn: make an entity exist from its def. despawn: take an entity out, with every component on it. entity_ids: the ids of the entities that exist, as the save lists them. | create, destroy, delete, alive, spawned (as a name for entity_ids) |
+| spawn: make an entity exist from its def, as `rules::spawn::run` does. `Writer::spawn_empty` makes an entity id exist with no components and no def data. despawn: take an entity out, with every component on it. entity_ids: the ids of the entities that exist, as the save lists them. | create, destroy, delete, alive, spawned (as a name for entity_ids) |
 | parent: any other composition | owner, holder, carrier, bearer |
 | file: the pack file a rule lives in | owner, rel |
 | Scope: what a rule is attached to (verb, place, item, cast, story) | owner |

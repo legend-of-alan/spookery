@@ -225,6 +225,17 @@ Feature: A hand edit waits for migrate
     And place:store_room is gone, with every row
     And spook verify passes
 
+  Scenario: Migrate after a round despawns an actor who holds a modifier, and leaves no row of it
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When the pack adds a porter in the shop who holds fatigue
+    And one round has committed
+    And the pack drops the porter
+    And the operator runs migrate
+    Then the command exits 0
+    And porter is gone, with every row
+    And spook verify passes
+
   Scenario: Migrate after a round despawns a visited place, the map leaves it out and help still answers
     Given a docks table
     And checkpoints are taken every 1 rounds
