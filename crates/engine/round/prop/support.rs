@@ -79,7 +79,7 @@ fn pick_verb() -> impl Strategy<Value = VerbPlan> {
 pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
     add_exert_success(pack)?;
     let lock = crate::lock::take(pack).map_err(|err| err.to_string())?;
-    let mut session = session::Session::resume(pack, lock).map_err(|err| err.to_string())?;
+    let mut session = crate::startup::resume(pack, lock).map_err(|err| err.to_string())?;
     let exert = VERBS
         .iter()
         .position(|verb| *verb == "exert")

@@ -357,7 +357,7 @@ Rowan.
     opened
         .play_idle(&wall, hours)
         .unwrap_or_else(|err| panic!("catch-up: {err}"));
-    let saved = spookery_engine::Session::peek(&pack).unwrap_or_else(|err| panic!("peek: {err}"));
+    let saved = spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("peek: {err}"));
     let world = saved.world();
     assert_eq!(world.state_rev, rounds, "{hours} hours");
     assert_eq!(world.round_index, rounds);

@@ -1,32 +1,14 @@
-//! The host's digest text: effect rows from the journal or from played rounds, then meter rows.
+//! The host's digest text: rows for the effects of played or journaled rounds, then meter rows.
 
 use crate::entity;
 use crate::game::component;
 use crate::round;
 use crate::rules::effect::{self, Effect};
 use crate::rules::meter;
-use crate::store::journal;
-use crate::store::records;
-use crate::Reason;
 
 use super::Session;
 
 impl<Lock> Session<Lock> {
-    pub(crate) fn read_digest(&self) -> Result<String, Reason> {
-        let journal_records =
-            journal::read_checked_records(&self.root).map_err(|error| error.reason)?;
-        let mut effects = Vec::new();
-        for record in &journal_records {
-            let records::Record::Round(round) = record else {
-                continue;
-            };
-            for effect in &round.effects {
-                effects.push((round.round_index, effect));
-            }
-        }
-        Ok(self.render_effects_and_meters(&effects))
-    }
-
     /// One row per meter that one actor, place or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
     fn render_own_meter_rows(&self) -> Vec<String> {
@@ -58,7 +40,7 @@ impl<Lock> Session<Lock> {
         self.render_effects_and_meters(&effects)
     }
 
-    fn render_effects_and_meters(&self, effects: &[(u64, &Effect)]) -> String {
+    pub(crate) fn render_effects_and_meters(&self, effects: &[(u64, &Effect)]) -> String {
         let mut rows = Vec::new();
         for (round_index, effect) in effects {
             rows.push(format!(

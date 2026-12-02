@@ -157,7 +157,7 @@ fn check_bundle_end(
 
 fn check_save(pack: &Path, entries: &[records::Record], base: &[u8]) -> Result<(), replay::Error> {
     let live = journal::read_save(&pack.join(save::FILE))?;
-    let save = replay::parse_save_bytes(&live)?;
+    let save = save::parse_bytes(&live)?;
     if entries.is_empty() {
         let canonical = save::emit(&save)?.into_bytes();
         if live != canonical {

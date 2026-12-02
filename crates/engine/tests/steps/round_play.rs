@@ -185,7 +185,7 @@ fn lamp_oil_stays_and_no_roll_is_reported(world: &mut World, oil: i64) {
 #[given(expr = "the docks pack, where Mira's door-note habit is due")]
 fn the_docks_pack_where_miras_habit_is_due(world: &mut World) {
     let pack = support::copy_pack("docks", "habit-ineligible");
-    let opened = spookery_engine::Session::peek(&pack).unwrap_or_else(|err| panic!("open: {err}"));
+    let opened = spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("open: {err}"));
     let view = opened
         .perceive(&spookery_engine::Presence::default(), "mira")
         .unwrap_or_else(|err| panic!("perceive: {err}"));
@@ -325,7 +325,7 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
     let mut session =
-        spookery_engine::Session::resume(&pack, lock).unwrap_or_else(|e| panic!("{e}"));
+        spookery_engine::startup::resume(&pack, lock).unwrap_or_else(|e| panic!("{e}"));
     let rowan = spookery_engine::Presence {
         players: 1,
         actors_present: vec!["rowan".into()],
@@ -415,7 +415,7 @@ fn the_refused_end_commits(world: &mut World, reason: String) {
     assert!(world.scratch.is_empty(), "{}", world.scratch);
     assert_eq!(world.seen, format!("rowan {reason}"));
     let pack = world.pack();
-    let saved = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
+    let saved = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let ecs_world = saved.world();
     assert!(!support::is_busy(ecs_world, "rowan"));
     spookery_engine::verification::run(pack, None).unwrap_or_else(|err| panic!("verify: {err}"));
@@ -448,7 +448,7 @@ fn rowan_walks_and_wren_picks(world: &mut World) {
 #[then(expr = "Wren's pick is refused {word} and Rowan is on the street")]
 fn wrens_pick_is_refused(world: &mut World, reason: String) {
     assert_eq!(world.scratch, format!("wren {reason}"));
-    let saved = spookery_engine::Session::peek(world.pack()).unwrap();
+    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
     assert_eq!(read_position_text(saved.world(), "rowan"), "docks_street");
 }
 
@@ -457,7 +457,7 @@ fn the_next_round_plays_and_verify_passes(world: &mut World) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut table =
-        spookery_engine::Session::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
+        spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
     let wall = table.world().last_round_at.clone();
     table
         .queue_gm_intent(
@@ -630,7 +630,7 @@ fn wrens_wait_is_picked_first(world: &mut World) {
 
 #[then(expr = "Mira has visited the Docks Shop")]
 fn mira_has_visited_the_shop(world: &mut World) {
-    let saved = spookery_engine::Session::peek(world.pack()).unwrap();
+    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
     let (ecs_world, mira) = (saved.world(), entity::Id::Actor("mira".into()));
     assert_eq!(read_position_text(ecs_world, "mira"), "docks_shop");
     let visits = ecs_world.reader().get::<component::Visit>(&mira);
@@ -731,7 +731,7 @@ fn rowan_recalls_and_wren_recalls(world: &mut World) {
 /// The round's refusals are `expected`, and the save keeps no queue.
 fn assert_budget_refusals(world: &World, expected: &str) {
     assert_eq!(world.scratch, expected);
-    let saved = spookery_engine::Session::peek(world.pack()).unwrap();
+    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
     assert!(saved.queued_intents().is_empty());
 }
 
@@ -809,7 +809,7 @@ fn parse_strike(scratch: &str, actor: &str) -> (i64, i64) {
 
 /// The total of `actor_id`'s first strike key this round: the docks strike's `1d20 + self.might`.
 fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
-    let session = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
+    let session = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let def = session.defs().meters.get("might").unwrap();
     let actor = entity::Id::Actor(actor_id.into());
     let meter = session
@@ -873,7 +873,7 @@ fn run_queued(
 ) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
-        spookery_engine::Session::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
+        spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
     let presence = spookery_engine::Presence {
         players: u32::try_from(seated.len()).unwrap(),
         actors_present: seated.iter().map(|id| (*id).into()).collect(),
