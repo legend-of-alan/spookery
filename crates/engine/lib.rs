@@ -36,7 +36,7 @@ pub use game::component::modifier::Modifier;
 pub use game::component::Note;
 pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
-pub use migrate::migrate_pack;
+pub use migrate::pack as migrate_pack;
 pub use pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 pub use replay::verification;
 pub use rules::gate::Refusal;

@@ -260,7 +260,7 @@ pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, Error> {
 }
 
 /// `session`, holding the pack lock `guard`.
-pub(crate) fn lock(session: session::Session<()>, guard: PackGuard) -> session::Session {
+pub(crate) fn with_lock(session: session::Session<()>, guard: PackGuard) -> session::Session {
     session.with_lock(guard)
 }
 

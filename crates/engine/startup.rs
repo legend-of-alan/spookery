@@ -3,10 +3,10 @@
 use std::path::Path;
 
 use crate::game;
-use crate::hash::compute_blake2s_tagged;
+use crate::hash;
 use crate::replay;
 use crate::session::Session;
-use crate::store::durability::write_atomic;
+use crate::store::durability;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
 use crate::store::save;
@@ -24,7 +24,7 @@ pub fn resume(root: &Path, guard: PackGuard) -> Result<Session, Reason> {
         world_time = world.world_time,
         "pack opened"
     );
-    Ok(replay::lock(session, guard))
+    Ok(replay::with_lock(session, guard))
 }
 
 /// Open the pack at the journal tip and write nothing, so the pack lock is not needed.
@@ -78,7 +78,7 @@ pub(crate) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::
     file_save.seed = uuid::Uuid::new_v4().simple().to_string();
     let _write = lock::take_write(pack, guard)?;
     let text = save::emit(&file_save)?;
-    Ok(write_atomic(&save_path, text.as_bytes())?)
+    Ok(durability::write_atomic(&save_path, text.as_bytes())?)
 }
 
 /// The journal tip in memory. Writes nothing.
@@ -127,7 +127,7 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
     let save_path = pack.join(save::FILE);
     match journal::read_save(&save_path) {
         Ok(bytes) => {
-            if compute_blake2s_tagged(&bytes) == latest_checkpoint_ref.state_hash {
+            if hash::compute_blake2s_tagged(&bytes) == latest_checkpoint_ref.state_hash {
                 return Ok(());
             }
             if let Ok(text) = std::str::from_utf8(&bytes) {
@@ -150,7 +150,7 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
     let entries = journal::read_records(pack)?;
     let report =
         replay::apply_journal(pack, &entries, None, Some(latest_checkpoint_ref.state_rev))?;
-    if compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
+    if hash::compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
         return Err(replay::build_checkpoint_divergence(
             latest_checkpoint_ref.state_rev,
             latest_checkpoint_ref.round_index,
@@ -160,5 +160,5 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
         .into());
     }
     let _write = lock::take_write(pack, guard)?;
-    Ok(write_atomic(&save_path, &report.now_yaml)?)
+    Ok(durability::write_atomic(&save_path, &report.now_yaml)?)
 }

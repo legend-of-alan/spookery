@@ -4,70 +4,46 @@ How `crates/engine` is layered, and the invariants that keep a round the one wri
 
 ## Engine layers
 
-Each row is a layer. A module may import from its own row and from rows below it, never from a row above. Calls go only one layer down, while a type may be named by its real path from any lower layer and is never re-exported to pass it up ([Layers](DESIGN-PRINCIPLES.md) in the design principles). `lib.rs` only re-exports. `testing.rs` only serves tests, so it is not a layer.
+The run chain `migrate.rs` → `startup.rs` → `replay.rs` → `session/` → `round/` is closed, so a module in it calls only the next one down, never two down. Gameplay (`rules/`, `game.rs`, `intent.rs`) sits on Foundation (`ecs/`, `pack_defs/`, `hash.rs`), and both are open, so any layer above may call either one, while Foundation never calls Gameplay. Storage (`store/` and `loader/`) is closed with one owner per job: `replay.rs` reads the journal and `session/` commits. A module may name a type from any lower layer by its real path, and never re-exports it up ([Layers](DESIGN-PRINCIPLES.md) in the design principles). A getter on a lower layer's value names the type and is not a call. `lib.rs` only re-exports. `testing.rs` only serves tests, so it is not a layer, and test modules such as `round/prop/` are exempt.
 
-Modules in the same row are peers. `loader/` imports `diagnostic.rs`, and no other two peers import each other. The run chain is `migrate.rs` → `startup.rs` → `replay.rs` → `session/` → `round/`. `migrate.rs` calls `startup.rs` for the tip, `startup.rs` calls `replay.rs` to open, replay, lock and read a session and only reads its getters, `replay.rs` replays rounds through `session/`, and only `session/` imports `round/`. Test modules such as `round/prop/` are exempt, as `testing.rs` is. `game.rs` imports `intent.rs` for the target and source a pending action keeps, and `intent.rs` imports no game state.
-
-`ecs/`, `pack_defs/` and `hash.rs` import no other engine module, and not each other. `diagnostic.rs` imports only `pack_defs/`. `check.rs` imports `store/`, `loader/`, `diagnostic.rs` and `ecs/`. It does not import `replay.rs`, `session/` or `round/`.
+`migrate.rs` calls `startup.rs` for the tip. `startup.rs` calls `replay.rs` to open, replay, lock and read a session, and only reads its getters. `replay.rs` replays rounds through `session/`, and only `session/` imports `round/`. `check.rs` is a peer of `replay.rs`: it imports `store/`, `loader/`, `diagnostic.rs` and `ecs/`, and not `replay.rs`, `session/` or `round/`. `game.rs` imports `intent.rs` for the target and source a pending action keeps, and `intent.rs` imports no game state. `ecs/`, `pack_defs/` and `hash.rs` import no other engine module, and not each other. `loader/` imports `diagnostic.rs`, which imports only `pack_defs/`. Some modules in the run chain still import `store/` and `loader/` beyond those two owners, and they stay as they are for now.
 
 ```mermaid
 flowchart TB
-  subgraph runtime ["Run and check"]
+  subgraph chain ["Run chain (closed)"]
     direction TB
-    subgraph migrating ["Migrate"]
-      migrate["migrate.rs"]
-    end
-    subgraph starting ["Startup"]
-      startup["startup.rs"]
-    end
-    subgraph replaying ["Replay and pack check"]
-      direction LR
-      replay["replay.rs"] ~~~ check["check.rs"]
-    end
-    subgraph sess ["Session"]
-      session["session/"]
-    end
-    subgraph rnd ["Round"]
-      round["round/"]
-    end
-    migrating ~~~ starting ~~~ replaying ~~~ sess ~~~ rnd
+    migrate["migrate.rs"] --> startup["startup.rs"]
+    startup --> replay["replay.rs"]
+    startup ~~~ check["check.rs"]
+    replay --> session["session/"]
+    session --> round["round/"]
   end
-  subgraph data ["Saves and packs"]
-    direction TB
-    subgraph storage ["Storage"]
-      store["store/"]
-    end
-    subgraph loading ["Pack loading"]
-      direction LR
-      loader["loader/"] ~~~ diagnostic["diagnostic.rs"]
-    end
-    storage ~~~ loading
-  end
-  subgraph gameplay ["Gameplay"]
-    direction TB
-    subgraph rulesg ["Rules"]
-      rules["rules/"]
-    end
-    subgraph state ["Game state"]
-      game["game.rs"]
-    end
-    subgraph intents ["Intent"]
-      intent["intent.rs"]
-    end
-    rulesg ~~~ state ~~~ intents
-  end
-  subgraph base ["Foundation"]
+  subgraph storage ["Storage (closed)"]
     direction LR
-    ecs["ecs/"] ~~~ pack_defs["pack_defs/"] ~~~ hash["hash.rs"]
+    store["store/"] ~~~ loader["loader/"]
   end
-  runtime ~~~ data ~~~ gameplay ~~~ base
+  subgraph stack ["Shared stack (open)"]
+    direction TB
+    subgraph gameplay ["Gameplay"]
+      gp["rules/, game, intent"]
+    end
+    subgraph foundation ["Foundation"]
+      fd["ecs/, pack_defs/, hash"]
+    end
+    gameplay --> foundation
+  end
+  replay -->|reads journal| store
+  session -->|commits| store
+  chain -.->|may call any row| stack
+  classDef open stroke-dasharray: 5 5
+  class stack,gameplay,foundation open
 ```
 
 ## Invariants
 
 ### One writer
 
-A live `session` opens the pack and holds the world. World state changes only inside `Session::play_or_rollback`, which plays `round::run_stages`, the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes: `record::run` live, `record::take_output` in `Session::replay_round`. `record::take_output` runs `recipient_filter`, and `record::run` takes that output and then commits. Stages write through the round's `ecs::Writer` over the session's `Save`. Nothing reaches disk until `store::commit_round` in `record`. A failed round is rolled back by `Session::play_or_rollback`, clock included, because world time lives on the `Save`. The exceptions are `migrate::migrate_pack`, which calls `store::commit_migrate`, and `Session::migrate`, which replays a migrate record. Neither plays a round.
+A live `session` opens the pack and holds the world. World state changes only inside `Session::play_or_rollback`, which plays `round::run_stages`, the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes: `record::run` live, `record::take_output` in `Session::replay_round`. `record::take_output` runs `recipient_filter`, and `record::run` takes that output and then commits. Stages write through the round's `ecs::Writer` over the session's `Save`. Nothing reaches disk until `store::commit_round` in `record`. A failed round is rolled back by `Session::play_or_rollback`, clock included, because world time lives on the `Save`. The exceptions are `migrate::pack`, which calls `store::commit_migrate`, and `Session::migrate`, which replays a migrate record. Neither plays a round.
 
 ### Live and replay share the path
 
@@ -75,7 +51,7 @@ A live `session` opens the pack and holds the world. World state changes only in
 
 ### Versions
 
-`store::RULES_REV` is stamped on every save and every journal round (`store/mod.rs`, `round/stages/record.rs`). `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or round format changes. After pack file edits, loading the save (`store/save.rs`) reports `PACK_REV_MISMATCH` until `migrate::migrate_pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and records each despawn.
+`store::RULES_REV` is stamped on every save and every journal round (`store/mod.rs`, `round/stages/record.rs`). `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or round format changes. After pack file edits, loading the save (`store/save.rs`) reports `PACK_REV_MISMATCH` until `migrate::pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and records each despawn.
 
 ### Visibility
 

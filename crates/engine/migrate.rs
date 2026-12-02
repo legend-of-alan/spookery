@@ -16,10 +16,10 @@ use crate::Reason;
 
 /// Migrate the journal tip. A save that the journal has not passed is migrated as it stands, and
 /// before round 1 the starting save is built again from the pack.
-pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
+pub fn pack(pack: &Path) -> Result<(), Reason> {
     let guard = lock::take(pack)?;
     startup::choose_seed(pack, &guard)?;
-    let (mut instance, restarts_replay) = load_instance_to_migrate(pack, &guard)?;
+    let (mut instance, restarts_replay) = load_instance(pack, &guard)?;
     let (defs, mut world) = instance.split_mut();
     crate::store::commit_migrate(pack, defs, &mut world, restarts_replay, &guard)?;
     Ok(())
@@ -28,10 +28,7 @@ pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
 /// The instance to migrate, and whether replay must restart from it: it is a hand edit of the
 /// latest checkpoint, or the starting save spawned again. A hand edit with live rounds past it is
 /// refused, because the tip does not hold it.
-fn load_instance_to_migrate(
-    pack: &Path,
-    guard: &PackGuard,
-) -> Result<(game::Instance, bool), replay::Error> {
+fn load_instance(pack: &Path, guard: &PackGuard) -> Result<(game::Instance, bool), replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = save::parse_bytes(&bytes)?;
     let is_hand_edit = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
