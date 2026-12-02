@@ -35,6 +35,9 @@ Feature: spook new makes a pack
     When the operator runs spook new beside that pack
     And the operator plays a round on that untouched pack
     Then the keeper habit has set tended
+    When the operator runs spook new beside that pack
+    And the keeper's cast file puts the keeper in the yard before round 1, and the operator runs migrate
+    Then the keeper is in the yard and that pack verifies
 
   Scenario: The first-pack guide passes check
     When the operator runs spook new in a fresh directory

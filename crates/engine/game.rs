@@ -4,12 +4,12 @@
 pub(crate) mod change;
 pub(crate) mod entity;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, undo};
+use crate::ecs::{self, undo, EntityRemoval as _};
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
 use crate::Reason;
@@ -43,9 +43,9 @@ impl Instance {
     }
 }
 
-/// The save as the file holds it: how far it has come and each component's store. It has no
-/// writers. `ecs::World::new` opens it to read and write.
-#[derive(Serialize, Deserialize)]
+/// The save as the file holds it: how far it has come, the ids of the entities that exist and
+/// each component's store. It has no writers. `ecs::World::new` opens it to read and write.
+#[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Save {
     pub schema: String,
@@ -64,6 +64,8 @@ pub struct Save {
     /// Ticks since the world started.
     pub world_time: u64,
     pub last_round_at: String,
+    #[serde(default, with = "entity::rows::ids")]
+    entity_ids: undo::Store<BTreeSet<entity::Id>>,
     #[serde(default, with = "entity::rows::values")]
     control_types: undo::Store<BTreeMap<entity::Id, component::ControlType>>,
     #[serde(default, with = "entity::rows::values")]
@@ -84,6 +86,45 @@ pub struct Save {
     flags: undo::Store<ecs::Map<entity::Id, component::Flag>>,
     #[serde(default, with = "entity::rows")]
     notes: undo::Store<ecs::Map<entity::Id, component::Note>>,
+}
+
+impl Save {
+    /// A save at round 0 with this one's world, seed, revisions and times, where no entity exists.
+    pub(crate) fn copy_header(&self) -> Save {
+        let Save {
+            schema,
+            world_id,
+            seed,
+            pack_rev,
+            rules_rev,
+            state_rev,
+            round_index: _,
+            world_time,
+            last_round_at,
+            entity_ids: _,
+            control_types: _,
+            positions: _,
+            wielded_item_ids: _,
+            visits: _,
+            acts: _,
+            items: _,
+            meters: _,
+            modifiers: _,
+            flags: _,
+            notes: _,
+        } = self;
+        Save {
+            schema: schema.clone(),
+            world_id: world_id.clone(),
+            seed: seed.clone(),
+            pack_rev: pack_rev.clone(),
+            rules_rev: *rules_rev,
+            state_rev: *state_rev,
+            world_time: *world_time,
+            last_round_at: last_round_at.clone(),
+            ..Save::default()
+        }
+    }
 }
 
 /// How far the save has come: its round, its time and its revision, as a savepoint keeps them.
@@ -128,6 +169,7 @@ impl ecs::Rollback for Save {
             round_index: _,
             world_time: _,
             last_round_at: _,
+            entity_ids,
             control_types,
             positions,
             wielded_item_ids,
@@ -139,7 +181,8 @@ impl ecs::Rollback for Save {
             flags,
             notes,
         } = self;
-        let histories: [&mut dyn undo::History; 10] = [
+        let histories: [&mut dyn undo::History; 11] = [
+            entity_ids,
             control_types,
             positions,
             wielded_item_ids,
@@ -155,8 +198,8 @@ impl ecs::Rollback for Save {
     }
 }
 
-/// Opens a `Reader` or a `Writer` to an `ecs::World`, or its save to write. Only this file
-/// builds one, and only the modules of `game` are given it.
+/// Opens a `Reader` or a `Writer` to an `ecs::World`, or its save. Only this file builds
+/// one, and only the modules of `game` are given it.
 #[derive(Clone, Copy)]
 pub struct WorldAccess(());
 
@@ -210,6 +253,50 @@ impl ecs::World<Save> {
 }
 
 impl ecs::Writer<'_, Save> {
+    /// Make `entity_id` exist, with no component on it. It reports nothing.
+    pub fn spawn_empty(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
+        let (save, transaction) = self.split_mut(WORLD_ACCESS);
+        Ok((save.entity_ids).set(transaction, entity_id.clone(), Some(()), [])?)
+    }
+
+    /// Take `entity_id` out, with every component on it. It reports nothing.
+    pub fn despawn(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
+        let (save, transaction) = self.split_mut(WORLD_ACCESS);
+        let Save {
+            schema: _,
+            world_id: _,
+            seed: _,
+            pack_rev: _,
+            rules_rev: _,
+            state_rev: _,
+            round_index: _,
+            world_time: _,
+            last_round_at: _,
+            entity_ids,
+            control_types,
+            positions,
+            wielded_item_ids,
+            visits,
+            acts,
+            items,
+            meters,
+            modifiers,
+            flags,
+            notes,
+        } = save;
+        control_types.remove_entity(transaction, entity_id)?;
+        positions.remove_entity(transaction, entity_id)?;
+        wielded_item_ids.remove_entity(transaction, entity_id)?;
+        visits.remove_entity(transaction, entity_id)?;
+        acts.remove_entity(transaction, entity_id)?;
+        items.remove_entity(transaction, entity_id)?;
+        meters.remove_entity(transaction, entity_id)?;
+        modifiers.remove_entity(transaction, entity_id)?;
+        flags.remove_entity(transaction, entity_id)?;
+        notes.remove_entity(transaction, entity_id)?;
+        Ok(entity_ids.set(transaction, entity_id.clone(), None, [])?)
+    }
+
     /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.
     pub(crate) fn bump_state_rev(&mut self) -> Result<(), Reason> {
         self.set_state_rev(self.state_rev.checked_add(1).ok_or(Reason::OutOfRange)?);
@@ -217,23 +304,23 @@ impl ecs::Writer<'_, Save> {
     }
 
     pub(crate) fn set_state_rev(&mut self, state_rev: u64) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.state_rev = state_rev;
     }
 
     pub fn set_pack_rev(&mut self, pack_rev: String) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.pack_rev = pack_rev;
     }
 
     pub fn set_world_time(&mut self, world_time: u64) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.world_time = world_time;
     }
 
     /// Set the round the world is on, and when it was played.
     pub(crate) fn set_round(&mut self, round_index: u64, last_round_at: &str) {
-        let (save, _) = self.open_mut(WORLD_ACCESS);
+        let (save, _) = self.split_mut(WORLD_ACCESS);
         save.round_index = round_index;
         save.last_round_at = last_round_at.to_string();
     }
@@ -262,7 +349,7 @@ mod tests {
     use crate::testing;
 
     #[test]
-    fn a_rollback_takes_an_added_actor_off_every_store_it_was_put_on() {
+    fn a_rollback_undoes_a_spawn_and_puts_a_despawned_actor_back_on_every_store() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
         let world = &mut world.writer();
@@ -270,10 +357,24 @@ mod tests {
         let before = serde_json::to_string::<Save>(world).unwrap();
         let savepoint = world.build_savepoint();
         let nell = entity::Id::Actor("nell".into());
-        world.add_actor(&nell, component::ControlType::Npc, "docks_shop");
-        assert!(world.reader().contains(&nell), "Nell is added");
+        world.spawn_empty(&nell).expect("Nell is spawned");
+        let rowan = entity::Id::Actor("rowan".into());
+        world.despawn(&rowan).expect("Rowan is despawned");
+        assert!(world.reader().contains(&nell) && !world.reader().contains(&rowan));
+        let list_rowan_stores = |text: &str| -> Vec<String> {
+            let save: serde_json::Value = serde_json::from_str(text).unwrap();
+            let stores = save.as_object().unwrap().iter();
+            let has_rowan = |(_, rows): &(&String, &serde_json::Value)| rows.get("rowan").is_some();
+            stores
+                .filter(has_rowan)
+                .map(|(store, _)| store.clone())
+                .collect()
+        };
+        assert!(list_rowan_stores(&before).len() > 1, "Rowan had rows");
+        let despawned_text = serde_json::to_string::<Save>(world).unwrap();
+        assert_eq!(list_rowan_stores(&despawned_text), Vec::<String>::new());
         world.rollback(savepoint);
         let after = serde_json::to_string::<Save>(world).unwrap();
-        assert_eq!(after, before, "her control type and position both go");
+        assert_eq!(after, before, "Nell goes and Rowan is back");
     }
 }

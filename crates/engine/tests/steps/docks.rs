@@ -5,29 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use spookery_engine::testing::{
-    self as support, play_empty_round, read_act, read_position_text, replay_world, resume,
-    stamp_pack_rev, write_save,
+    self as support, match_save_to_pack, play_empty_round, read_act, read_position_text,
+    replay_world, resume, write_save,
 };
-use spookery_engine::{component, ecs, emit_save, entity, loader, Meter, Note, Presence, Save};
+use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Presence, Save};
 
 use crate::World;
-
-/// Put actor `id`, controlled as `control_type` says, in `place`, with vigor `vigor`, the docks
-/// pack's other meters at their base, and nothing else.
-fn add_actor(
-    world: &mut ecs::Writer<'_, Save>,
-    id: &str,
-    control_type: component::ControlType,
-    place: &str,
-    vigor: i64,
-) {
-    let id = entity::Id::Actor(id.into());
-    world.add_actor(&id, control_type, place);
-    for (key, base) in [("hp", 8), ("might", 1), ("rest", 3), ("vigor", vigor)] {
-        let meter = Meter { base, offset: 0 };
-        world.get_mut::<Meter>(&id).set(key, Some(meter)).unwrap();
-    }
-}
 
 fn write_text(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -275,7 +258,7 @@ fn claimed_note_sorts_first() {
         text.replace("max_intents_applied: 12", "max_intents_applied: 1"),
     )
     .unwrap();
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
     {
         let mut world = replay_world(&pack);
         world
@@ -365,13 +348,7 @@ Rowan.
     }
     let rev = loader::hash(&pack).unwrap();
     let mut world = build_empty_world("ex", &rev);
-    add_actor(
-        &mut world.writer(),
-        "rowan",
-        component::ControlType::Pc,
-        "gate",
-        1,
-    );
+    support::spawn_and_migrate_before_round_1(&pack, &mut world.writer());
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
     let cast_before = fs::read(pack.join("cast/rowan.md")).unwrap();
@@ -483,15 +460,7 @@ rules:
     }
     let rev = loader::hash(&pack).unwrap();
     let mut world = build_empty_world("crowd", &rev);
-    for id in &npcs {
-        add_actor(
-            &mut world.writer(),
-            id,
-            component::ControlType::Npc,
-            "yard",
-            1,
-        );
-    }
+    support::spawn_and_migrate_before_round_1(&pack, &mut world.writer());
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     play_empty_round(&pack);
     let world = replay_world(&pack);
@@ -567,7 +536,7 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
         ));
         fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
         put_mira_in_the_shop(&pack);
-        stamp_pack_rev(&pack);
+        match_save_to_pack(&pack);
         let world = play_mark(&pack);
         assert_eq!(world.world_time, 1085);
         assert_eq!(
@@ -586,7 +555,7 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
         ));
         fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
         put_mira_in_the_shop(&pack);
-        stamp_pack_rev(&pack);
+        match_save_to_pack(&pack);
         let world = play_mark(&pack);
         assert_eq!(
             read_flags(&world, "mira"),
@@ -635,7 +604,7 @@ Rowan";
     let path = pack.join("cast/pc-rowan.md");
     let text = fs::read_to_string(&path).unwrap();
     write_text(&path, &text.replacen("---\nRowan", rule, 1));
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
     let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
     let rule_ids = defs.rules.list_ids_in_order();
     assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");

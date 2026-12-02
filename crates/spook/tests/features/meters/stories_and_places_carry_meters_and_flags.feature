@@ -41,13 +41,13 @@ Feature: Stories and places carry meters and flags
     When a rule sets flag lamp_lit of "place:attic" to true
     Then rowan's change line does not show it
 
-  Scenario: An item can be put in a place the pack added after its save was made
-    Given the docks pack gains world/places/attic.md and is migrated
+  Scenario: An item can be put in a place spawned from a pack file added before round 1
+    Given the docks pack gains world/places/attic.md, spawned before round 1
     When a rule adds 1 to item lamp_oil of "place:attic"
     Then the attic holds 1 lamp_oil
     And spook verify passes on this pack
 
-  Scenario: A note can be left in a place the pack added after its save was made
-    Given the docks pack gains world/places/attic.md and is migrated
+  Scenario: A note can be left in a place spawned from a pack file added before round 1
+    Given the docks pack gains world/places/attic.md, spawned before round 1
     When a rule leaves a note in the attic
     Then rowan, standing in the attic, perceives the note

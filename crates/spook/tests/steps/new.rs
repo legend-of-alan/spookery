@@ -180,6 +180,29 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     let _ = fs::remove_dir_all(idle);
 }
 
+#[when(
+    expr = "the keeper's cast file puts the keeper in the yard before round 1, and the operator runs migrate"
+)]
+async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
+    let idle = PathBuf::from(&world.scratch);
+    super::common::replace_in_file(
+        &idle.join("cast/keeper.md"),
+        "place: lane\n",
+        "place: yard\n",
+    );
+    host::run(world, &["migrate", idle.to_str().unwrap()]).await;
+    assert_eq!(world.code, Some(0), "{}", world.stderr);
+}
+
+#[then(expr = "the keeper is in the yard and that pack verifies")]
+async fn the_keeper_is_in_the_yard(world: &mut World) {
+    let idle = PathBuf::from(&world.scratch);
+    host::run(world, &["verify", idle.to_str().unwrap()]).await;
+    assert_eq!(world.code, Some(0), "{}", world.stderr);
+    assert_eq!(read_position_text(&replay_world(&idle), "keeper"), "yard");
+    let _ = fs::remove_dir_all(idle);
+}
+
 #[when(expr = "the first-pack guide steps are applied in order")]
 async fn the_first_pack_guide_steps_are_applied_in_order(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();

@@ -6,14 +6,12 @@ use serde_json::Value;
 use spookery_engine::testing::roll;
 
 use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_meter};
-use spookery_engine::{
-    self as engine, component, ecs, entity, Meter, Note, Presence, Reason, Save,
-};
+use spookery_engine::{self as engine, component, ecs, entity, Note, Presence, Reason, Save};
 
 use super::common::read_flags;
 use super::host;
 use crate::support::{
-    append, copy_pack, edit_save, read_position_text, replay_world, run_spook, stamp_pack_rev,
+    append, copy_pack, edit_save, match_save_to_pack, read_position_text, replay_world, run_spook,
 };
 use crate::World;
 /// The first word of `line`, and the rest of it when there is any.
@@ -330,11 +328,8 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
     edit_save(&pack, |now| {
         now.set_world_time(tick - 60);
         edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
-        let mira_position_text = read_position_text(now, "mira");
         let mira = &entity::Id::Actor("mira".into());
         let briar = &entity::Id::Actor("briar".into());
-        now.copy_actor(mira, briar, &mira_position_text).unwrap();
-        now.get_mut::<Meter>(briar).set("shop_day", None).unwrap();
         now.get_mut::<component::Position>(briar)
             .set("docks_shop")
             .unwrap();
@@ -553,7 +548,7 @@ fn bogus_appears_in_earlier_text(world: &mut World) {
 fn an_effect_key_is_bogus(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     append(&pack.join("rules/verbs.yaml"), "      - bogus: true\n");
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }
 
 #[then(expr = "spook check reports that key at its own line and column")]
@@ -603,7 +598,7 @@ fn two_keys_in_one_line(world: &mut World, field: String, form: String) {
         "\n  - id: both\n    when:\n      verb: both\n    {field}:\n      {dash}{first}\n      {indent}{SECOND_KEY}, {second}\n"
     );
     append(&pack.join("rules/verbs.yaml"), &rule);
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
     world.pack = Some(pack);
 }
 

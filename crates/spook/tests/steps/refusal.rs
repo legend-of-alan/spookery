@@ -155,7 +155,7 @@ async fn a_docks_table_with_a_strike_success_at_of(world: &mut World, success_at
     assert!(text.contains(from), "{text}");
     fs::write(&path, text.replacen(from, &to, 1))
         .unwrap_or_else(|err| panic!("write verbs: {err}"));
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     seat_gm_and_harbormouse(world, pack).await;
 }
 

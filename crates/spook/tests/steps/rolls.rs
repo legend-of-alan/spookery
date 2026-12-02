@@ -134,7 +134,7 @@ async fn a_docks_table_where_mira_can_notice(world: &mut World) {
     let pack = copy_pack("docks", "npc-notice");
     world.pack = Some(pack.clone());
     common::add_verb(&pack, NOTICE_ROWS);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
     world.mark = host::read_player_mark(world);
 }
@@ -168,7 +168,7 @@ fn an_engine_habit_attempts_for_mira(world: &mut World) {
     let pack = copy_pack("docks", "npc-habit");
     world.pack = Some(pack.clone());
     insert_brace_habit(&pack);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     spookery_engine::testing::play_empty_round(&pack);
 }
 
@@ -446,7 +446,7 @@ async fn a_docks_table_where_mira_can_partly_notice(world: &mut World) {
     world.pack = Some(pack.clone());
     common::add_verb(&pack, NOTICE_PARTIAL_ROW);
     set_vigor(&pack, "mira", 6);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
     world.mark = host::read_player_mark(world);
 }

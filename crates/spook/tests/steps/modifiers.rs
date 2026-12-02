@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::{replay_world, stamp_pack_rev};
+use spookery_engine::testing::{match_save_to_pack, replay_world};
 use spookery_engine::{component, entity, Meter, Modifier};
 
 use super::common::{add_verb, replace_in_file};
@@ -24,7 +24,7 @@ pub(super) fn add_modifier(pack: &Path, id: &str, meter: &str, extra: &str) {
         fs::read_to_string(&path).unwrap_or_else(|_| "schema: modifiers\nmodifiers:\n".into());
     text.push_str(&format!("  - id: {id}\n    meter: {meter}\n{extra}"));
     fs::write(path, text).unwrap();
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 /// A verb that applies each `(modifier, add)` to `to` for 10 ticks: its target, or the actor using it.
@@ -49,7 +49,7 @@ fn add_timed_verb(pack: &Path, verb: &str, to: &str, applies: &[(&str, i64)], ti
         pack,
         &format!("\n  - id: {verb}\n    when:\n      verb: {verb}{target}\n    do:\n{effects}"),
     );
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 /// Play one round of these `(actor, verb)` pairs, each aimed at rowan.
@@ -188,8 +188,8 @@ fn rowan_holds_fresh_stacks(world: &mut World, count: usize, id: String) {
 
 #[given(expr = "rowan has 3 stacks of fatigue and 1 of soaked")]
 fn rowan_holds_fatigue_and_soaked(world: &mut World) {
-    hold(find_pack(world), "fatigue", vec![-1, -2, -1], 10);
-    hold(find_pack(world), "soaked", vec![-1], 10);
+    hold(find_pack(world), "fatigue", vec![-1, -2, -1], 1000);
+    hold(find_pack(world), "soaked", vec![-1], 1000);
 }
 
 #[given(expr = "{string} modifies sight by -1 and {string} modifies sight by -2")]
@@ -339,11 +339,6 @@ async fn check_reports_the_world_lists(world: &mut World, id: String) {
     assert_refused(world, &[&format!("the world lists meter '{id}'")]);
 }
 
-#[when(expr = "the operator migrates the pack")]
-fn the_operator_migrates(world: &mut World) {
-    spookery_engine::migrate_pack(find_pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
-}
-
 #[then(regex = r"^rowan has (\d+) stacks? of (\w+) and (\w+) is (\d+) lower$")]
 fn rowan_has_stacks_and_lower(world: &mut World, count: usize, id: String, meter: String, by: i64) {
     assert_eq!(read_stacks(find_pack(world), &id).len(), count);
@@ -490,7 +485,7 @@ fn rowan_pays_one_vigor(world: &mut World) {
         &pack,
         "\n  - id: brace\n    when:\n      verb: brace\n    cost:\n      meters:\n        vigor: 1\n    do: []\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
     let played = play_round(
         world,
         &pack,

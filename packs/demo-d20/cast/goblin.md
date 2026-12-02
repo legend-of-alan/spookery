@@ -10,10 +10,10 @@ idle:
   eligible: false
 meters:
   - id: nerve
+    base: 3
     min: 0
     base_cap: 3
     max: 3
-    base: 3
 rules:
   - id: bite
     when: habit

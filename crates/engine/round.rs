@@ -180,6 +180,6 @@ fn run_stages<'r>(
     let (effects, refusals) = (&mut round.ledger.effects, &mut round.ledger.refusals);
     travel::open_conditional_paths(defs, &mut round.world, presence, effects, refusals);
     triggers::run(&mut round);
-    travel::note_exits(defs, &mut round.world)?;
+    travel::write_visits(defs, &mut round.world)?;
     Ok((round, time))
 }

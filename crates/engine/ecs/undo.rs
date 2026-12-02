@@ -1,7 +1,7 @@
 //! A store: one component's value, and the inverse of each change made to it since the last
 //! accept, so a rollback puts the value back from the store alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,21 @@ impl<K: Ord + Clone, V: PartialEq> Entries for BTreeMap<K, V> {
             (Some(value), None) => self.insert(key.clone(), value),
             (None, _) => self.remove(key),
         }
+    }
+}
+
+impl<K: Ord + Clone> Entries for BTreeSet<K> {
+    type Key = K;
+    type Value = ();
+    fn get(&self, key: &K) -> Option<&()> {
+        self.contains(key).then_some(&())
+    }
+    fn put(&mut self, key: &K, value: Option<()>) -> Option<()> {
+        let had_key = match value {
+            Some(()) => !self.insert(key.clone()),
+            None => self.remove(key),
+        };
+        had_key.then_some(())
     }
 }
 
@@ -139,10 +154,10 @@ impl<T: Entries> Store<T> {
         if self.value.get(&key) == value.as_ref() {
             return Ok(());
         }
-        let undo = |store: &mut T| EntryInverse {
-            previous: store.put(&key, value),
+        let change = |entries: &mut T| EntryInverse {
+            previous: entries.put(&key, value),
             key,
         };
-        self.record(transaction, undo, reports)
+        self.record(transaction, change, reports)
     }
 }

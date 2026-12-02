@@ -44,7 +44,7 @@ pub(crate) fn apply(
         let meter_key = change::Key::new(Meter::ID, &entity_id, Some(&def.meter_id));
         world.count_key(&meter_key)?;
     }
-    meter::clamp_value(meter_def, &current, sum_with_next?)?;
+    meter::compute_value(meter_def, &current, sum_with_next?)?;
     (world.get_mut::<Modifier>(&entity_id)).set(modifier_id, Some(next))
 }
 

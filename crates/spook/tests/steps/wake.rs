@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::Value;
 use spookery_engine::testing::journal::list_round_keys;
 
-use crate::support::{self, stamp_pack_rev};
+use crate::support::{self, match_save_to_pack};
 use crate::World;
 
 use super::host;
@@ -62,7 +62,7 @@ fn write_idle(pack: &Path, value: &str) {
     );
     assert_ne!(next, text, "budget.yaml has no schema line");
     fs::write(&path, next).unwrap();
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 /// With a GM seated, Rowan queues a wait. Wakes come while Rowan drops and claims again.

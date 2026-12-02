@@ -1,23 +1,23 @@
 schema: meters
 meters:
   - id: vigor
+    base: 1
     min: 0
     base_cap: 100
     max: 110
-    base: 1
   - id: hp
+    base: 8
     name: Health
     min: 0
     base_cap: 12
     max: 16
-    base: 8
   - id: might
+    base: 1
     min: 0
     base_cap: 40
     max: 45
-    base: 1
   - id: rest
+    base: 3
     min: 0
     base_cap: 5
     max: 5
-    base: 3

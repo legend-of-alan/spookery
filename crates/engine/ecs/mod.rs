@@ -10,7 +10,7 @@ pub(crate) mod undo;
 
 use std::ops::Deref;
 
-pub(crate) use component::{Component, EntityId, EntityStore, Map, Mut, Ref};
+pub(crate) use component::{Component, EntityId, EntityRemoval, EntityStore, Map, Mut, Ref};
 pub use query::{Query, QueryData, QueryFilter, With, Without};
 pub(crate) use rollback::Rollback;
 #[cfg(test)]
@@ -74,6 +74,11 @@ impl<'w, T: Rollback> Reader<'w, T> {
         Reader { state, access }
     }
 
+    /// The state, which only code that has the key reaches.
+    pub(crate) fn state(self, _: T::WorldAccess) -> &'w T {
+        self.state
+    }
+
     /// `id`'s component `C`, borrowed. An entity of a kind that cannot have `C` has none.
     pub fn get<'id, C: Component<State = T>>(self, id: &'id T::EntityId) -> Ref<'w, 'id, C> {
         Ref::new(self, id)
@@ -114,7 +119,7 @@ impl<'w, T: Rollback> Writer<'w, T> {
     }
 
     /// The state to write, and the transaction its writes go through.
-    pub(crate) fn open_mut(&mut self, _: T::WorldAccess) -> (&mut T, &mut Transaction<T>) {
+    pub(crate) fn split_mut(&mut self, _: T::WorldAccess) -> (&mut T, &mut Transaction<T>) {
         (&mut self.world.state, &mut self.world.transaction)
     }
 

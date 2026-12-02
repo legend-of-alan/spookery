@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
 
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Code, Diagnostic};
-use crate::ecs;
+use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::component::{Meter, Modifier};
 use crate::game::{component, Save};
@@ -17,7 +17,7 @@ use crate::pack_defs::PackDefs;
 use crate::rules::{meter, modifier};
 use crate::store;
 use crate::store::journal;
-use crate::store::records::{self, DroppedMeter, MigrateRecord};
+use crate::store::records::{self, AddedMeter, DroppedMeter, MigrateRecord};
 use crate::Reason;
 
 pub(crate) const FILE: &str = "state/save.yaml";
@@ -120,10 +120,63 @@ pub(crate) fn find_stale_modifiers<'w>(
         .collect()
 }
 
+/// Each meter an entity carries and the save has no row for, at its def's `base`. An
+/// entity the pack no longer defines is left out.
+fn find_added_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<AddedMeter> {
+    let mut added_meters = Vec::new();
+    for entity_id in defs
+        .list_entity_def_ids()
+        .intersection(world.reader().entity_ids())
+    {
+        let meters = world.reader().get::<Meter>(entity_id);
+        let carried = defs.list_carried_meters(entity_id);
+        added_meters.extend(carried.filter(|(id, _)| !meters.contains(id)).map(
+            |(meter_id, def)| AddedMeter {
+                id: meter_id.clone(),
+                entity_id: entity_id.clone(),
+                base: def.base,
+            },
+        ));
+    }
+    added_meters
+}
+
+/// What a migrate of `world` to the pack changes: each stale modifier and meter off, each entity
+/// the pack no longer defines despawned, and each added meter at its def's `base`. It spawns
+/// nothing.
+pub(crate) fn build_migrate_record(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    pack_rev_after: String,
+) -> Result<MigrateRecord, Reason> {
+    let stale_modifiers = find_stale_modifiers(defs, world).into_iter();
+    let mut dropped_modifier_ids: Vec<String> =
+        stale_modifiers.map(|(_, id, _)| id.to_string()).collect();
+    dropped_modifier_ids.sort();
+    dropped_modifier_ids.dedup();
+    let entity_ids = world.reader().entity_ids();
+    Ok(MigrateRecord {
+        pack_rev_before: world.pack_rev.clone(),
+        pack_rev_after,
+        state_rev_before: world.state_rev,
+        state_rev_after: world.state_rev.checked_add(1).ok_or(Reason::OutOfRange)?,
+        state_hash: String::new(),
+        dropped_modifier_ids,
+        dropped_meters: find_stale_meters(defs, world),
+        added_meters: find_added_meters(defs, world),
+        despawned_entity_ids: (entity_ids.difference(&defs.list_entity_def_ids()))
+            .cloned()
+            .collect(),
+        restarts_replay: false,
+        prev: String::new(),
+        chain: String::new(),
+    })
+}
+
 /// Migrate a save as `record` says, through the writers a round uses: take the dropped modifiers
-/// off every entity and each dropped meter off its entity, then stamp the record's
-/// `pack_rev_after` and `state_rev_after`. A meter an entity holds keeps its value, and one it has
-/// no row for reads the pack's base. Live migrate and replay both call this. It does not touch the
+/// off every entity and each dropped meter off its entity, despawn each despawned entity, give
+/// each added meter to its entity, then stamp the record's `pack_rev_after` and `state_rev_after`.
+/// Any other meter keeps its value. Live migrate and replay both call this. It does not touch the
 /// disk, and it reads no hash or chain from the record.
 pub(crate) fn migrate(
     world: &mut ecs::Writer<'_, Save>,
@@ -146,20 +199,49 @@ pub(crate) fn migrate(
     for meter in &record.dropped_meters {
         (world.get_mut::<Meter>(&meter.entity_id)).set(&meter.id, None)?;
     }
+    for entity_id in &record.despawned_entity_ids {
+        world.despawn(entity_id)?;
+    }
+    for AddedMeter {
+        id,
+        entity_id,
+        base,
+    } in &record.added_meters
+    {
+        let meter = Meter {
+            base: *base,
+            offset: 0,
+        };
+        (world.get_mut::<Meter>(entity_id)).set(id, Some(meter))?;
+    }
     world.set_pack_rev(record.pack_rev_after.clone());
     world.set_state_rev(record.state_rev_after);
     world.accept();
     Ok(())
 }
 
-/// Check the save against the pack without changing it. Refuse every component on an entity of a
-/// kind that cannot have it or on an actor with no control type, every actor the cast lacks, every
-/// actor without a position, every actor in a place or on a path the pack lacks, every meter, item
-/// and wielded item the pack does not define, every meter outside its rules, every modifier the
-/// pack no longer gives that meter, and every empty id or zero count.
-pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec<Diagnostic>> {
+/// Check the save against the pack without changing it. Refuse a save that does not list the world
+/// in `entity_ids`, every id there the pack lacks and, before round 1, every id the pack defines
+/// that is not there, every component on an entity of a kind that cannot have it or that does not
+/// exist, every actor without a control type or a position, every carried meter with no row, every
+/// actor in a place or on a path that does not exist, every meter, item and wielded item the pack
+/// does not define, every meter outside its rules, every modifier the pack no longer gives that
+/// meter, and every empty id or zero count.
+pub(crate) fn check(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    has_round: bool,
+) -> Result<(), Vec<Diagnostic>> {
     let reader = world.reader();
-    let mut diagnostics = Vec::new();
+    if !reader.contains(&entity::Id::World) {
+        let diagnostic = Diagnostic::schema_error(
+            FILE,
+            "entity_ids does not list world",
+            "run spook migrate before round 1, or restore the file after it",
+        );
+        return Err(vec![diagnostic.at_key_path("entity_ids")]);
+    }
+    let mut diagnostics = check_entity_ids(defs, world, has_round);
     diagnostics.extend(check_store::<component::ControlType>(reader));
     diagnostics.extend(check_store::<component::Position>(reader));
     diagnostics.extend(check_store::<component::WieldedItem>(reader));
@@ -170,29 +252,35 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
     diagnostics.extend(check_store::<Modifier>(reader));
     diagnostics.extend(check_store::<component::Flag>(reader));
     diagnostics.extend(check_store::<component::Note>(reader));
-    for (entity_id, _) in reader.query::<&component::ControlType>().iter() {
-        let entity::Id::Actor(id) = entity_id else {
-            continue;
-        };
-        if !defs.cast.contains_key(id) {
-            let message = format!("actor '{id}' is not a cast member");
-            let hint = "add a cast file with this id, or remove the actor from the save";
-            diagnostics.push(
-                Diagnostic::schema_error(FILE, &message, hint)
-                    .at_key_path(format!("control_types.{id}")),
-            );
+    let mut report_missing_row = |store_id: &str, entity_id: &entity::Id, component_name: &str| {
+        let message = format!("{} has no {component_name}", render_entity(entity_id));
+        let hint = format!("give every actor a {component_name}");
+        let diagnostic = Diagnostic::schema_error(FILE, &message, &hint);
+        diagnostics.push(diagnostic.at_key_path(format!("{store_id}.{entity_id}")));
+    };
+    let actor_ids = (reader.entity_ids().iter()).filter(|id| id.kind() == entity::Kind::Actor);
+    for entity_id in actor_ids {
+        if (reader.get::<component::ControlType>(entity_id).get()).is_none() {
+            report_missing_row(component::ControlType::STORE_ID, entity_id, "control type");
         }
         if reader.get::<component::Position>(entity_id).get().is_none() {
-            let message = format!("actor '{id}' has a control type but no position");
-            let hint = "give every actor a position";
-            let diagnostic = Diagnostic::schema_error(FILE, &message, hint);
-            diagnostics.push(diagnostic.at_key_path(format!("positions.{id}")));
+            report_missing_row(component::Position::STORE_ID, entity_id, "position");
         }
     }
+    for meter in find_added_meters(defs, world) {
+        let entity_text = render_entity(&meter.entity_id);
+        let message = format!("{entity_text} has no row for meter '{}'", meter.id);
+        let hint = "run spook migrate to add the row";
+        let key_path = format!("meters.{}.{}", meter.entity_id, meter.id);
+        diagnostics.push(Diagnostic::schema_error(FILE, &message, hint).at_key_path(key_path));
+    }
     for (entity_id, position) in reader.query::<&component::Position>().iter() {
-        if let Some(position) = position.get().filter(|position| !position.is_known(defs)) {
+        if let Some(position) = position
+            .get()
+            .filter(|position| !position.exists(defs, reader))
+        {
             let message = format!(
-                "{} is at '{position}', which the pack does not define",
+                "{} is at '{position}', which does not exist",
                 render_entity(entity_id)
             );
             let diagnostic = Diagnostic::schema_error(FILE, &message, "move the actor to a place");
@@ -285,8 +373,28 @@ pub(crate) fn check(defs: &PackDefs, world: &ecs::World<Save>) -> Result<(), Vec
     }
 }
 
-/// Every entity in `C`'s store that cannot have `C`: its kind is not one of `C::KINDS`, or it is
-/// an actor with no control type.
+/// Every id in `entity_ids` the pack lacks, and before round 1 every id the pack defines that is
+/// not there.
+fn check_entity_ids(defs: &PackDefs, world: &ecs::World<Save>, has_round: bool) -> Vec<Diagnostic> {
+    let (entity_def_ids, entity_ids) = (defs.list_entity_def_ids(), world.reader().entity_ids());
+    let build_diagnostic = |entity_id: &entity::Id, message_end: &str| {
+        let message = format!("{} {message_end}", render_entity(entity_id));
+        Diagnostic::schema_error(FILE, &message, "run spook migrate")
+            .at_key_path(format!("entity_ids.{entity_id}"))
+    };
+    let unknown_ids = entity_ids.difference(&entity_def_ids);
+    let mut diagnostics: Vec<Diagnostic> = unknown_ids
+        .map(|id| build_diagnostic(id, "is in entity_ids, but the pack does not define it"))
+        .collect();
+    if !has_round {
+        let missing_ids = entity_def_ids.difference(entity_ids);
+        diagnostics.extend(missing_ids.map(|id| build_diagnostic(id, "is not in entity_ids")));
+    }
+    diagnostics
+}
+
+/// Every entity in `C`'s store that cannot have `C`: its kind is not one of `C::KINDS`, or it does
+/// not exist.
 fn check_store<C: ecs::Component<State = Save>>(reader: ecs::Reader<'_, Save>) -> Vec<Diagnostic> {
     let store_id = C::STORE_ID;
     let mut diagnostics = Vec::new();
@@ -299,8 +407,8 @@ fn check_store<C: ecs::Component<State = Save>>(reader: ecs::Reader<'_, Save>) -
             )
         } else if !reader.contains(entity_id) {
             (
-                format!("{entity_text} has {store_id} but no control type"),
-                "give the actor a control type under control_types",
+                format!("{entity_text} has {store_id} but is not in entity_ids"),
+                "remove the row from the save",
             )
         } else {
             continue;
@@ -340,7 +448,7 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
                 FILE,
                 Reason::PackRevMismatch,
                 "pack_rev does not match the pack hash",
-                "run spook migrate to store the current hash",
+                "run spook migrate to bring the save to the pack files",
             )
             .at_key_path("pack_rev");
             if let Ok(text) = std::str::from_utf8(bytes) {
@@ -398,7 +506,7 @@ pub(crate) fn load(
     if migrate_follows {
         diagnostics.retain(|diagnostic| !is_hand_edit(diagnostic));
     } else if !diagnostics.iter().any(is_hand_edit) {
-        match journal::edits_latest_checkpoint_ref(root, save.state_rev, bytes) {
+        match journal::is_edit_of_latest_checkpoint(root, save.state_rev, bytes) {
             Ok(false) => {}
             Ok(true) => diagnostics.push(
                 Diagnostic::error(
@@ -422,7 +530,15 @@ pub(crate) fn load(
     }
     if let Some(defs) = defs.filter(|_| !has_later) {
         let world = ecs::World::new(save);
-        if let Err(more) = check(defs, &world) {
+        let has_round = journal::has_round(root, world.round_index).unwrap_or_else(|err| {
+            let is_reported = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(err.reason);
+            if !diagnostics.iter().any(is_reported) {
+                let hint = "run spook verify to find what is damaged";
+                diagnostics.push(Diagnostic::error(&err.file, err.reason, &err.detail, hint));
+            }
+            true
+        });
+        if let Err(more) = check(defs, &world, has_round) {
             diagnostics.extend(more);
         }
         save = world.into_inner();
@@ -499,7 +615,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn docks_now_round_trips_through_emitter() {
+    fn docks_save_round_trips_through_emitter() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/packs/docks/state/save.yaml");
         let original = fs::read_to_string(&path).unwrap();

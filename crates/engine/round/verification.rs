@@ -48,7 +48,9 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     let trusted_edits = journal_entries
         .iter()
         .filter_map(|entry| match entry {
-            records::Record::Migrate(record) if record.edited => Some(record.state_rev_after),
+            records::Record::Migrate(record) if record.restarts_replay => {
+                Some(record.state_rev_after)
+            }
             _ => None,
         })
         .collect();

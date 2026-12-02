@@ -64,11 +64,11 @@ pub(super) fn compile(
         meters.insert(
             entry.id,
             pack_defs::meter::Def {
+                base: entry.base,
                 name: entry.name.unwrap_or_default(),
                 min: entry.min,
                 base_cap: entry.base_cap,
                 max: entry.max,
-                base: entry.base,
                 hidden: entry.hidden.unwrap_or(hidden_by_default),
                 entity_id: entity_id.clone(),
             },
@@ -81,24 +81,24 @@ pub(super) fn compile(
 /// `rules/meters.yaml`, another file or, when given, `world_meters` has already is refused.
 pub(super) fn add_own(
     meters: &mut BTreeMap<String, pack_defs::meter::Def>,
-    own: BTreeMap<String, pack_defs::meter::Def>,
+    own_meters: BTreeMap<String, pack_defs::meter::Def>,
     world_meters: Option<&BTreeMap<String, pack_defs::meter::Def>>,
     file_text: &FileText,
     diagnostics: &mut Diagnostics,
 ) {
     const KEEP_ONE: &str = "keep one meter with this id";
-    for (key, def) in own {
+    for (meter_id, def) in own_meters {
         let duplicate_entity_id =
-            if world_meters.is_some_and(|world_meters| world_meters.contains_key(&key)) {
+            if world_meters.is_some_and(|world_meters| world_meters.contains_key(&meter_id)) {
                 Some(Some(entity::Id::World))
             } else {
                 meters
-                    .get(&key)
+                    .get(&meter_id)
                     .map(|earlier_def| earlier_def.entity_id.clone())
             };
         let (after, hint) = match duplicate_entity_id {
             None => {
-                meters.insert(key, def);
+                meters.insert(meter_id, def);
                 continue;
             }
             Some(None) => (
@@ -112,9 +112,9 @@ pub(super) fn add_own(
             ),
         };
         let duplicate_words: DuplicateWords = ("meter", after, hint);
-        let key_path = format!("meters.{key}");
+        let key_path = format!("meters.{meter_id}");
         diagnostics.push(file_text.refuse_duplicate(
-            &key,
+            &meter_id,
             &key_path,
             Locator::Nowhere,
             duplicate_words,
@@ -134,11 +134,11 @@ struct Yaml {
 #[serde(deny_unknown_fields)]
 pub(super) struct MeterYaml {
     id: String,
+    base: i64,
     name: Option<String>,
     min: i64,
     base_cap: i64,
     max: i64,
-    base: i64,
     hidden: Option<bool>,
 }
 

@@ -91,11 +91,11 @@ fn stamp_target(
     presence: &Presence,
     intent: &mut Intent,
 ) {
-    let (verb_id, hint) = (&intent.verb_id, gate::read_hint(&intent.target));
+    let (verb_id, target_id) = (&intent.verb_id, gate::read_actor_or_item_id(&intent.target));
     let Some(actor_id) = &intent.actor_id else {
         return;
     };
-    let Ok(rule) = gate::pick(defs, world, actor_id, intent.source, verb_id, hint) else {
+    let Ok(rule) = gate::pick(defs, world, actor_id, intent.source, verb_id, target_id) else {
         return;
     };
     let context = Context::new(defs, world, presence, intent);

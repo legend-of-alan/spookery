@@ -140,7 +140,7 @@ fn a_docks_rule_overreach(world: &mut World, rest: i64, add: i64, remove: i64) {
 "
         ),
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -166,7 +166,7 @@ fn a_docks_rule_spilled(world: &mut World, remove: i64) {
 "
         ),
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -189,7 +189,10 @@ fn the_docks_pack_where_miras_habit_is_due(world: &mut World) {
     let view = opened
         .perceive(&spookery_engine::Presence::default(), "mira")
         .unwrap_or_else(|err| panic!("perceive: {err}"));
-    assert!(view.habits.iter().any(|habit| habit == "leave_door_note"));
+    assert!(view
+        .habit_ids
+        .iter()
+        .any(|habit| habit == "leave_door_note"));
     world.pack = Some(pack);
 }
 
@@ -269,7 +272,7 @@ fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
           add: 1
 ",
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     let (ecs_world, _output) = run_queued(
         &pack,
@@ -312,7 +315,7 @@ rules:
     let next = text.replacen("  eligible: false\n---", rule, 1);
     assert_ne!(next, text, "aldric's front matter moved");
     fs::write(&path, next).unwrap();
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -372,7 +375,7 @@ fn a_docks_pack_with_a_timed_haul(world: &mut World, refused_cost_or_effect: Str
 "
         ),
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -430,7 +433,7 @@ fn a_docks_pack_with_a_broken_pick(world: &mut World) {
     do: []
 ",
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -493,7 +496,7 @@ fn a_docks_pack_with_two_rummage_rules(world: &mut World, shop: i64, shared: i64
 "
     );
     support::append(&pack.join("rules/verbs.yaml"), &rule);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -510,7 +513,7 @@ fn the_walk_to_the_street_costs_rest(world: &mut World, rest: i64) {
     let next = text.replacen(line, &split, 1);
     assert_ne!(next, text, "the shop has no two-way street path");
     fs::write(&path, next).unwrap();
-    support::stamp_pack_rev(world.pack());
+    support::match_save_to_pack(world.pack());
 }
 
 #[when(expr = "Rowan walks to the street and rummages in the same round")]
@@ -551,7 +554,7 @@ fn a_refused_street_rule(world: &mut World, refused_rule: String) {
         _ => set_budget(&pack, "max_effects_per_intent", 1),
     }
     add_place_rules(&pack, "docks_street", &rule);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -639,7 +642,7 @@ fn mira_has_visited_the_shop(world: &mut World) {
 fn the_docks_pack_allows_intents(world: &mut World, limit: u64) {
     let pack = support::copy_pack("docks", "intent-limit");
     set_budget(&pack, "max_intents_applied", limit);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     world.pack = Some(pack);
 }
 
@@ -927,7 +930,7 @@ fn make_mira_ineligible(pack: &Path) {
     let next = text.replace("  eligible: true\n", "  eligible: false\n");
     assert_ne!(text, next, "mira was already ineligible");
     fs::write(&path, next).unwrap();
-    support::stamp_pack_rev(pack);
+    support::match_save_to_pack(pack);
 }
 
 #[given(
@@ -963,6 +966,7 @@ fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64
 )]
 fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
+    support::play_empty_round(&pack);
     fs::write(
         pack.join("cast/pc-nell.md"),
         "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
@@ -983,7 +987,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
 "
         ),
     );
-    make_mira_ineligible(&pack);
+    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     world.pack = Some(pack);
 }
 

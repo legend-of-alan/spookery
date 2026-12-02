@@ -4,6 +4,9 @@ use std::collections::BTreeSet;
 
 use spookery_protocol::{MenuRow, PackSummary};
 
+use crate::ecs;
+use crate::entity;
+use crate::game::{component, Save};
 use crate::pack_defs;
 use crate::pack_defs::rule::{Scope, TargetKind};
 use crate::pack_defs::PackDefs;
@@ -22,10 +25,14 @@ impl PackDefs {
         verb_ids.into_iter().map(str::to_string).collect()
     }
 
-    pub(crate) fn to_pack_summary(&self) -> PackSummary {
+    /// The GM's summary of the pack: what exists in `world`, and the verbs and habits that apply
+    /// there.
+    pub(crate) fn build_summary(&self, world: &ecs::World<Save>) -> PackSummary {
+        let reader = world.reader();
         let menu = self
             .rules
             .iter()
+            .filter(|rule| rule.scope.exists(reader))
             .filter_map(|rule| match &rule.kind {
                 pack_defs::rule::Kind::Verb { verb_id, target }
                     if matches!(rule.scope, Scope::Verb) =>
@@ -43,21 +50,23 @@ impl PackDefs {
                 target: target.to_string(),
             })
             .collect();
-        let control_types = self
-            .cast
-            .iter()
-            .map(|(actor_id, def)| (actor_id.to_string(), def.control_type))
+        let control_types = (reader.query::<&component::ControlType>().iter())
+            .filter_map(|(id, control_type)| Some((id.to_string(), control_type.get()?.into())))
             .collect();
-        let clip = |body: &str| body.chars().take(800).collect();
-        let places = self
-            .places
-            .iter()
-            .map(|(place_id, def)| (place_id.to_string(), clip(&def.body)))
+        let truncate = |body: &str| body.chars().take(800).collect();
+        let places = (reader.entity_ids().iter())
+            .filter_map(|id| match id {
+                entity::Id::Place(id) => {
+                    Some((id.to_string(), truncate(&self.places.get(id)?.body)))
+                }
+                _ => None,
+            })
             .collect();
-        let cast = self
-            .cast
-            .iter()
-            .map(|(actor_id, def)| (actor_id.to_string(), clip(&def.body)))
+        let cast = (reader.entity_ids().iter())
+            .filter_map(|id| match id {
+                entity::Id::Actor(id) => Some((id.to_string(), truncate(&self.cast.get(id)?.body))),
+                _ => None,
+            })
             .collect();
         PackSummary {
             menu,
@@ -85,16 +94,14 @@ impl PackDefs {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
+    use crate::ecs;
     use crate::testing;
 
     #[test]
     fn menu_rows_keep_verbs_and_habits_and_control_types() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
-        let mut defs = testing::load_defs(&root);
+        let (mut defs, save) = testing::load_docks();
         defs.cast.get_mut("mira").unwrap().body = "CAST-BODY-SENTINEL".to_string();
-        let summary = defs.to_pack_summary();
+        let summary = defs.build_summary(&ecs::World::new(save));
         assert!(summary.menu.iter().all(|row| row.kind != "system"));
         assert!(summary
             .menu

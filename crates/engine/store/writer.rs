@@ -13,7 +13,7 @@ use crate::pack_defs::PackDefs;
 use crate::store::durability::{fsync_dir, fsync_file, refuse_io, write_atomic};
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard, WriteGuard};
-use crate::store::records::{self, MigrateRecord, RoundRecord};
+use crate::store::records::{self, RoundRecord};
 use crate::store::recovery::close_checkpointed;
 use crate::store::save;
 use crate::Reason;
@@ -72,47 +72,30 @@ pub(crate) fn commit_round(
 }
 
 /// Commit a migrate record for `world`, which is already the journal tip or the on-disk save.
-/// `edited` means `world` is a hand edit of the latest checkpoint. The journal does not hold
-/// that edit, so a checkpoint of the migrated save follows the record and replay restarts
-/// from it. Its snapshot is on disk before the record, so a crash after the append still
-/// replays. The caller holds the pack lock.
+/// `restarts_replay` means `world` is a hand edit of the latest checkpoint, or the starting save
+/// spawned again. The journal does not hold that change, so a checkpoint of the migrated save
+/// follows the record and replay restarts from it. Its snapshot is on disk before the record, so a
+/// crash after the append still replays. The caller holds the pack lock.
 pub(crate) fn commit_migrate(
     root: &Path,
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
-    edited: bool,
+    restarts_replay: bool,
     pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
-    let pack_rev_after = loader::hash(root)?;
-    let pack_rev_before = world.pack_rev.clone();
-    let state_rev_before = world.state_rev;
-    let state_rev_after = state_rev_before.checked_add(1).ok_or(Reason::OutOfRange)?;
-    let stale_modifiers = save::find_stale_modifiers(defs, world).into_iter();
-    let mut dropped_modifier_ids: Vec<String> =
-        stale_modifiers.map(|(_, id, _)| id.to_string()).collect();
-    dropped_modifier_ids.sort();
-    dropped_modifier_ids.dedup();
-    let mut record = MigrateRecord {
-        pack_rev_before,
-        pack_rev_after,
-        state_rev_before,
-        state_rev_after,
-        state_hash: String::new(),
-        dropped_modifier_ids,
-        dropped_meters: save::find_stale_meters(defs, world),
-        edited,
-        prev: String::new(),
-        chain: String::new(),
-    };
+    let mut record = save::build_migrate_record(defs, world, loader::hash(root)?)?;
+    record.restarts_replay = restarts_replay;
     save::migrate(world, &record)?;
-    save::check(defs, world).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
+    let has_round = journal::has_round(root, world.round_index).map_err(|error| error.reason)?;
+    save::check(defs, world, has_round)
+        .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let save_bytes = save::emit(world)?.into_bytes();
     record.state_hash = compute_blake2s_tagged(&save_bytes);
     let entry = records::Record::Migrate(record);
     let write_guard = lock::take_write(root, pack_guard)?;
     let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let line = journal::commit(&entry, &prev);
-    if edited {
+    if restarts_replay {
         write_atomic(
             &journal::build_checkpoint_path(root, world.state_rev),
             &save_bytes,
@@ -134,7 +117,7 @@ pub(crate) fn commit_migrate(
     tracing::info!(
         pack_rev = world.pack_rev.as_str(),
         state_rev = world.state_rev,
-        operator_edit_trusted = edited,
+        restarts_replay,
         "pack migrated"
     );
     Ok(())

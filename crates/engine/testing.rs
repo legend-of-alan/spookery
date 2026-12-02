@@ -30,7 +30,7 @@ pub fn read_position_text(world: &ecs::World<Save>, actor_id: &str) -> String {
     position_text.unwrap_or_else(|| panic!("{actor_id} stands nowhere"))
 }
 
-/// Meter `meter_id` on `entity_id`: its row, or the pack's base when it has none.
+/// Meter `meter_id` on `entity_id`, its row.
 pub fn read_meter(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -220,7 +220,7 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .unwrap_or_else(|err| panic!("Session::resume {}: {err}", pack.display()))
 }
 
-/// Play one round at an empty table, timed at the save's last round.
+/// Play one round with no player seated, timed at the save's last round.
 pub fn play_empty_round(pack: &Path) {
     let mut session = resume(pack);
     let wall = session.world().last_round_at.clone();
@@ -266,8 +266,26 @@ pub fn write_save(pack: &Path, save: &Save) {
     fs::write(&path, bytes).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
 
+/// Before round 1, spawn each entity the pack's files define and the save lacks, then migrate the
+/// save to the pack, keeping its other rows. A pack that does not load is left as it is.
+pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_, Save>) {
+    let Ok(defs) = crate::loader::run(pack) else {
+        return;
+    };
+    if world.round_index > 0 {
+        return;
+    }
+    let new_ids = &defs.list_entity_def_ids() - world.reader().entity_ids();
+    crate::rules::spawn::run(&defs, world, &new_ids).expect("the new entities spawn");
+    let pack_rev = crate::loader::hash(pack).expect("the pack files hash");
+    let record = crate::store::save::build_migrate_record(&defs, world, pack_rev);
+    let mut record = record.expect("the record builds");
+    record.state_rev_after = world.state_rev;
+    crate::store::save::migrate(world, &record).expect("the save migrates");
+}
+
 /// Edit the pack's save through the writers, with no round open, and write it back stamped with
-/// the pack's revision.
+/// the pack's revision. Before round 1 the save is brought to the pack's files first.
 pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
     let path = pack.join(crate::store::save::FILE);
     let text =
@@ -275,22 +293,19 @@ pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
     let save = crate::store::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
     let mut world = ecs::World::new(save);
+    spawn_and_migrate_before_round_1(pack, &mut world.writer());
     edit(&mut world.writer());
     world.writer().accept();
+    let pack_rev = crate::loader::hash(pack);
+    let pack_rev = pack_rev.unwrap_or_else(|err| panic!("rev {}: {err}", pack.display()));
+    world.writer().set_pack_rev(pack_rev);
     write_save(pack, &world);
-    stamp_pack_rev(pack);
 }
 
-/// Stamp the save with the pack's revision, as its file holds it: the pack need not load.
-pub fn stamp_pack_rev(pack: &Path) {
-    let path = pack.join(crate::store::save::FILE);
-    let text =
-        fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-    let mut save = crate::store::save::parse(&text)
-        .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
-    save.pack_rev =
-        crate::loader::hash(pack).unwrap_or_else(|err| panic!("rev {}: {err}", pack.display()));
-    write_save(pack, &save);
+/// Match the save to the pack's files: stamped with their revision, and before round 1, when the
+/// pack loads, spawned and migrated to them.
+pub fn match_save_to_pack(pack: &Path) {
+    edit_save(pack, |_| {});
 }
 
 pub fn append(path: &Path, extra: &str) {
@@ -310,11 +325,11 @@ pub fn insert_nell(pack: &Path) {
         .unwrap_or_else(|err| panic!("copy {}: {err}", from.display()));
     edit_save(pack, |world| {
         let nell = entity::Id::Actor("nell".into());
-        world.add_actor(&nell, crate::component::ControlType::Pc, "docks_shop");
-        for (meter_id, base) in [("hp", 8), ("might", 1), ("rest", 3), ("vigor", 100)] {
-            let meter = crate::Meter { base, offset: 0 };
-            let set = (world.get_mut::<crate::Meter>(&nell)).set(meter_id, Some(meter));
-            set.unwrap();
-        }
+        let meter = crate::Meter {
+            base: 100,
+            offset: 0,
+        };
+        let set = (world.get_mut::<crate::Meter>(&nell)).set("vigor", Some(meter));
+        set.unwrap();
     });
 }

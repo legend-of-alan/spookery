@@ -8,12 +8,12 @@ use crate::ecs;
 use crate::entity;
 use crate::game::{component, Presence, Save};
 use crate::intent::Target;
-use crate::loader;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::store::journal;
 use crate::store::save;
+use crate::testing::edit_save;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
@@ -118,16 +118,8 @@ fn add_exert_success(pack: &Path) -> Result<(), String> {
         return Err("the exert attempt was not where the property expected".to_string());
     }
     fs::write(&path, text.replacen(needle, replacement, 1)).map_err(|err| err.to_string())?;
-    let rev = loader::hash(pack).map_err(|err| err.to_string())?;
-    let save_path = pack.join(save::FILE);
-    let save_text = fs::read_to_string(&save_path).map_err(|err| err.to_string())?;
-    let mut save = save::parse(&save_text).map_err(|err| format!("{err:?}"))?;
-    save.pack_rev = rev;
-    fs::write(
-        &save_path,
-        save::emit(&save).map_err(|err| err.to_string())?,
-    )
-    .map_err(|err| err.to_string())
+    edit_save(pack, |_| {});
+    Ok(())
 }
 
 fn queue_verb(session: &mut session::Session, plan: &VerbPlan) {

@@ -1,22 +1,22 @@
 schema: meters
 meters:
   - id: defense
+    base: 10
     min: 0
     base_cap: 20
     max: 25
-    base: 10
   - id: grace
+    base: 1
     min: 0
     base_cap: 10
     max: 12
-    base: 1
   - id: hp
+    base: 8
     min: 0
     base_cap: 12
     max: 16
-    base: 8
   - id: might
+    base: 1
     min: 0
     base_cap: 40
     max: 45
-    base: 1

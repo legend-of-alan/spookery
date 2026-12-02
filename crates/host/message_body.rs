@@ -102,14 +102,18 @@ pub(super) fn build_view(view: &engine::View) -> ServerBody {
         body: view.place_prose.clone(),
         actor_names: view.actor_names.clone(),
         busy: view.busy.clone(),
-        visible_actors: view.visible_actors.iter().map(ActorId::to_string).collect(),
+        visible_actors: view
+            .visible_actor_ids
+            .iter()
+            .map(ActorId::to_string)
+            .collect(),
         notes: view.notes.clone(),
         items: view.items.clone(),
         items_carried: view.items_carried.clone(),
         wielded_item_id: view.wielded_item_id.clone(),
         meters: view.meters.clone(),
         world_meters: view.world_meters.clone(),
-        habits: view.habits.clone(),
+        habits: view.habit_ids.clone(),
         nearby: view.nearby.clone(),
     }))
 }

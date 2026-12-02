@@ -15,7 +15,7 @@ Feature: A hand edit waits for migrate
     And round index is 0
     And no round was played
 
-  Scenario: Migrate keeps a hand edit and rewrites pack_rev
+  Scenario: Migrate before round 1 builds the save again and keeps only its header's hand edits
     Given a docks table
     When the save is hand edited and a pack file gains a byte
     And the pack adds meter "stamina" with base 6
@@ -23,11 +23,21 @@ Feature: A hand edit waits for migrate
     Then the command exits 0
     And stdout is empty
     And stderr is empty
-    And migrate keeps the hand edit
+    And migrate keeps the header's hand edits and discards the others
     When the operator runs spook check
     Then the check exits 0
     And spook verify passes
-    And every actor reads "stamina" at 6 with no row in the save
+    And every actor reads "stamina" at 6 with a row at 6
+
+  Scenario Outline: A shipped save is its pack spawned
+    When the operator migrates a copy of <pack>
+    Then the save changes only its seed and state_rev
+
+    Examples:
+      | pack                           |
+      | packs/demo-d20                 |
+      | tests/packs/docks              |
+      | crates/spook/templates/starter |
 
   Scenario: A schema failure writes nothing
     Given a docks table
@@ -63,7 +73,7 @@ Feature: A hand edit waits for migrate
     When the operator runs spook check
     Then the check exits 0
     And spook verify passes
-    And every actor reads "stamina" at 6 with no row in the save
+    And every actor reads "stamina" at 6 with a row at 6
     When the operator tries a round
     Then the command exits 0
     And spook verify passes
@@ -93,7 +103,7 @@ Feature: A hand edit waits for migrate
     When the operator runs spook check
     Then the check exits 0
     And spook verify passes
-    And every actor reads "stamina" at 6 with no row in the save
+    And every actor reads "stamina" at 6 with a row at 6
     When the operator tries a round
     Then the command exits 0
     And spook verify passes
@@ -129,19 +139,6 @@ Feature: A hand edit waits for migrate
     And the shop has 2 lamp oil
     And spook verify passes
 
-  Scenario: Migrate keeps a hand edit before any checkpoint
-    Given a docks table
-    And checkpoints are taken every 2 rounds
-    When the shop's lamp oil is hand edited to 2
-    And the operator runs migrate
-    Then the command exits 0
-    And the shop has 2 lamp oil
-    And spook verify passes
-    When the operator tries a round
-    Then the command exits 0
-    And the shop has 2 lamp oil
-    And spook verify passes
-
   Scenario: A hand edit behind the journal tip is refused
     Given a docks table
     And checkpoints are taken every 2 rounds
@@ -155,20 +152,106 @@ Feature: A hand edit waits for migrate
     Then stderr names HAND_EDIT
     And the host refuses to start with HAND_EDIT
 
+  Scenario: A hand edit after a round with no checkpoint is refused
+    Given a docks table
+    And one round has committed
+    When the shop's lamp oil is hand edited to 2
+    And the operator runs migrate
+    Then the command exits 1
+    And stderr names JOURNAL_DIVERGED
+    And the pack bytes are unchanged
+
+  Scenario: Migrate keeps the rounds of a save whose journal was deleted
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When the operator plays 3 rounds
+    And the journal is deleted
+    And the operator runs migrate
+    Then the command exits 0
+    And the save changes only its seed and state_rev
+
   Scenario: Migrate drops a stale meter on a path
     Given a docks table
+    And checkpoints are taken every 1 rounds
+    And one round has committed
     When the save gives meters to path:stairs
     And the operator runs migrate
     Then the command exits 0
     And the save lists no meters on path:stairs
     And spook verify passes
 
-  Scenario: An actor with no meter or act rows reads the pack's base
+  Scenario: A carried meter with no row is refused until migrate adds it
     Given a docks table
-    When Rowan's vigor offset is hand edited to 3 and Nell joins with no meter or act rows
+    And checkpoints are taken every 1 rounds
+    And one round has committed
+    When aldric's vigor row is taken off the save
+    And the operator runs spook check
+    Then the check exits 1
+    And the report says "actor 'aldric' has no row for meter 'vigor'"
+    When the operator runs migrate
+    Then the command exits 0
+    And aldric's vigor is at base 1 and offset 0
+    And spook verify passes
+
+  Scenario: A changed base reaches no entity that is already spawned
+    Given a docks table
+    And one round has committed
+    When the pack sets vigor's base to 7
     And the operator runs migrate
     Then the command exits 0
-    And rowan's vigor is at base 1 and offset 3
-    And nell's vigor reads 1 and the save lists no vigor for her
-    And the save lists no act row for nell
+    And rowan's vigor is at base 1 and offset 0
     And spook verify passes
+
+  Scenario: Migrate after a round despawns a path the pack no longer defines
+    Given a docks table
+    When the save gives flag lit to path:mill_lane.gate_yard
+    And one round has committed
+    And the pack drops the path from mill_lane to gate_yard
+    And the operator runs migrate
+    Then the command exits 0
+    And the migrate record lists path mill_lane.gate_yard under despawned
+    And path:mill_lane.gate_yard is gone, with every row
+    And spook verify passes
+
+  Scenario: Migrate after a round despawns a place with items and meters, and leaves no row of it
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When the pack adds a store room with no path, a chock and a draught meter
+    And the operator runs migrate
+    And one round has committed
+    And the pack drops the place store_room and its paths
+    And the operator runs migrate
+    Then the command exits 0
+    And place:store_room is gone, with every row
+    And spook verify passes
+
+  Scenario: Migrate after a round despawns an actor who holds a modifier, and leaves no row of it
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When the pack adds a porter in the shop who holds fatigue
+    And one round has committed
+    And the pack drops the porter
+    And the operator runs migrate
+    Then the command exits 0
+    And porter is gone, with every row
+    And spook verify passes
+
+  Scenario: Migrate after a round despawns a visited place, the map leaves it out and help still answers
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When harbormouse walks to wheel_shed
+    And harbormouse walks to gate_yard
+    And the pack drops the place wheel_shed and its paths
+    And the operator runs migrate
+    Then the command exits 0
+    And harbormouse's map and help answer, and the map leaves out wheel_shed
+
+  Scenario: Migrate after a round is refused while an actor stands in a place the pack dropped
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When harbormouse walks to wheel_shed
+    And the pack drops the place wheel_shed and its paths
+    And the operator runs migrate
+    Then the command exits 1
+    And stderr is SCHEMA
+    And the pack bytes are unchanged

@@ -57,13 +57,14 @@ fn build_meter_change(
     let Ok((def, current)) = meter::read_with_def(defs, world, entity_id, meter_id) else {
         return Change::new(key, None, None);
     };
-    let previous_meter = previous_row.map_or(current, |row| row.unwrap_or(Meter::from_def(def)));
+    let previous_meter = previous_row.unwrap_or(Some(current));
     let modifier_sum = modifier::sum(world, entity_id, meter_id);
     let build_value = |unmodified: Meter, modifier_sum: Result<i64, Reason>| {
-        let value = modifier_sum.and_then(|sum| meter::clamp_value(def, &unmodified, sum));
+        let value = modifier_sum.and_then(|sum| meter::compute_value(def, &unmodified, sum));
         value.ok().map(ChangeValue::Number)
     };
-    let before = build_value(previous_meter, previous_sum.unwrap_or(modifier_sum));
+    let previous_sum = previous_sum.unwrap_or(modifier_sum);
+    let before = previous_meter.and_then(|meter| build_value(meter, previous_sum));
     Change::new(key, before, build_value(current, modifier_sum))
 }
 

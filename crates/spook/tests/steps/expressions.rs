@@ -43,7 +43,7 @@ fn insert_miras_habit(world: &World, lets: &str, add: &str) {
     );
     assert_ne!(next, text, "mira habit was not inserted");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 #[when(expr = "the GM queues Aldric's wait and commits")]
@@ -129,7 +129,7 @@ fn stock_reads_rest(world: &mut World) {
       - modifier: { to: self, id: fatigue, add: -1, ticks: "self.rest + 2" }
 "#,
     );
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 #[given(
@@ -160,7 +160,7 @@ fn the_pack_has(world: &mut World, number: String, field: String) {
             );
         }
     }
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 #[when(
@@ -326,11 +326,11 @@ fn append_hit_line(world: &World, lets: &str, number: &str, field: &str) {
     append_rule(world, &rule);
 }
 
-/// Append `rule` to the pack's verbs and restamp its save.
+/// Append `rule` to the pack's verbs and match its save to the pack.
 fn append_rule(world: &World, rule: &str) {
     let pack = host::find_pack(world).to_path_buf();
     crate::support::append(&pack.join("rules/verbs.yaml"), rule);
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 fn append_hit(world: &World, of: &str, add: &str) {

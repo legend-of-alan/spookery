@@ -91,8 +91,10 @@ Migrate may carry a hand edit of `save.yaml`. It writes a checkpoint of the
 migrated save, replay restarts from that checkpoint, and full verification
 trusts the edit and names it as `operator edit trusted at state_rev N`. A hand
 edit made while the journal has rounds past `save.yaml` is refused with
-`HAND_EDIT`, and migrate writes nothing. Opening a pack whose journal does not
-replay to its recorded hash is refused with `JOURNAL_DIVERGED`.
+`HAND_EDIT`, and migrate writes nothing. Before round 1, migrate builds the
+starting save again from the pack and commits it the same way, so full
+verification names it as an operator edit too. Opening a pack whose journal
+does not replay to its recorded hash is refused with `JOURNAL_DIVERGED`.
 
 Tested in `features/replay/the_journal_verifies.feature`,
 `features/commit/a_hand_edit_waits_for_migrate.feature`,
@@ -209,17 +211,19 @@ pauses: a rule that should wait for a seated player says so in its `if`.
 Tested in `features/meters/meters_belong_to_their_entity.feature` and
 `features/meters/the_debt_waits_while_no_player_is_seated.feature`.
 
-## The save holds what differs from the pack
+## The save holds what exists and every start value
 
-The save lists a meter, or an actor's action state, only while it differs from
-what the pack already gives. An entity with no row for a meter reads the
-meter's `base` with no offset, and an actor with no action state reads as one
-that has not acted. A write that brings either back takes the row off. So
-adding a meter to the pack writes no rows, and a changed `base` reaches every
-entity still at it. Any actor, place, story or the world may carry any
-flag, and a `flags` list starts an entity with some. Check warns about a flag a
-condition or a path's `revealed_by` names that no rule or flags list sets and no
-save holds.
+An entity exists because it was spawned, whatever it is, and the save lists
+it in `entity_ids`. Spawn copies every start value of its def into the save, and
+from then on only the save counts: a pack edit to a start value, such as a
+meter's `base`, reaches only entities spawned after it. Every meter a spawned
+entity carries has a row. An actor with no action state reads as one that has
+not acted, and a write that brings it back takes that row off. After round 1,
+migrate spawns nothing, despawns each entity the pack no longer defines and
+records it, and gives a row to each meter the pack newly gives an entity. Any
+actor, place, story or the world may carry any flag, and a `flags` list starts
+an entity with some. Check warns about a flag a condition or a path's
+`revealed_by` names that no rule or flags list sets and no save holds.
 
 Tested in `features/meters/meters_belong_to_their_entity.feature`,
 `features/commit/a_hand_edit_waits_for_migrate.feature`,

@@ -67,7 +67,7 @@ A live `session` opens the pack and holds the world. World state changes only in
 
 ### Versions
 
-`store::RULES_REV` is stamped on every save and every journal round (`store/mod.rs`, `round/stages/record.rs`). `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or round format changes. After pack file edits, `check.rs` reports `PACK_REV_MISMATCH` until `session::migrate_pack` stores the new pack hash in the save.
+`store::RULES_REV` is stamped on every save and every journal round (`store/mod.rs`, `round/stages/record.rs`). `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or round format changes. After pack file edits, `check.rs` reports `PACK_REV_MISMATCH` until `session::migrate_pack` brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and records each despawn.
 
 ### Visibility
 

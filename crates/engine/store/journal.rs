@@ -76,7 +76,7 @@ pub(crate) fn read_latest_checkpoint_ref(
 
 /// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
 /// `bytes`. A save from before that checkpoint is one that did not land, not an edit.
-pub(crate) fn edits_latest_checkpoint_ref(
+pub(crate) fn is_edit_of_latest_checkpoint(
     pack: &Path,
     state_rev: u64,
     bytes: &[u8],
@@ -200,6 +200,18 @@ pub(crate) fn read_chain_tip(pack: &Path) -> Result<String, Error> {
         return Ok(latest.chain);
     }
     hash_base(pack)
+}
+
+/// Whether the pack has played a round, by the latest checkpoint, the live records after it and
+/// the save's `round_index`. The save alone answers when the journal was deleted. A journal that
+/// cannot be read is an error even when the save answers.
+pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, Error> {
+    let checkpoint_ref = read_latest_checkpoint_ref(pack)?;
+    let is_round = |record: &records::Record| matches!(record, records::Record::Round(_));
+    let has_live_round = read_live_records(pack)?.iter().any(is_round);
+    Ok(checkpoint_ref.is_some_and(|latest| latest.round_index > 0)
+        || has_live_round
+        || round_index > 0)
 }
 
 /// Records in the uncompressed live bundle. Closed bundles stay unread.

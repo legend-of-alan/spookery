@@ -2,9 +2,8 @@
 //! `rowan` or `place:docks_shop`. An entity that holds many of the component has them by entry id
 //! in its row.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::pack_defs::entity;
@@ -64,6 +63,34 @@ pub(in crate::game) mod lists {
     }
 }
 
+/// The id of the entity whose row key is `text`.
+fn parse_id<E: serde::de::Error>(text: &str) -> Result<entity::Id, E> {
+    entity::Id::parse(text)
+        .ok_or_else(|| E::custom(format!("'{text}' {}", entity::NOT_AN_ID_MESSAGE)))
+}
+
+/// A set of entities, as a list of their row keys in id order.
+pub(in crate::game) mod ids {
+    use super::*;
+
+    pub(in crate::game) fn serialize<S: Serializer>(
+        ids: &BTreeSet<entity::Id>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(ids.iter().map(entity::Id::to_string))
+    }
+
+    pub(in crate::game) fn deserialize<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: From<BTreeSet<entity::Id>>,
+    {
+        let texts = Vec::<String>::deserialize(deserializer)?;
+        let ids = texts.iter().map(|text| parse_id(text));
+        Ok(ids.collect::<Result<BTreeSet<_>, _>>()?.into())
+    }
+}
+
 /// The one value each entity holds, as its row.
 pub(in crate::game) mod values {
     use std::borrow::Borrow;
@@ -87,13 +114,7 @@ pub(in crate::game) mod values {
         T: From<BTreeMap<entity::Id, V>>,
     {
         let rows = BTreeMap::<String, V>::deserialize(deserializer)?.into_iter();
-        let rows = rows.map(|(text, value)| match entity::Id::parse(&text) {
-            Some(id) => Ok((id, value)),
-            None => Err(D::Error::custom(format!(
-                "'{text}' {}",
-                entity::NOT_AN_ID_MESSAGE
-            ))),
-        });
+        let rows = rows.map(|(text, value)| Ok((parse_id(&text)?, value)));
         Ok(rows.collect::<Result<BTreeMap<_, _>, _>>()?.into())
     }
 }

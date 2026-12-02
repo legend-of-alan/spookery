@@ -446,7 +446,7 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
     if session.world().pack_rev != record.pack_rev_before {
         return Err(diverged("pack_rev differed").into());
     }
-    if record.edited {
+    if record.restarts_replay {
         let path = journal::build_checkpoint_path(session.root(), record.state_rev_after);
         let bytes = fs::read(path).map_err(|_| diverged("missing snapshot"))?;
         if compute_blake2s_tagged(&bytes) != record.state_hash {

@@ -297,16 +297,17 @@ impl Host {
                 }
             }
             "help" if try_parse_args::<NoArgs>(&args).is_some() => {
-                match self.session.help(&presence, &actor_id) {
+                match self.session.build_help(&presence, &actor_id) {
                     Ok(commands) => ServerBody::Help { commands },
                     Err(code) => ServerBody::Refused(code.into()),
                 }
             }
-            "map" if try_parse_args::<NoArgs>(&args).is_some() => match self.session.map(&actor_id)
-            {
-                Ok(places) => ServerBody::Map { places },
-                Err(code) => ServerBody::Refused(code.into()),
-            },
+            "map" if try_parse_args::<NoArgs>(&args).is_some() => {
+                match self.session.build_map(&actor_id) {
+                    Ok(places) => ServerBody::Map { places },
+                    Err(code) => ServerBody::Refused(code.into()),
+                }
+            }
             "release" | "look" | "help" | "map" => ServerBody::Refused(Reason::Schema.into()),
             _ => match try_parse_args::<VerbArgs>(&args) {
                 Some(verb_args) => {
@@ -362,7 +363,7 @@ impl Host {
         if presence.actors_present.len() >= MAX_PLAYER_SEATS {
             return Err(Reason::SessionFull);
         }
-        let actor_id = self.session.find_pc(text)?.ok_or(Reason::Schema)?;
+        let actor_id = self.session.resolve_pc(text)?.ok_or(Reason::Schema)?;
         if presence.actors_present.contains(&actor_id) {
             return Err(Reason::SeatTaken);
         }
@@ -696,7 +697,7 @@ impl Host {
     }
 
     fn write_digest(&mut self, outputs: &[spookery_engine::round::Output]) {
-        let text = self.session.digest(outputs);
+        let text = self.session.render_digest(outputs);
         if !text.is_empty() {
             let _ = self.out.write_all(text.as_bytes());
             let _ = self.out.flush();

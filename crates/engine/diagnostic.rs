@@ -369,12 +369,12 @@ mod tests {
             "state/save.yaml",
             Reason::PackRevMismatch,
             "pack_rev does not match the pack hash",
-            "run spook migrate to store the current hash",
+            "run spook migrate to bring the save to the pack files",
         )
         .at_key_path("pack_rev");
         assert_eq!(
             diagnostic.to_string(),
-            "state/save.yaml: pack_rev: pack_rev does not match the pack hash; run spook migrate to store the current hash (PACK_REV_MISMATCH)"
+            "state/save.yaml: pack_rev: pack_rev does not match the pack hash; run spook migrate to bring the save to the pack files (PACK_REV_MISMATCH)"
         );
     }
 }

@@ -11,7 +11,7 @@ spook new /tmp/mypack
 The pack is a waystation with two places, so travel has somewhere to go.
 
 - `yard` and `lane` are the places. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
-- `ada` is the player character. The cast file `cast/pc-ada.md` is a `pc_template` with `place: yard`, where `ada` starts, and `state/save.yaml` has a live `ada` actor there. A template alone does not seat a player.
+- `ada` is the PC. The cast file `cast/pc-ada.md` is a `pc_template` with `place: yard`, where `ada` starts, and `state/save.yaml` has `ada` spawned there. A template alone does not seat a player.
 - `keeper` is an NPC who starts in the lane, as `place: lane` in `cast/keeper.md` says. One habit, `tend_the_yard`, runs while every seat is empty and sets the flag `tended`.
 
 `rules/meters.yaml` defines the meter the attempt uses:
@@ -20,19 +20,19 @@ The pack is a waystation with two places, so travel has somewhere to go.
 schema: meters
 meters:
   - id: nerve
+    base: 1
     min: 0
     base_cap: 100
     max: 110
-    base: 1
 ```
 
-`min` is the floor, `base_cap` is the trained cap, and `max` is as high as current can go. `base` is the base a new actor stores. Current is base plus offset, and it is not a field in the save.
+`min` is the floor, `base_cap` is the trained cap, and `max` is as high as current can go. `base` is the base a spawned actor's row starts at. Current is base plus offset, and it is not a field in the save.
 
 `rules/verbs.yaml` has `wait`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `travel` follows an exit of the current place: `travel lane` uses the exit `lane`. `steady` rolls `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.md`, with `when: habit`.
 
 `rules/budget.yaml` uses the same counters as the docks pack and sets `idle: on`, so the host still wakes with every seat empty.
 
-`state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `world/`, `cast/`, and `rules/` only. `spook new` computes it. Leave that line for `spook migrate` when the pack files change.
+`state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `world/`, `cast/`, and `rules/` only. `spook new` computes it. Leave that line for `spook migrate` when the pack files change. `entity_ids` lists everything that exists. Before the first round, migrate builds the save again from the pack files, so change those and not the save.
 
 ## Add a place
 
@@ -112,7 +112,7 @@ A habit is a rule on the cast file with `when: habit`. The cast file keeps a `# 
 
 ## Check, migrate, and play
 
-The pack files changed, so `pack_rev` no longer matches. The save edit is also not the canonical text until migrate rewrites it. Stop `spook run` first. While it serves the pack, migrate exits 1 with `COMMIT_CONFLICT` and writes nothing.
+The pack files changed, so `pack_rev` no longer matches. Stop `spook run` first. While it serves the pack, migrate exits 1 with `COMMIT_CONFLICT` and writes nothing.
 
 ```sh
 spook check --json /tmp/mypack

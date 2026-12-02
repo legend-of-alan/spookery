@@ -107,7 +107,7 @@ impl Session {
     }
 
     /// Append a player's speech. `presence` is who can hear it. Speech to an actor reads
-    /// `opening` and `text` as one line, and its listener is the longest run of leading words
+    /// `opening` and `text` as one line, and its audience is the longest run of leading words
     /// that names an actor in sight, by id or name, as a verb's target is; the rest is
     /// the text. A name two of them share is `AMBIGUOUS_NAME`, and a line that names nobody is
     /// said to the session, its text the whole line.
@@ -134,12 +134,12 @@ impl Session {
         let (mut to, mut text) = (Audience::Session, line);
         let breaks = line.match_indices(' ').map(|(at, _)| at).rev();
         for (words, rest) in breaks.map(|at| line.split_at(at)) {
-            let id = gate::find_id(&ids, words).map_err(|detail| Refusal {
+            let id = gate::resolve_id(&ids, words).map_err(|detail| Refusal {
                 detail: Some(detail),
                 ..Reason::AmbiguousName.into()
             })?;
-            if let Some(listener) = id {
-                (to, text) = (Audience::Actor(listener.to_string()), rest.trim());
+            if let Some(audience_id) = id {
+                (to, text) = (Audience::Actor(audience_id.to_string()), rest.trim());
                 break;
             }
         }
@@ -201,7 +201,7 @@ impl Session {
                 return Err(Reason::Schema);
             }
             Some(Audience::Place(place_id))
-                if !self.defs().places.contains_key(place_id.as_str()) =>
+                if !reader.contains(&entity::Id::Place(place_id.as_str().into())) =>
             {
                 return Err(Reason::Schema);
             }
@@ -236,8 +236,8 @@ impl<Lock> Session<Lock> {
         self.instance.defs()
     }
 
-    pub fn pack_summary(&self) -> spookery_protocol::PackSummary {
-        self.defs().to_pack_summary()
+    pub fn build_pack_summary(&self) -> spookery_protocol::PackSummary {
+        self.defs().build_summary(self.world())
     }
 
     /// Every verb the pack's rules name: the commands a player seat may send as verbs.
@@ -245,7 +245,7 @@ impl<Lock> Session<Lock> {
         self.defs().list_verb_ids()
     }
 
-    /// Every PC in the cast.
+    /// Every PC that exists.
     pub fn list_pcs(&self) -> impl Iterator<Item = &ActorId> {
         let actors = self.world().reader().query::<&component::ControlType>();
         (actors.iter()).filter_map(|(entity_id, control_type)| match entity_id {
@@ -256,13 +256,13 @@ impl<Lock> Session<Lock> {
 
     /// The PC `text` names, by id or name, ignoring case and outer spaces. `None` when no PC
     /// has that id or name, and `AMBIGUOUS_NAME` when two do.
-    pub fn find_pc(&self, text: &str) -> Result<Option<ActorId>, Reason> {
+    pub fn resolve_pc(&self, text: &str) -> Result<Option<ActorId>, Reason> {
         let pcs = self.list_pcs().map(|id| {
             let name = self.defs().get_name(id.as_str()).ok_or(Reason::UnknownId)?;
             Ok(gate::NamedId::new(id.as_str(), name.to_string()))
         });
         let pcs = pcs.collect::<Result<Vec<_>, Reason>>()?;
-        let id = gate::find_id(&pcs, text).map_err(|_| Reason::AmbiguousName)?;
+        let id = gate::resolve_id(&pcs, text).map_err(|_| Reason::AmbiguousName)?;
         Ok(id.map(ActorId::from))
     }
 
@@ -307,7 +307,7 @@ impl<Lock> Session<Lock> {
         &mut self,
         presence: &Presence,
         actor_id: &ActorId,
-        verb: &str,
+        verb_id: &str,
         target: Option<&str>,
     ) -> Result<(QueuedVerb, Option<String>), gate::Refusal> {
         let words = target.filter(|token| !token.is_empty());
@@ -316,12 +316,12 @@ impl<Lock> Session<Lock> {
             None => Vec::new(),
         };
         let match_id = match words {
-            Some(words) => gate::find_id(&ids, words).map(|id| id.map(String::from)),
+            Some(words) => gate::resolve_id(&ids, words).map(|id| id.map(String::from)),
             None => Ok(None),
         };
         let id = match_id.clone().unwrap_or_default();
         let token = id.as_deref().or(words);
-        let Ok(mut intent) = Intent::player(self.world(), actor_id, verb, token) else {
+        let Ok(mut intent) = Intent::player(self.world(), actor_id, verb_id, token) else {
             return Err(gate::Refusal {
                 id: String::new(),
                 code: Reason::Schema,
@@ -349,7 +349,7 @@ impl<Lock> Session<Lock> {
         let queued = QueuedVerb {
             id: intent.id.clone(),
             actor_id: actor_id.to_string(),
-            verb_id: verb.to_string(),
+            verb_id: verb_id.to_string(),
         };
         let target = intent.target.token().map(String::from);
         self.queue_intent(intent);
@@ -474,7 +474,7 @@ impl<Lock> Session<Lock> {
     }
 
     /// The `help` commands for `actor_id`: what they can do now, and what they can name.
-    pub fn help(
+    pub fn build_help(
         &self,
         presence: &Presence,
         actor_id: &ActorId,
@@ -483,7 +483,7 @@ impl<Lock> Session<Lock> {
     }
 
     /// The `map` for `actor_id`: each place they visited, with the exits they saw there last.
-    pub fn map(&self, actor_id: &ActorId) -> Result<Vec<PlaceView>, Reason> {
+    pub fn build_map(&self, actor_id: &ActorId) -> Result<Vec<PlaceView>, Reason> {
         crate::rules::lines::build_map(self.defs(), self.world(), actor_id, |_| true)
     }
 
@@ -498,34 +498,29 @@ impl<Lock> Session<Lock> {
                 effects.push((record.round_index, effect));
             }
         }
-        Ok(self.format_digest(&effects))
+        Ok(self.render_effects_and_meters(&effects))
     }
 
     /// One row per meter that one actor, place or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
-    fn format_carried_meter_rows(&self) -> Vec<String> {
-        let carried = self
-            .defs()
-            .meters
-            .iter()
-            .filter_map(|(id, def)| Some((def.entity_id.clone()?, id)));
-        let world_meters = self
-            .defs()
-            .world_meters
-            .keys()
-            .map(|id| (entity::Id::World, id));
-        carried
-            .chain(world_meters)
-            .filter_map(|(entity_id, id)| {
-                let value = meter::read_value(self.defs(), self.world(), &entity_id, id).ok()?;
-                let max = self.defs().get_meter_def(&entity_id, id)?.max;
-                Some(format!("meter {entity_id} {id} {value} {max}"))
+    fn render_own_meter_rows(&self) -> Vec<String> {
+        let meters = self.world().reader().query::<&component::Meter>();
+        let mut rows: Vec<_> = (meters.iter())
+            .flat_map(|(_, meters)| meters.iter_with_id())
+            .collect();
+        rows.sort_by_key(|(entity_id, id, _)| (**entity_id == entity::Id::World, *id));
+        (rows.into_iter())
+            .filter_map(|(entity_id, id, _)| {
+                let def = self.defs().get_meter_def(entity_id, id)?;
+                def.entity_id.as_ref()?;
+                let value = meter::read_value(self.defs(), self.world(), entity_id, id).ok()?;
+                Some(format!("meter {entity_id} {id} {value} {}", def.max))
             })
             .collect()
     }
 
     /// Effect rows for `outputs`, which end at this world's `round_index`, then the meter rows.
-    pub fn digest(&self, outputs: &[crate::round::Output]) -> String {
+    pub fn render_digest(&self, outputs: &[crate::round::Output]) -> String {
         let start = self.world().round_index + 1 - outputs.len() as u64;
         let mut effects = Vec::new();
         for (offset, output) in outputs.iter().enumerate() {
@@ -534,10 +529,10 @@ impl<Lock> Session<Lock> {
                 effects.push((round_index, effect));
             }
         }
-        self.format_digest(&effects)
+        self.render_effects_and_meters(&effects)
     }
 
-    fn format_digest(&self, effects: &[(u64, &Effect)]) -> String {
+    fn render_effects_and_meters(&self, effects: &[(u64, &Effect)]) -> String {
         let mut rows = Vec::new();
         for (round_index, effect) in effects {
             rows.push(format!(
@@ -546,7 +541,7 @@ impl<Lock> Session<Lock> {
                 effect::to_json(effect)
             ));
         }
-        rows.extend(self.format_carried_meter_rows());
+        rows.extend(self.render_own_meter_rows());
         if rows.is_empty() {
             String::new()
         } else {
@@ -585,11 +580,11 @@ impl Session<()> {
         if !root.join("pack.yaml").is_file() {
             return Err(Reason::NotInSpec);
         }
-        let now_bytes = journal::read_save(&root.join(save::FILE))?;
+        let save_bytes = journal::read_save(&root.join(save::FILE))?;
         let defs = Arc::new(
             loader::run(root).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?,
         );
-        let save = save::load(root, Some(&defs), &now_bytes)
+        let save = save::load(root, Some(&defs), &save_bytes)
             .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
         Ok(Self {
             root: root.to_path_buf(),
@@ -615,7 +610,7 @@ impl Session<()> {
 fn list_recipient_ids(
     world: &ecs::World<Save>,
     presence: &Presence,
-    speaker: Option<&ActorId>,
+    speaker_id: Option<&ActorId>,
     audience: &Audience,
 ) -> Vec<String> {
     let mut ids = BTreeSet::new();
@@ -624,8 +619,8 @@ fn list_recipient_ids(
         Audience::Session => {
             ids.extend(seated.iter().map(ActorId::to_string));
         }
-        Audience::Place(place) => {
-            let here = world.list_actor_ids_at(place);
+        Audience::Place(place_id) => {
+            let here = world.list_actor_ids_at(place_id);
             ids.extend(
                 seated
                     .iter()
@@ -633,14 +628,14 @@ fn list_recipient_ids(
                     .map(ActorId::to_string),
             );
         }
-        Audience::Actor(actor) => {
-            if seated.iter().any(|id| *id == *actor.as_str()) {
-                ids.insert(actor.to_string());
+        Audience::Actor(actor_id) => {
+            if seated.iter().any(|id| *id == *actor_id.as_str()) {
+                ids.insert(actor_id.to_string());
             }
         }
     }
-    if let Some(speaker) = speaker.filter(|speaker| seated.contains(speaker)) {
-        ids.insert(speaker.to_string());
+    if let Some(speaker_id) = speaker_id.filter(|speaker_id| seated.contains(speaker_id)) {
+        ids.insert(speaker_id.to_string());
     }
     ids.into_iter().collect()
 }

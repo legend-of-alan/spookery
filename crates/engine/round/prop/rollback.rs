@@ -53,7 +53,7 @@ enum Step {
     Act(u32),
     ResetIdleWindowCount,
     Busy(bool),
-    NoteExits,
+    WriteVisits,
     SeeExits(bool),
     Advance,
 }
@@ -113,6 +113,11 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     }
     let opened_save = save::emit(opened.world()).expect("the docks save writes");
     let mut world = parse_world(&opened_save);
+    let tale_id = entity::Id::Story("tale".into());
+    world
+        .writer()
+        .spawn_empty(&tale_id)
+        .expect("the tale is spawned");
     for (entity_id, meter_id) in &carried {
         let def = defs.get_meter_def(entity_id, meter_id);
         let base = Some(Meter::from_def(def.expect("the meter's def")));
@@ -182,8 +187,8 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
             Step::Busy(false) => {
                 let _ = world.get_mut::<component::Act>(&mira).take_pending();
             }
-            Step::NoteExits => {
-                let _ = crate::rules::travel::note_exits(defs, &mut world);
+            Step::WriteVisits => {
+                let _ = crate::rules::travel::write_visits(defs, &mut world);
             }
             Step::Advance => {
                 let wall = format!("wall {index}");
@@ -321,7 +326,7 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
         | Step::Act(_)
         | Step::ResetIdleWindowCount
         | Step::Busy(_)
-        | Step::NoteExits
+        | Step::WriteVisits
         | Step::SeeExits(_)
         | Step::Advance => {
             unreachable!("not an effect")
@@ -383,7 +388,7 @@ fn pick_step() -> impl Strategy<Value = Step> {
         1 => (0u32..=1).prop_map(Step::Act),
         1 => Just(Step::ResetIdleWindowCount),
         1 => any::<bool>().prop_map(Step::Busy),
-        1 => Just(Step::NoteExits),
+        1 => Just(Step::WriteVisits),
         1 => any::<bool>().prop_map(Step::SeeExits),
         1 => Just(Step::Advance),
     ]

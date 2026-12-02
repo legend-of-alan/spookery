@@ -24,7 +24,7 @@ use crate::round::stages::apply;
 /// what they write, at most `max_trigger_depth` times. Every change record goes on the ledger.
 pub(crate) fn run(round: &mut round::Round<'_>) {
     let max_depth = round.defs.budget.max_trigger_depth;
-    let rules = list_change_rules(round.defs);
+    let rules = list_change_rules(round.defs, round.world.reader());
     let mut depth = 0u64;
     loop {
         let changes = net_change::take(round.defs, &mut round.world);
@@ -54,10 +54,12 @@ struct Trigger<'d> {
     subject_id: Option<ActorId>,
 }
 
-fn list_change_rules(defs: &PackDefs) -> Vec<&Rule> {
+/// The change rules that apply, in the order they fire.
+fn list_change_rules<'d>(defs: &'d PackDefs, reader: ecs::Reader<'_, Save>) -> Vec<&'d Rule> {
     let mut rules: Vec<&Rule> = defs
         .rules
         .iter()
+        .filter(|rule| rule.scope.exists(reader))
         .filter(|rule| matches!(rule.kind, pack_defs::rule::Kind::Change(_)))
         .collect();
     rules.sort_by(|left, right| {
