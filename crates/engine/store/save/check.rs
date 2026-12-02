@@ -1,4 +1,4 @@
-//! Check a save against the pack without changing it.
+//! The save's check against the pack.
 
 use crate::diagnostic::Diagnostic;
 use crate::ecs::{self, Component as _};

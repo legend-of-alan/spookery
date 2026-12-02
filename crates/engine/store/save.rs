@@ -83,7 +83,7 @@ fn ensure_trailing_lf(mut text: String) -> String {
 }
 
 /// Every meter the save lists, with the entity that holds it.
-pub(super) fn list_saved_meters(
+fn list_saved_meters(
     world: &ecs::World<Save>,
 ) -> impl Iterator<Item = (&entity::Id, &str, &Meter)> {
     let meters = world.reader().query::<&Meter>();
@@ -132,7 +132,7 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
                 FILE,
                 Reason::Schema,
                 "the pack files could not be hashed",
-                "check that pack.yaml, world/, cast/, rules/ and story/ are readable",
+                "check that the pack files are readable",
             )
             .at_key_path("pack_rev"),
         ),

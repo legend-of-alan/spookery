@@ -82,8 +82,9 @@ pub(super) fn read_text(root: &Path, file: &str) -> Result<String, Vec<Diagnosti
 }
 
 /// Pushes `(file, bytes)` onto `out` for the file at `entry_path`, or for each file under it in
-/// file-name order at each level, where `file` is the path from `root` joined by `/`. A missing
-/// `entry_path` pushes nothing. An unreadable entry is `Reason::Schema`.
+/// file-name order at each level, where `file` is the path from `root` joined by `/`. Nothing at
+/// `entry_path`, not even a link, pushes nothing. An unreadable entry, such as a link to a missing
+/// file, is `Reason::Schema`.
 pub(super) fn collect(
     entry_path: &Path,
     root: &Path,

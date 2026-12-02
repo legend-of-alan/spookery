@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::entity;
 use crate::loader::meters::{self, MeterYaml};
-use crate::loader::pack_files::{self, refuse_unreadable_dir};
+use crate::loader::pack_files;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, parse::RuleYaml};
 use crate::pack_defs;
@@ -31,7 +31,7 @@ pub(super) fn load_dir(
     let dir = root.join("story");
     let mut files = Vec::new();
     if dir.is_dir() && pack_files::collect(&dir, root, &mut files).is_err() {
-        diagnostics.push(refuse_unreadable_dir("story"));
+        diagnostics.push(pack_files::refuse_unreadable_dir("story"));
     }
     let mut rules = Vec::new();
     let mut stories = BTreeMap::new();
