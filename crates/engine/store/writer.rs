@@ -72,21 +72,21 @@ pub(crate) fn commit_round(
 }
 
 /// Commit a migrate record for `world`, which is already the journal tip or the on-disk save.
-/// `edited` means `world` is a hand edit of the latest checkpoint, or the starting save spawned
-/// again. The journal does not hold that edit, so a checkpoint of the migrated save follows the
-/// record and replay restarts from it. Its snapshot is on disk before the record, so a crash after
-/// the append still replays. The caller holds the pack lock.
+/// `restarts_replay` means `world` is a hand edit of the latest checkpoint, or the starting save
+/// spawned again. The journal does not hold that change, so a checkpoint of the migrated save
+/// follows the record and replay restarts from it. Its snapshot is on disk before the record, so a
+/// crash after the append still replays. The caller holds the pack lock.
 pub(crate) fn commit_migrate(
     root: &Path,
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
-    edited: bool,
+    restarts_replay: bool,
     pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
     let mut record = save::build_migrate_record(defs, world, loader::hash(root)?)?;
-    record.edited = edited;
+    record.restarts_replay = restarts_replay;
     save::migrate(world, &record)?;
-    let has_round = journal::has_round(root).map_err(|error| error.reason)?;
+    let has_round = journal::has_round(root, world.round_index).map_err(|error| error.reason)?;
     save::check(defs, world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let save_bytes = save::emit(world)?.into_bytes();
@@ -95,7 +95,7 @@ pub(crate) fn commit_migrate(
     let write_guard = lock::take_write(root, pack_guard)?;
     let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let line = journal::commit(&entry, &prev);
-    if edited {
+    if restarts_replay {
         write_atomic(
             &journal::build_checkpoint_path(root, world.state_rev),
             &save_bytes,
@@ -117,7 +117,7 @@ pub(crate) fn commit_migrate(
     tracing::info!(
         pack_rev = world.pack_rev.as_str(),
         state_rev = world.state_rev,
-        operator_edit_trusted = edited,
+        restarts_replay,
         "pack migrated"
     );
     Ok(())

@@ -1,3 +1,4 @@
+use spookery_engine::testing::journal::{self, Record};
 use spookery_engine::testing::{is_busy, read_position_text, replay_world};
 use std::fs;
 use std::path::Path;
@@ -158,10 +159,59 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
     fs::write(pack.join("story/bell.yaml"), bell).unwrap();
 }
 
+#[when(
+    expr = "the pack adds a chute to the cellar that opens for anyone in the street, and shop verbs that slip into the cellar and leave a note in it"
+)]
+fn the_pack_adds_a_chute_and_shop_verbs(world: &mut World) {
+    let pack = host::find_pack(world);
+    let chute = "  - path: docks_street -> cellar\n    id: chute\n    if:\n      - flag:\n          of: world\n          id: passage\n          is: false\n    locked_text: The chute is shut.\n";
+    let map_path = pack.join("world/map.yaml");
+    let map = fs::read_to_string(&map_path).unwrap();
+    fs::write(&map_path, format!("{map}{chute}")).unwrap();
+    let slip = "  - id: slip\n    when:\n      verb: slip\n    do:\n      - location:\n          to: cellar\n          teleport: true\n";
+    let scrawl = "  - id: scrawl\n    when:\n      verb: scrawl\n    do:\n      - note:\n          id: note_cellar\n          to:\n            - rowan\n          place: cellar\n          text: Down here.\n";
+    let shop_path = pack.join("world/places/docks_shop.md");
+    let shop = fs::read_to_string(&shop_path).unwrap();
+    let shop = shop.replacen("\n---\n", &format!("\nrules:\n{slip}{scrawl}---\n"), 1);
+    fs::write(&shop_path, shop).unwrap();
+}
+
+#[then(expr = "rowan is still in docks_shop and no note was left")]
+fn rowan_is_still_in_the_shop_with_no_note(world: &mut World) {
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    let now = session.world();
+    assert_eq!(read_position_text(now, "rowan"), "docks_shop");
+    let notes = now.reader().get::<component::Note>(&entity::Id::World);
+    assert!(notes.get("note_cellar").is_none(), "the note was left");
+}
+
+#[then(expr = "no round refused an open of the chute")]
+fn no_round_refused_an_open_of_the_chute(world: &mut World) {
+    let records = journal::read_records(host::find_pack(world)).unwrap();
+    for record in records {
+        if let Record::Round(round) = record {
+            let ids: Vec<&str> = (round.refused.iter())
+                .map(|refusal| refusal.id.as_str())
+                .collect();
+            assert!(
+                !ids.contains(&"open:chute"),
+                "round {}: {ids:?}",
+                round.round_index
+            );
+        }
+    }
+}
+
 #[then(expr = "none of what the pack added exists")]
 fn none_of_what_the_pack_added_exists(world: &mut World) {
     let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
-    for text in ["cellarer", "place:cellar", "path:hatch", "story:bell"] {
+    for text in [
+        "cellarer",
+        "place:cellar",
+        "path:hatch",
+        "path:chute",
+        "story:bell",
+    ] {
         let id = entity::Id::parse(text).unwrap();
         assert!(!session.world().reader().contains(&id), "{id} exists");
     }

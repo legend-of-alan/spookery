@@ -31,7 +31,7 @@ Feature: A hand edit waits for migrate
 
   Scenario Outline: A shipped save is its pack spawned
     When the operator migrates a copy of <pack>
-    Then the copy's save changes only its seed and state_rev
+    Then the save changes only its seed and state_rev
 
     Examples:
       | pack                           |
@@ -152,6 +152,24 @@ Feature: A hand edit waits for migrate
     Then stderr names HAND_EDIT
     And the host refuses to start with HAND_EDIT
 
+  Scenario: A hand edit after a round with no checkpoint is refused
+    Given a docks table
+    And one round has committed
+    When the shop's lamp oil is hand edited to 2
+    And the operator runs migrate
+    Then the command exits 1
+    And stderr names JOURNAL_DIVERGED
+    And the pack bytes are unchanged
+
+  Scenario: Migrate keeps the rounds of a save whose journal was deleted
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When the operator plays 3 rounds
+    And the journal is deleted
+    And the operator runs migrate
+    Then the command exits 0
+    And the save changes only its seed and state_rev
+
   Scenario: Migrate drops a stale meter on a path
     Given a docks table
     And checkpoints are taken every 1 rounds
@@ -192,16 +210,36 @@ Feature: A hand edit waits for migrate
     And the operator runs migrate
     Then the command exits 0
     And the migrate record lists path mill_lane.gate_yard under despawned
-    And path:mill_lane.gate_yard is gone, with its flags
+    And path:mill_lane.gate_yard is gone, with every row
     And spook verify passes
+
+  Scenario: Migrate after a round despawns a place with items and meters, and leaves no row of it
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When the pack adds a store room with no path, a chock and a draught meter
+    And the operator runs migrate
+    And one round has committed
+    And the pack drops the place store_room and its paths
+    And the operator runs migrate
+    Then the command exits 0
+    And place:store_room is gone, with every row
+    And spook verify passes
+
+  Scenario: Migrate after a round despawns a visited place, the map leaves it out and help still answers
+    Given a docks table
+    And checkpoints are taken every 1 rounds
+    When harbormouse walks to wheel_shed
+    And harbormouse walks to gate_yard
+    And the pack drops the place wheel_shed and its paths
+    And the operator runs migrate
+    Then the command exits 0
+    And harbormouse's map and help answer, and the map leaves out wheel_shed
 
   Scenario: Migrate after a round is refused while an actor stands in a place the pack dropped
     Given a docks table
     And checkpoints are taken every 1 rounds
-    When wren's cast file puts them in loft
-    And the operator runs migrate
-    And one round has committed
-    And the pack drops the loft
+    When harbormouse walks to wheel_shed
+    And the pack drops the place wheel_shed and its paths
     And the operator runs migrate
     Then the command exits 1
     And stderr is SCHEMA

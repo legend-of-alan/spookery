@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, undo, EntityStore as _};
+use crate::ecs::{self, undo, RemoveEntity as _};
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
 use crate::Reason;
@@ -91,15 +91,37 @@ pub struct Save {
 impl Save {
     /// A save at round 0 with this one's world, seed, revisions and times, where no entity exists.
     pub(crate) fn copy_header(&self) -> Save {
+        let Save {
+            schema,
+            world_id,
+            seed,
+            pack_rev,
+            rules_rev,
+            state_rev,
+            round_index: _,
+            world_time,
+            last_round_at,
+            entity_ids: _,
+            control_types: _,
+            positions: _,
+            wielded_item_ids: _,
+            visits: _,
+            acts: _,
+            items: _,
+            meters: _,
+            modifiers: _,
+            flags: _,
+            notes: _,
+        } = self;
         Save {
-            schema: self.schema.clone(),
-            world_id: self.world_id.clone(),
-            seed: self.seed.clone(),
-            pack_rev: self.pack_rev.clone(),
-            rules_rev: self.rules_rev,
-            state_rev: self.state_rev,
-            world_time: self.world_time,
-            last_round_at: self.last_round_at.clone(),
+            schema: schema.clone(),
+            world_id: world_id.clone(),
+            seed: seed.clone(),
+            pack_rev: pack_rev.clone(),
+            rules_rev: *rules_rev,
+            state_rev: *state_rev,
+            world_time: *world_time,
+            last_round_at: last_round_at.clone(),
             ..Save::default()
         }
     }
@@ -339,6 +361,18 @@ mod tests {
         let rowan = entity::Id::Actor("rowan".into());
         world.despawn(&rowan).expect("Rowan is despawned");
         assert!(world.reader().contains(&nell) && !world.reader().contains(&rowan));
+        let list_rowan_stores = |text: &str| -> Vec<String> {
+            let save: serde_json::Value = serde_json::from_str(text).unwrap();
+            let stores = save.as_object().unwrap().iter();
+            let has_rowan = |(_, rows): &(&String, &serde_json::Value)| rows.get("rowan").is_some();
+            stores
+                .filter(has_rowan)
+                .map(|(store, _)| store.clone())
+                .collect()
+        };
+        assert!(list_rowan_stores(&before).len() > 1, "Rowan had rows");
+        let despawned_text = serde_json::to_string::<Save>(world).unwrap();
+        assert_eq!(list_rowan_stores(&despawned_text), Vec::<String>::new());
         world.rollback(savepoint);
         let after = serde_json::to_string::<Save>(world).unwrap();
         assert_eq!(after, before, "Nell goes and Rowan is back");

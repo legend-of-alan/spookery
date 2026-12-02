@@ -54,11 +54,11 @@ pub struct MigrateRecord {
     /// despawned none.
     #[serde(rename = "despawned", default, skip_serializing_if = "Vec::is_empty")]
     pub despawned_entity_ids: Vec<entity::Id>,
-    /// The migrate started from a hand-edited save, or built the starting save again, and a
-    /// checkpoint of its result follows it.
+    /// A checkpoint of the migrate's result follows it and replay restarts there, because the
+    /// migrate started from a hand-edited save or built the starting save again.
     /// Omitted when false, so a plain migrate keeps its bytes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub edited: bool,
+    pub restarts_replay: bool,
     /// Chain hash of the previous record. Empty on a record that has not been committed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prev: String,

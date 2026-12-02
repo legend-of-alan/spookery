@@ -11,8 +11,9 @@ use crate::rules::travel;
 use crate::Reason;
 
 /// Make each of `entity_ids` exist, with every start value of its def copied into its components.
-/// `UNKNOWN_ID` when the pack does not define one. From then on only the save's rows count. It
-/// ends with `accept`, so no rollback reaches past it.
+/// `UNKNOWN_ID` when the pack does not define one. From then on only the save's rows count.
+/// Every place and path exists before any actor is placed, so a PC's first visit lists the paths
+/// it sees. It ends with `accept`, so no rollback reaches past it.
 pub(crate) fn run(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,

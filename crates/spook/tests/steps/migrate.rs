@@ -1,5 +1,5 @@
 use spookery_engine::testing::{read_position_text, replay_world};
-use spookery_engine::{component, entity};
+use spookery_engine::{component, entity, Presence, Session};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -192,6 +192,13 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
     world.before = host::read_files(pack);
 }
 
+#[when(expr = "the journal is deleted")]
+fn the_journal_is_deleted(world: &mut World) {
+    let pack = host::find_pack(world);
+    fs::remove_dir_all(pack.join("state/journal")).unwrap();
+    world.now_bytes = fs::read(pack.join("state/save.yaml")).unwrap();
+}
+
 #[then(expr = "the save lists no meters on {word}")]
 fn the_save_lists_no_meters_on(world: &mut World, entity_text: String) {
     let row = &support::read_save_json(host::find_pack(world))["meters"][&entity_text];
@@ -226,8 +233,8 @@ async fn the_operator_migrates_a_copy(world: &mut World, pack: String) {
     world.pack = Some(copy);
 }
 
-#[then(expr = "the copy's save changes only its seed and state_rev")]
-fn the_copys_save_changes_only_its_seed_and_state_rev(world: &mut World) {
+#[then(expr = "the save changes only its seed and state_rev")]
+fn the_save_changes_only_its_seed_and_state_rev(world: &mut World) {
     let migrated = fs::read_to_string(host::find_pack(world).join("state/save.yaml")).unwrap();
     let shipped = String::from_utf8(world.now_bytes.clone()).unwrap();
     let is_kept = |line: &&str| !line.starts_with("seed:") && !line.starts_with("state_rev:");
@@ -261,22 +268,61 @@ fn the_pack_drops_a_path(world: &mut World) {
     replace_in_file(&path, "  - path: mill_lane -> gate_yard\n", "");
 }
 
-#[when(expr = "wren's cast file puts them in loft")]
-fn wrens_cast_file_puts_them_in_loft(world: &mut World) {
-    let path = host::find_pack(world).join("cast/pc-wren.md");
-    replace_in_file(&path, "place: docks_street\n", "place: loft\n");
+#[when(expr = "the pack adds a store room with no path, a chock and a draught meter")]
+fn the_pack_adds_a_store_room(world: &mut World) {
+    let path = host::find_pack(world).join("world/places/store_room.md");
+    let meters = "meters:\n  - id: draught\n    base: 2\n    min: 0\n    base_cap: 3\n    max: 3\n";
+    let head = "---\nschema: place\nid: store_room\nitems:\n  chock: 2\nname: Store Room\n";
+    fs::write(path, format!("{head}{meters}---\nCrates.\n")).unwrap();
 }
 
-#[when(expr = "the pack drops the loft")]
-fn the_pack_drops_the_loft(world: &mut World) {
+#[when(expr = "harbormouse walks to {word}")]
+fn harbormouse_walks_to(world: &mut World, place_id: String) {
+    let mut session = super::rules::open(host::find_pack(world));
+    let harbormouse = "harbormouse".into();
+    let seated = Presence {
+        players: 1,
+        actors_present: vec!["harbormouse".into()],
+    };
+    let queued = session.queue_player_verb(&seated, &harbormouse, "travel", Some(&place_id));
+    queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    for _ in 0..10 {
+        let wall = session.world().last_round_at.clone();
+        session.play(&seated, &wall).unwrap();
+        if read_position_text(session.world(), "harbormouse") == place_id {
+            return;
+        }
+    }
+    panic!("harbormouse did not reach {place_id}");
+}
+
+#[when(expr = "the pack drops the place {word} and its paths")]
+fn the_pack_drops_a_place(world: &mut World, place_id: String) {
     let pack = host::find_pack(world);
-    fs::remove_file(pack.join("world/places/loft.md")).unwrap();
-    replace_in_file(
-        &pack.join("world/map.yaml"),
-        "  - path: gate_yard <-> loft\n",
-        "",
-    );
+    fs::remove_file(pack.join(format!("world/places/{place_id}.md"))).unwrap();
+    let map_path = pack.join("world/map.yaml");
+    let map = fs::read_to_string(&map_path).unwrap();
+    let is_kept =
+        |line: &&str| !(line.starts_with("  - path: ") && line.ends_with(&format!(" {place_id}")));
+    let kept: Vec<&str> = map.lines().filter(is_kept).collect();
+    fs::write(&map_path, format!("{}\n", kept.join("\n"))).unwrap();
     world.before = host::read_files(pack);
+}
+
+#[then(expr = "harbormouse's map and help answer, and the map leaves out {word}")]
+fn harbormouses_map_and_help_answer(world: &mut World, place_id: String) {
+    let session = Session::peek(host::find_pack(world)).unwrap();
+    let harbormouse = "harbormouse".into();
+    let entity_id = entity::Id::Actor(Clone::clone(&harbormouse));
+    let visits = (session.world().reader()).get::<component::Visit>(&entity_id);
+    let has_visit = visits.iter().any(|(visited_id, _)| visited_id == place_id);
+    assert!(has_visit, "harbormouse never visited {place_id}");
+    let map = session.build_map(&harbormouse).expect("the map answers");
+    let place_ids: Vec<&str> = map.iter().map(|place| place.place_id.as_str()).collect();
+    assert!(place_ids.contains(&"gate_yard"), "{place_ids:?}");
+    assert!(!place_ids.contains(&place_id.as_str()), "{place_ids:?}");
+    let help = session.build_help(&Presence::default(), &harbormouse);
+    help.expect("help answers");
 }
 
 #[then(expr = "the migrate record lists path {word} under despawned")]
@@ -291,13 +337,21 @@ fn the_migrate_record_lists_a_despawned_path(world: &mut World, path_id: String)
     );
 }
 
-#[then(expr = "{word} is gone, with its flags")]
+#[then(expr = "{word} is gone, with every row")]
 fn the_entity_is_gone(world: &mut World, entity_text: String) {
-    let now = replay_world(host::find_pack(world));
-    let id = entity::Id::parse(&entity_text).unwrap();
-    assert!(!now.reader().contains(&id), "{id} exists");
-    let flags = now.reader().get::<component::Flag>(&id);
-    assert_eq!(flags.iter().count(), 0, "{id} has flags");
+    let session = Session::peek(host::find_pack(world)).unwrap();
+    let save = serde_json::to_value(&**session.world()).unwrap();
+    let entity_ids = save["entity_ids"].as_array().unwrap();
+    assert!(
+        !entity_ids.contains(&entity_text.clone().into()),
+        "{entity_text} exists"
+    );
+    for (store_id, rows) in save.as_object().unwrap() {
+        assert!(
+            rows.get(&entity_text).is_none(),
+            "{entity_text} has {store_id}"
+        );
+    }
 }
 
 #[then(expr = "{word}'s vigor is at base {int} and offset {int}")]

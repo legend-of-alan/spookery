@@ -38,11 +38,15 @@ pub(crate) type EntityId<C> = <<C as Component>::State as ecs::Rollback>::Entity
 /// id.
 pub(crate) type Map<Id, C> = BTreeMap<(Id, String), <C as Component>::Value>;
 
-/// Which entities a store has a component of, and taking one entity off it.
+/// Which entities a store has a component of.
 pub trait EntityStore<Id> {
     /// The ids of the entities in the store, each once, in id order.
     fn list_entity_ids<'w>(&'w self) -> Box<dyn Iterator<Item = &'w Id> + 'w>;
     fn contains_entity(&self, id: &Id) -> bool;
+}
+
+/// Taking one entity's rows off a store.
+pub(crate) trait RemoveEntity<Id> {
     /// Take each of the entity's rows off, reporting nothing.
     fn remove_entity<T: ecs::Rollback>(
         &mut self,
@@ -61,7 +65,9 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<(Id
     fn contains_entity(&self, id: &Id) -> bool {
         nested_map::list_entries(self, id).next().is_some()
     }
+}
 
+impl<Id: Ord + Clone, V: PartialEq> RemoveEntity<Id> for undo::Store<BTreeMap<(Id, String), V>> {
     fn remove_entity<T: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<T>,
@@ -82,7 +88,9 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<Id,
     fn contains_entity(&self, id: &Id) -> bool {
         self.contains_key(id)
     }
+}
 
+impl<Id: Ord + Clone, V: PartialEq> RemoveEntity<Id> for undo::Store<BTreeMap<Id, V>> {
     fn remove_entity<T: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<T>,

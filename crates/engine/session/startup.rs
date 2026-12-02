@@ -51,7 +51,7 @@ fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
 pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
     let mut session = Session::open(pack)?;
     if replay_live_records(&mut session)? {
-        let has_round = journal::has_round(pack)?;
+        let has_round = journal::has_round(pack, session.world().round_index)?;
         save::check(session.defs(), session.world(), has_round)?;
     }
     Ok(session)
@@ -62,33 +62,33 @@ pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
 pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
     let guard = lock::take(pack)?;
     choose_seed(pack, &guard)?;
-    let (mut instance, edited) = load_instance_to_migrate(pack, &guard)?;
+    let (mut instance, restarts_replay) = load_instance_to_migrate(pack, &guard)?;
     let (defs, mut world) = instance.split_mut();
-    crate::store::commit_migrate(pack, defs, &mut world, edited, &guard)?;
+    crate::store::commit_migrate(pack, defs, &mut world, restarts_replay, &guard)?;
     Ok(())
 }
 
-/// The instance to migrate, and whether it is an edit of the latest checkpoint: a hand edit, or
-/// the starting save spawned again. A hand edit with live rounds past it is refused, because the
-/// tip does not hold it.
+/// The instance to migrate, and whether replay must restart from it: it is a hand edit of the
+/// latest checkpoint, or the starting save spawned again. A hand edit with live rounds past it is
+/// refused, because the tip does not hold it.
 fn load_instance_to_migrate(
     pack: &Path,
     guard: &PackGuard,
 ) -> Result<(game::Instance, bool), replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = replay::parse_save_bytes(&bytes)?;
-    let edited = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
+    let is_hand_edit = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
     let has_later_record = journal::read_live_records(pack)?.iter().any(|record| {
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
     });
-    let instance = match (has_later_record, edited) {
+    let instance = match (has_later_record, is_hand_edit) {
         (true, true) => return Err(Reason::HandEdit.into()),
         (true, false) => load_tip_unchecked(pack, guard)?.instance,
         (false, _) => game::Instance::new(file_save, Arc::new(loader::run(pack)?)),
     };
-    if journal::has_round(pack)? {
-        return Ok((instance, edited));
+    if journal::has_round(pack, instance.world().round_index)? {
+        return Ok((instance, is_hand_edit));
     }
     Ok((build_starting_instance(&instance)?, true))
 }

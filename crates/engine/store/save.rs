@@ -167,7 +167,7 @@ pub(crate) fn build_migrate_record(
         despawned_entity_ids: (entity_ids.difference(&defs.list_entity_def_ids()))
             .cloned()
             .collect(),
-        edited: false,
+        restarts_replay: false,
         prev: String::new(),
         chain: String::new(),
     })
@@ -448,7 +448,7 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
                 FILE,
                 Reason::PackRevMismatch,
                 "pack_rev does not match the pack hash",
-                "run spook migrate to store the current hash",
+                "run spook migrate to bring the save to the pack files",
             )
             .at_key_path("pack_rev");
             if let Ok(text) = std::str::from_utf8(bytes) {
@@ -530,7 +530,7 @@ pub(crate) fn load(
     }
     if let Some(defs) = defs.filter(|_| !has_later) {
         let world = ecs::World::new(save);
-        let has_round = journal::has_round(root).unwrap_or_else(|err| {
+        let has_round = journal::has_round(root, world.round_index).unwrap_or_else(|err| {
             let is_reported = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(err.reason);
             if !diagnostics.iter().any(is_reported) {
                 let hint = "run spook verify to find what is damaged";

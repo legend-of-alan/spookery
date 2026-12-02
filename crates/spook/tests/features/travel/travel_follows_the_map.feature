@@ -22,17 +22,22 @@ Feature: Travel follows the map
     When rowan travels via the trapdoor
     Then the intent is refused with NO_EXIT and rowan stays in docks_shop
 
-  Scenario: After a round, travel and the GM's summary leave out a path the pack drops and what it adds
+  Scenario: After a round, travel, rules and the GM's summary leave out a path the pack drops and what it adds
     Given a docks table
     And checkpoints are taken every 1 rounds
     And one round has committed
     When the pack drops the stairs, and adds a cellar below the shop, its keeper and a story that rings at the street
+    And the pack adds a chute to the cellar that opens for anyone in the street, and shop verbs that slip into the cellar and leave a note in it
     And the operator runs migrate
     Then the command exits 0
     And none of what the pack added exists
     And rowan's only exit is docks_street
+    And Rowan's "slip" is refused NO_EXIT
+    And Rowan's "scrawl" is refused UNKNOWN_ID
+    And rowan is still in docks_shop and no note was left
     When rowan tries the new path and then walks to the street
     Then the try is refused with NO_EXIT, rowan is in docks_street and the story has not rung
+    And no round refused an open of the chute
     And the GM's status lists the loft and Mira, and not the cellar, its keeper or the keeper's habit
 
   Scenario: Explicit teleport
