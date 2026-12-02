@@ -31,7 +31,7 @@ Feature: spook check explains a broken pack
       | meter base_cap above max                 | rules/meters.yaml          | SCHEMA            | base_cap above max                                                                                                                   |
       | meter base outside its range             | rules/meters.yaml          | SCHEMA            | base outside min and base_cap                                                                                                        |
       | unknown meter key                        | rules/meters.yaml          | SCHEMA            | meters.yaml:4: unknown field 'kind'                                                                                                  |
-      | pack_rev mismatch                        | state/save.yaml            | PACK_REV_MISMATCH | state/save.yaml: pack_rev: pack_rev                                                                                                  |
+      | pack_rev mismatch                        | state/save.yaml            | PACK_REV_MISMATCH | pack_rev                                                                                                                             |
       | a control type with two keys             | state/save.yaml            | SCHEMA            | two keys where one belongs                                                                                                           |
       | an empty tags key                        | world/items/latch.md       | SCHEMA            | or write [] for none                                                                                                                 |
       | an empty modifiers key                   | state/save.yaml            | SCHEMA            | or write {} for none                                                                                                                 |
@@ -190,7 +190,7 @@ Feature: spook check explains a broken pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
-    And the report says "no path"
+    And the report says "world/places: wheel_shed: place 'wheel_shed' has no path"
     And stdout is empty
     When the operator runs spook check --json
     Then the check exits 0

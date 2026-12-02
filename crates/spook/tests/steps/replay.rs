@@ -158,7 +158,7 @@ fn stderr_names_the_first_differing_save_line(world: &mut World) {
         .stderr
         .split("save.yaml:")
         .skip(1)
-        .any(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+        .any(|rest| rest.starts_with(|ch: char| ch.is_ascii_digit()));
     assert!(names_a_line, "{}", world.stderr);
 }
 

@@ -138,6 +138,11 @@ fn stdout_is_a_json_array_of_diagnostics(world: &mut World) {
         assert!(item["file"].is_string(), "{item}");
         assert!(item["code"].is_string(), "{item}");
         assert!(item["message"].is_string(), "{item}");
+        assert!(item["line"].is_u64() || item["line"].is_null(), "{item}");
+        assert!(
+            item["column"].is_u64() || item["column"].is_null(),
+            "{item}"
+        );
         assert!(
             item["hint"].as_str().is_some_and(|hint| !hint.is_empty()),
             "{item}"

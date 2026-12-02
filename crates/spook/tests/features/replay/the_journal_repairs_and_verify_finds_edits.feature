@@ -20,12 +20,12 @@ Feature: Startup repairs the journal and verify finds any edit
     And checkpoints are taken every 2 rounds
     When the operator plays <rounds> rounds
     And <edit>
-    And the operator runs <verification>
+    And the operator runs <command>
     Then the command exits 1
-    And stderr names <culprit>
+    And stderr names <edited_part>
 
     Examples:
-      | rounds | edit                                            | verification | culprit                       |
+      | rounds | edit                                            | command      | edited_part                   |
       | 4      | one record in a closed bundle is changed        | verify       | that bundle                   |
       | 5      | one record in the live bundle is changed        | quick verify | that bundle                   |
       | 6      | the first closed checkpoint snapshot is changed | verify       | that bundle                   |
