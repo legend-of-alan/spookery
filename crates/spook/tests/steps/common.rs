@@ -465,6 +465,11 @@ idle:
             "    tonic: 1\n",
             "    tonic: 1\n    ghost: 1\n",
         ),
+        "an unknown rule item" => add_verb_rule(
+            pack,
+            "press",
+            "    do:\n      - item: { of: self, id: ghost, add: 1 }\n",
+        ),
         "an item effect on a story" => add_verb_rule(
             pack,
             "press",

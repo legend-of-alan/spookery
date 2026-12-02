@@ -84,6 +84,7 @@ Feature: spook check explains a broken pack
       | a walker on a missing exit               | state/save.yaml            | SCHEMA            | 'path:docks_shop.ladder', which does not exist                                                                                      |
       | a verb named cancel                      | rules/verbs.yaml           | SCHEMA            | 'cancel' is a built-in command                                                                                                       |
       | a saved item with no definition          | state/save.yaml            | SCHEMA            | unknown item 'ghost'                                                                                                                 |
+      | an unknown rule item                     | rules/verbs.yaml           | SCHEMA            | rules[8]: unknown item 'ghost'                                                                                                       |
       | an item effect on a story                | rules/verbs.yaml           | SCHEMA            | item 'tonic', but story:ending cannot carry items                                                                                    |
       | an item effect on a path                 | rules/verbs.yaml           | SCHEMA            | item 'tonic', but path:stairs cannot carry items                                                                                     |
       | partial_at without partial               | rules/verbs.yaml           | SCHEMA            | without a partial                                                                                                                    |
@@ -127,16 +128,21 @@ Feature: spook check explains a broken pack
       | a start note to a stranger               | world/world.yaml           | SCHEMA            | notes[1].to[1]: to names 'ghost', which is not a cast member                                                                         |
       | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_ledger_short' is listed twice                                                                                             |
 
-  Scenario: Two problems in two files are both reported
+  Scenario Outline: Two problems in two files are both reported
     Given a docks table
-    When the copy is broken by "missing when"
-    And the copy is broken by "exit to an unknown place"
+    When the copy is broken by "<first break>"
+    And the copy is broken by "<second break>"
     And the operator runs spook check
     Then the check exits 1
-    And the report names "rules/verbs.yaml"
-    And the report names "world/map.yaml"
+    And the report names "<first file>"
+    And the report names "<second file>"
     And stdout is empty
     And the pack bytes are unchanged
+
+    Examples:
+      | first break          | first file       | second break                     | second file      |
+      | missing when         | rules/verbs.yaml | exit to an unknown place         | world/map.yaml   |
+      | an unknown rule item | rules/verbs.yaml | a start base of an unknown meter | cast/pc-rowan.md |
 
   Scenario: A clean pack prints an empty JSON array
     Given a docks table

@@ -1,5 +1,7 @@
 //! An entity's meters, read and shifted against the pack's defs.
 
+use std::collections::BTreeMap;
+
 use crate::ecs;
 use crate::entity;
 use crate::game::component::Meter;
@@ -121,10 +123,21 @@ impl PackDefs {
         entity_id: &entity::Id,
         meter_id: &str,
     ) -> Option<&pack_defs::meter::Def> {
-        match entity_id {
-            entity::Id::World => self.world_meters.get(meter_id),
-            _ => self.meters.get(meter_id).filter(|def| def.is_on(entity_id)),
-        }
+        get_def(&self.meters, &self.world_meters, entity_id, meter_id)
+    }
+}
+
+/// The def of meter `meter_id` on `entity_id`, when that meter is on that entity: from
+/// `world_meters` for the world, and from `meters` for every other entity.
+pub(crate) fn get_def<'d>(
+    meters: &'d BTreeMap<String, pack_defs::meter::Def>,
+    world_meters: &'d BTreeMap<String, pack_defs::meter::Def>,
+    entity_id: &entity::Id,
+    meter_id: &str,
+) -> Option<&'d pack_defs::meter::Def> {
+    match entity_id {
+        entity::Id::World => world_meters.get(meter_id),
+        _ => meters.get(meter_id).filter(|def| def.is_on(entity_id)),
     }
 }
 

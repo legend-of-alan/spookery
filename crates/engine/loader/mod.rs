@@ -36,8 +36,8 @@ use refusal::{Diagnostics, FileText, Locator};
 /// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
 /// `rules/meters.yaml`, then each cast and place file's own meters; the optional
 /// `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or `rules/budget.yaml`; verbs; `story/` and
-/// each story's own meters; rule ids across files; the budget; lints across files; and
-/// `checkpoint_every`. When none of those report a diagnostic, its start fields are checked.
+/// each story's own meters; rule ids across files; the budget; lints across files, start fields
+/// among them; and `checkpoint_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
@@ -164,6 +164,15 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         };
         diagnostics.extend(find_unknown_meters(&entity_defs, &rules));
         diagnostics.extend(find_missing_components(&entity_defs, &rules));
+        if let Some((world, note_indexes_by_id)) = &world_and_note_indexes {
+            diagnostics.extend(start_fields::run(
+                &entity_defs,
+                &items,
+                world,
+                &files_by_entity_id,
+                note_indexes_by_id,
+            ));
+        }
     }
     if let Some(modifiers) = &modifiers {
         diagnostics.extend(find_unknown_modifiers(&rules, modifiers));
@@ -178,7 +187,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     diagnostics.into_result(())?;
     let (
         Some(pack),
-        Some((world, note_indexes_by_id)),
+        Some((world, _)),
         Some(paths),
         Some(meters),
         Some(world_meters),
@@ -198,7 +207,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     else {
         unreachable!("a part that did not load reported why");
     };
-    let defs = PackDefs {
+    Ok(PackDefs {
         world,
         places,
         paths,
@@ -212,14 +221,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         budget,
         checkpoint_every,
         gm_notes: pack.gm_notes,
-    };
-    let mut diagnostics = Diagnostics::default();
-    diagnostics.extend(start_fields::run(
-        &defs,
-        &files_by_entity_id,
-        &note_indexes_by_id,
-    ));
-    diagnostics.into_result(defs)
+    })
 }
 
 /// The pack's `pack_rev`: a hash of `pack.yaml` and every file under `world/`, `cast/`, `rules/`
