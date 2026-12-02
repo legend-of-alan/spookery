@@ -1,7 +1,7 @@
 //! Commit a round or a migrate: the journal record, then at a checkpoint the save.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
 use crate::diagnostic;
@@ -10,7 +10,7 @@ use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::pack_defs::PackDefs;
-use crate::store::durability::{fsync_dir, fsync_file, refuse_io, write_atomic};
+use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard, WriteGuard};
 use crate::store::records::{self, RoundRecord};
@@ -27,7 +27,8 @@ pub struct Outcome {
 }
 
 /// Commit the round played on `world` to the pack at `root` under `write_guard`: append it, then
-/// end a due checkpoint. An `Err` comes only before the append, and leaves the journal as it was.
+/// end a due checkpoint. An `Err` leaves the journal's records as they were, unless the disk also
+/// refuses to cut a failed append back or to flush the cut.
 pub(crate) fn commit_round(
     root: &Path,
     defs: &PackDefs,
@@ -170,19 +171,25 @@ fn append_to_bundle(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(refuse_io)?;
     }
-    {
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .map_err(refuse_io)?;
-        file.write_all(payload.as_bytes()).map_err(refuse_io)?;
-    }
-    fsync_file(&path)?;
-    if created {
-        if let Some(parent) = path.parent() {
-            fsync_dir(parent)?;
-        }
+    let mut file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(refuse_io)?;
+    let len_before_bytes = file.seek(SeekFrom::End(0)).map_err(refuse_io)?;
+    let append_result = file
+        .write_all(payload.as_bytes())
+        .map_err(refuse_io)
+        .and_then(|()| fsync_open_file(&file, &path))
+        .and_then(|()| match path.parent() {
+            Some(parent) if created => fsync_dir(parent),
+            _ => Ok(()),
+        });
+    if let Err(reason) = append_result {
+        file.set_len(len_before_bytes).map_err(refuse_io)?;
+        fsync_open_file(&file, &path)?;
+        return Err(reason);
     }
     Ok(path
         .strip_prefix(root)
@@ -356,6 +363,31 @@ mod tests {
         assert_eq!(crate::hash::compute_blake2s_tagged(&saved), kept.state_hash);
         let snap = crate::store::journal::build_checkpoint_path(&root, kept.state_rev);
         assert_eq!(fs::read(snap).unwrap(), saved);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_bundle_sync_leaves_the_bundle_unchanged_and_the_pack_reopens_and_verifies() {
+        let root = copy_pack("docks", "bundle-sync-fail");
+        let _clear = durability::injected_fault::Guard;
+        let mut session = crate::testing::resume(&root);
+        play_round(&mut session, 1);
+        let state_rev = session.world().state_rev;
+        let bundle_path = crate::store::journal::build_next_bundle_path(&root);
+        let bundle_text = fs::read_to_string(&bundle_path).unwrap();
+
+        durability::injected_fault::arm(".jsonl");
+        let played = session.play(&crate::Presence::default(), "");
+        assert_eq!(played.err(), Some(crate::Reason::StoreIo));
+        assert_eq!(session.world().state_rev, state_rev);
+        assert_eq!(fs::read_to_string(&bundle_path).unwrap(), bundle_text);
+
+        play_round(&mut session, 2);
+        drop(session);
+        let resumed = crate::testing::resume(&root);
+        assert_eq!(resumed.world().round_index, 2);
+        drop(resumed);
+        crate::round::verification::run(&root, None).unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 
