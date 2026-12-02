@@ -87,27 +87,35 @@ fn count_idle(budget: &Budget, real_hours: u64) -> Result<u64, Reason> {
 
 /// Keep playing while a present PC is still busy. It starts only when every
 /// present PC is busy, and stops at `max_fastforward_rounds`, counting the `rounds_played`
-/// before this call.
+/// before this call. A round that fails is rolled back and ends the fast-forward. The rounds
+/// before it stay committed.
 pub(crate) fn fast_forward(
     session: &mut session::Session,
     presence: &Presence,
     wall: &str,
     mut rounds_played: u32,
-) -> Result<Vec<Output>, Reason> {
+) -> Vec<Output> {
     let cap = session.budget().max_fastforward_rounds;
     let busy = list_busy_states(session, presence);
     if busy.is_empty() || busy.contains(&false) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let mut outputs = Vec::new();
     while u64::from(rounds_played) < cap
         && list_busy_states(session, presence).contains(&true)
         && session.queued_intents().is_empty()
     {
-        outputs.push(run(session, presence, wall, true)?);
+        match run(session, presence, wall, true) {
+            Ok(output) => outputs.push(output),
+            Err(reason) => {
+                let round_index = session.world().round_index;
+                tracing::warn!(code = %reason, round_index, "fast-forward stopped at a failed round");
+                break;
+            }
+        }
         rounds_played += 1;
     }
-    Ok(outputs)
+    outputs
 }
 
 /// Whether each present PC is busy at the current world time.
@@ -182,4 +190,60 @@ fn run_stages<'r>(
     triggers::run(&mut round);
     travel::write_visits(defs, &mut round.world)?;
     Ok((round, time))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use crate::store::durability;
+    use crate::testing;
+    use crate::Presence;
+
+    #[test]
+    fn a_failed_fast_forward_round_keeps_the_committed_round_and_the_travel_ends_later() {
+        let root = testing::copy_pack("docks", "fast-forward-fail");
+        let _clear = durability::injected_fault::Guard;
+        let map_path = root.join("world/map.yaml");
+        let original = fs::read_to_string(&map_path).unwrap();
+        let edited = original.replace(
+            "  - path: docks_shop <-> docks_street\n",
+            "  - path: docks_shop <-> docks_street\n    cost:\n      ticks: 10\n",
+        );
+        assert_ne!(edited, original, "docks_shop <-> docks_street moved");
+        fs::write(&map_path, edited).unwrap();
+        testing::append(&root.join("pack.yaml"), "checkpoint_every: 1\n");
+        testing::match_save_to_pack(&root);
+        let presence = Presence {
+            players: 1,
+            actors_present: vec!["rowan".into()],
+        };
+        let mut session = testing::resume(&root);
+        let wall = session.world().last_round_at.clone();
+        session
+            .queue_player_verb(&presence, &"rowan".into(), "travel", Some("docks_street"))
+            .unwrap();
+
+        durability::injected_fault::arm("bundle-0001.jsonl");
+        let outputs = session.commit_then_fast_forward(&presence, &wall).unwrap();
+        assert_eq!(outputs.len(), 1);
+        assert_eq!(session.world().round_index, 1);
+        assert!(testing::is_busy(session.world(), "rowan"));
+        assert_eq!(
+            testing::read_position_text(session.world(), "rowan"),
+            "path:docks_shop.docks_street"
+        );
+
+        let outputs = session.commit_then_fast_forward(&presence, &wall).unwrap();
+        assert_eq!(outputs.len(), 1);
+        assert_eq!(session.world().round_index, 2);
+        assert!(!testing::is_busy(session.world(), "rowan"));
+        assert_eq!(
+            testing::read_position_text(session.world(), "rowan"),
+            "docks_street"
+        );
+        drop(session);
+        crate::round::verification::run(&root, None).unwrap();
+        let _ = fs::remove_dir_all(&root);
+    }
 }
