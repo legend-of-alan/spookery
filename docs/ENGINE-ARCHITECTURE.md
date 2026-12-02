@@ -13,19 +13,13 @@ Modules in the same row are peers. Two peer groups import each other, which is a
 
 `ecs/`, `pack_defs/` and `hash.rs` import no other engine module, and not each other. `diagnostic.rs` imports only `pack_defs/`. `check.rs` imports `store/`, `loader/`, `diagnostic.rs` and `ecs/`. It does not import the live-path row.
 
-```text
-Live path                         Pack check
-session/   round/   replay.rs     check.rs
-
-store/
-
-loader/                           diagnostic.rs
-
-rules/
-
-game.rs                           intent.rs
-
-ecs/       pack_defs/             hash.rs
+```mermaid
+flowchart TB
+  session["session/"] & round["round/"] & replay["replay.rs"] & check["check.rs"] ~~~ store["store/"]
+  store ~~~ loader["loader/"] & diagnostic["diagnostic.rs"]
+  loader & diagnostic ~~~ rules["rules/"]
+  rules ~~~ game["game.rs"] & intent["intent.rs"]
+  game & intent ~~~ ecs["ecs/"] & pack_defs["pack_defs/"] & hash["hash.rs"]
 ```
 
 ## Invariants
