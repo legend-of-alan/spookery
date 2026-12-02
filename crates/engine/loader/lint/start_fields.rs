@@ -13,51 +13,58 @@ use crate::pack_defs::entity::PlaceId;
 use crate::pack_defs::grammar::Object;
 use crate::pack_defs::rule::TargetKind;
 use crate::pack_defs::start;
-use crate::pack_defs::PackDefs;
 use crate::rules::meter;
 
-/// The refusals of every start field in `defs`. `files_by_entity_id` holds each actor's, place's
-/// and story's file, and `note_indexes_by_id` each note's index in `world/world.yaml`.
+/// The refusals of every start field in `entity_defs` and `world_def`, with `items` the pack's
+/// items. `files_by_entity_id` holds each actor's, place's and story's file, and
+/// `note_indexes_by_id` each note's index in `world/world.yaml`.
 pub(in crate::loader) fn run(
-    defs: &PackDefs,
+    entity_defs: &EntityDefs,
+    items: &BTreeMap<String, pack_defs::item::Def>,
+    world_def: &pack_defs::world::Def,
     files_by_entity_id: &BTreeMap<entity::Id, String>,
     note_indexes_by_id: &BTreeMap<String, usize>,
 ) -> Vec<Diagnostic> {
-    let entity_defs = EntityDefs {
-        meters: &defs.meters,
-        world_meters: &defs.world_meters,
-        cast: &defs.cast,
-        places: &defs.places,
-        paths: &defs.paths,
-        stories: &defs.stories,
-    };
     let mut diagnostics = Vec::new();
-    for start_values in defs.list_start_values() {
+    let EntityDefs {
+        cast,
+        places,
+        paths,
+        stories,
+        ..
+    } = entity_defs;
+    let all_start_values = start::list_values(cast, places, paths, stories, world_def);
+    for start_values in all_start_values {
         let (file, key_prefix) = match &start_values.entity_id {
             entity::Id::World => (world::FILE, String::new()),
             entity::Id::Path(id) => {
-                let index = defs.paths.def_index_by_path_id[id];
+                let index = paths.def_index_by_path_id[id];
                 (map::FILE, format!("paths[{index}]."))
             }
             entity_id => (files_by_entity_id[entity_id].as_str(), String::new()),
         };
         let pack_entry = PackEntry { file, key_prefix };
-        diagnostics.extend(find_unknown_place(defs, start_values.place_id, &pack_entry));
-        diagnostics.extend(find_bad_items(defs, &start_values, &pack_entry));
-        diagnostics.extend(find_bad_flags(&entity_defs, &start_values, &pack_entry));
-        diagnostics.extend(find_bad_meter_bases(defs, &start_values, &pack_entry));
+        diagnostics.extend(find_unknown_place(
+            entity_defs,
+            start_values.place_id,
+            &pack_entry,
+        ));
+        diagnostics.extend(find_bad_items(items, &start_values, &pack_entry));
+        diagnostics.extend(find_bad_flags(entity_defs, &start_values, &pack_entry));
+        diagnostics.extend(find_bad_meter_bases(
+            entity_defs,
+            &start_values,
+            &pack_entry,
+        ));
     }
-    for (id, note) in &defs.world.notes {
+    for (id, note) in &world_def.notes {
         let pack_entry = PackEntry {
             file: world::FILE,
             key_prefix: format!("notes[{}].", note_indexes_by_id[id]),
         };
-        diagnostics.extend(find_unknown_to_ids(defs, note, &pack_entry));
-        diagnostics.extend(find_unknown_place(
-            defs,
-            note.place_id.as_ref(),
-            &pack_entry,
-        ));
+        diagnostics.extend(find_unknown_to_ids(entity_defs, note, &pack_entry));
+        let place_id = note.place_id.as_ref();
+        diagnostics.extend(find_unknown_place(entity_defs, place_id, &pack_entry));
     }
     diagnostics
 }
@@ -81,18 +88,18 @@ impl PackEntry<'_> {
 
 /// A `place` that is not a place.
 fn find_unknown_place(
-    defs: &PackDefs,
+    entity_defs: &EntityDefs,
     place_id: Option<&PlaceId>,
     pack_entry: &PackEntry,
 ) -> Option<Diagnostic> {
-    let place_id = place_id.filter(|id| !defs.places.contains_key(*id))?;
+    let place_id = place_id.filter(|id| !entity_defs.places.contains_key(*id))?;
     let message = format!("place names '{place_id}', which is not a place");
     Some(pack_entry.refuse("place", message, "name a place from world/places"))
 }
 
 /// Items that do not exist or have count 0.
 fn find_bad_items(
-    defs: &PackDefs,
+    items: &BTreeMap<String, pack_defs::item::Def>,
     start_values: &start::Values,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
@@ -104,7 +111,7 @@ fn find_bad_items(
             let hint = "set the count to 1 or more, or drop the item";
             diagnostics.push(pack_entry.refuse(&key, message, hint));
         }
-        if !defs.items.contains_key(item_id) {
+        if !items.contains_key(item_id) {
             let key_path = pack_entry.build_key_path(&key);
             diagnostics.push(refuse_unknown_item(pack_entry.file, item_id, &key_path));
         }
@@ -142,14 +149,19 @@ fn find_bad_flags(
 /// Bases of a meter that is not one every actor carries, or that this entity does not carry, and
 /// bases outside `min` and `base_cap`.
 fn find_bad_meter_bases(
-    defs: &PackDefs,
+    entity_defs: &EntityDefs,
     start_values: &start::Values,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
     let entity_id = &start_values.entity_id;
     let mut diagnostics = Vec::new();
     for (meter_id, base) in start_values.meter_bases {
-        let def = defs.get_meter_def(entity_id, meter_id);
+        let def = meter::get_def(
+            entity_defs.meters,
+            entity_defs.world_meters,
+            entity_id,
+            meter_id,
+        );
         let (message, hint) = match def.filter(|def| def.entity_id.is_none()) {
             None => (
                 format!("meter_bases names '{meter_id}', but {entity_id} carries no such meter from rules/meters.yaml"),
@@ -168,12 +180,12 @@ fn find_bad_meter_bases(
 
 /// Ids in a note's `to` that are not in the cast.
 fn find_unknown_to_ids(
-    defs: &PackDefs,
+    entity_defs: &EntityDefs,
     note: &pack_defs::world::Note,
     pack_entry: &PackEntry,
 ) -> Vec<Diagnostic> {
     let to_ids = note.to_ids.iter().enumerate();
-    let unknown_ids = to_ids.filter(|(_, id)| !defs.cast.contains_key(*id));
+    let unknown_ids = to_ids.filter(|(_, id)| !entity_defs.cast.contains_key(*id));
     let refuse = |(index, id)| {
         let message = format!("to names '{id}', which is not a cast member");
         pack_entry.refuse(&format!("to[{index}]"), message, "name a cast id")

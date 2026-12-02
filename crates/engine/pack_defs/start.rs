@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::pack_defs;
 use crate::pack_defs::entity::{self, PlaceId};
 use crate::pack_defs::PackDefs;
 
@@ -20,42 +21,13 @@ pub(crate) struct Values<'d> {
 impl PackDefs {
     /// The start values of every cast member, place, path and story, and of the world.
     pub(crate) fn list_start_values(&self) -> impl Iterator<Item = Values<'_>> {
-        let cast = self.cast.iter().map(|(id, def)| Values {
-            entity_id: entity::Id::Actor(id.clone()),
-            flag_ids: &def.flag_ids,
-            place_id: Some(&def.place_id),
-            item_counts: Some(&def.item_counts),
-            meter_bases: &def.meter_bases,
-        });
-        let places = self.places.iter().map(|(id, def)| Values {
-            entity_id: entity::Id::Place(id.clone()),
-            flag_ids: &def.flag_ids,
-            place_id: None,
-            item_counts: Some(&def.item_counts),
-            meter_bases: &def.meter_bases,
-        });
-        let paths = self.paths.iter().map(|def| Values {
-            entity_id: entity::Id::Path(def.id.clone()),
-            flag_ids: &def.flag_ids,
-            place_id: None,
-            item_counts: None,
-            meter_bases: &def.meter_bases,
-        });
-        let stories = self.stories.iter().map(|(id, def)| Values {
-            entity_id: entity::Id::Story(id.clone()),
-            flag_ids: &def.flag_ids,
-            place_id: None,
-            item_counts: None,
-            meter_bases: &def.meter_bases,
-        });
-        let world = Values {
-            entity_id: entity::Id::World,
-            flag_ids: &self.world.flag_ids,
-            place_id: None,
-            item_counts: None,
-            meter_bases: &self.world.meter_bases,
-        };
-        (cast.chain(places).chain(paths).chain(stories)).chain([world])
+        list_values(
+            &self.cast,
+            &self.places,
+            &self.paths,
+            &self.stories,
+            &self.world,
+        )
     }
 
     /// The id of every entity the pack defines, the world's too.
@@ -63,4 +35,52 @@ impl PackDefs {
         let start_values = self.list_start_values();
         start_values.map(|values| values.entity_id).collect()
     }
+}
+
+/// The start values of every cast member, place, path and story given, and of the world.
+pub(crate) fn list_values<'d>(
+    cast: &'d BTreeMap<entity::ActorId, pack_defs::cast::Def>,
+    places: &'d BTreeMap<PlaceId, pack_defs::place::Def>,
+    paths: &'d pack_defs::path::Paths,
+    stories: &'d BTreeMap<entity::StoryId, pack_defs::story::Def>,
+    world: &'d pack_defs::world::Def,
+) -> impl Iterator<Item = Values<'d>> {
+    let cast_values = cast.iter().map(|(id, def)| Values {
+        entity_id: entity::Id::Actor(id.clone()),
+        flag_ids: &def.flag_ids,
+        place_id: Some(&def.place_id),
+        item_counts: Some(&def.item_counts),
+        meter_bases: &def.meter_bases,
+    });
+    let place_values = places.iter().map(|(id, def)| Values {
+        entity_id: entity::Id::Place(id.clone()),
+        flag_ids: &def.flag_ids,
+        place_id: None,
+        item_counts: Some(&def.item_counts),
+        meter_bases: &def.meter_bases,
+    });
+    let path_values = paths.iter().map(|def| Values {
+        entity_id: entity::Id::Path(def.id.clone()),
+        flag_ids: &def.flag_ids,
+        place_id: None,
+        item_counts: None,
+        meter_bases: &def.meter_bases,
+    });
+    let story_values = stories.iter().map(|(id, def)| Values {
+        entity_id: entity::Id::Story(id.clone()),
+        flag_ids: &def.flag_ids,
+        place_id: None,
+        item_counts: None,
+        meter_bases: &def.meter_bases,
+    });
+    let world_values = Values {
+        entity_id: entity::Id::World,
+        flag_ids: &world.flag_ids,
+        place_id: None,
+        item_counts: None,
+        meter_bases: &world.meter_bases,
+    };
+    (cast_values.chain(place_values).chain(path_values))
+        .chain(story_values)
+        .chain([world_values])
 }
