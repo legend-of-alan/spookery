@@ -4,12 +4,13 @@ How `crates/engine` is layered, and the invariants that keep a round the one wri
 
 ## Engine layers
 
-The run chain `migrate.rs` → `startup.rs` → `replay.rs` → `session/` → `round/` is closed, so a module in it calls only the next one down, never two down. Gameplay (`rules/`, `game.rs`, `intent.rs`) sits on Foundation (`ecs/`, `pack_defs/`, `hash.rs`), and both are open, so any layer above may call either one, while Foundation never calls Gameplay. Storage (`store/` and `loader/`) is closed with one owner per job: `replay.rs` reads the journal and `session/` commits. A module may name a type from any lower layer by its real path, and never re-exports it up ([Layers](DESIGN-PRINCIPLES.md) in the design principles). A getter on a lower layer's value names the type and is not a call. `lib.rs` only re-exports. `testing.rs` only serves tests, so it is not a layer, and test modules such as `round/prop/` are exempt.
+The run chain `migrate.rs` → `startup.rs` → `replay.rs` → `session/` → `round/` is closed, so a module in it calls only the next one down, never two down. The open stack is the save format (parse, emit, check, migration, in `store/save.rs`), then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/`, `game.rs`, `intent.rs`), then Foundation (`ecs/`, `pack_defs/`, `hash.rs`). Any layer above may call any row of it directly, and a row never calls one above it. Storage I/O (`store/`: journal, writer, lock) is closed with one owner per job: `replay.rs` reads the journal, `session/` commits, and a lock goes with the I/O it guards. Entry points, the host and `migrate::pack`, take the `PackGuard`. A module may name a type from any lower layer by its real path, and never re-exports it up ([Layers](DESIGN-PRINCIPLES.md) in the design principles). A getter on a lower layer's value names the type and is not a call. `lib.rs` only re-exports. `testing.rs` only serves tests, so it is not a layer, and test modules such as `round/prop/` are exempt.
 
-`migrate.rs` calls `startup.rs` for the tip. `startup.rs` calls `replay.rs` to open, replay, lock and read a session, and only reads its getters. `replay.rs` replays rounds through `session/`, and only `session/` imports `round/`. `check.rs` is a peer of `replay.rs`: it imports `store/`, `loader/`, `diagnostic.rs` and `ecs/`, and not `replay.rs`, `session/` or `round/`. `game.rs` imports `intent.rs` for the target and source a pending action keeps, and `intent.rs` imports no game state. `ecs/`, `pack_defs/` and `hash.rs` import no other engine module, and not each other. `loader/` imports `diagnostic.rs`, which imports only `pack_defs/`. Some modules in the run chain still import `store/` and `loader/` beyond those two owners, and they stay as they are for now.
+`migrate.rs` calls `startup.rs` for the tip. `startup.rs` calls `replay.rs` to open, replay, lock and read a session, and only reads its getters. `replay.rs` replays rounds through `session/`, and only `session/` imports `round/`. `check.rs` is a peer of `replay.rs`: it imports `store/`, `loader/`, `diagnostic.rs` and `ecs/`, and not `replay.rs`, `session/` or `round/`. `game.rs` imports `intent.rs` for the target and source a pending action keeps, and `intent.rs` imports no game state. `ecs/`, `pack_defs/` and `hash.rs` import no other engine module, and not each other. `loader/` imports `diagnostic.rs`, which imports only `pack_defs/`. Some modules in the run chain still reach storage I/O beyond those owners, and they stay as they are for now.
 
 ```mermaid
 flowchart TB
+  entry["host and migrate::pack"]
   subgraph chain ["Run chain (closed)"]
     direction TB
     migrate["migrate.rs"] --> startup["startup.rs"]
@@ -18,25 +19,22 @@ flowchart TB
     replay --> session["session/"]
     session --> round["round/"]
   end
-  subgraph storage ["Storage (closed)"]
-    direction LR
-    store["store/"] ~~~ loader["loader/"]
+  subgraph storage ["Storage I/O (closed)"]
+    store["store/: journal, writer, lock"]
   end
   subgraph stack ["Shared stack (open)"]
     direction TB
-    subgraph gameplay ["Gameplay"]
-      gp["rules/, game, intent"]
-    end
-    subgraph foundation ["Foundation"]
-      fd["ecs/, pack_defs/, hash"]
-    end
-    gameplay --> foundation
+    fmt["Save format: parse, emit, check, migration"] --> load["Pack loading: loader/, diagnostic.rs"]
+    load --> gp["Gameplay: rules/, game, intent"]
+    gp --> fd["Foundation: ecs/, pack_defs/, hash"]
   end
+  entry -->|takes PackGuard| store
   replay -->|reads journal| store
   session -->|commits| store
+  store --> fmt
   chain -.->|may call any row| stack
   classDef open stroke-dasharray: 5 5
-  class stack,gameplay,foundation open
+  class stack,fmt,load,gp,fd open
 ```
 
 ## Invariants
