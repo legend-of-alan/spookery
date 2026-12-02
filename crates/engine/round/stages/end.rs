@@ -1,6 +1,7 @@
 //! End each timed action whose ticks have passed, a walk's arrival among them, and run the
 //! trigger pass after each.
 
+use crate::entity;
 use crate::game::component::PendingAction;
 use crate::intent::Intent;
 use crate::Reason;
@@ -19,7 +20,10 @@ pub(crate) fn run(round: &mut round::Round<'_>, until_ticks: u64) -> Result<(), 
             rule: rule_id,
         } = due_action.pending;
         let actor_id = &due_action.actor_id;
-        let intent = Intent::end(&round.world, actor_id, source, &verb_id, target)?;
+        if !(round.world.reader()).contains(&entity::Id::Actor(actor_id.clone())) {
+            return Err(Reason::UnknownId);
+        }
+        let intent = Intent::end(round.world.round_index, actor_id, source, &verb_id, target);
         let rule = round.defs.rules.get(&rule_id).ok_or(Reason::UnknownVerb)?;
         apply::end(round, &intent, rule, due_action.until);
         triggers::run(round);

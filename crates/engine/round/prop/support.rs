@@ -18,7 +18,6 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
 use crate::replay;
-use crate::round;
 
 pub(crate) const CASES: u32 = 64;
 pub(crate) const SEED: u64 = 0x0018_0018;
@@ -101,7 +100,8 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
             );
         }
         let wall = session.world().last_round_at.clone();
-        round::run(&mut session, &Presence::default(), &wall, false)
+        session
+            .play(&Presence::default(), &wall)
             .map_err(|err| format!("round {} refused to play: {err}", index + 1))?;
     }
     Ok(())

@@ -2,9 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs;
-use crate::entity;
-use crate::game::Save;
 use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
 use crate::pack_defs::rule::TargetKind;
 use crate::Reason;
@@ -101,22 +98,24 @@ impl Intent {
         }
     }
 
-    /// `actor_id`'s line `verb token` for the next round. The id is the line's, so the queue
-    /// can refuse it by id before the rule it picks shapes the target, which starts empty.
+    /// `actor_id`'s line `verb token` for the round after `round_index`, the save's current
+    /// round. The id is the line's, so the queue can refuse it by id before the rule it picks
+    /// shapes the target, which starts empty. A `round_index` of `u64::MAX` is `SCHEMA`.
     pub(crate) fn player(
-        world: &ecs::World<Save>,
+        world_id: &str,
+        round_index: u64,
         actor_id: &ActorId,
         verb: &str,
         token: Option<&str>,
     ) -> Result<Self, Reason> {
-        let round = world.round_index.checked_add(1).ok_or(Reason::Schema)?;
+        let next_round_index = round_index.checked_add(1).ok_or(Reason::Schema)?;
         let line = match token {
             Some(token) => format!("{verb} {token}"),
             None => verb.to_string(),
         };
         Ok(Self::new(
-            hash(&world.world_id, round, actor_id.as_str(), &line),
-            round,
+            hash(world_id, next_round_index, actor_id.as_str(), &line),
+            next_round_index,
             Some(actor_id.clone()),
             Source::Player,
             verb,
@@ -124,12 +123,16 @@ impl Intent {
         ))
     }
 
-    /// The engine running `actor_id`'s habit `local_id` this round.
-    pub(crate) fn habit(world: &ecs::World<Save>, actor_id: &ActorId, local_id: &str) -> Self {
-        let round = world.round_index;
+    /// The engine running `actor_id`'s habit `local_id` in round `round_index`.
+    pub(crate) fn habit(
+        world_id: &str,
+        round_index: u64,
+        actor_id: &ActorId,
+        local_id: &str,
+    ) -> Self {
         Self::new(
-            hash(&world.world_id, round, actor_id.as_str(), local_id),
-            round,
+            hash(world_id, round_index, actor_id.as_str(), local_id),
+            round_index,
             Some(actor_id.clone()),
             Source::Engine,
             local_id,
@@ -137,63 +140,40 @@ impl Intent {
         )
     }
 
-    /// The engine firing change rule `rule_id` this round: for `subject_id` as
+    /// The engine firing change rule `rule_id` in round `round_index`: for `subject_id` as
     /// `trigger:<rule>:<actor>`, or for a world change, with no subject, as `trigger:<rule>`.
-    pub(crate) fn trigger(
-        world: &ecs::World<Save>,
-        subject_id: Option<&ActorId>,
-        rule_id: &str,
-    ) -> Result<Self, Reason> {
-        let (actor_id, id) = match subject_id {
-            Some(actor_id) => {
-                if !world
-                    .reader()
-                    .contains(&entity::Id::Actor(actor_id.clone()))
-                {
-                    return Err(Reason::UnknownId);
-                }
-                (
-                    Some(actor_id.clone()),
-                    format!("trigger:{rule_id}:{actor_id}"),
-                )
-            }
-            None => (None, format!("trigger:{rule_id}")),
+    pub(crate) fn trigger(round_index: u64, subject_id: Option<&ActorId>, rule_id: &str) -> Self {
+        let id = match subject_id {
+            Some(actor_id) => format!("trigger:{rule_id}:{actor_id}"),
+            None => format!("trigger:{rule_id}"),
         };
-        let intent = Self::new(
+        Self::new(
             id,
-            world.round_index,
-            actor_id,
+            round_index,
+            subject_id.cloned(),
             Source::Engine,
             rule_id,
             Target::Empty,
-        );
-        Ok(intent)
+        )
     }
 
-    /// The end of `actor_id`'s timed action, as `end:<actor>`, with the source, verb
-    /// and target it started with.
+    /// The end of `actor_id`'s timed action in round `round_index`, as `end:<actor>`, with the
+    /// source, verb and target it started with.
     pub(crate) fn end(
-        world: &ecs::World<Save>,
+        round_index: u64,
         actor_id: &ActorId,
         source: Source,
         verb: &str,
         target: Target,
-    ) -> Result<Self, Reason> {
-        if !world
-            .reader()
-            .contains(&entity::Id::Actor(actor_id.clone()))
-        {
-            return Err(Reason::UnknownId);
-        }
-        let id = format!("end:{actor_id}");
-        Ok(Self::new(
-            id,
-            world.round_index,
+    ) -> Self {
+        Self::new(
+            format!("end:{actor_id}"),
+            round_index,
             Some(actor_id.clone()),
             source,
             verb,
             target,
-        ))
+        )
     }
 }
 

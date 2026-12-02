@@ -1,8 +1,7 @@
-//! An open pack, and the verbs and speech its seats send it.
+//! An open pack, and the verbs and speech its clients send it. Opening one at the journal tip
+//! is in `replay`.
 
-pub(crate) mod startup;
-
-pub use startup::migrate_pack;
+mod play;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -21,6 +20,7 @@ use crate::pack_defs::budget::Budget;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Rule, TargetKind};
 use crate::pack_defs::PackDefs;
+use crate::round;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
@@ -45,70 +45,9 @@ pub struct Session<Lock = crate::PackGuard> {
 }
 
 impl Session {
-    /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
-    /// Records after that checkpoint are in the live bundle, so closed bundles stay unread.
-    pub fn resume(root: &Path, lock: crate::PackGuard) -> Result<Self, Reason> {
-        let Session {
-            root,
-            instance,
-            queue,
-            lock: (),
-        } = startup::load_tip(root, &lock)?;
-        let world = instance.world();
-        tracing::info!(
-            pack_rev = world.pack_rev.as_str(),
-            state_rev = world.state_rev,
-            round_index = world.round_index,
-            world_time = world.world_time,
-            "pack opened"
-        );
-        Ok(Session {
-            root,
-            instance,
-            queue,
-            lock,
-        })
-    }
-
     /// The pack lock this session holds, which every write to `state/` needs.
     pub(crate) fn lock(&self) -> &crate::PackGuard {
         &self.lock
-    }
-
-    /// Play the queue with `presence` seated, and commit the round.
-    pub fn play(
-        &mut self,
-        presence: &Presence,
-        now_wall: &str,
-    ) -> Result<crate::round::Output, Reason> {
-        crate::round::run(self, presence, now_wall, false)
-    }
-
-    /// Commit a queued round, then fast-forward while every present PC is busy.
-    /// An empty queue only fast-forwards. `Err` means the queued round did not commit.
-    pub fn commit_then_fast_forward(
-        &mut self,
-        presence: &Presence,
-        wall: &str,
-    ) -> Result<Vec<crate::round::Output>, Reason> {
-        let mut outputs = Vec::new();
-        let committed = !self.queue.is_empty();
-        if committed {
-            outputs.push(self.play(presence, wall)?);
-        }
-        let rounds_played = u32::from(committed);
-        outputs.extend(crate::round::fast_forward(
-            self,
-            presence,
-            wall,
-            rounds_played,
-        ));
-        Ok(outputs)
-    }
-
-    /// Play the rounds an absence earns. Only an empty session plays them.
-    pub fn play_idle(&mut self, now_wall: &str, downtime_hours: u64) -> Result<(), Reason> {
-        crate::round::run_idle(self, now_wall, downtime_hours)
     }
 
     /// Append a player's speech. `presence` is who can hear it. Speech to an actor reads
@@ -275,26 +214,6 @@ impl<Lock> Session<Lock> {
         self.instance.world()
     }
 
-    /// Open a round on the world and pass it, with the defs and the queue, to `play`. `Ok` keeps
-    /// the round and clears the queue. `Err` rolls the world back to where the round opened,
-    /// clock included, and keeps the queue. Either way the round closes. Only this and `migrate`
-    /// write the session's world.
-    pub(crate) fn play_or_rollback<T>(
-        &mut self,
-        play: impl FnOnce(&PackDefs, &mut ecs::Writer<'_, Save>, &[Intent]) -> Result<T, Reason>,
-    ) -> Result<T, Reason> {
-        let (defs, mut world) = self.instance.split_mut();
-        world.open_round(defs.budget.max_state_keys_mutated);
-        let savepoint = world.build_savepoint();
-        let played = play(defs, &mut world, &self.queue);
-        match &played {
-            Ok(_) => self.queue.clear(),
-            Err(_) => world.rollback(savepoint),
-        }
-        world.accept();
-        played
-    }
-
     /// Migrate the world in memory as `record` says, with no round open. Nothing here writes
     /// `save.yaml`.
     pub(crate) fn migrate(&mut self, record: &records::MigrateRecord) -> Result<(), Reason> {
@@ -326,7 +245,8 @@ impl<Lock> Session<Lock> {
         };
         let id = match_id.clone().unwrap_or_default();
         let token = id.as_deref().or(words);
-        let Ok(mut intent) = Intent::player(self.world(), actor_id, verb_id, token) else {
+        let (world_id, round_index) = (&self.world().world_id, self.world().round_index);
+        let Ok(mut intent) = Intent::player(world_id, round_index, actor_id, verb_id, token) else {
             return Err(gate::Refusal {
                 id: String::new(),
                 code: Reason::Schema,
@@ -492,7 +412,7 @@ impl<Lock> Session<Lock> {
         crate::rules::lines::build_map(self.defs(), self.world(), actor_id, |_| true)
     }
 
-    fn read_digest(&self) -> Result<String, Reason> {
+    pub(crate) fn read_digest(&self) -> Result<String, Reason> {
         let journal_records =
             journal::read_checked_records(&self.root).map_err(|error| error.reason)?;
         let mut effects = Vec::new();
@@ -526,7 +446,7 @@ impl<Lock> Session<Lock> {
     }
 
     /// Effect rows for `outputs`, which end at this world's `round_index`, then the meter rows.
-    pub fn render_digest(&self, outputs: &[crate::round::Output]) -> String {
+    pub fn render_digest(&self, outputs: &[round::Output]) -> String {
         let start = self.world().round_index + 1 - outputs.len() as u64;
         let mut effects = Vec::new();
         for (offset, output) in outputs.iter().enumerate() {
@@ -557,29 +477,6 @@ impl<Lock> Session<Lock> {
 }
 
 impl Session<()> {
-    /// Open the pack at the journal tip and write nothing, so the pack lock is not needed.
-    /// A read guard waits out a write in progress and drops once the session is built.
-    /// A crash the writer has not recovered is read as it stands.
-    ///
-    /// A peeked session holds no lock, so it cannot play a round:
-    ///
-    /// ```compile_fail
-    /// # let root = std::path::Path::new("pack");
-    /// let presence = spookery_engine::Presence::default();
-    /// spookery_engine::Session::peek(root).unwrap().play(&presence, "");
-    /// ```
-    pub fn peek(root: &Path) -> Result<Session<()>, Reason> {
-        let _read = crate::store::lock::take_read(root)?;
-        Ok(startup::peek_tip(root)?)
-    }
-
-    /// The host text at the journal tip: effect rows from the journal, then the meter rows.
-    /// One read guard covers the session and the journal read, so both come from one save.
-    pub fn peek_digest(root: &Path) -> Result<String, Reason> {
-        let _read = crate::store::lock::take_read(root)?;
-        startup::peek_tip(root)?.read_digest()
-    }
-
     /// Open the pack. A save that later journal records continue is a checkpoint,
     /// and resume checks the tip instead.
     pub fn open(root: &Path) -> Result<Self, Reason> {
@@ -609,6 +506,21 @@ impl Session<()> {
             queue: Vec::new(),
             lock: (),
         }
+    }
+
+    /// This session, holding `lock`.
+    pub(crate) fn with_lock(self, lock: crate::PackGuard) -> Session {
+        Session {
+            root: self.root,
+            instance: self.instance,
+            queue: self.queue,
+            lock,
+        }
+    }
+
+    /// This session's instance, for migrate to change and commit.
+    pub(crate) fn into_instance(self) -> game::Instance {
+        self.instance
     }
 }
 
