@@ -12,7 +12,7 @@ Start with the [README](../README.md) to build and play. This page points at eve
 | [Glossary](GLOSSARY.md) | Game terms for players and pack authors. |
 | [Concept map](concept-map.md) | The one word each concept gets in code, and the words not to substitute for it. |
 | [Hosting](HOSTING.md) | Host options, the GM seat, and what a model GM is sent. |
-| [Architecture](ARCHITECTURE.md) | Product principles, reference designs, repo layout and crate boundaries. |
+| [Architecture](ARCHITECTURE.md) | Product principles, repo layout and crate boundaries. |
 | [Engine architecture](ENGINE-ARCHITECTURE.md) | Engine layers and the invariants of a round. |
 | [CONTRIBUTING](../CONTRIBUTING.md) | Issue rules, PR titles and CI. |
 | [Design principles](DESIGN-PRINCIPLES.md) | How Spookery should be built. |
