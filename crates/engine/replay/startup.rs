@@ -1,4 +1,4 @@
-//! Turn a pack directory into a session at the journal tip, and find the instance to migrate.
+//! Turn a pack directory into a session at the journal tip, and migrate it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -16,10 +16,63 @@ use crate::store::records;
 use crate::store::save;
 use crate::Reason;
 
+impl Session {
+    /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
+    /// Records after that checkpoint are in the live bundle, so closed bundles stay unread.
+    pub fn resume(root: &Path, guard: PackGuard) -> Result<Self, Reason> {
+        let session = load_tip(root, &guard)?;
+        let world = session.world();
+        tracing::info!(
+            pack_rev = world.pack_rev.as_str(),
+            state_rev = world.state_rev,
+            round_index = world.round_index,
+            world_time = world.world_time,
+            "pack opened"
+        );
+        Ok(session.with_lock(guard))
+    }
+}
+
+impl Session<()> {
+    /// Open the pack at the journal tip and write nothing, so the pack lock is not needed.
+    /// A read guard waits out a write in progress and drops once the session is built.
+    /// A crash the writer has not recovered is read as it stands.
+    ///
+    /// A peeked session holds no lock, so it cannot play a round:
+    ///
+    /// ```compile_fail
+    /// # let root = std::path::Path::new("pack");
+    /// let presence = spookery_engine::Presence::default();
+    /// spookery_engine::Session::peek(root).unwrap().play(&presence, "");
+    /// ```
+    pub fn peek(root: &Path) -> Result<Session<()>, Reason> {
+        let _read = lock::take_read(root)?;
+        Ok(peek_tip(root)?)
+    }
+
+    /// The host text at the journal tip: effect rows from the journal, then the meter rows.
+    /// One read guard covers the session and the journal read, so both come from one save.
+    pub fn peek_digest(root: &Path) -> Result<String, Reason> {
+        let _read = lock::take_read(root)?;
+        peek_tip(root)?.read_digest()
+    }
+}
+
+/// Migrate the journal tip. A save that the journal has not passed is migrated as it stands, and
+/// before round 1 the starting save is built again from the pack.
+pub fn migrate_pack(pack: &Path) -> Result<(), Reason> {
+    let guard = lock::take(pack)?;
+    choose_seed(pack, &guard)?;
+    let (mut instance, restarts_replay) = load_instance_to_migrate(pack, &guard)?;
+    let (defs, mut world) = instance.split_mut();
+    crate::store::commit_migrate(pack, defs, &mut world, restarts_replay, &guard)?;
+    Ok(())
+}
+
 /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
 /// Records after that checkpoint are in the live bundle, so closed bundles stay unread.
 /// The caller holds the pack lock, so a crash is repaired and the checkpoint committed.
-pub(super) fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
+fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
     choose_seed(pack, guard)?;
     rebuild_save(pack, guard)?;
     let session = peek_tip(pack)?;
@@ -30,7 +83,7 @@ pub(super) fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Re
 
 /// Write a fresh dice seed into `save.yaml` when it has none and the journal is still empty,
 /// so the first round, and replay from the base save, roll from it. A seed already there stays.
-pub(super) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
+fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
     if journal::read_latest_checkpoint_ref(pack)?.is_some()
         || journal::find_live_bundle(pack).is_some()
     {
@@ -48,9 +101,9 @@ pub(super) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::
 }
 
 /// The journal tip in memory. Writes nothing.
-pub(super) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
+fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
     let mut session = Session::open(pack)?;
-    if replay_live_records(&mut session)? {
+    if apply_live_records(&mut session)? {
         let has_round = journal::has_round(pack, session.world().round_index)?;
         save::check::run(session.defs(), session.world(), has_round)?;
     }
@@ -60,7 +113,7 @@ pub(super) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
 /// The instance to migrate, and whether replay must restart from it: it is a hand edit of the
 /// latest checkpoint, or the starting save spawned again. A hand edit with live rounds past it is
 /// refused, because the tip does not hold it.
-pub(super) fn load_instance_to_migrate(
+fn load_instance_to_migrate(
     pack: &Path,
     guard: &PackGuard,
 ) -> Result<(game::Instance, bool), replay::Error> {
@@ -96,14 +149,14 @@ fn load_tip_unchecked(pack: &Path, guard: &PackGuard) -> Result<Session<()>, rep
     rebuild_save(pack, guard)?;
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let mut session = replay::open_at(pack, &bytes)?;
-    replay_live_records(&mut session)?;
+    apply_live_records(&mut session)?;
     let write_guard = lock::take_write(pack, guard)?;
     crate::store::write_latest_checkpoint(pack, session.world(), &write_guard)?;
     Ok(session)
 }
 
 /// Replay the live records past the save. `true` when any record was replayed.
-fn replay_live_records(session: &mut Session<()>) -> Result<bool, replay::Error> {
+fn apply_live_records(session: &mut Session<()>) -> Result<bool, replay::Error> {
     let entries = journal::read_live_records(session.root())?;
     let base_rev = session.world().state_rev;
     let mut replayed = false;

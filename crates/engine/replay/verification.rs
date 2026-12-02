@@ -1,4 +1,4 @@
-//! Verify the journal: replay it against the save and the checkpoint snapshots.
+//! Verify the journal: replay it against the save and the checkpoints.
 
 use std::fs;
 use std::path::Path;
@@ -68,7 +68,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     Ok(verified)
 }
 
-/// Check every chain hash, then replay the latest bundle from the snapshot it starts at.
+/// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
 pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let bundles = journal::read_bundle_records(pack)?;
     journal::check_chain(pack, &bundles)?;
@@ -175,10 +175,10 @@ fn check_save(pack: &Path, entries: &[records::Record], base: &[u8]) -> Result<(
     }
     if let Some(checkpoint) = journal::find_latest_checkpoint(entries) {
         if compute_blake2s_tagged(&live) != checkpoint.state_hash {
-            let snapshot_bytes =
+            let checkpoint_bytes =
                 fs::read(journal::build_checkpoint_path(pack, checkpoint.state_rev)).ok();
             let diverged = replay::Divergence {
-                replayed_bytes: snapshot_bytes,
+                replayed_bytes: checkpoint_bytes,
                 ..replay::Divergence::new(
                     replay::DivergenceKind::Save,
                     checkpoint.state_rev,

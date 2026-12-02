@@ -13,8 +13,8 @@ use super::Session;
 
 impl Session {
     /// Play the queue with the PCs in `presence` present, and commit the round.
-    pub fn play(&mut self, presence: &Presence, now_wall: &str) -> Result<round::Output, Reason> {
-        self.commit_round(presence, now_wall, false)
+    pub fn play(&mut self, presence: &Presence, wall: &str) -> Result<round::Output, Reason> {
+        self.commit_round(presence, wall, false)
     }
 
     /// Commit a queued round, then fast-forward while every present PC is busy.
@@ -36,7 +36,7 @@ impl Session {
 
     /// Play the rounds `downtime_hours` of downtime earn, with no player present. A short
     /// downtime plays one. The first round plays any intents still queued.
-    pub fn play_idle(&mut self, now_wall: &str, downtime_hours: u64) -> Result<(), Reason> {
+    pub fn play_idle(&mut self, wall: &str, downtime_hours: u64) -> Result<(), Reason> {
         let rounds = if downtime_hours == 0 {
             1
         } else {
@@ -44,7 +44,7 @@ impl Session {
         };
         let empty = Presence::default();
         for _ in 0..rounds {
-            self.commit_round(&empty, now_wall, false)?;
+            self.commit_round(&empty, wall, false)?;
         }
         Ok(())
     }
