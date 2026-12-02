@@ -15,11 +15,31 @@ Modules in the same row are peers. Two peer groups import each other, which is a
 
 ```mermaid
 flowchart TB
-  session["session/"] & round["round/"] & replay["replay.rs"] & check["check.rs"] ~~~ store["store/"]
-  store ~~~ loader["loader/"] & diagnostic["diagnostic.rs"]
-  loader & diagnostic ~~~ rules["rules/"]
-  rules ~~~ game["game.rs"] & intent["intent.rs"]
-  game & intent ~~~ ecs["ecs/"] & pack_defs["pack_defs/"] & hash["hash.rs"]
+  subgraph top ["Run and check"]
+    direction LR
+    session["session/"] ~~~ round["round/"] ~~~ replay["replay.rs"] ~~~ check["check.rs"]
+  end
+  subgraph storage ["Storage"]
+    direction LR
+    store["store/"]
+  end
+  subgraph loading ["Pack loading"]
+    direction LR
+    loader["loader/"] ~~~ diagnostic["diagnostic.rs"]
+  end
+  subgraph gameplay ["Rules"]
+    direction LR
+    rules["rules/"]
+  end
+  subgraph state ["Game state"]
+    direction LR
+    game["game.rs"] ~~~ intent["intent.rs"]
+  end
+  subgraph base ["Foundation"]
+    direction LR
+    ecs["ecs/"] ~~~ pack_defs["pack_defs/"] ~~~ hash["hash.rs"]
+  end
+  top --> storage --> loading --> gameplay --> state --> base
 ```
 
 ## Invariants
