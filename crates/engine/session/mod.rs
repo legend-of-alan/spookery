@@ -84,8 +84,8 @@ impl Session {
         crate::round::run(self, presence, now_wall, false)
     }
 
-    /// Commit a queued round, then fast-forward while every seated PC is busy.
-    /// An empty queue only fast-forwards.
+    /// Commit a queued round, then fast-forward while every present PC is busy.
+    /// An empty queue only fast-forwards. `Err` means the queued round did not commit.
     pub fn commit_then_fast_forward(
         &mut self,
         presence: &Presence,
@@ -96,8 +96,13 @@ impl Session {
         if committed {
             outputs.push(self.play(presence, wall)?);
         }
-        let already = u32::from(committed);
-        outputs.extend(crate::round::fast_forward(self, presence, wall, already)?);
+        let rounds_played = u32::from(committed);
+        outputs.extend(crate::round::fast_forward(
+            self,
+            presence,
+            wall,
+            rounds_played,
+        ));
         Ok(outputs)
     }
 
