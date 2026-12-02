@@ -482,6 +482,16 @@ fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
     the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world);
 }
 
+#[then(expr = "{word} is closed")]
+fn the_bundle_is_closed(world: &mut World, bundle: String) {
+    let journal = host::find_pack(world).join("state/journal");
+    assert!(journal.join(format!("{bundle}.gz")).is_file(), "no gzip");
+    assert!(
+        !journal.join(&bundle).exists(),
+        "uncompressed bundle still open"
+    );
+}
+
 #[then(expr = "the uncompressed bundle file is gone")]
 fn the_uncompressed_bundle_file_is_gone(world: &mut World) {
     let journal = host::find_pack(world).join("state/journal");

@@ -48,13 +48,14 @@ Feature: Startup repairs the journal and verify finds any edit
     Then the command exits 0
     And stdout says the save was verified
 
-  Scenario: A bundle left open after its checkpoint still verifies after the next round
+  Scenario: A bundle left open after its checkpoint is closed on the next round
     Given a docks table
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the closed bundle is expanded back to uncompressed JSONL
     And the operator plays a round
-    And the operator runs verify
+    Then bundle-0000.jsonl is closed
+    When the operator runs verify
     Then the command exits 0
 
   Scenario: An uncompressed bundle beside its gzip is removed on open
