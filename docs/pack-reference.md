@@ -2,7 +2,7 @@
 
 Reference for people and agents writing a pack. The walkthrough is [Write your first pack](first-pack.md). What the engine promises is [Engine guarantees](engine-guarantees.md).
 
-`spook check <pack>` is the authority for keys. An unknown key is rejected. `spook check --json <pack>` prints one array of `file`, `line`, `column`, `path`, `code`, `message`, and `hint`. The fences below are one pack, and that check accepts them. A rule that names `oil`, `knife`, or `nerve` uses the item and meter files on this page.
+`spook check <pack>` is the authority for keys. An unknown key is rejected. `spook check --json <pack>` prints one array of `file`, `line`, `column`, `path`, `code`, `message`, and `hint`. The fences below are one pack that `spook check` accepts. No test checks them, so whoever adds, renames or removes a key updates them by hand. A rule that names `oil`, `knife`, or `nerve` uses the item and meter files on this page.
 
 The first key in each file is `schema`, with no version suffix. In a Markdown file that key sits in the frontmatter.
 

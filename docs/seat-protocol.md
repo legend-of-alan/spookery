@@ -1,8 +1,8 @@
 # Seat protocol
 
-This page is the wire a player client or a GM speaks to `spook run`. [Engine guarantees](engine-guarantees.md) says what the engine promises. Three things make up the wire, and CI checks each one against the build:
+This page is the wire a player client or a GM speaks to `spook run`. [Engine guarantees](engine-guarantees.md) says what the engine promises. Three things make up the wire:
 
-- this page, whose examples are one live session of `tests/packs/docks`. A test plays that session and fails when an example and the host disagree.
+- this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`server.json`](../crates/protocol/schema/server.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
 - the recorded session, [`v10.jsonl`](../crates/protocol/sessions/v10.jsonl), a player and a GM recorded against version 10. The `compatibility-replay` CI job replays it against each build.
 

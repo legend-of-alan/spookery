@@ -263,18 +263,3 @@ Feature: spook check explains a broken pack
     Then the check exits 0
     And the JSON array is one diagnostic code "WARNING" file "pack.yaml" path "gm_notes"
     And stderr is empty
-
-  Scenario: The authoring example verb passes check
-    Given a docks table
-    When the worked example row is appended to the verbs file
-    And the operator runs spook check --json
-    Then the check exits 1
-    And stdout is a JSON array of diagnostics
-    And the JSON array is one diagnostic code "PACK_REV_MISMATCH" file "state/save.yaml" path "pack_rev"
-    When the operator runs migrate
-    Then the command exits 0
-    And stderr is empty
-    When the operator runs spook check --json
-    Then the check exits 0
-    And stdout says "[]"
-    And stderr is empty

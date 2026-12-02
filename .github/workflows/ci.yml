@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      # Skip CI when a change only touches plain-prose docs or images.
-      # Any other doc runs CI, since tests read some docs.
+      # Skip CI when a change only touches the docs index or images.
       - "docs/README.md"
       - "**/*.png"
       - "**/*.svg"

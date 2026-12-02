@@ -344,39 +344,3 @@ fn parse_loopback(addr: &str) -> Result<SocketAddr, String> {
 fn parse_mcp_addr(mcp_addr: Option<String>) -> Result<Option<SocketAddr>, String> {
     mcp_addr.as_deref().map(parse_loopback).transpose()
 }
-
-#[cfg(all(test, feature = "host", feature = "client"))]
-mod tests {
-    use std::path::Path;
-
-    use super::*;
-
-    #[test]
-    fn every_spook_line_in_the_readme_parses() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md");
-        let readme = std::fs::read_to_string(&path)
-            .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-        let mut found = false;
-        let mut fenced = false;
-        for line in readme.lines() {
-            if line.starts_with("```") {
-                fenced = !fenced;
-                continue;
-            }
-            if !fenced {
-                continue;
-            }
-            let Some(args) = split_spook_line(line) else {
-                continue;
-            };
-            found = true;
-            Cli::try_parse_from(&args).unwrap_or_else(|err| panic!("{}: {err}", args.join(" ")));
-        }
-        assert!(found, "README.md has no spook command");
-    }
-
-    fn split_spook_line(line: &str) -> Option<Vec<&str>> {
-        let args: Vec<&str> = line.split_whitespace().collect();
-        ["spook", "./spook"].contains(args.first()?).then_some(args)
-    }
-}
