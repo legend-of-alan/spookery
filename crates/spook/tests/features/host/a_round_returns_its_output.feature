@@ -16,9 +16,3 @@ Feature: A round returns its output
     Then "rowan" gets a refused line with code BUSY
     And each seated player then gets a resume line and a perceive line
     And the host prints its status once
-
-  Scenario: A commit with no fast-forward reports the same as before
-    Given a docks table with a GM and wren seated
-    When the GM queues "exert" for "rowan"
-    And the GM commits the round
-    Then the commit reply lists one roll

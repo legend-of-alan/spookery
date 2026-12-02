@@ -318,18 +318,3 @@ pub fn append(path: &Path, extra: &str) {
     text.push_str(extra);
     fs::write(path, text).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
-
-pub fn insert_nell(pack: &Path) {
-    let from = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/cast/pc-nell.md");
-    fs::copy(&from, pack.join("cast/pc-nell.md"))
-        .unwrap_or_else(|err| panic!("copy {}: {err}", from.display()));
-    edit_save(pack, |world| {
-        let nell = entity::Id::Actor("nell".into());
-        let meter = crate::Meter {
-            base: 100,
-            offset: 0,
-        };
-        let set = (world.get_mut::<crate::Meter>(&nell)).set("vigor", Some(meter));
-        set.unwrap();
-    });
-}
