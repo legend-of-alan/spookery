@@ -230,10 +230,10 @@ impl Model for HttpModel {
 mod tests {
     use super::*;
 
-    /// The scenarios cover a timeout and a 500 that retry, and a 401 that does not and
-    /// whose line is redacted. These are the failures they never meet.
+    /// Connect failures, 429 and 5xx are retried, 401, 404 and other failures are not, and each
+    /// failure has its own line.
     #[test]
-    fn connect_429_and_5xx_retry_and_each_failure_has_its_line() {
+    fn only_connect_429_and_5xx_retry_and_each_failure_has_its_line() {
         let retried = [
             TransportFailure::Connect,
             TransportFailure::Status(429),
@@ -242,7 +242,12 @@ mod tests {
         for failure in retried {
             assert!(failure.is_retryable(), "{failure:?}");
         }
-        for failure in [TransportFailure::Status(404), TransportFailure::Other] {
+        let not_retried = [
+            TransportFailure::Status(401),
+            TransportFailure::Status(404),
+            TransportFailure::Other,
+        ];
+        for failure in not_retried {
             assert!(!failure.is_retryable(), "{failure:?}");
         }
         let line = |failure: TransportFailure, detail| failure.to_error(detail).to_string();

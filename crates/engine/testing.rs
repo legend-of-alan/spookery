@@ -83,13 +83,13 @@ pub fn clone_lock_file(session: &crate::session::Session) -> std::fs::File {
 pub mod journal {
     use std::path::{Path, PathBuf};
 
-    use crate::store::journal::{read_bundle_records, Error};
+    use crate::store::journal::{emit_record, read_bundle_records, Error};
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
     pub use crate::store::journal::{
-        emit_record, find_latest_checkpoint, find_live_bundle, gunzip_bytes, gzip_bytes,
-        list_bundles, read_records, read_verified,
+        find_latest_checkpoint, find_live_bundle, gunzip_bytes, gzip_bytes, list_bundles,
+        read_records,
     };
     pub use crate::store::records::Record;
 
@@ -137,12 +137,13 @@ pub mod journal {
         ))
     }
 
-    /// Key naming one record inside the bundles: `round-0001`, `migrate-0002` or `checkpoint-0003`.
-    pub fn format_record_key(entry: &Record) -> String {
-        match entry {
-            Record::Round(record) => format!("round-{:04}", record.round_index),
-            Record::Migrate(record) => format!("migrate-{:04}", record.state_rev_after),
-            Record::Checkpoint(record) => format!("checkpoint-{:04}", record.round_index),
+    /// The key that identifies one record in the bundles: `round-0001`, `migrate-0002` or
+    /// `checkpoint-0003`.
+    fn format_record_key(record: &Record) -> String {
+        match record {
+            Record::Round(round) => format!("round-{:04}", round.round_index),
+            Record::Migrate(migrate) => format!("migrate-{:04}", migrate.state_rev_after),
+            Record::Checkpoint(checkpoint) => format!("checkpoint-{:04}", checkpoint.round_index),
         }
     }
 

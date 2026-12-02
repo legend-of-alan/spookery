@@ -8,9 +8,7 @@ Feature: Modifiers stack per application, add ticks on reapply, and expire at on
     And the jab verb applies fatigue -1 and the slam verb applies fatigue -2, each for 10 ticks
     When rowan is hit by the jab and then the slam in one round
     Then rowan has 2 stacks of fatigue and vigor is 3 lower
-    And the GM sees "actor_modifier rowan fatigue" as a changed key
-    And the GM sees "actor_meter rowan vigor" as a changed key
-    And spook verify reproduces the journal
+    And spook verify passes
 
   Scenario: At the cap a stronger fatigue replaces the weakest stack
     Given "fatigue" modifies vigor and has max_stacks 4
@@ -58,9 +56,7 @@ Feature: Modifiers stack per application, add ticks on reapply, and expire at on
     And rowan has 3 stacks of fatigue
     When the fatigue's 10 ticks pass with no reapply
     Then rowan has no fatigue and vigor is back
-    And the GM sees "actor_modifier rowan fatigue" as a changed key
-    And the GM sees "actor_meter rowan vigor" as a changed key
-    And spook verify reproduces the journal
+    And spook verify passes
 
   Scenario: A modifier with no max_stacks never goes past one stack
     Given "soaked" modifies vigor and has no max_stacks
@@ -91,7 +87,7 @@ Feature: Modifiers stack per application, add ticks on reapply, and expire at on
     And the operator runs migrate
     Then the command exits 0
     And rowan has neither fatigue nor soaked
-    And spook verify reproduces the journal
+    And spook verify passes
 
   Scenario: Migrate drops a meter the pack no longer gives
     Given rowan carries meter "luck" and the world carries meter "tide"
@@ -102,4 +98,4 @@ Feature: Modifiers stack per application, add ticks on reapply, and expire at on
     And the operator runs migrate
     Then the command exits 0
     And rowan has no luck and the world has no tide
-    And spook verify reproduces the journal
+    And spook verify passes

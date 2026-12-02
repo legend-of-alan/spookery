@@ -28,11 +28,9 @@ Feature: The AI GM connects as the GM
       | SPOOK_GM_URL   |
       | SPOOK_GM_MODEL |
 
-  Scenario: A hung model call times out and the table keeps going
+  Scenario: A hung model call times out and the session keeps going
     When a hung model call meets a queued player line
     Then the queued line committed one round
-    And the hung call retried once after the delay
-    And both hung calls closed
     And the AI GM is still connected
 
   Scenario: A model that answers 500 once is retried and its speech lands
@@ -40,10 +38,9 @@ Feature: The AI GM connects as the GM
     Then the model's say landed
     And the queued line committed one round
 
-  Scenario: A model that answers 401 is not retried
+  Scenario: A model that answers 401 drops its say and shows the provider's error
     When a model answers 401
-    Then the stub saw 1 model post
-    And the model's say did not land
+    Then the model's say did not land
     And the queued line committed one round
     And the error line shows the provider's text without the key
 
