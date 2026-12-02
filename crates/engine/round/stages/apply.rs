@@ -1,23 +1,24 @@
 //! Start each action: gate it again, pay for it, and end it now or leave it pending.
 
-use crate::canon::map::Exit;
-use crate::canon::Canon;
-use crate::ecs::{self, component, PendingAction, Presence};
+use crate::entity;
+use crate::game::component::{self, PendingAction};
 use crate::intent::Intent;
+use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::rule::Rule;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
+use crate::rules::exit::Exit;
 use crate::rules::expand::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
-use crate::rules::rule::Rule;
 use crate::rules::travel;
 use crate::store::records::Step;
 use crate::Reason;
 
+use crate::round;
 use crate::round::stages::pick::{Candidate, Resolution};
 use crate::round::stages::triggers;
-use crate::round::{self, Ledger};
 
 /// What became of one rule's effects in `land`.
 pub(crate) enum Landing {
@@ -28,143 +29,121 @@ pub(crate) enum Landing {
 }
 
 pub(crate) fn run(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
-    candidates: Vec<Candidate>,
-    clock: &round::Time,
-    dice: &mut round::Dice,
-    ledger: &mut Ledger,
+    round: &mut round::Round<'_>,
+    candidates: Vec<Candidate<'_>>,
+    time: &round::Time,
 ) {
-    let max_npcs = canon.budget.max_npcs_acting;
+    let max_npcs = round.defs.budget.max_npcs_acting;
     let mut slots = 0u64;
     let mut keys_spent = false;
     for Candidate { intent, resolution } in candidates {
         let intent = &intent;
-        let is_pc = |id| world.actors().get::<component::ControlType>(id).is_pc();
-        let spends_slot = intent.actor_id.as_ref().is_some_and(|id| !is_pc(id));
+        let entity_id = intent.actor_id.clone().map(entity::Id::Actor);
+        let reader = round.world.reader();
+        let is_pc = |id| reader.get::<component::ControlType>(id).is_pc();
+        let spends_slot = entity_id.as_ref().is_some_and(|id| !is_pc(id));
         if keys_spent || (spends_slot && slots >= max_npcs) {
             let refusal = gate::Refusal::new(intent, Reason::Budget);
-            refuse(world, ledger, intent, refusal);
+            refuse(round, intent, refusal);
             continue;
         }
-        let point = world.build_savepoint();
+        let savepoint = round.world.build_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
-                let context = Context::new(canon, world, presence, intent);
+                let context = Context::new(round.defs, &round.world, round.presence, intent);
                 if let Err(refusal) = gate::admit(&context, rule, None) {
-                    refuse(world, ledger, intent, refusal);
+                    refuse(round, intent, refusal);
                     continue;
                 }
-                let at = clock.world_time_before;
-                start(canon, world, presence, intent, rule, at, dice, ledger)
+                let at_ticks = time.world_time_before;
+                start(round, intent, rule, at_ticks)
             }
-            Resolution::Cancel => cancel(canon, world, presence, intent, ledger),
+            Resolution::Cancel => cancel(round, intent),
             Resolution::Refused(refusal) => {
-                refuse(world, ledger, intent, refusal);
+                refuse(round, intent, refusal);
                 continue;
             }
         };
         match landing {
             Landing::Landed if spends_slot => slots += 1,
             Landing::Landed => {}
-            Landing::Refused => world.rollback(point),
+            Landing::Refused => round.world.rollback(savepoint),
             Landing::OverBudget => {
-                world.rollback(point);
+                round.world.rollback(savepoint);
                 keys_spent = true;
             }
         }
-        triggers::run(canon, world, presence, dice, ledger);
+        triggers::run(round);
     }
 }
 
-/// Start an action at tick `at`: pay the start cost and the exit's, and count the act when the
+/// Start an action at `at_ticks`: pay the start cost and the exit's, and count the act when the
 /// rule asks. An action that takes no time ends now. One that takes time is left pending
 /// until its ticks pass, and a walk puts the actor on the exit, in neither place.
-#[allow(clippy::too_many_arguments)]
-fn start(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
-    intent: &Intent,
-    rule: &Rule,
-    at: u64,
-    dice: &mut round::Dice,
-    ledger: &mut Ledger,
-) -> Landing {
-    let context = Context::new(canon, world, presence, intent);
+fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
+    let context = Context::new(round.defs, &round.world, round.presence, intent);
     let exit = travel::find_exit(&context, rule).ok().flatten();
     let ticks = match travel::read_span_ticks(&context, rule) {
         Ok(ticks) => ticks,
-        Err(code) => {
-            refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-            return classify_landing(code);
+        Err(reason) => {
+            refuse(round, intent, gate::Refusal::new(intent, reason));
+            return classify_landing(reason);
         }
     };
     let mut costs = rule
         .start_cost
         .iter()
         .chain(exit.map(|exit| &exit.path_def.cost));
-    let mut started = costs.try_for_each(|cost| cost::pay(canon, world, presence, intent, cost));
+    let mut started = costs
+        .try_for_each(|cost| cost::pay(round.defs, &mut round.world, round.presence, intent, cost));
     if rule.start_counts_as_act {
-        started = started.and_then(|()| count_act(world, presence, intent));
+        started = started.and_then(|()| count_act(round, intent));
     }
     if ticks > 0 {
-        let until = at + ticks;
-        started =
-            started.and_then(|()| pend(canon, world, presence, intent, rule, exit, until, ledger));
+        let until_ticks = at_ticks + ticks;
+        started = started.and_then(|()| pend(round, intent, rule, exit, until_ticks));
     }
-    if let Err(code) = started {
-        refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-        return classify_landing(code);
+    if let Err(reason) = started {
+        refuse(round, intent, gate::Refusal::new(intent, reason));
+        return classify_landing(reason);
     }
     if ticks > 0 {
-        ledger.extra_steps.push(Step::Rule(rule.id.clone()));
+        round.ledger.extra_steps.push(Step::Rule(rule.id.clone()));
         return Landing::Landed;
     }
-    end(canon, world, presence, intent, rule, at, dice, ledger)
+    end(round, intent, rule, at_ticks)
 }
 
 /// Drop the actor's action under way, with no refund, if the gate still allows it now. Its
 /// end never runs.
-fn cancel(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
-    intent: &Intent,
-    ledger: &mut Ledger,
-) -> Landing {
-    let context = Context::new(canon, world, presence, intent);
+fn cancel(round: &mut round::Round<'_>, intent: &Intent) -> Landing {
+    let context = Context::new(round.defs, &round.world, round.presence, intent);
     if let Err(refusal) = gate::admit_cancel(&context) {
-        refuse(world, ledger, intent, refusal);
+        refuse(round, intent, refusal);
         return Landing::Refused;
     }
-    let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId);
-    match actor_id.and_then(|id| (world.actors_mut().get_mut::<component::Act>(id)).take_pending())
-    {
+    let entity_id = (intent.actor_id.clone().map(entity::Id::Actor)).ok_or(Reason::UnknownId);
+    match entity_id.and_then(|id| (round.world.get_mut::<component::Act>(&id)).take_pending()) {
         Ok(_) => Landing::Landed,
-        Err(code) => {
-            refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-            classify_landing(code)
+        Err(reason) => {
+            refuse(round, intent, gate::Refusal::new(intent, reason));
+            classify_landing(reason)
         }
     }
 }
 
-/// Leave `rule` pending until tick `until`. A walk first puts the actor on its path.
-#[allow(clippy::too_many_arguments)]
+/// Leave `rule` pending until `until_ticks`. A walk first puts the actor on its path.
 fn pend(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
+    round: &mut round::Round<'_>,
     intent: &Intent,
     rule: &Rule,
     exit: Option<Exit<'_>>,
-    until: u64,
-    ledger: &mut Ledger,
+    until_ticks: u64,
 ) -> Result<(), Reason> {
     let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
+    let entity_id = entity::Id::Actor(actor_id.clone());
     if let Some(exit) = exit {
-        let from = world.actors().get::<component::Place>(actor_id).get();
+        let from = (round.world.reader().get::<component::Position>(&entity_id)).get();
         let kind = effect::Kind::Move {
             actor_id: actor_id.clone(),
             from: from.ok_or(Reason::UnknownId)?.clone(),
@@ -172,83 +151,82 @@ fn pend(
             arrived_at: None,
         };
         let effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);
-        effect.clone().apply(canon, world, presence, intent)?;
-        ledger.effects.push(effect);
+        effect
+            .clone()
+            .apply(round.defs, &mut round.world, round.presence, intent)?;
+        round.ledger.effects.push(effect);
     }
-    let pending = PendingAction {
+    let pending_action = PendingAction {
         verb: intent.verb_id.clone(),
         source: intent.source,
         target: intent.target.clone(),
         rule: rule.id.clone(),
     };
-    (world.actors_mut().get_mut::<component::Act>(actor_id)).set_busy(until, Some(pending))
+    (round.world.get_mut::<component::Act>(&entity_id)).set_busy(until_ticks, Some(pending_action))
 }
 
-/// End an action at tick `at`: pay the end cost, count the act when the rule asks, keep
+/// End an action at `at_ticks`: pay the end cost, count the act when the rule asks, keep
 /// the actor busy through the rule's cooldown, then land every effect the rule expands to, a
-/// walk's arrival stamped `at`. A refusal is journaled and the round goes on.
-#[allow(clippy::too_many_arguments)]
+/// walk's arrival stamped `at_ticks`. A refusal is journaled and the round goes on.
 pub(crate) fn end(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
+    round: &mut round::Round<'_>,
     intent: &Intent,
     rule: &Rule,
-    at: u64,
-    dice: &mut round::Dice,
-    ledger: &mut Ledger,
+    at_ticks: u64,
 ) -> Landing {
-    let context = Context::new(canon, world, presence, intent);
-    let roller = dice.build_roller(ledger, &rule.id, intent.actor_id.as_ref());
-    let mut expansion = match expand::expand(&context, rule, Cause::End, roller) {
+    let context = Context::new(round.defs, &round.world, round.presence, intent);
+    let (ledger, actor_id) = (&mut round.ledger, intent.actor_id.as_ref());
+    let mut roller = round.dice.build_roller(ledger, &rule.id, actor_id);
+    let mut expansion = match expand::expand(&context, rule, Cause::End, &mut roller) {
         Ok(expansion) => expansion,
-        Err(code) => {
-            refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-            return classify_landing(code);
+        Err(reason) => {
+            refuse(round, intent, gate::Refusal::new(intent, reason));
+            return classify_landing(reason);
         }
     };
     for effect in &mut expansion.effects {
         if let effect::Kind::Move { arrived_at, .. } = &mut effect.kind {
-            *arrived_at = Some(at);
+            *arrived_at = Some(at_ticks);
         }
     }
-    let point = world.build_savepoint();
+    let savepoint = round.world.build_savepoint();
     let mut ended = match &rule.end_cost {
-        Some(cost) => cost::pay(canon, world, presence, intent, cost),
+        Some(cost) => cost::pay(round.defs, &mut round.world, round.presence, intent, cost),
         None => Ok(()),
     };
     if rule.end_counts_as_act {
-        ended = ended.and_then(|()| count_act(world, presence, intent));
+        ended = ended.and_then(|()| count_act(round, intent));
     }
     if rule.cooldown_ticks > 0 {
         ended = ended.and_then(|()| {
             let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
-            let mut actors = world.actors_mut();
-            (actors.get_mut::<component::Act>(actor_id)).set_busy(at + rule.cooldown_ticks, None)
+            let entity_id = entity::Id::Actor(actor_id.clone());
+            (round.world.get_mut::<component::Act>(&entity_id))
+                .set_busy(at_ticks + rule.cooldown_ticks, None)
         });
     }
-    if let Err(code) = ended {
-        world.rollback(point);
-        refuse(world, ledger, intent, gate::Refusal::new(intent, code));
-        return classify_landing(code);
+    if let Err(reason) = ended {
+        round.world.rollback(savepoint);
+        refuse(round, intent, gate::Refusal::new(intent, reason));
+        return classify_landing(reason);
     }
-    let landing = land(canon, world, presence, intent, rule, expansion, ledger);
+    let landing = land(round, intent, rule, expansion);
     if !matches!(landing, Landing::Landed) {
-        world.rollback(point);
+        round.world.rollback(savepoint);
     }
     landing
 }
 
-fn count_act(world: &mut ecs::World, presence: &Presence, intent: &Intent) -> Result<(), Reason> {
+fn count_act(round: &mut round::Round<'_>, intent: &Intent) -> Result<(), Reason> {
     let actor_id = intent.actor_id.as_ref().ok_or(Reason::UnknownId)?;
-    let round_index = world.round_index;
-    let mut actors = world.actors_mut();
-    (actors.get_mut::<component::Act>(actor_id)).count(round_index, presence.players)
+    let round_index = round.world.round_index;
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    (round.world.get_mut::<component::Act>(&entity_id)).count(round_index, round.presence.players)
 }
 
 /// A refusal over the key budget spends the round's keys; any other refuses only this intent.
-fn classify_landing(code: Reason) -> Landing {
-    if code == Reason::Budget {
+fn classify_landing(reason: Reason) -> Landing {
+    if reason == Reason::Budget {
         Landing::OverBudget
     } else {
         Landing::Refused
@@ -258,57 +236,58 @@ fn classify_landing(code: Reason) -> Landing {
 /// The one landing for a rule's effects: an action's end or a change rule. Under one
 /// savepoint it writes each effect. A failed write rolls back and refuses the intent;
 /// otherwise the effects and the rolls are kept and the rule takes its `Rule` step. The
-/// expansion's `Cause` decides the steps and who hears a refusal.
+/// expansion's `Cause` decides the steps and who gets a refusal.
 pub(crate) fn land(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
+    round: &mut round::Round<'_>,
     intent: &Intent,
     rule: &Rule,
     expansion: Expansion,
-    ledger: &mut Ledger,
 ) -> Landing {
     let cause = expansion.cause;
-    let point = world.build_savepoint();
+    let savepoint = round.world.build_savepoint();
     let written = expansion.effects.iter().try_for_each(|effect| {
-        effect.clone().apply(canon, world, presence, intent)?;
+        effect
+            .clone()
+            .apply(round.defs, &mut round.world, round.presence, intent)?;
         match cause {
-            Cause::End => ledger.extra_steps.push(Step::EffectApplied),
+            Cause::End => round.ledger.extra_steps.push(Step::EffectApplied),
             Cause::Trigger => {}
         }
         Ok(())
     });
-    if let Err(code) = written {
-        world.rollback(point);
-        let refusal = gate::Refusal::new(intent, code);
+    if let Err(reason) = written {
+        round.world.rollback(savepoint);
+        let refusal = gate::Refusal::new(intent, reason);
         match cause {
-            Cause::End => refuse(world, ledger, intent, refusal),
-            Cause::Trigger => ledger.refused.push(refusal),
+            Cause::End => refuse(round, intent, refusal),
+            Cause::Trigger => round.ledger.refusals.push(refusal),
         }
-        return classify_landing(code);
+        return classify_landing(reason);
     }
-    ledger.effects.extend(expansion.effects);
-    ledger.report_roll(expansion.rolled, intent.actor_id.as_ref());
-    ledger.reports.extend(expansion.reports);
-    ledger.extra_steps.push(Step::Rule(rule.id.clone()));
+    round.ledger.effects.extend(expansion.effects);
+    round
+        .ledger
+        .report_roll(expansion.rolled, intent.actor_id.as_ref());
+    round.ledger.reports.extend(expansion.reports);
+    round.ledger.extra_steps.push(Step::Rule(rule.id.clone()));
     Landing::Landed
 }
 
-/// Journal the refusal, and tell its code and detail to the actor when that is a player.
-pub(crate) fn refuse(
-    world: &ecs::World,
-    ledger: &mut Ledger,
-    intent: &Intent,
-    refusal: gate::Refusal,
-) {
-    let actor_id = intent.actor_id.as_ref();
-    if let Some(actor_id) =
-        actor_id.filter(|id| world.actors().get::<component::ControlType>(id).is_pc())
-    {
-        ledger.reports.push(roll::Report::Refused {
+/// Add the refusal to the ledger, and report it to the actor when that is a player.
+pub(crate) fn refuse(round: &mut round::Round<'_>, intent: &Intent, refusal: gate::Refusal) {
+    let is_pc = |id: &ActorId| {
+        let entity_id = entity::Id::Actor(id.clone());
+        (round
+            .world
+            .reader()
+            .get::<component::ControlType>(&entity_id))
+        .is_pc()
+    };
+    if let Some(actor_id) = intent.actor_id.as_ref().filter(|id| is_pc(id)) {
+        round.ledger.reports.push(roll::Report::Refused {
             actor_id: actor_id.clone(),
             refusal: refusal.clone(),
         });
     }
-    ledger.refused.push(refusal);
+    round.ledger.refusals.push(refusal);
 }

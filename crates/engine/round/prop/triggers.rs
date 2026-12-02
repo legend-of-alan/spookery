@@ -24,6 +24,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use crate::entity;
 use crate::rules::effect;
 use crate::session;
 use crate::store::journal;
@@ -108,8 +109,7 @@ fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
     let mut nets: Vec<(&str, i64)> = Vec::new();
     for effect in &record.effects {
         let effect::Kind::Item {
-            actor_id,
-            place,
+            entity_id,
             id,
             delta,
             ..
@@ -117,7 +117,7 @@ fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
         else {
             continue;
         };
-        if place.is_some() || *actor_id != Some("rowan".into()) || id != "lamp_oil" {
+        if *entity_id != entity::Id::Actor("rowan".into()) || id != "lamp_oil" {
             continue;
         }
         match nets

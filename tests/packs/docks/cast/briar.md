@@ -2,6 +2,9 @@
 schema: cast
 id: briar
 control_type: npc
+place: gate_yard
+meter_bases:
+  might: 2
 name: Briar
 idle:
   eligible: true

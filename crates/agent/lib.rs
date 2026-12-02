@@ -23,7 +23,6 @@ use crate::context::ClientState;
 pub use crate::model::{CompletionError, Model, ToolCall};
 use crate::protocol::{ClientMessage, CommitArgs, Refusal, ServerBody};
 use crate::turn::Turn;
-pub use crate::turn::MAX_MODEL_CALLS;
 
 /// Why `run` stopped before the host closed the connection. Display is the line the client prints.
 #[derive(Clone, Debug, PartialEq, Eq)]

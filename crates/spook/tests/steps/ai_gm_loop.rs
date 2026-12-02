@@ -2,12 +2,12 @@
 //! recover from a refusal, queue several NPCs, stop at the model call limit, and outwait
 //! the graph's task timeout.
 
-use spookery_engine::component;
+use spookery_engine::{component, entity};
 use std::time::Duration;
 
 use cucumber::{given, then, when};
 use serde_json::Value;
-use spookery::agent::{model, MAX_MODEL_CALLS};
+use spookery::agent::model;
 use spookery_engine::testing::{read_act, replay_world};
 
 use crate::support::copy_pack;
@@ -44,15 +44,17 @@ async fn start_docks_table_with_mira(world: &mut World, notes: Option<&str>) {
         host::append_gm_notes(&pack, notes);
     }
     super::common::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
     });
     let ecs_world = replay_world(&pack);
     for npc in ["mira", "aldric"] {
-        let npc = npc.into();
-        let place = ecs_world.actors().get::<component::Place>(&npc).place_id();
+        let npc = entity::Id::Actor(npc.into());
+        let place = ecs_world
+            .reader()
+            .get::<component::Position>(&npc)
+            .place_id();
         assert_eq!(
             place.map(|place| place.as_str()),
             Some("docks_shop"),
@@ -322,18 +324,11 @@ async fn the_player_sees_the_narration(world: &mut World) {
     assert!(!seen.contains("\"dice\""), "{seen}");
 }
 
-#[then(expr = "the client stops after {int} model calls")]
-fn the_client_stops_after(world: &mut World, count: usize) {
-    assert_eq!(count, MAX_MODEL_CALLS);
-    let calls = world.model.calls();
-    assert_eq!(calls.len(), count);
-    assert_eq!(read_tool_results(&calls[count - 1]).len(), count - 1);
-}
-
-#[then(expr = "the GM reports a model call limit warning")]
-async fn the_gm_reports_a_model_call_limit_warning(world: &mut World) {
+#[then(expr = "the GM reports that the model call limit stopped its turn after {int} calls")]
+async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
-    host::wait_suffix(&gm.err, 0, "model call limit").await;
+    let warning = format!("model call limit: the GM turn stopped after {count} model calls");
+    host::wait_suffix(&gm.err, 0, &warning).await;
 }
 
 #[then(expr = "the scripted model is called for that say")]

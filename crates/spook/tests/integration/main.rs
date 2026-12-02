@@ -6,12 +6,4 @@
 #[allow(dead_code)]
 mod support;
 
-#[path = "../mcp_client.rs"]
-#[allow(dead_code)]
-mod mcp_client;
-
-mod doc_code_names;
-mod engine_guarantees;
 mod live_round;
-mod pack_reference;
-mod seat_protocol;

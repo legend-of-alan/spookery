@@ -13,18 +13,20 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
 
-use crate::canon::{self, story, Canon};
-use crate::ecs::change::{self, Change, ChangeValue};
-use crate::ecs::component::meter::{self, Meter};
-use crate::ecs::component::modifier;
-use crate::ecs::component::{self, ActorLocation, Component};
-use crate::ecs::id::ActorId;
-use crate::ecs::{self, Presence, WindowCount};
+use crate::ecs::{self, Component as _};
 use crate::entity;
+use crate::game::change::{self, Change, ChangeValue};
+use crate::game::component::{self, Meter, Position, WindowCount};
+use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
+use crate::loader;
+use crate::pack_defs;
+use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::PackDefs;
 use crate::rules::effect::{self, Effect};
+use crate::rules::{meter, net_change};
 use crate::session;
 use crate::store::save;
 use crate::testing::copy_pack;
@@ -51,7 +53,7 @@ enum Step {
     Act(u32),
     ResetIdleWindowCount,
     Busy(bool),
-    NoteExits,
+    WriteVisits,
     SeeExits(bool),
     Advance,
 }
@@ -62,38 +64,40 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let path = pack.0.join("state/save.yaml");
     let text = std::fs::read_to_string(&path).expect("the docks save");
     assert!(
-        !text.contains("\n    docks_street:"),
+        !text.contains("\n  \"place:docks_street\":"),
         "the street holds something"
     );
-    let mouse_items = "\n  items:\n    harbormouse:\n      tonic: 1\n";
-    let actor_items = &format!("{mouse_items}    mira:\n      brass_key: 1\n");
+    let mouse_items = "\nitems:\n  harbormouse:\n    tonic: 1\n";
+    let actor_items = &format!("{mouse_items}  mira:\n    brass_key: 1\n");
     let edited = text.replacen(mouse_items, actor_items, 1);
     assert!(edited.contains(actor_items), "Mira holds no key");
     let edited = save::parse(&edited).expect("the edited save reads");
     let edited = save::emit(&edited).expect("the edited save writes");
     std::fs::write(&path, edited).expect("write the save");
     let opened = session::Session::open(&pack.0).expect("docks pack opens");
-    let mut canon = canon::load(&pack.0).expect("the docks canon");
-    canon.budget.max_state_keys_mutated = 1000;
-    let key = canon.items.get_mut("brass_key").expect("the brass key");
+    let mut defs = loader::run(&pack.0).expect("the docks defs");
+    defs.budget.max_state_keys_mutated = 1000;
+    let key = defs.items.get_mut("brass_key").expect("the brass key");
     key.tags.push("weapon".to_string());
-    let tale = story::Def {
+    let tale = pack_defs::story::Def {
+        flag_ids: Vec::new(),
+        meter_bases: BTreeMap::new(),
         name: "tale".to_string(),
     };
-    canon.stories.insert("tale".into(), tale);
-    let fatigue = modifier::Def {
-        meter: "vigor".to_string(),
+    defs.stories.insert("tale".into(), tale);
+    let fatigue = pack_defs::modifier::Def {
+        meter_id: "vigor".to_string(),
         max_stacks: 2,
         hidden: false,
     };
-    canon.modifiers.insert("fatigue".to_string(), fatigue);
+    defs.modifiers.insert("fatigue".to_string(), fatigue);
     let carried = [
         (entity::Id::Place("docks_street".into()), "glow"),
         (entity::Id::Story("tale".into()), "tension"),
-        (entity::Id::Global, "tide"),
+        (entity::Id::World, "tide"),
     ];
-    for (entity_id, key) in &carried {
-        let def = meter::Def {
+    for (entity_id, meter_id) in &carried {
+        let def = pack_defs::meter::Def {
             name: String::new(),
             min: 0,
             base_cap: 10,
@@ -103,185 +107,184 @@ fn nested_rollbacks_put_the_save_back_exactly() {
             entity_id: Some(entity_id.clone()),
         };
         match entity_id {
-            entity::Id::Global => canon.world_meters.insert(key.to_string(), def),
-            _ => canon.meters.insert(key.to_string(), def),
+            entity::Id::World => defs.world_meters.insert(meter_id.to_string(), def),
+            _ => defs.meters.insert(meter_id.to_string(), def),
         };
     }
     let opened_save = save::emit(opened.world()).expect("the docks save writes");
-    let mut world = parse_world(&opened_save, &Arc::new(canon));
-    for (entity_id, key) in &carried {
-        let def = world.canon().get_meter_def(entity_id.as_ref(), key);
-        let base = Meter::at_base(def.expect("the meter's def"));
-        let put = (world.entities_mut().get_mut::<Meter>(entity_id)).set(key, Some(base));
+    let mut world = parse_world(&opened_save);
+    let tale_id = entity::Id::Story("tale".into());
+    world
+        .writer()
+        .spawn_empty(&tale_id)
+        .expect("the tale is spawned");
+    for (entity_id, meter_id) in &carried {
+        let def = defs.get_meter_def(entity_id, meter_id);
+        let base = Some(Meter::from_def(def.expect("the meter's def")));
+        let put = world
+            .writer()
+            .get_mut::<Meter>(entity_id)
+            .set(meter_id, base);
         put.expect("the meter goes on");
     }
-    world.accept();
+    world.writer().accept();
     let start_save = save::emit(&world).expect("the start save writes");
     let mut runner = TestRunner::new(build_runner_config());
     runner
         .run(&prop::collection::vec(pick_step(), 1..40), |steps| {
-            play_steps(&start_save, world.canon(), &steps)
+            play_steps(&start_save, &defs, &steps)
         })
         .unwrap_or_else(|err| panic!("rollback property failed: {err}"));
 }
 
 /// A savepoint, with the save text and the counted keys as they were when it was taken.
-struct Open {
-    point: crate::ecs::Savepoint,
+struct OpenSavepoint {
+    savepoint: ecs::Savepoint<Save>,
     saved: String,
-    keys: usize,
+    key_count: usize,
 }
 
-fn play_steps(start_save: &str, canon: &Arc<Canon>, steps: &[Step]) -> Result<(), TestCaseError> {
+fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
-    let mut world = parse_world(start_save, canon);
-    world.open_round();
+    let mut world = parse_world(start_save);
+    let mut world = world.writer();
+    world.open_round(defs.budget.max_state_keys_mutated);
     let intent = build_mira_intent();
-    let mira = ActorId::from("mira");
-    let open_at = |world: &ecs::World| Open {
-        point: world.build_savepoint(),
+    let mira = entity::Id::Actor("mira".into());
+    let build_open_savepoint = |world: &ecs::World<Save>| OpenSavepoint {
+        savepoint: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
-        keys: world.read_key_count(),
+        key_count: world.read_key_count(),
     };
-    let mut open = vec![open_at(&world)];
-    let mut taken = parse_world(start_save, canon);
+    let mut open_savepoints = vec![build_open_savepoint(&world)];
+    let mut taken = parse_world(start_save);
     for (index, step) in steps.iter().enumerate() {
         match step {
-            Step::Savepoint => open.push(open_at(&world)),
-            Step::Rollback if open.len() > 1 => {
-                let at = open.pop().expect("an open savepoint");
-                roll_back(&mut world, at)?;
+            Step::Savepoint => open_savepoints.push(build_open_savepoint(&world)),
+            Step::Rollback if open_savepoints.len() > 1 => {
+                let open_savepoint = open_savepoints.pop().expect("an open savepoint");
+                roll_back(&mut world, open_savepoint)?;
             }
             Step::Rollback => {}
-            Step::Take if open.len() == 1 => {
-                let changes = world.take_changes();
-                every_moved_meter_is_reported(&taken, &world, &changes)?;
-                taken = parse_world(&save::emit(&world).expect("the save writes"), canon);
+            Step::Take if open_savepoints.len() == 1 => {
+                let changes = net_change::take(defs, &mut world);
+                check_changed_meters_reported(defs, &taken, &world, &changes)?;
+                taken = parse_world(&save::emit(&world).expect("the save writes"));
             }
             Step::Take => {}
             Step::Expire => {
-                let _ = world.actors_mut().expire_modifiers(u64::MAX);
+                let _ = world.expire_modifiers(u64::MAX);
             }
             Step::Act(players) => {
-                let _ = world
-                    .actors_mut()
-                    .get_mut::<component::Act>(&mira)
-                    .count(1, *players);
+                let _ = world.get_mut::<component::Act>(&mira).count(1, *players);
             }
             Step::ResetIdleWindowCount => {
-                let _ = (world.actors_mut()).reset_window_count(WindowCount::Idle);
+                let _ = world.reset_window_count(WindowCount::Idle);
             }
             Step::Busy(true) => {
-                let _ = world
-                    .actors_mut()
-                    .get_mut::<component::Act>(&mira)
-                    .set_busy(9, None);
+                let _ = world.get_mut::<component::Act>(&mira).set_busy(9, None);
             }
             Step::Busy(false) => {
-                let _ = world
-                    .actors_mut()
-                    .get_mut::<component::Act>(&mira)
-                    .take_pending();
+                let _ = world.get_mut::<component::Act>(&mira).take_pending();
             }
-            Step::NoteExits => {
-                let _ = crate::rules::travel::note_exits(canon, &mut world);
+            Step::WriteVisits => {
+                let _ = crate::rules::travel::write_visits(defs, &mut world);
             }
             Step::Advance => {
                 let wall = format!("wall {index}");
-                let _ = crate::round::stages::advance::run(canon, &mut world, &nobody, &wall);
+                let _ = crate::round::stages::advance::run(defs, &mut world, &nobody, &wall);
                 let _ = world.bump_state_rev();
             }
             Step::SeeExits(both) => {
                 let exits = ["docks_street", "stairs"][..if *both { 2 } else { 1 }].iter();
                 let exits = exits.map(|exit| exit.to_string()).collect();
-                let mut actors = world.actors_mut();
-                let _ = (actors.get_mut::<component::Visit>(&mira)).set("docks_shop", exits);
+                let _ = (world.get_mut::<component::Visit>(&mira)).set("docks_shop", exits);
             }
             _ => {
                 let effect = build_effect(&world, step, index);
-                let _ = effect.apply(canon, &mut world, &nobody, &intent);
+                let _ = effect.apply(defs, &mut world, &nobody, &intent);
             }
         }
     }
-    while let Some(at) = open.pop() {
-        roll_back(&mut world, at)?;
+    while let Some(open_savepoint) = open_savepoints.pop() {
+        roll_back(&mut world, open_savepoint)?;
     }
-    if !world.take_changes().is_empty() {
+    if !net_change::take(defs, &mut world).is_empty() {
         return Err(TestCaseError::fail("a rolled-back write is still reported"));
     }
     Ok(())
 }
 
-fn roll_back(world: &mut ecs::World, at: Open) -> Result<(), TestCaseError> {
-    world.rollback(at.point);
+fn roll_back(
+    world: &mut ecs::Writer<'_, Save>,
+    open_savepoint: OpenSavepoint,
+) -> Result<(), TestCaseError> {
+    world.rollback(open_savepoint.savepoint);
     let now = save::emit(world).expect("the save writes");
-    if now != at.saved {
+    if now != open_savepoint.saved {
         return Err(TestCaseError::fail(format!(
             "the rollback left\n{now}\ninstead of\n{}",
-            at.saved
+            open_savepoint.saved
         )));
     }
-    if world.read_key_count() != at.keys {
+    if world.read_key_count() != open_savepoint.key_count {
         return Err(TestCaseError::fail(format!(
             "the rollback left {} keys counted instead of {}",
             world.read_key_count(),
-            at.keys
+            open_savepoint.key_count
         )));
     }
     Ok(())
 }
 
-/// Every actor meter whose value differs between `taken` and `now` is in `changes`, with the
+/// Every meter whose value differs between `taken` and `now` is in `changes`, with the
 /// value it had at the last take and the value it has now.
-fn every_moved_meter_is_reported(
-    taken: &ecs::World,
-    now: &ecs::World,
+fn check_changed_meters_reported(
+    defs: &PackDefs,
+    taken: &ecs::World<Save>,
+    now: &ecs::World<Save>,
     changes: &[Change],
 ) -> Result<(), TestCaseError> {
-    let read = |world: &ecs::World, actor_id: &ActorId, key: &str| {
-        let value = modifier::read_value(world.actors(), actor_id, key);
+    let read_value = |world: &ecs::World<Save>, entity_id: &entity::Id, meter_id: &str| {
+        let value = meter::read_value(defs, world, entity_id, meter_id);
         value.ok().map(ChangeValue::Number)
     };
-    let meters = now.actors().query::<&Meter>();
-    for (actor_id, key, _) in meters.iter().flat_map(|entry| entry.iter_with_id()) {
-        let (before, after) = (read(taken, actor_id, key), read(now, actor_id, key));
+    let meters = now.reader().query::<&Meter>();
+    for (entity_id, meter_id, _) in meters.iter().flat_map(|(_, meters)| meters.iter_with_id()) {
+        let (before, after) = (
+            read_value(taken, entity_id, meter_id),
+            read_value(now, entity_id, meter_id),
+        );
         if before == after {
             continue;
         }
-        let moved = Change {
-            key: change::Key::new(Meter::ID, entity::IdRef::Actor(actor_id), Some(key)),
+        let expected_change = Change {
+            key: change::Key::new(Meter::ID, entity_id, Some(meter_id)),
             before,
             after,
         };
-        if !changes.contains(&moved) {
+        if !changes.contains(&expected_change) {
             return Err(TestCaseError::fail(format!(
-                "{moved:?} is missing from {changes:?}"
+                "{expected_change:?} is missing from {changes:?}"
             )));
         }
     }
     Ok(())
 }
 
-fn build_effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
+fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
     let mira = ActorId::from("mira");
     let kind = match step {
-        Step::Item(entity_id, id, delta) => {
-            let (actor_id, place) = match entity_id {
-                entity::Id::Actor(id) => (Some(id.clone()), None),
-                _ => (None, Some("docks_shop".into())),
-            };
-            effect::Kind::Item {
-                actor_id,
-                place,
-                id: id.to_string(),
-                delta: *delta,
-                max: None,
-            }
-        }
-        Step::Meter(entity_id, key, delta) => effect::Kind::Meter {
-            entity: entity_id.clone(),
-            key: key.to_string(),
-            write: meter::Write::Offset(*delta),
+        Step::Item(entity_id, id, delta) => effect::Kind::Item {
+            entity_id: entity_id.clone(),
+            id: id.to_string(),
+            delta: *delta,
+            max: None,
+        },
+        Step::Meter(entity_id, meter_id, delta) => effect::Kind::Meter {
+            entity_id: entity_id.clone(),
+            meter_id: meter_id.to_string(),
+            write: component::meter::Write::Offset(*delta),
         },
         Step::Fatigue(add) => effect::Kind::Modifier {
             actor_id: mira,
@@ -289,17 +292,20 @@ fn build_effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
             add: *add,
             ticks: 3,
         },
-        Step::Flag(entity_id, key, value) => effect::Kind::Flag {
-            entity: entity_id.clone(),
-            key: key.to_string(),
+        Step::Flag(entity_id, flag_id, value) => effect::Kind::Flag {
+            entity_id: entity_id.clone(),
+            flag_id: flag_id.to_string(),
             value: *value,
         },
         Step::Walk(to) => effect::Kind::Move {
-            from: (world.actors().get::<component::Place>(&mira).get())
-                .cloned()
-                .unwrap_or_else(|| ActorLocation::Place("".into())),
+            from: (world
+                .reader()
+                .get::<Position>(&entity::Id::Actor(mira.clone())))
+            .get()
+            .cloned()
+            .unwrap_or_else(|| Position::Place("".into())),
             actor_id: mira,
-            to: ActorLocation::Place((*to).into()),
+            to: Position::Place((*to).into()),
             arrived_at: None,
         },
         Step::Wield(id) => effect::Kind::Wield {
@@ -320,7 +326,7 @@ fn build_effect(world: &ecs::World, step: &Step, index: usize) -> Effect {
         | Step::Act(_)
         | Step::ResetIdleWindowCount
         | Step::Busy(_)
-        | Step::NoteExits
+        | Step::WriteVisits
         | Step::SeeExits(_)
         | Step::Advance => {
             unreachable!("not an effect")
@@ -353,14 +359,14 @@ fn pick_step() -> impl Strategy<Value = Step> {
         (entity::Id::Actor("bram".into()), "vigor"),
         (entity::Id::Place("docks_street".into()), "glow"),
         (entity::Id::Story("tale".into()), "tension"),
-        (entity::Id::Global, "tide"),
+        (entity::Id::World, "tide"),
     ];
     let flags = vec![
         (entity::Id::Actor("mira".into()), "wary"),
         (entity::Id::Place("docks_street".into()), "lit"),
         (entity::Id::Place("docks_street".into()), "busy"),
         (entity::Id::Story("tale".into()), "told"),
-        (entity::Id::Global, "rung"),
+        (entity::Id::World, "rung"),
         (entity::Id::Path("docks_shop.stairs".into()), "open"),
     ];
     prop_oneof![
@@ -370,11 +376,11 @@ fn pick_step() -> impl Strategy<Value = Step> {
         1 => (entity_id, select(vec!["lamp_oil", "brass_key"]), -3i64..=3)
             .prop_map(|(entity_id, id, delta)| Step::Item(entity_id, id, delta)),
         2 => (select(meters), -2i64..=2)
-            .prop_map(|((entity_id, key), delta)| Step::Meter(entity_id, key, delta)),
+            .prop_map(|((entity_id, meter_id), delta)| Step::Meter(entity_id, meter_id, delta)),
         1 => (-2i64..=2).prop_map(Step::Fatigue),
         1 => Just(Step::Expire),
         2 => (select(flags), any::<bool>())
-            .prop_map(|((entity_id, key), value)| Step::Flag(entity_id, key, value)),
+            .prop_map(|((entity_id, flag_id), value)| Step::Flag(entity_id, flag_id, value)),
         1 => select(vec!["docks_shop", "docks_street", "mira_rooms"]).prop_map(Step::Walk),
         1 => select(vec!["brass_key", "lamp_oil"]).prop_map(Step::Wield),
         1 => Just(Step::Unwield),
@@ -382,7 +388,7 @@ fn pick_step() -> impl Strategy<Value = Step> {
         1 => (0u32..=1).prop_map(Step::Act),
         1 => Just(Step::ResetIdleWindowCount),
         1 => any::<bool>().prop_map(Step::Busy),
-        1 => Just(Step::NoteExits),
+        1 => Just(Step::WriteVisits),
         1 => any::<bool>().prop_map(Step::SeeExits),
         1 => Just(Step::Advance),
     ]

@@ -128,10 +128,11 @@ fn dropping_the_tonic_locks_the_loft(world: &mut World) {
     assert_ne!(text, next, "the loft exit was not locked");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write yard: {err}"));
     edit_save(&pack, |now| {
-        let mut paths = now.paths_mut();
-        (paths.get_mut::<spookery_engine::component::Flag>(&"gate_yard.loft".into()))
-            .set("open", true)
-            .unwrap();
+        (now.get_mut::<spookery_engine::component::Flag>(&spookery_engine::entity::Id::Path(
+            "gate_yard.loft".into(),
+        )))
+        .set("open", true)
+        .unwrap();
     });
     world.pack = Some(pack);
 }
@@ -154,7 +155,7 @@ async fn a_docks_table_with_a_strike_success_at_of(world: &mut World, success_at
     assert!(text.contains(from), "{text}");
     fs::write(&path, text.replacen(from, &to, 1))
         .unwrap_or_else(|err| panic!("write verbs: {err}"));
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     seat_gm_and_harbormouse(world, pack).await;
 }
 

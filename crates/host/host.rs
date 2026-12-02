@@ -85,7 +85,7 @@ pub(crate) struct Host {
     /// The `seq` of the last message sent.
     seq: u64,
     /// The pack's verbs, which are player commands too.
-    verbs: Vec<String>,
+    verb_ids: Vec<String>,
     /// Each send restarts the idle timer.
     idle: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
@@ -99,12 +99,12 @@ impl Host {
         idle: watch::Sender<u64>,
         out: Box<dyn Write>,
     ) -> Self {
-        let verbs = session.list_verbs();
+        let verb_ids = session.list_verb_ids();
         Self {
             session,
             seats: Seats::default(),
             seq: 0,
-            verbs,
+            verb_ids,
             idle,
             tool_call: None,
             out,
@@ -200,11 +200,11 @@ impl Host {
             .collect();
         let (mut open, mut taken, mut pc_names) = (Vec::new(), Vec::new(), BTreeMap::new());
         if seat == Seat::Player {
-            commands.extend(self.verbs.iter().cloned());
+            commands.extend(self.verb_ids.iter().cloned());
             (open, taken) = self.open_and_taken();
-            let canon = self.session.canon();
+            let defs = self.session.defs();
             let ids = open.iter().chain(&taken);
-            let name = |id: &String| canon.cast[id.as_str()].name.clone();
+            let name = |id: &String| defs.cast[id.as_str()].name.clone();
             pc_names = ids.map(|id| (id.clone(), name(id))).collect();
         }
         let hello = ServerMessage {
@@ -264,7 +264,7 @@ impl Host {
             args,
         } = body;
         let built_in = is_built_in(Seat::Player, &command);
-        if !built_in && !self.verbs.contains(&command) {
+        if !built_in && !self.verb_ids.contains(&command) {
             return self.reply(conn, id, ServerBody::Refused(Reason::Schema.into()));
         }
         if command == "claim" {
@@ -297,16 +297,17 @@ impl Host {
                 }
             }
             "help" if try_parse_args::<NoArgs>(&args).is_some() => {
-                match self.session.help(&presence, &actor_id) {
+                match self.session.build_help(&presence, &actor_id) {
                     Ok(commands) => ServerBody::Help { commands },
                     Err(code) => ServerBody::Refused(code.into()),
                 }
             }
-            "map" if try_parse_args::<NoArgs>(&args).is_some() => match self.session.map(&actor_id)
-            {
-                Ok(places) => ServerBody::Map { places },
-                Err(code) => ServerBody::Refused(code.into()),
-            },
+            "map" if try_parse_args::<NoArgs>(&args).is_some() => {
+                match self.session.build_map(&actor_id) {
+                    Ok(places) => ServerBody::Map { places },
+                    Err(code) => ServerBody::Refused(code.into()),
+                }
+            }
             "release" | "look" | "help" | "map" => ServerBody::Refused(Reason::Schema.into()),
             _ => match try_parse_args::<VerbArgs>(&args) {
                 Some(verb_args) => {
@@ -362,7 +363,7 @@ impl Host {
         if presence.actors_present.len() >= MAX_PLAYER_SEATS {
             return Err(Reason::SessionFull);
         }
-        let actor_id = self.session.find_pc(text)?.ok_or(Reason::Schema)?;
+        let actor_id = self.session.resolve_pc(text)?.ok_or(Reason::Schema)?;
         if presence.actors_present.contains(&actor_id) {
             return Err(Reason::SeatTaken);
         }
@@ -696,7 +697,7 @@ impl Host {
     }
 
     fn write_digest(&mut self, outputs: &[spookery_engine::round::Output]) {
-        let text = self.session.digest(outputs);
+        let text = self.session.render_digest(outputs);
         if !text.is_empty() {
             let _ = self.out.write_all(text.as_bytes());
             let _ = self.out.flush();

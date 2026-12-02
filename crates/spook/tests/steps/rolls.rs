@@ -1,5 +1,5 @@
-use spookery_engine::component;
 use spookery_engine::testing::replay_world;
+use spookery_engine::{component, entity};
 use std::fs;
 use std::path::Path;
 
@@ -134,7 +134,7 @@ async fn a_docks_table_where_mira_can_notice(world: &mut World) {
     let pack = copy_pack("docks", "npc-notice");
     world.pack = Some(pack.clone());
     common::add_verb(&pack, NOTICE_ROWS);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
     world.mark = host::read_player_mark(world);
 }
@@ -146,8 +146,7 @@ async fn a_docks_table_where_miras_vigor_contests_a_mark(world: &mut World) {
     common::add_verb(&pack, CONTESTED_MARK_ROW);
     set_vigor(&pack, "mira", MIRA_VIGOR);
     super::common::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
     });
@@ -169,7 +168,7 @@ fn an_engine_habit_attempts_for_mira(world: &mut World) {
     let pack = copy_pack("docks", "npc-habit");
     world.pack = Some(pack.clone());
     insert_brace_habit(&pack);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     spookery_engine::testing::play_empty_round(&pack);
 }
 
@@ -254,12 +253,13 @@ async fn play_shows_successes(world: &mut World, successes: usize) {
 }
 
 #[then(expr = "{word}'s hp is {int}")]
-async fn hp_is(world: &mut World, actor: String, expected: i64) {
+async fn hp_is(world: &mut World, actor_id: String, expected: i64) {
     let pack = host::find_pack(world).to_path_buf();
-    let id = spookery_engine::entity::Id::Actor(actor.as_str().into());
-    host::poll_until(&format!("{actor} hp {expected}"), async || {
+    let entity_id = spookery_engine::entity::Id::Actor(actor_id.as_str().into());
+    let defs = support::load_defs(&pack);
+    host::poll_until(&format!("{actor_id} hp {expected}"), async || {
         let now = replay_world(&pack);
-        match now.entities().get::<component::Meter>(&id).read_value("hp") {
+        match support::read_meter_value(&defs, &now, &entity_id, "hp") {
             Ok(hp) if hp == expected => Ok(()),
             got => Err(format!("hp {got:?}")),
         }
@@ -292,18 +292,22 @@ fn insert_brace_habit(pack: &Path) {
     fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
 }
 
-/// Set `actor`'s vigor to `base`, through the writer.
-fn set_vigor(pack: &Path, actor: &str, base: i64) {
+/// Set `actor_id`'s vigor to `base`, through the writer.
+fn set_vigor(pack: &Path, actor_id: &str, base: i64) {
+    let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
-        support::edit_meter(now, actor, "vigor", |vigor| vigor.base = base);
+        support::edit_meter(&defs, now, actor_id, "vigor", |vigor| vigor.base = base);
     });
 }
 
 fn read_flags(world: &World, id: &str) -> Vec<String> {
     let now = replay_world(host::find_pack(world));
-    assert!(now.actors().contains(&id.into()), "{id} missing");
-    let id = id.into();
-    let flags = now.actors().get::<component::Flag>(&id);
+    assert!(
+        now.reader().contains(&entity::Id::Actor(id.into())),
+        "{id} missing"
+    );
+    let id = entity::Id::Actor(id.into());
+    let flags = now.reader().get::<component::Flag>(&id);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
@@ -442,7 +446,7 @@ async fn a_docks_table_where_mira_can_partly_notice(world: &mut World) {
     world.pack = Some(pack.clone());
     common::add_verb(&pack, NOTICE_PARTIAL_ROW);
     set_vigor(&pack, "mira", 6);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
     world.mark = host::read_player_mark(world);
 }
@@ -533,8 +537,7 @@ async fn prepare_press(world: &mut World, base: i64, is_seated: bool) {
     common::add_verb(&pack, PRESS_ROW);
     set_vigor(&pack, "rowan", base);
     super::common::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
     });

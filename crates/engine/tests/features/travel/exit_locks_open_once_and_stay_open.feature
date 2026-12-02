@@ -4,7 +4,7 @@ Feature: Exit locks open once and stay open
     Given the stair door in the shop needs brass_key
     When Mira arrives at the shop holding brass_key
     Then after that round the stair door is open
-    And the GM sees "path_flag stairs open" and "actor_place mira" change
+    And the GM sees "path_flag stairs open" and "actor_position mira" change
     And a change rule watching open has run in that round
     When Mira drops brass_key
     Then Mira can still take the stairs
@@ -14,6 +14,12 @@ Feature: Exit locks open once and stay open
     Given the stair door in the shop needs brass_key, and Mira holds it in her rooms
     When Aldric waits a round
     Then after that round the stair door is open
+
+  Scenario: The door stays locked in a round whose state keys are spent
+    Given the stair door in the shop needs brass_key, and Mira holds it in her rooms
+    And the pack allows 2 state keys per round, as many as a wait spends
+    When Aldric waits a round
+    Then after that round the stair door is locked
 
   Scenario: Another actor walks through an opened door
     Given Mira opened the stair door

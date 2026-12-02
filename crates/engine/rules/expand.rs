@@ -1,18 +1,16 @@
 //! Turn a rule template into effects for one intent.
 
-use crate::ecs::component;
-use crate::ecs::component::meter;
-use crate::ecs::component::ActorLocation;
 use crate::entity;
+use crate::game::component::{self, Position};
 use crate::intent::Target;
-use crate::round::dice::Roller;
+use crate::pack_defs;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
-use crate::rules::expr::eval::{self, Dice};
-use crate::rules::expr::Expr;
-use crate::rules::grammar;
+use crate::rules::expr::eval;
+use crate::rules::meter;
 use crate::rules::roll::{self, Outcome, Roll};
-use crate::rules::rule::{EffectTemplate, MoveTo, NarrateTo, Rule};
 use crate::Reason;
 
 /// Why a rule's effects are expanded and applied, which decides what applying them journals.
@@ -36,24 +34,24 @@ pub(crate) struct Expansion {
 }
 
 /// Roll the rule's `let:`, then its `attempt:`, then expand the lists its band picks, rolling
-/// each nested attempt on the way, all on `roller`. More effects than `max_effects_per_intent` is
+/// each nested attempt on the way, all on `dice`. More effects than `max_effects_per_intent` is
 /// `BUDGET`.
 pub(crate) fn expand(
     context: &Context,
     rule: &Rule,
     cause: Cause,
-    mut roller: Roller,
+    dice: &mut dyn eval::Dice,
 ) -> Result<Expansion, Reason> {
-    let lets = eval::roll_lets(context, &rule.lets, &mut roller)?;
+    let lets = eval::roll_lets(context, &rule.lets, dice)?;
     let context = &context.bind(&lets);
     let rolled = match &rule.attempt {
-        Some(attempt) => Some(attempt.roll(context, &mut roller)?),
+        Some(attempt) => Some(attempt.roll(context, dice)?),
         None => None,
     };
     let outcome = rolled.as_ref().map(|out| out.outcome);
     let mut reports = Vec::new();
-    let effects = build_effects(context, rule, outcome, &mut roller, &mut reports)?;
-    if effects.len() > context.canon.budget.max_effects_per_intent as usize {
+    let effects = build_effects(context, rule, outcome, dice, &mut reports)?;
+    if effects.len() > context.defs.budget.max_effects_per_intent as usize {
         return Err(Reason::Budget);
     }
     Ok(Expansion {
@@ -79,7 +77,7 @@ fn build_effects(
     context: &Context,
     rule: &Rule,
     outcome: Option<Outcome>,
-    dice: &mut dyn Dice,
+    dice: &mut dyn eval::Dice,
     reports: &mut Vec<roll::Report>,
 ) -> Result<Vec<Effect>, Reason> {
     let picked =
@@ -92,12 +90,12 @@ fn build_effects(
 }
 
 /// The list `outcome` picks.
-fn select_list<'c>(
+fn select_list<'d>(
     outcome: Outcome,
-    success: &'c [EffectTemplate],
-    partial: &'c [EffectTemplate],
-    miss: &'c [EffectTemplate],
-) -> &'c [EffectTemplate] {
+    success: &'d [EffectTemplate],
+    partial: &'d [EffectTemplate],
+    miss: &'d [EffectTemplate],
+) -> &'d [EffectTemplate] {
     match outcome {
         Outcome::Success => success,
         Outcome::Partial => partial,
@@ -110,14 +108,14 @@ fn push_effects(
     template: &EffectTemplate,
     effects: &mut Vec<Effect>,
     reports: &mut Vec<roll::Report>,
-    dice: &mut dyn Dice,
+    dice: &mut dyn eval::Dice,
 ) -> Result<(), Reason> {
     let (world, intent) = (context.world, context.intent);
     match template {
         EffectTemplate::Flag { of, id, value } => {
             let kind = effect::Kind::Flag {
-                entity: of.resolve_entity_id(context)?,
-                key: id.clone(),
+                entity_id: of.resolve_entity_id(context)?,
+                flag_id: id.clone(),
                 value: *value,
             };
             effects.push(Effect::new(intent.actor_id.as_ref(), &intent.id, kind));
@@ -138,47 +136,42 @@ fn push_effects(
         }
         EffectTemplate::Move { to, teleport } => {
             let place_id = match to {
-                MoveTo::Via(via) => {
+                MoveDestination::Via(via) => {
                     let exit = crate::rules::travel::find_exit_via(context, via)?;
                     exit.ok_or(Reason::Schema)?.to_place_id().clone()
                 }
-                MoveTo::Place(id) if *teleport => id.as_str().into(),
-                MoveTo::Target if *teleport => match &intent.target {
+                MoveDestination::Place(id) if *teleport => id.as_str().into(),
+                MoveDestination::Target if *teleport => match &intent.target {
                     Target::Place(id) => id.clone(),
                     _ => return Err(Reason::Schema),
                 },
-                MoveTo::Place(_) | MoveTo::Target => return Err(Reason::NotInSpec),
+                MoveDestination::Place(_) | MoveDestination::Target => {
+                    return Err(Reason::NotInSpec)
+                }
             };
-            effects.push(build_move_effect(context, ActorLocation::Place(place_id))?);
+            effects.push(build_move_effect(context, Position::Place(place_id))?);
         }
         EffectTemplate::Meter { of, id, add, set } => {
-            let entity = of.resolve_entity_id(context)?;
-            let write = eval_meter_offset(context, &entity, id, add.as_ref(), set.as_ref(), dice)?;
+            let entity_id = of.resolve_entity_id(context)?;
+            let write =
+                eval_meter_offset(context, &entity_id, id, add.as_ref(), set.as_ref(), dice)?;
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Meter {
-                    entity,
-                    key: id.clone(),
+                    entity_id,
+                    meter_id: id.clone(),
                     write,
                 },
             ));
         }
         EffectTemplate::Item { of, id, add, max } => {
             let item_id = context.resolve_item_id(id)?;
-            let (actor_id, place) = match of.resolve_entity_id(context)? {
-                entity::Id::Actor(id) => (Some(id), None),
-                entity::Id::Place(id) => (None, Some(id)),
-                entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => {
-                    return Err(Reason::Schema)
-                }
-            };
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Item {
-                    actor_id,
-                    place,
+                    entity_id: of.resolve_entity_id(context)?,
                     id: item_id,
                     delta: eval::roll_number(context, add, dice)?,
                     max: (max.as_ref())
@@ -224,19 +217,21 @@ fn push_effects(
             ));
         }
         EffectTemplate::Narrate { to, text } => {
-            let to = match to {
-                NarrateTo::Here => world.list_actors_at(context.resolve_actor_place_id()?),
-                NarrateTo::Self_ => {
-                    vec![grammar::Actor::Self_.resolve_actor_id(context)?.clone()]
+            let to_ids = match to {
+                NarrateAudience::Here => world.list_actor_ids_at(context.resolve_actor_place_id()?),
+                NarrateAudience::Self_ => {
+                    vec![pack_defs::grammar::Actor::Self_
+                        .resolve_actor_id(context)?
+                        .clone()]
                 }
-                NarrateTo::Actors(ids) => ids.clone(),
-                NarrateTo::Present => context.presence.actors_present.clone(),
+                NarrateAudience::Actors(ids) => ids.clone(),
+                NarrateAudience::Present => context.presence.actors_present.clone(),
             };
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
                 effect::Kind::Narrate {
-                    to,
+                    to_ids,
                     text: text.clone(),
                 },
             ));
@@ -262,9 +257,9 @@ fn push_effects(
         } => {
             let actor_id = by.resolve_actor_id(context)?.clone();
             let roll = attempt.roll(context, dice)?;
-            let picked = select_list(roll.outcome, success, partial, miss);
+            let picked_templates = select_list(roll.outcome, success, partial, miss);
             reports.push(roll::Report::Rolled { actor_id, roll });
-            for template in picked {
+            for template in picked_templates {
                 push_effects(context, template, effects, reports, dice)?;
             }
         }
@@ -278,29 +273,28 @@ fn eval_meter_offset(
     meter_id: &str,
     add: Option<&Expr>,
     set: Option<&Expr>,
-    dice: &mut dyn Dice,
-) -> Result<meter::Write, Reason> {
+    dice: &mut dyn eval::Dice,
+) -> Result<component::meter::Write, Reason> {
     if let Some(expr) = add {
-        return Ok(meter::Write::Offset(eval::roll_number(
+        return Ok(component::meter::Write::Offset(eval::roll_number(
             context, expr, dice,
         )?));
     }
     let desired = eval::roll_number(context, set.ok_or(Reason::Schema)?, dice)?;
-    let current =
-        (context.world.entities().get::<component::Meter>(entity_id)).read_value(meter_id)?;
-    Ok(meter::Write::Offset(
+    let current = meter::read_value(context.defs, context.world, entity_id, meter_id)?;
+    Ok(component::meter::Write::Offset(
         desired.checked_sub(current).ok_or(Reason::OutOfRange)?,
     ))
 }
 
-fn build_move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Reason> {
+fn build_move_effect(context: &Context, to: Position) -> Result<Effect, Reason> {
     let intent = context.intent;
-    let actor_id = grammar::Actor::Self_.resolve_actor_id(context)?.clone();
-    let from = context
-        .world
-        .actors()
-        .get::<component::Place>(&actor_id)
-        .get();
+    let actor_id = pack_defs::grammar::Actor::Self_
+        .resolve_actor_id(context)?
+        .clone();
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    let reader = context.world.reader();
+    let from = reader.get::<component::Position>(&entity_id).get();
     let from = from.ok_or(Reason::UnknownId)?.clone();
     Ok(Effect::new(
         intent.actor_id.as_ref(),
@@ -318,7 +312,7 @@ fn build_move_effect(context: &Context, to: ActorLocation) -> Result<Effect, Rea
 /// The round rolls the real faces when it applies the intent.
 struct PreviewDice;
 
-impl Dice for PreviewDice {
+impl eval::Dice for PreviewDice {
     fn start(&mut self) {}
 
     fn draw(&mut self, count: u32, _sides: u32) -> Result<Vec<u32>, Reason> {

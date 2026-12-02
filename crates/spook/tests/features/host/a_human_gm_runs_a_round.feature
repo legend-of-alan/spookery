@@ -19,15 +19,16 @@ Feature: A human GM runs a round
     Then play shows "Aldric: Mind the counter."
     And the tape line is said to the place "docks_shop"
 
-  Scenario: Two players queue and one commit runs both
+  Scenario: Two players queue and one commit empties the queue
     Given a docks table
     When two players and a human GM share a free loopback port
     And each player queues a wait
     Then the GM shows "Rowan queued: wait"
     And the GM shows "Wren queued: wait"
     When the GM commits the queue
-    Then the GM shows "actor_last_act_round rowan"
-    And the GM shows "actor_last_act_round wren"
+    Then world time advanced one live tick
+    When the GM types "status"
+    Then the GM shows "Queue: empty"
 
   Scenario: Each commit's roll shows once
     Given a docks table

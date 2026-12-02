@@ -2,6 +2,7 @@
 schema: cast
 id: bram
 control_type: npc
+place: docks_street
 name: Bram
 idle:
   eligible: true

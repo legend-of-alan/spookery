@@ -9,36 +9,27 @@ use super::host;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-#[given(expr = "a docks table with a GM and wren seated")]
-async fn a_docks_table_with_a_gm_and_one_pc(world: &mut World) {
-    listen_with_wren(world, false).await;
-}
-
 /// Wren is busy in Mira's rooms, so a commit fast-forwards, and Rowan's travel to the street
 /// touches no seated player, so his verbs keep queue order. Rowan has no player, so the GM
 /// drives him.
 #[given(expr = "a docks table with a GM and a travelling wren seated")]
-async fn a_docks_table_with_a_gm_and_a_busy_pc(world: &mut World) {
-    listen_with_wren(world, true).await;
-}
-
-async fn listen_with_wren(world: &mut World, travelling: bool) {
+async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
     let pack = copy_pack("docks", "round-output");
-    let cost = "    cost:\n      ticks: 10\n";
-    support::split_path(&pack, ["docks_shop", "docks_street"], [cost, ""]);
-    let verbs = pack.join("rules/verbs.yaml");
-    let mut rules = fs::read_to_string(&verbs).unwrap_or_else(|err| panic!("read verbs: {err}"));
-    rules.push_str(
+    let cost_text = "    cost:\n      ticks: 10\n";
+    support::split_path(&pack, ["docks_shop", "docks_street"], [cost_text, ""]);
+    let verbs_path = pack.join("rules/verbs.yaml");
+    let mut verbs_text =
+        fs::read_to_string(&verbs_path).unwrap_or_else(|err| panic!("read verbs: {err}"));
+    verbs_text.push_str(
         "\n  - id: hit\n    when:\n      verb: hit\n    do:\n      - meter:\n          of: self\n          id: vigor\n          add: \"2d6\"\n",
     );
-    fs::write(&verbs, rules).unwrap_or_else(|err| panic!("write verbs: {err}"));
-    support::stamp_pack_rev(&pack);
-    if travelling {
-        edit_save(&pack, |now| {
-            let until = now.world_time + 30;
-            set_busy(now, "wren", until, "docks_shop", "stairs");
-        });
-    }
+    fs::write(&verbs_path, verbs_text).unwrap_or_else(|err| panic!("write verbs: {err}"));
+    support::match_save_to_pack(&pack);
+    let defs = support::load_defs(&pack);
+    edit_save(&pack, |writer| {
+        let until_ticks = writer.world_time + 30;
+        set_busy(&defs, writer, "wren", until_ticks, "docks_shop", "stairs");
+    });
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
     host::seat_actor(world, &pack, "wren").await;
@@ -46,15 +37,24 @@ async fn listen_with_wren(world: &mut World, travelling: bool) {
 }
 
 #[given(expr = "a docks table with rowan and wren seated and no GM")]
-async fn a_docks_table_with_two_players_and_no_gm(world: &mut World) {
+async fn start_docks_with_rowan_and_wren_and_no_gm(world: &mut World) {
     let pack = copy_pack("docks", "round-output-busy");
-    edit_save(&pack, |now| {
-        let until = now.world_time + 10;
-        set_busy(now, "rowan", until, "docks_shop", "docks_shop.docks_street");
+    let defs = support::load_defs(&pack);
+    edit_save(&pack, |writer| {
+        let until_ticks = writer.world_time + 10;
         set_busy(
-            now,
+            &defs,
+            writer,
+            "rowan",
+            until_ticks,
+            "docks_shop",
+            "docks_shop.docks_street",
+        );
+        set_busy(
+            &defs,
+            writer,
             "wren",
-            until,
+            until_ticks,
             "docks_street",
             "docks_shop.docks_street",
         );
@@ -67,35 +67,35 @@ async fn a_docks_table_with_two_players_and_no_gm(world: &mut World) {
 
 #[given(expr = "both players are travelling")]
 fn both_players_are_travelling(world: &mut World) {
-    let now = replay_world(host::find_pack(world));
+    let replayed = replay_world(host::find_pack(world));
     for actor in ["rowan", "wren"] {
-        assert!(is_busy(&now, actor), "{actor} is not travelling");
+        assert!(is_busy(&replayed, actor), "{actor} is not travelling");
     }
 }
 
 #[when(expr = "the GM queues {string} for {string}")]
-async fn the_gm_queues_a_verb(world: &mut World, verb_id: String, actor: String) {
-    queue_verb(world, &actor, &verb_id, None).await;
+async fn the_gm_queues_a_verb(world: &mut World, verb_id: String, actor_id: String) {
+    queue_verb(world, &actor_id, &verb_id, None).await;
 }
 
 #[when(expr = "the GM queues a 10-tick travel for {string}")]
-async fn the_gm_queues_a_ten_tick_travel(world: &mut World, actor: String) {
-    queue_verb(world, &actor, "travel", Some("docks_shop.docks_street")).await;
+async fn the_gm_queues_a_ten_tick_travel(world: &mut World, actor_id: String) {
+    queue_verb(world, &actor_id, "travel", Some("docks_shop.docks_street")).await;
 }
 
 #[when(expr = "{string} sends a verb")]
-async fn the_player_sends_a_verb(world: &mut World, actor: String) {
+async fn the_player_sends_a_verb(world: &mut World, actor_id: String) {
     host::wait_until(world, "both seats printed", |text| {
         text.matches(STATUS_LINE).count() >= 2
     })
     .await;
-    let host = host::read_stdout(world).len();
-    let rowan = host::read_actor_text(world, &actor).len();
-    let wren = host::read_actor_text(world, "wren").len();
-    world.mark = rowan;
-    world.host_mark = host;
-    world.wren_mark = wren;
-    host::write_actor_line(world, &actor, "wait");
+    let host_len = host::read_stdout(world).len();
+    let actor_len = host::read_actor_text(world, &actor_id).len();
+    let wren_len = host::read_actor_text(world, "wren").len();
+    world.mark = actor_len;
+    world.host_mark = host_len;
+    world.wren_mark = wren_len;
+    host::write_actor_line(world, &actor_id, "wait");
 }
 
 #[then(expr = "the commit reply lists one roll")]

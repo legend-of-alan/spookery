@@ -1,8 +1,10 @@
 //! Move world time forward.
 
-use crate::canon::budget::Budget;
-use crate::canon::Canon;
-use crate::ecs::{self, Presence, WindowCount};
+use crate::ecs;
+use crate::game::component::WindowCount;
+use crate::game::{Presence, Save};
+use crate::pack_defs::budget::Budget;
+use crate::pack_defs::PackDefs;
 use crate::Reason;
 
 /// Where the round stands: its index and the ticks it spans.
@@ -13,27 +15,26 @@ pub(crate) struct Time {
 }
 
 pub(crate) fn run(
-    canon: &Canon,
-    world: &mut ecs::World,
+    defs: &PackDefs,
+    world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
     wall: &str,
 ) -> Result<Time, Reason> {
     let round_index = world.round_index + 1;
     let world_before = world.world_time;
-    let budget = &canon.budget;
+    let budget = &defs.budget;
     let ticks = choose_round_ticks(presence.players, budget);
     let world_after = world_before.saturating_add(ticks);
     let windows = [
         (WindowCount::Idle, budget.idle_act_window_ticks),
         (WindowCount::Live, budget.live_act_window_ticks),
     ];
-    world.round_index = round_index;
-    world.world_time = world_after;
-    world.last_round_at = wall.to_string();
-    world.actors_mut().expire_modifiers(world_after)?;
+    world.set_round(round_index, wall);
+    world.set_world_time(world_after);
+    world.expire_modifiers(world_after)?;
     for (window, ticks) in windows {
         if world_before / ticks != world_after / ticks {
-            world.actors_mut().reset_window_count(window)?;
+            world.reset_window_count(window)?;
         }
     }
     Ok(Time {

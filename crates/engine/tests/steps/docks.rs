@@ -3,34 +3,14 @@ use cucumber::{given, then, when};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use spookery_engine::testing::{
-    self as support, play_empty_round, read_act, read_place, replay_world, resume, stamp_pack_rev,
-    write_save, Canon,
+    self as support, match_save_to_pack, play_empty_round, read_act, read_position_text,
+    replay_world, resume, write_save,
 };
-use spookery_engine::{
-    canon, component, ecs, emit_save, entity, globals, ActorId, Meter, Note, PlaceId, Presence,
-};
+use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Presence, Save};
 
 use crate::World;
-
-/// Put actor `id`, controlled as `control_type` says, in `place`, with vigor `vigor`, the docks
-/// pack's other meters at their base, and nothing else.
-fn add_actor(
-    world: &mut ecs::World,
-    id: &str,
-    control_type: component::ControlType,
-    place: &str,
-    vigor: i64,
-) {
-    let (mut actors, id) = (world.actors_mut(), ActorId::from(id));
-    actors.add_actor(&id, control_type, place);
-    for (key, base) in [("hp", 8), ("might", 1), ("rest", 3), ("vigor", vigor)] {
-        let meter = Meter { base, offset: 0 };
-        actors.get_mut::<Meter>(&id).set(key, Some(meter)).unwrap();
-    }
-}
 
 fn write_text(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -40,16 +20,19 @@ fn write_text(path: &Path, text: &str) {
     fs::write(path, text).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
 
-fn count_lamp_oil(world: &ecs::World) -> u32 {
-    let shop = PlaceId::from("docks_shop");
-    let items = world.places().get::<component::Item>(&shop);
+fn count_lamp_oil(world: &ecs::World<Save>) -> u32 {
+    let shop = entity::Id::Place("docks_shop".into());
+    let items = world.reader().get::<component::Item>(&shop);
     *items.get("lamp_oil").expect("lamp_oil missing")
 }
 
-fn read_flags(world: &ecs::World, id: &str) -> Vec<String> {
-    assert!(world.actors().contains(&id.into()), "{id} missing");
-    let id = id.into();
-    let flags = world.actors().get::<component::Flag>(&id);
+fn read_flags(world: &ecs::World<Save>, id: &str) -> Vec<String> {
+    assert!(
+        world.reader().contains(&entity::Id::Actor(id.into())),
+        "{id} missing"
+    );
+    let id = entity::Id::Actor(id.into());
+    let flags = world.reader().get::<component::Flag>(&id);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
@@ -84,17 +67,16 @@ fn build_door_note() -> Note {
 }
 
 /// Leave Mira's door note, as her habit would.
-fn leave_door_note(world: &mut ecs::World) {
-    let mut globals = world.globals_mut();
-    let left = globals
-        .get_mut::<Note>(&globals::Id)
+fn leave_door_note(world: &mut ecs::Writer<'_, Save>) {
+    let left = world
+        .get_mut::<Note>(&entity::Id::World)
         .leave("note_mira_door", build_door_note());
     left.unwrap();
 }
 
 /// The ids of the notes left in the world, in order.
-fn list_note_ids(world: &ecs::World) -> Vec<&str> {
-    let notes = world.globals().get::<Note>(&globals::Id);
+fn list_note_ids(world: &ecs::World<Save>) -> Vec<&str> {
+    let notes = world.reader().get::<Note>(&entity::Id::World);
     notes.iter().map(|(id, _)| id).collect()
 }
 
@@ -111,8 +93,8 @@ fn evening_note() {
     play_empty_round(&pack);
     let world = replay_world(&pack);
     assert_eq!(count_lamp_oil(&world), 4);
-    assert_eq!(read_place(&world, "mira"), "mira_rooms");
-    let notes = world.globals().get::<Note>(&globals::Id);
+    assert_eq!(read_position_text(&world, "mira"), "mira_rooms");
+    let notes = world.reader().get::<Note>(&entity::Id::World);
     let door = notes.get("note_mira_door").expect("the door note");
     assert_eq!(
         list_note_ids(&world),
@@ -126,20 +108,23 @@ fn morning_restock() {
     let pack = support::copy_pack("docks", "morning");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
-        leave_door_note(&mut world);
+        world.writer().set_world_time(600);
+        leave_door_note(&mut world.writer());
         world
-            .actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+            .writer()
+            .get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_street")
             .unwrap();
         write_save(&pack, &world);
     }
-    assert_eq!(read_place(&replay_world(&pack), "mira"), "mira_rooms");
+    assert_eq!(
+        read_position_text(&replay_world(&pack), "mira"),
+        "mira_rooms"
+    );
     play_empty_round(&pack);
     let world = replay_world(&pack);
     assert_eq!(count_lamp_oil(&world), 8);
-    assert_eq!(read_place(&world, "mira"), "mira_rooms");
+    assert_eq!(read_position_text(&world, "mira"), "mira_rooms");
     assert_eq!(
         list_note_ids(&world),
         ["note_ledger_short", "note_mira_door"]
@@ -151,19 +136,22 @@ fn run_capped_restock() -> u32 {
     let pack = support::copy_pack("docks", "capped");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
-        leave_door_note(&mut world);
+        world.writer().set_world_time(600);
+        leave_door_note(&mut world.writer());
         world
-            .actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+            .writer()
+            .get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_street")
             .unwrap();
-        let entry = ("docks_shop".into(), "lamp_oil".to_string());
-        let stock = world.places().get::<component::Item>(&entry.0);
+        let entry = (
+            entity::Id::Place("docks_shop".into()),
+            "lamp_oil".to_string(),
+        );
+        let stock = world.reader().get::<component::Item>(&entry.0);
         let count = i64::from(stock.get(&entry.1).copied().unwrap_or(0));
-        let mut places = world.places_mut();
-        let mut shop = places.get_mut::<component::Item>(&entry.0);
-        shop.shift("lamp_oil", 6 - count, None).unwrap();
+        (world.writer().get_mut::<component::Item>(&entry.0))
+            .shift("lamp_oil", 6 - count, None)
+            .unwrap();
         write_save(&pack, &world);
     }
     play_empty_round(&pack);
@@ -176,7 +164,7 @@ fn off_hours_hold() {
     let pack = support::copy_pack("docks", "off-hours");
     {
         let mut world = replay_world(&pack);
-        leave_door_note(&mut world);
+        leave_door_note(&mut world.writer());
         write_save(&pack, &world);
     }
     play_empty_round(&pack);
@@ -193,11 +181,11 @@ fn player_in_the_shop() {
     let pack = support::copy_pack("docks", "present");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
-        leave_door_note(&mut world);
+        world.writer().set_world_time(600);
+        leave_door_note(&mut world.writer());
         world
-            .actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+            .writer()
+            .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
         write_save(&pack, &world);
@@ -239,11 +227,11 @@ fn gm_restocks() {
     let pack = support::copy_pack("docks", "gm-restock");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
-        leave_door_note(&mut world);
+        world.writer().set_world_time(600);
+        leave_door_note(&mut world.writer());
         world
-            .actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+            .writer()
+            .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
         write_save(&pack, &world);
@@ -270,12 +258,12 @@ fn claimed_note_sorts_first() {
         text.replace("max_intents_applied: 12", "max_intents_applied: 1"),
     )
     .unwrap();
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
     {
         let mut world = replay_world(&pack);
         world
-            .actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+            .writer()
+            .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
         write_save(&pack, &world);
@@ -290,7 +278,7 @@ fn claimed_note_sorts_first() {
     }
     opened.play(&build_rowan_presence(), &wall).unwrap();
     let world = opened.world();
-    let notes = world.globals().get::<Note>(&globals::Id);
+    let notes = world.reader().get::<Note>(&entity::Id::World);
     let door = notes.get("note_mira_door").expect("the door note");
     assert_eq!(door.to_ids, BTreeSet::from(["rowan".into()]));
     assert_eq!(
@@ -318,8 +306,6 @@ schema: pack
 id: ex
 title: Ex
 system: ex
-start:
-  place: gate
 ",
     );
     write_text(
@@ -346,6 +332,7 @@ A gate.
 schema: cast
 id: rowan
 control_type: pc_template
+place: gate
 name: Rowan
 ---
 Rowan.
@@ -359,9 +346,9 @@ Rowan.
         })
         .unwrap_or_else(|err| panic!("copy {file}: {err}"));
     }
-    let rev = spookery_engine::canon::hash(&pack).unwrap();
-    let mut world = build_empty_save(canon::load(&pack).unwrap(), "ex", &rev);
-    add_actor(&mut world, "rowan", component::ControlType::Pc, "gate", 1);
+    let rev = loader::hash(&pack).unwrap();
+    let mut world = build_empty_world("ex", &rev);
+    support::spawn_and_migrate_before_round_1(&pack, &mut world.writer());
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
     let cast_before = fs::read(pack.join("cast/rowan.md")).unwrap();
@@ -388,16 +375,16 @@ fn a_busy_npc_skips() {
     let pack = support::copy_pack("docks", "busy");
     {
         let mut world = replay_world(&pack);
-        world.world_time = 600;
-        leave_door_note(&mut world);
-        let mut actors = world.actors_mut();
-        actors
-            .get_mut::<component::Act>(&"mira".into())
+        world.writer().set_world_time(600);
+        leave_door_note(&mut world.writer());
+        world
+            .writer()
+            .get_mut::<component::Act>(&entity::Id::Actor("mira".into()))
             .set_busy(u64::MAX, None)
             .unwrap();
         world
-            .actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+            .writer()
+            .get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_street")
             .unwrap();
         write_save(&pack, &world);
@@ -422,8 +409,6 @@ schema: pack
 id: crowd
 title: Crowd
 system: crowd
-start:
-  place: yard
 ",
     );
     write_text(
@@ -454,6 +439,7 @@ A yard.
 schema: cast
 id: {id}
 control_type: npc
+place: yard
 idle:
   eligible: true
 rules:
@@ -472,29 +458,27 @@ rules:
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
         fs::copy(rules.join(file), &dest).unwrap();
     }
-    let rev = spookery_engine::canon::hash(&pack).unwrap();
-    let mut world = build_empty_save(canon::load(&pack).unwrap(), "crowd", &rev);
-    for id in &npcs {
-        add_actor(&mut world, id, component::ControlType::Npc, "yard", 1);
-    }
+    let rev = loader::hash(&pack).unwrap();
+    let mut world = build_empty_world("crowd", &rev);
+    support::spawn_and_migrate_before_round_1(&pack, &mut world.writer());
     write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
     play_empty_round(&pack);
     let world = replay_world(&pack);
     assert_eq!(world.round_index, 1);
     assert_eq!(
         world
-            .actors()
+            .reader()
             .query::<&component::ControlType>()
             .iter()
-            .filter(|control_type| !matches!(control_type, component::ControlType::Pc))
+            .filter(|(_, control_type)| !control_type.is_pc())
             .count(),
         50
     );
     let acted = world
-        .actors()
+        .reader()
         .query::<&component::Act>()
         .iter()
-        .filter(|act| act.last_act_round == 1)
+        .filter(|(_, act)| act.get().last_act_round == 1)
         .count();
     assert!((1..=8).contains(&acted), "acted {acted}");
     let _ = fs::remove_dir_all(&pack);
@@ -516,17 +500,16 @@ fn a_gm_perceive_is_refused_and_writes_nothing() {
 fn put_mira_in_the_shop(pack: &Path) {
     let now_path = pack.join("state/save.yaml");
     let save = spookery_engine::parse_save(&fs::read_to_string(&now_path).unwrap()).unwrap();
-    let canon = canon::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let mut world = ecs::World::new(save, Arc::new(canon));
+    let mut world = ecs::World::new(save);
     world
-        .actors_mut()
-        .get_mut::<component::Place>(&"mira".into())
+        .writer()
+        .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
         .set("docks_shop")
         .unwrap();
     write_save(pack, &world);
 }
 
-fn play_mark(pack: &Path) -> ecs::World {
+fn play_mark(pack: &Path) -> ecs::World<Save> {
     let mut opened = resume(pack);
     let wall = opened.world().last_round_at.clone();
     opened
@@ -553,7 +536,7 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
         ));
         fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
         put_mira_in_the_shop(&pack);
-        stamp_pack_rev(&pack);
+        match_save_to_pack(&pack);
         let world = play_mark(&pack);
         assert_eq!(world.world_time, 1085);
         assert_eq!(
@@ -572,7 +555,7 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
         ));
         fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
         put_mira_in_the_shop(&pack);
-        stamp_pack_rev(&pack);
+        match_save_to_pack(&pack);
         let world = play_mark(&pack);
         assert_eq!(
             read_flags(&world, "mira"),
@@ -586,10 +569,8 @@ fn effects_run_on_both_outcomes_and_lists_run_on_one() {
 
 fn read_rowan_debt(pack: &Path) -> i64 {
     let rowan = entity::Id::Actor("rowan".into());
-    replay_world(pack)
-        .entities()
-        .get::<component::Meter>(&rowan)
-        .read_value("assassination_debt")
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    support::read_meter_value(&defs, &now, &rowan, "assassination_debt")
         .unwrap_or_else(|err| panic!("assassination_debt: {err}"))
 }
 
@@ -623,10 +604,10 @@ Rowan";
     let path = pack.join("cast/pc-rowan.md");
     let text = fs::read_to_string(&path).unwrap();
     write_text(&path, &text.replacen("---\nRowan", rule, 1));
-    stamp_pack_rev(pack);
-    let canon = canon::load(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let rules = canon.rules.list_ids_in_order();
-    assert!(rules.contains(&"cast:rowan/debt_grows"), "{rules:?}");
+    match_save_to_pack(pack);
+    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let rule_ids = defs.rules.list_ids_in_order();
+    assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");
 }
 
 #[when(expr = "twelve empty rounds pass")]
@@ -741,11 +722,10 @@ fn the_save_bytes_are_unchanged(world: &mut World) {
 
 #[then(expr = "the next host opens at the same state_rev with the same lamp oil")]
 fn the_next_host_opens_at_the_same_state(world: &mut World) {
-    let before = spookery_engine::parse_save(&world.scratch).unwrap();
-    let host = resume(world.pack());
-    assert_eq!(host.world().state_rev, before.state_rev);
-    let before = ecs::World::new(before, host.world().canon().clone());
-    assert_eq!(count_lamp_oil(host.world()), count_lamp_oil(&before));
+    let before = ecs::World::new(spookery_engine::parse_save(&world.scratch).unwrap());
+    let session = resume(world.pack());
+    assert_eq!(session.world().state_rev, before.state_rev);
+    assert_eq!(count_lamp_oil(session.world()), count_lamp_oil(&before));
 }
 
 #[then(expr = "no .tmp file remains under state\\/")]
@@ -773,8 +753,8 @@ fn effect_rows_and_outcome_lists_are_played(_world: &mut World) {
     effects_run_on_both_outcomes_and_lists_run_on_one();
 }
 
-/// A save with no actors on `canon`, for world `world_id` at pack revision `rev`.
-fn build_empty_save(canon: Canon, world_id: &str, rev: &str) -> ecs::World {
+/// A world with no actors, for world `world_id` at pack revision `rev`.
+fn build_empty_world(world_id: &str, rev: &str) -> ecs::World<Save> {
     let rules_rev = spookery_engine::testing::RULES_REV;
     let text = format!(
         "\
@@ -786,9 +766,8 @@ state_rev: 0
 round_index: 0
 world_time: 0
 last_round_at: \"2026-01-01T00:00:00Z\"
-actors: {{}}
 "
     );
     let save = spookery_engine::parse_save(&text).unwrap_or_else(|err| panic!("save: {err:?}"));
-    ecs::World::new(save, Arc::new(canon))
+    ecs::World::new(save)
 }

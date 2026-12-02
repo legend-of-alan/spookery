@@ -1,284 +1,134 @@
-//! The ECS: the save as the file holds it, and the `World` that owns its components and reads
-//! them against the pack's canon.
+//! The ECS: a `World` owns the components of a game's entities, one store per component, and the
+//! round's transaction their writes go through. It knows nothing of the game.
 
-pub(crate) mod change;
-pub(crate) mod entity;
-pub use entity::component;
-pub(crate) mod id;
+mod component;
 pub(crate) mod nested_map;
-pub(crate) mod prelude;
+mod query;
+mod rollback;
 mod transaction;
 pub(crate) mod undo;
 
-use std::ops::{Deref, DerefMut};
-use std::sync::Arc;
+use std::ops::Deref;
 
-use serde::{Deserialize, Serialize};
-
-#[cfg(any(test, feature = "testing"))]
-pub use component::Act;
-pub use component::PendingAction;
-pub(crate) use component::WindowCount;
-use id::ActorId;
+pub(crate) use component::{Component, EntityId, EntityRemoval, EntityStore, Map, Mut, Ref};
+pub use query::{Query, QueryData, QueryFilter, With, Without};
+pub(crate) use rollback::Rollback;
 #[cfg(test)]
 pub(crate) use transaction::Savepoint;
-use transaction::Transaction;
+pub(crate) use transaction::{Report, Transaction};
 
-use crate::canon::Canon;
-use crate::Reason;
-
-/// The save as the file holds it: the clock and each collection's components. It has no canon
-/// and no writers; `World::new` opens it to read and write.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Save {
-    pub schema: String,
-    #[serde(rename = "world")]
-    pub world_id: String,
-    /// The world's dice seed. Empty in a shipped save; chosen the first time the world opens
-    /// for play.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub seed: String,
-    pub pack_rev: String,
-    /// Engine rules version. Missing means 0, which is not the current version.
-    #[serde(default)]
-    pub rules_rev: u64,
-    pub state_rev: u64,
-    pub round_index: u64,
-    /// Ticks since the world started.
-    pub world_time: u64,
-    pub last_round_at: String,
-    actors: entity::Actors,
-    #[serde(default)]
-    places: entity::Places,
-    #[serde(default)]
-    paths: entity::Paths,
-    #[serde(default)]
-    stories: entity::Stories,
-    #[serde(default)]
-    globals: entity::Globals,
+/// Why a write was refused: the entity or the entry is not there to write, or the round's keys
+/// are spent.
+#[derive(Debug)]
+pub enum Error {
+    UnknownId,
+    Budget,
 }
 
-/// The ECS world, which owns every component, like Bevy's `World`: the save, the pack's canon it
-/// is read against, and the round's transaction. A `World` never exists without its canon.
-pub struct World {
-    save: Save,
-    canon: Arc<Canon>,
-    transaction: Transaction,
+/// The ECS world, which owns every component, like Bevy's `World`: the live state `T`, and the
+/// round's transaction.
+pub struct World<T: Rollback> {
+    state: T,
+    transaction: Transaction<T>,
 }
 
-impl Deref for World {
-    type Target = Save;
-    fn deref(&self) -> &Save {
-        &self.save
+impl<T: Rollback> Deref for World<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.state
     }
 }
 
-impl DerefMut for World {
-    fn deref_mut(&mut self) -> &mut Save {
-        &mut self.save
+impl<T: Rollback> World<T> {
+    /// The ECS world of `state`.
+    pub fn new(state: T) -> Self {
+        World {
+            state,
+            transaction: Transaction::default(),
+        }
+    }
+
+    /// The state, given back when the world is done with it.
+    pub(crate) fn into_inner(self) -> T {
+        self.state
     }
 }
 
-/// One collection with the pack's canon, borrowed to read. It is `Copy`, and reads through `get`,
-/// `contains` and `query`; only `World`'s getters build one.
-pub struct Reader<'a, E> {
-    components: &'a E,
-    canon: &'a Canon,
+/// A world's components, borrowed to read. It is `Copy`, and reads through `get`, `query` and its
+/// own methods.
+pub struct Reader<'w, T: Rollback> {
+    state: &'w T,
+    access: T::WorldAccess,
 }
 
-impl<E> Clone for Reader<'_, E> {
+impl<T: Rollback> Clone for Reader<'_, T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<E> Copy for Reader<'_, E> {}
+impl<T: Rollback> Copy for Reader<'_, T> {}
 
-impl<'a, E> Reader<'a, E> {
-    fn new(components: &'a E, canon: &'a Canon) -> Self {
-        Reader { components, canon }
-    }
-}
-
-impl<'a, E: entity::Collection> Reader<'a, E> {
-    /// `id`'s component `C`, borrowed. A collection that does not hold `C` has no reads on it.
-    pub fn get<C: component::Component>(self, id: &'a E::Id) -> component::Ref<'a, E, C> {
-        component::Ref::new(self, id)
+impl<'w, T: Rollback> Reader<'w, T> {
+    pub(crate) fn new(state: &'w T, access: T::WorldAccess) -> Self {
+        Reader { state, access }
     }
 
-    /// Whether `id` is one of this collection's entities.
-    pub fn contains(self, id: &E::Id) -> bool {
-        self.components.contains(self.canon, id)
+    /// The state, which only code that has the key reaches.
+    pub(crate) fn state(self, _: T::WorldAccess) -> &'w T {
+        self.state
+    }
+
+    /// `id`'s component `C`, borrowed. An entity of a kind that cannot have `C` has none.
+    pub fn get<'id, C: Component<State = T>>(self, id: &'id T::EntityId) -> Ref<'w, 'id, C> {
+        Ref::new(self, id)
     }
 
     /// What `D` reads from each entity that holds it: Bevy's `World::query`.
-    pub fn query<D: entity::QueryData<E>>(self) -> entity::Query<'a, E, D> {
+    pub fn query<D: QueryData<T>>(self) -> Query<'w, T, D> {
         self.query_filtered()
     }
 
     /// What `D` reads from each entity that holds it and passes `F`: Bevy's
     /// `World::query_filtered`.
-    pub fn query_filtered<D, F>(self) -> entity::Query<'a, E, D, F>
-    where
-        D: entity::QueryData<E>,
-        F: entity::QueryFilter<E>,
-    {
+    pub fn query_filtered<D: QueryData<T>, F: QueryFilter<T>>(self) -> Query<'w, T, D, F> {
         let data_and_filter = std::marker::PhantomData;
-        entity::Query {
-            entities: self,
+        Query {
+            reader: self,
             data_and_filter,
         }
     }
 }
 
-/// One collection's components, with the round's transaction and the pack's canon, borrowed
-/// apart from the rest of the save: the only way to write them. It reads and writes only
-/// through `get_mut` and its own methods, and only `World`'s `*_mut` getters build one.
-///
-/// ```compile_fail
-/// # fn bypass(world: &mut spookery_engine::ecs::World) {
-/// *world.actors_mut() = Default::default();
-/// # }
-/// ```
-///
-/// ```compile_fail
-/// # fn bypass(world: &spookery_engine::ecs::World) {
-/// let _ = world.actors().control_type.len();
-/// # }
-/// ```
-pub struct Writer<'a, E> {
-    components: &'a mut E,
-    transaction: &'a mut Transaction,
-    canon: &'a Canon,
+/// A world borrowed to write, the only way to write its components. It reads as the world does,
+/// and cannot replace the world or take its state out.
+pub struct Writer<'w, T: Rollback> {
+    world: &'w mut World<T>,
 }
 
-impl<'a, E> Writer<'a, E> {
-    /// The one place a `Writer` is built; only `World`'s `*_mut` getters call it.
-    fn new(components: &'a mut E, transaction: &'a mut Transaction, canon: &'a Canon) -> Self {
-        Writer {
-            components,
-            transaction,
-            canon,
-        }
+impl<T: Rollback> Deref for Writer<'_, T> {
+    type Target = World<T>;
+    fn deref(&self) -> &World<T> {
+        self.world
     }
 }
 
-impl<E: entity::Collection> Writer<'_, E> {
-    /// `id`'s component `C`, to write. A collection that does not hold `C` has no writes on it.
-    pub fn get_mut<'a, C>(&'a mut self, id: &'a E::Id) -> component::Mut<'a, E, C>
-    where
-        C: component::Component,
-    {
-        let writer = Writer::new(&mut *self.components, &mut *self.transaction, self.canon);
-        component::Mut::new(writer, id)
-    }
-}
-
-impl World {
-    /// The ECS world of `save`, read against `canon`.
-    pub fn new(save: Save, canon: Arc<Canon>) -> World {
-        World {
-            save,
-            canon,
-            transaction: Transaction::default(),
-        }
+impl<'w, T: Rollback> Writer<'w, T> {
+    pub(crate) fn new(world: &'w mut World<T>, _: T::WorldAccess) -> Self {
+        Writer { world }
     }
 
-    pub fn canon(&self) -> &Arc<Canon> {
-        &self.canon
+    /// The state to write, and the transaction its writes go through.
+    pub(crate) fn split_mut(&mut self, _: T::WorldAccess) -> (&mut T, &mut Transaction<T>) {
+        (&mut self.world.state, &mut self.world.transaction)
     }
 
-    /// The save, given back when the world is done with it.
-    pub(crate) fn into_save(self) -> Save {
-        self.save
+    pub(crate) fn reborrow(&mut self) -> Writer<'_, T> {
+        Writer { world: self.world }
     }
 
-    /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.
-    pub(crate) fn bump_state_rev(&mut self) -> Result<(), Reason> {
-        self.state_rev = self.state_rev.checked_add(1).ok_or(Reason::OutOfRange)?;
-        Ok(())
+    /// `id`'s component `C`, to write.
+    pub fn get_mut<'a, C: Component<State = T>>(&'a mut self, id: &'a T::EntityId) -> Mut<'a, C> {
+        Mut::new(self.reborrow(), id)
     }
-
-    /// The actors at `position_text`, a place id or `path:<id>` for those walking that path, in
-    /// id order.
-    pub(crate) fn list_actors_at(&self, position_text: &str) -> Vec<ActorId> {
-        let actors = self.actors().query::<(ActorId, &component::Place)>();
-        let here = (actors.iter()).filter(|(_, at)| at.is_at(position_text));
-        here.map(|(id, _)| id.clone()).collect()
-    }
-
-    pub fn actors(&self) -> Reader<'_, entity::Actors> {
-        Reader::new(&self.save.actors, &self.canon)
-    }
-
-    pub fn places(&self) -> Reader<'_, entity::Places> {
-        Reader::new(&self.save.places, &self.canon)
-    }
-
-    pub fn paths(&self) -> Reader<'_, entity::Paths> {
-        Reader::new(&self.save.paths, &self.canon)
-    }
-
-    pub fn stories(&self) -> Reader<'_, entity::Stories> {
-        Reader::new(&self.save.stories, &self.canon)
-    }
-
-    pub fn globals(&self) -> Reader<'_, entity::Globals> {
-        Reader::new(&self.save.globals, &self.canon)
-    }
-
-    pub fn actors_mut(&mut self) -> Writer<'_, entity::Actors> {
-        Writer::new(&mut self.save.actors, &mut self.transaction, &self.canon)
-    }
-
-    pub fn places_mut(&mut self) -> Writer<'_, entity::Places> {
-        Writer::new(&mut self.save.places, &mut self.transaction, &self.canon)
-    }
-
-    pub fn paths_mut(&mut self) -> Writer<'_, entity::Paths> {
-        Writer::new(&mut self.save.paths, &mut self.transaction, &self.canon)
-    }
-
-    pub fn stories_mut(&mut self) -> Writer<'_, entity::Stories> {
-        Writer::new(&mut self.save.stories, &mut self.transaction, &self.canon)
-    }
-
-    pub fn globals_mut(&mut self) -> Writer<'_, entity::Globals> {
-        Writer::new(&mut self.save.globals, &mut self.transaction, &self.canon)
-    }
-
-    /// Every entity, each read and write going to the collection its `entity::Id` names.
-    pub fn entities(&self) -> Reader<'_, Save> {
-        Reader::new(&self.save, &self.canon)
-    }
-
-    pub fn entities_mut(&mut self) -> Writer<'_, Save> {
-        Writer::new(&mut self.save, &mut self.transaction, &self.canon)
-    }
-}
-
-/// Who is seated. The host's seats own it and hand it to each round; the save never holds it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Presence {
-    pub players: u32,
-    pub actors_present: Vec<ActorId>,
-}
-
-pub(crate) fn sort_unique<T: Ord>(items: &mut Vec<T>) {
-    items.sort();
-    items.dedup();
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MemoryLine {
-    pub round_index: u64,
-    #[serde(rename = "actor")]
-    pub actor_id: ActorId,
-    #[serde(rename = "intent")]
-    pub intent_id: String,
-    pub tags: Vec<String>,
-    pub text: Option<String>,
 }

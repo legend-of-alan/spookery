@@ -1,4 +1,4 @@
-use spookery_engine::component;
+use spookery_engine::{component, entity};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -53,8 +53,6 @@ pub struct World {
     pub model: scripted_gm::ScriptedModel,
     /// The AI GM once it connects, run in this process.
     pub ai_gm: Option<scripted_gm::AiGm>,
-    /// What a scenario's HTTP model stub has read.
-    pub stub_seen: Option<std::sync::Arc<std::sync::Mutex<scripted_gm::Seen>>>,
     /// World time before a scenario's player acts.
     pub start_ticks: u64,
     /// The world times of the rounds a scenario's player heard.
@@ -77,8 +75,8 @@ fn a_docks_table_where_bram_is_called(world: &mut World, name: String) {
     let renamed = text.replace("name: Bram", &format!("name: {name}"));
     std::fs::write(&bram, renamed).unwrap_or_else(|err| panic!("bram: {err}"));
     spookery_engine::testing::edit_save(&pack, |now| {
-        let mut actors = now.actors_mut();
-        actors.get_mut::<component::Place>(&"bram".into()).set("gate_yard").unwrap();
+        let bram = entity::Id::Actor("bram".into());
+        now.get_mut::<component::Position>(&bram).set("gate_yard").unwrap();
     });
     world.pack = Some(pack);
 }
@@ -96,7 +94,7 @@ fn a_docks_table_where_three_have_no_name(world: &mut World) {
         assert!(text.contains(line), "{file} has no {line}");
         std::fs::write(&path, text.replace(line, "")).unwrap_or_else(|err| panic!("{file}: {err}"));
     }
-    spookery_engine::testing::stamp_pack_rev(&pack);
+    spookery_engine::testing::match_save_to_pack(&pack);
     world.pack = Some(pack);
 }
 

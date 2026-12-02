@@ -3,8 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
-use crate::ecs::id::{ActorId, PathId, PlaceId};
-use crate::rules::rule::TargetKind;
+use crate::entity;
+use crate::game::Save;
+use crate::pack_defs::entity::{ActorId, PathId, PlaceId};
+use crate::pack_defs::rule::TargetKind;
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +104,7 @@ impl Intent {
     /// `actor_id`'s line `verb token` for the next round. The id is the line's, so the queue
     /// can refuse it by id before the rule it picks shapes the target, which starts empty.
     pub(crate) fn player(
-        world: &ecs::World,
+        world: &ecs::World<Save>,
         actor_id: &ActorId,
         verb: &str,
         token: Option<&str>,
@@ -123,7 +125,7 @@ impl Intent {
     }
 
     /// The engine running `actor_id`'s habit `local_id` this round.
-    pub(crate) fn habit(world: &ecs::World, actor_id: &ActorId, local_id: &str) -> Self {
+    pub(crate) fn habit(world: &ecs::World<Save>, actor_id: &ActorId, local_id: &str) -> Self {
         let round = world.round_index;
         Self::new(
             hash(&world.world_id, round, actor_id.as_str(), local_id),
@@ -135,16 +137,19 @@ impl Intent {
         )
     }
 
-    /// The engine firing change rule `rule_id` this round: for `subject` as
+    /// The engine firing change rule `rule_id` this round: for `subject_id` as
     /// `trigger:<rule>:<actor>`, or for a world change, with no subject, as `trigger:<rule>`.
     pub(crate) fn trigger(
-        world: &ecs::World,
-        subject: Option<&ActorId>,
+        world: &ecs::World<Save>,
+        subject_id: Option<&ActorId>,
         rule_id: &str,
     ) -> Result<Self, Reason> {
-        let (actor_id, id) = match subject {
+        let (actor_id, id) = match subject_id {
             Some(actor_id) => {
-                if !world.actors().contains(actor_id) {
+                if !world
+                    .reader()
+                    .contains(&entity::Id::Actor(actor_id.clone()))
+                {
                     return Err(Reason::UnknownId);
                 }
                 (
@@ -168,13 +173,16 @@ impl Intent {
     /// The end of `actor_id`'s timed action, as `end:<actor>`, with the source, verb
     /// and target it started with.
     pub(crate) fn end(
-        world: &ecs::World,
+        world: &ecs::World<Save>,
         actor_id: &ActorId,
         source: Source,
         verb: &str,
         target: Target,
     ) -> Result<Self, Reason> {
-        if !world.actors().contains(actor_id) {
+        if !world
+            .reader()
+            .contains(&entity::Id::Actor(actor_id.clone()))
+        {
             return Err(Reason::UnknownId);
         }
         let id = format!("end:{actor_id}");

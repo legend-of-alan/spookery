@@ -4,9 +4,9 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery::protocol::ItemStack;
-use spookery_engine::{component, globals, Meter, Note, Presence};
+use spookery_engine::{component, entity, Note, Presence};
 
-use crate::support::run_spook;
+use crate::support::{self, run_spook};
 use crate::World;
 
 use super::host;
@@ -51,20 +51,20 @@ fn the_host_text_lists_the_meters(world: &mut World) {
 #[then(expr = "the host text lists the door note")]
 fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(world.stdout, HOST);
-    let now = replay_world(host::find_pack(world));
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
     assert_eq!(now.round_index, 13);
     assert_eq!(now.world_time, 1860);
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
     assert_eq!(
-        now.places()
-            .get::<component::Item>(&"docks_shop".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(4u32)
     );
-    let rowan = "rowan".into();
-    let meters = now.actors().get::<Meter>(&rowan);
-    let debt = meters.get_or_base("assassination_debt").unwrap();
+    let rowan = entity::Id::Actor("rowan".into());
+    let debt = support::read_meter(&defs, &now, &rowan, "assassination_debt").unwrap();
     assert_eq!((debt.base, debt.offset), (2, 0));
 }
 
@@ -201,7 +201,7 @@ async fn the_player_resume_lists_the_door_message(world: &mut World) {
 async fn the_player_resume_for_does_not_list(world: &mut World, actor: String, note: String) {
     let pack = host::find_pack(world);
     let now = replay_world(pack);
-    let notes = now.globals().get::<Note>(&globals::Id);
+    let notes = now.reader().get::<Note>(&entity::Id::World);
     assert!(notes.contains(&note), "the save has no {note}");
     let resume = read_player_resume(world, &actor).await;
     assert!(!resume.contains(&note), "resume listed {note}:\n{resume}");
@@ -239,7 +239,7 @@ fn rewrite_mira(pack: &Path, from: &str, to: &str) {
     let next = text.replacen(from, to, 1);
     assert_ne!(next, text, "Mira's door note was not rewritten");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
-    crate::support::stamp_pack_rev(pack);
+    crate::support::match_save_to_pack(pack);
 }
 
 #[then(expr = "the shop lists the oil and the rooms do not")]

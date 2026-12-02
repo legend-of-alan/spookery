@@ -13,10 +13,11 @@ fn harbormouse_plays(world: &mut World, line: String) {
 
 #[then(regex = r#"^(?P<actor>\S+) is in (?P<place>\S+|"[^"]+")$"#)]
 fn is_in(world: &mut World, actor: String, place: String) {
-    let now = support::replay_world(world.pack());
-    let [actor, place] =
-        [&actor, &place].map(|text| resolve_id(now.canon(), text.trim_matches('"')));
-    assert_eq!(support::read_place(&now, &actor), place);
+    let pack = world.pack();
+    let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
+    let [actor_id, place_id] =
+        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
+    assert_eq!(support::read_position_text(&now, &actor_id), place_id);
 }
 
 #[then(expr = "the wait lands with nothing refused")]

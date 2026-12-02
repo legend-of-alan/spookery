@@ -1,21 +1,23 @@
 //! What a rule is read against.
 
-use crate::canon::Canon;
-use crate::ecs::id::PlaceId;
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::entity;
+use crate::game::{component, Presence, Save};
 use crate::intent::Intent;
+use crate::pack_defs::entity::PlaceId;
+use crate::pack_defs::PackDefs;
 use crate::rules::expr::eval::LetValue;
 use crate::Reason;
 
-/// The canon, the save, who is seated, and the intent a rule's conditions, costs and effects read.
-/// The canon has a lifetime of its own, so a rule found through it can outlive the borrow of the
-/// save.
+/// The defs, the save, who is present, and the intent a rule's conditions, costs and effects read.
+/// The defs have a lifetime of their own, so a rule found through them can outlive the borrow of
+/// the save.
 ///
 /// The bare name stands beside `std::task::Context`: the engine library has no async code, so
 /// that one is never in scope here, and two host files are its only users in the workspace.
-pub(crate) struct Context<'c, 'a> {
-    pub canon: &'c Canon,
-    pub world: &'a ecs::World,
+pub(crate) struct Context<'d, 'a> {
+    pub defs: &'d PackDefs,
+    pub world: &'a ecs::World<Save>,
     /// Who is seated, for the `players:` condition and NPC habits.
     pub presence: &'a Presence,
     pub intent: &'a Intent,
@@ -23,15 +25,15 @@ pub(crate) struct Context<'c, 'a> {
     pub lets: &'a [LetValue],
 }
 
-impl<'c, 'a> Context<'c, 'a> {
+impl<'d, 'a> Context<'d, 'a> {
     pub(crate) fn new(
-        canon: &'c Canon,
-        world: &'a ecs::World,
+        defs: &'d PackDefs,
+        world: &'a ecs::World<Save>,
         presence: &'a Presence,
         intent: &'a Intent,
     ) -> Self {
         Self {
-            canon,
+            defs,
             world,
             presence,
             intent,
@@ -40,7 +42,7 @@ impl<'c, 'a> Context<'c, 'a> {
     }
 
     /// This context with `lets` as the `let:` values its numbers read.
-    pub(crate) fn bind<'b>(&'b self, lets: &'b [LetValue]) -> Context<'c, 'b> {
+    pub(crate) fn bind<'b>(&'b self, lets: &'b [LetValue]) -> Context<'d, 'b> {
         Context { lets, ..*self }
     }
 
@@ -58,8 +60,9 @@ impl<'c, 'a> Context<'c, 'a> {
     /// is `UNKNOWN_ID`.
     pub(crate) fn resolve_actor_place_id(&self) -> Result<&'a str, Reason> {
         let actor_id = self.intent.actor_id.as_ref().ok_or(Reason::Schema)?;
-        let place = self.world.actors().get::<component::Place>(actor_id);
-        place
+        let entity_id = entity::Id::Actor(actor_id.clone());
+        let position = self.world.reader().get::<component::Position>(&entity_id);
+        position
             .place_id()
             .map(PlaceId::as_str)
             .ok_or(Reason::UnknownId)

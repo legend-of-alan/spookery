@@ -1,6 +1,6 @@
 # Concept map
 
-A short guide to the word each concept gets, and the synonyms to avoid for it. A different word is fine when it names a genuinely different concept. [CONTRIBUTING.md](../CONTRIBUTING.md) Naming rule 19 points here. The [glossary](README.md#glossary) still defines game terms for players and pack authors.
+A short guide to the word each concept gets, and the words not to substitute for it. Those words must not replace the row's word for that concept. They are fine with other meanings. [Style guide](STYLE-GUIDE.md) Naming rule 19 points here. The [glossary](GLOSSARY.md) still defines game terms for players and pack authors.
 
 The map is exactly as big as it needs to be to tell terms apart and give each a predictable meaning, and no bigger. A big map buries itself, and a small one mixes concepts that should stay apart. Add a row only when two words could be confused, or a word needs one fixed meaning.
 
@@ -9,18 +9,23 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 - One word per action, wherever it happens. Commit covers a round, a record, a save and a wire write. One word never covers two different actions.
 - Reuse a word the code has before coining one.
 - Avoid metaphors.
-- Question words (why, what, when, where, who, how, which) are fine in the pack and in the serde types that parse it at the edge, which is only crates/engine/canon/rule_list/parse.rs. Past the edge, prefer a plain noun. Rust `where` clauses are fine.
+- Question words (why, what, when, where, who, how, which) are fine in the pack and in the serde types that parse it at the edge, which is only crates/engine/loader/rule_list/parse.rs. Past the edge, prefer a plain noun. Rust `where` clauses are fine.
 - Names that belong to std, rmcp, ratatui, serde or tokio keep their spelling.
 
 ## Words
 
-| Use | Never |
+| Use | Don't substitute with |
 | --- | --- |
 | entity: a game object with components, as in Bevy. component: plain data on an entity. | owner, carrier, holder, bearer, held |
+| session: an open pack, with its root, queue and lock. Instance: that pack's world and the defs the world is read against, as in `game::Instance`. | |
+| Rollback: what an `ecs::World` needs from its live state to run a round and undo it: the entity id and kind types, the report type, the WorldAccess key, Progress, and the undo histories. `Save` is the game's. WorldAccess: the value that opens a Reader or a Writer to an `ecs::World`. Only `game.rs` builds one. Not Bevy's Access, which tracks what a query reads and writes. | |
+| entity kind: actor, place, path, story or world, as entity::Kind. KINDS: the entity kinds a component may be on. | collection, type (for an entity kind) |
+| start value: a def field spawn copies into the save, which owns it from then on. shared value: a def field read through its id and never copied. Not a rule's `start:` phase. | starting value, static field |
+| spawn: make an entity exist from its def, as `rules::spawn::run` does. `Writer::spawn_empty` makes an entity id exist with no components and no def data. despawn: take an entity out, with every component on it. entity_ids: the ids of the entities that exist, as the save lists them. | create, destroy, delete, alive, spawned (as a name for entity_ids) |
 | parent: any other composition | owner, holder, carrier, bearer |
 | file: the pack file a rule lives in | owner, rel |
 | Scope: what a rule is attached to (verb, place, item, cast, story) | owner |
-| rule::Kind and kind: whether a rule fires on a verb, a habit or a change | when (past the pack edge) |
+| pack_defs::rule::Kind and kind: whether a rule fires on a verb, a habit or a change | when (past the pack edge) |
 | actor | character, creature, person |
 | place | room, location, site |
 | position: where an actor is | location |
@@ -39,7 +44,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | fault: a failure underneath the engine, such as a disk or fsync failing. injected fault: a test-only fault armed on purpose, as in `durability::injected_fault::arm`. error: the value code returns for a fault or a bad input, a Rust Err or `Reason`. A fault causes an error. Neither is a refusal. | |
 | Reason: why something was refused or flagged. code: a number or an enum, never a string. | code as a string |
 | Severity: error or warning | error (as a severity) |
-| check: compare fixed data, such as a pack, save, journal or input, against a fixed rule, at load or at runtime. attempt: a pack's dice test, as in the pack's `attempt:` key and `roll::Attempt`, with a `Roll` result. eval: resolve live values, then compute or judge a pack's expression or condition, such as `eval::roll_number` and `cond::eval_all`. lint: a pack rule. verify: replay the journal against the save and its checkpoints, as in `spook verify`. verification: that replay. | validate, evaluate, check (for a dice test) |
+| check: compare fixed data, such as a pack, save, journal or input, against a fixed rule, at load or at runtime. attempt: a pack's dice test, as in the pack's `attempt:` key and `pack_defs::rule::Attempt`, with a `Roll` result. eval: resolve live values, then compute or judge a pack's expression or condition, such as `eval::roll_number` and `cond::eval_all`. lint: a pack rule. verify: replay the journal against the save and its checkpoints, as in `spook verify`. verification: that replay. | validate, evaluate, check (for a dice test) |
 | audience: who a speaker addresses, as in `to: Audience`: the session, a place or one actor. recipient: who actually gets a message, as in `recipient_ids` and `host::notify_recipients`. | listener, hearer, audience (for who got it), table (for the session) |
 | stage | phase, beat |
 | message: one wire text. payload: what it carries. | packet, body, frame (as a message) |
@@ -58,14 +63,14 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | poll: one non-blocking check for a ready value, as in std and tokio Poll. wait: loop until a condition holds, as in `wait_until`. | |
 | tip: the newest record of the hash-chained journal. base: the save the replay starts from, `state/journal/base.yaml`. Meter base is a different concept. | head (for the journal) |
 | commit | seal, settle |
-| read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `canon::load`. | |
+| read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `map::load`. | |
 | emit, write, render | convert, dump |
 | encode, decode: byte formats only. JSON and YAML use `to_json` and `from_json`, or emit and parse. | encode, decode (for text) |
 | parse: text into a typed value, such as pack YAML or JSON into its typed source form | |
 | compile: the typed source form into the engine's loaded form | |
 | build: assemble any other value, as a builder does | |
 | Yaml: the typed YAML of one pack file. A part of it ends in Yaml, as in CondYaml. | Doc |
-| Def: what the pack says about one thing | Descriptor |
+| Def: what the pack says about one thing. PackDefs: the whole loaded pack, from the pack files. | Descriptor, canon |
 | get: a keyed lookup into loaded data, as HashMap::get: `get_<thing>`, a bare `get` when the receiver or module already says what's fetched, or a typed `get::<T>()` as the ECS stores do. Not a field getter, which stays a noun. find: a search by predicate. resolve: a name into an id. | lookup, search, locate, scan |
 | mention: an entity, actor, item id or `target` key that a rule's or path's lines name, as written and before it is resolved. | reference, named |
 | variable: a value in a pack number that eval reads at runtime, from live state or the rule's own lines, such as a meter or a `let:` id. A constant is fixed when the pack loads, as in `eval_constant`. | reference (for a variable) |

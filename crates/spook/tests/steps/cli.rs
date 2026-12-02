@@ -2,8 +2,8 @@ use std::io::Write;
 
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
-use spookery_engine::testing::stamp_pack_rev;
 use spookery_engine::Meter;
+use spookery_engine::{entity, testing::match_save_to_pack};
 
 use crate::support;
 use crate::World;
@@ -30,9 +30,10 @@ async fn the_operator_asks_a_command_for_help(world: &mut World, command: String
     host::run(world, &[&command, "--help"]).await;
 }
 
-#[when(expr = "the operator runs the arguments {string} and {string}")]
-async fn the_operator_runs_two_arguments(world: &mut World, first: String, second: String) {
-    host::run(world, &[&first, &second]).await;
+#[when(expr = "the operator runs spook with the arguments {string}")]
+async fn the_operator_runs_spook_with_the_arguments(world: &mut World, arguments: String) {
+    let args: Vec<&str> = arguments.split_whitespace().collect();
+    host::run(world, &args).await;
 }
 
 #[then(expr = "stdout shows usage")]
@@ -248,8 +249,7 @@ fn harbormouses_might_is_40(world: &mut World) {
             base: 40,
             offset: 0,
         };
-        now.actors_mut()
-            .get_mut::<Meter>(&"harbormouse".into())
+        now.get_mut::<Meter>(&entity::Id::Actor("harbormouse".into()))
             .set("might", Some(might))
             .unwrap();
     });
@@ -271,7 +271,7 @@ fn a_spill_leaves_briar_a_note(world: &mut World) {
         &pack,
         "  - id: spill\n    when:\n      verb: spill\n    do:\n      - note:\n          id: note_sealed_name\n          to:\n            - briar\n          text: the sealed name\n      - flag:\n          of: world\n          id: sealed_name_spilled\n          value: true\n      - meter:\n          of: briar\n          id: hp\n          add: -1\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }
 
 #[given(expr = "a docks table where a sip costs harbormouse a tonic and gives Bram one")]
@@ -282,7 +282,7 @@ fn a_sip_gives_bram_a_tonic(world: &mut World) {
         &pack,
         "  - id: sip\n    when:\n      verb: sip\n    cost:\n      items:\n        tonic: 1\n    do:\n      - item:\n          of: bram\n          id: tonic\n          add: 1\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }
 
 #[given(expr = "a docks table where a juggle gains harbormouse a tonic and gives it back")]
@@ -293,5 +293,5 @@ fn a_juggle_gives_the_tonic_back(world: &mut World) {
         &pack,
         "  - id: juggle\n    when:\n      verb: juggle\n    do:\n      - item:\n          of: harbormouse\n          id: tonic\n          add: 1\n      - item:\n          of: harbormouse\n          id: tonic\n          add: -1\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }

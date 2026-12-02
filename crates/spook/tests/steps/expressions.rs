@@ -1,12 +1,12 @@
 //! Dice and arithmetic in rule numbers.
 
-use spookery_engine::component;
-use spookery_engine::testing::replay_world;
+use spookery_engine::entity;
 use std::fs;
 
 use cucumber::{given, then, when};
 
 use super::host;
+use crate::support;
 use crate::World;
 
 #[when(expr = "the pack's hit adds {string} to vigor")]
@@ -43,7 +43,7 @@ fn insert_miras_habit(world: &World, lets: &str, add: &str) {
     );
     assert_ne!(next, text, "mira habit was not inserted");
     fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 #[when(expr = "the GM queues Aldric's wait and commits")]
@@ -129,7 +129,7 @@ fn stock_reads_rest(world: &mut World) {
       - modifier: { to: self, id: fatigue, add: -1, ticks: "self.rest + 2" }
 "#,
     );
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 #[given(
@@ -160,7 +160,7 @@ fn the_pack_has(world: &mut World, number: String, field: String) {
             );
         }
     }
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 #[when(
@@ -326,11 +326,11 @@ fn append_hit_line(world: &World, lets: &str, number: &str, field: &str) {
     append_rule(world, &rule);
 }
 
-/// Append `rule` to the pack's verbs and restamp its save.
+/// Append `rule` to the pack's verbs and match its save to the pack.
 fn append_rule(world: &World, rule: &str) {
     let pack = host::find_pack(world).to_path_buf();
     crate::support::append(&pack.join("rules/verbs.yaml"), rule);
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
 }
 
 fn append_hit(world: &World, of: &str, add: &str) {
@@ -346,14 +346,12 @@ fn read_rowan_vigor(world: &World) -> i64 {
     read_vigor(world, "rowan")
 }
 
-fn read_vigor(world: &World, actor: &str) -> i64 {
-    let now = replay_world(host::find_pack(world));
-    let id = actor.into();
-    let meter = now
-        .actors()
-        .get::<component::Meter>(&id)
-        .get_or_base("vigor")
-        .unwrap_or_else(|| panic!("{actor}'s vigor missing"));
+fn read_vigor(world: &World, actor_id: &str) -> i64 {
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let meter = support::read_meter(&defs, &now, &entity_id, "vigor")
+        .unwrap_or_else(|err| panic!("{actor_id}'s vigor: {err}"));
     meter.base + meter.offset
 }
 

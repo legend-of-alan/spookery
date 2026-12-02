@@ -8,7 +8,7 @@ use spookery_engine::{component, entity, roll, Presence};
 use super::common::give_key;
 use super::rules::{open, split_line};
 use super::triggers::read_world_flags;
-use crate::support::{append, copy_pack, edit_save, read_act, replay_world, stamp_pack_rev};
+use crate::support::{append, copy_pack, edit_save, match_save_to_pack, read_act, replay_world};
 use crate::World;
 
 fn build_seated_presence() -> Presence {
@@ -40,15 +40,14 @@ fn queue(opened: &mut spookery_engine::Session, line: &str) {
 fn add_verb(world: &World, rule: &str) {
     let pack = world.pack.as_ref().unwrap();
     append(&pack.join("rules/verbs.yaml"), rule);
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 #[given(expr = "a docks table with Rowan and Wren seated in the shop")]
 fn rowan_and_wren_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "lifecycle");
     edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"wren".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("wren".into()))
             .set("docks_shop")
             .unwrap();
     });
@@ -74,7 +73,7 @@ fn the_shop_street_path_takes(world: &mut World, ticks: u64) {
         "  - path: docks_shop <-> docks_street\n",
         &format!("  - path: docks_shop <-> docks_street\n    cost:\n      ticks: {ticks}\n"),
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
 }
 
 #[given(expr = "the rule {string} teleports Rowan to mira_rooms and takes {int} ticks")]
@@ -157,20 +156,20 @@ fn travel_is_cancellable(world: &mut World) {
     );
     assert_ne!(next, text, "the travel rule moved");
     fs::write(&path, next).unwrap();
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 #[then(expr = "{string} never ended and Rowan paid {int} rest")]
 fn never_ended(world: &mut World, verb: String, rest: i64) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     let done = format!("{verb}_done");
     assert!(!flags.contains(&done), "{:?}", read_world_flags(&now));
     let act = read_act(&now, "rowan");
     assert_eq!(act.pending, None);
     assert_eq!(act.busy_until, None);
-    let rowan = "rowan".into();
-    let meters = now.actors().get::<component::Meter>(&rowan);
+    let rowan = entity::Id::Actor("rowan".into());
+    let meters = now.reader().get::<component::Meter>(&rowan);
     let meter = meters.get("rest").unwrap();
     assert_eq!(meter.base + meter.offset, 3 - rest);
 }
@@ -178,7 +177,7 @@ fn never_ended(world: &mut World, verb: String, rest: i64) {
 #[then(expr = "{string} ended")]
 fn ended(world: &mut World, verb: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     let done = format!("{verb}_done");
     assert!(flags.contains(&done), "{:?}", read_world_flags(&now));
 }
@@ -212,8 +211,8 @@ fn rounds_pass_until(world: &mut World, tick: u64) {
 #[then(expr = "Rowan holds {int} {word}")]
 fn rowan_holds(world: &mut World, count: u32, id: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let rowan = "rowan".into();
-    let count_now = now.actors().get::<component::Item>(&rowan).get(&id);
+    let rowan = entity::Id::Actor("rowan".into());
+    let count_now = now.reader().get::<component::Item>(&rowan).get(&id);
     assert_eq!(count_now.copied().unwrap_or(0), count);
 }
 
@@ -234,9 +233,9 @@ fn wrens_look_does_not_show_rowan(world: &mut World) {
     let opened = open(world.pack.as_ref().unwrap());
     let view = opened.perceive(&build_seated_presence(), "wren").unwrap();
     assert!(
-        !view.visible_actors.iter().any(|id| id == "rowan"),
+        !view.visible_actor_ids.iter().any(|id| id == "rowan"),
         "{:?}",
-        view.visible_actors
+        view.visible_actor_ids
     );
 }
 

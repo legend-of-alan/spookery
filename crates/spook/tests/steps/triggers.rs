@@ -1,14 +1,13 @@
 use std::fs;
 use std::path::Path;
-use std::sync::Arc;
 
 use cucumber::{given, then, when};
 use spookery::protocol::{self, ChangeView};
 use spookery_engine::testing::replay_world;
-use spookery_engine::{self as engine, ecs, entity, Presence};
+use spookery_engine::{self as engine, ecs, entity, Presence, Save};
 use spookery_engine::{component, emit_save, parse_save};
 
-use super::common::{add_verb, read_flags, replace_in_file, write_tide_story};
+use super::common::{add_verb, replace_in_file, write_tide_story};
 use super::meters::write_world_meter_rows;
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -24,7 +23,7 @@ fn nell_travels_via_door(world: &mut World) {
     );
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     play(
         world,
@@ -106,13 +105,12 @@ rules:
     .unwrap();
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
         let nell = entity::Id::Actor("nell".into());
-        now.entities_mut()
-            .get_mut::<component::Flag>(&nell)
+        now.get_mut::<component::Flag>(&nell)
             .set("found_key", true)
             .unwrap();
-        support::put_meter(now, &entity::Id::Global, "tide", 0);
+        support::put_meter(now, &entity::Id::World, "tide", 0);
     });
     play(
         world,
@@ -125,12 +123,11 @@ rules:
 #[then(expr = "nell has flag found_ledger and the world's tide is {int}")]
 fn nell_found_the_ledger(world: &mut World, tide: i64) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let nell = "nell".into();
-    let flags = now.actors().get::<component::Flag>(&nell);
+    let nell = entity::Id::Actor("nell".into());
+    let flags = now.reader().get::<component::Flag>(&nell);
     assert!(flags.contains("found_ledger"), "nell has no found_ledger");
-    let world_meters = now.globals().query::<&component::Meter>();
-    let tide_meter = world_meters.iter().find_map(|meters| meters.get("tide"));
-    let meter = tide_meter.expect("the world's tide");
+    let world_meters = now.reader().get::<component::Meter>(&entity::Id::World);
+    let meter = world_meters.get("tide").expect("the world's tide");
     assert_eq!(meter.base + meter.offset, tide, "{meter:?}");
 }
 
@@ -189,7 +186,7 @@ rules:
     )
     .unwrap();
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_shop");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_shop");
     });
     world.pack = Some(pack);
 }
@@ -212,10 +209,8 @@ fn a_round_stops_at_depth_4(world: &mut World) {
         vec![build_intent("raise-sun", "nell", "raise", None)],
     );
     let nell = entity::Id::Actor("nell".into());
-    let vigor = now
-        .entities()
-        .get::<component::Meter>(&nell)
-        .read_value("vigor");
+    let defs = support::load_defs(&pack);
+    let vigor = support::read_meter_value(&defs, &now, &nell, "vigor");
     assert_eq!(vigor, Ok(5), "four passes add 4");
 }
 
@@ -284,7 +279,7 @@ The ground gives.
     .unwrap();
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     let (_now, rolls) = play(
         world,
@@ -308,9 +303,9 @@ The ground gives.
 async fn the_bog_roll_reproduces(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     let now = replay_world(pack);
-    let nell = "nell".into();
+    let nell = entity::Id::Actor("nell".into());
     let vigor = now
-        .actors()
+        .reader()
         .get::<component::Meter>(&nell)
         .get("vigor")
         .unwrap();
@@ -326,7 +321,7 @@ fn nell_travels_and_the_bell_narrates(world: &mut World) {
     add_bell_narrate(&pack);
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     let played = play_round(
         world,
@@ -386,7 +381,7 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
     );
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     world.pack = Some(pack);
 }
@@ -457,16 +452,16 @@ fn a_rule_counts_tides(world: &mut World, of: String) {
     );
 }
 
-/// Add nell on the street beside rowan in the shop, seat both, and migrate the save.
+/// Add nell on the street beside rowan in the shop, seat both, and match the save to the pack.
 #[given(expr = "rowan and nell are seated")]
 fn rowan_and_nell_are_seated(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
         set_present(seated, &["rowan", "nell"]);
     });
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::match_or_migrate_save(&pack);
 }
 
 #[when(expr = "nell sets the tide")]
@@ -479,17 +474,16 @@ fn nell_sets_the_tide(world: &mut World) {
     );
 }
 
-/// The flags the world holds, in name order, for a failure message.
-pub(crate) fn read_world_flags(world: &ecs::World) -> Vec<String> {
-    let globals = world.globals().query::<&component::Flag>();
-    let flags = globals.iter().flat_map(|entry| entry.iter_with_id());
-    flags.map(|(_, flag, ())| flag.to_string()).collect()
+/// The flags the world holds, in id order, for a failure message.
+pub(crate) fn read_world_flags(world: &ecs::World<Save>) -> Vec<String> {
+    let flags = world.reader().get::<component::Flag>(&entity::Id::World);
+    flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
 #[then(expr = "the world has flag {word}")]
 fn the_world_has_flag(world: &mut World, flag: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     assert!(flags.contains(&flag), "{:?}", read_world_flags(&now));
 }
 
@@ -525,7 +519,7 @@ fn a_round_runs(world: &mut World) {
     let pack = copy_pack("docks", "trigger-round-counter");
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
     });
     play_and_keep_summaries(world, pack, Vec::new());
 }
@@ -571,7 +565,7 @@ fn rowan_takes_an_item_beside_nell(world: &mut World) {
     let pack = copy_pack("docks", "trigger-actor-item");
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_shop");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_shop");
         set_present(seated, &["rowan", "nell", "wren"]);
     });
     play_and_keep_summaries(
@@ -603,8 +597,8 @@ fn mira_has_a_place_meter_habit(world: &mut World, meter: String) {
 fn rowan_and_wren_are_seated_with_mira(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "mira", "docks_shop");
-        set_place(now, "wren", "docks_shop");
+        set_position(now, "mira", "docks_shop");
+        set_position(now, "wren", "docks_shop");
         set_present(seated, &["rowan", "wren"]);
     });
 }
@@ -628,8 +622,9 @@ fn an_empty_round_passes(world: &mut World) {
 #[then(expr = "no place has a {string} meter")]
 fn no_place_has_the_meter(world: &mut World, meter: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let places = now.places().query::<&component::Meter>();
-    assert!(!places.iter().any(|meters| meters.contains(&meter)));
+    let meters = now.reader().query::<&component::Meter>();
+    let mut place_meters = (meters.iter()).filter(|(id, _)| matches!(id, entity::Id::Place(_)));
+    assert!(!place_meters.any(|(_, meters)| meters.contains(&meter)));
 }
 
 #[when(expr = "nell travels from docks_street into docks_shop")]
@@ -637,8 +632,8 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "trigger-both-rooms");
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
-        set_place(now, "harbormouse", "mira_rooms");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+        set_position(now, "harbormouse", "mira_rooms");
         set_present(seated, &["nell"]);
     });
     play_and_keep_summaries(
@@ -662,7 +657,7 @@ fn a_message_hidden_from_wren_is_written(world: &mut World) {
     );
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
-        insert_actor_copy(now, seated, ("rowan", "nell"), "docks_street");
+        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
         set_present(seated, &["nell", "wren"]);
     });
     play_and_keep_summaries(
@@ -739,10 +734,9 @@ fn play_and_keep_summaries(
     world.pack = Some(pack);
 }
 
-pub(crate) fn set_place(now: &mut ecs::World, id: &str, place: &str) {
-    now.actors_mut()
-        .get_mut::<component::Place>(&id.into())
-        .set(place)
+pub(crate) fn set_position(now: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
+    now.get_mut::<component::Position>(&entity::Id::Actor(actor_id.into()))
+        .set(place_id)
         .unwrap();
 }
 
@@ -788,12 +782,12 @@ rules:
     )
     .unwrap();
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "briar", "docks_shop");
+        set_position(now, "briar", "docks_shop");
         let briar = entity::Id::Actor("briar".into());
         support::put_meter(now, &briar, "hp", hp);
         set_present(seated, &["rowan"]);
     });
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::match_or_migrate_save(&pack);
     pack
 }
 
@@ -822,6 +816,7 @@ fn write_nell(pack: &Path) {
 schema: cast
 id: nell
 control_type: pc_template
+place: docks_shop
 name: Nell
 idle:
   eligible: false
@@ -832,26 +827,29 @@ Nell walks the docks.
     .unwrap();
 }
 
-fn insert_actor_copy(
-    now: &mut ecs::World,
+/// Seat `id`, whom the pack's cast adds, at `place_id` with the meters `from` has.
+fn seat_actor_with_meters_of(
+    now: &mut ecs::Writer<'_, Save>,
     seated: &mut Presence,
     (from, id): (&str, &str),
-    place: &str,
+    place_id: &str,
 ) {
-    let (from, to) = (from.into(), id.into());
-    now.actors_mut().copy_actor(&from, &to, place).unwrap();
-    let flags = read_flags(now, id);
-    let copy = entity::Id::Actor(to);
-    let mut actors = now.entities_mut();
-    for key in flags {
-        actors
-            .get_mut::<component::Flag>(&copy)
-            .set(&key, false)
+    let from = entity::Id::Actor(from.into());
+    let to = entity::Id::Actor(id.into());
+    let rows = now.reader().get::<component::Meter>(&to);
+    let meter_ids: Vec<String> = rows.iter().map(|(id, _)| id.to_string()).collect();
+    for id in meter_ids {
+        let meter = *now
+            .reader()
+            .get::<component::Meter>(&from)
+            .get(&id)
+            .unwrap();
+        (now.get_mut::<component::Meter>(&to))
+            .set(&id, Some(meter))
             .unwrap();
     }
-    actors
-        .get_mut::<component::Meter>(&copy)
-        .set("assassination_debt", None)
+    (now.get_mut::<component::Position>(&to))
+        .set(place_id)
         .unwrap();
     set_present(seated, &[id]);
 }
@@ -860,16 +858,17 @@ fn insert_actor_copy(
 pub(crate) fn edit_table(
     world: &mut World,
     pack: &Path,
-    edit: impl FnOnce(&mut ecs::World, &mut Presence),
+    edit: impl FnOnce(&mut ecs::Writer<'_, Save>, &mut Presence),
 ) {
     let path = pack.join("state/save.yaml");
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
-    let canon = spookery_engine::canon::load(pack).unwrap_or_else(|err| panic!("canon: {err:?}"));
-    let mut now = ecs::World::new(save, Arc::new(canon));
+    let mut now = ecs::World::new(save);
     let mut seated = Presence::default();
-    edit(&mut now, &mut seated);
+    support::spawn_and_migrate_before_round_1(pack, &mut now.writer());
+    edit(&mut now.writer(), &mut seated);
     remember_presence(world, pack, seated);
-    now.pack_rev = spookery_engine::canon::hash(pack).unwrap();
+    now.writer()
+        .set_pack_rev(spookery_engine::loader::hash(pack).unwrap());
     fs::write(path, emit_save(&now).unwrap()).unwrap();
 }
 
@@ -887,7 +886,7 @@ fn get_presence(world: &World, pack: &Path) -> Option<Presence> {
 }
 
 pub(crate) struct PlayedRound {
-    now: ecs::World,
+    now: ecs::World<Save>,
     reports: Vec<engine::roll::Report>,
     pub(crate) changed_keys: Vec<String>,
     pub(crate) seen: Vec<(String, Vec<String>)>,
@@ -900,7 +899,7 @@ fn play(
     world: &mut World,
     pack: &Path,
     intents: Vec<protocol::QueueArgs>,
-) -> (ecs::World, Vec<engine::roll::Report>) {
+) -> (ecs::World<Save>, Vec<engine::roll::Report>) {
     let played = play_round(world, pack, intents);
     (played.now, played.reports)
 }

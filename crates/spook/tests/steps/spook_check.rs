@@ -1,10 +1,8 @@
 use std::collections::BTreeSet;
-use std::fs;
-use std::path::Path;
 
 use cucumber::{then, when};
 use serde_json::Value;
-use spookery_engine::component::Flag;
+use spookery_engine::{component::Flag, entity};
 
 use crate::support;
 use crate::World;
@@ -19,13 +17,13 @@ async fn the_operator_runs_spook_check_json_again(world: &mut World) {
     super::common::run_check_json(world).await;
 }
 
-#[when(expr = "the street exit is removed")]
-fn the_street_exit_is_removed(world: &mut World) {
+#[when(expr = "the wheel shed's exit is removed")]
+fn the_wheel_sheds_exit_is_removed(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     super::common::replace_in_file(
         &pack.join("world/map.yaml"),
-        "  - path: docks_shop <-> docks_street\n",
-        "  - path: docks_street -> docks_shop\n",
+        "  - path: gate_yard <-> wheel_shed\n",
+        "  - path: wheel_shed -> gate_yard\n",
     );
 }
 
@@ -76,23 +74,27 @@ fn an_exit_names_an_unset_flag(world: &mut World, flag: String) {
     crate::support::append(&host::find_pack(world).join("world/map.yaml"), &path_line);
 }
 
+#[when(expr = "rowan's cast file gives rowan the flag {string}")]
+fn the_cast_file_gives_rowan_the_flag(world: &mut World, flag: String) {
+    super::common::add_after(
+        &host::find_pack(world).join("cast/pc-rowan.md"),
+        "place: docks_shop\n",
+        &format!("flags:\n  - {flag}\n"),
+    );
+}
+
 #[when(expr = "the save gives rowan the flag {string}")]
 fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
     support::edit_save(host::find_pack(world), |now| {
-        let mut actors = now.actors_mut();
-        (actors.get_mut::<Flag>(&"rowan".into()).set(&flag, true))
-            .unwrap_or_else(|err| panic!("set {flag}: {err}"));
+        (now.get_mut::<Flag>(&entity::Id::Actor("rowan".into()))
+            .set(&flag, true))
+        .unwrap_or_else(|err| panic!("set {flag}: {err}"));
     });
 }
 
-#[when(expr = "the pack_rev is restamped")]
-fn the_pack_rev_is_restamped(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    let path = pack.join("state/save.yaml");
-    let mut now = spookery_engine::parse_save(&fs::read_to_string(&path).unwrap())
-        .unwrap_or_else(|err| panic!("load save: {err:?}"));
-    now.pack_rev = spookery_engine::canon::hash(&pack).unwrap_or_else(|err| panic!("{err:?}"));
-    fs::write(&path, spookery_engine::emit_save(&now).unwrap()).unwrap();
+#[when(expr = "the save is matched to the pack")]
+fn the_save_is_matched_to_the_pack(world: &mut World) {
+    support::match_save_to_pack(host::find_pack(world));
 }
 
 #[then(expr = "the report names {string}")]
@@ -134,6 +136,15 @@ fn stdout_is_a_json_array_of_diagnostics(world: &mut World) {
         assert!(item["file"].is_string(), "{item}");
         assert!(item["code"].is_string(), "{item}");
         assert!(item["message"].is_string(), "{item}");
+        assert!(item["line"].is_u64() || item["line"].is_null(), "{item}");
+        assert!(
+            item["column"].is_u64() || item["column"].is_null(),
+            "{item}"
+        );
+        assert!(
+            item["hint"].as_str().is_some_and(|hint| !hint.is_empty()),
+            "{item}"
+        );
     }
 }
 
@@ -156,31 +167,6 @@ fn a_json_diagnostic_has_code_file_path_and_null_line(
     assert!(
         found,
         "missing {code} in {file} at {path}\n{}",
-        world.stdout
-    );
-}
-
-#[then(
-    expr = "a JSON diagnostic has code {string} file {string} path {string} at line {int} column {int}"
-)]
-fn a_json_diagnostic_has_code_file_path_at_line(
-    world: &mut World,
-    code: String,
-    file: String,
-    path: String,
-    line: u64,
-    column: u64,
-) {
-    let found = parse_json_stdout(world).into_iter().any(|item| {
-        item["code"].as_str() == Some(code.as_str())
-            && item["file"].as_str() == Some(file.as_str())
-            && item["path"].as_str() == Some(path.as_str())
-            && item["line"].as_u64() == Some(line)
-            && item["column"].as_u64() == Some(column)
-    });
-    assert!(
-        found,
-        "missing {code} in {file} at {path} line {line} column {column}\n{}",
         world.stdout
     );
 }
@@ -228,18 +214,6 @@ fn the_json_array_is_one_diagnostic(world: &mut World, code: String, file: Strin
     );
 }
 
-#[when(expr = "the worked example row is appended to the verbs file")]
-fn the_worked_example_row_is_appended(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    let path = pack.join("rules/verbs.yaml");
-    let mut text = fs::read_to_string(&path).unwrap();
-    if !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text.push_str(&build_worked_example_row());
-    fs::write(path, text).unwrap();
-}
-
 fn parse_json_stdout(world: &World) -> Vec<Value> {
     let trimmed = world.stdout.trim_end_matches(['\n', '\r']);
     assert_eq!(
@@ -263,41 +237,21 @@ fn build_json_sort_key(value: &Value) -> (String, Option<u64>, Option<String>) {
     )
 }
 
-/// The fenced row in the author-pack skill. Appending that text means a
-/// broken example fails this scenario.
-fn build_worked_example_row() -> String {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.grok/skills/author-pack/SKILL.md");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read skill: {err}"));
-    let marker = "```yaml\n";
-    let start = text
-        .find(marker)
-        .unwrap_or_else(|| panic!("the skill has no yaml example"));
-    let rest = &text[start + marker.len()..];
-    let end = rest
-        .find("\n```")
-        .unwrap_or_else(|| panic!("the skill yaml example is not closed"));
-    let body = rest[..end].replace('\r', "");
-    assert!(
-        body.contains("- id: scan_the_street") && body.contains("when:"),
-        "the worked example is not a player verb:\n{body}"
-    );
-    let mut row = body;
-    if !row.ends_with('\n') {
-        row.push('\n');
-    }
-    row
+/// Puts a meter row the pack does not define in the save as its file holds it.
+#[when(expr = "the save gives meters to {word}")]
+fn the_save_gives_meters_to(world: &mut World, entity_text: String) {
+    let row = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });
+    put_save_row(world, "meters", &entity_text, row);
 }
 
-/// No writer gives a component to an actor with no control type, so the hand edit puts one in the save
-/// as its file holds it.
-#[when(expr = "the save gives meters to an actor with no control type")]
-fn the_save_gives_meters_to_an_actor_with_no_control_type(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    support::edit_save(&pack, |now| {
-        support::edit_as_saved(now, |save| {
-            let vigor = serde_json::json!({ "vigor": { "base": 1, "offset": 0 } });
-            save["actors"]["meters"]["nobody"] = vigor;
-        });
-    });
+#[when(expr = "the save gives flag lit to {word}")]
+fn the_save_gives_flag_lit_to(world: &mut World, entity_text: String) {
+    put_save_row(world, "flags", &entity_text, serde_json::json!(["lit"]));
+}
+
+fn put_save_row(world: &World, store_id: &str, entity_text: &str, row: serde_json::Value) {
+    let pack = host::find_pack(world);
+    let mut save = support::read_save_json(pack);
+    save[store_id][entity_text] = row;
+    support::write_save(pack, &serde_json::from_value(save).unwrap());
 }

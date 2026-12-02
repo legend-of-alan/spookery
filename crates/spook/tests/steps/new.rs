@@ -1,5 +1,5 @@
-use spookery_engine::component;
-use spookery_engine::testing::{read_place, replay_world};
+use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::{component, entity};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -144,7 +144,7 @@ async fn the_travel_committed_a_round(world: &mut World) {
     wait_play(world, "You are in Lane.").await;
     let pack = host::find_pack(world);
     let now = replay_world(pack);
-    assert_eq!(read_place(&now, "ada"), "lane");
+    assert_eq!(read_position_text(&now, "ada"), "lane");
     assert!(now.round_index >= 1, "no round");
 }
 
@@ -171,8 +171,8 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     let now = replay_world(&idle);
     assert_eq!(now.world_time, 60, "idle round did not advance 60 ticks");
-    let keeper = "keeper".into();
-    let control_type = now.actors().get::<component::ControlType>(&keeper).get();
+    let keeper = entity::Id::Actor("keeper".into());
+    let control_type = now.reader().get::<component::ControlType>(&keeper).get();
     let npc = Some(component::ControlType::Npc);
     assert_eq!(control_type, npc, "keeper missing: {control_type:?}");
     let flags = read_flags(&now, "keeper");
@@ -180,139 +180,27 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     let _ = fs::remove_dir_all(idle);
 }
 
-#[when(expr = "the first-pack guide steps are applied in order")]
-async fn the_first_pack_guide_steps_are_applied_in_order(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    let edits = read_guide_edits();
-    assert!(edits.len() >= 4, "the guide has {} steps", edits.len());
-    assert!(edits.iter().any(|edit| edit.mode == "create"));
-    assert!(edits.iter().any(|edit| edit.mode == "append"));
-    assert!(edits.iter().any(|edit| edit.mode == "insert-before"));
-    for edit in &edits {
-        apply_edit(&pack, edit);
-    }
-    let arg = support::build_pack_arg(&pack);
-    host::run(world, &["check", "--json", &arg]).await;
-    assert_eq!(world.code, Some(1), "{}", world.stdout);
-    assert!(
-        world.stdout.contains("PACK_REV_MISMATCH"),
-        "{}",
-        world.stdout
+#[when(
+    expr = "the keeper's cast file puts the keeper in the yard before round 1, and the operator runs migrate"
+)]
+async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
+    let idle = PathBuf::from(&world.scratch);
+    super::common::replace_in_file(
+        &idle.join("cast/keeper.md"),
+        "place: lane\n",
+        "place: yard\n",
     );
-    host::run(world, &["migrate", &arg]).await;
+    host::run(world, &["migrate", idle.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
-    host::run(world, &["check", "--json", &arg]).await;
 }
 
-struct Edit {
-    path: String,
-    mode: String,
-    anchor: Option<String>,
-    body: String,
-}
-
-fn read_guide_edits() -> Vec<Edit> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/first-pack.md");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read guide: {err}"));
-    let text = text.replace('\r', "");
-    let mut edits = Vec::new();
-    let mut rest = text.as_str();
-    let opener = "```yaml path=";
-    while let Some(start) = rest.find(opener) {
-        let after = &rest[start + "```".len()..];
-        let (info, tail) = after
-            .split_once('\n')
-            .unwrap_or_else(|| panic!("unclosed guide fence"));
-        let end = tail
-            .find("\n```")
-            .unwrap_or_else(|| panic!("guide fence is not closed:\n{info}"));
-        let body = tail[..end].to_string();
-        edits.push(parse_edit(info, body));
-        rest = &tail[end + "\n```".len()..];
-    }
-    assert!(!edits.is_empty(), "the guide has no applied steps");
-    edits
-}
-
-fn parse_edit(info: &str, body: String) -> Edit {
-    let info = info
-        .strip_prefix("yaml ")
-        .unwrap_or_else(|| panic!("{info}"));
-    let (path, rest) = info
-        .strip_prefix("path=")
-        .and_then(|text| text.split_once(' '))
-        .unwrap_or_else(|| panic!("guide fence needs a path: {info}"));
-    let (mode, anchor) = if let Some(rest) = rest.strip_prefix("mode=") {
-        if let Some((mode, anchor)) = rest.split_once(" anchor=") {
-            (mode.to_string(), Some(anchor.to_string()))
-        } else {
-            (rest.to_string(), None)
-        }
-    } else {
-        panic!("guide fence needs a mode: {info}");
-    };
-    assert!(
-        !path.is_empty() && !path.starts_with('/') && !path.contains("..") && !path.contains(':'),
-        "guide path escapes the pack: {path}"
-    );
-    Edit {
-        path: path.to_string(),
-        mode,
-        anchor,
-        body,
-    }
-}
-
-fn apply_edit(pack: &Path, edit: &Edit) {
-    let path = pack.join(&edit.path);
-    let mut body = edit.body.replace('\r', "");
-    if !body.ends_with('\n') {
-        body.push('\n');
-    }
-    match edit.mode.as_str() {
-        "create" => {
-            assert!(!path.exists(), "{} already exists", edit.path);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).unwrap();
-            }
-            fs::write(path, body).unwrap();
-        }
-        "append" => {
-            let mut text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("{err}"));
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
-            text.push_str(&body);
-            fs::write(path, text).unwrap();
-        }
-        "insert-before" => {
-            let anchor = edit
-                .anchor
-                .as_deref()
-                .unwrap_or_else(|| panic!("no anchor"));
-            let text = fs::read_to_string(&path).unwrap();
-            fs::write(path, insert_before(&text, anchor, &body)).unwrap();
-        }
-        other => panic!("unknown guide mode {other}"),
-    }
-}
-
-fn insert_before(text: &str, anchor: &str, body: &str) -> String {
-    let mut out = String::new();
-    let mut found = false;
-    for line in text.split_inclusive('\n') {
-        let bare = line.trim_end_matches(['\n', '\r']);
-        if !found && bare == anchor {
-            found = true;
-            out.push_str(body);
-            if !body.ends_with('\n') {
-                out.push('\n');
-            }
-        }
-        out.push_str(line);
-    }
-    assert!(found, "anchor not in the file: {anchor:?}");
-    out
+#[then(expr = "the keeper is in the yard and that pack verifies")]
+async fn the_keeper_is_in_the_yard(world: &mut World) {
+    let idle = PathBuf::from(&world.scratch);
+    host::run(world, &["verify", idle.to_str().unwrap()]).await;
+    assert_eq!(world.code, Some(0), "{}", world.stderr);
+    assert_eq!(read_position_text(&replay_world(&idle), "keeper"), "yard");
+    let _ = fs::remove_dir_all(idle);
 }
 
 async fn create_pack(world: &mut World, pack: &Path) {
@@ -320,7 +208,7 @@ async fn create_pack(world: &mut World, pack: &Path) {
 }
 
 fn build_fresh_path(label: &str) -> PathBuf {
-    let dir = crate::support::create_fresh_dir(&format!("new-{label}"));
+    let dir = support::create_fresh_dir(&format!("new-{label}"));
     fs::remove_dir(&dir).unwrap();
     dir
 }

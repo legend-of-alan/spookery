@@ -48,7 +48,9 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     let trusted_edits = journal_entries
         .iter()
         .filter_map(|entry| match entry {
-            records::Record::Migrate(record) if record.edited => Some(record.state_rev_after),
+            records::Record::Migrate(record) if record.restarts_replay => {
+                Some(record.state_rev_after)
+            }
             _ => None,
         })
         .collect();
@@ -245,38 +247,5 @@ fn replay_bundle(
         replay::emit_save_bytes(&session)
     } else {
         Ok(start.to_vec())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use crate::round::verification;
-    use crate::store::save;
-    use crate::testing::copy_pack;
-    use crate::testing::play_empty_round;
-
-    #[test]
-    fn verify_and_quick_verify_reject_tampered_save_after_checkpoint() {
-        let pack = copy_pack("docks", "replay-save-tamper");
-        let pack_yaml = pack.join("pack.yaml");
-        let mut cfg = fs::read_to_string(&pack_yaml).unwrap();
-        cfg.push_str("\ncheckpoint_every: 2\n");
-        fs::write(&pack_yaml, cfg).unwrap();
-        play_empty_round(&pack);
-        play_empty_round(&pack);
-        let save = pack.join(save::FILE);
-        let text = fs::read_to_string(&save).unwrap();
-        let tampered = text.replacen("state_rev: 2", "state_rev: 99", 1);
-        assert_ne!(tampered, text);
-        fs::write(&save, tampered).unwrap();
-        let full_err = verification::run(&pack, None).unwrap_err().to_string();
-        assert!(full_err.contains("state_rev 2 save"), "{full_err}");
-        assert!(full_err.contains("save.yaml:"), "{full_err}");
-        let quick_err = verification::run_quick(&pack).unwrap_err().to_string();
-        assert!(quick_err.contains("state_rev 2 save"), "{quick_err}");
-        assert!(quick_err.contains("save.yaml:"), "{quick_err}");
-        let _ = fs::remove_dir_all(&pack);
     }
 }

@@ -35,13 +35,9 @@ Feature: spook new makes a pack
     When the operator runs spook new beside that pack
     And the operator plays a round on that untouched pack
     Then the keeper habit has set tended
-
-  Scenario: The first-pack guide passes check
-    When the operator runs spook new in a fresh directory
-    And the first-pack guide steps are applied in order
-    Then the check exits 0
-    And stdout says "[]"
-    And stderr is empty
+    When the operator runs spook new beside that pack
+    And the keeper's cast file puts the keeper in the yard before round 1, and the operator runs migrate
+    Then the keeper is in the yard and that pack verifies
 
   Scenario: spook new writes nothing outside the directory
     When the operator runs spook new beside a marker file

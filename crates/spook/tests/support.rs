@@ -5,32 +5,45 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 pub(crate) use spookery_engine::testing::*;
-use spookery_engine::{component, ecs, entity, ActorId, Meter};
+use spookery_engine::{component, ecs, entity, Meter, Save};
 
-/// Change `actor`'s meter `key` as `edit` says, through the writer.
+/// Change `actor_id`'s meter `meter_id` as `edit` says, through the writer.
 pub(crate) fn edit_meter(
-    now: &mut ecs::World,
-    actor: &str,
-    key: &str,
+    defs: &PackDefs,
+    now: &mut ecs::Writer<'_, Save>,
+    actor_id: &str,
+    meter_id: &str,
     edit: impl FnOnce(&mut Meter),
 ) {
-    let actor = ActorId::from(actor);
-    let meter = now.actors().get::<Meter>(&actor).get_or_base(key);
-    let mut meter = meter.unwrap_or_else(|| panic!("{actor} has no {key}"));
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let meter = read_meter(defs, now, &entity_id, meter_id);
+    let mut meter = meter.unwrap_or_else(|err| panic!("{actor_id} has no {meter_id}: {err}"));
     edit(&mut meter);
-    let mut actors = now.actors_mut();
-    actors
-        .get_mut::<Meter>(&actor)
-        .set(key, Some(meter))
+    (now.get_mut::<Meter>(&entity_id))
+        .set(meter_id, Some(meter))
         .unwrap();
 }
 
-/// Give `id` meter `key` at `base`, with no offset, through the writer.
-pub(crate) fn put_meter(now: &mut ecs::World, id: &entity::Id, key: &str, base: i64) {
-    let meter = Meter { base, offset: 0 };
-    now.entities_mut()
-        .get_mut::<component::Meter>(id)
-        .set(key, Some(meter))
+/// Before round 1, match the pack's save to its files, because a migrate would discard the
+/// steps' edits. After it, migrate.
+pub(crate) fn match_or_migrate_save(pack: &Path) {
+    if spookery_engine::testing::journal::list_round_keys(pack).is_empty() {
+        match_save_to_pack(pack);
+    } else {
+        spookery_engine::migrate_pack(pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    }
+}
+
+/// Give `entity_id` meter `meter_id` at `base`, with no offset, through the writer.
+pub(crate) fn put_meter(
+    now: &mut ecs::Writer<'_, Save>,
+    entity_id: &entity::Id,
+    meter_id: &str,
+    base: i64,
+) {
+    let meter = Some(Meter { base, offset: 0 });
+    now.get_mut::<Meter>(entity_id)
+        .set(meter_id, meter)
         .unwrap();
 }
 
@@ -39,29 +52,22 @@ pub(crate) fn read_save_json(pack: &Path) -> serde_json::Value {
     serde_json::to_value(&*replay_world(pack)).unwrap_or_else(|err| panic!("save: {err}"))
 }
 
-/// Edit the save as its file holds it, for a fixture no writer makes, such as a count set
-/// outright.
-pub(crate) fn edit_as_saved(now: &mut ecs::World, edit: impl FnOnce(&mut serde_json::Value)) {
-    let mut save = serde_json::to_value(&**now).unwrap();
-    edit(&mut save);
-    **now = serde_json::from_value(save).unwrap_or_else(|err| panic!("edited save: {err}"));
-}
-
-/// Leave `id`, an actor or a place, holding `count` of `item`, through the writer.
-pub(crate) fn put_items(now: &mut ecs::World, id: &entity::Id, item: &str, count: u32) {
-    let to_count = |have: Option<&u32>| i64::from(count) - i64::from(have.copied().unwrap_or(0));
-    let put = match id {
-        entity::Id::Actor(actor) => {
-            let delta = to_count(now.actors().get::<component::Item>(actor).get(item));
-            (now.actors_mut().get_mut::<component::Item>(actor)).shift(item, delta, None)
-        }
-        entity::Id::Place(place) => {
-            let delta = to_count(now.places().get::<component::Item>(place).get(item));
-            (now.places_mut().get_mut::<component::Item>(place)).shift(item, delta, None)
-        }
-        _ => panic!("{id} holds no items"),
-    };
-    put.unwrap();
+/// Leave `entity_id`, an actor or a place, holding `count` of `item_id`, through the writer.
+pub(crate) fn put_items(
+    now: &mut ecs::Writer<'_, Save>,
+    entity_id: &entity::Id,
+    item_id: &str,
+    count: u32,
+) {
+    let current = now
+        .reader()
+        .get::<component::Item>(entity_id)
+        .get(item_id)
+        .copied();
+    let delta = i64::from(count) - i64::from(current.unwrap_or(0));
+    (now.get_mut::<component::Item>(entity_id))
+        .shift(item_id, delta, None)
+        .unwrap();
 }
 
 /// How long any test waits for an event before it fails.

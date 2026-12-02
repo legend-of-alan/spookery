@@ -45,7 +45,7 @@ Feature: Speech appends to the tape and does not play a round
     When "rowan" leaves and claims again
     Then "rowan" gets exactly those 3 lines, in order
 
-  Scenario: A long chatty world still accepts speech
+  Scenario: A full tape takes a new line, and a rejoining player gets it
     Given a docks table with "rowan" seated
     And the tape already holds a full 1 MiB of old speech
     When the player says "still here"
@@ -69,6 +69,11 @@ Feature: Speech appends to the tape and does not play a round
       | rowan   |
       | nobody  |
       | mira    |
+
+  Scenario: The GM can't narrate to a place the pack does not have
+    Given a docks table with "rowan" seated
+    When the GM says "hello" to the place "nowhere"
+    Then that say is refused SCHEMA and nothing was written
 
   Scenario: A player can't speak as an NPC
     Given a docks table with "rowan" seated

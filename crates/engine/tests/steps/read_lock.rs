@@ -5,7 +5,9 @@ use std::thread;
 
 use cucumber::{given, then, when};
 
-use spookery_engine::testing::{copy_pack, journal, lock_write, set_read_wait_handler};
+use spookery_engine::testing::{
+    copy_pack, journal, lock_write, match_save_to_pack, set_read_wait_handler,
+};
 use spookery_engine::{emit_save, lock};
 
 use crate::{World, Writer};
@@ -91,6 +93,7 @@ fn the_writer_holds_a_checkpointing_pack(world: &mut World) {
     }
     text.push_str("checkpoint_every: 1\n");
     fs::write(&path, text).unwrap();
+    match_save_to_pack(&pack);
     hold(world, pack);
 }
 

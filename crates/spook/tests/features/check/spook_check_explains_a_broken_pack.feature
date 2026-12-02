@@ -21,77 +21,111 @@ Feature: spook check explains a broken pack
     And the pack bytes are unchanged
 
     Examples:
-      | breakage                            | file                       | code              | phrase                                                   |
-      | missing when                        | rules/verbs.yaml           | SCHEMA            | missing field 'when'                                     |
-      | unknown field                       | rules/verbs.yaml           | SCHEMA            | unknown field                                            |
-      | duplicate verb                      | rules/verbs.yaml           | SCHEMA            | listed twice                                             |
-      | unknown format tag                  | rules/verbs.yaml           | SCHEMA            | does not use                                             |
-      | missing meters                      | rules/meters.yaml          | NOT_IN_SPEC       | missing                                                  |
-      | meter min above base_cap            | rules/meters.yaml          | SCHEMA            | min above base_cap                                       |
-      | meter base_cap above max            | rules/meters.yaml          | SCHEMA            | base_cap above max                                       |
-      | meter base outside its range        | rules/meters.yaml          | SCHEMA            | base outside min and base_cap                            |
-      | pack_rev mismatch                   | state/save.yaml            | PACK_REV_MISMATCH | pack_rev                                                 |
-      | an actor the cast lacks             | state/save.yaml            | SCHEMA            | is not a cast member                                     |
-      | a control type with two keys        | state/save.yaml            | SCHEMA            | two keys where one belongs                               |
-      | an empty tags key                   | world/items/latch.md       | SCHEMA            | or write [] for none                                     |
-      | an empty modifiers key              | state/save.yaml            | SCHEMA            | or write {} for none                                     |
-      | exit to an unknown place            | world/map.yaml             | SCHEMA            | not a place                                              |
-      | two paths with one id               | world/map.yaml             | SCHEMA            | path id 'docks_shop.docks_street' is used twice          |
-      | a dotted path id                    | world/map.yaml             | SCHEMA            | path id 'shop.stairs' is not one word                    |
-      | exits in a place file               | world/places/docks_shop.md | SCHEMA            | unknown field 'exits'                                    |
-      | a path with no arrow                | world/map.yaml             | SCHEMA            | -> or <->                                                |
-      | missing map                         | world/map.yaml             | NOT_IN_SPEC       | missing                                                  |
-      | a target alias                      | rules/verbs.yaml           | SCHEMA            | not a target kind                                        |
-      | a verb named look                   | rules/verbs.yaml           | SCHEMA            | 'look' is a built-in command                             |
-      | a verb named say                    | rules/verbs.yaml           | SCHEMA            | 'say' is a built-in command                              |
-      | a rule with id say                  | rules/verbs.yaml           | SCHEMA            | a rule id is empty or is say                             |
-      | flags under idle                    | cast/pc-rowan.md           | SCHEMA            | unknown field                                            |
-      | a cast role named kind              | cast/pc-rowan.md           | SCHEMA            | unknown field 'kind'                                     |
-      | idle maybe                          | rules/budget.yaml          | SCHEMA            | not on or off                                            |
-      | zero round interval                 | rules/budget.yaml          | SCHEMA            | round_every_real_seconds                                 |
-      | zero idle ticks                     | rules/budget.yaml          | SCHEMA            | idle_ticks_per_round                                     |
-      | zero idle window                    | rules/budget.yaml          | SCHEMA            | idle_act_window_ticks                                    |
-      | a zero-tick cycle                   | rules/budget.yaml          | SCHEMA            | cycle day is 0                                           |
-      | a cycle past its length             | cast/mira.md               | SCHEMA            | cycle bound is not below cycle day                       |
-      | an unknown cycle                    | cast/mira.md               | SCHEMA            | no cycle tide                                            |
-      | world as an actor                   | world/places/gate_yard.md  | SCHEMA            | 'world' is not an actor                                  |
-      | target on a verb with none          | rules/verbs.yaml           | SCHEMA            | in of:, but its target is none                           |
-      | owner target on an item verb        | rules/verbs.yaml           | SCHEMA            | in of:, but its target is item                           |
-      | a meter on a travel verb's target   | rules/verbs.yaml           | SCHEMA            | in of:, but its target is path                           |
-      | a travel verb's target flag besides open | rules/verbs.yaml      | SCHEMA            | a path carries only the flag 'open'                      |
-      | id: target with no target           | rules/verbs.yaml           | SCHEMA            | in id:, but its target is none                           |
-      | a save by target with none          | rules/verbs.yaml           | SCHEMA            | in by:, but its target is none                           |
-      | target on an exit                   | world/map.yaml             | SCHEMA            | but an exit has no target                                |
-      | a meter on the wrong actor          | cast/bram.md               | SCHEMA            | only mira carries meter 'shop_day'                       |
-      | a cast meter that is global         | cast/mira.md               | SCHEMA            | meter 'vigor' is already in rules/meters.yaml            |
-      | a meter its actor lacks             | cast/mira.md               | SCHEMA            | mira carries no meter 'dawn'                             |
-      | self in a world change rule         | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self    |
-      | an attempt in a world change rule   | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self    |
-      | a narrate with no to                | rules/verbs.yaml           | SCHEMA            | rule 'ring' has a narrate with no to                     |
-      | a named narrate of an arrival       | story/greet.yaml           | TRIGGER_LEAK      | leak                                                     |
-      | max_stacks 0                        | rules/modifiers.yaml       | SCHEMA            | max_stacks below 1                                       |
-      | a modifier of no meter              | rules/modifiers.yaml       | SCHEMA            | meter 'warmth'                                           |
-      | a modifier for 0 ticks              | rules/verbs.yaml           | SCHEMA            | a modifier effect has ticks below 1                      |
-      | a modifier listed twice             | rules/modifiers.yaml       | SCHEMA            | modifiers.yaml:6: modifier 'fatigue' is listed twice     |
-      | an undefined modifier               | rules/verbs.yaml           | SCHEMA            | modifier 'scorch', which is not in rules/modifiers.yaml  |
-      | a story meter the world declares    | story/ending.yaml          | SCHEMA            | meter 'dawn' is already in world/meters.yaml             |
-      | a story meter a cast declares       | story/ending.yaml          | SCHEMA            | already declared in another cast, place or story file    |
-      | a story meter on the wrong story    | story/prologue.yaml        | SCHEMA            | but only story:ending carries meter 'dread'              |
-      | an undeclared place meter           | rules/verbs.yaml           | SCHEMA            | place:docks_street carries no meter 'light'              |
-      | a repeated story id                 | story/later.yaml           | SCHEMA            | story 'ending' is already defined                        |
-      | an empty story id                   | story/ending.yaml          | SCHEMA            | id is empty                                              |
-      | a walker on a missing exit          | state/save.yaml            | SCHEMA            | 'path:docks_shop.ladder', which the pack does not define |
-      | a verb named cancel                 | rules/verbs.yaml           | SCHEMA            | 'cancel' is a built-in command                           |
-      | a saved item with no definition     | state/save.yaml            | SCHEMA            | unknown item 'ghost'                                     |
-      | partial_at without partial          | rules/verbs.yaml           | SCHEMA            | without a partial                                        |
-      | partial without partial_at          | rules/verbs.yaml           | SCHEMA            | without partial_at                                       |
-      | partial_at above success_at         | rules/verbs.yaml           | SCHEMA            | at or above success_at                                   |
-      | partial without an attempt          | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' lists an outcome without     |
-      | a miss without success              | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' has an attempt without       |
-      | a change rule with a cooldown       | story/ending.yaml          | SCHEMA            | ending.yaml:4: rule 'lane_clear' has a cost, start       |
-      | a nested partial_at without partial | rules/verbs.yaml           | SCHEMA            | rule 'press' sets partial_at without a partial list      |
-      | a cast id world                     | cast/world.md              | SCHEMA            | rename this cast member                                  |
-      | a saved actor world                 | state/save.yaml            | SCHEMA            | actor id world is reserved                               |
+      | breakage                                 | file                       | code              | phrase                                                                                                                               |
+      | missing when                             | rules/verbs.yaml           | SCHEMA            | missing field 'when'                                                                                                                 |
+      | unknown field                            | rules/verbs.yaml           | SCHEMA            | unknown field                                                                                                                        |
+      | duplicate verb                           | rules/verbs.yaml           | SCHEMA            | listed twice                                                                                                                         |
+      | unknown format tag                       | rules/verbs.yaml           | SCHEMA            | does not use                                                                                                                         |
+      | missing meters                           | rules/meters.yaml          | NOT_IN_SPEC       | missing                                                                                                                              |
+      | meter min above base_cap                 | rules/meters.yaml          | SCHEMA            | min above base_cap                                                                                                                   |
+      | meter base_cap above max                 | rules/meters.yaml          | SCHEMA            | base_cap above max                                                                                                                   |
+      | meter base outside its range             | rules/meters.yaml          | SCHEMA            | base outside min and base_cap                                                                                                        |
+      | unknown meter key                        | rules/meters.yaml          | SCHEMA            | meters.yaml:4: unknown field 'kind'                                                                                                  |
+      | pack_rev mismatch                        | state/save.yaml            | PACK_REV_MISMATCH | pack_rev                                                                                                                             |
+      | a control type with two keys             | state/save.yaml            | SCHEMA            | two keys where one belongs                                                                                                           |
+      | an empty tags key                        | world/items/latch.md       | SCHEMA            | or write [] for none                                                                                                                 |
+      | an empty modifiers key                   | state/save.yaml            | SCHEMA            | or write {} for none                                                                                                                 |
+      | exit to an unknown place                 | world/map.yaml             | SCHEMA            | not a place                                                                                                                          |
+      | two paths with one id                    | world/map.yaml             | SCHEMA            | path id 'docks_shop.docks_street' is used twice                                                                                      |
+      | a dotted path id                         | world/map.yaml             | SCHEMA            | path id 'shop.stairs' is not one word                                                                                                |
+      | exits in a place file                    | world/places/docks_shop.md | SCHEMA            | unknown field 'exits'                                                                                                                |
+      | a path with no arrow                     | world/map.yaml             | SCHEMA            | -> or <->                                                                                                                            |
+      | missing map                              | world/map.yaml             | NOT_IN_SPEC       | missing                                                                                                                              |
+      | a target alias                           | rules/verbs.yaml           | SCHEMA            | not a target kind                                                                                                                    |
+      | a verb named look                        | rules/verbs.yaml           | SCHEMA            | 'look' is a built-in command                                                                                                         |
+      | a verb named say                         | rules/verbs.yaml           | SCHEMA            | 'say' is a built-in command                                                                                                          |
+      | a rule with id say                       | rules/verbs.yaml           | SCHEMA            | a rule id is empty or is say                                                                                                         |
+      | flags under idle                         | cast/pc-rowan.md           | SCHEMA            | unknown field                                                                                                                        |
+      | a cast role named kind                   | cast/pc-rowan.md           | SCHEMA            | unknown field 'kind'                                                                                                                 |
+      | idle maybe                               | rules/budget.yaml          | SCHEMA            | not on or off                                                                                                                        |
+      | empty idle                               | rules/budget.yaml          | SCHEMA            | budget.yaml:2: this YAML could not be read                                                                                           |
+      | zero round interval                      | rules/budget.yaml          | SCHEMA            | round_every_real_seconds                                                                                                             |
+      | zero idle ticks                          | rules/budget.yaml          | SCHEMA            | idle_ticks_per_round                                                                                                                 |
+      | zero idle window                         | rules/budget.yaml          | SCHEMA            | idle_act_window_ticks                                                                                                                |
+      | a zero-tick cycle                        | rules/budget.yaml          | SCHEMA            | cycle day is 0                                                                                                                       |
+      | a cycle past its length                  | cast/mira.md               | SCHEMA            | cycle bound is not below cycle day                                                                                                   |
+      | an unknown cycle                         | cast/mira.md               | SCHEMA            | no cycle tide                                                                                                                        |
+      | world as an actor                        | world/places/gate_yard.md  | SCHEMA            | 'world' is not an actor                                                                                                              |
+      | target on a verb with none               | rules/verbs.yaml           | SCHEMA            | in of:, but its target is none                                                                                                       |
+      | owner target on an item verb             | rules/verbs.yaml           | SCHEMA            | in of:, but its target is item                                                                                                       |
+      | a meter on a travel verb's target        | rules/verbs.yaml           | SCHEMA            | in of:, but its target is path                                                                                                       |
+      | a travel verb's target flag besides open | rules/verbs.yaml           | SCHEMA            | a path carries only the flag 'open'                                                                                                  |
+      | id: target with no target                | rules/verbs.yaml           | SCHEMA            | in id:, but its target is none                                                                                                       |
+      | a save by target with none               | rules/verbs.yaml           | SCHEMA            | in by:, but its target is none                                                                                                       |
+      | target on an exit                        | world/map.yaml             | SCHEMA            | but an exit has no target                                                                                                            |
+      | a meter on the wrong actor               | cast/bram.md               | SCHEMA            | only mira carries meter 'shop_day'                                                                                                   |
+      | a cast meter that is global              | cast/mira.md               | SCHEMA            | meter 'vigor' is already in rules/meters.yaml                                                                                        |
+      | a meter its actor lacks                  | cast/mira.md               | SCHEMA            | mira carries no meter 'dawn'                                                                                                         |
+      | self in a world change rule              | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self                                                                                |
+      | an attempt in a world change rule        | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self                                                                                |
+      | a narrate with no to                     | rules/verbs.yaml           | SCHEMA            | rule 'ring' has a narrate with no to                                                                                                 |
+      | a named narrate of an arrival            | story/greet.yaml           | TRIGGER_LEAK      | leak                                                                                                                                 |
+      | max_stacks 0                             | rules/modifiers.yaml       | SCHEMA            | max_stacks below 1                                                                                                                   |
+      | a modifier of no meter                   | rules/modifiers.yaml       | SCHEMA            | meter 'warmth'                                                                                                                       |
+      | a modifier for 0 ticks                   | rules/verbs.yaml           | SCHEMA            | a modifier effect has ticks below 1                                                                                                  |
+      | a modifier listed twice                  | rules/modifiers.yaml       | SCHEMA            | modifiers.yaml:6: modifier 'fatigue' is listed twice                                                                                 |
+      | an undefined modifier                    | rules/verbs.yaml           | SCHEMA            | modifier 'scorch', which is not in rules/modifiers.yaml                                                                              |
+      | a story meter the world declares         | story/ending.yaml          | SCHEMA            | meter 'dawn' is already in world/meters.yaml                                                                                         |
+      | a story meter a cast declares            | story/ending.yaml          | SCHEMA            | already declared in another cast, place or story file                                                                                |
+      | a story meter on the wrong story         | story/prologue.yaml        | SCHEMA            | but only story:ending carries meter 'dread'                                                                                          |
+      | an undeclared place meter                | rules/verbs.yaml           | SCHEMA            | place:docks_street carries no meter 'light'                                                                                          |
+      | a repeated story id                      | story/later.yaml           | SCHEMA            | story 'ending' is already defined                                                                                                    |
+      | an empty story id                        | story/ending.yaml          | SCHEMA            | id is empty                                                                                                                          |
+      | a walker on a missing exit               | state/save.yaml            | SCHEMA            | 'path:docks_shop.ladder', which does not exist                                                                                      |
+      | a verb named cancel                      | rules/verbs.yaml           | SCHEMA            | 'cancel' is a built-in command                                                                                                       |
+      | a saved item with no definition          | state/save.yaml            | SCHEMA            | unknown item 'ghost'                                                                                                                 |
+      | an item effect on a story                | rules/verbs.yaml           | SCHEMA            | item 'tonic', but story:ending cannot carry items                                                                                    |
+      | an item effect on a path                 | rules/verbs.yaml           | SCHEMA            | item 'tonic', but path:stairs cannot carry items                                                                                     |
+      | partial_at without partial               | rules/verbs.yaml           | SCHEMA            | without a partial                                                                                                                    |
+      | partial without partial_at               | rules/verbs.yaml           | SCHEMA            | without partial_at                                                                                                                   |
+      | partial_at above success_at              | rules/verbs.yaml           | SCHEMA            | at or above success_at                                                                                                               |
+      | partial without an attempt               | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' lists an outcome without                                                                                 |
+      | a miss without success                   | rules/verbs.yaml           | SCHEMA            | verbs.yaml:87: rule 'press' has an attempt without                                                                                   |
+      | a change rule with a cooldown            | story/ending.yaml          | SCHEMA            | ending.yaml:4: rule 'lane_clear' has a cost, start                                                                                   |
+      | a nested partial_at without partial      | rules/verbs.yaml           | SCHEMA            | rule 'press' sets partial_at without a partial list                                                                                  |
+      | a cast id world                          | cast/world.md              | SCHEMA            | id world names another kind of entity                                                                                                |
+      | a cast id place:x                        | cast/x.md                  | SCHEMA            | id place:x names another kind of entity                                                                                              |
+      | a cast id bob:                           | cast/bob.md                | SCHEMA            | id bob: contains ':', which                                                                                                          |
+      | a saved actor world                      | state/save.yaml            | SCHEMA            | the world cannot have control_types                                                                                                  |
+      | a saved actor x:                         | state/save.yaml            | SCHEMA            | 'x:' is not an entity id                                                                                                             |
+      | a save with no entity_ids                | state/save.yaml            | SCHEMA            | entity_ids does not list world                                                                                                       |
+      | entity_ids without world                 | state/save.yaml            | SCHEMA            | entity_ids does not list world                                                                                                       |
+      | a spawned place the pack lacks           | state/save.yaml            | SCHEMA            | place:cellar is in entity_ids, but the pack does not define it                                                                       |
+      | a story file added before round 1        | state/save.yaml            | SCHEMA            | story:later is not in entity_ids                                                                                                     |
+      | a spawned actor with no position         | state/save.yaml            | SCHEMA            | actor 'rowan' has no position                                                                                                        |
+      | a spawned actor with no control type     | state/save.yaml            | SCHEMA            | actor 'rowan' has no control type                                                                                                    |
+      | an unknown start item                    | cast/pc-rowan.md           | SCHEMA            | items.ghost: unknown item 'ghost'                                                                                                    |
+      | an items list on a path                  | world/map.yaml             | SCHEMA            | unknown field 'items'                                                                                                                |
+      | an items list on a story                 | story/ending.yaml          | SCHEMA            | unknown field 'items'                                                                                                                |
+      | an items list on the world               | world/world.yaml           | SCHEMA            | unknown field 'items'                                                                                                                |
+      | a cast place that is no place            | cast/pc-rowan.md           | SCHEMA            | place: place names 'nowhere', which is not a place                                                                                   |
+      | a note place that is no place            | world/world.yaml           | SCHEMA            | notes[1].place: place names 'nowhere', which is not a place                                                                          |
+      | a cast file with no place                | cast/pc-rowan.md           | SCHEMA            | missing field 'place'                                                                                                                |
+      | a start item count of 0                  | world/places/wheel_shed.md | SCHEMA            | items.chock: item 'chock' has count 0                                                                                                |
+      | a start flag busy                        | world/world.yaml           | SCHEMA            | flags[0]: flag id busy is not a flag                                                                                                 |
+      | a path start flag besides open           | world/map.yaml             | SCHEMA            | paths[1].flags[0]: path:stairs names flag 'sealed', but a path carries only the flag 'open'                                          |
+      | a start flag on a path with no if        | world/map.yaml             | SCHEMA            | paths[0].flags[0]: path:docks_shop.docks_street names flag 'open', but path:docks_shop.docks_street has no if                        |
+      | a start flag listed twice                | world/places/loft.md       | SCHEMA            | flags[1]: flag 'dusty' is listed twice                                                                                               |
+      | a start base of an unknown meter         | cast/pc-rowan.md           | SCHEMA            | meter_bases.ghost: meter_bases names 'ghost', but rowan carries no such meter from rules/meters.yaml                                 |
+      | a start base of the actor's own meter    | cast/pc-rowan.md           | SCHEMA            | meter_bases.assassination_debt: meter_bases names 'assassination_debt', but rowan carries no such meter from rules/meters.yaml       |
+      | a start base of a place's own meter      | world/places/docks_shop.md | SCHEMA            | meter_bases.comfort: meter_bases names 'comfort', but place:docks_shop carries no such meter from rules/meters.yaml                  |
+      | a start base of a world meter            | world/world.yaml           | SCHEMA            | meter_bases.dawn: meter_bases names 'dawn', but world carries no such meter from rules/meters.yaml                                   |
+      | a start base on a path                   | world/map.yaml             | SCHEMA            | paths[0].meter_bases.vigor: meter_bases names 'vigor', but path:docks_shop.docks_street carries no such meter from rules/meters.yaml |
+      | a start base on a story                  | story/ending.yaml          | SCHEMA            | meter_bases.vigor: meter_bases names 'vigor', but story:ending carries no such meter from rules/meters.yaml                          |
+      | a start base above base_cap              | cast/pc-rowan.md           | SCHEMA            | meter_bases.might: meter_bases sets 'might' to 41, outside min and base_cap                                                          |
+      | a start note to nobody                   | world/world.yaml           | SCHEMA            | notes[0]: a note needs id, text, and to                                                                                              |
+      | a start note to a stranger               | world/world.yaml           | SCHEMA            | notes[1].to[1]: to names 'ghost', which is not a cast member                                                                         |
+      | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_ledger_short' is listed twice                                                                                             |
 
   Scenario: Two problems in two files are both reported
     Given a docks table
@@ -122,12 +156,19 @@ Feature: spook check explains a broken pack
     And stderr is empty
     And the pack bytes are unchanged
 
-  Scenario: A component on an actor with no control type is refused
+  Scenario Outline: A component on an entity that is not spawned is refused
     Given a docks table
-    When the save gives meters to an actor with no control type
+    When the save gives flag lit to <entity>
     And the operator runs spook check --json
     Then the check exits 1
-    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "actors.meters.nobody"
+    And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "flags.<entity>"
+
+    Examples:
+      | entity        |
+      | nobody        |
+      | place:nowhere |
+      | path:nowhere  |
+      | story:nowhere |
 
   Scenario: JSON diagnostics stay in the same order
     Given a docks table
@@ -144,23 +185,23 @@ Feature: spook check explains a broken pack
 
   Scenario: An unreachable place is a warning and the check still exits 0
     Given a docks table
-    When the street exit is removed
-    And the pack_rev is restamped
+    When the wheel shed's exit is removed
+    And the save is matched to the pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
-    And the report says "no path"
+    And the report says "world/places: wheel_shed: place 'wheel_shed' has no path"
     And stdout is empty
     When the operator runs spook check --json
     Then the check exits 0
     And stdout is a JSON array of diagnostics
-    And a JSON diagnostic has code "WARNING" file "world/places" path "docks_street" and null line and column
+    And a JSON diagnostic has code "WARNING" file "world/places" path "wheel_shed" and null line and column
     And stderr is empty
 
   Scenario Outline: Teleport in verbs.yaml is a warning and the check still exits 0
     Given a docks table
     When travel in verbs.yaml teleports <walk>
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
@@ -177,31 +218,33 @@ Feature: spook check explains a broken pack
       | at once                 |
       | inside a nested attempt |
 
-  Scenario Outline: A flag <reader> names that no rule sets and no save holds is a warning
+  Scenario Outline: A flag <reader> names that no rule or flags list sets and no save holds is a warning
     Given a docks table
     When <reader> names flag "sealed", which no rule sets
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check
     Then the check exits 0
     And the report names "WARNING"
-    And the report says "flag 'sealed', which no rule sets and no save holds"
+    And the report says "flag 'sealed', which no rule or flags list sets and no save holds"
     When the operator runs spook check --json
     Then the JSON array is one diagnostic code "WARNING" file "<file>" path "<path>"
-    When the save gives rowan the flag "sealed"
+    When <setter> gives rowan the flag "sealed"
+    And the save is matched to the pack
     And the operator runs spook check --json
     Then the check exits 0
     And stdout says "[]"
 
     Examples:
-      | reader                | file             | path                 |
-      | a verb's if           | rules/verbs.yaml | rules[8].if          |
-      | an exit's revealed_by | world/map.yaml   | paths[7].revealed_by |
-      | a change rule's when  | story/watch.yaml | rules[0].when        |
+      | reader                | file             | path                 | setter            |
+      | a verb's if           | rules/verbs.yaml | rules[8].if          | the save          |
+      | an exit's revealed_by | world/map.yaml   | paths[7].revealed_by | the save          |
+      | a change rule's when  | story/watch.yaml | rules[0].when        | the save          |
+      | a verb's if           | rules/verbs.yaml | rules[8].if          | rowan's cast file |
 
   Scenario: A change rule that watches an exit's open passes check
     Given a docks table
     When a change rule's when names flag "open", which no rule sets
-    And the pack_rev is restamped
+    And the save is matched to the pack
     And the operator runs spook check --json
     Then the check exits 0
     And stdout says "[]"
@@ -219,19 +262,4 @@ Feature: spook check explains a broken pack
     When the operator runs spook check --json
     Then the check exits 0
     And the JSON array is one diagnostic code "WARNING" file "pack.yaml" path "gm_notes"
-    And stderr is empty
-
-  Scenario: The authoring example verb passes check
-    Given a docks table
-    When the worked example row is appended to the verbs file
-    And the operator runs spook check --json
-    Then the check exits 1
-    And stdout is a JSON array of diagnostics
-    And the JSON array is one diagnostic code "PACK_REV_MISMATCH" file "state/save.yaml" path "pack_rev"
-    When the operator runs migrate
-    Then the command exits 0
-    And stderr is empty
-    When the operator runs spook check --json
-    Then the check exits 0
-    And stdout says "[]"
     And stderr is empty

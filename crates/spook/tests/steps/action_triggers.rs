@@ -7,7 +7,7 @@ use spookery_engine::{component, entity, Presence};
 
 use super::rules::open;
 use super::triggers::read_world_flags;
-use crate::support::{append, copy_pack, edit_save, replay_world, stamp_pack_rev};
+use crate::support::{self, append, copy_pack, edit_save, match_save_to_pack, replay_world};
 use crate::World;
 
 const PCS: [&str; 3] = ["rowan", "wren", "harbormouse"];
@@ -47,7 +47,7 @@ fn write_rules(world: &World, verbs: &str, story: &str, rules: &str) {
         format!("schema: story\nid: {story}\nrules:\n{rules}"),
     )
     .unwrap();
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 /// A verb that sets world flag `id` to `value`, when every condition in `if_` holds.
@@ -75,8 +75,7 @@ fn three_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "action-triggers");
     edit_save(&pack, |now| {
         for id in PCS {
-            now.actors_mut()
-                .get_mut::<component::Place>(&id.into())
+            now.get_mut::<component::Position>(&entity::Id::Actor(id.into()))
                 .set("docks_shop")
                 .unwrap();
         }
@@ -106,14 +105,11 @@ fn open_close_open(world: &mut World) {
 
 #[then(expr = "the bell rings twice this round, raising Rowan's vigor by 2")]
 fn the_bell_rings_twice(world: &mut World) {
-    let now = replay_world(world.pack.as_ref().unwrap());
+    let pack = world.pack.as_ref().unwrap();
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let rowan = entity::Id::Actor("rowan".into());
-    assert_eq!(
-        now.entities()
-            .get::<component::Meter>(&rowan)
-            .read_value("vigor"),
-        Ok(3)
-    );
+    let vigor = support::read_meter_value(&defs, &now, &rowan, "vigor");
+    assert_eq!(vigor, Ok(3));
 }
 
 #[given(expr = "a rule locks the gate when Rowan arrives in the street")]
@@ -133,13 +129,17 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 fn wren_is_refused(world: &mut World) {
     assert_eq!(world.scratch, "wren NOT_IN_SPEC");
     let now = replay_world(world.pack.as_ref().unwrap());
-    assert_eq!(crate::support::read_place(&now, "rowan"), "docks_street");
-    let world_flags = now.entities();
-    assert!(world_flags
-        .get::<component::Flag>(&entity::Id::Global)
+    assert_eq!(
+        crate::support::read_position_text(&now, "rowan"),
+        "docks_street"
+    );
+    assert!(now
+        .reader()
+        .get::<component::Flag>(&entity::Id::World)
         .contains("gate_locked"));
-    assert!(!world_flags
-        .get::<component::Flag>(&entity::Id::Global)
+    assert!(!now
+        .reader()
+        .get::<component::Flag>(&entity::Id::World)
         .contains("gate_passed"));
 }
 
@@ -161,7 +161,7 @@ fn two_chains_at_depth_one(world: &mut World) {
 #[then(expr = "both rules ran")]
 fn both_chains_ran(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = now.entities().get::<component::Flag>(&entity::Id::Global);
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     for flag in ["rang", "echoed"] {
         assert!(flags.contains(flag), "{:?}", read_world_flags(&now));
     }

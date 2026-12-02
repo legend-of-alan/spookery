@@ -1,15 +1,12 @@
 //! A store: one component's value, and the inverse of each change made to it since the last
 //! accept, so a rollback puts the value back from the store alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 
 use serde::{Deserialize, Serialize};
 
-use super::change;
-use super::id::ActorId;
-use super::transaction::Transaction;
-use crate::Reason;
+use crate::ecs;
 
 /// A value a store holds, and how one change to it is undone.
 pub trait Undo {
@@ -56,8 +53,23 @@ impl<K: Ord + Clone, V: PartialEq> Entries for BTreeMap<K, V> {
     }
 }
 
+impl<K: Ord + Clone> Entries for BTreeSet<K> {
+    type Key = K;
+    type Value = ();
+    fn get(&self, key: &K) -> Option<&()> {
+        self.contains(key).then_some(&())
+    }
+    fn put(&mut self, key: &K, value: Option<()>) -> Option<()> {
+        let had_key = match value {
+            Some(()) => !self.insert(key.clone()),
+            None => self.remove(key),
+        };
+        had_key.then_some(())
+    }
+}
+
 /// A store's history of inverses, as a rollback and an accept work through it.
-pub(crate) trait History {
+pub trait History {
     /// A rollback: undo every change numbered `change_no` or later, newest first.
     fn undo_to(&mut self, change_no: u64);
     /// An accept: drop every inverse, so nothing rolls the value back past here.
@@ -101,14 +113,14 @@ impl<T: Undo> Deref for Store<T> {
 impl<T: Undo> Store<T> {
     /// Make one change with `change`, which hands back its inverse; push the inverse onto the
     /// history under the transaction's next change number, then count and keep each of `reports`
-    /// in order. A `BUDGET` from a report leaves the change made, for the caller's savepoint to
+    /// in order. A `Budget` from a report leaves the change made, for the caller's savepoint to
     /// undo.
-    pub(super) fn record(
+    pub(super) fn record<Parent: ecs::Rollback>(
         &mut self,
-        transaction: &mut Transaction,
+        transaction: &mut ecs::Transaction<Parent>,
         change: impl FnOnce(&mut T) -> T::Inverse,
-        reports: impl IntoIterator<Item = change::Report>,
-    ) -> Result<(), Reason> {
+        reports: impl IntoIterator<Item = Parent::Report>,
+    ) -> Result<(), ecs::Error> {
         let inverse = change(&mut self.value);
         self.history.push((transaction.next_change_no(), inverse));
         (reports.into_iter()).try_for_each(|report| transaction.report(report))
@@ -132,72 +144,20 @@ impl<T: Entries> Store<T> {
     /// onto the history and `reports` are counted and kept, as `record` says; if it does not,
     /// nothing is, and `reports` are dropped unread. The one way an entry changes, and the one
     /// place its write reports.
-    pub(super) fn set(
+    pub(crate) fn set<Parent: ecs::Rollback>(
         &mut self,
-        transaction: &mut Transaction,
+        transaction: &mut ecs::Transaction<Parent>,
         key: T::Key,
         value: Option<T::Value>,
-        reports: impl IntoIterator<Item = change::Report>,
-    ) -> Result<(), Reason> {
+        reports: impl IntoIterator<Item = Parent::Report>,
+    ) -> Result<(), ecs::Error> {
         if self.value.get(&key) == value.as_ref() {
             return Ok(());
         }
-        let undo = |store: &mut T| EntryInverse {
-            previous: store.put(&key, value),
+        let change = |entries: &mut T| EntryInverse {
+            previous: entries.put(&key, value),
             key,
         };
-        self.record(transaction, undo, reports)
-    }
-}
-
-/// Holds a value for every actor. Production code can only set a value for an actor already
-/// present; adding and taking one off are for the actor lifecycle only fixtures run.
-#[derive(Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct DenseStore<V: PartialEq>(Store<BTreeMap<ActorId, V>>);
-
-/// Empty, whether or not `V` has a default.
-impl<V: PartialEq> Default for DenseStore<V> {
-    fn default() -> Self {
-        DenseStore(Store::default())
-    }
-}
-
-/// Reads; there is no `DerefMut`.
-impl<V: PartialEq> Deref for DenseStore<V> {
-    type Target = BTreeMap<ActorId, V>;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl<V: PartialEq> DenseStore<V> {
-    /// Set `actor`'s value as `Store::set` does: `UNKNOWN_ID` for an actor with none.
-    pub(super) fn set(
-        &mut self,
-        transaction: &mut Transaction,
-        actor: &ActorId,
-        value: V,
-        reports: impl IntoIterator<Item = change::Report>,
-    ) -> Result<(), Reason> {
-        self.0.get(actor).ok_or(Reason::UnknownId)?;
-        self.0.set(transaction, actor.clone(), Some(value), reports)
-    }
-
-    /// Give `actor` a value, or with `None` take theirs off: the actor lifecycle.
-    #[cfg(any(test, feature = "testing"))]
-    pub(super) fn put(&mut self, transaction: &mut Transaction, actor: &ActorId, value: Option<V>) {
-        let put = self.0.set(transaction, actor.clone(), value, []);
-        put.expect("a write that reports nothing is never refused");
-    }
-}
-
-impl<V: PartialEq> History for DenseStore<V> {
-    fn undo_to(&mut self, change_no: u64) {
-        self.0.undo_to(change_no);
-    }
-
-    fn clear(&mut self) {
-        self.0.clear();
+        self.record(transaction, change, reports)
     }
 }

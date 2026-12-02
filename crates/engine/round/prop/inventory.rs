@@ -14,10 +14,9 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use crate::canon::Canon;
-use crate::ecs::id::{ActorId, PlaceId};
-use crate::ecs::{self, component};
+use crate::ecs;
 use crate::entity;
+use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::effect::{self, Effect};
 use crate::session;
@@ -41,20 +40,16 @@ struct ItemChange {
 fn random_item_changes_never_leave_a_negative_count() {
     let pack = TempPack(copy_pack("docks", "inventory"));
     let session = session::Session::open(&pack.0).expect("docks pack opens");
-    let actors: Vec<ActorId> = session
-        .world()
-        .actors()
-        .query::<ActorId>()
-        .iter()
-        .cloned()
-        .collect();
-    let places: Vec<PlaceId> = session.canon().places.keys().cloned().collect();
+    let actors = session.world().reader().query::<&component::ControlType>();
+    let actor_ids: Vec<entity::Id> = actors.iter().map(|(id, _)| id.clone()).collect();
+    let place_ids = session.defs().places.keys().cloned();
+    let place_ids: Vec<entity::Id> = place_ids.map(entity::Id::Place).collect();
     assert!(
-        actors.len() >= 2 && !places.is_empty(),
+        actor_ids.len() >= 2 && !place_ids.is_empty(),
         "the pack needs actors and places to shift"
     );
     let mut runner = TestRunner::new(build_runner_config());
-    let strategy = pick_changes(&actors, &places);
+    let strategy = pick_changes(&actor_ids, &place_ids);
     let start_save = save::emit(session.world()).expect("the docks save writes");
     runner
         .run(&strategy, |steps| {
@@ -68,20 +63,21 @@ fn apply_changes(
     start_save: &str,
     steps: &[ItemChange],
 ) -> Result<(), TestCaseError> {
-    let nobody = ecs::Presence::default();
-    let canon = session.world().canon();
-    let mut world = parse_world(start_save, canon);
-    world.open_round();
+    let nobody = Presence::default();
+    let defs = session.defs();
+    let mut world = parse_world(start_save);
+    let mut world = world.writer();
+    world.open_round(defs.budget.max_state_keys_mutated);
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");
-        let known = is_known_entity(canon, &world, &step.entity_id);
-        let count = count_of(&world, &step.entity_id, &step.id);
-        let outcome = build_item_effect(step).apply(canon, &mut world, &nobody, &intent);
+        let exists = world.reader().contains(&step.entity_id);
+        let count = count_item(&world, &step.entity_id, &step.id);
+        let outcome = build_item_effect(step).apply(defs, &mut world, &nobody, &intent);
         assert_no_stored_zero(&world)?;
-        if !known {
+        if !exists {
             if outcome.is_ok() {
-                return fail("an unknown entity accepted an item effect");
+                return fail("an entity that does not exist accepted an item effect");
             }
             assert_same_save(&world, &before)?;
             continue;
@@ -90,7 +86,7 @@ fn apply_changes(
             assert_same_save(&world, &before)?;
             continue;
         }
-        let got = count_of(&world, &step.entity_id, &step.id);
+        let got = count_item(&world, &step.entity_id, &step.id);
         if takes_more_than_count(count, step.delta) {
             return fail(format!(
                 "taking {} from {count} of {} was accepted and the count is {got}",
@@ -112,7 +108,7 @@ fn fail(message: impl Into<String>) -> Result<(), TestCaseError> {
     Err(TestCaseError::fail(message.into()))
 }
 
-fn assert_same_save(world: &ecs::World, before: &str) -> Result<(), TestCaseError> {
+fn assert_same_save(world: &ecs::World<Save>, before: &str) -> Result<(), TestCaseError> {
     if save::emit(world).as_deref() == Ok(before) {
         Ok(())
     } else {
@@ -121,46 +117,19 @@ fn assert_same_save(world: &ecs::World, before: &str) -> Result<(), TestCaseErro
 }
 
 /// A stored count is a `u32`, so it cannot be negative. A count of 0 is omitted.
-fn assert_no_stored_zero(world: &ecs::World) -> Result<(), TestCaseError> {
-    let actor_items = world.actors().query::<&component::Item>();
-    for (actor_id, item_id, count) in actor_items.iter().flat_map(|entry| entry.iter_with_id()) {
+fn assert_no_stored_zero(world: &ecs::World<Save>) -> Result<(), TestCaseError> {
+    let items = world.reader().query::<&component::Item>();
+    for (entity_id, item_id, count) in items.iter().flat_map(|(_, items)| items.iter_with_id()) {
         if *count == 0 {
-            return fail(format!("{actor_id} stores a zero count of {item_id}"));
-        }
-    }
-    let place_items = world.places().query::<&component::Item>();
-    for (place_id, item_id, count) in place_items.iter().flat_map(|entry| entry.iter_with_id()) {
-        if *count == 0 {
-            return fail(format!("{place_id} stores a zero count of {item_id}"));
+            return fail(format!("{entity_id} stores a zero count of {item_id}"));
         }
     }
     Ok(())
 }
 
-fn is_known_entity(canon: &Canon, world: &ecs::World, entity_id: &entity::Id) -> bool {
-    match entity_id {
-        entity::Id::Actor(id) => world.actors().contains(id),
-        entity::Id::Place(id) => canon.places.contains_key(id),
-        entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => false,
-    }
-}
-
-fn count_of(world: &ecs::World, entity_id: &entity::Id, id: &str) -> u32 {
-    match entity_id {
-        entity::Id::Actor(actor_id) => world
-            .actors()
-            .get::<component::Item>(actor_id)
-            .get(id)
-            .copied()
-            .unwrap_or(0),
-        entity::Id::Place(place_id) => world
-            .places()
-            .get::<component::Item>(place_id)
-            .get(id)
-            .copied()
-            .unwrap_or(0),
-        entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => 0,
-    }
+fn count_item(world: &ecs::World<Save>, entity_id: &entity::Id, id: &str) -> u32 {
+    let items = world.reader().get::<component::Item>(entity_id);
+    items.get(id).copied().unwrap_or(0)
 }
 
 fn takes_more_than_count(count: u32, delta: i64) -> bool {
@@ -184,15 +153,9 @@ fn build_npc_intent() -> Intent {
 }
 
 fn build_item_effect(step: &ItemChange) -> Effect {
-    let (actor_id, place) = match &step.entity_id {
-        entity::Id::Actor(id) => (Some(id.clone()), None),
-        entity::Id::Place(id) => (None, Some(id.clone())),
-        entity::Id::Path(_) | entity::Id::Story(_) | entity::Id::Global => (None, None),
-    };
     Effect {
         kind: effect::Kind::Item {
-            actor_id,
-            place,
+            entity_id: step.entity_id.clone(),
             id: step.id.clone(),
             delta: step.delta,
             max: step.max,
@@ -204,10 +167,13 @@ fn build_item_effect(step: &ItemChange) -> Effect {
 
 /// Two actors, every place, and three item ids stay under `max_state_keys_mutated`.
 /// A budget miss is the round's rollback, not a count change this property watches.
-fn pick_changes(actors: &[ActorId], places: &[PlaceId]) -> impl Strategy<Value = Vec<ItemChange>> {
+fn pick_changes(
+    actor_ids: &[entity::Id],
+    place_ids: &[entity::Id],
+) -> impl Strategy<Value = Vec<ItemChange>> {
     prop::collection::vec(
         (
-            pick_entity(actors, places),
+            pick_entity(actor_ids, place_ids),
             pick_item_id(),
             pick_delta(),
             pick_max(),
@@ -222,14 +188,11 @@ fn pick_changes(actors: &[ActorId], places: &[PlaceId]) -> impl Strategy<Value =
     )
 }
 
-fn pick_entity(actors: &[ActorId], places: &[PlaceId]) -> impl Strategy<Value = entity::Id> {
-    let mut known = Vec::new();
-    for id in actors.iter().take(2) {
-        known.push(entity::Id::Actor(id.clone()));
-    }
-    for id in places {
-        known.push(entity::Id::Place(id.clone()));
-    }
+fn pick_entity(
+    actor_ids: &[entity::Id],
+    place_ids: &[entity::Id],
+) -> impl Strategy<Value = entity::Id> {
+    let known: Vec<_> = actor_ids.iter().take(2).chain(place_ids).cloned().collect();
     prop_oneof![
         8 => select(known),
         1 => Just(entity::Id::Actor("nobody".into())),

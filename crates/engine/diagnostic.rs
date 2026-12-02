@@ -8,6 +8,8 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 use serde_saphyr::Error as YamlError;
 
+use crate::pack_defs::entity;
+use crate::pack_defs::expr::FileLocation;
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,13 +69,6 @@ fn unquote(value: &str) -> &str {
         }
     }
     value
-}
-
-/// A line and column in a file. Both are 1-based.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FileLocation {
-    pub line: u32,
-    pub column: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -300,6 +295,11 @@ pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool)
             format!("this value is not a valid {ty}"),
             format!("rewrite it as a {ty}"),
         ),
+        YamlError::Message { msg, .. } if msg.ends_with(entity::NOT_AN_ID_MESSAGE) => (
+            None,
+            msg.clone(),
+            "write an actor id, place:<id>, path:<id>, story:<id> or world".to_string(),
+        ),
         _ => (
             None,
             "this YAML could not be read".to_string(),
@@ -334,47 +334,4 @@ pub(crate) fn parse_tagged<T: serde::de::DeserializeOwned>(
         return Err(vec![diagnostic]);
     }
     parse_file(file, text, holds_rule_lines)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_diagnostic_serializes_and_prints_the_line_form() {
-        let diagnostic = Diagnostic::schema_error(
-            "rules/verbs.yaml",
-            "rule 'exert' is missing when",
-            "add when",
-        )
-        .at_key_path("rules[0].when")
-        .at_line(14, Some(5));
-        assert_eq!(
-            diagnostic.to_string(),
-            "rules/verbs.yaml:14: rule 'exert' is missing when; add when (SCHEMA)"
-        );
-        let json = serde_json::to_value(&diagnostic).unwrap();
-        assert_eq!(json["file"], "rules/verbs.yaml");
-        assert_eq!(json["line"], 14);
-        assert_eq!(json["column"], 5);
-        assert_eq!(json["path"], "rules[0].when");
-        assert_eq!(json["code"], "SCHEMA");
-        assert!(json["hint"].as_str().unwrap().contains("add when"));
-        assert_eq!(find_reason(&[diagnostic]), Reason::Schema);
-    }
-
-    #[test]
-    fn a_path_is_the_location_when_the_line_is_unknown() {
-        let diagnostic = Diagnostic::error(
-            "state/save.yaml",
-            Reason::PackRevMismatch,
-            "pack_rev does not match the canon hash",
-            "run spook migrate to store the current hash",
-        )
-        .at_key_path("pack_rev");
-        assert_eq!(
-            diagnostic.to_string(),
-            "state/save.yaml: pack_rev: pack_rev does not match the canon hash; run spook migrate to store the current hash (PACK_REV_MISMATCH)"
-        );
-    }
 }

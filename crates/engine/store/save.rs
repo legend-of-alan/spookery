@@ -1,24 +1,25 @@
-//! Load, read, write, migrate and check the save.
+//! Load, read and write the save.
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
 
-use crate::canon::lint::refuse_unknown_item;
-use crate::canon::{self, item, Canon};
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Code, Diagnostic};
-use crate::ecs::component::meter::{self, Meter};
-use crate::ecs::component::modifier::{self, Modifier};
-use crate::ecs::id::ActorId;
-use crate::ecs::{self, component, Save};
+use crate::ecs;
 use crate::entity;
+use crate::game::component::Meter;
+use crate::game::{component, Save};
+use crate::loader;
+use crate::pack_defs::PackDefs;
 use crate::store;
 use crate::store::journal;
-use crate::store::records::{self, DroppedMeter, MigrateRecord};
+use crate::store::records;
 use crate::Reason;
+
+pub(crate) mod check;
+pub(crate) mod migration;
 
 pub(crate) const FILE: &str = "state/save.yaml";
 
@@ -81,259 +82,19 @@ fn ensure_trailing_lf(mut text: String) -> String {
     text
 }
 
-/// Every meter the save lists, with the actor, place, story or world that holds it.
-fn find_saved_meters(world: &ecs::World) -> impl Iterator<Item = (entity::Id, &str, &Meter)> {
-    let actors = world.actors().query::<&Meter>();
-    let places = world.places().query::<&Meter>();
-    let stories = world.stories().query::<&Meter>();
-    let globals = world.globals().query::<&Meter>();
-    let actors = (actors.iter().flat_map(|entry| entry.iter_with_id()))
-        .map(|(id, key, meter)| (entity::Id::Actor(id.clone()), key, meter));
-    let places = (places.iter().flat_map(|entry| entry.iter_with_id()))
-        .map(|(id, key, meter)| (entity::Id::Place(id.clone()), key, meter));
-    let stories = (stories.iter().flat_map(|entry| entry.iter_with_id()))
-        .map(|(id, key, meter)| (entity::Id::Story(id.clone()), key, meter));
-    let globals = (globals.iter().flat_map(|entry| entry.iter_with_id()))
-        .map(|(_, key, meter)| (entity::Id::Global, key, meter));
-    actors.chain(places).chain(stories).chain(globals)
+/// Every meter the save lists, with the entity that holds it.
+fn list_saved_meters(
+    world: &ecs::World<Save>,
+) -> impl Iterator<Item = (&entity::Id, &str, &Meter)> {
+    let meters = world.reader().query::<&Meter>();
+    (meters.iter()).flat_map(|(_, meters)| meters.iter_with_id())
 }
 
-/// Every flag key the save lists, on any actor, place, path, story or the world.
-pub(crate) fn find_saved_flags(world: &ecs::World) -> BTreeSet<&str> {
-    let actors = world.actors().query::<&component::Flag>();
-    let places = world.places().query::<&component::Flag>();
-    let paths = world.paths().query::<&component::Flag>();
-    let stories = world.stories().query::<&component::Flag>();
-    let globals = world.globals().query::<&component::Flag>();
-    let keys = (actors.iter().flat_map(|flags| flags.iter()))
-        .chain(places.iter().flat_map(|flags| flags.iter()))
-        .chain(paths.iter().flat_map(|flags| flags.iter()))
-        .chain(stories.iter().flat_map(|flags| flags.iter()))
-        .chain(globals.iter().flat_map(|flags| flags.iter()));
-    keys.map(|(key, ())| key).collect()
-}
-
-/// Meters an actor, place, story or the world lists that the pack no longer gives it.
-pub(crate) fn find_stale_meters(world: &ecs::World) -> Vec<DroppedMeter> {
-    let canon = world.canon();
-    find_saved_meters(world)
-        .filter(|(entity_id, id, _)| canon.get_meter_def(entity_id.as_ref(), id).is_none())
-        .map(|(entity_id, id, _)| DroppedMeter {
-            id: id.to_string(),
-            entity_id,
-        })
-        .collect()
-}
-
-/// Each actor's modifiers that the pack no longer defines, or now defines on another meter:
-/// the actor, the modifier id and the modifier as the save holds it.
-pub(crate) fn find_stale_modifiers(world: &ecs::World) -> Vec<(&ActorId, &str, &Modifier)> {
-    let actors = world.actors().query::<&Modifier>();
-    let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
-    modifiers
-        .filter(|(_, id, modifier)| !modifier::is_defined(&world.canon().modifiers, id, modifier))
-        .collect()
-}
-
-/// Migrate a save as `record` says, through the writers a round uses: take the dropped modifiers
-/// off every actor and each dropped meter off its entity, then stamp the record's `pack_rev_after`
-/// and `state_rev_after`. A meter an entity holds keeps its value, and one it has no row for reads
-/// the pack's base. Live migrate and replay both call this. It does not touch the disk, and it
-/// reads no hash or chain from the record.
-pub(crate) fn migrate(world: &mut ecs::World, record: &MigrateRecord) -> Result<(), Reason> {
-    let actors = world.actors().query::<&Modifier>();
-    let modifiers = actors.iter().flat_map(|entry| entry.iter_with_id());
-    let dropped =
-        modifiers.filter(|(_, id, _)| record.dropped_modifiers.iter().any(|drop| drop == id));
-    let dropped: Vec<(ActorId, String)> =
-        (dropped.map(|(actor, id, _)| (actor.clone(), id.to_string()))).collect();
-    for (actor, id) in &dropped {
-        (world.actors_mut().get_mut::<Modifier>(actor)).set(id, None)?;
-    }
-    for meter in &record.dropped_meters {
-        (world.entities_mut().get_mut::<Meter>(&meter.entity_id)).set(&meter.id, None)?;
-    }
-    world.pack_rev = record.pack_rev_after.clone();
-    world.state_rev = record.state_rev_after;
-    world.accept();
-    Ok(())
-}
-
-/// Check the save against the pack without changing it. Refuse every component on an actor with no
-/// control type, every actor the cast lacks, every actor without a place, every actor in a place
-/// or on a path the pack lacks, every meter, item and wielded slot the pack does not define,
-/// every meter outside its rules, every modifier the pack no longer gives that meter, and every
-/// empty id or zero count.
-pub(crate) fn check(world: &ecs::World) -> Result<(), Vec<Diagnostic>> {
-    let canon = world.canon();
-    let mut diagnostics = Vec::new();
-    let actors = world.actors();
-    let ids_by_store = actors.list_ids_by_store();
-    let lacking = ids_by_store.iter().filter(|(_, id)| !actors.contains(id));
-    for (store, id) in lacking {
-        let message = format!("actor '{id}' has {store} but no control type");
-        let hint = "give the actor a control type under actors.control_type";
-        let diagnostic = Diagnostic::schema_error(FILE, &message, hint);
-        diagnostics.push(diagnostic.at_key_path(format!("actors.{store}.{id}")));
-    }
-    for id in actors.query::<ActorId>().iter() {
-        if !canon.cast.contains_key(id) {
-            let message = format!("actor '{id}' is not a cast member");
-            let hint = "add a cast file with this id, or remove the actor from the save";
-            diagnostics.push(
-                Diagnostic::schema_error(FILE, &message, hint)
-                    .at_key_path(format!("actors.control_type.{id}")),
-            );
-        }
-        if !ids_by_store.contains(&("place", id)) {
-            let message = format!("actor '{id}' has a control type but no place");
-            let diagnostic = Diagnostic::schema_error(FILE, &message, "give every actor a place");
-            diagnostics.push(diagnostic.at_key_path(format!("actors.place.{id}")));
-        }
-    }
-    for (id, place) in actors.query::<(ActorId, &component::Place)>().iter() {
-        if !place.is_known(canon) {
-            let message = format!("actor '{id}' is at '{place}', which the pack does not define");
-            let diagnostic = Diagnostic::schema_error(FILE, &message, "move the actor to a place");
-            diagnostics.push(diagnostic.at_key_path(format!("actors.place.{id}")));
-        }
-    }
-    for meter in find_stale_meters(world) {
-        let message = format!(
-            "lists meter '{}', which the pack does not give it",
-            meter.id
-        );
-        let hint = "run spook migrate to drop the meter";
-        diagnostics.push(build_meter_error(
-            &meter.entity_id,
-            &meter.id,
-            &message,
-            hint,
-        ));
-    }
-    for (entity_id, key, meter) in find_saved_meters(world) {
-        let def = canon.get_meter_def(entity_id.as_ref(), key);
-        if def.is_some_and(|def| !meter::is_storable(def, meter.base, meter.offset)) {
-            let message = format!("meter '{key}' is outside the rules");
-            let hint = "set base and offset so the stored pair fits the meter";
-            diagnostics.push(build_meter_error(&entity_id, key, &message, hint));
-        }
-    }
-    for (id, key, modifier) in find_stale_modifiers(world) {
-        let message = format!(
-            "actor '{id}' holds modifier '{key}' on meter '{}', which the pack does not define",
-            modifier.meter
-        );
-        let diagnostic =
-            Diagnostic::schema_error(FILE, &message, "run spook migrate to drop the modifier");
-        diagnostics.push(diagnostic.at_key_path(format!("actors.modifiers.{id}.{key}")));
-    }
-    let actor_items = actors.query::<&component::Item>();
-    let actor_items: Vec<_> = actor_items
-        .iter()
-        .flat_map(|entry| entry.iter_with_id())
-        .collect();
-    for &(id, item, count) in &actor_items {
-        if item.is_empty() {
-            diagnostics.push(
-                Diagnostic::schema_error(
-                    FILE,
-                    &format!("actor '{id}' lists an empty item id"),
-                    "give the item a non-empty id",
-                )
-                .at_key_path(format!("actors.items.{id}")),
-            );
-        }
-        if *count == 0 {
-            diagnostics.push(
-                Diagnostic::schema_error(
-                    FILE,
-                    &format!("actor '{id}' lists item '{item}' with a count of 0"),
-                    "omit an item the actor does not hold",
-                )
-                .at_key_path(format!("actors.items.{id}.{item}")),
-            );
-        }
-    }
-    let place_items = world.places().query::<&component::Item>();
-    let place_items: Vec<_> = place_items
-        .iter()
-        .flat_map(|entry| entry.iter_with_id())
-        .collect();
-    for &(place, item, count) in &place_items {
-        if *count == 0 {
-            diagnostics.push(
-                Diagnostic::schema_error(
-                    FILE,
-                    &format!("place '{place}' lists item '{item}' with a count of 0"),
-                    "omit an item that is not there",
-                )
-                .at_key_path(format!("places.items.{place}.{item}")),
-            );
-        }
-    }
-    for (actor_id, item, _) in actor_items {
-        if !canon.items.contains_key(item) {
-            let path = format!("actors.items.{actor_id}.{item}");
-            diagnostics.push(refuse_unknown_item(FILE, item, &path));
-        }
-    }
-    for (actor_id, wielded) in actors.query::<(ActorId, &component::WieldedItem)>().iter() {
-        if !canon.items.contains_key(wielded) {
-            diagnostics.push(refuse_unknown_item(
-                FILE,
-                wielded,
-                &format!("actors.wielded.{actor_id}"),
-            ));
-        } else if !canon
-            .items
-            .get(wielded)
-            .is_some_and(|item: &item::Def| item.tags.iter().any(|tag| tag == "weapon"))
-        {
-            diagnostics.push(
-                Diagnostic::schema_error(
-                    FILE,
-                    &format!("actor '{actor_id}' wields '{wielded}', which is not a weapon"),
-                    "wield an item tagged weapon, or leave the slot empty",
-                )
-                .at_key_path(format!("actors.wielded.{actor_id}")),
-            );
-        } else if !actors.get::<component::Item>(actor_id).contains(wielded) {
-            diagnostics.push(
-                Diagnostic::schema_error(
-                    FILE,
-                    &format!("actor '{actor_id}' wields '{wielded}' without holding it"),
-                    "put the item in items or clear wielded",
-                )
-                .at_key_path(format!("actors.wielded.{actor_id}")),
-            );
-        }
-    }
-    for (place, item, _) in place_items {
-        if !canon.items.contains_key(item) {
-            let path = format!("places.items.{place}.{item}");
-            diagnostics.push(refuse_unknown_item(FILE, item, &path));
-        }
-    }
-    if diagnostics.is_empty() {
-        Ok(())
-    } else {
-        Err(diagnostics)
-    }
-}
-
-/// A save error on meter `key` of `entity_id`, at the meter's key path: the entity, then
-/// `message`.
-fn build_meter_error(entity_id: &entity::Id, key: &str, message: &str, hint: &str) -> Diagnostic {
-    let (entity_text, key_path) = match entity_id {
-        entity::Id::Actor(id) => (format!("actor '{id}'"), format!("actors.meters.{id}")),
-        entity::Id::Place(id) => (entity_id.to_string(), format!("places.meters.{id}")),
-        entity::Id::Path(id) => (entity_id.to_string(), format!("paths.{id}")),
-        entity::Id::Story(id) => (entity_id.to_string(), format!("stories.meters.{id}")),
-        entity::Id::Global => ("the world".to_string(), "world.meters".to_string()),
-    };
-    let diagnostic = Diagnostic::schema_error(FILE, &format!("{entity_text} {message}"), hint);
-    diagnostic.at_key_path(format!("{key_path}.{key}"))
+/// Every flag id the save lists, on any entity.
+pub(crate) fn list_saved_flag_ids(world: &ecs::World<Save>) -> BTreeSet<&str> {
+    let flags = world.reader().query::<&component::Flag>();
+    let flag_ids = (flags.iter()).flat_map(|(_, flags)| flags.iter());
+    flag_ids.map(|(flag_id, ())| flag_id).collect()
 }
 
 /// Hash of the newest migrate in `live` past the checkpoint, or the save's own hash.
@@ -348,15 +109,15 @@ fn find_tip_pack_rev<'rec>(live: &'rec [records::Record], save: &'rec Save) -> &
         .unwrap_or(&save.pack_rev)
 }
 
-/// `Some` when the canon files are not the journal tip's hash.
+/// `Some` when the pack files are not the journal tip's hash.
 fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Diagnostic> {
-    match canon::hash(root) {
+    match loader::hash(root) {
         Ok(rev) if tip_pack_rev != rev => {
             let mut diagnostic = Diagnostic::error(
                 FILE,
                 Reason::PackRevMismatch,
-                "pack_rev does not match the canon hash",
-                "run spook migrate to store the current hash",
+                "pack_rev does not match the pack hash",
+                "run spook migrate to bring the save to the pack files",
             )
             .at_key_path("pack_rev");
             if let Ok(text) = std::str::from_utf8(bytes) {
@@ -370,8 +131,8 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
             Diagnostic::error(
                 FILE,
                 Reason::Schema,
-                "the canon files could not be hashed",
-                "check that world/, cast/, and rules/ are readable",
+                "the pack files could not be hashed",
+                "check that the pack files are readable",
             )
             .at_key_path("pack_rev"),
         ),
@@ -388,10 +149,10 @@ fn has_later_records(live: &[records::Record], save: &Save) -> bool {
 
 /// The save in `bytes`, or every diagnostic for it. A hand edit is refused unless a later
 /// migrate record accepted it. A checkpoint save is not the tip, so only a save that no
-/// record continues is checked against `canon`.
+/// record continues is checked against `defs`.
 pub(crate) fn load(
     root: &Path,
-    canon: Option<&Arc<Canon>>,
+    defs: Option<&PackDefs>,
     bytes: &[u8],
 ) -> Result<Save, Vec<Diagnostic>> {
     let text = std::str::from_utf8(bytes).map_err(|_| {
@@ -414,7 +175,7 @@ pub(crate) fn load(
     if migrate_follows {
         diagnostics.retain(|diagnostic| !is_hand_edit(diagnostic));
     } else if !diagnostics.iter().any(is_hand_edit) {
-        match journal::edits_latest_checkpoint_ref(root, save.state_rev, bytes) {
+        match journal::is_edit_of_latest_checkpoint(root, save.state_rev, bytes) {
             Ok(false) => {}
             Ok(true) => diagnostics.push(
                 Diagnostic::error(
@@ -436,12 +197,20 @@ pub(crate) fn load(
             ),
         }
     }
-    if let Some(canon) = canon.filter(|_| !has_later) {
-        let world = ecs::World::new(save, Arc::clone(canon));
-        if let Err(more) = check(&world) {
+    if let Some(defs) = defs.filter(|_| !has_later) {
+        let world = ecs::World::new(save);
+        let has_round = journal::has_round(root, world.round_index).unwrap_or_else(|err| {
+            let is_reported = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(err.reason);
+            if !diagnostics.iter().any(is_reported) {
+                let hint = "run spook verify to find what is damaged";
+                diagnostics.push(Diagnostic::error(&err.file, err.reason, &err.detail, hint));
+            }
+            true
+        });
+        if let Err(more) = check::run(defs, &world, has_round) {
             diagnostics.extend(more);
         }
-        save = world.into_save();
+        save = world.into_inner();
     }
     if diagnostics.is_empty() {
         Ok(save)
@@ -450,15 +219,9 @@ pub(crate) fn load(
     }
 }
 
-/// The reserved actor id `world` in the save, and a save that is not its own canonical text.
+/// A save that is not its own canonical text.
 fn diagnose_text(save: &Save, bytes: &[u8]) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let saved = serde_json::to_value(save).unwrap_or_default();
-    if saved["actors"]["control_type"].get("world").is_some() {
-        let diagnostic =
-            Diagnostic::schema_error(FILE, "actor id world is reserved", "rename that actor");
-        diagnostics.push(diagnostic.at_key_path("actors.world"));
-    }
     match emit(save) {
         Ok(emitted) if emitted.as_bytes() != bytes => {
             let line = std::str::from_utf8(bytes).ok().and_then(|live| {
@@ -521,28 +284,27 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn docks_now_round_trips_through_emitter() {
+    fn docks_save_round_trips_through_emitter() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/packs/docks/state/save.yaml");
         let original = fs::read_to_string(&path).unwrap();
-        let empty = "globals:
-  meters: {}
-  flags: []
+        let empty = "flags: {}
 ";
-        let with_globals = "globals:
-  meters:
-    dawn:
-      base: 4
-      offset: -1
-    tide:
-      base: 9
-      offset: 0
-  flags:
+        let with_flags = "flags:
+  mira:
+    - wary
+  \"place:docks_shop\":
+    - lit
+  \"path:docks_shop.stairs\":
+    - open
+  \"story:tale\":
+    - told
+  world:
     - gate_locked
     - rang
 ";
         assert!(original.contains(empty));
-        for text in [original.clone(), original.replace(empty, with_globals)] {
+        for text in [original.clone(), original.replace(empty, with_flags)] {
             let save = parse(&text).unwrap();
             let emitted = emit(&save).unwrap();
             assert_eq!(emitted, text);

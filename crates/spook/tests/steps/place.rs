@@ -1,4 +1,4 @@
-use spookery_engine::component;
+use spookery_engine::{component, entity};
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -10,8 +10,7 @@ use crate::World;
 fn rowan_starts_in_docks_street(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "arrive");
     crate::support::edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_street")
             .unwrap();
     });
@@ -33,15 +32,13 @@ fn rowan_wields_the_latch_and_the_world_shows_dawn(world: &mut World) {
     crate::support::split_path(&pack, ["docks_shop", "docks_street"], ["", hidden]);
     crate::support::split_path(&pack, ["docks_street", "gate_yard"], [hidden, ""]);
     crate::support::edit_save(&pack, |now| {
-        let rowan = "rowan".into();
-        let mut actors = now.actors_mut();
-        let mut items = actors.get_mut::<component::Item>(&rowan);
+        let rowan = entity::Id::Actor("rowan".into());
+        let mut items = now.get_mut::<component::Item>(&rowan);
         items.shift("tonic", 2, None).unwrap();
         items.shift("latch", 1, None).unwrap();
-        let mut wielded = actors.get_mut::<component::WieldedItem>(&rowan);
+        let mut wielded = now.get_mut::<component::WieldedItem>(&rowan);
         wielded.set(Some("latch")).unwrap();
     });
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     world.pack = Some(pack);
 }
 
@@ -137,7 +134,7 @@ async fn add_rule_and_join(world: &mut World, label: &str, page: &str, from: &st
     let next = text.replacen(from, rules, 1);
     assert_ne!(text, next);
     fs::write(&path, next).unwrap();
-    crate::support::stamp_pack_rev(&pack);
+    crate::support::match_save_to_pack(&pack);
     world.pack = Some(pack);
     common::play_as_pc(world, "rowan", &[]).await;
 }
@@ -166,8 +163,8 @@ async fn the_docks_have_a_greet_verb(world: &mut World) {
 
 #[given(expr = "the shop has a pray verb if rowan holds lamp_oil, and the CLI holds rowan")]
 async fn the_shop_has_a_pray_verb(world: &mut World) {
-    let from = "    base: 2\n";
-    let rules = "    base: 2\nrules:\n  - id: pray\n    when:\n      verb: pray\n    if:\n      - has_item:\n          subject: self\n          id: lamp_oil\n    do: []\n";
+    let from = "    max: 3\n";
+    let rules = "    max: 3\nrules:\n  - id: pray\n    when:\n      verb: pray\n    if:\n      - has_item:\n          subject: self\n          id: lamp_oil\n    do: []\n";
     add_rule_and_join(world, "help-if", "world/places/docks_shop.md", from, rules).await;
 }
 

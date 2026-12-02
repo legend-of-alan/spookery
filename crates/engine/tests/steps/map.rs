@@ -3,7 +3,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery_engine::testing as support;
-use spookery_engine::{component, Presence};
+use spookery_engine::{component, entity, Presence};
 
 use crate::World;
 
@@ -43,7 +43,7 @@ fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
 /// The path ids of the exits Mira's map lists for the Docks Shop.
 fn list_shop_exits_mira_knows(pack: &Path) -> Vec<String> {
     let saved = spookery_engine::Session::peek(pack).unwrap();
-    let places = saved.map(&"mira".into()).unwrap();
+    let places = saved.build_map(&"mira".into()).unwrap();
     let shop = places
         .iter()
         .find(|place| place.name == "Docks Shop")
@@ -81,8 +81,7 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
     .unwrap();
     support::edit_save(&pack, |ecs_world| {
         ecs_world
-            .actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+            .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
     });
@@ -94,7 +93,10 @@ fn mira_has_visited_the_shop_and_left(world: &mut World) {
     play_as_mira(world.pack(), "wait", None);
     play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    assert_eq!(support::read_place(saved.world(), "mira"), "docks_street");
+    assert_eq!(
+        support::read_position_text(saved.world(), "mira"),
+        "docks_street"
+    );
 }
 
 #[given(expr = "Mira is standing in the shop")]
@@ -107,9 +109,12 @@ fn mira_is_standing_in_the_shop(world: &mut World) {
 fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
     play_as_mira(world.pack(), "dig", None);
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    let (ecs_world, mira) = (saved.world(), "mira".into());
-    assert_eq!(support::read_place(ecs_world, "mira"), "docks_street");
-    let flags = ecs_world.actors().get::<component::Flag>(&mira);
+    let (ecs_world, mira) = (saved.world(), entity::Id::Actor("mira".into()));
+    assert_eq!(
+        support::read_position_text(ecs_world, "mira"),
+        "docks_street"
+    );
+    let flags = ecs_world.reader().get::<component::Flag>(&mira);
     assert!(flags.contains("found_trapdoor"));
 }
 
@@ -117,14 +122,20 @@ fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
 fn mira_finds_the_trapdoor(world: &mut World) {
     play_as_mira(world.pack(), "dig", None);
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    assert_eq!(support::read_place(saved.world(), "mira"), "docks_shop");
+    assert_eq!(
+        support::read_position_text(saved.world(), "mira"),
+        "docks_shop"
+    );
 }
 
 #[when(expr = "Mira walks back to the shop")]
 fn mira_walks_back(world: &mut World) {
     play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    assert_eq!(support::read_place(saved.world(), "mira"), "docks_shop");
+    assert_eq!(
+        support::read_position_text(saved.world(), "mira"),
+        "docks_shop"
+    );
 }
 
 #[then(expr = "Mira's map shows the shop without the trapdoor")]

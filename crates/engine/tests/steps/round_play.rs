@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 
 use cucumber::{given, then, when};
 use spookery_engine::testing::roll;
-use spookery_engine::{self as engine, component, globals, Note};
+use spookery_engine::{self as engine, component, entity, Note};
 
 use crate::{resolve_id, World};
 use spookery_engine::round::Output;
-use spookery_engine::testing::{self as support, read_act, read_place};
+use spookery_engine::testing::{self as support, read_act, read_position_text};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
 fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
@@ -115,8 +115,10 @@ fn read_saved_seed(pack: &Path) -> String {
     spookery_engine::parse_save(&text).unwrap().seed
 }
 
-#[given(expr = "a docks row overreach that adds {int} lamp oil and then removes {int}")]
-fn a_docks_row_overreach(world: &mut World, add: i64, remove: i64) {
+#[given(
+    expr = "a docks rule overreach that costs {int} rest, adds {int} lamp oil and then removes {int}"
+)]
+fn a_docks_rule_overreach(world: &mut World, rest: i64, add: i64, remove: i64) {
     let pack = support::copy_pack("docks", "rollback");
     support::append(
         &pack.join("rules/verbs.yaml"),
@@ -125,6 +127,7 @@ fn a_docks_row_overreach(world: &mut World, add: i64, remove: i64) {
   - id: overreach
     when:
       verb: overreach
+    cost: {{ meters: {{ rest: {rest} }} }}
     do:
       - item:
           of: place:docks_shop
@@ -137,13 +140,13 @@ fn a_docks_row_overreach(world: &mut World, add: i64, remove: i64) {
 "
         ),
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks row spilled that rolls exert and then removes {int} lamp oil")]
-fn a_docks_row_spilled(world: &mut World, remove: i64) {
+#[given(expr = "a docks rule spilled that rolls exert and then removes {int} lamp oil")]
+fn a_docks_rule_spilled(world: &mut World, remove: i64) {
     let pack = support::copy_pack("docks", "spilled");
     support::append(
         &pack.join("rules/verbs.yaml"),
@@ -163,7 +166,7 @@ fn a_docks_row_spilled(world: &mut World, remove: i64) {
 "
         ),
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -186,7 +189,10 @@ fn the_docks_pack_where_miras_habit_is_due(world: &mut World) {
     let view = opened
         .perceive(&spookery_engine::Presence::default(), "mira")
         .unwrap_or_else(|err| panic!("perceive: {err}"));
-    assert!(view.habits.iter().any(|habit| habit == "leave_door_note"));
+    assert!(view
+        .habit_ids
+        .iter()
+        .any(|habit| habit == "leave_door_note"));
     world.pack = Some(pack);
 }
 
@@ -200,7 +206,7 @@ fn the_gm_queues_mira_wait(world: &mut World) {
 fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
     let ecs_world = support::replay_world(world.pack());
     assert_eq!(read_act(&ecs_world, "mira").last_act_round, 1);
-    let notes = ecs_world.globals().get::<Note>(&globals::Id);
+    let notes = ecs_world.reader().get::<Note>(&entity::Id::World);
     assert!(
         !notes.contains("note_mira_door"),
         "the door note was stored"
@@ -245,8 +251,8 @@ fn each_strike_rolls_once_against_success_at(world: &mut World, expected: i64) {
     }
 }
 
-#[given(expr = "max_effects_per_intent is 1 and a row with 2 effects")]
-fn max_effects_per_intent_is_1_and_a_row_with_2_effects(world: &mut World) {
+#[given(expr = "max_effects_per_intent is 1 and a rule with 2 effects")]
+fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
     let pack = support::copy_pack("docks", "effect-cap");
     set_budget(&pack, "max_effects_per_intent", 1);
     support::append(
@@ -266,7 +272,7 @@ fn max_effects_per_intent_is_1_and_a_row_with_2_effects(world: &mut World) {
           add: 1
 ",
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     let (ecs_world, _output) = run_queued(
         &pack,
@@ -276,8 +282,8 @@ fn max_effects_per_intent_is_1_and_a_row_with_2_effects(world: &mut World) {
     world.oil = format!(
         "{}",
         ecs_world
-            .places()
-            .get::<component::Item>(&"docks_shop".into())
+            .reader()
+            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
             .get("lamp_oil")
             .copied()
             .map(i64::from)
@@ -287,8 +293,8 @@ fn max_effects_per_intent_is_1_and_a_row_with_2_effects(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[then(expr = "no effect from that row applies")]
-fn no_effect_from_that_row_applies(world: &mut World) {
+#[then(expr = "no effect from that rule applies")]
+fn no_effect_from_that_rule_applies(world: &mut World) {
     assert_eq!(String::from_utf8_lossy(&world.oil), "4");
 }
 
@@ -309,12 +315,12 @@ rules:
     let next = text.replacen("  eligible: false\n---", rule, 1);
     assert_ne!(next, text, "aldric's front matter moved");
     fs::write(&path, next).unwrap();
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
 
-#[when(expr = "Rowan asks Aldric and the table plays until the action ends")]
+#[when(expr = "Rowan asks Aldric and the session plays until the action ends")]
 fn rowan_asks_aldric_until_it_ends(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
@@ -341,20 +347,22 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
 
 #[then(regex = r"^(?P<actor>\S+)'s rest is (?P<rest>\d+)$")]
 fn rest_is(world: &mut World, actor: String, rest: i64) {
-    let now = support::replay_world(world.pack());
-    let actor = spookery_engine::entity::Id::Actor(resolve_id(now.canon(), &actor).into());
-    let rest_now = now
-        .entities()
-        .get::<component::Meter>(&actor)
-        .read_value("rest");
+    let pack = world.pack();
+    let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
+    let entity_id = spookery_engine::entity::Id::Actor(resolve_id(&defs, &actor).into());
+    let rest_now = support::read_meter_value(&defs, &now, &entity_id, "rest");
     assert_eq!(rest_now, Ok(rest), "{}", world.scratch);
 }
 
 #[given(
-    expr = "a docks pack whose verbs hold a ten-tick verb \"haul\" that takes {int} lamp oil from the actor"
+    regex = r#"^a docks pack whose verbs hold a ten-tick verb "haul" that ends with a cost of 1 rest and (8 lamp oil|takes 8 lamp oil from the actor)$"#
 )]
-fn a_docks_pack_with_a_timed_haul(world: &mut World, oil: i64) {
+fn a_docks_pack_with_a_timed_haul(world: &mut World, refused_cost_or_effect: String) {
     let pack = support::copy_pack("docks", "timed-refused");
+    let (item_cost, effect) = match refused_cost_or_effect.as_str() {
+        "8 lamp oil" => (", items: { lamp_oil: 8 }", ""),
+        _ => ("", "item: { of: self, id: lamp_oil, add: -8 }"),
+    };
     support::append(
         &pack.join("rules/verbs.yaml"),
         &format!(
@@ -362,16 +370,17 @@ fn a_docks_pack_with_a_timed_haul(world: &mut World, oil: i64) {
   - id: haul
     when: {{ verb: haul }}
     cost: {{ ticks: 10 }}
-    do: [item: {{ of: self, id: lamp_oil, add: -{oil} }}]
+    end: {{ cost: {{ meters: {{ rest: 1 }}{item_cost} }} }}
+    do: [{effect}]
 "
         ),
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
 
-#[when(expr = "Rowan hauls with no lamp oil and the table plays until the action ends")]
+#[when(expr = "Rowan hauls with no lamp oil and the session plays until the action ends")]
 fn rowan_hauls_until_it_ends(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let mut session = support::resume(&pack);
@@ -400,11 +409,11 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
 }
 
 #[then(
-    expr = "the ending round commits with Rowan's haul refused MISSING_ITEM, Rowan is no longer busy, and spook verify passes"
+    expr = "the ending round commits with Rowan's haul refused {word}, Rowan is no longer busy, and spook verify passes"
 )]
-fn the_refused_end_commits(world: &mut World) {
+fn the_refused_end_commits(world: &mut World, reason: String) {
     assert!(world.scratch.is_empty(), "{}", world.scratch);
-    assert_eq!(world.seen, "rowan MISSING_ITEM");
+    assert_eq!(world.seen, format!("rowan {reason}"));
     let pack = world.pack();
     let saved = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let ecs_world = saved.world();
@@ -424,7 +433,7 @@ fn a_docks_pack_with_a_broken_pick(world: &mut World) {
     do: []
 ",
     );
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -437,10 +446,10 @@ fn rowan_walks_and_wren_picks(world: &mut World) {
 }
 
 #[then(expr = "Wren's pick is refused {word} and Rowan is on the street")]
-fn wrens_pick_is_refused(world: &mut World, code: String) {
-    assert_eq!(world.scratch, format!("wren {code}"));
+fn wrens_pick_is_refused(world: &mut World, reason: String) {
+    assert_eq!(world.scratch, format!("wren {reason}"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    assert_eq!(read_place(saved.world(), "rowan"), "docks_street");
+    assert_eq!(read_position_text(saved.world(), "rowan"), "docks_street");
 }
 
 #[then(expr = "the next round plays and spook verify passes")]
@@ -487,7 +496,7 @@ fn a_docks_pack_with_two_rummage_rules(world: &mut World, shop: i64, shared: i64
 "
     );
     support::append(&pack.join("rules/verbs.yaml"), &rule);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -504,7 +513,7 @@ fn the_walk_to_the_street_costs_rest(world: &mut World, rest: i64) {
     let next = text.replacen(line, &split, 1);
     assert_ne!(next, text, "the shop has no two-way street path");
     fs::write(&path, next).unwrap();
-    support::stamp_pack_rev(world.pack());
+    support::match_save_to_pack(world.pack());
 }
 
 #[when(expr = "Rowan walks to the street and rummages in the same round")]
@@ -528,18 +537,24 @@ fn the_gm_sees_rowans_roll_against_a_bar_of(world: &mut World, bar: i64) {
 }
 
 #[given(
-    expr = "max_effects_per_intent is 1 and a street rule that sets 2 flags when Rowan arrives"
+    regex = r"^(max_effects_per_intent is 1 and a street rule that sets 2 flags|a street rule that sets 2 flags and then takes 1 lamp oil) when Rowan arrives$"
 )]
-fn a_street_rule_over_the_cap(world: &mut World) {
-    let pack = support::copy_pack("docks", "trigger-cap");
-    set_budget(&pack, "max_effects_per_intent", 1);
-    let rule = "  - id: greeted
+fn a_refused_street_rule(world: &mut World, refused_rule: String) {
+    let pack = support::copy_pack("docks", "trigger-refused");
+    let mut rule = "  - id: greeted
     when: { change: { arrive: here, subject: rowan } }
     do:
       - flag: { of: self, id: greeted, value: true }
-      - flag: { of: self, id: welcomed, value: true }";
-    add_place_rules(&pack, "docks_street", rule);
-    support::stamp_pack_rev(&pack);
+      - flag: { of: self, id: welcomed, value: true }"
+        .to_string();
+    match refused_rule.as_str() {
+        "a street rule that sets 2 flags and then takes 1 lamp oil" => {
+            rule.push_str("\n      - item: { of: self, id: lamp_oil, add: -1 }");
+        }
+        _ => set_budget(&pack, "max_effects_per_intent", 1),
+    }
+    add_place_rules(&pack, "docks_street", &rule);
+    support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -547,8 +562,8 @@ fn a_street_rule_over_the_cap(world: &mut World) {
 #[when(expr = "Rowan walks to the street")]
 fn rowan_walks_to_the_street(world: &mut World) {
     let (ecs_world, _output) = walk_rowan(world.pack(), Vec::new());
-    let rowan = "rowan".into();
-    let flags = ecs_world.actors().get::<component::Flag>(&rowan);
+    let rowan = entity::Id::Actor("rowan".into());
+    let flags = ecs_world.reader().get::<component::Flag>(&rowan);
     world.count = flags.iter().count();
 }
 
@@ -560,8 +575,7 @@ fn neither_flag_is_set(world: &mut World) {
 #[given(expr = "the stair door stands open")]
 fn the_stair_door_stands_open(world: &mut World) {
     support::edit_save(world.pack(), |now| {
-        let mut paths = now.paths_mut();
-        (paths.get_mut::<component::Flag>(&"stairs".into()))
+        (now.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
             .set("open", true)
             .unwrap();
     });
@@ -617,9 +631,9 @@ fn wrens_wait_is_picked_first(world: &mut World) {
 #[then(expr = "Mira has visited the Docks Shop")]
 fn mira_has_visited_the_shop(world: &mut World) {
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    let (ecs_world, mira) = (saved.world(), "mira".into());
-    assert_eq!(read_place(ecs_world, "mira"), "docks_shop");
-    let visits = ecs_world.actors().get::<component::Visit>(&mira);
+    let (ecs_world, mira) = (saved.world(), entity::Id::Actor("mira".into()));
+    assert_eq!(read_position_text(ecs_world, "mira"), "docks_shop");
+    let visits = ecs_world.reader().get::<component::Visit>(&mira);
     let visited: Vec<&str> = visits.iter().map(|(place, _)| place).collect();
     assert!(visits.contains("docks_shop"), "{visited:?}");
 }
@@ -628,7 +642,7 @@ fn mira_has_visited_the_shop(world: &mut World) {
 fn the_docks_pack_allows_intents(world: &mut World, limit: u64) {
     let pack = support::copy_pack("docks", "intent-limit");
     set_budget(&pack, "max_intents_applied", limit);
-    support::stamp_pack_rev(&pack);
+    support::match_save_to_pack(&pack);
     world.pack = Some(pack);
 }
 
@@ -643,12 +657,13 @@ fn harbormouse_and_wren_wait(world: &mut World) {
 }
 
 #[then(expr = "Wren's wait is refused BUDGET and nothing is left queued")]
-fn wrens_wait_is_refused_budget(world: &mut World) {
+#[then(expr = "Wren's recall is refused BUDGET and nothing is left queued")]
+fn wrens_verb_is_refused_budget(world: &mut World) {
     assert_budget_refusals(world, "wren BUDGET");
 }
 
 #[given(
-    expr = "the docks pack allows {int} state key per round and a row \"overset\" that sets 2 flags"
+    expr = "the docks pack allows {int} state key per round and a rule \"overset\" that costs 1 rest and sets 2 flags"
 )]
 fn the_docks_pack_allows_keys(world: &mut World, limit: u64) {
     let pack = support::copy_pack("docks", "key-limit");
@@ -658,6 +673,7 @@ fn the_docks_pack_allows_keys(world: &mut World, limit: u64) {
         "
   - id: overset
     when: { verb: overset }
+    cost: { meters: { rest: 1 } }
     do:
       - flag: { of: world, id: greeted, value: true }
       - flag: { of: world, id: welcomed, value: true }
@@ -682,6 +698,36 @@ fn rowans_overset_and_wrens_wait_are_refused_budget(world: &mut World) {
     assert_budget_refusals(world, "rowan BUDGET, wren BUDGET");
 }
 
+#[given(
+    expr = "the docks pack allows {int} memories per round and a rule \"recall\" that writes 2"
+)]
+fn the_docks_pack_allows_memories(world: &mut World, limit: u64) {
+    let pack = support::copy_pack("docks", "memory-limit");
+    set_budget(&pack, "max_memory_writes", limit);
+    support::append(
+        &pack.join("rules/verbs.yaml"),
+        "
+  - id: recall
+    when: { verb: recall }
+    do:
+      - memory: { to: self, text: The lamp was lit. }
+      - memory: { to: self, text: The stair was dark. }
+",
+    );
+    make_mira_ineligible(&pack);
+    world.pack = Some(pack);
+}
+
+#[when(expr = "Rowan recalls and then Wren recalls in the same round")]
+fn rowan_recalls_and_wren_recalls(world: &mut World) {
+    let intents = vec![
+        build_intent("rowan-recall", "rowan", "recall", None),
+        build_intent("wren-recall", "wren", "recall", None),
+    ];
+    let (_state, output) = run_queued(world.pack(), &[], intents);
+    world.scratch = list_refusals(&output.reports);
+}
+
 /// The round's refusals are `expected`, and the save keeps no queue.
 fn assert_budget_refusals(world: &World, expected: &str) {
     assert_eq!(world.scratch, expected);
@@ -690,21 +736,25 @@ fn assert_budget_refusals(world: &World, expected: &str) {
 }
 
 /// Set the budget's `key` line to `value`.
-fn set_budget(pack: &Path, key: &str, value: u64) {
-    let path = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&path).unwrap();
+pub(crate) fn set_budget(pack: &Path, key: &str, value: u64) {
+    let budget_file = pack.join("rules/budget.yaml");
+    let text = fs::read_to_string(&budget_file).unwrap();
     let old = text
         .lines()
         .find(|line| line.starts_with(&format!("{key}:")))
         .unwrap_or_else(|| panic!("no {key} line"));
-    fs::write(&path, text.replacen(old, &format!("{key}: {value}"), 1)).unwrap();
+    fs::write(
+        &budget_file,
+        text.replacen(old, &format!("{key}: {value}"), 1),
+    )
+    .unwrap();
 }
 
 /// Rowan, seated, takes the street exit, then plays `then` in the same round.
 fn walk_rowan(
     pack: &Path,
     then: Vec<spookery_protocol::QueueArgs>,
-) -> (spookery_engine::ecs::World, Output) {
+) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
     let mut intents = vec![build_intent(
         "walk",
         "rowan",
@@ -713,7 +763,7 @@ fn walk_rowan(
     )];
     intents.extend(then);
     let (world, output) = run_queued(pack, &["rowan"], intents);
-    assert_eq!(read_place(&world, "rowan"), "docks_street");
+    assert_eq!(read_position_text(&world, "rowan"), "docks_street");
     (world, output)
 }
 
@@ -760,11 +810,11 @@ fn parse_strike(scratch: &str, actor: &str) -> (i64, i64) {
 /// The total of `actor_id`'s first strike key this round: the docks strike's `1d20 + self.might`.
 fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
     let session = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
-    let def = session.canon().meters.get("might").unwrap();
-    let actor = actor_id.into();
+    let def = session.defs().meters.get("might").unwrap();
+    let actor = entity::Id::Actor(actor_id.into());
     let meter = session
         .world()
-        .actors()
+        .reader()
         .get::<component::Meter>(&actor)
         .get("might")
         .unwrap_or_else(|| panic!("missing {actor_id}'s might"));
@@ -820,7 +870,7 @@ fn run_queued(
     pack: &Path,
     seated: &[&str],
     intents: Vec<spookery_protocol::QueueArgs>,
-) -> (spookery_engine::ecs::World, Output) {
+) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
         spookery_engine::Session::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
@@ -866,11 +916,11 @@ fn make_mira_ineligible(pack: &Path) {
     let next = text.replace("  eligible: true\n", "  eligible: false\n");
     assert_ne!(text, next, "mira was already ineligible");
     fs::write(&path, next).unwrap();
-    support::stamp_pack_rev(pack);
+    support::match_save_to_pack(pack);
 }
 
 #[given(
-    regex = r#"^the docks pack allows (\d+) state keys per round and a row "brace" that adds (\d+) to vigor through a modifier$"#
+    regex = r#"^the docks pack allows (\d+) state keys per round and a rule "brace" that adds (\d+) to vigor through a modifier$"#
 )]
 fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64) {
     let pack = support::copy_pack("docks", "key-limit-brace");
@@ -895,29 +945,35 @@ fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64
     world.pack = Some(pack);
 }
 
-/// A cast member the save does not list, who carries the flag `marked`, and a row that sets it.
+/// A cast member nell the save does not list, and a rule that marks her or reads her vigor
+/// into Rowan.
 #[given(
-    expr = "the docks pack has a cast member nell the save does not list and a row {string} that marks her"
+    regex = r#"^the docks pack has a cast member nell the save does not list and a rule "([^"]+)" that (marks her|reads her vigor)$"#
 )]
-fn a_cast_member_the_save_does_not_list(world: &mut World, row: String) {
+fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
+    support::play_empty_round(&pack);
     fs::write(
         pack.join("cast/pc-nell.md"),
-        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
+        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
     )
     .unwrap();
+    let effect = match effect.as_str() {
+        "marks her" => "flag: { of: nell, id: marked, value: true }",
+        _ => "meter: { of: self, id: vigor, add: \"nell.vigor\" }",
+    };
     support::append(
         &pack.join("rules/verbs.yaml"),
         &format!(
             "
-  - id: {row}
-    when: {{ verb: {row} }}
+  - id: {rule_id}
+    when: {{ verb: {rule_id} }}
     do:
-      - flag: {{ of: nell, id: marked, value: true }}
+      - {effect}
 "
         ),
     );
-    make_mira_ineligible(&pack);
+    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     world.pack = Some(pack);
 }
 
@@ -927,8 +983,8 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, row: String) {
 fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
     let (ecs_world, output) = run_queued(world.pack(), &[], vec![queued]);
-    let shop = "docks_shop".into();
-    let items = ecs_world.places().get::<component::Item>(&shop);
+    let shop = entity::Id::Place("docks_shop".into());
+    let items = ecs_world.reader().get::<component::Item>(&shop);
     let oil = items.get("lamp_oil").copied().map_or(-1, i64::from);
     world.oil = oil.to_string().into_bytes();
     world.scratch = list_refusals(&output.reports);
@@ -937,8 +993,8 @@ fn rowan_plays(world: &mut World, verb: String) {
 }
 
 #[then(expr = "Rowan's verb is refused {word}")]
-fn rowans_verb_is_refused(world: &mut World, code: String) {
-    assert_eq!(world.scratch, format!("rowan {code}"));
+fn rowans_verb_is_refused(world: &mut World, reason: String) {
+    assert_eq!(world.scratch, format!("rowan {reason}"));
 }
 
 #[then(expr = "Rowan's brace lands, and the GM sees both {string} and {string} change")]

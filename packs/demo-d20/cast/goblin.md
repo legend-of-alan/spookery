@@ -2,15 +2,18 @@
 schema: cast
 id: goblin
 control_type: npc
+place: loft
+items:
+  nail: 1
 name: Goblin
 idle:
   eligible: false
 meters:
   - id: nerve
+    base: 3
     min: 0
     base_cap: 3
     max: 3
-    base: 3
 rules:
   - id: bite
     when: habit

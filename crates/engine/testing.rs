@@ -1,0 +1,321 @@
+//! Helpers for the tests of this crate and of the crates above it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::ecs;
+use crate::entity;
+use crate::game::component::Position;
+use crate::game::{Presence, Save};
+use crate::store::lock::WriteGuard;
+
+pub use crate::game::component::{Act, PendingAction};
+pub use crate::pack_defs::PackDefs;
+
+pub mod replay {
+    pub use crate::replay::apply_journal;
+}
+
+pub mod roll {
+    pub use crate::rules::roll::{read_faces, Key};
+}
+
+/// Where `actor_id` stands, read through `Reader::get`. Panics when they stand nowhere.
+pub fn read_position_text(world: &ecs::World<Save>, actor_id: &str) -> String {
+    let position_text = world
+        .reader()
+        .get::<Position>(&entity::Id::Actor(actor_id.into()))
+        .get()
+        .map(ToString::to_string);
+    position_text.unwrap_or_else(|| panic!("{actor_id} stands nowhere"))
+}
+
+/// Meter `meter_id` on `entity_id`, its row.
+pub fn read_meter(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    entity_id: &crate::entity::Id,
+    meter_id: &str,
+) -> Result<crate::Meter, crate::Reason> {
+    let def_and_meter = crate::rules::meter::read_with_def(defs, world, entity_id, meter_id);
+    def_and_meter.map(|(_, meter)| meter)
+}
+
+/// Meter `meter_id` on `entity_id` as rules read it.
+pub fn read_meter_value(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    entity_id: &crate::entity::Id,
+    meter_id: &str,
+) -> Result<i64, crate::Reason> {
+    crate::rules::meter::read_value(defs, world, entity_id, meter_id)
+}
+
+/// What `actor_id` is doing, read through `Reader::get`.
+pub fn read_act(world: &ecs::World<Save>, actor_id: &str) -> Act {
+    (world
+        .reader()
+        .get::<Act>(&entity::Id::Actor(actor_id.into())))
+    .get()
+    .clone()
+}
+
+/// Whether `actor_id` is busy at the save's world time.
+pub fn is_busy(world: &ecs::World<Save>, actor_id: &str) -> bool {
+    world
+        .reader()
+        .get::<Act>(&entity::Id::Actor(actor_id.into()))
+        .is_busy(world.world_time)
+}
+
+/// The write guard of the pack `session` holds the lock on.
+pub fn lock_write(session: &crate::session::Session) -> Result<WriteGuard, crate::Reason> {
+    crate::store::lock::take_write(session.root(), session.lock())
+}
+pub use crate::store::lock::set_read_wait_handler;
+pub use crate::store::RULES_REV;
+
+/// A second handle on the lock file, like the copy a spawned child holds until it execs.
+pub fn clone_lock_file(session: &crate::session::Session) -> std::fs::File {
+    session.lock().file().try_clone().unwrap()
+}
+
+pub mod journal {
+    use std::path::{Path, PathBuf};
+
+    use crate::store::journal::{emit_record, read_bundle_records, Error};
+    use crate::Reason;
+
+    pub use crate::hash::compute_blake2s_tagged;
+    pub use crate::store::journal::{
+        find_latest_checkpoint, find_live_bundle, gunzip_bytes, gzip_bytes, list_bundles,
+        read_records,
+    };
+    pub use crate::store::records::Record;
+
+    /// Keys of every round record, such as `round-0001`, in order.
+    pub fn list_round_keys(pack: &Path) -> Vec<String> {
+        let Ok(entries) = read_records(pack) else {
+            return Vec::new();
+        };
+        let mut keys: Vec<String> = entries
+            .iter()
+            .filter(|entry| matches!(entry, Record::Round(_)))
+            .map(format_record_key)
+            .collect();
+        keys.sort();
+        keys
+    }
+
+    /// The stored line for a record key such as `round-0001` or `migrate-0002`, without a newline.
+    pub fn read_record_line(pack: &Path, key: &str) -> Result<String, Error> {
+        let entries = read_records(pack)?;
+        let found = entries
+            .into_iter()
+            .find(|entry| format_record_key(entry) == key);
+        match found {
+            Some(entry) => Ok(emit_record(&entry).trim_end().to_string()),
+            None => Err(Error::new(
+                Path::new(key),
+                Reason::Schema,
+                "the journal record is missing",
+            )),
+        }
+    }
+
+    /// The bundle a logical record lives in, so a test can edit that line.
+    pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, Error> {
+        for (bundle, entries) in read_bundle_records(pack)? {
+            if entries.iter().any(|entry| format_record_key(entry) == key) {
+                return Ok(pack.join("state/journal").join(bundle));
+            }
+        }
+        Err(Error::new(
+            Path::new(key),
+            Reason::Schema,
+            "the journal record is missing",
+        ))
+    }
+
+    /// The key that identifies one record in the bundles: `round-0001`, `migrate-0002` or
+    /// `checkpoint-0003`.
+    fn format_record_key(record: &Record) -> String {
+        match record {
+            Record::Round(round) => format!("round-{:04}", round.round_index),
+            Record::Migrate(migrate) => format!("migrate-{:04}", migrate.state_rev_after),
+            Record::Checkpoint(checkpoint) => format!("checkpoint-{:04}", checkpoint.round_index),
+        }
+    }
+
+    pub fn read_state_hash(entry: &Record) -> &str {
+        match entry {
+            Record::Round(record) => &record.state_hash,
+            Record::Migrate(record) => &record.state_hash,
+            Record::Checkpoint(record) => &record.state_hash,
+        }
+    }
+}
+
+pub fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap_or_else(|err| panic!("mkdir {}: {err}", to.display()));
+    for entry in fs::read_dir(from).unwrap_or_else(|err| panic!("read {}: {err}", from.display())) {
+        let entry = entry.unwrap();
+        let dest = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &dest);
+        } else {
+            fs::copy(entry.path(), &dest)
+                .unwrap_or_else(|err| panic!("copy {}: {err}", entry.path().display()));
+        }
+    }
+}
+
+pub fn create_fresh_dir(label: &str) -> PathBuf {
+    let thread: String = format!("{:?}", std::thread::current().id())
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    for n in 0..64 {
+        let dir = std::env::temp_dir().join(format!(
+            "spook-{label}-{}-{thread}-{}-{n}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        if fs::create_dir(&dir).is_ok() {
+            return dir;
+        }
+    }
+    panic!("no fresh dir for {label}");
+}
+
+/// Copy a test pack from `tests/packs` with its dice pinned: the save's seed is its world id.
+pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let pack = create_fresh_dir(label);
+    copy_dir(&manifest.join("../../tests/packs").join(dir), &pack);
+    let text = fs::read_to_string(pack.join(crate::store::save::FILE))
+        .unwrap_or_else(|err| panic!("read {dir} save: {err}"));
+    let mut save =
+        crate::store::save::parse(&text).unwrap_or_else(|err| panic!("load {dir} save: {err:?}"));
+    save.seed.clone_from(&save.world_id);
+    write_save(&pack, &save);
+    pack
+}
+
+/// The docks test pack's defs, and its save.
+pub fn load_docks() -> (PackDefs, Save) {
+    let docks_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
+    let text = fs::read_to_string(docks_dir.join(crate::store::save::FILE)).expect("the save");
+    let save = crate::store::save::parse(&text).expect("the save reads");
+    (crate::loader::run(&docks_dir).expect("the defs load"), save)
+}
+
+/// Lock the pack and open its save, for a test that plays rounds on it.
+pub fn resume(pack: &Path) -> crate::session::Session {
+    let lock = crate::lock::take(pack)
+        .unwrap_or_else(|err| panic!("lock::take {}: {err}", pack.display()));
+    crate::session::Session::resume(pack, lock)
+        .unwrap_or_else(|err| panic!("Session::resume {}: {err}", pack.display()))
+}
+
+/// Play one round with no player seated, timed at the save's last round.
+pub fn play_empty_round(pack: &Path) {
+    let mut session = resume(pack);
+    let wall = session.world().last_round_at.clone();
+    let played = session.play(&Presence::default(), &wall);
+    played.unwrap_or_else(|err| panic!("round {}: {err}", pack.display()));
+}
+
+/// Play one round on `session`, with nobody seated, which must commit as round `round_index`.
+pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
+    let played = session.play(&Presence::default(), "").unwrap();
+    assert_eq!(
+        played.commit.map(|outcome| outcome.round_index),
+        Some(round_index)
+    );
+}
+
+/// Read the pack's journal and replay all of it.
+pub fn replay_pack(pack: &Path) -> Result<crate::replay::Report, crate::replay::Error> {
+    let records = crate::store::journal::read_records(pack)?;
+    replay::apply_journal(pack, &records, None, None)
+}
+
+/// The pack's defs.
+pub fn load_defs(pack: &Path) -> PackDefs {
+    crate::loader::run(pack).unwrap_or_else(|err| panic!("load pack {}: {err:?}", pack.display()))
+}
+
+/// The ECS world the pack's journal replays to.
+pub fn replay_world(pack: &Path) -> ecs::World<Save> {
+    let report =
+        replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
+    let yaml = std::str::from_utf8(&report.now_yaml)
+        .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
+    let save = crate::store::save::parse(yaml)
+        .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));
+    ecs::World::new(save)
+}
+
+pub fn write_save(pack: &Path, save: &Save) {
+    let path = pack.join(crate::store::save::FILE);
+    let bytes = crate::store::save::emit(save)
+        .unwrap_or_else(|err| panic!("emit {}: {err}", path.display()));
+    fs::write(&path, bytes).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
+}
+
+/// Before round 1, spawn each entity the pack's files define and the save lacks, then migrate the
+/// save to the pack, keeping its other rows. A pack that does not load is left as it is.
+pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_, Save>) {
+    let Ok(defs) = crate::loader::run(pack) else {
+        return;
+    };
+    if world.round_index > 0 {
+        return;
+    }
+    let new_ids = &defs.list_entity_def_ids() - world.reader().entity_ids();
+    crate::rules::spawn::run(&defs, world, &new_ids).expect("the new entities spawn");
+    let pack_rev = crate::loader::hash(pack).expect("the pack files hash");
+    let record = crate::store::save::migration::build_record(&defs, world, pack_rev);
+    let mut record = record.expect("the record builds");
+    record.state_rev_after = world.state_rev;
+    crate::store::save::migration::run(world, &record).expect("the save migrates");
+}
+
+/// Edit the pack's save through the writers, with no round open, and write it back stamped with
+/// the pack's revision. Before round 1 the save is brought to the pack's files first.
+pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
+    let path = pack.join(crate::store::save::FILE);
+    let text =
+        fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+    let save = crate::store::save::parse(&text)
+        .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
+    let mut world = ecs::World::new(save);
+    spawn_and_migrate_before_round_1(pack, &mut world.writer());
+    edit(&mut world.writer());
+    world.writer().accept();
+    let pack_rev = crate::loader::hash(pack);
+    let pack_rev = pack_rev.unwrap_or_else(|err| panic!("rev {}: {err}", pack.display()));
+    world.writer().set_pack_rev(pack_rev);
+    write_save(pack, &world);
+}
+
+/// Match the save to the pack's files: stamped with their revision, and before round 1, when the
+/// pack loads, spawned and migrated to them.
+pub fn match_save_to_pack(pack: &Path) {
+    edit_save(pack, |_| {});
+}
+
+pub fn append(path: &Path, extra: &str) {
+    let mut text =
+        fs::read_to_string(path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+    assert!(!text.contains(extra.trim()), "already present in {path:?}");
+    if !text.ends_with('\n') && !extra.starts_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(extra);
+    fs::write(path, text).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
+}

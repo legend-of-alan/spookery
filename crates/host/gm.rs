@@ -176,7 +176,7 @@ fn status(
         session.world(),
         presence,
         session.queued_intents(),
-        session.pack_summary(),
+        session.build_pack_summary(),
     )))
 }
 

@@ -1,7 +1,7 @@
 use std::fs;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::{self, stamp_pack_rev};
+use spookery_engine::testing::{self, match_save_to_pack};
 use spookery_engine::Presence;
 
 use crate::World;
@@ -14,7 +14,7 @@ fn harbormouse_has_a_hidden_meter(world: &mut World) {
         "  - id: omen\n    min: 0\n    base_cap: 5\n    max: 5\n    base: 1\n    hidden: true\n",
     );
     fs::write(pack.join("rules/meters.yaml"), meters).unwrap();
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
     spookery_engine::migrate_pack(pack).unwrap_or_else(|err| panic!("migrate: {err}"));
 }
 

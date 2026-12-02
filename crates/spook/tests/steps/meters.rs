@@ -7,12 +7,12 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::replay_world;
-use spookery_engine::{canon, component, entity, globals, ActorId, Meter, Note, Presence};
+use spookery_engine::{component, entity, loader, Meter, Note, Presence};
 
 use super::common::{add_verb, replace_in_file};
 use super::host;
 use super::triggers::{
-    build_intent, edit_table, list_seen, play_round, set_place, set_present, PlayedRound,
+    build_intent, edit_table, list_seen, play_round, set_position, set_present, PlayedRound,
 };
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -66,12 +66,9 @@ fn find_pack(world: &World) -> &Path {
     world.pack.as_deref().unwrap()
 }
 
-fn read_replayed_value(pack: &Path, id: &entity::Id, key: &str) -> Option<i64> {
-    replay_world(pack)
-        .entities()
-        .get::<component::Meter>(id)
-        .read_value(key)
-        .ok()
+fn read_replayed_value(pack: &Path, entity_id: &entity::Id, meter_id: &str) -> Option<i64> {
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    support::read_meter_value(&defs, &now, entity_id, meter_id).ok()
 }
 
 fn build_mira_id() -> entity::Id {
@@ -81,7 +78,7 @@ fn build_mira_id() -> entity::Id {
 /// Give the save the meters the pack now declares, then play one round.
 pub(crate) fn migrate_and_play(world: &mut World, intents: Vec<spookery::protocol::QueueArgs>) {
     let pack = world.pack.clone().unwrap();
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::match_or_migrate_save(&pack);
     let played = play_round(world, &pack, intents);
     keep(world, played);
 }
@@ -125,7 +122,7 @@ fn mira_declares_a_meter(world: &mut World, key: String) {
 
 #[when(expr = "the pack loads")]
 fn the_pack_loads(world: &mut World) {
-    canon::load(find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
+    loader::run(find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
 }
 
 #[then(expr = "Mira has a shop_day meter")]
@@ -140,8 +137,8 @@ fn mira_has_shop_day(world: &mut World) {
 fn bram_and_rowan_do_not(world: &mut World) {
     let now = replay_world(find_pack(world));
     for id in ["bram", "rowan"] {
-        let id = id.into();
-        assert!(!now.actors().get::<Meter>(&id).contains("shop_day"), "{id}");
+        let id = entity::Id::Actor(id.into());
+        assert!(!now.reader().get::<Meter>(&id).contains("shop_day"), "{id}");
     }
 }
 
@@ -160,7 +157,7 @@ fn miras_habit_reads_and_resets(world: &mut World) {
 #[then(expr = "the habit runs as it did when shop_day was a clock")]
 fn the_habit_runs_as_before(world: &mut World) {
     let now = replay_world(find_pack(world));
-    let notes = now.globals().get::<Note>(&globals::Id);
+    let notes = now.reader().get::<Note>(&entity::Id::World);
     let to_ids = notes.get("note_mira_door").map(|note| note.to_ids.clone());
     assert_eq!(to_ids, Some(BTreeSet::from(["rowan".into()])));
     assert_eq!(
@@ -194,9 +191,10 @@ fn rowans_view_does_not_list_it(world: &mut World) {
 fn rowan_and_mira_stand_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "meter-sight");
     add_mira_meter_habit(&pack, "shop_day", 1);
+    let defs = support::load_defs(&pack);
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "mira", "docks_shop");
-        support::edit_meter(now, "mira", "shop_day", |shop_day| shop_day.base = 0);
+        set_position(now, "mira", "docks_shop");
+        support::edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
         set_present(seated, &["rowan"]);
     });
     world.pack = Some(pack);
@@ -250,27 +248,15 @@ fn rowan_takes_from_her_vigor(world: &mut World) {
     migrate_and_play(world, vec![build_intent("lower", "rowan", "lower", None)]);
 }
 
-#[then(expr = "{word}'s vigor reads {int} and the save lists no vigor for her")]
-fn vigor_reads_with_no_row(world: &mut World, actor: String, value: i64) {
-    let id = entity::Id::Actor(actor.as_str().into());
-    assert_eq!(
-        read_replayed_value(find_pack(world), &id, "vigor"),
-        Some(value),
-        "{actor}"
-    );
-    let row = &support::read_save_json(find_pack(world))["actors"]["meters"][&actor]["vigor"];
-    assert!(row.is_null(), "{actor}: {row}");
-}
-
 #[then(expr = "the save lists an act row for {word}")]
 fn the_save_lists_an_act_row(world: &mut World, actor: String) {
-    let row = &support::read_save_json(find_pack(world))["actors"]["acts"][&actor];
+    let row = &support::read_save_json(find_pack(world))["acts"][&actor];
     assert!(row.is_object(), "{actor}: {row}");
 }
 
 #[then(expr = "the save lists no act row for {word}")]
 fn the_save_lists_no_act_row(world: &mut World, actor: String) {
-    let row = &support::read_save_json(find_pack(world))["actors"]["acts"][&actor];
+    let row = &support::read_save_json(find_pack(world))["acts"][&actor];
     assert!(row.is_null(), "{actor}: {row}");
 }
 
@@ -282,7 +268,7 @@ fn rowan_stands_in_the_shop(world: &mut World) {
         "\n  - id: ring_bells\n    when:\n      verb: ring_bells\n    do:\n      - flag:\n          of: world\n          id: bells_rung\n          value: true\n  - id: open_shop\n    when:\n      verb: open_shop\n    do:\n      - flag:\n          of: mira\n          id: shop_open\n          value: true\n",
     );
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "mira", "docks_shop");
+        set_position(now, "mira", "docks_shop");
         set_present(seated, &["rowan"]);
     });
     world.pack = Some(pack);
@@ -362,7 +348,7 @@ fn vigil_watches_dawn(world: &mut World, crosses: String) {
 #[when(expr = "both rules run in one round, three rounds in a row")]
 fn both_rules_run_three_rounds(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::match_or_migrate_save(&pack);
     for round in 1..=3 {
         let take = build_intent(&format!("take-{round}"), "rowan", "take", Some("lamp_oil"));
         let played = play_round(world, &pack, vec![take]);
@@ -373,7 +359,7 @@ fn both_rules_run_three_rounds(world: &mut World) {
 #[then(expr = "dawn is 0, saved once on the world")]
 fn dawn_is_zero(world: &mut World) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &entity::Id::Global, "dawn"),
+        read_replayed_value(find_pack(world), &entity::Id::World, "dawn"),
         Some(0)
     );
 }
@@ -381,8 +367,8 @@ fn dawn_is_zero(world: &mut World) {
 #[then(expr = "no actor carries a dawn meter")]
 fn no_actor_carries_dawn(world: &mut World) {
     let now = replay_world(find_pack(world));
-    for id in now.actors().query::<ActorId>().iter() {
-        assert!(!now.actors().get::<Meter>(id).contains("dawn"), "{id}");
+    for (id, _) in now.reader().query::<&component::ControlType>().iter() {
+        assert!(!now.reader().get::<Meter>(id).contains("dawn"), "{id}");
     }
 }
 
@@ -514,7 +500,7 @@ fn the_worlds_dawn_is_still(world: &mut World, value: i64) {
 #[then(expr = "the world's {word} is {int}")]
 fn the_worlds_meter_is(world: &mut World, key: String, value: i64) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &entity::Id::Global, &key),
+        read_replayed_value(find_pack(world), &entity::Id::World, &key),
         Some(value)
     );
 }
@@ -567,14 +553,13 @@ fn dawn_has_fallen(world: &mut World, value: i64) {
             offset: value - 6,
         };
         let world_meters = now
-            .entities_mut()
-            .get_mut::<component::Meter>(&entity::Id::Global)
+            .get_mut::<component::Meter>(&entity::Id::World)
             .set("dawn", Some(fallen));
         world_meters.unwrap();
-        support::put_meter(now, &entity::Id::Global, "doom", 6);
+        support::put_meter(now, &entity::Id::World, "doom", 6);
     });
     assert_eq!(
-        read_replayed_value(&pack, &entity::Id::Global, "dawn"),
+        read_replayed_value(&pack, &entity::Id::World, "dawn"),
         Some(value)
     );
 }

@@ -1,41 +1,15 @@
-//! One rule shape. The id is namespaced by the file it lives in.
+//! The walks over a rule, the id and rank its scope gives it, what its verb targets, and the
+//! lookups in the list of rules.
 
-use crate::ecs::id::{ActorId, PlaceId};
-use crate::rules::cond::{self, Cond};
-use crate::rules::cost::Cost;
-use crate::rules::expr::Expr;
-use crate::rules::{grammar, roll};
-
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Rule {
-    pub id: String,
-    pub local_id: String,
-    pub scope: Scope,
-    pub kind: Kind,
-    pub if_: Vec<Cond>,
-    /// `let:`: each id and the number it stores, in the order written. They roll first, and
-    /// the rule's attempt, effects and later ids read them by id.
-    pub lets: Vec<(String, Expr)>,
-    pub attempt: Option<roll::Attempt>,
-    /// The rule's `cost`, paid when the action starts. Its ticks are how long the action takes.
-    pub start_cost: Option<Cost>,
-    /// Paid when the action ends.
-    pub end_cost: Option<Cost>,
-    /// Whether the start uses the actor's act. Packs default this to true.
-    pub start_counts_as_act: bool,
-    /// Whether the end uses the actor's act. Packs default this to false.
-    pub end_counts_as_act: bool,
-    /// Ticks the actor stays busy after the end.
-    pub cooldown_ticks: u64,
-    /// Whether the actor may cancel the action while it is under way.
-    pub cancellable: bool,
-    pub do_: Vec<EffectTemplate>,
-    pub success: Vec<EffectTemplate>,
-    pub partial: Vec<EffectTemplate>,
-    pub miss: Vec<EffectTemplate>,
-    pub file: String,
-    pub index: usize,
-}
+use crate::ecs;
+use crate::entity;
+use crate::game::Save;
+use crate::pack_defs;
+use crate::pack_defs::cond::Cond;
+use crate::pack_defs::cost::Cost;
+use crate::pack_defs::entity::ActorId;
+use crate::pack_defs::expr::Expr;
+use crate::pack_defs::rule::{EffectTemplate, Rule, Rules, Scope, TargetKind};
 
 impl Rule {
     /// The start cost, then the end cost. `collect_exprs` relies on this order.
@@ -63,7 +37,11 @@ impl Rule {
     /// effects' amounts, caps, ticks and nested attempts.
     pub(crate) fn collect_exprs(&self) -> Vec<&Expr> {
         let mut exprs: Vec<&Expr> = self.lets.iter().map(|(_, expr)| expr).collect();
-        exprs.extend(self.attempt.iter().flat_map(roll::Attempt::collect_exprs));
+        exprs.extend(
+            self.attempt
+                .iter()
+                .flat_map(pack_defs::rule::Attempt::collect_exprs),
+        );
         exprs.extend(self.costs().flat_map(Cost::collect_exprs));
         exprs.extend(self.if_.iter().flat_map(Cond::collect_exprs));
         self.visit_templates(|effect| match effect {
@@ -77,16 +55,18 @@ impl Rule {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Scope {
-    Verb,
-    Place(String),
-    Item(String),
-    Cast(String),
-    Story(String),
-}
-
 impl Scope {
+    /// Whether the place, cast member or story the rule is on exists.
+    pub(crate) fn exists(&self, reader: ecs::Reader<'_, Save>) -> bool {
+        let entity_id = match self {
+            Scope::Verb | Scope::Item(_) => return true,
+            Scope::Place(id) => entity::Id::Place(id.as_str().into()),
+            Scope::Cast(id) => entity::Id::Actor(id.as_str().into()),
+            Scope::Story(id) => entity::Id::Story(id.as_str().into()),
+        };
+        reader.contains(&entity_id)
+    }
+
     pub(crate) fn rank(&self) -> u8 {
         match self {
             Scope::Verb => 0,
@@ -108,30 +88,14 @@ impl Scope {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Verb { verb_id: String, target: TargetKind },
-    Habit,
-    Change(ChangeWatch),
-}
-
-impl Kind {
+impl pack_defs::rule::Kind {
     /// The kind of thing the rule's verb targets. A habit and a change rule target nothing.
     pub(crate) fn target_kind(&self) -> TargetKind {
         match self {
-            Kind::Verb { target, .. } => *target,
-            Kind::Habit | Kind::Change(_) => TargetKind::None,
+            Self::Verb { target, .. } => *target,
+            Self::Habit | Self::Change(_) => TargetKind::None,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetKind {
-    None,
-    Actor,
-    Place,
-    Path,
-    Item,
 }
 
 impl TargetKind {
@@ -144,93 +108,6 @@ impl TargetKind {
             TargetKind::Item => "item",
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ChangeWatch {
-    Arrive {
-        place_id: String,
-        subject: grammar::Subject,
-    },
-    Leave {
-        place_id: String,
-        subject: grammar::Subject,
-    },
-    Meter {
-        id: String,
-        op: cond::Op,
-        bound: i64,
-    },
-    Flag {
-        id: String,
-        becomes: bool,
-    },
-    Item {
-        id: String,
-        gained: bool,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum EffectTemplate {
-    Meter {
-        of: grammar::Object,
-        id: String,
-        add: Option<Expr>,
-        set: Option<Expr>,
-    },
-    Flag {
-        of: grammar::Object,
-        id: String,
-        value: bool,
-    },
-    /// One application of modifier `id` to an actor, with magnitude `add`, lasting `ticks`.
-    Modifier {
-        to: grammar::Actor,
-        id: String,
-        add: Expr,
-        ticks: Expr,
-    },
-    Move {
-        to: MoveTo,
-        teleport: bool,
-    },
-    Note {
-        id: String,
-        to_ids: Vec<ActorId>,
-        place_id: Option<PlaceId>,
-        text: String,
-    },
-    Narrate {
-        to: NarrateTo,
-        text: String,
-    },
-    Memory {
-        to: grammar::Actor,
-        text: Option<String>,
-    },
-    Item {
-        of: grammar::Object,
-        id: String,
-        add: Expr,
-        max: Option<Expr>,
-    },
-    Wield {
-        subject: grammar::Actor,
-        id: String,
-    },
-    Unwield {
-        subject: grammar::Actor,
-    },
-    /// A save with its own outcome: `attempt` rolls on the rule's dice and is told to `by`, and
-    /// its outcome picks the one list whose effects run. `self` is still the rule's actor.
-    Attempt {
-        by: grammar::Actor,
-        attempt: roll::Attempt,
-        success: Vec<EffectTemplate>,
-        partial: Vec<EffectTemplate>,
-        miss: Vec<EffectTemplate>,
-    },
 }
 
 impl EffectTemplate {
@@ -255,26 +132,6 @@ impl EffectTemplate {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum MoveTo {
-    Target,
-    Place(String),
-    Via(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum NarrateTo {
-    Here,
-    Self_,
-    Actors(Vec<ActorId>),
-    /// No `to`: every seated player.
-    Present,
-}
-
-pub struct Rules {
-    rules: Vec<Rule>,
-}
-
 impl Rules {
     pub(crate) fn new(rules: Vec<Rule>) -> Self {
         Self { rules }
@@ -293,7 +150,7 @@ impl Rules {
             .iter()
             .filter(|rule| {
                 matches!(&rule.scope, Scope::Cast(id) if *actor_id == **id)
-                    && matches!(rule.kind, Kind::Habit)
+                    && matches!(rule.kind, pack_defs::rule::Kind::Habit)
             })
             .collect()
     }

@@ -5,7 +5,7 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::roll;
-use spookery_engine::{self as engine, component, ecs, entity};
+use spookery_engine::{self as engine, component, ecs, entity, Save};
 
 use super::common::resolve_id;
 use super::host;
@@ -14,33 +14,30 @@ use crate::support;
 use crate::World;
 
 /// Give `actor` one more of `item`.
-fn give(now: &mut ecs::World, actor: &str, item: &str) {
-    let (actor, mut actors) = (actor.into(), now.actors_mut());
-    let mut items = actors.get_mut::<component::Item>(&actor);
+fn give(now: &mut ecs::Writer<'_, Save>, actor: &str, item: &str) {
+    let actor = entity::Id::Actor(actor.into());
+    let mut items = now.get_mut::<component::Item>(&actor);
     items.shift(item, 1, None).unwrap();
 }
 
-fn read_hp(pack: &Path, actor: &str) -> i64 {
-    let now = support::replay_world(pack);
-    let id = spookery_engine::entity::Id::Actor(actor.into());
-    now.entities()
-        .get::<component::Meter>(&id)
-        .read_value("hp")
-        .unwrap()
+fn read_hp(pack: &Path, actor_id: &str) -> i64 {
+    let entity_id = spookery_engine::entity::Id::Actor(actor_id.into());
+    let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
+    support::read_meter_value(&defs, &now, &entity_id, "hp").unwrap()
 }
 
 fn count(pack: &Path, actor: &str, item: &str) -> u32 {
     support::replay_world(pack)
-        .actors()
-        .get::<component::Item>(&actor.into())
+        .reader()
+        .get::<component::Item>(&entity::Id::Actor(actor.into()))
         .get(item)
         .copied()
         .unwrap_or(0)
 }
 
 fn read_wielded(pack: &Path, actor: &str) -> Option<String> {
-    let (now, actor) = (support::replay_world(pack), actor.into());
-    let wielded = now.actors().get::<component::WieldedItem>(&actor).get();
+    let (now, actor) = (support::replay_world(pack), entity::Id::Actor(actor.into()));
+    let wielded = now.reader().get::<component::WieldedItem>(&actor).get();
     wielded.map(String::from)
 }
 
@@ -51,7 +48,7 @@ fn handle_verb(
     line: &str,
 ) -> Result<Vec<spookery_engine::round::Output>, spookery_engine::Refusal> {
     let mut session = super::rules::open(pack);
-    let actor = resolve_id(session.canon(), actor);
+    let actor = resolve_id(session.defs(), actor);
     let (verb, target) = split_line(line);
     let nobody = spookery_engine::Presence::default();
     session.queue_player_verb(&nobody, &actor.into(), verb, target)?;
@@ -131,16 +128,13 @@ fn add_attack_rules(pack: &Path, attack: &str) {
     fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
 }
 
-fn hold_dagger(now: &mut ecs::World, wield: bool) {
-    now.actors_mut()
-        .get_mut::<component::Place>(&"wren".into())
+fn hold_dagger(now: &mut ecs::Writer<'_, Save>, wield: bool) {
+    now.get_mut::<component::Position>(&entity::Id::Actor("wren".into()))
         .set("gate_yard")
         .unwrap();
     give(now, "harbormouse", "poisoned_dagger");
     if wield {
-        let mut actors = now.actors_mut();
-        actors
-            .get_mut::<component::WieldedItem>(&"harbormouse".into())
+        now.get_mut::<component::WieldedItem>(&entity::Id::Actor("harbormouse".into()))
             .set(Some("poisoned_dagger"))
             .unwrap();
     }
@@ -154,8 +148,9 @@ fn harbormouse_holds_a_tonic(world: &mut World) {
     let next = text.replace("base_cap: 12\n    max: 16", "base_cap: 10\n    max: 10");
     assert_ne!(text, next, "hp meter was not narrowed");
     fs::write(&meters, next).unwrap();
+    let defs = support::load_defs(&pack);
     support::edit_save(&pack, |now| {
-        support::edit_meter(now, "harbormouse", "hp", |hp| hp.base = 3);
+        support::edit_meter(&defs, now, "harbormouse", "hp", |hp| hp.base = 3);
     });
     world.pack = Some(pack);
 }
@@ -232,15 +227,15 @@ fn the_oil_moved(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     let now = support::replay_world(pack);
     assert_eq!(
-        now.places()
-            .get::<component::Item>(&"docks_shop".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(2)
     );
     assert_eq!(
-        now.actors()
-            .get::<component::Item>(&"rowan".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Actor("rowan".into()))
             .get("lamp_oil")
             .copied()
             .unwrap_or(0),
@@ -288,8 +283,8 @@ fn no_round_was_spent(world: &mut World) {
         "a round was spent"
     );
     assert_eq!(
-        now.actors()
-            .get::<component::Item>(&"harbormouse".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Actor("harbormouse".into()))
             .get("latch")
             .copied()
             .unwrap_or(0),
@@ -318,16 +313,16 @@ fn the_drop_was_missing(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     let now = support::replay_world(pack);
     assert_eq!(
-        now.actors()
-            .get::<component::Item>(&"rowan".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Actor("rowan".into()))
             .get("lamp_oil")
             .copied()
             .unwrap_or(0),
         0
     );
     assert_eq!(
-        now.places()
-            .get::<component::Item>(&"docks_shop".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(3)
@@ -404,16 +399,16 @@ fn the_slot_clears_in_the_round(world: &mut World) {
     assert_eq!(now.round_index, 1);
     assert_eq!(read_wielded(pack, "harbormouse"), None);
     assert_eq!(
-        now.actors()
-            .get::<component::Item>(&"harbormouse".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Actor("harbormouse".into()))
             .get("poisoned_dagger")
             .copied()
             .unwrap_or(0),
         0
     );
     assert_eq!(
-        now.places()
-            .get::<component::Item>(&"gate_yard".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Place("gate_yard".into()))
             .get("poisoned_dagger")
             .copied(),
         Some(1)
@@ -486,13 +481,14 @@ fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
     let mut verbs = fs::read_to_string(pack.join("rules/verbs.yaml")).unwrap();
     verbs.push_str(BARE_HANDS_ATTACK);
     fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
+    let defs = support::load_defs(&pack);
     support::edit_save(&pack, |now| {
         hold_dagger(now, true);
-        support::edit_meter(now, "wren", "hp", |hp| hp.base = 10);
+        support::edit_meter(&defs, now, "wren", "hp", |hp| hp.base = 10);
         let wren = entity::Id::Actor("wren".into());
         support::put_meter(now, &wren, "constitution", stat);
     });
-    spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
+    support::match_or_migrate_save(&pack);
     world.pack = Some(pack);
 }
 
@@ -528,8 +524,8 @@ async fn the_poison_fades(world: &mut World, text: String) {
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(read_hp(pack, "wren"), 7);
     assert!(!support::replay_world(pack)
-        .actors()
-        .get::<component::Flag>(&"wren".into())
+        .reader()
+        .get::<component::Flag>(&entity::Id::Actor("wren".into()))
         .contains("poisoned"));
     host::wait_actor_from(world, "wren", world.wren_mark, &text).await;
 }

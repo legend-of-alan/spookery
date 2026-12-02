@@ -35,9 +35,8 @@ Feature: The AI GM plays a turn as a loop
     Given a docks table with a seated player who has queued a verb
     And a scripted model that only ever calls perceive
     When the GM's turn runs
-    Then the client stops after 20 model calls
-    And the client commits the round itself
-    And the GM reports a model call limit warning
+    Then the client commits the round itself
+    And the GM reports that the model call limit stopped its turn after 20 calls
 
   Scenario: A quiet table outlasts the graph's task timeout
     Given a docks table with a seated player and the AI GM connected

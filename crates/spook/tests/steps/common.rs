@@ -1,12 +1,12 @@
 //! Steps used by more than one cucumber program.
 
-use spookery_engine::testing::{read_place, replay_world};
+use spookery_engine::testing::{read_position_text, replay_world};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, ecs};
+use spookery_engine::{component, ecs, entity, Save};
 
 use super::host;
 use crate::support::{self, copy_pack};
@@ -16,22 +16,20 @@ pub(crate) const EVENING: u64 = 1290;
 
 pub(crate) use crate::support::edit_save;
 
-/// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
-/// shop would have left it.
-/// The flags `actor` holds, in name order.
-pub(crate) fn read_flags(world: &ecs::World, actor: &str) -> Vec<String> {
-    let actor = actor.into();
-    let flags = world.actors().get::<component::Flag>(&actor);
+/// The flags `actor` holds, in id order.
+pub(crate) fn read_flags(world: &ecs::World<Save>, actor: &str) -> Vec<String> {
+    let actor = entity::Id::Actor(actor.into());
+    let flags = world.reader().get::<component::Flag>(&actor);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
-pub(crate) fn give_key(now: &mut ecs::World) {
-    now.actors_mut()
-        .get_mut::<component::Item>(&"rowan".into())
+/// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
+/// shop would have left it.
+pub(crate) fn give_key(now: &mut ecs::Writer<'_, Save>) {
+    now.get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
         .shift("brass_key", 1, None)
         .unwrap();
-    let mut paths = now.paths_mut();
-    (paths.get_mut::<component::Flag>(&"stairs".into()))
+    (now.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
         .set("open", true)
         .unwrap();
 }
@@ -75,14 +73,16 @@ pub(crate) fn replace_in_file(path: &Path, from: &str, to: &str) {
     fs::write(path, text.replacen(from, to, 1)).unwrap();
 }
 
+/// Writes `added` after `line` in the file at `path`.
+pub(crate) fn add_after(path: &Path, line: &str, added: &str) {
+    replace_in_file(path, line, &format!("{line}{added}"));
+}
+
 /// Adds `actor` to the save as a pc in the shop, whether or not the cast has them.
 fn add_saved_actor(pack: &Path, actor: &str) {
     for (after, row) in [
-        ("    aldric: npc\n", format!("    {actor}: pc\n")),
-        (
-            "    aldric: docks_shop\n",
-            format!("    {actor}: docks_shop\n"),
-        ),
+        ("  aldric: npc\n", format!("  {actor}: pc\n")),
+        ("  aldric: docks_shop\n", format!("  {actor}: docks_shop\n")),
     ] {
         let path = pack.join("state/save.yaml");
         replace_in_file(&path, after, &format!("{after}{row}"));
@@ -178,6 +178,14 @@ fn break_pack(pack: &Path, breakage: &str) {
     base_cap: 100
 ",
         ),
+        "unknown meter key" => replace_in_file(
+            &pack.join("rules/meters.yaml"),
+            "  - id: vigor
+",
+            "  - id: vigor
+    kind: stat
+",
+        ),
         "meter base_cap above max" => replace_in_file(
             &pack.join("rules/meters.yaml"),
             "    base_cap: 5
@@ -200,11 +208,10 @@ fn break_pack(pack: &Path, breakage: &str) {
             let text = text.replacen("pack_rev: blake2s:", "pack_rev: blake2s:0", 1);
             fs::write(path, text).unwrap();
         }
-        "an actor the cast lacks" => add_saved_actor(pack, "ghost"),
         "a control type with two keys" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "    aldric: npc\n",
-            "    aldric: { npc: null, pc: null }\n",
+            "  aldric: npc\n",
+            "  aldric: { npc: null, pc: null }\n",
         ),
         "exit to an unknown place" => replace_in_file(
             &pack.join("world/map.yaml"),
@@ -259,8 +266,8 @@ fn break_pack(pack: &Path, breakage: &str) {
         ),
         "an empty modifiers key" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "  modifiers: {}\n",
-            "  modifiers:\n",
+            "modifiers: {}\n",
+            "modifiers:\n",
         ),
         "flags under idle" => replace_in_file(
             &pack.join("cast/pc-rowan.md"),
@@ -271,6 +278,14 @@ fn break_pack(pack: &Path, breakage: &str) {
             &pack.join("rules/budget.yaml"),
             "schema: budget\n",
             "schema: budget\nidle: maybe\n",
+        ),
+        "empty idle" => replace_in_file(
+            &pack.join("rules/budget.yaml"),
+            "schema: budget
+",
+            "schema: budget
+idle:
+",
         ),
         "zero round interval" => replace_in_file(
             &pack.join("rules/budget.yaml"),
@@ -432,8 +447,8 @@ fn break_pack(pack: &Path, breakage: &str) {
         }
         "a walker on a missing exit" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "    rowan: docks_shop\n",
-            "    rowan: { path: docks_shop.ladder, to: mira_rooms }\n",
+            "  rowan: docks_shop\n",
+            "  rowan: { path: docks_shop.ladder, to: mira_rooms }\n",
         ),
         "a rule with id say" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
@@ -447,8 +462,18 @@ fn break_pack(pack: &Path, breakage: &str) {
         ),
         "a saved item with no definition" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "      tonic: 1\n",
-            "      tonic: 1\n      ghost: 1\n",
+            "    tonic: 1\n",
+            "    tonic: 1\n    ghost: 1\n",
+        ),
+        "an item effect on a story" => add_verb_rule(
+            pack,
+            "press",
+            "    do:\n      - item: { of: \"story:ending\", id: tonic, add: 1 }\n",
+        ),
+        "an item effect on a path" => add_verb_rule(
+            pack,
+            "press",
+            "    do:\n      - item: { of: \"path:stairs\", id: tonic, add: 1 }\n",
         ),
         "partial_at without partial" => add_verb_rule(
             pack,
@@ -488,9 +513,68 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a cast id world" => write_file(
             pack,
             "cast/world.md",
-            "---\nschema: cast\nid: world\ncontrol_type: npc\nname: World\nidle:\n  eligible: false\n---\nReserved.\n",
+            "---\nschema: cast\nid: world\ncontrol_type: npc\nplace: docks_shop\nname: World\nidle:\n  eligible: false\n---\nReserved.\n",
         ),
+        "a cast id place:x" => write_file(
+            pack,
+            "cast/x.md",
+            "---\nschema: cast\nid: place:x\ncontrol_type: npc\nplace: docks_shop\nname: X\n---\nA place's id.\n",
+        ),
+        "a cast id bob:" => write_file(
+            pack,
+            "cast/bob.md",
+            "---\nschema: cast\nid: \"bob:\"\ncontrol_type: npc\nplace: docks_shop\nname: Bob\n---\nA colon.\n",
+        ),
+        "a save with no entity_ids" => {
+            let path = pack.join("state/save.yaml");
+            let text = fs::read_to_string(&path).unwrap();
+            let (head, rest) = text.split_once("entity_ids:\n").expect("the save lists entity_ids");
+            let (_, tail) = rest.split_once("control_types:\n").expect("the save has control types");
+            fs::write(&path, format!("{head}control_types:\n{tail}")).unwrap();
+        }
+        "entity_ids without world" => replace_in_file(&pack.join("state/save.yaml"), "  - world\n", ""),
+        "a spawned place the pack lacks" => add_after(&pack.join("state/save.yaml"), "  - wren\n", "  - place:cellar\n"),
+        "a story file added before round 1" => {
+            fs::write(pack.join("story/later.yaml"), "schema: story\nid: later\nrules: []\n").unwrap();
+        }
+        "a spawned actor with no position" => replace_in_file(&pack.join("state/save.yaml"), "  rowan: docks_shop\n", ""),
+        "a spawned actor with no control type" => replace_in_file(&pack.join("state/save.yaml"), "  rowan: pc\n", ""),
+        "a saved actor x:" => add_saved_actor(pack, "\"x:\""),
         "a saved actor world" => add_saved_actor(pack, "world"),
+        "an unknown start item" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "items:\n  ghost: 1\n"),
+        "an items list on a path" => add_after(&pack.join("world/map.yaml"), "    id: stairs\n", "    items:\n      tonic: 1\n"),
+        "an items list on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "items:\n  tonic: 1\n"),
+        "an items list on the world" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "items:\n  tonic: 1\n"),
+        "a cast place that is no place" => replace_in_file(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "place: nowhere\n"),
+        "a note place that is no place" => crate::support::append(
+            &pack.join("world/world.yaml"),
+            "  - id: note_two\n    to: [mira]\n    place: nowhere\n    text: Again.\n",
+        ),
+        "a cast file with no place" => replace_in_file(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", ""),
+        "a start item count of 0" => replace_in_file(&pack.join("world/places/wheel_shed.md"), "  chock: 1\n", "  chock: 0\n"),
+        "a start flag busy" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "flags:\n  - busy\n"),
+        "a path start flag besides open" => add_after(&pack.join("world/map.yaml"), "    id: stairs\n", "    flags:\n      - sealed\n"),
+        "a start flag on a path with no if" => add_after(&pack.join("world/map.yaml"), "  - path: docks_shop <-> docks_street\n", "    flags:\n      - open\n"),
+        "a start flag listed twice" => replace_in_file(&pack.join("world/places/loft.md"), "name: Loft\n", "flags:\n  - dusty\n  - dusty\nname: Loft\n"),
+        "a start base of an unknown meter" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  ghost: 1\n"),
+        "a start base of the actor's own meter" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  assassination_debt: 1\n"),
+        "a start base of a place's own meter" => add_after(&pack.join("world/places/docks_shop.md"), "  lamp_oil: 4\n", "meter_bases:\n  comfort: 1\n"),
+        "a start base of a world meter" => {
+            write_world_dawn(pack);
+            add_after(&pack.join("world/world.yaml"), "schema: world\n", "meter_bases:\n  dawn: 1\n");
+        }
+        "a start base on a path" => add_after(&pack.join("world/map.yaml"), "  - path: docks_shop <-> docks_street\n", "    meter_bases:\n      vigor: 1\n"),
+        "a start base on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "meter_bases:\n  vigor: 1\n"),
+        "a start base above base_cap" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  might: 41\n"),
+        "a start note to nobody" => replace_in_file(&pack.join("world/world.yaml"), "    to:\n      - mira\n", "    to: []\n"),
+        "a start note to a stranger" => crate::support::append(
+            &pack.join("world/world.yaml"),
+            "  - id: note_two\n    to: [mira, ghost]\n    text: Again.\n",
+        ),
+        "a start note listed twice" => crate::support::append(
+            &pack.join("world/world.yaml"),
+            "  - id: note_ledger_short\n    to: [mira]\n    text: Again.\n",
+        ),
         other => panic!("unknown breakage {other}"),
     }
 }
@@ -568,23 +652,21 @@ pub(crate) fn capture_play_stdout(world: &mut World) -> String {
 
 /// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
 pub(crate) fn set_busy(
-    now: &mut ecs::World,
+    defs: &spookery_engine::testing::PackDefs,
+    now: &mut ecs::Writer<'_, Save>,
     actor_id: &str,
     until_ticks: u64,
     from_place_id: &str,
     path_id: &str,
 ) {
-    let canon = now.canon().clone();
-    let path_def = canon.paths.get(&path_id.into());
+    let path_def = defs.paths.get(&path_id.into());
     let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
-    let (mut actors, actor_id) = (now.actors_mut(), actor_id.into());
-    actors
-        .get_mut::<component::Place>(&actor_id)
+    let actor_id = entity::Id::Actor(actor_id.into());
+    now.get_mut::<component::Position>(&actor_id)
         .set(exit.build_walker_position())
         .unwrap();
-    actors
-        .get_mut::<component::Act>(&actor_id)
+    now.get_mut::<component::Act>(&actor_id)
         .set_busy(until_ticks, Some(walk_action(path_id)))
         .unwrap();
 }
@@ -748,37 +830,38 @@ async fn world_time_is_1085(world: &mut World) {
     host::wait_round(world, 1085).await;
 }
 
-/// The id of the cast member or place in `canon` whose name is `text`; any other text, such as
+/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
 /// an id or an exit address, as written.
-pub(crate) fn resolve_id(canon: &spookery_engine::testing::Canon, text: &str) -> String {
-    let cast = canon.cast.keys().map(spookery_engine::ActorId::as_str);
-    let mut ids = cast.chain(canon.places.keys().map(spookery_engine::PlaceId::as_str));
-    let named = ids.find(|id| canon.get_name(id) == Some(text));
+pub(crate) fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) -> String {
+    let cast = defs.cast.keys().map(spookery_engine::ActorId::as_str);
+    let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
+    let named = ids.find(|id| defs.get_name(id) == Some(text));
     named.unwrap_or(text).to_string()
 }
 
 #[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 #[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
 fn is_in(world: &mut World, actor: String, place: String) {
-    let now = replay_world(host::find_pack(world));
-    let [actor, place] =
-        [&actor, &place].map(|text| resolve_id(now.canon(), text.trim_matches('"')));
-    assert_eq!(read_place(&now, &actor), place);
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let [actor_id, place_id] =
+        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
+    assert_eq!(read_position_text(&now, &actor_id), place_id);
 }
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]
 fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
-    let now = replay_world(host::find_pack(world));
-    let actor = resolve_id(now.canon(), &actor);
-    let flags = read_flags(&now, &actor);
-    assert_eq!(flags.contains(&flag), has == "has", "{actor}: {flags:?}");
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let actor_id = resolve_id(&defs, &actor);
+    let flags = read_flags(&now, &actor_id);
+    assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
 }
 
 #[when(regex = r"^the player marks (?P<actor>\S+)$")]
 async fn the_player_marks(world: &mut World, actor: String) {
-    let canon = spookery_engine::canon::load(host::find_pack(world))
-        .unwrap_or_else(|err| panic!("load: {err:?}"));
-    let line = format!("mark {}", resolve_id(&canon, &actor));
+    let defs = support::load_defs(host::find_pack(world));
+    let line = format!("mark {}", resolve_id(&defs, &actor));
     let (mark, added) = host::send_player_line(world, &line, "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
@@ -881,7 +964,7 @@ async fn the_stairs_cost_ten_ticks(world: &mut World) {
     );
     edit_save(&pack, |now| {
         give_key(now);
-        now.world_time = EVENING;
+        now.set_world_time(EVENING);
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;

@@ -1,9 +1,10 @@
-use spookery_engine::testing::{is_busy, read_place, replay_world};
+use spookery_engine::testing::journal::{self, Record};
+use spookery_engine::testing::{is_busy, read_position_text, replay_world};
 use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, ecs, ActorId, Meter};
+use spookery_engine::{component, entity, ActorId, Presence};
 
 use super::common::{
     add_trapdoor, capture_play_stdout, edit_save, give_key, play_as_pc, set_busy, wait_play_until,
@@ -43,8 +44,7 @@ async fn a_second_path_to_the_street(world: &mut World) {
 async fn docks_street_has_no_exit_to_mira_rooms(world: &mut World) {
     let pack = copy_pack("docks", "no-exit");
     edit_save(&pack, |now| {
-        now.actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+        now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_street")
             .unwrap();
     });
@@ -75,7 +75,7 @@ fn refused_no_exit_and_stays(world: &mut World, place: String) {
         world.player_added
     );
     let now = replay_world(host::find_pack(world));
-    assert_eq!(read_place(&now, "rowan"), place);
+    assert_eq!(read_position_text(&now, "rowan"), place);
     assert_eq!(now.world_time, 1080);
 }
 
@@ -86,8 +86,8 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
     let pack = copy_pack("docks", "locked");
     if place != "docks_shop" {
         edit_save(&pack, |now| {
-            let rowan = &"rowan".into();
-            (now.actors_mut().get_mut::<component::Place>(rowan))
+            let rowan = &entity::Id::Actor("rowan".into());
+            (now.get_mut::<component::Position>(rowan))
                 .set(place.as_str())
                 .unwrap();
         });
@@ -98,7 +98,7 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
             "    do:\n      - location:\n          via: target\n",
             "    do:\n      - attempt:\n          total: 1\n          success_at: 1\n          success:\n            - location:\n                via: target\n",
         );
-        support::stamp_pack_rev(&pack);
+        support::match_save_to_pack(&pack);
     }
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -112,7 +112,7 @@ async fn rowan_travels_via_stairs(world: &mut World) {
         "{} {} {}",
         before.world_time,
         before.round_index,
-        read_place(&before, "rowan")
+        read_position_text(&before, "rowan")
     );
     let (_mark, added) = host::send_player_line(world, "travel stairs", "locked").await;
     world.player_added = added;
@@ -125,15 +125,155 @@ fn rowan_sees_locked_and_nothing_changes(world: &mut World, text: String) {
     let mut parts = world.scratch.split(' ');
     assert_eq!(now.world_time.to_string(), parts.next().unwrap());
     assert_eq!(now.round_index.to_string(), parts.next().unwrap());
-    assert_eq!(read_place(&now, "rowan"), parts.next().unwrap());
+    assert_eq!(read_position_text(&now, "rowan"), parts.next().unwrap());
     assert_eq!(
-        now.actors()
-            .get::<component::Item>(&"rowan".into())
+        now.reader()
+            .get::<component::Item>(&entity::Id::Actor("rowan".into()))
             .get("brass_key")
             .copied()
             .unwrap_or(0),
         0
     );
+}
+
+#[when(
+    expr = "the pack drops the stairs, and adds a cellar below the shop, its keeper and a story that rings at the street"
+)]
+fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
+    let pack = host::find_pack(world);
+    let map_path = pack.join("world/map.yaml");
+    let map = fs::read_to_string(&map_path).unwrap();
+    let (head, rest) = map
+        .split_once("  - path: docks_shop <-> mira_rooms\n")
+        .unwrap();
+    let (_, tail) = rest
+        .split_once("    locked_text: The stair door is locked.\n")
+        .unwrap();
+    let cellar_path = "  - path: docks_shop <-> cellar\n    id: hatch\n";
+    fs::write(&map_path, format!("{head}{cellar_path}{tail}")).unwrap();
+    let cellar = "---\nschema: place\nid: cellar\nname: Cellar\n---\nA cellar.\n";
+    fs::write(pack.join("world/places/cellar.md"), cellar).unwrap();
+    let keeper = "---\nschema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\n---\nCounts casks.\n";
+    fs::write(pack.join("cast/cellarer.md"), keeper).unwrap();
+    let bell = "schema: story\nid: bell\nrules:\n  - id: ring\n    when: { change: { arrive: docks_street, subject: pc } }\n    do: [flag: { of: world, id: rang, value: true }]\n";
+    fs::write(pack.join("story/bell.yaml"), bell).unwrap();
+}
+
+#[when(
+    expr = "the pack adds a chute to the cellar that opens for anyone in the street, and shop verbs that slip into the cellar and leave a note in it"
+)]
+fn the_pack_adds_a_chute_and_shop_verbs(world: &mut World) {
+    let pack = host::find_pack(world);
+    let chute = "  - path: docks_street -> cellar\n    id: chute\n    if:\n      - flag:\n          of: world\n          id: passage\n          is: false\n    locked_text: The chute is shut.\n";
+    let map_path = pack.join("world/map.yaml");
+    let map = fs::read_to_string(&map_path).unwrap();
+    fs::write(&map_path, format!("{map}{chute}")).unwrap();
+    let slip = "  - id: slip\n    when:\n      verb: slip\n    do:\n      - location:\n          to: cellar\n          teleport: true\n";
+    let scrawl = "  - id: scrawl\n    when:\n      verb: scrawl\n    do:\n      - note:\n          id: note_cellar\n          to:\n            - rowan\n          place: cellar\n          text: Down here.\n";
+    let shop_path = pack.join("world/places/docks_shop.md");
+    let shop = fs::read_to_string(&shop_path).unwrap();
+    let shop = shop.replacen("\n---\n", &format!("\nrules:\n{slip}{scrawl}---\n"), 1);
+    fs::write(&shop_path, shop).unwrap();
+}
+
+#[then(expr = "rowan is still in docks_shop and no note was left")]
+fn rowan_is_still_in_the_shop_with_no_note(world: &mut World) {
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    let now = session.world();
+    assert_eq!(read_position_text(now, "rowan"), "docks_shop");
+    let notes = now.reader().get::<component::Note>(&entity::Id::World);
+    assert!(notes.get("note_cellar").is_none(), "the note was left");
+}
+
+#[then(expr = "no round refused an open of the chute")]
+fn no_round_refused_an_open_of_the_chute(world: &mut World) {
+    let records = journal::read_records(host::find_pack(world)).unwrap();
+    for record in records {
+        if let Record::Round(round) = record {
+            let ids: Vec<&str> = (round.refused.iter())
+                .map(|refusal| refusal.id.as_str())
+                .collect();
+            assert!(
+                !ids.contains(&"open:chute"),
+                "round {}: {ids:?}",
+                round.round_index
+            );
+        }
+    }
+}
+
+#[then(expr = "none of what the pack added exists")]
+fn none_of_what_the_pack_added_exists(world: &mut World) {
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    for text in [
+        "cellarer",
+        "place:cellar",
+        "path:hatch",
+        "path:chute",
+        "story:bell",
+    ] {
+        let id = entity::Id::parse(text).unwrap();
+        assert!(!session.world().reader().contains(&id), "{id} exists");
+    }
+}
+
+#[then(expr = "rowan's only exit is docks_street")]
+fn rowans_only_exit_is_docks_street(world: &mut World) {
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    let view = session.perceive(&Presence::default(), "rowan").unwrap();
+    let place_ids: Vec<_> = (view.place.exits.iter())
+        .map(|exit| &exit.place_id)
+        .collect();
+    assert_eq!(place_ids, ["docks_street"]);
+}
+
+#[when(expr = "rowan tries the new path and then walks to the street")]
+fn rowan_tries_the_new_path_and_walks(world: &mut World) {
+    let mut session = super::rules::open(host::find_pack(world));
+    let (rowan, seated) = (
+        "rowan".into(),
+        Presence {
+            players: 1,
+            actors_present: vec!["rowan".into()],
+        },
+    );
+    let refused = session.queue_player_verb(&seated, &rowan, "travel", Some("hatch"));
+    world.scratch = refused
+        .expect_err("the hatch is refused")
+        .code
+        .as_str()
+        .to_string();
+    let queued = session.queue_player_verb(&seated, &rowan, "travel", Some("docks_street"));
+    queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    session.play(&seated, "").unwrap();
+}
+
+#[then(
+    expr = "the try is refused with {word}, rowan is in docks_street and the story has not rung"
+)]
+fn the_try_is_refused(world: &mut World, code: String) {
+    assert_eq!(world.scratch, code);
+    let session = spookery_engine::Session::peek(host::find_pack(world)).unwrap();
+    let now = session.world();
+    assert_eq!(read_position_text(now, "rowan"), "docks_street");
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
+    assert!(!flags.contains("rang"), "the story's rule fired");
+}
+
+#[then(
+    expr = "the GM's status lists the loft and Mira, and not the cellar, its keeper or the keeper's habit"
+)]
+async fn the_gms_status_lists_only_what_exists(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::listen(world, &pack).await;
+    host::seat_gm(world).await;
+    let status = host::send_gm_tool_call(world, 1, "status", "{}").await;
+    for id in ["loft", "mira", "restock_lamp_oil"] {
+        assert!(status.contains(id), "no {id}: {status}");
+    }
+    for id in ["cellar", "cellarer", "dust_casks"] {
+        assert!(!status.contains(id), "{id}: {status}");
+    }
 }
 
 #[given(expr = "a place rule with location to cellar, teleport true")]
@@ -156,7 +296,7 @@ async fn a_place_rule_teleports(world: &mut World) {
 async fn the_pc_reaches_the_cellar(world: &mut World) {
     let (_mark, added) = host::send_player_line(world, "slip", "cellar").await;
     assert_eq!(
-        read_place(&replay_world(host::find_pack(world)), "rowan"),
+        read_position_text(&replay_world(host::find_pack(world)), "rowan"),
         "cellar",
         "{added}"
     );
@@ -166,7 +306,7 @@ async fn the_pc_reaches_the_cellar(world: &mut World) {
 fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
     let now = replay_world(host::find_pack(world));
     assert_eq!(now.world_time, EVENING + 10);
-    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
 }
 
 #[then(expr = "rowan's line shows {string}")]
@@ -176,29 +316,12 @@ async fn rowans_line_shows(world: &mut World, place_id: String) {
     assert!(added.contains(&needle), "{added}");
 }
 
-/// Add nell, a PC with wren's meters and nothing else, at `place`.
-fn add_nell(now: &mut ecs::World, place: &str) {
-    let nell = ActorId::from("nell");
-    let wren = "wren".into();
-    let meters: Vec<_> = (now.actors().get::<Meter>(&wren).iter())
-        .map(|(key, meter)| (key.to_string(), *meter))
-        .collect();
-    let mut actors = now.actors_mut();
-    actors.add_actor(&nell, component::ControlType::Pc, place);
-    for (key, meter) in meters {
-        actors
-            .get_mut::<Meter>(&nell)
-            .set(&key, Some(meter))
-            .unwrap();
-    }
-}
-
 #[given(expr = "rounds are 5 ticks while seated and the stairs exit costs 2 ticks")]
 async fn seated_rounds_are_five_ticks(world: &mut World) {
     let pack = copy_pack("docks", "exact-tick");
     edit_save(&pack, |now| {
         give_key(now);
-        now.world_time = EVENING;
+        now.set_world_time(EVENING);
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -247,18 +370,19 @@ fn rounds_never_shorten(_world: &mut World) {
 async fn both_busy_without_a_gm(world: &mut World) {
     let pack = copy_pack("docks", "fast-forward");
     add_toll(&pack);
+    let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
-        now.world_time = EVENING;
-        set_busy(now, "rowan", EVENING + 10, "docks_shop", "stairs");
+        now.set_world_time(EVENING);
+        set_busy(&defs, now, "rowan", EVENING + 10, "docks_shop", "stairs");
     });
     fs::write(
         pack.join("cast/pc-nell.md"),
-        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
+        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
     )
     .unwrap();
     edit_save(&pack, |now| {
-        add_nell(now, "docks_shop");
         set_busy(
+            &defs,
             now,
             "nell",
             EVENING + 5,
@@ -280,8 +404,8 @@ async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
     let rounds = host::wait_rounds_to_view(world, mark).await;
     assert_eq!(rounds, [EVENING + 5, EVENING + 10]);
     let now = replay_world(host::find_pack(world));
-    assert_eq!(read_place(&now, "nell"), "docks_street");
-    assert_eq!(read_place(&now, "rowan"), "mira_rooms");
+    assert_eq!(read_position_text(&now, "nell"), "docks_street");
+    assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
 }
 
 #[given(expr = "a GM is seated and both PCs are busy")]
@@ -304,9 +428,17 @@ async fn nothing_advances_until_commit(world: &mut World) {
 #[given(expr = "busy_until is 200 rounds away and max_fastforward_rounds is 12")]
 async fn a_long_journey_and_the_cap(world: &mut World) {
     let pack = copy_pack("docks", "cap");
+    let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
-        now.world_time = EVENING;
-        set_busy(now, "rowan", EVENING + 200 * 5, "docks_shop", "stairs");
+        now.set_world_time(EVENING);
+        set_busy(
+            &defs,
+            now,
+            "rowan",
+            EVENING + 200 * 5,
+            "docks_shop",
+            "stairs",
+        );
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -341,12 +473,11 @@ fn rowan_visited_both_rooms(world: &mut World) {
     let pack = copy_pack("docks", "map");
     add_trapdoor(&pack);
     edit_save(&pack, |now| {
-        support::edit_as_saved(now, |save| {
-            save["actors"]["visited"]["rowan"] = serde_json::json!({
-                "docks_shop": ["docks_street", "stairs"],
-                "mira_rooms": ["stairs"],
-            });
-        });
+        let rowan = entity::Id::Actor("rowan".into());
+        let mut visits = now.get_mut::<component::Visit>(&rowan);
+        let shop_path_ids = vec!["docks_street".into(), "stairs".into()];
+        visits.set("docks_shop", shop_path_ids).unwrap();
+        visits.set("mira_rooms", vec!["stairs".into()]).unwrap();
     });
     world.pack = Some(pack);
 }
@@ -434,17 +565,15 @@ async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
 async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let session = spookery_engine::Session::peek(&pack).unwrap();
-    let map = session.map(&ActorId::from("harbormouse")).unwrap();
+    let map = session.build_map(&ActorId::from("harbormouse")).unwrap();
     let lane = (map.iter().flat_map(|place| &place.exits))
         .find(|exit| exit.path_id == "gate_yard.mill_lane");
     let lane_ticks = lane.unwrap().ticks;
     assert!(lane_ticks > 0);
     let now = replay_world(&pack);
-    assert_eq!(read_place(&now, "harbormouse"), "mill_lane");
+    assert_eq!(read_position_text(&now, "harbormouse"), "mill_lane");
     assert_eq!(now.world_time - world.start_ticks, lane_ticks);
-    let flags = now
-        .entities()
-        .get::<component::Flag>(&spookery_engine::entity::Id::Global);
+    let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     assert!(flags.contains("finished"), "finished is not set");
     host::wait_player_from(
         world,

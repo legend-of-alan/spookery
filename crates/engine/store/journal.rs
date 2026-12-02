@@ -76,7 +76,7 @@ pub(crate) fn read_latest_checkpoint_ref(
 
 /// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
 /// `bytes`. A save from before that checkpoint is one that did not land, not an edit.
-pub(crate) fn edits_latest_checkpoint_ref(
+pub(crate) fn is_edit_of_latest_checkpoint(
     pack: &Path,
     state_rev: u64,
     bytes: &[u8],
@@ -110,8 +110,7 @@ pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
 }
 
 /// Read the bundles and check that each record's chain matches the one before it.
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn read_verified(pack: &Path) -> Result<Vec<records::Record>, Error> {
+pub(crate) fn read_checked_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
     let bundles = read_bundle_records(pack)?;
     check_chain(pack, &bundles)?;
     Ok(flatten_bundles(&bundles))
@@ -200,6 +199,18 @@ pub(crate) fn read_chain_tip(pack: &Path) -> Result<String, Error> {
         return Ok(latest.chain);
     }
     hash_base(pack)
+}
+
+/// Whether the pack has played a round, by the latest checkpoint, the live records after it and
+/// the save's `round_index`. The save alone answers when the journal was deleted. A journal that
+/// cannot be read is an error even when the save answers.
+pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, Error> {
+    let checkpoint_ref = read_latest_checkpoint_ref(pack)?;
+    let is_round = |record: &records::Record| matches!(record, records::Record::Round(_));
+    let has_live_round = read_live_records(pack)?.iter().any(is_round);
+    Ok(checkpoint_ref.is_some_and(|latest| latest.round_index > 0)
+        || has_live_round
+        || round_index > 0)
 }
 
 /// Records in the uncompressed live bundle. Closed bundles stay unread.
@@ -300,9 +311,8 @@ pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
         .join(format!("bundle-{index:04}.jsonl"))
 }
 
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn emit_record(entry: &records::Record) -> String {
-    let json = serde_json::to_string(entry).expect("record");
+pub(crate) fn emit_record(record: &records::Record) -> String {
+    let json = serde_json::to_string(record).expect("record");
     format!("{json}\n")
 }
 

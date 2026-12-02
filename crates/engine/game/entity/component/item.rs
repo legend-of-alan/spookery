@@ -1,0 +1,65 @@
+//! Item counts, and the rule for shifting one, the same on every entity that holds items.
+
+use crate::ecs;
+use crate::game::change::{Change, ChangeValue};
+use crate::game::component::WieldedItem;
+use crate::game::{component, entity};
+use crate::Reason;
+
+/// An item: how many of it an entity holds.
+pub struct Item;
+
+impl ecs::Component for Item {
+    type Value = u32;
+    const ID: &'static str = "item";
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor, entity::Kind::Place];
+    component::store!(items: ecs::Map<entity::Id, Self>);
+}
+
+impl ecs::Mut<'_, Item> {
+    /// Move the count of `entry_id` the entity holds as `shift_count` says. A count of 0 is no
+    /// entry. An actor who no longer holds the item they wield lets go of it.
+    pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
+        self.check_write()?;
+        let entry = (self.id.clone(), entry_id.to_string());
+        let current = self.store().get(&entry).copied().unwrap_or(0);
+        let next = shift_count(current, delta, max)?;
+        let build_value = |count: u32| Some(ChangeValue::Number(count.into()));
+        let change = Change::new(
+            self.build_change_key(Some(entry_id)),
+            build_value(current),
+            build_value(next),
+        );
+        let (store, transaction) = self.store_mut();
+        let next = (next > 0).then_some(next);
+        store.set(transaction, entry, next, [change.into()])?;
+        let reader = self.writer.reader();
+        let wielded_item_id = reader.get::<WieldedItem>(self.id).get();
+        if wielded_item_id.is_some_and(|item_id| !reader.get::<Item>(self.id).contains(item_id)) {
+            (self.writer.get_mut::<WieldedItem>(self.id)).set(None)?;
+        }
+        Ok(())
+    }
+}
+
+/// `current` moved by `delta`. Removing from a count of 0 is `MISSING_ITEM`, and a shortfall from
+/// a positive count is `OUT_OF_RANGE`. A positive `max` caps the result.
+fn shift_count(current: u32, delta: i64, max: Option<i64>) -> Result<u32, Reason> {
+    let current = i64::from(current);
+    let mut next = current.checked_add(delta).ok_or(Reason::OutOfRange)?;
+    if next < 0 {
+        if current == 0 {
+            return Err(Reason::MissingItem);
+        }
+        return Err(Reason::OutOfRange);
+    }
+    if delta > 0 {
+        if let Some(cap) = max {
+            if cap < 0 {
+                return Err(Reason::OutOfRange);
+            }
+            next = next.min(cap);
+        }
+    }
+    u32::try_from(next).map_err(|_| Reason::OutOfRange)
+}

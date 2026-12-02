@@ -4,10 +4,10 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::canon;
 use crate::diagnostic::{self, Diagnostic};
-use crate::ecs::{self, Presence, Save};
+use crate::game::{Presence, Save};
 use crate::hash::compute_blake2s_tagged;
+use crate::loader;
 use crate::round;
 use crate::rules::effect::Effect;
 use crate::session;
@@ -246,14 +246,11 @@ pub fn apply_journal(
     })
 }
 
-/// A replay world at `base` with the pack's canon.
+/// A replay session at `base` with the pack's defs.
 pub(crate) fn open_at(pack: &Path, base: &[u8]) -> Result<session::Session<()>, Error> {
     let save = parse_save_bytes(base)?;
-    let canon = canon::load(pack)?;
-    Ok(session::Session::from_parts(
-        pack,
-        ecs::World::new(save, Arc::new(canon)),
-    ))
+    let defs = loader::run(pack)?;
+    Ok(session::Session::from_parts(pack, save, Arc::new(defs)))
 }
 
 impl From<crate::store::journal::Error> for Error {
@@ -449,7 +446,7 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
     if session.world().pack_rev != record.pack_rev_before {
         return Err(diverged("pack_rev differed").into());
     }
-    if record.edited {
+    if record.restarts_replay {
         let path = journal::build_checkpoint_path(session.root(), record.state_rev_after);
         let bytes = fs::read(path).map_err(|_| diverged("missing snapshot"))?;
         if compute_blake2s_tagged(&bytes) != record.state_hash {
@@ -457,12 +454,8 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
                 .with_replayed_bytes(bytes)
                 .into());
         }
-        let (root, canon) = (
-            session.root().to_path_buf(),
-            Arc::clone(session.world().canon()),
-        );
-        let world = ecs::World::new(parse_save_bytes(&bytes)?, canon);
-        *session = session::Session::from_parts(&root, world);
+        let (root, defs) = (session.root().to_path_buf(), Arc::clone(session.defs()));
+        *session = session::Session::from_parts(&root, parse_save_bytes(&bytes)?, defs);
         return Ok(());
     }
     session.migrate(record)?;

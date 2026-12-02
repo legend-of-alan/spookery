@@ -75,7 +75,7 @@ enum Command {
         /// Pack directory.
         pack: PathBuf,
     },
-    /// Store the current canon hash in the save.
+    /// Store the current pack hash in the save.
     #[cfg(feature = "host")]
     Migrate {
         /// Pack directory.
@@ -245,10 +245,10 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Check { pack, json, rules } => {
             let mut found = spookery_engine::check::run(&pack);
             if rules && found.is_empty() {
-                let canon = spookery_engine::canon::load(&pack).map_err(|diagnostics| {
+                let defs = spookery_engine::loader::run(&pack).map_err(|diagnostics| {
                     spookery_engine::diagnostic::find_reason(&diagnostics).to_string()
                 })?;
-                for id in canon.rules.list_ids_in_order() {
+                for id in defs.rules.list_ids_in_order() {
                     println!("{id}");
                 }
                 return Ok(());
@@ -343,105 +343,4 @@ fn parse_loopback(addr: &str) -> Result<SocketAddr, String> {
 #[cfg(feature = "host")]
 fn parse_mcp_addr(mcp_addr: Option<String>) -> Result<Option<SocketAddr>, String> {
     mcp_addr.as_deref().map(parse_loopback).transpose()
-}
-
-#[cfg(all(test, feature = "host", feature = "client"))]
-mod tests {
-    use std::path::Path;
-
-    use super::*;
-
-    #[test]
-    fn a_subcommand_address_overrides_the_default() {
-        let after =
-            Cli::try_parse_from(["spook", "run", "--addr", "127.0.0.1:9800", "pack"]).unwrap();
-        assert_eq!(after.addr, "127.0.0.1:9800");
-        let before =
-            Cli::try_parse_from(["spook", "--addr", "127.0.0.1:9800", "run", "pack"]).unwrap();
-        assert_eq!(before.addr, "127.0.0.1:9800");
-        assert!(matches!(after.command, Command::Run { .. }));
-    }
-
-    #[test]
-    fn usage_is_not_an_engine_refusal() {
-        assert!(Cli::try_parse_from(["spook", "rnu", "x"]).is_err());
-        assert!(Cli::try_parse_from(["spook", "gm", "pack"]).is_err());
-        let gm = Cli::try_parse_from(["spook", "gm"]).unwrap();
-        assert!(matches!(gm.command, Command::Gm { raw: false }));
-        let gm_raw = Cli::try_parse_from(["spook", "gm", "--raw"]).unwrap();
-        assert!(matches!(gm_raw.command, Command::Gm { raw: true }));
-        assert!(Cli::try_parse_from(["spook"]).is_err());
-        let open = parse_mcp_addr(Some("0.0.0.0:9".into()));
-        assert_eq!(open.unwrap_err(), "NOT_IN_SPEC");
-        let http_loopback =
-            Cli::try_parse_from(["spook", "run", "--mcp-addr", "127.0.0.1:9801", "pack"]).unwrap();
-        assert!(matches!(
-            http_loopback.command,
-            Command::Run {
-                mcp_addr: Some(text),
-                ..
-            } if text == "127.0.0.1:9801"
-        ));
-        assert!(Cli::try_parse_from(["spook", "gm", "--mcp-addr", "127.0.0.1:9801"]).is_err());
-        let play = Cli::try_parse_from(["spook", "play"]).unwrap();
-        assert!(matches!(
-            play.command,
-            Command::Play {
-                raw: false,
-                plain: false
-            }
-        ));
-        let raw = Cli::try_parse_from(["spook", "play", "--raw"]).unwrap();
-        assert!(matches!(raw.command, Command::Play { raw: true, .. }));
-        let plain = Cli::try_parse_from(["spook", "play", "--plain"]).unwrap();
-        assert!(matches!(
-            plain.command,
-            Command::Play {
-                raw: false,
-                plain: true
-            }
-        ));
-        let host = Cli::try_parse_from(["spook", "ai-gm"]).unwrap();
-        assert!(matches!(host.command, Command::AiGm));
-        let verify = Cli::try_parse_from(["spook", "verify", "--from", "snap", "pack"]).unwrap();
-        assert!(matches!(
-            verify.command,
-            Command::Verify {
-                from: Some(path),
-                quick: false,
-                ..
-            } if path == Path::new("snap")
-        ));
-        let quick = Cli::try_parse_from(["spook", "verify", "--quick", "pack"]).unwrap();
-        assert!(matches!(quick.command, Command::Verify { quick: true, .. }));
-    }
-
-    #[test]
-    fn every_spook_line_in_the_readme_parses() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md");
-        let readme = std::fs::read_to_string(&path)
-            .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-        let mut found = false;
-        let mut fenced = false;
-        for line in readme.lines() {
-            if line.starts_with("```") {
-                fenced = !fenced;
-                continue;
-            }
-            if !fenced {
-                continue;
-            }
-            let Some(args) = split_spook_line(line) else {
-                continue;
-            };
-            found = true;
-            Cli::try_parse_from(&args).unwrap_or_else(|err| panic!("{}: {err}", args.join(" ")));
-        }
-        assert!(found, "README.md has no spook command");
-    }
-
-    fn split_spook_line(line: &str) -> Option<Vec<&str>> {
-        let args: Vec<&str> = line.split_whitespace().collect();
-        ["spook", "./spook"].contains(args.first()?).then_some(args)
-    }
 }

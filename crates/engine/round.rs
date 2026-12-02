@@ -12,12 +12,12 @@ pub(crate) use dice::Dice;
 pub(crate) use ledger::Ledger;
 pub(crate) use stages::advance::Time;
 
-use std::sync::Arc;
-
-use crate::canon::budget::Budget;
-use crate::canon::Canon;
-use crate::ecs::{self, component, Presence};
+use crate::ecs;
+use crate::entity;
+use crate::game::{component, Presence, Save};
 use crate::intent::Intent;
+use crate::pack_defs::budget::Budget;
+use crate::pack_defs::PackDefs;
 use crate::rules::effect::Effect;
 use crate::rules::roll;
 use crate::rules::travel;
@@ -28,8 +28,17 @@ use crate::Reason;
 
 use crate::round::stages::{advance, apply, end, pick, record, triggers};
 
-/// What one round showed. Returned from the engine's round to the host table, which sends it on
-/// to players, the GM and the digest. `lines` and `seen` are empty when no human was seated.
+/// A round under way, which every stage after `advance` shares.
+pub(crate) struct Round<'r> {
+    pub world: ecs::Writer<'r, Save>,
+    pub defs: &'r PackDefs,
+    pub presence: &'r Presence,
+    pub dice: Dice,
+    pub ledger: Ledger,
+}
+
+/// What one round showed. Returned from the engine's round to the host, which sends it on
+/// to players, the GM and the digest. `lines` and `seen` are empty when no player was present.
 pub struct Output {
     pub reports: Vec<roll::Report>,
     pub dice: Vec<String>,
@@ -41,7 +50,7 @@ pub struct Output {
     pub commit: Option<store::Outcome>,
 }
 
-/// Play the rounds `real_hours` of absence earn, at an empty table. A short absence plays one.
+/// Play the rounds `real_hours` of absence earn, with no player present. A short absence plays one.
 pub(crate) fn run_idle(
     session: &mut session::Session,
     wall: &str,
@@ -59,7 +68,7 @@ pub(crate) fn run_idle(
     Ok(())
 }
 
-/// How many rounds `real_hours` of empty-table absence earn, within the budget's caps.
+/// How many rounds `real_hours` with no player present earn, within the budget's caps.
 fn count_idle(budget: &Budget, real_hours: u64) -> Result<u64, Reason> {
     let every = budget.round_every_real_seconds;
     let idle_ticks = budget.idle_ticks_per_round;
@@ -76,39 +85,41 @@ fn count_idle(budget: &Budget, real_hours: u64) -> Result<u64, Reason> {
     Ok(printed.min(budget.idle_catchup_max_rounds).min(by_ticks))
 }
 
-/// Keep playing while a seated PC is still busy. The burst starts only when every
-/// seated PC is busy. `already` counts a round this call did not play, and the burst
-/// stops at `max_fastforward_rounds` including that round.
+/// Keep playing while a present PC is still busy. It starts only when every
+/// present PC is busy, and stops at `max_fastforward_rounds`, counting the `rounds_played`
+/// before this call.
 pub(crate) fn fast_forward(
     session: &mut session::Session,
     presence: &Presence,
     wall: &str,
-    already: u32,
+    mut rounds_played: u32,
 ) -> Result<Vec<Output>, Reason> {
     let cap = session.budget().max_fastforward_rounds;
-    let busy = list_busy(session, presence);
+    let busy = list_busy_states(session, presence);
     if busy.is_empty() || busy.contains(&false) {
         return Ok(Vec::new());
     }
-    let mut ran = already;
     let mut outputs = Vec::new();
-    while u64::from(ran) < cap
-        && list_busy(session, presence).contains(&true)
+    while u64::from(rounds_played) < cap
+        && list_busy_states(session, presence).contains(&true)
         && session.queued_intents().is_empty()
     {
         outputs.push(run(session, presence, wall, true)?);
-        ran += 1;
+        rounds_played += 1;
     }
     Ok(outputs)
 }
 
-/// Whether each seated PC is busy at the current world time.
-fn list_busy<Lock>(session: &session::Session<Lock>, presence: &Presence) -> Vec<bool> {
-    let (world, actors) = (session.world(), session.world().actors());
+/// Whether each present PC is busy at the current world time.
+fn list_busy_states<Lock>(session: &session::Session<Lock>, presence: &Presence) -> Vec<bool> {
+    let world = session.world();
     presence
         .actors_present
         .iter()
-        .map(|id| actors.get::<component::Act>(id).is_busy(world.world_time))
+        .map(|id| {
+            let entity_id = entity::Id::Actor(id.clone());
+            (world.reader().get::<component::Act>(&entity_id)).is_busy(world.world_time)
+        })
         .collect()
 }
 
@@ -121,58 +132,54 @@ pub(crate) fn run(
     wall: &str,
     fast_forward: bool,
 ) -> Result<Output, Reason> {
-    let canon = Arc::clone(session.world().canon());
     let root = session.root().to_path_buf();
-    let write = store::lock::take_write(&root, session.lock())?;
-    store::write_latest_checkpoint(session, &write)?;
-    session.play_or_rollback(|world, queue| {
-        let staged = run_stages(&canon, world, presence, wall, queue)?;
-        record::run(&root, world, staged, queue, presence, fast_forward, &write)
+    let write_guard = store::lock::take_write(&root, session.lock())?;
+    store::write_latest_checkpoint(&root, session.world(), &write_guard)?;
+    session.play_or_rollback(|defs, world, queue| {
+        let (mut round, time) = run_stages(defs, world, presence, wall, queue)?;
+        record::run(&mut round, &root, time, queue, fast_forward, &write_guard)
     })
 }
 
-/// Play the queue a journal line kept, in memory, with the seats it recorded.
+/// Play the queue a journal line kept, in memory, with the presence it recorded.
 pub(crate) fn replay(
     session: &mut session::Session<()>,
     wall: &str,
     queue: &[Intent],
     presence: &Presence,
 ) -> Result<Output, Reason> {
-    let canon = Arc::clone(session.world().canon());
-    session.play_or_rollback(|world, _| {
-        let mut ledger = run_stages(&canon, world, presence, wall, queue)?.ledger;
-        let output = record::take_output(&canon, world, presence, &mut ledger);
-        world.bump_state_rev()?;
+    session.play_or_rollback(|defs, world, _| {
+        let (mut round, _) = run_stages(defs, world, presence, wall, queue)?;
+        let output = record::take_output(&mut round);
+        round.world.bump_state_rev()?;
         Ok(output)
     })
 }
 
-/// Every stage but `record`, in order, on `world`, which has a round open on it. The candidates'
-/// rules borrow the canon, not the save, while the later stages write it.
-fn run_stages(
-    canon: &Canon,
-    world: &mut ecs::World,
-    presence: &Presence,
+/// Run the stages before `record`, in order, on `world`, which has a round open on it. Returns
+/// the round to record and its time.
+fn run_stages<'r>(
+    defs: &'r PackDefs,
+    world: &'r mut ecs::Writer<'_, Save>,
+    presence: &'r Presence,
     wall: &str,
     queue: &[Intent],
-) -> Result<stages::Output, Reason> {
-    let clock = advance::run(canon, world, presence, wall)?;
-    let mut dice = Dice::new(world.seed.clone(), clock.round_index);
-    let mut ledger = Ledger::default();
-    let candidates = pick::run(canon, world, presence, queue, &mut ledger)?;
-    apply::run(
-        canon,
-        world,
+) -> Result<(Round<'r>, Time), Reason> {
+    let time = advance::run(defs, world, presence, wall)?;
+    let dice = Dice::new(world.seed.clone(), time.round_index);
+    let mut round = Round {
+        world: world.reborrow(),
+        defs,
         presence,
-        candidates,
-        &clock,
-        &mut dice,
-        &mut ledger,
-    );
-    let until = clock.world_time_after;
-    end::run(canon, world, presence, until, &mut dice, &mut ledger)?;
-    travel::open_conditional_paths(canon, world, presence, &mut ledger);
-    triggers::run(canon, world, presence, &mut dice, &mut ledger);
-    travel::note_exits(canon, world)?;
-    Ok(stages::Output { clock, ledger })
+        dice,
+        ledger: Ledger::default(),
+    };
+    let candidates = pick::run(&mut round, queue)?;
+    apply::run(&mut round, candidates, &time);
+    end::run(&mut round, time.world_time_after)?;
+    let (effects, refusals) = (&mut round.ledger.effects, &mut round.ledger.refusals);
+    travel::open_conditional_paths(defs, &mut round.world, presence, effects, refusals);
+    triggers::run(&mut round);
+    travel::write_visits(defs, &mut round.world)?;
+    Ok((round, time))
 }

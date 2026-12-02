@@ -5,11 +5,12 @@ use cucumber::{given, then, when};
 use spookery_engine::testing as support;
 use spookery_engine::{component, entity, Presence};
 
+use super::round_play;
 use crate::World;
 
 /// One round in which the GM has `actor` play `verb` at `target`, keeping the keys the GM sees
 /// change. Rowan holds a seat, so the round is a short seated one.
-fn plays(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
+fn play_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
     let mut opened =
@@ -41,16 +42,16 @@ fn plays(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
 }
 
 /// Where `actor` stands in the pack's saved state.
-fn read_saved_place(pack: &Path, actor: &str) -> String {
-    support::read_place(spookery_engine::Session::peek(pack).unwrap().world(), actor)
+fn read_saved_position_text(pack: &Path, actor: &str) -> String {
+    support::read_position_text(spookery_engine::Session::peek(pack).unwrap().world(), actor)
 }
 
 fn is_stairs_open(pack: &Path) -> bool {
     let saved = spookery_engine::Session::peek(pack).unwrap();
     saved
         .world()
-        .paths()
-        .get::<component::Flag>(&"stairs".into())
+        .reader()
+        .get::<component::Flag>(&entity::Id::Path("stairs".into()))
         .contains("open")
 }
 
@@ -68,23 +69,21 @@ fn the_stair_door_needs_the_key(world: &mut World) {
     when: { change: { flag: open, becomes: true } }
     do:
       - flag: { of: world, id: creaked, value: true }";
-    super::round_play::add_place_rules(&pack, "docks_shop", bolt);
-    let path = pack.join("cast/mira.md");
-    let text = fs::read_to_string(&path).unwrap();
+    round_play::add_place_rules(&pack, "docks_shop", bolt);
+    let cast_file = pack.join("cast/mira.md");
+    let text = fs::read_to_string(&cast_file).unwrap();
     fs::write(
-        &path,
+        &cast_file,
         text.replace("  eligible: true\n", "  eligible: false\n"),
     )
     .unwrap();
     support::edit_save(&pack, |ecs_world| {
         ecs_world
-            .actors_mut()
-            .get_mut::<component::Place>(&"mira".into())
+            .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_street")
             .unwrap();
         ecs_world
-            .actors_mut()
-            .get_mut::<component::Item>(&"mira".into())
+            .get_mut::<component::Item>(&entity::Id::Actor("mira".into()))
             .shift("brass_key", 1, None)
             .unwrap();
     });
@@ -92,42 +91,54 @@ fn the_stair_door_needs_the_key(world: &mut World) {
 }
 
 #[given(expr = "the stair door in the shop needs brass_key, and Mira holds it in her rooms")]
-fn the_key_holder_is_in_miras_rooms(world: &mut World) {
+fn mira_has_the_key_in_her_rooms(world: &mut World) {
     the_stair_door_needs_the_key(world);
     support::edit_save(world.pack(), |ecs_world| {
-        (ecs_world
-            .actors_mut()
-            .get_mut::<component::Place>(&"mira".into()))
-        .set("mira_rooms")
-        .unwrap();
+        (ecs_world.get_mut::<component::Position>(&entity::Id::Actor("mira".into())))
+            .set("mira_rooms")
+            .unwrap();
     });
     assert!(!is_stairs_open(world.pack()));
 }
 
+#[given(expr = "the pack allows {int} state keys per round, as many as a wait spends")]
+fn the_round_has_room_only_for_a_wait(world: &mut World, limit: u64) {
+    round_play::set_budget(world.pack(), "max_state_keys_mutated", limit);
+    support::match_save_to_pack(world.pack());
+}
+
 #[when(expr = "Aldric waits a round")]
 fn aldric_waits_a_round(world: &mut World) {
-    plays(world, "aldric", "wait", None);
+    play_verb(world, "aldric", "wait", None);
 }
 
 #[when(expr = "Mira arrives at the shop holding brass_key")]
 fn mira_arrives_with_the_key(world: &mut World) {
     assert!(!is_stairs_open(world.pack()));
-    plays(world, "mira", "travel", Some("docks_shop.docks_street"));
-    assert_eq!(read_saved_place(world.pack(), "mira"), "docks_shop");
+    play_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
+    assert_eq!(read_saved_position_text(world.pack(), "mira"), "docks_shop");
 }
 
 #[given(expr = "Mira opened the stair door")]
 fn mira_opened_the_door(world: &mut World) {
     the_stair_door_needs_the_key(world);
     mira_arrives_with_the_key(world);
-    plays(world, "mira", "travel", Some("docks_shop.docks_street"));
-    assert_eq!(read_saved_place(world.pack(), "mira"), "docks_street");
+    play_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
+    assert_eq!(
+        read_saved_position_text(world.pack(), "mira"),
+        "docks_street"
+    );
     assert!(is_stairs_open(world.pack()));
 }
 
 #[then(expr = "after that round the stair door is open")]
 fn the_door_is_open(world: &mut World) {
     assert!(is_stairs_open(world.pack()));
+}
+
+#[then(expr = "after that round the stair door is locked")]
+fn the_door_is_locked(world: &mut World) {
+    assert!(!is_stairs_open(world.pack()));
 }
 
 #[then(expr = "the GM sees {string} and {string} change")]
@@ -143,17 +154,17 @@ fn the_gm_sees_both_change(world: &mut World, door: String, place: String) {
 
 #[when(expr = "Mira drops brass_key")]
 fn mira_drops_the_key(world: &mut World) {
-    plays(world, "mira", "drop", Some("brass_key"));
+    play_verb(world, "mira", "drop", Some("brass_key"));
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    let mira = "mira".into();
-    let items = saved.world().actors().get::<component::Item>(&mira);
+    let mira = entity::Id::Actor("mira".into());
+    let items = saved.world().reader().get::<component::Item>(&mira);
     assert!(!items.contains("brass_key"));
 }
 
 #[then(expr = "Mira can still take the stairs")]
 fn mira_takes_the_stairs(world: &mut World) {
-    plays(world, "mira", "travel", Some("stairs"));
-    assert_eq!(read_saved_place(world.pack(), "mira"), "mira_rooms");
+    play_verb(world, "mira", "travel", Some("stairs"));
+    assert_eq!(read_saved_position_text(world.pack(), "mira"), "mira_rooms");
 }
 
 #[then(expr = "the stair door is open from Mira's rooms too")]
@@ -172,23 +183,26 @@ fn the_door_is_open_from_the_rooms(world: &mut World) {
 #[when(expr = "Aldric, who has no key, takes the stairs")]
 fn aldric_takes_the_stairs(world: &mut World) {
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
-    let aldric = "aldric".into();
-    let items = saved.world().actors().get::<component::Item>(&aldric);
+    let aldric = entity::Id::Actor("aldric".into());
+    let items = saved.world().reader().get::<component::Item>(&aldric);
     assert!(!items.contains("brass_key"));
     drop(saved);
-    plays(world, "aldric", "travel", Some("stairs"));
+    play_verb(world, "aldric", "travel", Some("stairs"));
 }
 
 #[then(expr = "Aldric reaches Mira's rooms")]
 fn aldric_reaches_the_rooms(world: &mut World) {
-    assert_eq!(read_saved_place(world.pack(), "aldric"), "mira_rooms");
+    assert_eq!(
+        read_saved_position_text(world.pack(), "aldric"),
+        "mira_rooms"
+    );
 }
 
 #[when(
     expr = "Aldric bolts the stairs, whose flag effect on its target sets open on path:stairs to false"
 )]
 fn a_rule_locks_the_door(world: &mut World) {
-    plays(world, "aldric", "bolt", Some("stairs"));
+    play_verb(world, "aldric", "bolt", Some("stairs"));
     assert!(!is_stairs_open(world.pack()));
 }
 
@@ -211,17 +225,20 @@ fn the_door_refuses_aldric(world: &mut World) {
     assert_eq!(queued.unwrap_err(), spookery_engine::Reason::NoExit);
     assert!(opened.queued_intents().is_empty());
     drop(opened);
-    assert_eq!(read_saved_place(world.pack(), "aldric"), "docks_shop");
+    assert_eq!(
+        read_saved_position_text(world.pack(), "aldric"),
+        "docks_shop"
+    );
 }
 
 #[then(expr = "it opens again only when someone holding brass_key is in the shop")]
 fn it_opens_again_with_the_key(world: &mut World) {
-    plays(world, "aldric", "wait", None);
+    play_verb(world, "aldric", "wait", None);
     assert!(
         !is_stairs_open(world.pack()),
         "a round with no key opened it"
     );
-    plays(world, "mira", "travel", Some("docks_shop.docks_street"));
+    play_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
     assert!(is_stairs_open(world.pack()));
 }
 
@@ -230,7 +247,7 @@ fn the_watch_ran(world: &mut World) {
     let saved = spookery_engine::Session::peek(world.pack()).unwrap();
     assert!(saved
         .world()
-        .entities()
-        .get::<component::Flag>(&entity::Id::Global)
+        .reader()
+        .get::<component::Flag>(&entity::Id::World)
         .contains("creaked"));
 }

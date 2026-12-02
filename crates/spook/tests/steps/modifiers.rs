@@ -4,12 +4,12 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::{replay_world, stamp_pack_rev};
-use spookery_engine::{component, entity, ActorId, Meter, Modifier};
+use spookery_engine::testing::{match_save_to_pack, replay_world};
+use spookery_engine::{component, entity, Meter, Modifier};
 
 use super::common::{add_verb, replace_in_file};
 use super::meters::{assert_refused, run_check};
-use super::triggers::{build_intent, edit_table, list_seen, play_round, set_place, set_present};
+use super::triggers::{build_intent, edit_table, list_seen, play_round, set_position, set_present};
 use crate::support::{self, copy_pack};
 use crate::World;
 
@@ -24,7 +24,7 @@ pub(super) fn add_modifier(pack: &Path, id: &str, meter: &str, extra: &str) {
         fs::read_to_string(&path).unwrap_or_else(|_| "schema: modifiers\nmodifiers:\n".into());
     text.push_str(&format!("  - id: {id}\n    meter: {meter}\n{extra}"));
     fs::write(path, text).unwrap();
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 /// A verb that applies each `(modifier, add)` to `to` for 10 ticks: its target, or the actor using it.
@@ -49,7 +49,7 @@ fn add_timed_verb(pack: &Path, verb: &str, to: &str, applies: &[(&str, i64)], ti
         pack,
         &format!("\n  - id: {verb}\n    when:\n      verb: {verb}{target}\n    do:\n{effects}"),
     );
-    stamp_pack_rev(pack);
+    match_save_to_pack(pack);
 }
 
 /// Play one round of these `(actor, verb)` pairs, each aimed at rowan.
@@ -67,8 +67,8 @@ fn hit_rowan(world: &mut World, verbs: &[(&str, &str)]) {
 
 fn read_held(pack: &Path, id: &str) -> Option<Modifier> {
     let now = replay_world(pack);
-    let rowan = "rowan".into();
-    now.actors().get::<Modifier>(&rowan).get(id).cloned()
+    let rowan = entity::Id::Actor("rowan".into());
+    now.reader().get::<Modifier>(&rowan).get(id).cloned()
 }
 
 fn read_stacks(pack: &Path, id: &str) -> Vec<i64> {
@@ -77,17 +77,13 @@ fn read_stacks(pack: &Path, id: &str) -> Vec<i64> {
         .unwrap_or_default()
 }
 
-/// How far rowan's modifiers hold `meter` below its stored base and offset.
-fn read_meter_drop(pack: &Path, meter: &str) -> i64 {
-    let now = replay_world(pack);
-    let rowan = entity::Id::Actor("rowan".into());
-    let actor = "rowan".into();
-    let meters = now.actors().get::<Meter>(&actor);
-    let Meter { base, offset } = *meters.get(meter).unwrap();
-    let value = now
-        .entities()
-        .get::<component::Meter>(&rowan)
-        .read_value(meter);
+/// How far rowan's modifiers hold meter `meter_id` below its stored base and offset.
+fn read_meter_drop(pack: &Path, meter_id: &str) -> i64 {
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let entity_id = entity::Id::Actor("rowan".into());
+    let meters = now.reader().get::<Meter>(&entity_id);
+    let Meter { base, offset } = *meters.get(meter_id).unwrap();
+    let value = support::read_meter_value(&defs, &now, &entity_id, meter_id);
     base + offset - value.unwrap()
 }
 
@@ -97,19 +93,19 @@ fn count_ticks_left(pack: &Path, id: &str) -> u64 {
     until.saturating_sub(replay_world(pack).world_time)
 }
 
-/// Give rowan these stacks of modifier `id`, expiring `left` ticks from now, `left` being the longest so far.
-fn hold(pack: &Path, id: &str, stacks: Vec<i64>, left: u64) {
+/// Give rowan these stacks of modifier `id`, expiring `left_ticks` from now, the longest so far.
+fn hold(pack: &Path, id: &str, stacks: Vec<i64>, left_ticks: u64) {
+    let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
-        let until = now.world_time + left;
+        let until_ticks = now.world_time + left_ticks;
         let modifier = Modifier {
-            meter: now.canon().modifiers[id].meter.clone(),
-            until,
-            max_ticks: left,
+            meter_id: defs.modifiers[id].meter_id.clone(),
+            until: until_ticks,
+            max_ticks: left_ticks,
             stacks,
         };
-        let (mut actors, rowan) = (now.actors_mut(), "rowan".into());
-        actors
-            .get_mut::<Modifier>(&rowan)
+        let rowan = entity::Id::Actor("rowan".into());
+        now.get_mut::<Modifier>(&rowan)
             .set(id, Some(modifier))
             .unwrap();
     });
@@ -132,14 +128,14 @@ fn docks_with_one_tick_rounds(world: &mut World) {
         "live_ticks_per_round: 5\n",
         "live_ticks_per_round: 1\n",
     );
+    let defs = support::load_defs(&pack);
     edit_table(world, &pack, |now, seated| {
-        set_place(now, "wren", "docks_shop");
-        set_place(now, "harbormouse", "docks_shop");
-        now.actors_mut()
-            .get_mut::<component::Place>(&"rowan".into())
+        set_position(now, "wren", "docks_shop");
+        set_position(now, "harbormouse", "docks_shop");
+        now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_shop")
             .unwrap();
-        support::edit_meter(now, "rowan", "vigor", |vigor| vigor.base = 20);
+        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| vigor.base = 20);
         set_present(seated, &["harbormouse", "rowan", "wren"]);
     });
     world.pack = Some(pack);
@@ -192,8 +188,8 @@ fn rowan_holds_fresh_stacks(world: &mut World, count: usize, id: String) {
 
 #[given(expr = "rowan has 3 stacks of fatigue and 1 of soaked")]
 fn rowan_holds_fatigue_and_soaked(world: &mut World) {
-    hold(find_pack(world), "fatigue", vec![-1, -2, -1], 10);
-    hold(find_pack(world), "soaked", vec![-1], 10);
+    hold(find_pack(world), "fatigue", vec![-1, -2, -1], 1000);
+    hold(find_pack(world), "soaked", vec![-1], 1000);
 }
 
 #[given(expr = "{string} modifies sight by -1 and {string} modifies sight by -2")]
@@ -204,9 +200,10 @@ fn two_modifiers_on_sight(world: &mut World, rain: String, fog: String) {
     meters.push_str("  - id: sight\n    min: 0\n    base_cap: 10\n    max: 10\n    base: 5\n");
     fs::write(path, meters).unwrap();
     support::edit_save(&pack, |now| {
-        let actors: Vec<_> = now.actors().query::<ActorId>().iter().cloned().collect();
-        for actor in actors {
-            support::put_meter(now, &entity::Id::Actor(actor), "sight", 5);
+        let actors = now.reader().query::<&component::ControlType>();
+        let actor_ids: Vec<_> = actors.iter().map(|(id, _)| id.clone()).collect();
+        for actor_id in actor_ids {
+            support::put_meter(now, &actor_id, "sight", 5);
         }
     });
     add_modifier(&pack, &rain, "sight", "");
@@ -319,7 +316,7 @@ meters:
     fs::write(pack.join("world/meters.yaml"), text).unwrap();
     support::edit_save(&pack, |now| {
         support::put_meter(now, &entity::Id::Actor("rowan".into()), "luck", 1);
-        support::put_meter(now, &entity::Id::Global, "tide", 4);
+        support::put_meter(now, &entity::Id::World, "tide", 4);
     });
 }
 
@@ -340,11 +337,6 @@ async fn check_reports_rowan_holds(world: &mut World, id: String) {
 async fn check_reports_the_world_lists(world: &mut World, id: String) {
     run_check(world).await;
     assert_refused(world, &[&format!("the world lists meter '{id}'")]);
-}
-
-#[when(expr = "the operator migrates the pack")]
-fn the_operator_migrates(world: &mut World) {
-    spookery_engine::migrate_pack(find_pack(world)).unwrap_or_else(|err| panic!("migrate: {err}"));
 }
 
 #[then(regex = r"^rowan has (\d+) stacks? of (\w+) and (\w+) is (\d+) lower$")]
@@ -384,36 +376,28 @@ fn rowan_has_no_fatigue(world: &mut World) {
     assert_eq!(read_held(find_pack(world), "fatigue"), None);
     assert_eq!(read_meter_drop(find_pack(world), "vigor"), 0);
     let rowan = entity::Id::Actor("rowan".into());
-    assert_eq!(
-        replay_world(find_pack(world))
-            .entities()
-            .get::<component::Meter>(&rowan)
-            .read_value("vigor"),
-        Ok(20)
-    );
+    let pack = find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let vigor = support::read_meter_value(&defs, &now, &rowan, "vigor");
+    assert_eq!(vigor, Ok(20));
 }
 
 #[then(expr = "rowan has neither fatigue nor soaked")]
 fn rowan_has_neither(world: &mut World) {
     let now = replay_world(find_pack(world));
-    let rowan = "rowan".into();
-    assert!(now.actors().get::<Modifier>(&rowan).iter().next().is_none());
+    let rowan = entity::Id::Actor("rowan".into());
+    assert!(now.reader().get::<Modifier>(&rowan).iter().next().is_none());
 }
 
 #[then(expr = "rowan has no luck and the world has no tide")]
 fn neither_keeps_the_dropped_meter(world: &mut World) {
     let now = replay_world(find_pack(world));
-    let rowan = "rowan".into();
-    let meters = now.actors().get::<Meter>(&rowan);
+    let rowan = entity::Id::Actor("rowan".into());
+    let meters = now.reader().get::<Meter>(&rowan);
     assert!(!meters.contains("luck"));
     assert!(meters.contains("vigor"));
-    let world_meters = now.globals().query::<&Meter>();
-    assert!(!world_meters.iter().any(|meters| meters.contains("tide")));
-}
-
-#[then(expr = "the GM sees {string} as a changed key")]
-fn the_gm_sees_the_key(world: &mut World, key: String) {
-    assert!(world.summary.contains(&key), "{:?}", world.summary);
+    let world_meters = now.reader().get::<Meter>(&entity::Id::World);
+    assert!(!world_meters.contains("tide"));
 }
 
 #[then(expr = "rowan's change line shows fatigue and not dread")]
@@ -441,19 +425,14 @@ fn wren_sees_neither(world: &mut World) {
     );
 }
 
-#[then(expr = "spook verify reproduces the journal")]
-fn verify_reproduces_the_journal(world: &mut World) {
-    spookery_engine::verification::run(find_pack(world), None)
-        .unwrap_or_else(|err| panic!("{err:?}"));
-}
-
 #[given(
     expr = "{string} modifies vigor, and rowan holds one stack of fatigue of -2 over a stored vigor of 5"
 )]
 fn fatigue_over_stored_vigor(world: &mut World, id: String) {
     add_modifier(find_pack(world), &id, "vigor", "    max_stacks: 4\n");
+    let defs = support::load_defs(find_pack(world));
     support::edit_save(find_pack(world), |now| {
-        support::edit_meter(now, "rowan", "vigor", |vigor| {
+        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| {
             *vigor = Meter { base: 5, offset: 0 }
         });
     });
@@ -495,7 +474,7 @@ fn rowan_pays_one_vigor(world: &mut World) {
         &pack,
         "\n  - id: brace\n    when:\n      verb: brace\n    cost:\n      meters:\n        vigor: 1\n    do: []\n",
     );
-    stamp_pack_rev(&pack);
+    match_save_to_pack(&pack);
     let played = play_round(
         world,
         &pack,
@@ -515,7 +494,7 @@ fn rowan_pays_one_vigor(world: &mut World) {
 fn is_strained(pack: &Path, flag: &str) -> bool {
     let strain = entity::Id::Story("strain".into());
     replay_world(pack)
-        .entities()
+        .reader()
         .get::<component::Flag>(&strain)
         .contains(flag)
 }

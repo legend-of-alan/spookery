@@ -3,17 +3,17 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use crate::canon::{self, Canon};
-use crate::ecs::id::ActorId;
-use crate::ecs::Presence;
-use crate::ecs::{self, component};
+use crate::ecs;
+use crate::entity;
+use crate::game::{component, Presence, Save};
 use crate::intent::Target;
+use crate::pack_defs::entity::ActorId;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::store::journal;
 use crate::store::save;
+use crate::testing::edit_save;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
@@ -47,12 +47,9 @@ impl Drop for TempPack {
     }
 }
 
-/// Parse `save_text` into a world against `canon`. Panics if the text is not a save.
-pub(crate) fn parse_world(save_text: &str, canon: &Arc<Canon>) -> ecs::World {
-    ecs::World::new(
-        save::parse(save_text).expect("the save reads"),
-        Arc::clone(canon),
-    )
+/// Parse `save_text` into a world. Panics if the text is not a save.
+pub(crate) fn parse_world(save_text: &str) -> ecs::World<Save> {
+    ecs::World::new(save::parse(save_text).expect("the save reads"))
 }
 
 pub(crate) fn build_runner_config() -> Config {
@@ -92,7 +89,7 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
         for plan in &round.verbs {
             queue_verb(&mut session, plan);
         }
-        let pcs = count_pcs(&session);
+        let pcs = session.list_pcs().count();
         for pc in 0..pcs {
             queue_verb(
                 &mut session,
@@ -110,16 +107,6 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
     Ok(())
 }
 
-fn count_pcs(session: &session::Session) -> usize {
-    session
-        .world()
-        .actors()
-        .query::<&component::ControlType>()
-        .iter()
-        .filter(|control_type| matches!(control_type, component::ControlType::Pc))
-        .count()
-}
-
 /// A successful `exert` attempt adds one lamp oil. The docks list is empty, so the
 /// roll would not otherwise change the save.
 fn add_exert_success(pack: &Path) -> Result<(), String> {
@@ -131,27 +118,12 @@ fn add_exert_success(pack: &Path) -> Result<(), String> {
         return Err("the exert attempt was not where the property expected".to_string());
     }
     fs::write(&path, text.replacen(needle, replacement, 1)).map_err(|err| err.to_string())?;
-    let rev = canon::hash(pack).map_err(|err| err.to_string())?;
-    let save_path = pack.join(save::FILE);
-    let save_text = fs::read_to_string(&save_path).map_err(|err| err.to_string())?;
-    let mut save = save::parse(&save_text).map_err(|err| format!("{err:?}"))?;
-    save.pack_rev = rev;
-    fs::write(
-        &save_path,
-        save::emit(&save).map_err(|err| err.to_string())?,
-    )
-    .map_err(|err| err.to_string())
+    edit_save(pack, |_| {});
+    Ok(())
 }
 
 fn queue_verb(session: &mut session::Session, plan: &VerbPlan) {
-    let pcs: Vec<ActorId> = session
-        .world()
-        .actors()
-        .query::<(ActorId, &component::ControlType)>()
-        .iter()
-        .filter(|(_, control_type)| matches!(control_type, component::ControlType::Pc))
-        .map(|(id, _)| id.clone())
-        .collect();
+    let pcs: Vec<ActorId> = session.list_pcs().cloned().collect();
     if pcs.is_empty() {
         return;
     }
@@ -172,7 +144,7 @@ fn choose_target(
     match verb {
         "wait" | "exert" | "unwield" => Some(Target::Empty),
         "travel" => {
-            let exits = list_visible_exits(session.canon(), session.world(), actor);
+            let exits = list_visible_exits(session.defs(), session.world(), actor);
             if exits.is_empty() {
                 return None;
             }
@@ -192,12 +164,14 @@ fn choose_target(
 }
 
 fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> {
-    let mut ids: Vec<String> = session.canon().items.keys().cloned().collect();
-    let world = session.world();
-    if let Some(place) = world.actors().get::<component::Place>(actor).place_id() {
-        let items = world.actors().get::<component::Item>(actor);
+    let mut ids: Vec<String> = session.defs().items.keys().cloned().collect();
+    let reader = session.world().reader();
+    let entity_id = entity::Id::Actor(actor.clone());
+    if let Some(place_id) = reader.get::<component::Position>(&entity_id).place_id() {
+        let items = reader.get::<component::Item>(&entity_id);
         ids.extend(items.iter().map(|(id, _)| id.to_string()));
-        let lying = world.places().get::<component::Item>(place);
+        let place_entity_id = entity::Id::Place(place_id.clone());
+        let lying = reader.get::<component::Item>(&place_entity_id);
         ids.extend(lying.iter().map(|(id, _)| id.to_string()));
     }
     ids.sort();

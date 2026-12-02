@@ -2,10 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::id::ActorId;
-use crate::ecs::MemoryLine;
 use crate::entity;
+use crate::game::change;
 use crate::intent::Intent;
+use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
 
@@ -18,6 +18,17 @@ pub struct DroppedMeter {
     pub entity_id: entity::Id,
 }
 
+/// One meter a migrate gave an entity, because the pack newly gives it, and the base it started
+/// at.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddedMeter {
+    pub id: String,
+    #[serde(rename = "entity")]
+    pub entity_id: entity::Id,
+    pub base: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MigrateRecord {
@@ -26,16 +37,28 @@ pub struct MigrateRecord {
     pub state_rev_before: u64,
     pub state_rev_after: u64,
     pub state_hash: String,
-    /// Modifiers this migrate dropped from every actor. Omitted when it dropped none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub dropped_modifiers: Vec<String>,
+    /// Modifiers this migrate dropped from every entity. Omitted when it dropped none.
+    #[serde(
+        rename = "dropped_modifiers",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub dropped_modifier_ids: Vec<String>,
     /// Meters this migrate dropped, each from its entity. Omitted when it dropped none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dropped_meters: Vec<DroppedMeter>,
-    /// The migrate started from a hand-edited save, and a checkpoint of its result follows it.
+    /// Meters this migrate gave, each to its entity. Omitted when it gave none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added_meters: Vec<AddedMeter>,
+    /// Entities this migrate despawned, because the pack no longer defines them. Omitted when it
+    /// despawned none.
+    #[serde(rename = "despawned", default, skip_serializing_if = "Vec::is_empty")]
+    pub despawned_entity_ids: Vec<entity::Id>,
+    /// A checkpoint of the migrate's result follows it and replay restarts there, because the
+    /// migrate started from a hand-edited save or built the starting save again.
     /// Omitted when false, so a plain migrate keeps its bytes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub edited: bool,
+    pub restarts_replay: bool,
     /// Chain hash of the previous record. Empty on a record that has not been committed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prev: String,
@@ -95,7 +118,7 @@ pub struct RoundRecord {
     pub extra_steps: Vec<Step>,
     /// Lines for this round. Empty on a record that stored none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub memories: Vec<MemoryLine>,
+    pub memories: Vec<change::MemoryLine>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub state_hash: String,
     /// Chain hash of the previous record. Empty on a record that has not been committed.
