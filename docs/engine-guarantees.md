@@ -35,7 +35,9 @@ writes nothing under `state/`, and it leaves a running host's commit alone.
 `COMMIT_CONFLICT` means only that the lock is held. A disk that refuses a write,
 a flush, a rename or a read is `STORE_IO`, and a journal record that no longer
 follows its chain is `JOURNAL_DIVERGED`. The seat that sent the line gets that
-code.
+code. A journal append that fails is cut back off the bundle, unless the disk
+also refuses the cut, so the failed round leaves no record and the next commit
+writes that round index only once.
 
 Tested in `features/seats/one_gm_and_three_players.feature`,
 `features/rounds/a_line_waits_for_the_gm.feature`,

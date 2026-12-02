@@ -38,17 +38,25 @@ pub(crate) fn add_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
-    #[cfg(test)]
-    if injected_fault::take(path) {
-        return Err(Reason::StoreIo);
-    }
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .open(path)
         .map_err(refuse_io)?;
-    file.sync_all().map_err(refuse_io)?;
-    Ok(())
+    fsync_open_file(&file, path)
+}
+
+/// Flush the already open `file` to disk without reopening it. `path` names it for an injected
+/// fault.
+pub(crate) fn fsync_open_file(
+    file: &File,
+    #[cfg_attr(not(test), expect(unused_variables))] path: &Path,
+) -> Result<(), Reason> {
+    #[cfg(test)]
+    if injected_fault::take(path) {
+        return Err(Reason::StoreIo);
+    }
+    file.sync_all().map_err(refuse_io)
 }
 
 pub(crate) fn fsync_dir(path: &Path) -> Result<(), Reason> {
