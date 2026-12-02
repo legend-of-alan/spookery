@@ -276,13 +276,15 @@ pub(super) fn edit_round(world: &mut World, edit: impl FnOnce(&mut Value)) {
 
 #[given(expr = "checkpoints are taken every {int} rounds")]
 fn checkpoints_are_taken_every_n_rounds(world: &mut World, every: u64) {
-    let path = host::find_pack(world).join("pack.yaml");
+    let pack = host::find_pack(world);
+    let path = pack.join("pack.yaml");
     let mut text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read pack.yaml: {err}"));
     if !text.ends_with('\n') {
         text.push('\n');
     }
     text.push_str(&format!("checkpoint_every: {every}\n"));
     fs::write(&path, text).unwrap();
+    spookery_engine::testing::match_save_to_pack(pack);
 }
 
 #[when(expr = "the live bundle gains a torn end")]

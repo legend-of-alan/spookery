@@ -30,7 +30,6 @@ use lint::entity_defs::{find_missing_components, find_unknown_meters, EntityDefs
 use lint::{
     find_unknown_ids_on_paths, find_unknown_modifiers, find_unknown_rule_items, start_fields,
 };
-use pack_files::{collect_files, collect_markdown_files, read_text};
 use refusal::{Diagnostics, FileText, Locator};
 
 /// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
@@ -47,8 +46,9 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut files_by_entity_id = BTreeMap::new();
     let mut place_meters = Vec::new();
     let mut unsorted_rules = Vec::new();
-    let pack = diagnostics.keep(read_text(root, "pack.yaml").and_then(|text| pack::load(&text)));
-    for page in collect_markdown_files(root, "world") {
+    let pack = diagnostics
+        .keep(pack_files::read_text(root, "pack.yaml").and_then(|text| pack::load(&text)));
+    for page in pack_files::collect_markdown(root, "world") {
         let Some(page) = diagnostics.keep(page) else {
             continue;
         };
@@ -67,27 +67,29 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         };
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    let path_defs = diagnostics.keep(read_text(root, map::FILE).and_then(|text| map::load(&text)));
+    let path_defs =
+        diagnostics.keep(pack_files::read_text(root, map::FILE).and_then(|text| map::load(&text)));
     let paths = (path_defs.as_ref())
         .and_then(|path_defs| diagnostics.keep(pack_defs::path::Paths::new(path_defs.clone())));
     let world_meters = if root.join("world/meters.yaml").is_file() {
         let file = "world/meters.yaml";
         diagnostics.keep(
-            read_text(root, file)
+            pack_files::read_text(root, file)
                 .and_then(|text| meters::load(file, &text, Some(entity::Id::World))),
         )
     } else {
         Some(BTreeMap::new())
     };
     let world_and_note_indexes = if root.join(world::FILE).is_file() {
-        diagnostics.keep(read_text(root, world::FILE).and_then(|text| world::load(&text)))
+        diagnostics
+            .keep(pack_files::read_text(root, world::FILE).and_then(|text| world::load(&text)))
     } else {
         Some((pack_defs::world::Def::default(), BTreeMap::new()))
     };
     let file = "rules/meters.yaml";
-    let mut meters =
-        diagnostics.keep(read_text(root, file).and_then(|text| meters::load(file, &text, None)));
-    for page in collect_markdown_files(root, "cast") {
+    let mut meters = diagnostics
+        .keep(pack_files::read_text(root, file).and_then(|text| meters::load(file, &text, None)));
+    for page in pack_files::collect_markdown(root, "cast") {
         let Some(page) = diagnostics.keep(page) else {
             continue;
         };
@@ -112,13 +114,15 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         }
     }
     let modifiers = match &meters {
-        Some(meters) if root.join(modifiers::FILE).is_file() => diagnostics
-            .keep(read_text(root, modifiers::FILE).and_then(|text| modifiers::load(&text, meters))),
+        Some(meters) if root.join(modifiers::FILE).is_file() => diagnostics.keep(
+            pack_files::read_text(root, modifiers::FILE)
+                .and_then(|text| modifiers::load(&text, meters)),
+        ),
         _ => Some(BTreeMap::new()),
     };
     let [verbs, budget] = ["rules/verbs.yaml", "rules/budget.yaml"].map(|file| {
         diagnostics
-            .keep(read_text(root, file))
+            .keep(pack_files::read_text(root, file))
             .map(|text| (file, text))
     });
     if let Some((file, text)) = &verbs {
@@ -218,10 +222,12 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     diagnostics.into_result(defs)
 }
 
+/// The pack's `pack_rev`: a hash of `pack.yaml` and every file under `world/`, `cast/`, `rules/`
+/// and `story/`. Any edit to a file that `run` reads moves it.
 pub fn hash(root: &Path) -> Result<String, Reason> {
     let mut files = Vec::new();
-    for dir in ["world", "cast", "rules"] {
-        collect_files(&root.join(dir), root, &mut files)?;
+    for entry_path in ["pack.yaml", "world", "cast", "rules", "story"] {
+        pack_files::collect(&root.join(entry_path), root, &mut files)?;
     }
     files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
     let mut preimage = Vec::new();
