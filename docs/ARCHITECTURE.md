@@ -20,7 +20,7 @@ These products are inspirations only. They did not endorse this project, and no 
 
 **Bevy**, for code structure. Borrow the split. The ECS (`ecs/`) is generic machinery for entities, components, queries and the undo transaction, and it knows nothing about pack defs. Read-only pack defs (`PackDefs` in `pack_defs/`) are shared data that entities point to by id. Gameplay in `rules/` and `round/` reads both.
 
-**Old School RuneScape**, for the runtime. It is MUD-descended. Borrow a tick as the unit of game time, queued player intents, an authoritative host, and persistent state kept in a journal (event sourcing) that each round commits all-or-nothing and that `spook verify` can replay and check.
+**Old School RuneScape**, for the runtime. It is MUD-descended. Borrow a tick as the unit of game time, an authoritative host, and persistent state kept in a journal (event sourcing) that each round commits all-or-nothing and that `spook verify` can replay and check.
 
 **Baldur's Gate 3**, for small-party play and queued intents. Borrow a small party of three players and one GM (`SESSION_FULL` refuses a fourth player or a second GM) and a queue of intents that a commit plays as one round (`session` holds the queue, `round/` plays it).
 
