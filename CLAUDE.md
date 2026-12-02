@@ -12,7 +12,6 @@ Spookery is a Rust workspace that hosts a "pack" (a folder of YAML rules and Mar
 
 ## Before you write
 
-- Do not add a type, helper or flag that one caller needs.
 - When docs and code disagree, fix the one that is wrong in the same PR.
 
 ## Commands
