@@ -278,10 +278,10 @@ pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_,
     let new_ids = &defs.list_entity_def_ids() - world.reader().entity_ids();
     crate::rules::spawn::run(&defs, world, &new_ids).expect("the new entities spawn");
     let pack_rev = crate::loader::hash(pack).expect("the pack files hash");
-    let record = crate::store::save::build_migrate_record(&defs, world, pack_rev);
+    let record = crate::store::save::migration::build_record(&defs, world, pack_rev);
     let mut record = record.expect("the record builds");
     record.state_rev_after = world.state_rev;
-    crate::store::save::migrate(world, &record).expect("the save migrates");
+    crate::store::save::migration::run(world, &record).expect("the save migrates");
 }
 
 /// Edit the pack's save through the writers, with no round open, and write it back stamped with

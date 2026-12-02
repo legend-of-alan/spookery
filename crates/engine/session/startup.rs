@@ -52,7 +52,7 @@ pub(crate) fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
     let mut session = Session::open(pack)?;
     if replay_live_records(&mut session)? {
         let has_round = journal::has_round(pack, session.world().round_index)?;
-        save::check(session.defs(), session.world(), has_round)?;
+        save::check::run(session.defs(), session.world(), has_round)?;
     }
     Ok(session)
 }

@@ -83,11 +83,11 @@ pub(crate) fn commit_migrate(
     restarts_replay: bool,
     pack_guard: &PackGuard,
 ) -> Result<(), Reason> {
-    let mut record = save::build_migrate_record(defs, world, loader::hash(root)?)?;
+    let mut record = save::migration::build_record(defs, world, loader::hash(root)?)?;
     record.restarts_replay = restarts_replay;
-    save::migrate(world, &record)?;
+    save::migration::run(world, &record)?;
     let has_round = journal::has_round(root, world.round_index).map_err(|error| error.reason)?;
-    save::check(defs, world, has_round)
+    save::check::run(defs, world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let save_bytes = save::emit(world)?.into_bytes();
     record.state_hash = compute_blake2s_tagged(&save_bytes);

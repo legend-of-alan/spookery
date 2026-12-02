@@ -294,7 +294,7 @@ impl<Lock> Session<Lock> {
     /// `save.yaml`.
     pub(crate) fn migrate(&mut self, record: &records::MigrateRecord) -> Result<(), Reason> {
         let (_, mut world) = self.instance.split_mut();
-        save::migrate(&mut world, record)
+        save::migration::run(&mut world, record)
     }
 
     /// Gate a player's line with `presence` seated, then queue it. The line is an intent
