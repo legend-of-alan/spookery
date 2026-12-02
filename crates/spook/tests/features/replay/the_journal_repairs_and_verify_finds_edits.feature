@@ -15,14 +15,22 @@ Feature: Startup repairs the journal and verify finds any edit
     And every closed bundle is made unreadable
     Then the table still opens
 
-  Scenario: An edit to a closed bundle fails verification
+  Scenario Outline: An edit to a bundle, a checkpoint or the save fails verification
     Given a docks table
     And checkpoints are taken every 2 rounds
-    When the operator plays 4 rounds
-    And one record in a closed bundle is changed
-    And the operator runs verify
+    When the operator plays <rounds> rounds
+    And <edit>
+    And the operator runs <verification>
     Then the command exits 1
-    And stderr names that bundle
+    And stderr names <culprit>
+
+    Examples:
+      | rounds | edit                                            | verification | culprit                       |
+      | 4      | one record in a closed bundle is changed        | verify       | that bundle                   |
+      | 5      | one record in the live bundle is changed        | quick verify | that bundle                   |
+      | 6      | the first closed checkpoint snapshot is changed | verify       | that bundle                   |
+      | 2      | the shop's lamp oil is hand edited to 2         | verify       | the first differing save line |
+      | 2      | the shop's lamp oil is hand edited to 2         | quick verify | the first differing save line |
 
   Scenario: A missing snapshot is rebuilt from the bundles
     Given a docks table
@@ -39,24 +47,6 @@ Feature: Startup repairs the journal and verify finds any edit
     And the operator runs quick verify
     Then the command exits 0
     And stdout says the save was verified
-
-  Scenario: Quick verification fails when the live bundle is edited
-    Given a docks table
-    And checkpoints are taken every 2 rounds
-    When the operator plays 5 rounds
-    And one record in the live bundle is changed
-    And the operator runs quick verify
-    Then the command exits 1
-    And stderr names that bundle
-
-  Scenario: A changed checkpoint snapshot fails verification
-    Given a docks table
-    And checkpoints are taken every 2 rounds
-    When the operator plays 6 rounds
-    And the first closed checkpoint snapshot is changed
-    And the operator runs verify
-    Then the command exits 1
-    And stderr names that bundle
 
   Scenario: A bundle left open after its checkpoint is closed on the next open
     Given a docks table

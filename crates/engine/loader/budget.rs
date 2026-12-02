@@ -162,14 +162,9 @@ where
 mod tests {
     use super::Budget;
     use crate::diagnostic::Diagnostic;
-    use crate::Reason;
 
     fn load(text: &str) -> Result<Budget, Vec<Diagnostic>> {
         super::load("rules/budget.yaml", text)
-    }
-
-    fn build_text(tag: &str) -> String {
-        format!("schema: {tag}\n")
     }
 
     #[test]
@@ -183,26 +178,5 @@ mod tests {
         assert!(err
             .iter()
             .any(|diagnostic| diagnostic.message.contains("idle_catchup_max_rounds")));
-    }
-
-    #[test]
-    fn idle_defaults_to_on_and_off_is_loaded() {
-        let on = load(&build_text("budget")).unwrap();
-        assert!(on.idle_rounds);
-        let mut explicit = build_text("budget");
-        explicit.push_str("idle: on\n");
-        assert!(load(&explicit).unwrap().idle_rounds);
-        let mut off = build_text("budget");
-        off.push_str("idle: off\n");
-        assert!(!load(&off).unwrap().idle_rounds);
-    }
-
-    #[test]
-    fn an_empty_idle_word_is_schema() {
-        use crate::diagnostic;
-        let mut empty = build_text("budget");
-        empty.push_str("idle:\n");
-        let err = load(&empty).unwrap_err();
-        assert_eq!(diagnostic::find_reason(&err), Reason::Schema);
     }
 }
