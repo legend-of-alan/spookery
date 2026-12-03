@@ -1,4 +1,4 @@
-//! A journal line as a bundle stores it, and the frames of the live bundle.
+//! A journal line as a bundle stores it, and the lines of the open bundle as its file holds them.
 //!
 //! A line keeps only what a reader cannot derive. Each line's `state_rev` and `round_index`
 //! follow from the line before it, so the first line of a bundle states where the bundle starts,
@@ -6,8 +6,8 @@
 //! where they differ from the round before it in the bundle. What a round showed is kept as a
 //! hash. The chain hash of each line is derived, never stored, from the chain a bundle starts at.
 //!
-//! The live bundle is a run of frames, one per line: the length, then the line's state check,
-//! then the line deflated against the bundle text before it. A closed bundle is the gzip of its
+//! The open bundle holds each line as its length, then the line's state check, then the line
+//! deflated against the bundle text before it. A closed bundle is the gzip of its
 //! lines, without their checks, as the checkpoint that ends it proves them.
 
 use std::io::Write as _;
@@ -23,7 +23,8 @@ use crate::store::rows::{Entries, Rows};
 use crate::Reason;
 
 /// Where a bundle has come to: the line after it starts at this `state_rev`, `round_index` and
-/// chain, and its first round compares its presence and time with these.
+/// chain, and its first round compares its presence and time with these. The default cursor is
+/// before a bundle whose first line has not been read yet: that line states where it starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Cursor {
     pub(crate) rules_rev: u64,
@@ -46,11 +47,6 @@ impl Cursor {
             chain: chain.to_string(),
             ..Self::default()
         }
-    }
-
-    /// A bundle whose line has not been read yet: it states where it starts.
-    pub(crate) fn unread() -> Self {
-        Self::default()
     }
 
     /// The line at 0-based `at` of a bundle, which follows this cursor, as a reader names it:
@@ -97,8 +93,8 @@ struct StoredRound {
     intents: Vec<Intent>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     fast_forward: bool,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    shown: String,
+    #[serde(default, skip_serializing_if = "String::is_empty", rename = "shown")]
+    shown_hash: String,
 }
 
 #[derive(Default, Serialize)]
@@ -145,7 +141,7 @@ impl Depth for Whole {
     }
 }
 
-/// Only what the cursor keeps, for the writer that appends after the live bundle.
+/// Only what the cursor keeps, for the writer that appends to the open bundle.
 struct Header;
 
 /// The header rows of a line's rows, the others left unread.
@@ -186,8 +182,8 @@ struct ReadRound<D: Depth> {
     intents: D::Intents,
     #[serde(default)]
     fast_forward: bool,
-    #[serde(default)]
-    shown: String,
+    #[serde(default, rename = "shown")]
+    shown_hash: String,
 }
 
 #[derive(Deserialize)]
@@ -311,7 +307,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError
         Err(_) if is_other_rules_rev(text) => return Err(DecodeError::RulesRev),
         Err(err) => return Err(name_field_error::<D>(text, err).into()),
     };
-    open_bundle(stored.start, cursor)?;
+    start_bundle(stored.start, cursor)?;
     let prev = cursor.chain.clone();
     let chain = hash_chain(&prev, text);
     let record = match stored.checkpoint {
@@ -396,7 +392,7 @@ fn is_other_rules_rev(text: &str) -> bool {
 }
 
 /// Start `cursor` at `start` when it has read no line, which only a bundle's first line states.
-fn open_bundle(start: Option<Start>, cursor: &mut Cursor) -> Result<(), DecodeError> {
+fn start_bundle(start: Option<Start>, cursor: &mut Cursor) -> Result<(), DecodeError> {
     match (start, cursor.has_line) {
         (Some(start), false) => {
             if crate::store::check_rules_rev(start.rules_rev).is_err() {
@@ -441,7 +437,7 @@ fn encode_round(round: &RoundRecord, cursor: &mut Cursor) -> StoredRound {
     let mut stored = StoredRound {
         intents: round.intents.clone(),
         fast_forward: round.fast_forward,
-        shown: round.shown.clone(),
+        shown_hash: round.shown_hash.clone(),
         ..StoredRound::default()
     };
     if round.presence_players != cursor.presence_players {
@@ -476,7 +472,7 @@ fn decode_round<D: Depth>(stored: ReadRound<D>, cursor: &mut Cursor) -> RoundRec
         last_round_at: cursor.last_round_at.clone(),
         intents: D::into_intents(stored.intents),
         fast_forward: stored.fast_forward,
-        shown: stored.shown,
+        shown_hash: stored.shown_hash,
         ..RoundRecord::default()
     }
 }
@@ -502,21 +498,25 @@ pub(crate) fn hash_chain(prev: &str, text: &str) -> String {
     crate::hash::compute_blake2s_tagged(&bytes)
 }
 
-/// The state check a live line stores: the first 8 bytes of the Blake2s of its chain and the
-/// save's hash once it is put in, as 16 hex digits.
+/// The state check a line of the open bundle stores: the first 8 bytes of the Blake2s of its
+/// chain and the save's hash once it is put in, as 16 hex digits.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn compute_check(chain: &str, state_hash: &str) -> String {
     let bytes = [chain.as_bytes(), &[0], state_hash.as_bytes()].concat();
     crate::store::records::compute_short_hash(&bytes)
 }
 
-/// How much of the text before a frame it deflates against: deflate's whole window.
+/// How much of the bundle text before a line it deflates against: deflate's whole window.
 const WINDOW: usize = 32 * 1024;
 
-/// The frame of `line`, which ends with a newline, with its state check `check`, deflated
-/// against `before`, the bundle text ahead of it. Its length's low bit marks a checkpoint, so the
-/// bundle's end reads without inflating it.
-pub(crate) fn encode_frame(before: &[u8], line: &[u8], check: &str) -> Result<Vec<u8>, Reason> {
+/// `line`, which ends with a newline, as the open bundle holds it: with its state check `check`,
+/// deflated against `before`, the bundle text ahead of it. Its length's low bit marks a
+/// checkpoint, so the bundle's end reads without inflating it.
+pub(crate) fn encode_for_open_bundle(
+    before: &[u8],
+    line: &[u8],
+    check: &str,
+) -> Result<Vec<u8>, Reason> {
     let check = parse_check(check).ok_or(Reason::Schema)?;
     let mut deflate = Compress::new(Compression::new(6), false);
     let dictionary = build_dictionary(before);
@@ -536,18 +536,21 @@ pub(crate) fn encode_frame(before: &[u8], line: &[u8], check: &str) -> Result<Ve
         }
         data.reserve(data.capacity().max(64));
     }
-    let mut frame = Vec::with_capacity(data.len() + 12);
+    let mut encoded = Vec::with_capacity(data.len() + 12);
     let len = (check.len() + data.len()) as u64;
-    write_varint(&mut frame, len << 1 | u64::from(is_checkpoint_bytes(line)));
-    frame.extend(check);
-    frame.write_all(&data).map_err(|_| Reason::Schema)?;
-    Ok(frame)
+    write_varint(
+        &mut encoded,
+        len << 1 | u64::from(is_checkpoint_bytes(line)),
+    );
+    encoded.extend(check);
+    encoded.write_all(&data).map_err(|_| Reason::Schema)?;
+    Ok(encoded)
 }
 
-/// The lines of a live bundle's `bytes`, each with its newline and its state check, and the length
-/// of the frames that are whole. A torn last frame is left out. `Err` says which frame does not
-/// read.
-pub(crate) fn decode_frames(bytes: &[u8]) -> Result<(Vec<(String, String)>, usize), String> {
+/// The lines of an open bundle's `bytes`, each with its newline and its state check, and the
+/// byte length of those that are whole. A torn last line is left out. `Err` says which line does
+/// not read.
+pub(crate) fn decode_open_bundle(bytes: &[u8]) -> Result<(Vec<(String, String)>, usize), String> {
     let (mut lines, mut text, mut at) = (Vec::new(), Vec::new(), 0usize);
     let mut inflater = Decompress::new(false);
     while at < bytes.len() {
@@ -565,15 +568,15 @@ pub(crate) fn decode_frames(bytes: &[u8]) -> Result<(Vec<(String, String)>, usiz
             .map(|byte| format!("{byte:02x}"))
             .collect();
         let line = inflate(&mut inflater, build_dictionary(&text), &payload[8..])
-            .ok_or_else(|| format!("frame {}: it does not inflate", lines.len() + 1))?;
+            .ok_or_else(|| format!("line {}: it does not inflate", lines.len() + 1))?;
         let is_line = line.ends_with(b"\n") && !line[..line.len() - 1].contains(&b'\n');
         let line = String::from_utf8(line)
             .ok()
             .filter(|_| is_line)
-            .ok_or_else(|| format!("frame {}: it is not one line", lines.len() + 1))?;
+            .ok_or_else(|| format!("line {}: it is not one line", lines.len() + 1))?;
         if (mark & 1 == 1) != is_checkpoint(&line) {
             return Err(format!(
-                "frame {}: its checkpoint mark is wrong",
+                "line {}: its checkpoint mark is wrong",
                 lines.len() + 1
             ));
         }
@@ -584,7 +587,7 @@ pub(crate) fn decode_frames(bytes: &[u8]) -> Result<(Vec<(String, String)>, usiz
     Ok((lines, at))
 }
 
-/// Whether the last whole frame of a live bundle's `bytes` is marked a checkpoint.
+/// Whether the last whole line of an open bundle's `bytes` is marked a checkpoint.
 pub(crate) fn ends_with_checkpoint(bytes: &[u8]) -> bool {
     let (mut at, mut last) = (0usize, false);
     while let Some((mark, header)) = bytes.get(at..).and_then(read_varint) {
@@ -604,7 +607,7 @@ fn is_checkpoint_bytes(line: &[u8]) -> bool {
     std::str::from_utf8(line).is_ok_and(is_checkpoint)
 }
 
-/// The last `WINDOW` bytes of `before`, the bundle text a frame deflates against.
+/// The last `WINDOW` bytes of `before`, the bundle text a line deflates against.
 fn build_dictionary(before: &[u8]) -> &[u8] {
     &before[before.len().saturating_sub(WINDOW)..]
 }

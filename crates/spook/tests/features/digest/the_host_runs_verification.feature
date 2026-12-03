@@ -1,6 +1,6 @@
-Feature: The host runs the rules check
+Feature: The host runs verification
 
-  Scenario: A failed rules check is reported at a checkpoint and when spook run opens the pack, and play goes on
+  Scenario: A failed verification is reported at a checkpoint and when spook run opens the pack, and play goes on
     Given a docks table with checkpoint_every set to 2 and "rowan" seated
     And "rowan" has waited once
     When round 1's intents are taken out of its line

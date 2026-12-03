@@ -15,7 +15,7 @@ mod writer;
 
 pub use lock::PackGuard;
 pub(crate) use writer::{
-    commit_migrate, commit_pending, commit_round, store_rules_checked_ref, write_latest_checkpoint,
+    commit_migrate, commit_pending, commit_round, write_latest_checkpoint, write_verified_ref,
     Outcome,
 };
 

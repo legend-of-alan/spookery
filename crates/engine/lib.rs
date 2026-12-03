@@ -1,7 +1,6 @@
 //! The Spookery table engine: load a pack, run its rules, and commit or verify the journal.
 
 pub mod check;
-pub mod checker;
 pub mod diagnostic;
 pub mod ecs;
 pub(crate) mod game;
@@ -18,6 +17,7 @@ pub mod startup;
 pub(crate) mod store;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod verifier;
 
 /// Any entity's id, and queries over entities.
 pub mod entity {

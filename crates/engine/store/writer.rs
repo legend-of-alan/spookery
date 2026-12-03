@@ -121,7 +121,7 @@ fn commit_line(
     if checkpoint {
         let end_result = end_checkpoint(root, world, &save_bytes, tip.chain(), write_guard);
         if warn_if_left_open(end_result) {
-            journal_path = journal_path.replace(journal::LIVE, journal::CLOSED);
+            journal_path = journal_path.replace(journal::OPEN, journal::CLOSED);
         }
     }
     Ok(journal_path)
@@ -157,14 +157,14 @@ pub(crate) fn commit_migrate(
     Ok(())
 }
 
-/// Record that a rules check passed through the line `checked` names, under `write_guard`.
-pub(crate) fn store_rules_checked_ref(
+/// Record that a verification passed through the line `verified_ref` names, under `write_guard`.
+pub(crate) fn write_verified_ref(
     root: &Path,
-    checked: &records::RulesCheckedRef,
+    verified_ref: &records::VerifiedRef,
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
-    let json = serde_json::to_string(checked).map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(journal::RULES_CHECKED_REF), json.as_bytes())
+    let json = serde_json::to_string(verified_ref).map_err(|_| Reason::Schema)?;
+    write_atomic(&root.join(journal::VERIFIED_REF), json.as_bytes())
 }
 
 fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
@@ -274,7 +274,7 @@ pub(crate) fn write_latest_checkpoint(
     world: &ecs::World<Save>,
     write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
-    let Some(bundle_path) = journal::find_live_bundle(root) else {
+    let Some(bundle_path) = journal::find_open_bundle(root) else {
         return Ok(());
     };
     let Some(checkpoint) = journal::read_trailing_checkpoint(&bundle_path) else {
@@ -318,12 +318,12 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         durability::injected_fault::arm(".jsonl.gz.tmp");
         play_round(&mut session, 1);
-        let live = crate::store::journal::read_live_records(&root).unwrap();
-        let round_rev = live.iter().rev().find_map(|entry| match entry {
+        let open_records = crate::store::journal::read_open_records(&root).unwrap();
+        let round_rev = open_records.iter().rev().find_map(|entry| match entry {
             crate::store::records::Record::Change(record) => Some(record.state_rev_after),
             crate::store::records::Record::Checkpoint(_) => None,
         });
-        let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
+        let checkpoint = crate::store::journal::find_latest_checkpoint(&open_records).unwrap();
         assert_eq!(session.world().state_rev, round_rev.unwrap());
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
         assert!(root.join("state/journal/bundle-0000.frames").is_file());
@@ -355,8 +355,8 @@ mod tests {
 
         durability::injected_fault::arm("save.yaml.tmp");
         play_round(&mut session, 2);
-        let live = crate::store::journal::read_live_records(&root).unwrap();
-        let checkpoint = crate::store::journal::find_latest_checkpoint(&live).unwrap();
+        let open_records = crate::store::journal::read_open_records(&root).unwrap();
+        let checkpoint = crate::store::journal::find_latest_checkpoint(&open_records).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         play_round(&mut session, 3);

@@ -71,6 +71,6 @@ pub(crate) fn take_round(
         dice: ledger.dice,
         extra_steps: ledger.extra_steps,
         memories: Vec::new(),
-        shown: String::new(),
+        shown_hash: String::new(),
     }
 }

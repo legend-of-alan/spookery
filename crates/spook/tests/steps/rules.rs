@@ -74,8 +74,8 @@ fn it_refuses_with_rules_rev_and_says_to_start_a_fresh_save(world: &mut World) {
     }
 }
 
-#[given(expr = "a recorded round that showed other than the rules check")]
-async fn a_recorded_round_that_showed_other_than_the_rules_check(world: &mut World) {
+#[given(expr = "a recorded round that verification plays differently")]
+async fn a_recorded_round_that_verification_plays_differently(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "rules-diverge");
     world.pack = Some(pack.clone());
     host::run(world, &["round", pack.to_str().unwrap()]).await;
@@ -91,7 +91,7 @@ fn what_round_1_showed_is_changed(world: &mut World) {
 
 /// Change the hash of what round 1 showed, in the journal line that holds round 1.
 fn change_what_round_1_showed(pack: &Path) {
-    use spookery_engine::testing::journal::{read_records, rewrite_live_line, Record};
+    use spookery_engine::testing::journal::{read_records, rewrite_open_line, Record};
     let records = read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
     let last_round = records.iter().find_map(|record| match record {
         Record::Change(line)
@@ -105,13 +105,13 @@ fn change_what_round_1_showed(pack: &Path) {
         _ => None,
     });
     let last_round = last_round.unwrap_or_else(|| panic!("no line holds round 1"));
-    rewrite_live_line(pack, &format!("round-{last_round:04}"), |entry| {
+    rewrite_open_line(pack, &format!("round-{last_round:04}"), |entry| {
         let Record::Change(line) = entry else {
             panic!("the line that holds round 1 is not a change line");
         };
-        let shown = &mut line.rounds[0].shown;
-        assert!(!shown.is_empty(), "round 1 showed nothing");
-        *shown = "0000000000000000".to_string();
+        let shown_hash = &mut line.rounds[0].shown_hash;
+        assert!(!shown_hash.is_empty(), "round 1 showed nothing");
+        *shown_hash = "0000000000000000".to_string();
     });
 }
 

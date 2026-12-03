@@ -1,7 +1,7 @@
-Feature: The rules check plays rounds again
+Feature: Verification plays rounds again
 
-  Each journal line records the rows its rounds changed, so replay runs no rule. The rules
-  check plays the rounds again under the pack files and compares them with the journal.
+  Each journal line records the rows its rounds changed, so replay runs no rule. Verification
+  plays the rounds again under the pack files and compares them with the journal.
 
   Scenario: A rule edit migrates, the next round runs the new rule, and verify says which rounds it did not play again
     Given a docks table
@@ -17,7 +17,7 @@ Feature: The rules check plays rounds again
     Then the command exits 0
     And a line of stdout says "rounds 1-2 were not played again: the pack changed after them"
 
-  Scenario: spook round commits its pending line when it closes, and the rules check reaches it
+  Scenario: spook round commits its pending line when it closes, and verification reaches it
     Given a docks table
     And each journal line holds 3 rounds
     When the operator plays 4 rounds
@@ -27,7 +27,7 @@ Feature: The rules check plays rounds again
     Then the command exits 0
     And stdout is empty
 
-  Scenario: A killed session loses only its pending rounds, and the next open runs the check it missed
+  Scenario: A killed session loses only its pending rounds, and the next open runs the verification it missed
     Given a docks table
     And each journal line holds 3 rounds
     When a session plays 4 rounds and is killed
@@ -38,7 +38,7 @@ Feature: The rules check plays rounds again
     Then the command exits 0
     And stdout is empty
 
-  Scenario: A check a crash missed fails when spook round opens the pack, and spook round says so once
+  Scenario: A verification a crash missed fails when spook round opens the pack, and spook round says so once
     Given a docks table
     And each journal line holds 3 rounds
     When a session plays 4 rounds and is killed
@@ -47,7 +47,7 @@ Feature: The rules check plays rounds again
     Then the command exits 0
     And spook round says once that the rules check failed at round 1
 
-  Scenario: A pack edit after a kill migrates and names the rounds no check can play again
+  Scenario: A pack edit after a kill migrates and names the rounds no verification can play again
     Given a docks table
     And one round has committed
     When a session plays 2 rounds and is killed
@@ -60,7 +60,7 @@ Feature: The rules check plays rounds again
     And a line of stdout says "rounds 2-3 were not rules-checked"
 
   Scenario: Divergence is named by verify and by spook round
-    Given a recorded round that showed other than the rules check
+    Given a recorded round that verification plays differently
     Then spook verify names the round and that what it showed differed
     When the operator tries a round
     Then the command exits 0

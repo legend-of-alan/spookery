@@ -16,12 +16,12 @@ use crate::store::records::{self, ChangeRecord};
 use crate::store::{self, rows, save};
 use crate::Reason;
 
-/// What a migrate reports: the rounds no rules check can play again.
+/// What a migrate reports: the rounds no verification can play again.
 #[derive(Debug)]
 pub struct Report {
-    /// The first and last round past the last rules check that no rules check can play again,
+    /// The first and last round past the last verification that no verification can play again,
     /// because they ran under a pack the files no longer hash to.
-    pub unchecked_rounds: Option<(u64, u64)>,
+    pub unverified_rounds: Option<(u64, u64)>,
 }
 
 /// The journal tip before the migrate, the instance the migrate changes, and the save bytes to put
@@ -61,17 +61,18 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     };
     store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
     let entries = journal::read_records(pack).map_err(|error| error.reason)?;
-    let unchecked_rounds = verification::read_unchecked_rounds(pack, &entries)?;
-    Ok(Report { unchecked_rounds })
+    let unverified_rounds = verification::read_unverified_rounds(pack, &entries)?;
+    Ok(Report { unverified_rounds })
 }
 
 /// The tip to migrate. A hand edit of the latest checkpoint is migrated from that checkpoint to
-/// the edit, and one with live rounds past it is refused, because the tip does not hold it.
+/// the edit, and one with rounds in the open bundle past it is refused, because the tip does not
+/// hold it.
 fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Tip, replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = save::parse_bytes(&bytes)?;
     let is_hand_edit = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
-    let has_later_record = journal::read_live_records(pack)?.iter().any(|record| {
+    let has_later_record = journal::read_open_records(pack)?.iter().any(|record| {
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
     });

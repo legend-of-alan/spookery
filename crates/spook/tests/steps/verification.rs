@@ -1,4 +1,4 @@
-//! Steps for the rules check: journal lines that hold several rounds, and sessions that close or
+//! Steps for verification: journal lines that hold several rounds, and sessions that close or
 //! are killed.
 
 use cucumber::{given, when};

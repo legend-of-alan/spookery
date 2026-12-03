@@ -3,7 +3,7 @@ Feature: Startup repairs the journal and verify finds any edit
   Scenario: A torn end is cut off on startup
     Given a docks table
     When the operator plays 3 rounds
-    And the live bundle gains a torn end
+    And the open bundle gains a torn end
     And the table is opened again
     Then the torn end is gone
     And the opened state matches the last complete record
@@ -27,8 +27,8 @@ Feature: Startup repairs the journal and verify finds any edit
     Examples:
       | rounds | edit                                            | command      | edited_part                   |
       | 4      | one record in a closed bundle is changed        | verify       | that bundle                   |
-      | 5      | one record in the live bundle is changed        | quick verify | that record                   |
-      | 5      | one record in the live bundle is changed        | verify       | that record                   |
+      | 5      | one record in the open bundle is changed        | quick verify | that record                   |
+      | 5      | one record in the open bundle is changed        | verify       | that record                   |
       | 6      | the first closed checkpoint snapshot is changed | verify       | that bundle                   |
       | 2      | the shop's lamp oil is hand edited to 2         | verify       | the first differing save line |
       | 2      | the shop's lamp oil is hand edited to 2         | quick verify | the first differing save line |
@@ -53,19 +53,19 @@ Feature: Startup repairs the journal and verify finds any edit
     Given a docks table
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
-    And the closed bundle is opened back up as the live bundle
+    And the closed bundle is written back as the open bundle
     And the operator plays a round
     Then bundle-0000.frames is closed
     When the operator runs verify
     Then the command exits 0
 
-  Scenario: A live bundle beside its gzip is removed on open
+  Scenario: An open bundle beside its gzip is removed on open
     Given a docks table
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
-    And the closed bundle is copied back beside its gzip as a live bundle
+    And the closed bundle is copied back beside its gzip as an open bundle
     And the table is opened again
-    Then the live bundle file is gone
+    Then the open bundle file is gone
     When the operator runs verify
     Then the command exits 0
 

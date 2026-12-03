@@ -98,7 +98,7 @@ Feature: A hand edit waits for migrate
     And stderr names PACK_REV_MISMATCH
     And the round writes nothing
 
-  Scenario: A second pack file edit in one live bundle migrates
+  Scenario: A second pack file edit in one open bundle migrates
     Given a docks table
     And one round has committed
     When a pack file gains a byte

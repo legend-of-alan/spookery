@@ -15,11 +15,11 @@ fn the_tape_cannot_be_written(world: &mut World) {
     fs::create_dir(&tape).unwrap_or_else(|err| panic!("tape dir: {err}"));
 }
 
-/// A directory where the live bundle was, so reading it fails on every platform.
+/// A directory where the open bundle was, so reading it fails on every platform.
 #[when(expr = "the live journal bundle cannot be read")]
 fn the_live_journal_bundle_cannot_be_read(world: &mut World) {
-    let path = spookery_engine::testing::journal::find_live_bundle(host::find_pack(world))
-        .unwrap_or_else(|| panic!("no live bundle"));
+    let path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
+        .unwrap_or_else(|| panic!("no open bundle"));
     fs::remove_file(&path).unwrap_or_else(|err| panic!("remove bundle: {err}"));
     fs::create_dir(&path).unwrap_or_else(|err| panic!("bundle dir: {err}"));
 }
@@ -31,13 +31,13 @@ async fn the_player_tries_to_say(world: &mut World, text: String) {
     world.player_added = added;
 }
 
-/// Rewrites the last live record and keeps its stored check, so the chain the table last wrote
-/// no longer ends the journal.
+/// Rewrites the last record of the open bundle and keeps its stored check, so the chain the table
+/// last wrote no longer ends the journal.
 #[when(expr = "the last journal record is changed under the table")]
 fn the_last_journal_record_is_changed(world: &mut World) {
-    let path = spookery_engine::testing::journal::find_live_bundle(host::find_pack(world))
-        .unwrap_or_else(|| panic!("no live bundle"));
-    spookery_engine::testing::journal::edit_live_text(&path, |text| {
+    let path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
+        .unwrap_or_else(|| panic!("no open bundle"));
+    spookery_engine::testing::journal::edit_open_text(&path, |text| {
         let last = text
             .lines()
             .last()

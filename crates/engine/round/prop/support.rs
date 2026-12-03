@@ -1,5 +1,5 @@
 //! Shared parts of the property tests: the runner config, a temporary pack, a world parsed
-//! from save text, random legal verbs played against the pack, and the rules check.
+//! from save text, random legal verbs played against the pack, and verification.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,9 +18,9 @@ use crate::testing::edit_save;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
-use crate::checker;
 use crate::loader;
 use crate::replay::{self, verification};
+use crate::verifier;
 
 pub(crate) const CASES: u32 = 64;
 pub(crate) const SEED: u64 = 0x0018_0018;
@@ -183,8 +183,8 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
 }
 
 /// Put the rows of each line in the pack's journal in from the base, checking each save hash,
-/// then play every round again from the base under the pack's defs through the rules check.
-pub(crate) fn assert_rules_check_passes(pack: &Path) -> Result<(), TestCaseError> {
+/// then play every round again from the base under the pack's defs through verification.
+pub(crate) fn assert_verification_passes(pack: &Path) -> Result<(), TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
     let entries = journal::read_records(pack)
         .map_err(|error| fail(format!("{}: {}", error.file, error.detail)))?;
@@ -195,5 +195,5 @@ pub(crate) fn assert_rules_check_passes(pack: &Path) -> Result<(), TestCaseError
     let base = verification::read_base(pack).map_err(|err| fail(err.to_string()))?;
     let base = save::parse_bytes(&base).map_err(|err| fail(err.to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
-    checker::run(&entries, base, Arc::new(defs)).map_err(|failure| fail(failure.to_string()))
+    verifier::run(&entries, base, Arc::new(defs)).map_err(|failure| fail(failure.to_string()))
 }

@@ -1,8 +1,8 @@
 //! Append-only journal bundles. Each record's chain hash is the Blake2s of the previous record's
 //! chain and this record's stored text, derived as the bundle is read from the chain it states at
-//! its start. A bundle is one file per checkpoint interval. The live bundle is a run of frames,
-//! each line with its state check, as `line` stores them. A closed bundle is the gzip of its
-//! lines and is never appended to again.
+//! its start. A bundle is one file per checkpoint interval. The open bundle holds each line
+//! deflated with its state check, as `line` stores them. A closed bundle is the gzip of its lines
+//! and is never appended to again.
 //!
 //! `journal/base.yaml` is the base snapshot, written the first time a
 //! checkpoint replaces `save.yaml`. Before that, `save.yaml` is still the base.
@@ -25,13 +25,13 @@ use crate::store::records::{self, CheckpointRecord};
 use crate::store::save;
 use crate::Reason;
 
-/// The suffix of the live bundle's file, and of a closed one's.
-pub(crate) const LIVE: &str = ".frames";
+/// The suffix of the open bundle's file, and of a closed one's.
+pub(crate) const OPEN: &str = ".frames";
 pub(crate) const CLOSED: &str = ".jsonl.gz";
 
 pub(crate) const BASE: &str = "state/journal/base.yaml";
 pub(crate) const LATEST_CHECKPOINT_REF: &str = "state/journal/latest_checkpoint_ref.json";
-pub(crate) const RULES_CHECKED_REF: &str = "state/journal/rules_checked_ref.json";
+pub(crate) const VERIFIED_REF: &str = "state/journal/verified_ref.json";
 
 /// The snapshot file a checkpoint at `state_rev` writes.
 pub(crate) fn build_checkpoint_path(pack: &Path, state_rev: u64) -> PathBuf {
@@ -81,17 +81,15 @@ pub(crate) fn read_latest_checkpoint_ref(
     Ok(Some(parse_json(LATEST_CHECKPOINT_REF, &text)?))
 }
 
-/// The last rules check, or `None` when none has passed.
-pub(crate) fn read_rules_checked_ref(
-    pack: &Path,
-) -> Result<Option<records::RulesCheckedRef>, Error> {
-    let path = pack.join(RULES_CHECKED_REF);
+/// The last line a verification passed, or `None` when none has.
+pub(crate) fn read_verified_ref(pack: &Path) -> Result<Option<records::VerifiedRef>, Error> {
+    let path = pack.join(VERIFIED_REF);
     if !path.is_file() {
         return Ok(None);
     }
     let text = fs::read_to_string(&path)
-        .map_err(|_| Error::new(&path, Reason::StoreIo, "the rules check could not be read"))?;
-    Ok(Some(parse_json(RULES_CHECKED_REF, &text)?))
+        .map_err(|_| Error::new(&path, Reason::StoreIo, "the verified ref could not be read"))?;
+    Ok(Some(parse_json(VERIFIED_REF, &text)?))
 }
 
 /// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
@@ -123,7 +121,7 @@ impl Error {
     }
 }
 
-/// Parse every complete record. A torn last frame is left unread. The chain is not checked.
+/// Parse every complete record. A torn last line is left unread. The chain is not checked.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
     Ok(flatten_bundles(&read_bundle_records(pack)?))
@@ -196,13 +194,13 @@ impl Tip {
         &self.cursor.chain
     }
 
-    /// The check stored with the live bundle's last line. `None` when the bundle is new.
+    /// The check stored with the open bundle's last line. `None` when the bundle is new.
     pub(crate) fn last_check(&self) -> Option<&str> {
         self.last_check.as_deref()
     }
 }
 
-/// The tip the next line goes to: the live bundle's end, or a new bundle that starts at
+/// The tip the next line goes to: the open bundle's end, or a new bundle that starts at
 /// `state_rev` and `round_index`, after the chain the last bundle ends at.
 pub(crate) fn read_tip(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip, Error> {
     let path = build_next_bundle_path(pack);
@@ -212,8 +210,8 @@ pub(crate) fn read_tip(pack: &Path, state_rev: u64, round_index: u64) -> Result<
             .unwrap_or_default()
             .to_string_lossy()
             .to_string();
-        let (lines, _) = read_live_lines(&bundle, &path)?;
-        let mut cursor = Cursor::unread();
+        let (lines, _) = read_open_lines(&bundle, &path)?;
+        let mut cursor = Cursor::default();
         let mut text = Vec::new();
         for (at, (stored, _)) in lines.iter().enumerate() {
             let line = cursor.name_line(at);
@@ -251,7 +249,7 @@ pub(crate) fn read_tip(pack: &Path, state_rev: u64, round_index: u64) -> Result<
     })
 }
 
-/// The frames of `entries` after `tip`, each change line checked with the save hash
+/// The encoded lines of `entries` after `tip`, each change line checked with the save hash
 /// `state_hash` and each checkpoint with its own, and `tip` moved past them. The first chain of
 /// each is filled in its record.
 pub(crate) fn commit(
@@ -259,13 +257,17 @@ pub(crate) fn commit(
     state_hash: &str,
     tip: &mut Tip,
 ) -> Result<Vec<u8>, Reason> {
-    let mut frames = Vec::new();
+    let mut encoded = Vec::new();
     for entry in entries {
         let prev = tip.cursor.chain.clone();
         let stored = line::encode(entry, &mut tip.cursor)?;
         let check = line::compute_check(&tip.cursor.chain, state_hash);
         let stored = format!("{stored}\n");
-        frames.extend(line::encode_frame(&tip.text, stored.as_bytes(), &check)?);
+        encoded.extend(line::encode_for_open_bundle(
+            &tip.text,
+            stored.as_bytes(),
+            &check,
+        )?);
         tip.text.extend(stored.as_bytes());
         entry.set_prev(prev);
         entry.set_chain(tip.cursor.chain.clone());
@@ -273,27 +275,27 @@ pub(crate) fn commit(
             record.check = check;
         }
     }
-    Ok(frames)
+    Ok(encoded)
 }
 
-/// Whether the pack has played a round, by the latest checkpoint, the live records after it and
-/// the save's `round_index`. The save alone answers when the journal was deleted. A journal that
-/// cannot be read is an error even when the save answers.
+/// Whether the pack has played a round, by the latest checkpoint, the open bundle's records after
+/// it and the save's `round_index`. The save alone answers when the journal was deleted. A journal
+/// that cannot be read is an error even when the save answers.
 pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, Error> {
     let checkpoint_ref = read_latest_checkpoint_ref(pack)?;
     let is_round = |record: &records::Record| match record {
         records::Record::Change(line) => !line.rounds.is_empty(),
         records::Record::Checkpoint(_) => false,
     };
-    let has_live_round = read_live_records(pack)?.iter().any(is_round);
+    let has_open_round = read_open_records(pack)?.iter().any(is_round);
     Ok(checkpoint_ref.is_some_and(|latest| latest.round_index > 0)
-        || has_live_round
+        || has_open_round
         || round_index > 0)
 }
 
-/// Records in the live bundle. Closed bundles stay unread.
-pub(crate) fn read_live_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
-    let Some(path) = find_live_bundle(pack) else {
+/// Records in the open bundle. Closed bundles stay unread.
+pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
+    let Some(path) = find_open_bundle(pack) else {
         return Ok(Vec::new());
     };
     let bundle = path.file_name().unwrap_or_default().to_string_lossy();
@@ -332,13 +334,13 @@ pub(crate) fn read_bundle_records(
     Ok(out)
 }
 
-/// The records of the one bundle `bundle` at `path`, in file order, each live change line with
-/// its state check. A torn end is not included.
+/// The records of the one bundle `bundle` at `path`, in file order, each change line of an open
+/// bundle with its state check. A torn end is not included.
 pub(crate) fn read_bundle_entries(
     bundle: &str,
     path: &Path,
 ) -> Result<Vec<records::Record>, Error> {
-    let mut cursor = Cursor::unread();
+    let mut cursor = Cursor::default();
     let mut entries = Vec::new();
     for (at, (stored, check)) in read_bundle_lines(bundle, path)?.into_iter().enumerate() {
         let mut entry = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
@@ -354,8 +356,8 @@ pub(crate) fn read_bundle_entries(
 /// which is empty in a closed bundle. A torn end is not included.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_bundle_lines(bundle: &str, path: &Path) -> Result<Vec<(String, String)>, Error> {
-    if bundle.ends_with(LIVE) {
-        return Ok(read_live_lines(bundle, path)?.0);
+    if bundle.ends_with(OPEN) {
+        return Ok(read_open_lines(bundle, path)?.0);
     }
     let bytes = read_file(path)?;
     let undecoded = || {
@@ -375,13 +377,13 @@ pub fn read_bundle_lines(bundle: &str, path: &Path) -> Result<Vec<(String, Strin
         .collect())
 }
 
-/// The lines of the live bundle at `path`, and the length of its whole frames.
-pub(crate) fn read_live_lines(
+/// The lines of the open bundle at `path`, and the byte length of those that are whole.
+pub(crate) fn read_open_lines(
     bundle: &str,
     path: &Path,
 ) -> Result<(Vec<(String, String)>, usize), Error> {
     let bytes = read_file(path)?;
-    line::decode_frames(&bytes)
+    line::decode_open_bundle(&bytes)
         .map_err(|detail| Error::new(Path::new(bundle), Reason::JournalDiverged, &detail))
 }
 
@@ -421,22 +423,22 @@ fn name_line_error(bundle: &str, line: &str, error: DecodeError) -> Error {
     }
 }
 
-/// The live bundle, if one is open.
+/// The open bundle, if there is one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn find_live_bundle(pack: &Path) -> Option<PathBuf> {
+pub fn find_open_bundle(pack: &Path) -> Option<PathBuf> {
     let files = list_bundles(pack).ok()?;
     let (bundle, path) = files.last()?;
-    if bundle.ends_with(LIVE) {
+    if bundle.ends_with(OPEN) {
         Some(path.clone())
     } else {
         None
     }
 }
 
-/// Checkpoint record at the end of a live bundle, if that is the last line.
+/// Checkpoint record at the end of an open bundle, if that is the last line.
 pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<CheckpointRecord> {
     let bundle = path.file_name()?.to_string_lossy().to_string();
-    if bundle.ends_with(LIVE) && !line::ends_with_checkpoint(&fs::read(path).ok()?) {
+    if bundle.ends_with(OPEN) && !line::ends_with_checkpoint(&fs::read(path).ok()?) {
         return None;
     }
     match read_bundle_entries(&bundle, path).ok()?.pop()? {
@@ -446,7 +448,7 @@ pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<CheckpointRecord> 
 }
 
 /// The checkpoint hash is already in `save.yaml`, so the bundle is complete.
-/// Until then it stays the live file and startup can still replay it.
+/// Until then it stays the open bundle and startup can still replay it.
 pub(crate) fn has_saved_checkpoint(pack: &Path, path: &Path) -> bool {
     read_trailing_checkpoint(path)
         .is_some_and(|checkpoint| hashes_to(&pack.join(save::FILE), &checkpoint.state_hash))
@@ -458,10 +460,10 @@ pub(crate) fn hashes_to(path: &Path, hash: &str) -> bool {
 }
 
 /// Next append lands here. The file may not exist yet.
-/// A live bundle that already ends in a checkpoint the save has is skipped, so a gzip that did
+/// An open bundle that already ends in a checkpoint the save has is skipped, so a gzip that did
 /// not finish cannot take the next round.
 pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
-    if let Some(path) = find_live_bundle(pack).filter(|path| !has_saved_checkpoint(pack, path)) {
+    if let Some(path) = find_open_bundle(pack).filter(|path| !has_saved_checkpoint(pack, path)) {
         return path;
     }
     let files = list_bundles(pack).unwrap_or_default();
@@ -469,10 +471,10 @@ pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
         parse_bundle_index(bundle).unwrap_or(0).saturating_add(1)
     });
     pack.join("state/journal")
-        .join(format!("bundle-{index:04}{LIVE}"))
+        .join(format!("bundle-{index:04}{OPEN}"))
 }
 
-/// The bundles under `state/journal`, in index order, a closed one over a live one. A bundle in
+/// The bundles under `state/journal`, in index order, a closed one over an open one. A bundle in
 /// the uncompressed JSONL of older rules is refused.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, Error> {
@@ -518,7 +520,7 @@ pub(crate) fn parse_bundle_index(bundle: &str) -> Option<u32> {
     let rest = bundle.strip_prefix("bundle-")?;
     let digits = rest
         .strip_suffix(CLOSED)
-        .or_else(|| rest.strip_suffix(LIVE))?;
+        .or_else(|| rest.strip_suffix(OPEN))?;
     if digits.len() != 4 || !digits.chars().all(|ch| ch.is_ascii_digit()) {
         return None;
     }
@@ -556,7 +558,7 @@ mod tests {
     /// Decode each line of `text`, one bundle, and encode it again from the cursor it starts at.
     /// Skimming each line moves a cursor the same way.
     fn round_trip(text: &str) -> Vec<Record> {
-        let (mut read, mut skimmed) = (Cursor::unread(), Cursor::unread());
+        let (mut read, mut skimmed) = (Cursor::default(), Cursor::default());
         let entries: Vec<Record> = (text.lines())
             .map(|stored| {
                 let entry = line::decode(stored, &mut read).unwrap();
@@ -611,9 +613,9 @@ mod tests {
     }
 
     #[test]
-    fn a_committed_frame_reads_back_with_its_chain_and_check_and_a_torn_one_is_left_out() {
+    fn a_committed_line_reads_back_with_its_chain_and_check_and_a_torn_one_is_left_out() {
         let text = include_str!("../fixtures/round.jsonl");
-        let mut cursor = Cursor::unread();
+        let mut cursor = Cursor::default();
         let mut entries: Vec<Record> = (text.lines())
             .map(|stored| line::decode(stored, &mut cursor).unwrap())
             .collect();
@@ -623,43 +625,44 @@ mod tests {
             cursor: line::read_start(text.lines().next().unwrap()).unwrap(),
             last_check: None,
         };
-        let mut frames = commit(&mut entries, "blake2s:dd", &mut tip).unwrap();
-        let (lines, end) = line::decode_frames(&frames).unwrap();
-        assert_eq!(end, frames.len());
+        let mut encoded = commit(&mut entries, "blake2s:dd", &mut tip).unwrap();
+        let (lines, end) = line::decode_open_bundle(&encoded).unwrap();
+        assert_eq!(end, encoded.len());
         let stored: String = lines.iter().map(|(stored, _)| stored.as_str()).collect();
         assert_eq!(stored, text);
-        assert!(line::ends_with_checkpoint(&frames));
-        let mut unmarked = frames.clone();
+        assert!(line::ends_with_checkpoint(&encoded));
+        let mut unmarked = encoded.clone();
         unmarked[0] ^= 1;
-        let refused = line::decode_frames(&unmarked).unwrap_err();
+        let refused = line::decode_open_bundle(&unmarked).unwrap_err();
         assert!(refused.contains("checkpoint mark"), "{refused}");
         let Record::Change(first) = &entries[0] else {
             panic!("not a change line");
         };
         assert_eq!(lines[0].1, line::compute_check(&first.chain, "blake2s:dd"));
         assert!(
-            frames.len() < text.len(),
+            encoded.len() < text.len(),
             "{} of {}",
-            frames.len(),
+            encoded.len(),
             text.len()
         );
-        frames.extend(br#"{"torn":"#);
-        let (torn, end) = line::decode_frames(&frames).unwrap();
-        assert_eq!((torn.len(), end), (3, frames.len() - 8));
-        let last = frames.len() - 9;
-        frames[last] ^= 0xff;
-        assert!(line::decode_frames(&frames[..frames.len() - 8]).is_err());
+        encoded.extend(br#"{"torn":"#);
+        let (torn, end) = line::decode_open_bundle(&encoded).unwrap();
+        assert_eq!((torn.len(), end), (3, encoded.len() - 8));
+        let last = encoded.len() - 9;
+        encoded[last] ^= 0xff;
+        assert!(line::decode_open_bundle(&encoded[..encoded.len() - 8]).is_err());
     }
 
     #[test]
-    fn each_frame_inflates_against_only_the_bundle_text_before_it() {
+    fn each_open_line_inflates_against_only_the_bundle_text_before_it() {
         use std::io::Read as _;
         let text = include_str!("../fixtures/round.jsonl");
         let first = format!("{}\n", text.lines().next().unwrap());
-        let frame = line::encode_frame(&[], first.as_bytes(), "0011223344556677").unwrap();
-        let header = frame.iter().position(|byte| byte & 0x80 == 0).unwrap() + 1;
+        let encoded =
+            line::encode_for_open_bundle(&[], first.as_bytes(), "0011223344556677").unwrap();
+        let header = encoded.iter().position(|byte| byte & 0x80 == 0).unwrap() + 1;
         let mut inflated = String::new();
-        flate2::read::DeflateDecoder::new(&frame[header + 8..])
+        flate2::read::DeflateDecoder::new(&encoded[header + 8..])
             .read_to_string(&mut inflated)
             .unwrap();
         assert_eq!(inflated, first);
@@ -671,7 +674,7 @@ mod tests {
             r#"{"kind":"change","rules_rev":38,"state_rev_before":0}"#,
             r#"{"start":{"rules_rev":38,"state_rev":0,"round_index":0,"chain":""}}"#,
         ] {
-            let refused = line::decode(old, &mut Cursor::unread()).unwrap_err();
+            let refused = line::decode(old, &mut Cursor::default()).unwrap_err();
             assert!(matches!(refused, DecodeError::RulesRev), "{old}");
         }
         let start = r#""start":{"rules_rev":39,"state_rev":0,"round_index":0,"chain":""}"#;
@@ -686,7 +689,7 @@ mod tests {
                 "checkpoint",
             ),
         ] {
-            let Err(DecodeError::Diverged(detail)) = line::decode(&stored, &mut Cursor::unread())
+            let Err(DecodeError::Diverged(detail)) = line::decode(&stored, &mut Cursor::default())
             else {
                 panic!("{stored} read");
             };

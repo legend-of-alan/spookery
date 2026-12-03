@@ -57,7 +57,7 @@ impl PendingLine {
     ) -> Result<(), Reason> {
         world.bump_state_rev()?;
         round.memories = world.list_memories().cloned().collect();
-        round.shown = round.hash_shown();
+        round.shown_hash = round.hash_shown();
         round.effects = Vec::new();
         round.refused = Vec::new();
         round.memories = Vec::new();
@@ -113,11 +113,11 @@ impl PendingLine {
     }
 }
 
-/// The last line a rules check reached: its round, its `state_rev`, the `pack_rev` its rounds ran
+/// The last line a verification reached: its round, its `state_rev`, the `pack_rev` its rounds ran
 /// under, and its chain hash.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RulesCheckedRef {
+pub(crate) struct VerifiedRef {
     pub(crate) round_index: u64,
     pub(crate) state_rev: u64,
     pub(crate) pack_rev: String,
@@ -146,8 +146,8 @@ pub enum Step {
 }
 
 /// One round of a change line: what it was given, which verification plays again, and what it
-/// showed. A round read back from the journal holds its inputs and `shown`, the hash of what it
-/// showed, and not the effects, refusals, dice, steps and memories themselves.
+/// showed. A round read back from the journal holds its inputs and `shown_hash`, the hash of what
+/// it showed, and not the effects, refusals, dice, steps and memories themselves.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct RoundRecord {
     pub round_index: u64,
@@ -168,7 +168,8 @@ pub struct RoundRecord {
     /// Lines for this round.
     pub memories: Vec<change::MemoryLine>,
     /// The hash of what the round showed, as `hash_shown` gives it. Empty when it showed nothing.
-    pub shown: String,
+    #[serde(rename = "shown")]
+    pub shown_hash: String,
 }
 
 impl RoundRecord {

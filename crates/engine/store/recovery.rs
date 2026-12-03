@@ -17,12 +17,12 @@ pub(crate) fn recover(root: &Path, write: &WriteGuard) -> Result<(), Reason> {
     Ok(())
 }
 
-/// Close every live bundle that ends in a checkpoint the save has: gzip its lines.
-/// When the gzip is already complete, only the uncompressed file is removed. A bundle whose
+/// Close every open bundle that ends in a checkpoint the save has: gzip its lines.
+/// When the gzip is already complete, only the open bundle is removed. A bundle whose
 /// checkpoint file is missing stays open, and the next commit writes that file and closes it.
 pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(), Reason> {
     let mut failed = Ok(());
-    for bundle in list_uncompressed(root) {
+    for bundle in list_open_bundles(root) {
         if journal::read_trailing_checkpoint(&bundle).is_none() {
             continue;
         }
@@ -36,11 +36,11 @@ pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(),
 fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     let name = bundle.file_name().unwrap_or_default().to_string_lossy();
     let lines = journal::read_bundle_lines(&name, bundle).map_err(|error| error.reason)?;
-    let bytes: String = lines.into_iter().map(|(stored, _)| stored).collect();
-    let bytes = bytes.into_bytes();
-    let gz = bundle.with_file_name(name.replace(journal::LIVE, journal::CLOSED));
+    let text: String = lines.into_iter().map(|(stored, _)| stored).collect();
+    let bytes = text.into_bytes();
+    let gz = bundle.with_file_name(name.replace(journal::OPEN, journal::CLOSED));
     if matches_gz(&gz, &bytes) {
-        return remove_uncompressed(bundle);
+        return remove_open_bundle(bundle);
     }
     if !journal::has_saved_checkpoint(root, bundle) || !matches_checkpoint(root, bundle) {
         return Ok(());
@@ -50,7 +50,7 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     fs::write(&tmp, gz_bytes).map_err(refuse_io)?;
     fsync_file(&tmp)?;
     rename(&tmp, &gz)?;
-    remove_uncompressed(bundle)
+    remove_open_bundle(bundle)
 }
 
 fn matches_checkpoint(root: &Path, bundle: &Path) -> bool {
@@ -61,17 +61,17 @@ fn matches_checkpoint(root: &Path, bundle: &Path) -> bool {
     journal::hashes_to(&checkpoint_path, &checkpoint.state_hash)
 }
 
-fn matches_gz(gz: &Path, uncompressed: &[u8]) -> bool {
+fn matches_gz(gz: &Path, text: &[u8]) -> bool {
     if !gz.is_file() {
         return false;
     }
     let Ok(bytes) = fs::read(gz) else {
         return false;
     };
-    journal::gunzip_bytes(&bytes).ok().as_deref() == Some(uncompressed)
+    journal::gunzip_bytes(&bytes).ok().as_deref() == Some(text)
 }
 
-fn remove_uncompressed(bundle: &Path) -> Result<(), Reason> {
+fn remove_open_bundle(bundle: &Path) -> Result<(), Reason> {
     fs::remove_file(bundle).map_err(refuse_io)?;
     if let Some(parent) = bundle.parent() {
         fsync_dir(parent)?;
@@ -79,7 +79,7 @@ fn remove_uncompressed(bundle: &Path) -> Result<(), Reason> {
     Ok(())
 }
 
-fn list_uncompressed(root: &Path) -> Vec<PathBuf> {
+fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
     let dir = root.join("state/journal");
     let Ok(entries) = fs::read_dir(&dir) else {
         return Vec::new();
@@ -90,7 +90,7 @@ fn list_uncompressed(root: &Path) -> Vec<PathBuf> {
         let Some(file) = file.to_str() else {
             continue;
         };
-        if file.ends_with(journal::LIVE) && journal::parse_bundle_index(file).is_some() {
+        if file.ends_with(journal::OPEN) && journal::parse_bundle_index(file).is_some() {
             bundles.push(entry.path());
         }
     }
@@ -99,12 +99,12 @@ fn list_uncompressed(root: &Path) -> Vec<PathBuf> {
 }
 
 fn cut_torn_end(root: &Path) -> Result<(), Reason> {
-    let Some(path) = journal::find_live_bundle(root) else {
+    let Some(path) = journal::find_open_bundle(root) else {
         return Ok(());
     };
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let len = fs::metadata(&path).map_err(refuse_io)?.len() as usize;
-    let Ok((_, end)) = journal::read_live_lines(&name, &path) else {
+    let Ok((_, end)) = journal::read_open_lines(&name, &path) else {
         return Ok(());
     };
     if end == len {

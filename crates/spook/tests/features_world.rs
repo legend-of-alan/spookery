@@ -28,8 +28,8 @@ mod replay;
 #[path = "steps/rules.rs"]
 mod rules;
 
-#[path = "steps/rules_check.rs"]
-mod rules_check;
+#[path = "steps/verification.rs"]
+mod verification;
 
 #[path = "steps/items.rs"]
 mod items;

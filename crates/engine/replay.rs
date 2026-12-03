@@ -1,15 +1,15 @@
 //! Walk the journal and rebuild the state it records from its rows, verify the journal, and find
-//! the lines a rules check plays again.
+//! the lines verification plays again.
 
-pub(crate) mod rules_check;
+pub(crate) mod stretch;
 pub mod verification;
 
 use std::path::Path;
 
-use crate::checker;
 use crate::diagnostic::{self, Diagnostic};
 use crate::game::{self, Save};
 use crate::hash::compute_blake2s_tagged;
+use crate::verifier;
 
 use crate::session;
 use crate::store;
@@ -113,8 +113,8 @@ impl std::fmt::Display for Divergence {
 
 impl std::error::Error for Divergence {}
 
-impl From<checker::Failure> for Divergence {
-    fn from(failure: checker::Failure) -> Self {
+impl From<verifier::Failure> for Divergence {
+    fn from(failure: verifier::Failure) -> Self {
         build_line_divergence(failure.state_rev, failure.round_index, failure.detail)
     }
 }
@@ -271,7 +271,7 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
     let mut played = Vec::new();
     if crate::loader::hash(root)? == session.world().pack_rev {
         let read_base = || verification::read_base(root);
-        let stretch = rules_check::find_stretch(root, None, read_base).map_err(Reason::from)?;
+        let stretch = stretch::find(root, None, read_base).map_err(Reason::from)?;
         let has_round = |lines: &[records::Record]| {
             (lines.iter()).any(
                 |line| matches!(line, records::Record::Change(line) if !line.rounds.is_empty()),
@@ -283,7 +283,7 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
                 let effects = round.effects.iter().cloned();
                 played.extend(effects.map(|effect| (round.round_index, effect)));
             };
-            let _ = checker::run_with(&stretch.lines, stretch.save, defs, &mut keep);
+            let _ = verifier::run_with(&stretch.lines, stretch.save, defs, &mut keep);
         }
     }
     let effects: Vec<_> = (played.iter())
@@ -292,12 +292,12 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
     Ok(session.render_effects_and_meters(&effects))
 }
 
-/// `session` with the rows of each live record past its save put in. The second value is
-/// whether any record was.
-pub(crate) fn apply_live_records(
+/// `session` with the rows of each record in the open bundle past its save put in. The second
+/// value is whether any record was.
+pub(crate) fn apply_open_records(
     session: session::Session<()>,
 ) -> Result<(session::Session<()>, bool), Error> {
-    let entries = journal::read_live_records(session.root())?;
+    let entries = journal::read_open_records(session.root())?;
     let root = session.root().to_path_buf();
     let (mut now, defs) = session.into_instance().into_parts();
     let base_rev = now.state_rev;
@@ -369,7 +369,7 @@ fn check_sequence(entries: &[records::Record], cap: u64, base_bytes: &[u8]) -> R
 }
 
 /// `save` with `entry` replayed: a change line's rows put in and its `state_rev` checked, and on a
-/// live line its state check, or a checkpoint's hash checked. No rule runs.
+/// line of the open bundle its state check, or a checkpoint's hash checked. No rule runs.
 pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, Error> {
     match entry {
         records::Record::Change(record) => {

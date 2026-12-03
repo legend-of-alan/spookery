@@ -146,7 +146,7 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
     }
 }
 
-/// The on-disk save is a checkpoint. Later live records still have to be replayed.
+/// The on-disk save is a checkpoint. Later records in the open bundle still have to be replayed.
 fn has_later_records(live: &[records::Record], save: &Save) -> bool {
     live.iter().any(|entry| match entry {
         records::Record::Checkpoint(_) => false,
@@ -169,7 +169,7 @@ pub(crate) fn load(
         ]
     })?;
     let mut save = parse(text)?;
-    let live = journal::read_live_records(root).unwrap_or_default();
+    let live = journal::read_open_records(root).unwrap_or_default();
     let mut diagnostics = diagnose_text(&save, bytes);
     if let Some(diagnostic) = find_rev_mismatch(root, find_tip_pack_rev(&live, &save), bytes) {
         diagnostics.insert(0, diagnostic);

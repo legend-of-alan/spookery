@@ -1,4 +1,4 @@
-//! The rules check: play the recorded rounds of a stretch of the journal again under the pack's
+//! Verification: play the recorded rounds of a stretch of the journal again under the pack's
 //! defs, and compare what they showed and changed with what the journal records.
 
 use std::collections::BTreeMap;
@@ -8,22 +8,22 @@ use crate::game::{self, Presence, Save};
 use crate::pack_defs::PackDefs;
 use crate::round;
 use crate::round::stages::record;
-use crate::store::records::{self, PendingLine, RoundRecord, RulesCheckedRef};
+use crate::store::records::{self, PendingLine, RoundRecord, VerifiedRef};
 use crate::store::rows;
 use crate::Reason;
 
-/// A rules check to run: the lines past the last one, the save they start from, the defs to play
-/// them under, and the line the check reaches. Building one reads the journal. Running it does no
+/// A verification to run: the lines past the last verified one, the save they start from, the defs
+/// to play them under, and the line it reaches. Building one reads the journal. Running it does no
 /// I/O, so it may run on any thread.
-pub struct RulesCheck {
+pub struct Verification {
     pub(crate) lines: Vec<records::Record>,
     pub(crate) save: Save,
     pub(crate) defs: Arc<PackDefs>,
-    pub(crate) reached_ref: RulesCheckedRef,
+    pub(crate) reached_ref: VerifiedRef,
 }
 
-impl RulesCheck {
-    /// Run the check. It starts no thread and does no I/O.
+impl Verification {
+    /// Run the verification. It starts no thread and does no I/O.
     pub fn run(self) -> Verdict {
         Verdict {
             failure: run(&self.lines, self.save, self.defs).err(),
@@ -32,13 +32,13 @@ impl RulesCheck {
     }
 }
 
-/// A rules check that has run: the line it reaches, and what it did not reproduce, if anything.
+/// A verification that has run: the line it reaches, and what it did not reproduce, if anything.
 pub struct Verdict {
-    pub(crate) reached_ref: RulesCheckedRef,
+    pub(crate) reached_ref: VerifiedRef,
     pub(crate) failure: Option<Failure>,
 }
 
-/// A recorded line or round the rules check did not reproduce: the line's `state_rev`, the
+/// A recorded line or round verification did not reproduce: the line's `state_rev`, the
 /// round, and what differed. It displays as the line printed for whoever runs the pack.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Failure {
@@ -101,7 +101,7 @@ pub(crate) fn run_with(
             PendingLine::new(instance.world()).map_err(|code| fail(None, code.to_string()))?;
         for recorded in &line.rounds {
             let round_index = Some(recorded.round_index);
-            check_round(&mut instance, &mut pending, recorded, on_round)
+            verify_round(&mut instance, &mut pending, recorded, on_round)
                 .map_err(|detail| fail(round_index, detail))?;
         }
         let built = pending.build_line(instance.world());
@@ -131,7 +131,7 @@ pub(crate) fn run_with(
 
 /// Play `recorded` again on `instance`, add it to `pending`, and compare the hash of what it
 /// showed. `Err` says what differed.
-fn check_round(
+fn verify_round(
     instance: &mut game::Instance,
     pending: &mut PendingLine,
     recorded: &RoundRecord,
@@ -162,8 +162,8 @@ fn check_round(
     );
     played.map_err(|code: Reason| code.to_string())?;
     let replayed = pending.rounds().last().expect("the round joined the line");
-    let shown = replayed.shown.clone();
-    if shown == recorded.shown {
+    let shown_hash = replayed.shown_hash.clone();
+    if shown_hash == recorded.shown_hash {
         return Ok(());
     }
     let render = |shown: &str| {
@@ -175,8 +175,8 @@ fn check_round(
     };
     Err(format!(
         "what it showed differed: recorded {} replayed {} ({} effects, {} refused)",
-        render(&recorded.shown),
-        render(&shown),
+        render(&recorded.shown_hash),
+        render(&shown_hash),
         counts.0,
         counts.1,
     ))

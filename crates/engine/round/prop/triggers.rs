@@ -33,7 +33,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
 use super::support::{
-    arb_rounds, assert_rules_check_passes, build_runner_config, play_rounds, TempPack,
+    arb_rounds, assert_verification_passes, build_runner_config, play_rounds, TempPack,
 };
 use crate::testing::copy_pack;
 
@@ -101,7 +101,7 @@ fn assert_triggers_stop(
     for record in round_records {
         flags = check_round(record, rules, max, flags, count_rowan_oil_gains(record))?;
     }
-    assert_rules_check_passes(pack)
+    assert_verification_passes(pack)
 }
 
 /// How many of the round's actions left rowan with more lamp oil, in order. A trigger pass
