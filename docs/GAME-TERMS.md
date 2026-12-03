@@ -1,6 +1,6 @@
 # Game terms
 
-Game terms for players and pack authors. Code and docs use these words in this sense. The [glossary](../GLOSSARY.md) is the word each concept gets in code and docs, and the words not to substitute for it.
+Game terms for players and pack authors. Code and docs use these words in this sense. The [glossary](../GLOSSARY.md) lists the word each concept gets in code and docs, and the words not to substitute for it.
 
 
 | Term | Meaning |

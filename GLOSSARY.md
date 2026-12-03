@@ -1,6 +1,6 @@
 # Spookery
 
-The one word each concept gets in code and docs, and the words not to substitute for it. A word under _Avoid_ must not replace its entry's term for that concept, but is fine with another meaning. [Style guide](docs/STYLE-GUIDE.md) Naming rule 19 points here, and [game terms](docs/GAME-TERMS.md) explains the game's words for players and pack authors.
+This glossary gives the one word each concept gets in code and docs, and the words not to substitute for it. [Style guide](docs/STYLE-GUIDE.md) Naming rule 19 says how to use it, and [game terms](docs/GAME-TERMS.md) explains the game's words for players and pack authors.
 
 ## Language
 
@@ -14,7 +14,7 @@ _Avoid_: owner, carrier, holder, bearer, held
 Plain data on an **entity**, as a Bevy [Component](https://docs.rs/bevy_ecs/0.20.1/bevy_ecs/component/trait.Component.html) is, with at most one value of each component on an entity.
 
 **Entity kind**:
-What an **entity** is: actor, place, path, story or world.
+What an **entity** is: **actor**, **place**, path, story or world.
 _Avoid_: collection, type
 
 **KINDS**:
@@ -37,7 +37,7 @@ The ids of the **entities** that exist, as the **save** lists them.
 _Avoid_: alive, spawned
 
 **Start value**:
-A **def** field that **spawn** copies into the **save**, which owns it from then on. Not a rule's `start:` phase.
+A **def** field that **spawn** copies into the **save**, which owns it from then on. Not a rule's `start:` block.
 _Avoid_: starting value
 
 **Shared value**:
@@ -57,7 +57,7 @@ Where an **actor** is.
 _Avoid_: location
 
 **Item**:
-A pack item, and nothing else.
+An object the pack defines. Nothing else is an item.
 _Avoid_: thing, stuff, gear, inventory
 
 **Meter**:
@@ -68,7 +68,7 @@ _Avoid_: stat, counter, gauge, attribute
 A yes-or-no value an **entity** carries.
 
 **Modifier**:
-A change to one **actor**'s **meter** that lasts a while, then expires.
+A temporary addition to one **actor**'s **meter**, which expires after its ticks.
 _Avoid_: buff
 
 **Tick**:
@@ -85,7 +85,7 @@ _Avoid_: table
 A **session**'s world and the **defs** the world is read against.
 
 **Rollback**:
-What a world needs from its live state to run a round and undo it: the entity id and kind types, the report type, the **WorldAccess** key, Progress, and the undo histories. The **save** type is the game's, not the rollback's.
+What a world needs from its live state to run a round and undo it: the entity id and kind types, the report type, the **WorldAccess** key, Progress, and the undo histories. The `Save` type is the game's, not the rollback's.
 
 **WorldAccess**:
 The value that opens a Reader or a Writer to a world, which only the game module builds. Not Bevy's Access, which tracks what a query reads and writes.
@@ -103,7 +103,7 @@ What a player plays.
 _Avoid_: move, act
 
 **Intent**:
-A queued **verb**.
+A queued **verb** or habit.
 _Avoid_: proposal, order
 
 **Source**:
@@ -122,7 +122,7 @@ _Avoid_: seat, table
 A hold on a network resource.
 
 **Role**:
-A player character's actor id, or the GM, as `Pc(ActorId)` or `Gm`.
+A player character's **actor** id, or the GM, as `Pc(ActorId)` or `Gm`.
 
 **Message**:
 One wire text.
@@ -146,7 +146,6 @@ _Avoid_: deliver, delivery
 
 **Plain**:
 Unstyled output only, as in `spook play --plain`.
-_Avoid_: plain (for compression)
 
 ### Packs and rules
 
@@ -183,11 +182,11 @@ Whether a rule fires on a **verb**, a habit or a **change**, as a rule's `Kind` 
 _Avoid_: when (past the pack edge)
 
 **Effect**:
-A checked **change** to the world, produced from an **intent**.
+A checked edit to the world, produced from an **intent**.
 _Avoid_: mutation, modification, update
 
 **Change**:
-One edit to the world that an **effect** makes, which a change rule fires on.
+One **row** a round changed, with its value before and after, which a change rule fires on.
 _Avoid_: mutation, modification, update
 
 **Move**:
@@ -224,7 +223,7 @@ Compare fixed data, such as a pack, **save**, journal or input, against a fixed 
 _Avoid_: validate, checker
 
 **Lint**:
-A pack rule that a **check** applies.
+One **check** that a pack's files must pass.
 
 **Eval**:
 Resolve live values, then compute or judge a pack's expression or **cond**, as in `roll_number` and `eval_all`.
@@ -239,19 +238,18 @@ One finding that a **check** or **lint** reports, with its **severity**.
 _Avoid_: problem, diag, diags
 
 **Severity**:
-Error or warning.
+Whether a **diagnostic** is an error or a warning.
 _Avoid_: error (as a severity)
 
 **Refusal**:
-The answer that an **intent** or **command** may not happen, with its text in `Refusal.message`.
+The answer that an **intent** or **command** may not happen.
 _Avoid_: reject, deny, fail, detail
 
 **Reason**:
 Why something was refused or flagged.
 
 **Code**:
-A number or an enum, never a string.
-_Avoid_: code (as a string)
+The number or enum that names a **reason**, never a string.
 
 **Fault**:
 A failure underneath the engine, such as a disk or fsync failing. A fault causes an **error**, and neither is a **refusal**.
@@ -268,7 +266,7 @@ The value code returns for a **fault** or a bad input, a Rust `Err` or a **Reaso
 The live world file.
 
 **Commit**:
-Make a round, a record, a **save** or a wire write final. Commit covers all of these.
+Make a round, a record, a **save** or a wire write final.
 _Avoid_: seal, settle
 
 **Line**:
@@ -285,7 +283,7 @@ _Avoid_: delta
 The rounds a **session** has played and not yet **committed**.
 
 **Checkpoint**:
-A journal record that stamps a durable snapshot of the world, and the snapshot file it stamps.
+A journal record that stamps a durable copy of the world, and the file that holds that copy.
 _Avoid_: snapshot, mark
 
 **Latest checkpoint ref**:
@@ -296,7 +294,7 @@ The last **line** a **verification** passed.
 
 **Open bundle**:
 The journal bundle the next **line** goes to, each line deflated against the lines before it.
-_Avoid_: live bundle, uncompressed
+_Avoid_: live bundle, uncompressed, plain
 
 **State check**:
 The 16-hex hash an **open bundle**'s line stores of its chain and the **save** hash it reaches.
@@ -314,7 +312,7 @@ The **save** the replay starts from. A **meter**'s base is a different concept.
 ### Verbs in code
 
 **Handle**:
-Receive and act on a **message** or event.
+Act on a **message** or event that arrives.
 _Avoid_: on_, receive_
 
 **Handler**:
@@ -342,7 +340,7 @@ Set up a singleton, or a value after it is created.
 _Avoid_: initialize
 
 **Poll**:
-One non-blocking check for a ready value, as in std and tokio `Poll`.
+One non-blocking try for a ready value, as in std and tokio `Poll`.
 
 **Wait**:
 Loop until a condition holds, as in `wait_until`.
@@ -355,6 +353,7 @@ Take bytes, records or state as stored, with no **compile** step, as in `read_sa
 
 **Parse**:
 Turn text into a typed value, such as pack YAML or JSON into its typed source form.
+_Avoid_: decode
 
 **Compile**:
 Turn the typed source form into the engine's loaded form.
@@ -364,7 +363,7 @@ Assemble any other value, as a builder does.
 
 **Emit**:
 Turn a value into text in a format such as YAML or JSON.
-_Avoid_: convert, dump
+_Avoid_: convert, dump, encode
 
 **Write**:
 Put bytes or text into a file or stream.
@@ -376,18 +375,16 @@ _Avoid_: convert, dump
 
 **Encode**:
 Turn a value into a byte format. JSON and YAML use `to_json`, or **emit**.
-_Avoid_: encode (for text)
 
 **Decode**:
 Turn a byte format back into a value. JSON and YAML use `from_json`, or **parse**.
-_Avoid_: decode (for text)
 
 **Get**:
-A keyed lookup into loaded data, as `HashMap::get`: `get_<thing>`, a bare `get` when the receiver or module already says what's fetched, or a typed `get::<T>()` as the ECS stores do. Not a field getter, which stays a noun.
+Fetch by key from loaded data, as `HashMap::get` does. Naming rule 2 says how to spell one.
 _Avoid_: lookup
 
 **Find**:
-A search by predicate.
+Return what matches a predicate.
 _Avoid_: search, locate, scan
 
 **Resolve**:
