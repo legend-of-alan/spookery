@@ -7,6 +7,7 @@ Guidance for coding agents.
 - For design and refactors, read [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - For design and refactors of the engine, also read [docs/ENGINE-ARCHITECTURE.md](docs/ENGINE-ARCHITECTURE.md).
 - [CONTRIBUTING.md](CONTRIBUTING.md) for issue labels, PR titles and CI.
+- State guidance as positive assertions of what we aim for. Use a negative only for a real design constraint, and guard against a past decision only when explicitly instructed.
 
 Spookery is a Rust workspace that hosts a "pack" (a folder of YAML rules and Markdown pages) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
 
