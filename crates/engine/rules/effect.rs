@@ -2,10 +2,9 @@
 
 use std::fmt;
 
-use serde::de::Error as _;
 use serde::ser::Error as _;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::{Map, Value};
+use serde::{Serialize, Serializer};
+use serde_json::Value;
 
 use crate::ecs;
 use crate::entity;
@@ -33,8 +32,8 @@ impl fmt::Display for Effect {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Kind {
     Meter {
         #[serde(rename = "entity")]
@@ -49,7 +48,7 @@ pub enum Kind {
         entity_id: entity::Id,
         id: String,
         delta: i64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip_serializing_if = "Option::is_none")]
         max: Option<i64>,
     },
     /// One application of modifier `id`, of magnitude `add`, to an actor, lasting `ticks`.
@@ -75,14 +74,14 @@ pub enum Kind {
         from: Position,
         to: Position,
         /// Exact tick of a timed arrival. Instant moves leave this empty.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip_serializing_if = "Option::is_none")]
         arrived_at: Option<u64>,
     },
     Memory {
         #[serde(rename = "actor")]
         actor_id: ActorId,
         tags: Vec<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
     Flag {
@@ -97,7 +96,7 @@ pub enum Kind {
         note_id: String,
         #[serde(rename = "to")]
         to_ids: Vec<ActorId>,
-        #[serde(rename = "place", default, skip_serializing_if = "Option::is_none")]
+        #[serde(rename = "place", skip_serializing_if = "Option::is_none")]
         place_id: Option<PlaceId>,
         text: String,
     },
@@ -121,42 +120,6 @@ impl Serialize for Effect {
             fields.shift_insert(1, "as".into(), actor_id.to_string().into());
         }
         fields.serialize(serializer)
-    }
-}
-
-/// Reads what `serialize` writes. A `kind` the engine does not run is `UNKNOWN_EFFECT`.
-impl<'de> Deserialize<'de> for Effect {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut fields = Map::deserialize(deserializer)?;
-        let actor_id = fields
-            .shift_remove("as")
-            .map(ActorId::deserialize)
-            .transpose()
-            .map_err(D::Error::custom)?;
-        let intent_id = fields
-            .shift_remove("intent")
-            .ok_or_else(|| D::Error::missing_field("intent"))?;
-        let intent_id = String::deserialize(intent_id).map_err(D::Error::custom)?;
-        let variant = fields
-            .get("kind")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        let kind = Kind::deserialize(Value::Object(fields)).map_err(|err| {
-            let unknown = variant.is_some_and(|variant| {
-                err.to_string()
-                    .starts_with(&format!("unknown variant `{variant}`"))
-            });
-            if unknown {
-                D::Error::custom(Reason::UnknownEffect)
-            } else {
-                D::Error::custom(err)
-            }
-        })?;
-        Ok(Effect {
-            kind,
-            actor_id,
-            intent_id,
-        })
     }
 }
 

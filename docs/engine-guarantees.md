@@ -396,8 +396,7 @@ connection dropped. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
 is a message over 8 KiB, and the connection stays up. `SCHEMA` is a command the
 hello did not list. `NOT_IN_SPEC` is a full rule id used as a verb, an address
 that is not loopback, or a verb no rule matches, which is refused before the
-round so the turn is kept. `UNKNOWN_EFFECT` is
-a journal effect the engine does not run. `INELIGIBLE` is an NPC's habit in a round
+round so the turn is kept. `INELIGIBLE` is an NPC's habit in a round
 where an intent the GM queued for that NPC already landed. `NO_EXIT` is a missing exit.
 `BUSY` is an intent from a busy actor.
 
