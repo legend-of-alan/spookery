@@ -12,7 +12,7 @@ use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
-use crate::store::rows::{self, Entries, Rows};
+use crate::store::rows::{self, Rows};
 use crate::Reason;
 
 /// The line a session has not committed yet: the rounds played since the last line, the rows they
@@ -201,7 +201,7 @@ pub struct ChangeRecord {
     pub state_rev_after: u64,
     pub rounds: Vec<RoundRecord>,
     pub rows: Rows,
-    pub entries: Entries,
+    pub entries: rows::Entries,
     pub check: String,
     pub prev: String,
     pub chain: String,
