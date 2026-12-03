@@ -84,14 +84,6 @@ async fn a_recorded_round_that_verification_plays_differently(world: &mut World)
     world.scratch = "round 1".to_string();
 }
 
-#[when(expr = "what round {int} showed is changed in its record")]
-fn what_round_n_showed_is_changed(world: &mut World, round_index: u64) {
-    spookery_engine::testing::journal::change_what_round_showed(
-        host::find_pack(world),
-        round_index,
-    );
-}
-
 #[then(expr = "spook round says once that verification failed at round {int}")]
 fn spook_round_says_verification_failed(world: &mut World, round_index: u64) {
     let round = format!(" round {round_index}: what it showed differed");

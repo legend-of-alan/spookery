@@ -112,14 +112,6 @@ fn round_1s_intents_are_taken_out(world: &mut World) {
     });
 }
 
-#[when(expr = "what round {int} showed is changed in its line")]
-fn what_round_n_showed_is_changed(world: &mut World, round_index: u64) {
-    spookery_engine::testing::journal::change_what_round_showed(
-        host::find_pack(world),
-        round_index,
-    );
-}
-
 #[then(expr = "the host says verification failed at round {int}")]
 async fn the_host_says_verification_failed(world: &mut World, round_index: u64) {
     let want = format!("verification failed: state_rev {round_index} round {round_index}: ");

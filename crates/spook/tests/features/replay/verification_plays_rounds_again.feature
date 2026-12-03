@@ -48,7 +48,7 @@ Feature: Verification plays rounds again
     Given a docks table
     And each journal line holds 3 rounds
     When a session plays 4 rounds and is killed
-    And what round 2 showed is changed in its record
+    And what round 2 showed is changed in its line
     And the operator tries a round
     Then the command exits 0
     And spook round says once that verification failed at round 2
