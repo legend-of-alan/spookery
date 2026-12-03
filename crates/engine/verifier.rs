@@ -150,7 +150,7 @@ fn verify_round(
         actors_present: recorded.actors_present.clone(),
     };
     let last_round_at = &recorded.last_round_at;
-    let mut counts = (0, 0);
+    let (mut effect_count, mut refusal_count) = (0, 0);
     let played = round::play(
         defs,
         &mut world,
@@ -158,8 +158,8 @@ fn verify_round(
         last_round_at,
         &recorded.intents,
         |round, time, queue| {
-            let replayed = record::take_round(round, time, queue, recorded.fast_forward);
-            counts = (replayed.effects.len(), replayed.refused.len());
+            let replayed = record::take_record(round, time, queue, recorded.fast_forward);
+            (effect_count, refusal_count) = (replayed.effects.len(), replayed.refused.len());
             on_round(&replayed);
             pending.push(&mut round.world, replayed)
         },
@@ -181,8 +181,8 @@ fn verify_round(
         "what it showed differed: recorded {} replayed {} ({} effects, {} refused)",
         render(&recorded.shown_hash),
         render(&shown_hash),
-        counts.0,
-        counts.1,
+        effect_count,
+        refusal_count,
     ))
 }
 
