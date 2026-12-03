@@ -113,3 +113,39 @@ fn build_starting_instance(instance: &game::Instance) -> Result<game::Instance, 
     spawn::run(defs, &mut world, &defs.list_entity_def_ids())?;
     Ok(instance)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::game::component;
+    use crate::store::journal;
+    use crate::store::records::Record;
+    use crate::testing;
+
+    #[test]
+    fn a_migrate_line_reads_back_with_the_pack_rev_and_the_rows_the_migrate_changed() {
+        let root = testing::copy_pack("docks", "migrate-line");
+        testing::play_empty_round(&root);
+        let stamina = "  - id: stamina\n    min: 0\n    base_cap: 10\n    max: 10\n    base: 6\n";
+        testing::append(&root.join("rules/meters.yaml"), stamina);
+        let before = testing::replay_world(&root);
+        super::pack(&root).unwrap();
+
+        let records = journal::read_records(&root).unwrap();
+        let Some(Record::Change(line)) = records.last() else {
+            panic!("the migrate wrote no change line: {records:?}");
+        };
+        assert!(line.rounds.is_empty(), "{line:?}");
+        let state_revs = (line.state_rev_before, line.state_rev_after);
+        assert_eq!(state_revs, (before.state_rev, before.state_rev + 1));
+        let pack_rev = crate::loader::hash(&root).unwrap();
+        assert_eq!(line.get_pack_rev(), Some(pack_rev.as_str()));
+        let actors = before.reader().query::<&component::ControlType>();
+        for (actor_id, _) in actors.iter() {
+            let row = line.entries.get(&format!("meters.{actor_id}"));
+            let added = row.and_then(|entries| entries.get("stamina"));
+            let want = serde_json::json!({ "base": 6, "offset": 0 });
+            assert_eq!(added, Some(&want), "{actor_id}: {:?}", line.entries);
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

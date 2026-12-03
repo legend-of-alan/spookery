@@ -27,37 +27,48 @@ Feature: Verification plays rounds again
     Then the command exits 0
     And stdout is empty
 
-  Scenario: A killed session loses only its pending rounds, and the next open runs the verification it missed
+  Scenario Outline: A killed session keeps the rounds a full line or a checkpoint committed, and the next open runs the verification it missed
     Given a docks table
-    And each journal line holds 3 rounds
-    When a session plays 4 rounds and is killed
-    Then round index is 3
+    And each journal line holds <line> rounds
+    And checkpoints are taken every <every> rounds
+    When a session plays <played> and is killed
+    Then round index is <kept>
     When the table is opened again
     And a pack file gains a byte
     And the operator runs migrate
     Then the command exits 0
     And stdout is empty
 
-  Scenario: A verification a crash missed fails when spook round opens the pack, and spook round says so once
+    Examples:
+      | line | every | played   | kept |
+      | 3    | 100   | 4 rounds | 3    |
+      | 5    | 2     | 3 rounds | 2    |
+
+  Scenario: A verification a crash missed plays every round of a line again when spook round opens the pack, and spook round says once where it failed
     Given a docks table
     And each journal line holds 3 rounds
     When a session plays 4 rounds and is killed
-    And what round 1 showed is changed in its record
+    And what round 2 showed is changed in its record
     And the operator tries a round
     Then the command exits 0
-    And spook round says once that verification failed at round 1
+    And spook round says once that verification failed at round 2
 
-  Scenario: A pack edit after a kill migrates and names the rounds no verification can play again
+  Scenario Outline: A pack edit after a kill migrates and names the rounds no verification can play again
     Given a docks table
     And one round has committed
-    When a session plays 2 rounds and is killed
+    When a session plays <played> and is killed
     And a pack file gains a byte
     And the operator runs migrate
     Then the command exits 0
-    And stdout says "rounds 2-3 were not verified"
+    And stdout says "<unverified> not verified"
     When the operator runs verify
     Then the command exits 0
-    And a line of stdout says "rounds 2-3 were not verified"
+    And a line of stdout says "<unverified> not verified"
+
+    Examples:
+      | played   | unverified      |
+      | 1 round  | round 2 was     |
+      | 2 rounds | rounds 2-3 were |
 
   Scenario: Divergence is named by verify and by spook round
     Given a recorded round that verification plays differently
