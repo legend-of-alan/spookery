@@ -556,7 +556,7 @@ pub(crate) fn set_budget(pack: &Path, key: &str, value: u64) {
 fn walk_rowan(
     pack: &Path,
     next_intents: Vec<spookery_protocol::QueueArgs>,
-) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
+) -> (engine::ecs::World<engine::Save>, Output) {
     let mut intents = vec![build_intent(
         "walk",
         "rowan",
@@ -599,9 +599,7 @@ pub(crate) fn count_rolled_reports(reports: &[engine::roll::Report], actor_id: &
 }
 
 /// The lamp oil on the Docks Shop's shelf.
-pub(crate) fn count_lamp_oil(
-    ecs_world: &spookery_engine::ecs::World<spookery_engine::Save>,
-) -> u32 {
+pub(crate) fn count_lamp_oil(ecs_world: &engine::ecs::World<engine::Save>) -> u32 {
     let shop = entity::Id::Place("docks_shop".into());
     let items = ecs_world.reader().get::<component::Item>(&shop);
     *items.get("lamp_oil").expect("lamp_oil missing")
@@ -613,7 +611,7 @@ pub(crate) fn run_queued(
     pack: &Path,
     present_actor_ids: &[&str],
     intents: Vec<spookery_protocol::QueueArgs>,
-) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
+) -> (engine::ecs::World<engine::Save>, Output) {
     let lock = spookery_engine::lock::take(pack).unwrap();
     let (mut session, _) =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));

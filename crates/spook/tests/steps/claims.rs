@@ -13,7 +13,7 @@ use super::host::{self, PlayerClient, Seat};
 /// Opens a player connection and claims Rowan. `claim_token` keeps the token and `last_seq` the
 /// `seq` of the view that ends the welcome.
 #[given(expr = "a player claimed rowan and got token t1")]
-async fn a_player_took_rowan(world: &mut World) {
+async fn a_player_holds_rowan(world: &mut World) {
     if world.live.is_none() {
         let pack = host::find_pack(world).to_path_buf();
         host::listen(world, &pack).await;
@@ -215,7 +215,7 @@ fn play_exits_0(world: &mut World) {
 }
 
 #[then(expr = "a new player can claim rowan")]
-async fn a_new_player_can_take_rowan(world: &mut World) {
+async fn a_new_player_can_hold_rowan(world: &mut World) {
     let reply = parse(&host::claim(world, "rowan").await);
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
 }
@@ -239,7 +239,7 @@ async fn play_shows_the_shop_again(world: &mut World) {
 }
 
 #[then(expr = "a player can claim and wait")]
-async fn a_player_can_take_rowan_and_wait(world: &mut World) {
+async fn a_player_can_hold_rowan_and_wait(world: &mut World) {
     host::release_probe_gm(world).await;
     let pack = host::find_pack(world).to_path_buf();
     host::seat_actor(world, &pack, "harbormouse").await;
