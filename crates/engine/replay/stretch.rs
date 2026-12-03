@@ -4,11 +4,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{apply_record, verification, Error};
+use super::{apply_record, Error};
 use crate::game::Save;
 use crate::loader;
 use crate::session;
-use crate::store::journal;
+use crate::store::journal::{self, refs};
 use crate::store::records::{self, ChangeRecord, VerifiedRef};
 use crate::store::save;
 use crate::verifier;
@@ -30,12 +30,12 @@ pub(crate) fn build_verification<Lock>(
     if loader::hash(root)? != *pack_rev {
         return Ok(None);
     }
-    let verified_ref = journal::read_verified_ref(root)?;
+    let verified_ref = refs::read_verified_ref(root)?;
     let state_rev = session.world().state_rev;
     if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
         return Ok(None);
     }
-    let read_base = || verification::read_base(root);
+    let read_base = || Ok(journal::read_base(root)?);
     let Some(stretch) = find(root, verified_ref.as_ref(), read_base)? else {
         return Ok(None);
     };

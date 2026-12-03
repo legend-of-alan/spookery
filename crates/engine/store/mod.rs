@@ -2,6 +2,7 @@
 
 use crate::Reason;
 
+pub(crate) mod bundle;
 pub(crate) mod durability;
 pub(crate) mod journal;
 pub(crate) mod line;

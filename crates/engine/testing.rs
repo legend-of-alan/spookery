@@ -88,12 +88,11 @@ pub mod journal {
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
+    pub use crate::store::bundle::{compute_check, gunzip_bytes, gzip_bytes};
     pub use crate::store::journal::{
-        find_latest_checkpoint, find_open_bundle, gunzip_bytes, gzip_bytes, list_bundles,
-        read_bundle_lines, read_records,
+        find_open_bundle, list_bundles, read_bundle_lines, read_records,
     };
-    pub use crate::store::line::compute_check;
-    pub use crate::store::records::Record;
+    pub use crate::store::records::{find_latest_checkpoint, Record};
 
     /// Keys of every round record, such as `round-0001`, in order.
     pub fn list_round_keys(pack: &Path) -> Vec<String> {
@@ -174,8 +173,7 @@ pub mod journal {
             let check = compute_check(&cursor.chain, &state_hash);
             let stored = format!("{stored}\n");
             encoded.extend(
-                crate::store::line::encode_for_open_bundle(&text, stored.as_bytes(), &check)
-                    .unwrap(),
+                crate::store::bundle::encode_open_line(&text, stored.as_bytes(), &check).unwrap(),
             );
             text.extend(stored.as_bytes());
         }
@@ -194,8 +192,7 @@ pub mod journal {
         let mut encoded = Vec::new();
         for (stored, check) in edited.split_inclusive('\n').zip(checks) {
             encoded.extend(
-                crate::store::line::encode_for_open_bundle(&before, stored.as_bytes(), &check)
-                    .unwrap(),
+                crate::store::bundle::encode_open_line(&before, stored.as_bytes(), &check).unwrap(),
             );
             before.extend(stored.as_bytes());
         }
@@ -214,8 +211,7 @@ pub mod journal {
         for ((entry, (stored, _)), state_hash) in entries.iter().zip(lines).zip(state_hashes) {
             let check = compute_check(entry.chain(), &state_hash);
             encoded.extend(
-                crate::store::line::encode_for_open_bundle(&before, stored.as_bytes(), &check)
-                    .unwrap(),
+                crate::store::bundle::encode_open_line(&before, stored.as_bytes(), &check).unwrap(),
             );
             before.extend(stored.as_bytes());
         }

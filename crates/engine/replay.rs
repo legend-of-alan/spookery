@@ -13,8 +13,8 @@ use crate::verifier;
 
 use crate::session;
 use crate::store;
+use crate::store::bundle;
 use crate::store::journal;
-use crate::store::line;
 use crate::store::lock::PackGuard;
 use crate::store::records::{self, ChangeRecord};
 use crate::store::rows;
@@ -209,13 +209,9 @@ pub fn apply_journal(
     if !pack.join("pack.yaml").is_file() {
         return Err(Error::Reason(Reason::NotInSpec));
     }
-    let base_path = pack.join(journal::BASE);
-    let base_bytes = if let Some(from) = from {
-        journal::read_save(&from.join(save::FILE))?
-    } else if base_path.exists() {
-        journal::read_save(&base_path)?
-    } else {
-        journal::read_save(&pack.join(save::FILE))?
+    let base_bytes = match from {
+        Some(from) => journal::read_save(&from.join(save::FILE))?,
+        None => journal::read_base(pack)?,
     };
     let base = save::parse_bytes(&base_bytes)?;
     let base_rev = base.state_rev;
@@ -270,7 +266,7 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
     journal::read_checked_records(root).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if crate::loader::hash(root)? == session.world().pack_rev {
-        let read_base = || verification::read_base(root);
+        let read_base = || Ok(journal::read_base(root)?);
         let stretch = stretch::find(root, None, read_base).map_err(Reason::from)?;
         let has_round = |lines: &[records::Record]| {
             (lines.iter()).any(
@@ -391,7 +387,7 @@ pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, 
             if !record.check.is_empty() {
                 let written = save::emit(&now)?.into_bytes();
                 let state_hash = compute_blake2s_tagged(&written);
-                if line::compute_check(&record.chain, &state_hash) != record.check {
+                if bundle::compute_check(&record.chain, &state_hash) != record.check {
                     return Err(build_change_divergence(record, "state_hash differed")
                         .with_replayed_bytes(written)
                         .into());

@@ -3,6 +3,7 @@
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 
+use crate::store::bundle;
 use crate::store::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
 use crate::store::journal;
 use crate::store::lock::WriteGuard;
@@ -46,7 +47,7 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");
-    let gz_bytes = journal::gzip_bytes(&bytes).map_err(refuse_io)?;
+    let gz_bytes = bundle::gzip_bytes(&bytes).map_err(refuse_io)?;
     fs::write(&tmp, gz_bytes).map_err(refuse_io)?;
     fsync_file(&tmp)?;
     rename(&tmp, &gz)?;
@@ -68,7 +69,7 @@ fn matches_gz(gz: &Path, text: &[u8]) -> bool {
     let Ok(bytes) = fs::read(gz) else {
         return false;
     };
-    journal::gunzip_bytes(&bytes).ok().as_deref() == Some(text)
+    bundle::gunzip_bytes(&bytes).ok().as_deref() == Some(text)
 }
 
 fn remove_open_bundle(bundle: &Path) -> Result<(), Reason> {

@@ -8,9 +8,9 @@ use crate::ecs;
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::pack_defs::PackDefs;
+use crate::store::bundle;
 use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
-use crate::store::journal;
-use crate::store::line;
+use crate::store::journal::{self, refs, tip};
 use crate::store::lock::{self, PackGuard, WriteGuard};
 use crate::store::records::{self, ChangeRecord, PendingLine, RoundRecord};
 use crate::store::recovery::close_checkpointed;
@@ -100,22 +100,22 @@ fn commit_line(
     let state_hash = compute_blake2s_tagged(&save_bytes);
     let (record, header) = pending.build_line(world)?;
     let round_index_before = world.round_index - record.rounds.len() as u64;
-    let mut tip = journal::read_tip(root, record.state_rev_before, round_index_before)
+    let mut tip = tip::read(root, record.state_rev_before, round_index_before)
         .map_err(|error| error.reason)?;
     if let (Some(state_hash), Some(check)) = (pending.state_hash(), tip.last_check()) {
-        if line::compute_check(tip.chain(), state_hash) != check {
+        if bundle::compute_check(tip.chain(), state_hash) != check {
             return Err(Reason::JournalDiverged);
         }
     }
     let mut entries = vec![records::Record::Change(record)];
     if checkpoint {
-        entries.push(journal::build_checkpoint(
+        entries.push(records::build_checkpoint(
             world.round_index,
             world.state_rev,
             &state_hash,
         ));
     }
-    let payload = journal::commit(&mut entries, &state_hash, &mut tip)?;
+    let payload = tip::commit(&mut entries, &state_hash, &mut tip)?;
     let mut journal_path = append_to_bundle(root, &tip.path, &payload, write_guard)?;
     pending.restart_after(world.state_rev, header, &state_hash);
     if checkpoint {
@@ -141,10 +141,10 @@ pub(crate) fn commit_migrate(
     let state_hash = compute_blake2s_tagged(&save_bytes);
     let write_guard = lock::take_write(root, pack_guard)?;
     warn_if_left_open(close_checkpointed(root, &write_guard));
-    let mut tip = journal::read_tip(root, record.state_rev_before, world.round_index)
+    let mut tip = tip::read(root, record.state_rev_before, world.round_index)
         .map_err(|error| error.reason)?;
     let mut entries = [records::Record::Change(record)];
-    let payload = journal::commit(&mut entries, &state_hash, &mut tip)?;
+    let payload = tip::commit(&mut entries, &state_hash, &mut tip)?;
     append_to_bundle(root, &tip.path, &payload, &write_guard)?;
     if let Some(bytes) = restored_save {
         write_atomic(&root.join(save::FILE), bytes)?;
@@ -164,7 +164,7 @@ pub(crate) fn write_verified_ref(
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let json = serde_json::to_string(verified_ref).map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(journal::VERIFIED_REF), json.as_bytes())
+    write_atomic(&root.join(refs::VERIFIED_REF), json.as_bytes())
 }
 
 fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
@@ -217,7 +217,7 @@ fn store_checkpoint(
     chain: &str,
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
-    let json = serde_json::to_string(&journal::LatestCheckpointRef {
+    let json = serde_json::to_string(&refs::LatestCheckpointRef {
         rules_rev: crate::store::RULES_REV,
         state_rev,
         round_index,
@@ -225,7 +225,7 @@ fn store_checkpoint(
         chain: chain.to_string(),
     })
     .map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(journal::LATEST_CHECKPOINT_REF), json.as_bytes())?;
+    write_atomic(&root.join(refs::LATEST_CHECKPOINT_REF), json.as_bytes())?;
     let save_path = root.join(save::FILE);
     let base_path = root.join(journal::BASE);
     if !base_path.is_file() {
@@ -323,7 +323,7 @@ mod tests {
             crate::store::records::Record::Change(record) => Some(record.state_rev_after),
             crate::store::records::Record::Checkpoint(_) => None,
         });
-        let checkpoint = crate::store::journal::find_latest_checkpoint(&open_records).unwrap();
+        let checkpoint = crate::store::records::find_latest_checkpoint(&open_records).unwrap();
         assert_eq!(session.world().state_rev, round_rev.unwrap());
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
         assert!(root.join("state/journal/bundle-0000.frames").is_file());
@@ -356,7 +356,7 @@ mod tests {
         durability::injected_fault::arm("save.yaml.tmp");
         play_round(&mut session, 2);
         let open_records = crate::store::journal::read_open_records(&root).unwrap();
-        let checkpoint = crate::store::journal::find_latest_checkpoint(&open_records).unwrap();
+        let checkpoint = crate::store::records::find_latest_checkpoint(&open_records).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         play_round(&mut session, 3);
@@ -370,7 +370,7 @@ mod tests {
             .iter()
             .any(|entry| { entry.round_index() == Some(3) && entry.changes_state() }));
         let saved = fs::read(root.join("state/save.yaml")).unwrap();
-        let kept = crate::store::journal::find_latest_checkpoint(first_entries).unwrap();
+        let kept = crate::store::records::find_latest_checkpoint(first_entries).unwrap();
         assert_eq!(crate::hash::compute_blake2s_tagged(&saved), kept.state_hash);
         let snap = crate::store::journal::build_checkpoint_path(&root, kept.state_rev);
         assert_eq!(fs::read(snap).unwrap(), saved);

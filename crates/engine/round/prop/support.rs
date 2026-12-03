@@ -19,7 +19,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
 use crate::loader;
-use crate::replay::{self, verification};
+use crate::replay;
 use crate::verifier;
 
 pub(crate) const CASES: u32 = 64;
@@ -192,7 +192,7 @@ pub(crate) fn assert_verification_passes(pack: &Path) -> Result<(), TestCaseErro
         return Err(fail("the rounds wrote no record".to_string()));
     }
     replay::apply_journal(pack, &entries, None, None).map_err(|err| fail(err.to_string()))?;
-    let base = verification::read_base(pack).map_err(|err| fail(err.to_string()))?;
+    let base = journal::read_base(pack).map_err(|err| fail(err.to_string()))?;
     let base = save::parse_bytes(&base).map_err(|err| fail(err.to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
     verifier::run(&entries, base, Arc::new(defs)).map_err(|failure| fail(failure.to_string()))

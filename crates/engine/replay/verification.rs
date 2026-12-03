@@ -1,14 +1,13 @@
 //! Verify the journal: put its rows in from the base and check every hash, the chain, the
 //! checkpoints and `state/save.yaml`, then play the rounds since the last pack change again.
 
-use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::replay::{self, stretch};
-use crate::store::journal;
+use crate::store::journal::{self, refs};
 use crate::store::records;
 use crate::store::save;
 use crate::verifier;
@@ -40,7 +39,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     let bundles = journal::read_bundle_records(pack)?;
     let journal_entries = journal::flatten_bundles(&bundles);
     if journal_entries.is_empty() && from.is_none() {
-        let base = read_base(pack)?;
+        let base = journal::read_base(pack)?;
         check_save(pack, &journal_entries, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
@@ -55,7 +54,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     let report = replay::apply_journal(pack, &journal_entries, from, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
     if from.is_none() {
-        let base = read_base(pack)?;
+        let base = journal::read_base(pack)?;
         check_bundle_starts(pack, &base, &bundles)?;
         check_save(pack, &journal_entries, &base)?;
     }
@@ -80,7 +79,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let bundles = journal::read_bundle_records(pack)?;
     journal::check_chain(pack, &bundles)?;
     let journal_entries = journal::flatten_bundles(&bundles);
-    let base = read_base(pack)?;
+    let base = journal::read_base(pack)?;
     let Some((start, entries)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
         check_save(pack, &journal_entries, &base)?;
         return Ok(Report {
@@ -110,7 +109,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
 fn verify_rounds(pack: &Path, from: Option<&Path>) -> Result<u64, replay::Error> {
     let read_base = || match from {
         Some(from) => Ok(journal::read_save(&from.join(save::FILE))?),
-        None => read_base(pack),
+        None => Ok(journal::read_base(pack)?),
     };
     let Some(stretch) = stretch::find(pack, None, read_base)? else {
         return Ok(u64::MAX);
@@ -126,8 +125,8 @@ pub(crate) fn read_unverified_rounds(
     pack: &Path,
     entries: &[records::Record],
 ) -> Result<Option<(u64, u64)>, replay::Error> {
-    let verified_ref = journal::read_verified_ref(pack)?;
-    let base = save::parse_bytes(&read_base(pack)?)?;
+    let verified_ref = refs::read_verified_ref(pack)?;
+    let base = save::parse_bytes(&journal::read_base(pack)?)?;
     let pack_rev = loader::hash(pack)?;
     Ok(stretch::find_unverified_rounds(
         entries,
@@ -151,7 +150,7 @@ fn check_bundle_starts<'j>(
         if index + 1 == bundles.len() {
             break;
         }
-        let Some(checkpoint) = journal::find_latest_checkpoint(entries) else {
+        let Some(checkpoint) = records::find_latest_checkpoint(entries) else {
             return Err(replay::Divergence::new(
                 replay::DivergenceKind::Checkpoint,
                 0,
@@ -167,7 +166,7 @@ fn check_bundle_starts<'j>(
                 format!("{bundle}: {detail}"),
             )
         };
-        current = fs::read(journal::build_checkpoint_path(pack, checkpoint.state_rev))
+        current = journal::read_save(&journal::build_checkpoint_path(pack, checkpoint.state_rev))
             .map_err(|_| diverged("missing snapshot"))?;
         if compute_blake2s_tagged(&current) != checkpoint.state_hash {
             return Err(diverged("state hash differed")
@@ -185,7 +184,7 @@ fn check_bundle_end(
     end: Result<Vec<u8>, replay::Error>,
 ) -> Result<Vec<u8>, replay::Error> {
     let end = end.map_err(|err| read_first_diverged_line(pack, err))?;
-    if let Some(checkpoint) = journal::find_latest_checkpoint(entries) {
+    if let Some(checkpoint) = records::find_latest_checkpoint(entries) {
         if compute_blake2s_tagged(&end) != checkpoint.state_hash {
             let detail = format!("{bundle}: state hash differed");
             return Err(replay::build_checkpoint_divergence(
@@ -229,10 +228,11 @@ fn check_save(pack: &Path, entries: &[records::Record], base: &[u8]) -> Result<(
             ));
         }
     }
-    if let Some(checkpoint) = journal::find_latest_checkpoint(entries) {
+    if let Some(checkpoint) = records::find_latest_checkpoint(entries) {
         if compute_blake2s_tagged(&live) != checkpoint.state_hash {
             let checkpoint_bytes =
-                fs::read(journal::build_checkpoint_path(pack, checkpoint.state_rev)).ok();
+                journal::read_save(&journal::build_checkpoint_path(pack, checkpoint.state_rev))
+                    .ok();
             let diverged = replay::Divergence {
                 replayed_bytes: checkpoint_bytes,
                 ..replay::Divergence::new(
@@ -274,20 +274,10 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
     let replay::Error::Diverged(diverged) = err else {
         return err;
     };
-    let live = fs::read(pack.join(save::FILE))
-        .or_else(|_| fs::read(pack.join(journal::BASE)))
+    let live = journal::read_save(&pack.join(save::FILE))
+        .or_else(|_| journal::read_save(&pack.join(journal::BASE)))
         .unwrap_or_default();
     set_first_diverged_line(diverged, &live)
-}
-
-/// The base the journal starts from: `journal/base.yaml`, or `save.yaml` before the first
-/// checkpoint writes it.
-pub(crate) fn read_base(pack: &Path) -> Result<Vec<u8>, replay::Error> {
-    let base = pack.join(journal::BASE);
-    if base.exists() {
-        return Ok(journal::read_save(&base)?);
-    }
-    Ok(journal::read_save(&pack.join(save::FILE))?)
 }
 
 fn replay_bundle(start: &[u8], entries: &[records::Record]) -> Result<Vec<u8>, replay::Error> {

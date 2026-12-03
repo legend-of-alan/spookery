@@ -14,7 +14,7 @@ use crate::game::{component, Save};
 use crate::loader;
 use crate::pack_defs::PackDefs;
 use crate::store;
-use crate::store::journal;
+use crate::store::journal::{self, refs};
 use crate::store::records;
 use crate::Reason;
 
@@ -185,7 +185,7 @@ pub(crate) fn load(
     if migrate_follows {
         diagnostics.retain(|diagnostic| !is_hand_edit(diagnostic));
     } else if !diagnostics.iter().any(is_hand_edit) {
-        match journal::is_edit_of_latest_checkpoint(root, save.state_rev, bytes) {
+        match refs::is_edit_of_latest_checkpoint(root, save.state_rev, bytes) {
             Ok(false) => {}
             Ok(true) => diagnostics.push(
                 Diagnostic::error(
@@ -198,10 +198,10 @@ pub(crate) fn load(
             ),
             Err(err) => diagnostics.push(
                 Diagnostic::error(
-                    journal::LATEST_CHECKPOINT_REF,
+                    refs::LATEST_CHECKPOINT_REF,
                     err.reason,
                     "the latest checkpoint could not be read",
-                    &format!("check that {} is readable", journal::LATEST_CHECKPOINT_REF),
+                    &format!("check that {} is readable", refs::LATEST_CHECKPOINT_REF),
                 )
                 .at_key_path("schema"),
             ),

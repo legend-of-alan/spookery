@@ -10,7 +10,7 @@ use crate::loader;
 use crate::replay::{self, verification};
 use crate::rules::spawn;
 use crate::startup;
-use crate::store::journal;
+use crate::store::journal::{self, refs};
 use crate::store::lock::{self, PackGuard};
 use crate::store::records::{self, ChangeRecord};
 use crate::store::{self, rows, save};
@@ -71,7 +71,7 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
 fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Tip, replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = save::parse_bytes(&bytes)?;
-    let is_hand_edit = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
+    let is_hand_edit = refs::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
     let has_later_record = journal::read_open_records(pack)?.iter().any(|record| {
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev

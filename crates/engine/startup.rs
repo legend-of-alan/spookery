@@ -7,7 +7,7 @@ use crate::hash;
 use crate::replay;
 use crate::session::Session;
 use crate::store::durability;
-use crate::store::journal;
+use crate::store::journal::{self, refs};
 use crate::store::lock::{self, PackGuard};
 use crate::store::records;
 use crate::store::rows;
@@ -96,7 +96,7 @@ fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
 /// Write a fresh dice seed into `save.yaml` when it has none and the journal is still empty,
 /// so the first round, and replay from the base save, roll from it. A seed already there stays.
 pub(crate) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    if journal::read_latest_checkpoint_ref(pack)?.is_some()
+    if refs::read_latest_checkpoint_ref(pack)?.is_some()
         || journal::find_open_bundle(pack).is_some()
     {
         return Ok(());
@@ -169,7 +169,7 @@ fn is_left_by_migrate(pack: &Path, text: &str, state_rev: u64) -> Result<bool, r
 }
 
 fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    let Some(latest_checkpoint_ref) = journal::read_latest_checkpoint_ref(pack)? else {
+    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint_ref(pack)? else {
         return Ok(());
     };
     let save_path = pack.join(save::FILE);

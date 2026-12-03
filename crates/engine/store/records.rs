@@ -299,3 +299,22 @@ impl Record {
         !matches!(self, Self::Checkpoint(_))
     }
 }
+
+/// A checkpoint of the save at `state_rev`, after round `round_index`, whose bytes hash to
+/// `state_hash`. Its chain hashes are filled when it is committed.
+pub(crate) fn build_checkpoint(round_index: u64, state_rev: u64, state_hash: &str) -> Record {
+    Record::Checkpoint(CheckpointRecord {
+        round_index,
+        state_rev,
+        state_hash: state_hash.to_string(),
+        ..CheckpointRecord::default()
+    })
+}
+
+#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
+pub fn find_latest_checkpoint(entries: &[Record]) -> Option<&CheckpointRecord> {
+    entries.iter().rev().find_map(|entry| match entry {
+        Record::Checkpoint(record) => Some(record),
+        _ => None,
+    })
+}
