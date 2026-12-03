@@ -114,15 +114,16 @@ impl Session {
             wall,
             &self.queue,
             |round, time, queue| {
-                record::run(
-                    round,
+                let (mut output, round_record) = record::run(round, time, queue, is_fast_forward);
+                output.commit = Some(store::commit_round(
                     &root,
-                    time,
-                    queue,
-                    is_fast_forward,
+                    round.defs,
+                    &mut round.world,
+                    round_record,
                     pending,
                     &write_guard,
-                )
+                )?);
+                Ok(output)
             },
         );
         if played.is_ok() {

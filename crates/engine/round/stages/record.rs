@@ -1,12 +1,7 @@
-//! Write the round line and commit a live round.
-
-use std::path::Path;
+//! Take a round's output and its record off its ledger.
 
 use crate::intent::Intent;
-use crate::store;
-use crate::store::lock::WriteGuard;
-use crate::store::records::{PendingLine, RoundRecord};
-use crate::Reason;
+use crate::store::records::RoundRecord;
 
 use crate::round;
 use crate::round::stages::recipient_filter;
@@ -26,33 +21,21 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
     output
 }
 
-/// Write the record of `round`, which played `queue`, and commit it to the pack at `root`
-/// under `write_guard`, through `pending`.
+/// What `round` showed after playing `queue`, and its record for the caller to commit.
 pub(crate) fn run(
     round: &mut round::Round<'_>,
-    root: &Path,
     time: round::Time,
     queue: &[Intent],
     fast_forward: bool,
-    pending: &mut PendingLine,
-    write_guard: &WriteGuard,
-) -> Result<round::Output, Reason> {
-    let mut output = take_output(round);
-    let record = take_round(round, time, queue, fast_forward);
-    output.commit = Some(store::commit_round(
-        root,
-        round.defs,
-        &mut round.world,
-        record,
-        pending,
-        write_guard,
-    )?);
-    Ok(output)
+) -> (round::Output, RoundRecord) {
+    let output = take_output(round);
+    let record = take(round, time, queue, fast_forward);
+    (output, record)
 }
 
 /// The record of `round`, which played `queue`, its ledger taken. Its memory lines are read when
 /// it joins a line.
-pub(crate) fn take_round(
+pub(crate) fn take(
     round: &mut round::Round<'_>,
     time: round::Time,
     queue: &[Intent],
