@@ -83,7 +83,7 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
 }
 
 #[when(expr = "the WebSocket GM commits")]
-async fn the_websocket_gm_commits(world: &mut World) {
+async fn the_gm_commits_on_the_game_port(world: &mut World) {
     world.scratch = send_gm_command(world, "commit", json!({ "include_round": true })).await;
 }
 
@@ -114,7 +114,7 @@ async fn the_player_hears_that_round(world: &mut World) {
 }
 
 #[when(expr = "the WebSocket GM says {string}")]
-async fn the_websocket_gm_says(world: &mut World, text: String) {
+async fn the_gm_says_on_the_game_port(world: &mut World, text: String) {
     world.scratch = send_gm_command(world, "say", json!({ "to": "session", "text": text })).await;
 }
 
@@ -126,8 +126,18 @@ fn the_gm_reply_is_its_own_speech(world: &mut World) {
     assert_eq!(reply["body"]["recipients"], json!(["rowan"]), "{reply}");
 }
 
+#[then(expr = "the player hears the GM say {string}")]
+async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
+    let heard = host::wait_player_from(world, world.mark, &format!("\"text\":\"{text}\"")).await;
+    let said = parse_messages(&heard).into_iter().any(|message| {
+        let body = &message["body"];
+        body["kind"] == "say" && body["from"] == "gm" && body["text"] == text
+    });
+    assert!(said, "{heard}");
+}
+
 #[when(expr = "the WebSocket GM releases the seat")]
-async fn the_websocket_gm_releases_the_seat(world: &mut World) {
+async fn the_gm_releases_the_seat(world: &mut World) {
     world.scratch = send_gm_command(world, "release", json!({})).await;
 }
 

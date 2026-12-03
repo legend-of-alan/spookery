@@ -5,10 +5,11 @@ Feature: Travel follows the map
     When rowan travels to mira_rooms from docks_street
     Then the intent is refused with NO_EXIT and rowan stays in docks_street
 
-  Scenario Outline: A locked exit shows its text from either end and changes nothing
+  Scenario Outline: A locked exit is refused NO_EXIT with its text from either end and changes nothing
     Given rowan stands in <place>, the stairs exit needs brass_key, rowan has none, and travel walks <walk>
     When rowan travels via stairs
-    Then rowan sees "The stair door is locked." and no state changes
+    Then the player is refused with "NO_EXIT: The stair door is locked."
+    And rowan changed no state
 
     Examples:
       | place      | walk                    |
@@ -74,10 +75,11 @@ Feature: Travel follows the map
     Then 12 rounds run and the rest continues on the next action
     And spook verify passes
 
-  Scenario: A player map lists the places rowan visited, across sittings
+  Scenario: A player map lists the places rowan visited, across sittings, and takes no round
     Given rowan visited the shop and mira_rooms in an earlier session
     When play joins the table again
     Then play's map lists the shop and mira_rooms and not the trapdoor
+    And no round was played
 
   Scenario: After a move, the view carries the places past its exits that the map knows
     Given rowan visited the shop and mira_rooms in an earlier session

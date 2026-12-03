@@ -69,9 +69,6 @@ mod refusal;
 #[path = "steps/one_writer.rs"]
 mod one_writer;
 
-#[path = "steps/session.rs"]
-mod session;
-
 #[path = "steps/websocket.rs"]
 mod websocket;
 

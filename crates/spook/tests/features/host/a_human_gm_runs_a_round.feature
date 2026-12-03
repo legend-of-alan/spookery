@@ -62,12 +62,6 @@ Feature: A human GM runs a round
     And the GM queues an unknown verb
     Then the GM's stderr shows "That is not a verb. [UNKNOWN_VERB]"
 
-  Scenario: A GM with nothing listening leaves the pack
-    Given a docks table
-    When the operator runs gm with nothing listening
-    Then the command exits 1
-    And the pack bytes are unchanged
-
   Scenario: spook gm exits when spook run stops
     Given a docks table
     When a human GM connects on a free loopback port

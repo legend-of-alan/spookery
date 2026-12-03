@@ -1,12 +1,17 @@
 Feature: spook check explains a broken pack
 
-  Scenario: A copy of the docks pack passes
+  Scenario Outline: A copy of the docks pack passes in either output form
     Given a docks table
-    When the operator runs spook check
+    When the operator runs <command>
     Then the check exits 0
-    And stdout says "no problems"
+    And stdout says "<stdout>"
     And stderr is empty
     And the pack bytes are unchanged
+
+    Examples:
+      | command            | stdout      |
+      | spook check        | no problems |
+      | spook check --json | []          |
 
   Scenario Outline: A broken copy names the error
     Given a docks table
@@ -143,14 +148,6 @@ Feature: spook check explains a broken pack
       | first break          | first file       | second break                     | second file      |
       | missing when         | rules/verbs.yaml | exit to an unknown place         | world/map.yaml   |
       | an unknown rule item | rules/verbs.yaml | a start base of an unknown meter | cast/pc-rowan.md |
-
-  Scenario: A clean pack prints an empty JSON array
-    Given a docks table
-    When the operator runs spook check --json
-    Then the check exits 0
-    And stdout says "[]"
-    And stderr is empty
-    And the pack bytes are unchanged
 
   Scenario: A broken pack prints JSON diagnostics
     Given a docks table

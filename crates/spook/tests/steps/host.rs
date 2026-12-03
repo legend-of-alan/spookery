@@ -766,19 +766,11 @@ async fn send_tool_call(
     raw
 }
 
+/// Waits until the GM text contains `needle`, and returns that text.
 pub(crate) async fn wait_gm(world: &mut World, needle: &str) -> String {
-    wait_gm_until(world, needle, |text| text.contains(needle)).await
-}
-
-/// Waits until `done` holds for the GM text; `want` names the condition in the panic.
-pub(crate) async fn wait_gm_until(
-    world: &mut World,
-    want: &str,
-    done: impl Fn(&str) -> bool,
-) -> String {
-    poll_until(want, async || {
+    poll_until(needle, async || {
         let text = drain_gm_text(world);
-        if done(&text) {
+        if text.contains(needle) {
             Ok(text)
         } else {
             Err(text)

@@ -5,10 +5,12 @@ use std::fs;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
-use super::common::give_key;
+use super::common::{give_key, resolve_id};
 use super::rules::{open, split_line};
 use super::triggers::read_world_flags;
-use crate::support::{append, copy_pack, edit_save, match_save_to_pack, read_act, replay_world};
+use crate::support::{
+    append, copy_pack, edit_save, load_defs, match_save_to_pack, read_act, replay_world,
+};
 use crate::World;
 
 fn build_seated_presence() -> Presence {
@@ -18,20 +20,20 @@ fn build_seated_presence() -> Presence {
     }
 }
 
-fn play(opened: &mut spookery_engine::Session) -> spookery_engine::round::Output {
-    let wall = opened.world().last_round_at.clone();
-    opened
-        .play(&build_seated_presence(), &wall)
+fn play(session: &mut spookery_engine::Session) -> spookery_engine::round::Output {
+    let last_round_at = session.world().last_round_at.clone();
+    session
+        .play(&build_seated_presence(), &last_round_at)
         .unwrap_or_else(|err| panic!("round: {err}"))
 }
 
-/// Queue Rowan's `line`, or panic with its refusal.
-fn queue(opened: &mut spookery_engine::Session, line: &str) {
+/// Queue `actor_id`'s `line`, or panic with its refusal.
+fn queue(session: &mut spookery_engine::Session, actor_id: &str, line: &str) {
     let (verb, target) = line
         .split_once(' ')
         .map_or((line, None), |(v, t)| (v, Some(t)));
     if let Err(refusal) =
-        opened.queue_player_verb(&build_seated_presence(), &"rowan".into(), verb, target)
+        session.queue_player_verb(&build_seated_presence(), &actor_id.into(), verb, target)
     {
         panic!("{line}: {}", refusal.code.as_str());
     }
@@ -182,30 +184,33 @@ fn ended(world: &mut World, verb: String) {
     assert!(flags.contains(&done), "{:?}", read_world_flags(&now));
 }
 
-#[when(expr = "Rowan plays {string}")]
-fn rowan_plays(world: &mut World, line: String) {
-    let mut opened = open(world.pack.as_ref().unwrap());
-    queue(&mut opened, &line);
-    let output = play(&mut opened);
+/// Plays one round with the named player's `line` queued, and keeps what Rowan saw in it.
+#[when(regex = r#"^(Rowan|Wren) plays "([^"]*)"$"#)]
+fn player_plays(world: &mut World, name: String, line: String) {
+    let pack = world.pack.as_ref().unwrap();
+    let actor_id = resolve_id(&load_defs(pack), &name);
+    let mut session = open(pack);
+    queue(&mut session, &actor_id, &line);
+    let output = play(&mut session);
     let rowan_seen = output.seen.into_iter().find(|seen| seen.viewer == *"rowan");
     world.rowan_last_round_changes = rowan_seen.map(|seen| seen.changes).unwrap_or_default();
 }
 
 #[when(expr = "Rowan plays {string} and {string} in the same round")]
 fn rowan_plays_both(world: &mut World, first: String, second: String) {
-    let mut opened = open(world.pack.as_ref().unwrap());
-    queue(&mut opened, &first);
-    queue(&mut opened, &second);
-    play(&mut opened);
+    let mut session = open(world.pack.as_ref().unwrap());
+    queue(&mut session, "rowan", &first);
+    queue(&mut session, "rowan", &second);
+    play(&mut session);
 }
 
 #[when(expr = "rounds pass until tick {int}")]
 fn rounds_pass_until(world: &mut World, tick: u64) {
-    let mut opened = open(world.pack.as_ref().unwrap());
-    while opened.world().world_time < tick {
-        play(&mut opened);
+    let mut session = open(world.pack.as_ref().unwrap());
+    while session.world().world_time < tick {
+        play(&mut session);
     }
-    assert_eq!(opened.world().world_time, tick);
+    assert_eq!(session.world().world_time, tick);
 }
 
 #[then(expr = "Rowan holds {int} {word}")]
@@ -230,8 +235,8 @@ fn rowan_used_the_act(world: &mut World, round: u64) {
 
 #[then(expr = "Wren's look does not show Rowan")]
 fn wrens_look_does_not_show_rowan(world: &mut World) {
-    let opened = open(world.pack.as_ref().unwrap());
-    let view = opened.perceive(&build_seated_presence(), "wren").unwrap();
+    let session = open(world.pack.as_ref().unwrap());
+    let view = session.perceive(&build_seated_presence(), "wren").unwrap();
     assert!(
         !view.visible_actor_ids.iter().any(|id| id == "rowan"),
         "{:?}",
@@ -241,8 +246,8 @@ fn wrens_look_does_not_show_rowan(world: &mut World) {
 
 #[then(expr = "Rowan's look and every place change Rowan saw last round name {string}")]
 fn rowans_look_and_last_round_place_changes_name(world: &mut World, name: String) {
-    let opened = open(world.pack.as_ref().unwrap());
-    let view = opened.perceive(&build_seated_presence(), "rowan").unwrap();
+    let session = open(world.pack.as_ref().unwrap());
+    let view = session.perceive(&build_seated_presence(), "rowan").unwrap();
     assert_eq!(view.place.name, name);
     let changes = world.rowan_last_round_changes.iter();
     let place_changes: Vec<_> = (changes.into_iter())
@@ -256,8 +261,8 @@ fn rowans_look_and_last_round_place_changes_name(world: &mut World, name: String
 
 #[then(expr = "Rowan's look shows {string}")]
 fn rowans_look_shows(world: &mut World, line: String) {
-    let opened = open(world.pack.as_ref().unwrap());
-    let view = opened.perceive(&build_seated_presence(), "rowan").unwrap();
+    let session = open(world.pack.as_ref().unwrap());
+    let view = session.perceive(&build_seated_presence(), "rowan").unwrap();
     assert_eq!(view.busy, line);
 }
 
@@ -265,9 +270,9 @@ fn rowans_look_shows(world: &mut World, line: String) {
     expr = "the street exit shows {int} ticks to Rowan and {int} to Wren, who carries no assassination_debt"
 )]
 fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
-    let opened = open(world.pack.as_ref().unwrap());
+    let session = open(world.pack.as_ref().unwrap());
     let street_ticks = |viewer_id| {
-        let view = opened
+        let view = session
             .perceive(&build_seated_presence(), viewer_id)
             .unwrap();
         let street =
@@ -280,24 +285,24 @@ fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
 
 #[then(expr = "Rowan's {string} is refused {word} at once")]
 fn refused_at_once(world: &mut World, line: String, code: String) {
-    let mut opened = open(world.pack.as_ref().unwrap());
-    let refusal = opened
+    let mut session = open(world.pack.as_ref().unwrap());
+    let refusal = session
         .queue_player_verb(&build_seated_presence(), &"rowan".into(), &line, None)
         .expect_err("the line is refused");
     assert_eq!(refusal.code.as_str(), code);
-    assert!(opened.queued_intents().is_empty());
+    assert!(session.queued_intents().is_empty());
 }
 
 /// The code Rowan's player is refused with, when the verb is queued or when its round runs.
 #[then(expr = "Rowan's {string} is refused {word}")]
 fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
-    let mut opened = open(world.pack.as_ref().unwrap());
+    let mut session = open(world.pack.as_ref().unwrap());
     let (verb, target) = split_line(&line);
     let refused =
-        match opened.queue_player_verb(&build_seated_presence(), &"rowan".into(), verb, target) {
+        match session.queue_player_verb(&build_seated_presence(), &"rowan".into(), verb, target) {
             Err(refusal) => refusal.code,
             Ok(_) => {
-                let output = play(&mut opened);
+                let output = play(&mut session);
                 let refused = output.reports.iter().find_map(|report| match report {
                     roll::Report::Refused { actor_id, refusal } if actor_id == "rowan" => {
                         Some(refusal.code)
@@ -312,9 +317,9 @@ fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
 
 #[then(expr = "Rowan's {string} lands")]
 fn rowans_line_lands(world: &mut World, line: String) {
-    let mut opened = open(world.pack.as_ref().unwrap());
-    queue(&mut opened, &line);
-    let reports = play(&mut opened).reports;
+    let mut session = open(world.pack.as_ref().unwrap());
+    queue(&mut session, "rowan", &line);
+    let reports = play(&mut session).reports;
     let refused = (reports.iter()).any(|report| matches!(report, roll::Report::Refused { .. }));
     assert!(!refused, "{reports:?}");
 }

@@ -13,12 +13,6 @@ Feature: Coding agents reach the GM seat
     And stdout is empty
     And the pack bytes are unchanged
 
-  Scenario: A public Origin does not take the GM seat
-    Given a docks table
-    When an HTTP request arrives with a public Origin
-    Then the response is forbidden
-    And a GM hello still holds the seat
-
   Scenario: A second HTTP GM opens an MCP session but is refused at its event stream
     Given a docks table
     When a GM holds the seat over HTTP
@@ -82,16 +76,17 @@ Feature: Coding agents reach the GM seat
     When an HTTP request arrives with the negotiated MCP-Protocol-Version
     Then the response is accepted
 
-  Scenario Outline: A Host other than 127.0.0.1 does not take the GM seat
+  Scenario Outline: A public Origin or a Host other than 127.0.0.1 does not take the GM seat
     Given a docks table
-    When an HTTP request arrives with Host <host>
+    When an HTTP request arrives with <header> <value>
     Then the response is forbidden
     And a GM hello still holds the seat
 
     Examples:
-      | host         |
-      | localhost    |
-      | evil.example |
+      | header | value                |
+      | Origin | https://evil.example |
+      | Host   | localhost            |
+      | Host   | evil.example         |
 
   Scenario: A Host of 127.0.0.1 is accepted
     Given a docks table
