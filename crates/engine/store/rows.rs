@@ -15,12 +15,10 @@ pub(crate) type Rows = BTreeMap<String, serde_json::Value>;
 /// off. A row left with no entry is taken off.
 pub(crate) type Entries = BTreeMap<String, BTreeMap<String, serde_json::Value>>;
 
-/// The store whose rows are lists, which a line records whole.
-const LIST_STORE: &str = "flags";
-
 /// `save`'s value of each of `changed_row_keys`, and of each key it writes whole that is not a
-/// store, such as `round_index`, where it differs from `header`. A row whose changed keys all
-/// name an entry is recorded by those entries. The third value is the save's own header, for the
+/// store, such as `round_index`, where it differs from `header`. A row that is an object and whose
+/// changed keys all name an entry is recorded by those entries. A list row, or a row taken off, is
+/// recorded whole. The third value is the save's own header, for the
 /// next line to compare with.
 pub(crate) fn build(
     save: &Save,
@@ -34,7 +32,7 @@ pub(crate) fn build(
             .entry((*store_id, entity_id.to_string()))
             .or_insert_with(|| Some(BTreeSet::new()));
         match (slot.as_mut(), entry_id) {
-            (Some(entry_ids), Some(entry_id)) if *store_id != LIST_STORE => {
+            (Some(entry_ids), Some(entry_id)) => {
                 entry_ids.insert(entry_id);
             }
             _ => *slot = None,
@@ -52,7 +50,7 @@ pub(crate) fn build(
         let row = store.get(&row_key);
         let key = format!("{store_id}.{row_key}");
         match (entry_ids, row) {
-            (Some(entry_ids), None | Some(serde_json::Value::Object(_))) => {
+            (Some(entry_ids), Some(serde_json::Value::Object(_))) => {
                 let row = row.and_then(serde_json::Value::as_object);
                 let values = entry_ids.into_iter().map(|entry_id| {
                     let value = row.and_then(|row| row.get(entry_id)).cloned();
@@ -94,7 +92,7 @@ pub(crate) fn diff(from: &Save, to: &Save) -> Result<(Rows, Entries), Reason> {
             let key = format!("{store_id}.{row_key}");
             let (from_row, to_row) = (from_rows.get(&row_key), to_rows.get(&row_key));
             match (as_entries(from_row, &empty), as_entries(to_row, &empty)) {
-                (Some(from_row), Some(to_row)) if store_id.as_str() != LIST_STORE => {
+                (Some(from_row), Some(to_row)) => {
                     let from_row = from_row.iter().collect();
                     entries.insert(key, diff_entries(&from_row, &to_row.iter().collect()));
                 }
