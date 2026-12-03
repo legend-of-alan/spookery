@@ -40,7 +40,7 @@ async fn thirteen_rounds_pass(world: &mut World) {
             "round {round}\nstdout:\n{stdout}\nstderr:\n{stderr}"
         );
     }
-    world.before = host::read_files(&pack);
+    world.pack_files_before = host::read_files(&pack);
 }
 
 #[then(expr = "the host text lists the meters")]
@@ -158,11 +158,11 @@ async fn waits_three_times(world: &mut World, actor: String) {
 
 #[when(expr = "{string} closes the seat")]
 async fn closes_the_seat(world: &mut World, actor: String) {
-    let mark = host::read_stdout(world).len();
-    world.host_mark = mark;
+    let offset = host::read_stdout(world).len();
+    world.host_text_offset = offset;
     host::close_actor(world, &actor).await;
     host::wait_until(world, "seat close", |text| {
-        text.get(mark..)
+        text.get(offset..)
             .is_some_and(|added| added.contains("meter "))
     })
     .await;
@@ -214,7 +214,7 @@ fn every_host_printout_ends_with_the_meters(world: &mut World) {
 #[then(expr = "the host's last printout lists the meters and no effect rows")]
 fn the_hosts_last_printout_lists_the_meters(world: &mut World) {
     let text = host::read_stdout(world);
-    let added = text.get(world.host_mark..).unwrap_or("");
+    let added = text.get(world.host_text_offset..).unwrap_or("");
     let lines: Vec<&str> = added.lines().filter(|line| !line.is_empty()).collect();
     assert!(
         !lines.is_empty() && lines.iter().all(|line| line.starts_with("meter ")),

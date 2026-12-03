@@ -12,14 +12,17 @@ mod mcp_client;
 #[allow(dead_code)]
 mod host;
 
-#[path = "steps/common.rs"]
-mod common;
+#[path = "steps/pack_copy.rs"]
+mod pack_copy;
+
+#[path = "steps/process.rs"]
+mod process;
+
+#[path = "steps/save.rs"]
+mod save;
 
 #[path = "steps/ports.rs"]
 mod ports;
-
-#[path = "steps/status.rs"]
-mod status;
 
 #[path = "steps/speech.rs"]
 mod speech;
@@ -32,9 +35,6 @@ mod place;
 
 #[path = "steps/listener_limits.rs"]
 mod listener_limits;
-
-#[path = "steps/loopback.rs"]
-mod loopback;
 
 #[path = "steps/cli.rs"]
 mod cli;
@@ -80,6 +80,18 @@ mod store_failures;
 
 #[path = "steps/recorded_session.rs"]
 mod recorded_session;
+
+#[path = "steps/spook_check.rs"]
+mod spook_check;
+
+#[path = "steps/verification.rs"]
+mod verification;
+
+#[path = "steps/replay.rs"]
+mod replay;
+
+#[path = "steps/travel.rs"]
+mod travel;
 
 fn runs(folder: &str) -> bool {
     HOST.contains(&folder)

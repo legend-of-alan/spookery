@@ -1,10 +1,10 @@
 //! Steps for verification: journal lines that hold several rounds, and sessions that close or
 //! are killed.
 
-use cucumber::{given, when};
+use cucumber::{given, then, when};
 
-use super::common::replace_in_file;
 use super::host;
+use super::pack_copy::replace_in_file;
 use crate::World;
 
 #[given(expr = "each journal line holds {int} rounds")]
@@ -35,4 +35,23 @@ fn play_rounds(world: &World, count: usize) -> spookery_engine::Session {
             .unwrap_or_else(|err| panic!("round: {err}"));
     }
     session
+}
+
+#[when(expr = "the operator runs verify")]
+async fn the_operator_runs_it(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::run(world, &["verify", pack.to_str().unwrap()]).await;
+}
+
+#[then(expr = "spook verify passes")]
+async fn the_operator_sees_it_pass(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::run(world, &["verify", pack.to_str().unwrap()]).await;
+    assert_eq!(
+        world.exit_code,
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        world.stdout,
+        world.stderr
+    );
 }

@@ -7,8 +7,8 @@ use cucumber::{given, then, when};
 use spookery_engine::testing::{match_save_to_pack, replay_world};
 use spookery_engine::{component, entity, Meter, Modifier};
 
-use super::common::{add_verb, replace_in_file};
 use super::meters::{assert_refused, run_check};
+use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{build_intent, edit_table, list_seen, play_round, set_position, set_present};
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -487,8 +487,7 @@ fn rowan_pays_one_vigor(world: &mut World) {
         .filter(|(viewer, _)| viewer == "rowan")
         .flat_map(|(_, changes)| changes)
         .find(|change| change.entity_id == "rowan" && change.entry_id == "vigor");
-    let after = vigor.and_then(|change| change.after.as_ref()?.as_number());
-    world.scratch = after.map(|after| after.to_string()).unwrap_or_default();
+    world.vigor_after = vigor.and_then(|change| change.after.as_ref()?.as_number());
 }
 
 fn is_strained(pack: &Path, flag: &str) -> bool {
@@ -504,7 +503,7 @@ fn is_strained(pack: &Path, flag: &str) -> bool {
 #[then(expr = "the GM sees {string} as a changed key, going from 3 to 2")]
 fn the_gm_sees_vigor_go_from_3_to_2(world: &mut World, key: String) {
     assert!(world.summary.contains(&key), "{:?}", world.summary);
-    assert_eq!(world.scratch, "2", "rowan's reported vigor");
+    assert_eq!(world.vigor_after, Some(2), "rowan's reported vigor");
     assert!(
         !is_strained(find_pack(world), "under_4"),
         "vigor started below 4"

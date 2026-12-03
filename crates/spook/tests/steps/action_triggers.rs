@@ -5,36 +5,36 @@ use std::fs;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, Presence};
 
-use super::rules::open;
+use super::save::open;
 use super::triggers::read_world_flags;
 use crate::support::{self, append, copy_pack, edit_save, match_save_to_pack, replay_world};
 use crate::World;
 
 const PCS: [&str; 3] = ["rowan", "wren", "harbormouse"];
 
-fn build_seated_presence() -> Presence {
+fn build_presence() -> Presence {
     Presence {
         players: 3,
         actors_present: PCS.iter().map(|id| (*id).into()).collect(),
     }
 }
 
-/// Queue each `(actor, verb)` in order, then play one round. The scratch lists the refusals
+/// Queue each `(actor, verb)` in order, then play one round. `refusals` lists the refusals
 /// the round reported.
 fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
-    let mut opened = open(world.pack.as_ref().unwrap());
+    let mut session = open(world.pack.as_ref().unwrap());
     for (actor, verb) in verbs {
         if let Err(refusal) =
-            opened.queue_player_verb(&build_seated_presence(), &(*actor).into(), verb, None)
+            session.queue_player_verb(&build_presence(), &(*actor).into(), verb, None)
         {
             panic!("{actor} {verb}: {}", refusal.code.as_str());
         }
     }
-    let wall = opened.world().last_round_at.clone();
-    let output = opened
-        .play(&build_seated_presence(), &wall)
+    let last_round_at = session.world().last_round_at.clone();
+    let output = session
+        .play(&build_presence(), &last_round_at)
         .unwrap_or_else(|err| panic!("round: {err}"));
-    world.scratch = super::items::list_refusals(&output.reports);
+    world.refusals = super::items::list_refusals(&output.reports);
 }
 
 /// Add `verbs` to `rules/verbs.yaml` and `story/<id>.yaml` holding `rules`.
@@ -127,7 +127,7 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 
 #[then(expr = "Wren is refused because the gate is locked")]
 fn wren_is_refused(world: &mut World) {
-    assert_eq!(world.scratch, "wren NOT_IN_SPEC");
+    assert_eq!(world.refusals, "wren NOT_IN_SPEC");
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(
         crate::support::read_position_text(&now, "rowan"),

@@ -39,8 +39,8 @@ Feature: Dice and arithmetic in rule numbers
     Given a docks table
     When the pack's hit adds "<expression>" to vigor
     And the operator runs spook check
-    Then the check exits 1
-    And the report says "<phrase>"
+    Then the command exits 1
+    And the report names "<phrase>"
     And the report names the expression line
 
     Examples:
@@ -58,9 +58,9 @@ Feature: Dice and arithmetic in rule numbers
     Given a docks table
     When the pack's hit raises the vigor of "subject"
     And the operator runs spook check
-    Then the check exits 1
-    And the report says "'subject' is not an owner"
-    And the report says "use self"
+    Then the command exits 1
+    And the report names "'subject' is not an owner"
+    And the report names "use self"
     And the report names the line holding "subject"
 
   Scenario Outline: An NPC habit rolls its effect dice
@@ -78,8 +78,8 @@ Feature: Dice and arithmetic in rule numbers
     Given a docks table
     And the pack has "1d6" as <field>
     When the operator runs spook check
-    Then the check exits 1
-    And the report says "cannot roll dice"
+    Then the command exits 1
+    And the report names "cannot roll dice"
     And the report names the line in <file> holding "1d6"
 
     Examples:

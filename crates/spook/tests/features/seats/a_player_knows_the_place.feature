@@ -24,7 +24,7 @@ Feature: A player knows where they are and what they can do
     And help shows "ask Aldric" and not "ask <actor>: Aldric"
     And help shows "travel <path>: Docks Street, stairs" and not "Exits:"
     And play does not show the line "claim"
-    And no round was played
+    And round index is 0
     When I type "travel docks_street"
     And I type "help"
     Then help shows "travel <path>: Docks Shop, Gate Yard" and not "ask Aldric"
@@ -75,7 +75,7 @@ Feature: A player knows where they are and what they can do
   Scenario: A busy traveller sees where they are
     Given the stairs exit costs 10 ticks
     And wren is seated and not travelling
-    When rowan travels via stairs at tick 1290
+    When rowan goes via stairs at tick 1290
     Then the seated player sees "on the stairs until tick 1300"
 
   Scenario: Unknown input points at help
@@ -97,7 +97,7 @@ Feature: A player knows where they are and what they can do
     And play shows "travel <path>: Mill Lane, Loft, Wheel Shed, Docks Street"
     When play types "travel Mill Lane"
     Then play's error shows "The lane is shut."
-    And no round was played
+    And round index is 0
     When play types "ask briar"
     Then play shows "Briar steps aside."
     When play types "travel Wheel Shed"
@@ -117,7 +117,7 @@ Feature: A player knows where they are and what they can do
     When play joins the table as "harbormouse"
     And play types "ask Briar"
     Then play's error shows "More than one thing here is called Briar: bram, briar."
-    And no round was played
+    And round index is 0
     When play types "say briar hello"
     Then play's error shows "More than one thing here is called briar: bram, briar."
 

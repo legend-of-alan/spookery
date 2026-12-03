@@ -17,7 +17,7 @@ Feature: Rules live with their owner
   Scenario: An attack below the target's defense plus 10 misses
     Given attack targets defense + 10 and briar's defense is 12
     When harbormouse attacks with a seeded total of 21
-    Then the outcome is a miss
+    Then the attack rolls against success_at 22 and misses
 
   Scenario: An unknown effect key is reported on that key
     Given a verb file where the word bogus appears in earlier text

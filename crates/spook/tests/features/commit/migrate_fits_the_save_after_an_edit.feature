@@ -1,4 +1,4 @@
-Feature: A hand edit waits for migrate
+Feature: Migrate fits the save after an edit
 
   Scenario: A pack file byte change writes nothing
     Given a docks table
@@ -13,7 +13,6 @@ Feature: A hand edit waits for migrate
     Then state_rev is 2
     And world_time is 1080
     And round index is 0
-    And no round was played
 
   Scenario: Migrate before round 1 builds the save again and keeps only its header's hand edits
     Given a docks table
@@ -25,7 +24,7 @@ Feature: A hand edit waits for migrate
     And stderr is empty
     And migrate keeps the header's hand edits and discards the others
     When the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And spook verify passes
     And every actor reads "stamina" at 6 with a row at 6
 
@@ -79,7 +78,7 @@ Feature: A hand edit waits for migrate
     And the operator runs migrate
     Then the command exits 0
     When the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And spook verify passes
     And every actor reads "stamina" at 6 with a row at 6
     When the operator tries a round
@@ -109,7 +108,7 @@ Feature: A hand edit waits for migrate
     And the operator runs migrate
     Then the command exits 0
     When the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And spook verify passes
     And every actor reads "stamina" at 6 with a row at 6
     When the operator tries a round
@@ -206,8 +205,8 @@ Feature: A hand edit waits for migrate
     And one round has committed
     When aldric's vigor row is taken off the save
     And the operator runs spook check
-    Then the check exits 1
-    And the report says "actor 'aldric' has no row for meter 'vigor'"
+    Then the command exits 1
+    And the report names "actor 'aldric' has no row for meter 'vigor'"
     When the operator runs migrate
     Then the command exits 0
     And aldric's vigor is at base 1 and offset 0

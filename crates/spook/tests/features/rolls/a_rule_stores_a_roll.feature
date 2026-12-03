@@ -45,8 +45,8 @@ Feature: A rule stores a roll in let
     Given a docks table
     When the pack's hit stores "<let>" and has "<number>" as <field>
     And the operator runs spook check
-    Then the check exits 1
-    And the report says "<phrase>"
+    Then the command exits 1
+    And the report names "<phrase>"
     And the report names the line holding "<line>"
 
     Examples:

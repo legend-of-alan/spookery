@@ -1,0 +1,163 @@
+//! Steps that run a `spook` process or read what it printed and how it exited.
+
+use std::io::Write;
+
+use cucumber::{then, when};
+
+use super::host;
+use crate::support;
+use crate::World;
+
+/// Hosts the pack and plays as `actor_id` with `flags`.
+pub(crate) async fn play_as_pc(world: &mut World, actor_id: &str, flags: &[&str]) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::listen(world, &pack).await;
+    let addr = host::read_game_addr(world);
+    world.play = Some(spawn_play(&addr, actor_id, flags));
+    let first_view = if flags.contains(&"--raw") {
+        "\"kind\":\"view\""
+    } else {
+        "You are in"
+    };
+    wait_play(world, first_view).await;
+}
+
+/// Starts `spook play` on `addr` with `flags`, and types `actor_id` at its picker the way a player
+/// does.
+pub(crate) fn spawn_play(addr: &str, actor_id: &str, flags: &[&str]) -> support::Process {
+    let mut args = vec!["play", "--addr", addr];
+    args.extend_from_slice(flags);
+    let mut play = support::spawn(&args);
+    let stdin = play
+        .stdin
+        .as_mut()
+        .unwrap_or_else(|| panic!("play stdin is closed"));
+    writeln!(stdin, "{actor_id}").unwrap_or_else(|err| panic!("pick {actor_id}: {err}"));
+    stdin.flush().unwrap_or_else(|err| panic!("flush: {err}"));
+    play
+}
+
+/// Waits until play's stdout contains `needle`, and keeps it in `world.stdout`.
+pub(crate) async fn wait_play(world: &mut World, needle: &str) {
+    wait_play_until(world, |stdout| stdout.contains(needle), needle).await;
+}
+
+/// Waits until play's stdout satisfies `ready`, and keeps it in `world.stdout`.
+pub(crate) async fn wait_play_until(world: &mut World, ready: impl Fn(&str) -> bool, label: &str) {
+    let play = world.play.as_mut().unwrap_or_else(|| panic!("no play"));
+    world.stdout = wait_until(play, ready, label).await;
+}
+
+/// Waits until `process`'s stdout satisfies `ready`, and returns it. Panics if the
+/// process exits first.
+pub(crate) async fn wait_until(
+    process: &mut support::Process,
+    ready: impl Fn(&str) -> bool,
+    label: &str,
+) -> String {
+    host::poll_until(label, async || {
+        let stdout = support::read_text(&process.stdout);
+        if ready(&stdout) {
+            return Ok(stdout);
+        }
+        let stderr = support::read_text(&process.stderr);
+        if let Some(status) = process
+            .child
+            .try_wait()
+            .unwrap_or_else(|err| panic!("try_wait: {err}"))
+        {
+            panic!("exited {status:?} before {label}\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        }
+        Err(format!("stdout:\n{stdout}\nstderr:\n{stderr}"))
+    })
+    .await
+}
+
+/// Play's stdout so far, also kept in `world.stdout`.
+pub(crate) fn capture_play_stdout(world: &mut World) -> String {
+    let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
+    let text = support::read_text(&play.stdout);
+    world.stdout = text.clone();
+    text
+}
+
+/// Types `line` into play's stdin, as a player does.
+pub(crate) fn write_play(world: &mut World, line: &str) {
+    let play = world.play.as_mut().unwrap_or_else(|| panic!("no play"));
+    let stdin = play
+        .stdin
+        .as_mut()
+        .unwrap_or_else(|| panic!("play stdin is closed"));
+    writeln!(stdin, "{line}").unwrap_or_else(|err| panic!("type: {err}"));
+    stdin.flush().unwrap_or_else(|err| panic!("flush: {err}"));
+}
+
+#[when(expr = "play joins the table on a free loopback address")]
+async fn play_joins_the_table_on_a_free_loopback_address(world: &mut World) {
+    play_as_pc(world, "rowan", &[]).await;
+}
+
+#[when(expr = "play joins the table as {string}")]
+async fn play_joins_the_table_as(world: &mut World, actor_id: String) {
+    play_as_pc(world, &actor_id, &[]).await;
+}
+
+#[when(expr = "play types {string}")]
+fn play_types(world: &mut World, line: String) {
+    write_play(world, &line);
+}
+
+#[then(expr = "play shows {string}")]
+async fn play_shows(world: &mut World, text: String) {
+    wait_play(world, &text).await;
+}
+
+#[then(expr = "play shows no protocol JSON")]
+fn play_shows_no_protocol_json(world: &mut World) {
+    let stdout = capture_play_stdout(world);
+    assert!(!stdout.contains('{'), "{stdout}");
+    assert!(!stdout.contains("\"kind\""), "{stdout}");
+}
+
+#[then(expr = "the command exits {int}")]
+fn the_command_exits(world: &mut World, code: i32) {
+    assert_eq!(
+        world.exit_code,
+        Some(code),
+        "stdout:\n{}\nstderr:\n{}",
+        world.stdout,
+        world.stderr
+    );
+}
+
+#[then(expr = "stdout says {string}")]
+fn stdout_says(world: &mut World, text: String) {
+    assert_eq!(world.stdout.trim(), text, "{}", world.stdout);
+}
+
+#[then(expr = "a line of stdout says {string}")]
+fn a_line_of_stdout_says(world: &mut World, line: String) {
+    let is_printed = world.stdout.lines().any(|stdout_line| stdout_line == line);
+    assert!(is_printed, "{}", world.stdout);
+}
+
+#[then(expr = "stdout is empty")]
+fn stdout_is_empty(world: &mut World) {
+    assert!(world.stdout.is_empty(), "{}", world.stdout);
+}
+
+#[then(expr = "stderr is empty")]
+fn stderr_is_empty(world: &mut World) {
+    assert!(world.stderr.is_empty(), "{}", world.stderr);
+}
+
+#[then(regex = r"^stderr is ([A-Z_]+)$")]
+fn stderr_is(world: &mut World, reason: String) {
+    assert_eq!(
+        world.stderr.trim(),
+        reason,
+        "stdout:\n{}\nstderr:\n{}",
+        world.stdout,
+        world.stderr
+    );
+}

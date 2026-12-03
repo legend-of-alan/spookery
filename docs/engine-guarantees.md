@@ -42,9 +42,9 @@ writes that round index only once.
 
 Tested in `features/seats/one_gm_and_three_players.feature`,
 `features/rounds/a_line_waits_for_the_gm.feature`,
-`features/host/the_ai_gm_connects_as_the_gm.feature`,
+`features/host/the_ai_gm_plays_through_model_failures.feature`,
 `features/speech/speech_appends_and_does_not_play_a_round.feature`,
-`features/commit/a_hand_edit_waits_for_migrate.feature`,
+`features/commit/migrate_fits_the_save_after_an_edit.feature`,
 `features/commit/a_crash_leaves_nothing_half_written.feature`,
 `features/commit/status_reads_between_writes.feature`,
 `features/host/one_writer_per_pack.feature`,
@@ -146,7 +146,7 @@ whose journal does not replay to its recorded hash is refused with
 Tested in `features/replay/the_journal_verifies.feature`,
 `features/replay/verification_plays_rounds_again.feature`,
 `features/digest/the_host_runs_verification.feature`,
-`features/commit/a_hand_edit_waits_for_migrate.feature`,
+`features/commit/migrate_fits_the_save_after_an_edit.feature`,
 `features/meters/modifiers_stack_and_expire.feature`,
 `features/replay/verify_names_a_malformed_record.feature`,
 `features/replay/the_journal_repairs_and_verify_finds_edits.feature`,
@@ -206,7 +206,7 @@ Tested in `features/round/a_rules_effects_are_all_or_nothing.feature`,
 `features/rules/rules_live_with_their_owner.feature`,
 `features/rules/a_gm_queued_habit_is_judged_like_the_engines.feature`,
 `features/items/items_are_real.feature`, and
-`features/habits/the_shop_restocks_and_a_busy_npc_skips.feature`.
+`features/habits/habits_by_world_time_and_presence.feature`.
 
 ## Triggers
 
@@ -277,7 +277,7 @@ an entity with some. Check warns about a flag a condition or a path's
 `revealed_by` names that no rule or flags list sets and no save holds.
 
 Tested in `features/meters/meters_belong_to_their_entity.feature`,
-`features/commit/a_hand_edit_waits_for_migrate.feature`,
+`features/commit/migrate_fits_the_save_after_an_edit.feature`,
 `features/meters/stories_and_places_carry_meters_and_flags.feature` and
 `features/check/spook_check_explains_a_broken_pack.feature`.
 
@@ -412,9 +412,10 @@ fail `spook check`.
 Tested in `features/rules/rules_live_with_their_owner.feature`,
 `features/items/items_are_real.feature`,
 `features/round/a_rules_effects_are_all_or_nothing.feature`,
-`features/host/a_human_gm_runs_a_round.feature`,
+`features/host/the_gm_terminal_runs_a_session.feature`,
 `features/seats/one_gm_and_three_players.feature`,
 `features/seats/a_claim_comes_back_with_its_token.feature`,
+`features/seats/a_gm_claim_is_released_once.feature`,
 `features/limits/the_listener_bounds_input.feature`,
 `features/loopback/only_loopback_binds.feature`,
 `features/replay/verify_names_a_malformed_record.feature`,
@@ -434,7 +435,7 @@ messages. The model client does not dial when a setting is missing.
 
 Tested in `features/loopback/only_loopback_binds.feature`,
 `features/limits/the_listener_bounds_input.feature`, and
-`features/host/the_ai_gm_connects_as_the_gm.feature`.
+`features/host/the_ai_gm_plays_through_model_failures.feature`.
 
 ## The place
 

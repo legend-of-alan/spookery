@@ -9,13 +9,13 @@ use super::round_play;
 use crate::World;
 
 /// One round in which the GM has `actor` play `verb` at `target`, keeping the keys the GM sees
-/// change. Rowan holds a seat, so the round is a short seated one.
+/// change. With Rowan present, the round is a short one.
 fn play_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
-    let (mut opened, _) =
+    let (mut session, _) =
         spookery_engine::startup::resume(&pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
-    let round = opened.world().round_index + 1;
+    let round = session.world().round_index + 1;
     let intent = spookery_protocol::QueueArgs {
         id: Some(format!("{actor}-{round}")),
         round_index: None,
@@ -25,18 +25,14 @@ fn play_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
         message_to: None,
         rationale_code: "test".to_string(),
     };
-    opened
+    session
         .queue_gm_intent(&spookery_engine::Presence::default(), intent, || {
             panic!("the GM chose the id")
         })
         .unwrap_or_else(|code| panic!("queue: {code}"));
-    let wall = opened.world().last_round_at.clone();
-    let seated = Presence {
-        players: 1,
-        actors_present: vec!["rowan".into()],
-    };
-    let output = opened
-        .play(&seated, &wall)
+    let last_round_at = session.world().last_round_at.clone();
+    let output = session
+        .play(&crate::build_rowan_presence(), &last_round_at)
         .unwrap_or_else(|err| panic!("play: {err}"));
     world.summary_lines = output.changed_keys;
 }
@@ -47,8 +43,8 @@ fn read_saved_position_text(pack: &Path, actor: &str) -> String {
 }
 
 fn is_stairs_open(pack: &Path) -> bool {
-    let saved = spookery_engine::startup::peek(pack).unwrap();
-    saved
+    let session = spookery_engine::startup::peek(pack).unwrap();
+    session
         .world()
         .reader()
         .get::<component::Flag>(&entity::Id::Path("stairs".into()))
@@ -155,9 +151,9 @@ fn the_gm_sees_both_change(world: &mut World, door: String, place: String) {
 #[when(expr = "Mira drops brass_key")]
 fn mira_drops_the_key(world: &mut World) {
     play_verb(world, "mira", "drop", Some("brass_key"));
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
     let mira = entity::Id::Actor("mira".into());
-    let items = saved.world().reader().get::<component::Item>(&mira);
+    let items = session.world().reader().get::<component::Item>(&mira);
     assert!(!items.contains("brass_key"));
 }
 
@@ -169,8 +165,8 @@ fn mira_takes_the_stairs(world: &mut World) {
 
 #[then(expr = "the stair door is open from Mira's rooms too")]
 fn the_door_is_open_from_the_rooms(world: &mut World) {
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
-    let view = saved.perceive(&Presence::default(), "mira").unwrap();
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
+    let view = session.perceive(&Presence::default(), "mira").unwrap();
     assert_eq!(view.place.place_id, "mira_rooms");
     let stairs = view
         .place
@@ -182,11 +178,11 @@ fn the_door_is_open_from_the_rooms(world: &mut World) {
 
 #[when(expr = "Aldric, who has no key, takes the stairs")]
 fn aldric_takes_the_stairs(world: &mut World) {
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
     let aldric = entity::Id::Actor("aldric".into());
-    let items = saved.world().reader().get::<component::Item>(&aldric);
+    let items = session.world().reader().get::<component::Item>(&aldric);
     assert!(!items.contains("brass_key"));
-    drop(saved);
+    drop(session);
     play_verb(world, "aldric", "travel", Some("stairs"));
 }
 
@@ -209,7 +205,7 @@ fn a_rule_locks_the_door(world: &mut World) {
 #[then(expr = "the GM's travel for Aldric up the stairs is refused NO_EXIT at once")]
 fn the_door_refuses_aldric(world: &mut World) {
     let lock = spookery_engine::lock::take(world.pack()).unwrap();
-    let (mut opened, _) = spookery_engine::startup::resume(world.pack(), lock).unwrap();
+    let (mut session, _) = spookery_engine::startup::resume(world.pack(), lock).unwrap();
     let intent = spookery_protocol::QueueArgs {
         id: Some("aldric-stairs".to_string()),
         round_index: None,
@@ -219,12 +215,12 @@ fn the_door_refuses_aldric(world: &mut World) {
         message_to: None,
         rationale_code: "test".to_string(),
     };
-    let queued = opened.queue_gm_intent(&Presence::default(), intent, || {
+    let queued = session.queue_gm_intent(&Presence::default(), intent, || {
         panic!("the GM chose the id")
     });
     assert_eq!(queued.unwrap_err(), spookery_engine::Reason::NoExit);
-    assert!(opened.queued_intents().is_empty());
-    drop(opened);
+    assert!(session.queued_intents().is_empty());
+    drop(session);
     assert_eq!(
         read_saved_position_text(world.pack(), "aldric"),
         "docks_shop"
@@ -244,8 +240,8 @@ fn it_opens_again_with_the_key(world: &mut World) {
 
 #[then(expr = "a change rule watching open has run in that round")]
 fn the_watch_ran(world: &mut World) {
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
-    assert!(saved
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
+    assert!(session
         .world()
         .reader()
         .get::<component::Flag>(&entity::Id::World)
