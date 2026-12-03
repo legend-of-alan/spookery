@@ -3,6 +3,7 @@
 
 use std::io::Write;
 use std::sync::mpsc::Receiver;
+use std::thread::JoinHandle;
 
 use spookery_engine::{checker, startup};
 
@@ -11,7 +12,8 @@ use super::{Host, Request};
 impl Host {
     /// Start the rules check of the lines past the last one on its own thread, unless one runs.
     pub(super) fn start_rules_check(&mut self) {
-        self.join_check_thread(false);
+        let finished = (self.check_thread).take_if(|check_thread| check_thread.is_finished());
+        self.join_check_thread(finished);
         if self.check_thread.is_some() {
             return;
         }
@@ -40,7 +42,8 @@ impl Host {
     /// Wait for the rules check thread, if one runs, and record what it sent. Other requests are
     /// dropped.
     pub(super) fn wait_for_rules_check(&mut self, rx: &Receiver<Request>) {
-        self.join_check_thread(true);
+        let check_thread = self.check_thread.take();
+        self.join_check_thread(check_thread);
         while let Ok(request) = rx.try_recv() {
             if let Request::RecordRulesCheck(verdict) = request {
                 self.record_rules_check(verdict);
@@ -53,11 +56,8 @@ impl Host {
         let _ = self.out.flush();
     }
 
-    /// Join the rules check thread once it has ended, or, with `should_wait`, wait for it to end.
-    /// A thread that panicked is said on the host console.
-    fn join_check_thread(&mut self, should_wait: bool) {
-        let check_thread =
-            (self.check_thread).take_if(|check_thread| should_wait || check_thread.is_finished());
+    /// Wait for `check_thread` to end, and say on the host console if it panicked.
+    fn join_check_thread(&mut self, check_thread: Option<JoinHandle<()>>) {
         if check_thread.is_some_and(|check_thread| check_thread.join().is_err()) {
             self.report_rules_check_not_run("its thread panicked");
         }
