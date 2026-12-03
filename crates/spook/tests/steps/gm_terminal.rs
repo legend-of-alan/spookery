@@ -72,7 +72,7 @@ fn the_gm_queues_for_and_commits(world: &mut World, verb_id: String, actor: Stri
 }
 
 #[then(expr = "the GM terminal shows one roll line and one dice line for {string}")]
-async fn the_gm_terminal_shows_one_roll_and_one_dice(world: &mut World, shown: String) {
+async fn the_gm_shows_one_roll_and_one_dice(world: &mut World, shown: String) {
     let queued = format!("{shown} queued:");
     wait_gm(world, "dice ").await;
     let stdout = capture_gm_stdout(world);
@@ -165,11 +165,6 @@ async fn the_gm_exits(world: &mut World) {
     .await;
     let stderr = support::read_text(&gm.stderr);
     assert!(status.success(), "gm exited {status:?}\n{stderr}");
-}
-
-#[when(expr = "the operator runs gm with nothing listening")]
-async fn gm_with_nothing_listening(world: &mut World) {
-    host::run(world, &["gm", "--addr", "127.0.0.1:1"]).await;
 }
 
 #[then(expr = "the GM shows {string}")]

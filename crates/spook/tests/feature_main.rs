@@ -100,7 +100,7 @@ fn a_docks_table_where_three_have_no_name(world: &mut World) {
 
 /// The folders under `tests/features` the host program runs. The world program runs everything else there.
 const HOST: &[&str] = &[
-    "cli", "digest", "host", "limits", "loopback", "mcp", "new", "seats", "sessions", "speech",
+    "cli", "digest", "host", "limits", "loopback", "mcp", "new", "seats", "speech",
 ];
 
 /// The folders and loose feature files under `tests/features` this program runs.

@@ -19,3 +19,12 @@ Feature: A line waits for the GM
     Then the command exits 0
     And round index is 1
     And one round was played
+
+  Scenario: A verb waits for the GM and lands when the GM commits
+    Given a docks table with a GM and a seated player
+    When the player travels to "docks_street"
+    Then the player line is queued
+    And no round was played
+    When the GM commits the round
+    Then one round was played
+    And rowan is in docks_street
