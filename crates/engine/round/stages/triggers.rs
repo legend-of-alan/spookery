@@ -107,9 +107,11 @@ fn match_rules<'d>(
 /// Run a change rule for `subject_id`, or for no one on a world change, when its `if` holds. A
 /// refusal is journaled and told to nobody.
 fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>) {
-    let Ok(intent) = Intent::trigger(&round.world, subject_id, &rule.id) else {
+    let subject_entity_id = subject_id.cloned().map(entity::Id::Actor);
+    if subject_entity_id.is_some_and(|entity_id| !round.world.reader().contains(&entity_id)) {
         return;
-    };
+    }
+    let intent = Intent::trigger(round.world.round_index, subject_id, &rule.id);
     let context = Context::new(round.defs, &round.world, round.presence, &intent);
     if cond::eval_all(&context, &rule.if_).is_err() {
         return;

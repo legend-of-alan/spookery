@@ -18,7 +18,6 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
 use crate::replay;
-use crate::round;
 
 pub(crate) const CASES: u32 = 64;
 pub(crate) const SEED: u64 = 0x0018_0018;
@@ -80,7 +79,7 @@ fn pick_verb() -> impl Strategy<Value = VerbPlan> {
 pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
     add_exert_success(pack)?;
     let lock = crate::lock::take(pack).map_err(|err| err.to_string())?;
-    let mut session = session::Session::resume(pack, lock).map_err(|err| err.to_string())?;
+    let mut session = crate::startup::resume(pack, lock).map_err(|err| err.to_string())?;
     let exert = VERBS
         .iter()
         .position(|verb| *verb == "exert")
@@ -101,7 +100,8 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
             );
         }
         let wall = session.world().last_round_at.clone();
-        round::run(&mut session, &Presence::default(), &wall, false)
+        session
+            .play(&Presence::default(), &wall)
             .map_err(|err| format!("round {} refused to play: {err}", index + 1))?;
     }
     Ok(())

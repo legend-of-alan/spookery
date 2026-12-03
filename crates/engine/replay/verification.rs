@@ -1,15 +1,14 @@
-//! Check the journal against the save and the checkpoint snapshots.
+//! Verify the journal: replay it against the save and the checkpoints.
 
 use std::fs;
 use std::path::Path;
 
 use crate::hash::compute_blake2s_tagged;
+use crate::replay;
 use crate::store::journal;
 use crate::store::records;
 use crate::store::save;
 use crate::Reason;
-
-use crate::replay;
 
 #[derive(Debug)]
 pub struct Report {
@@ -39,11 +38,11 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
             trusted_edits: Vec::new(),
         });
     }
-    let cap = journal_entries
+    let until_state_rev = journal_entries
         .iter()
         .map(records::Record::state_rev_after)
         .max();
-    let report = replay::apply_journal(pack, &journal_entries, from, cap)
+    let report = replay::apply_journal(pack, &journal_entries, from, until_state_rev)
         .map_err(|err| read_first_diverged_line(pack, err))?;
     let trusted_edits = journal_entries
         .iter()
@@ -69,7 +68,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     Ok(verified)
 }
 
-/// Check every chain hash, then replay the latest bundle from the snapshot it starts at.
+/// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
 pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let bundles = journal::read_bundle_records(pack)?;
     journal::check_chain(pack, &bundles)?;
@@ -93,13 +92,13 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     })
 }
 
-type BundleStart<'a> = (Vec<u8>, &'a [records::Record]);
+type BundleStart<'j> = (Vec<u8>, &'j [records::Record]);
 
-fn check_bundle_starts<'a>(
+fn check_bundle_starts<'j>(
     pack: &Path,
     base: &[u8],
-    bundles: &'a [(String, Vec<records::Record>)],
-) -> Result<Vec<BundleStart<'a>>, replay::Error> {
+    bundles: &'j [(String, Vec<records::Record>)],
+) -> Result<Vec<BundleStart<'j>>, replay::Error> {
     let mut starts = Vec::with_capacity(bundles.len());
     let mut current = base.to_vec();
     for (index, (bundle, entries)) in bundles.iter().enumerate() {
@@ -158,7 +157,7 @@ fn check_bundle_end(
 
 fn check_save(pack: &Path, entries: &[records::Record], base: &[u8]) -> Result<(), replay::Error> {
     let live = journal::read_save(&pack.join(save::FILE))?;
-    let save = replay::parse_save_bytes(&live)?;
+    let save = save::parse_bytes(&live)?;
     if entries.is_empty() {
         let canonical = save::emit(&save)?.into_bytes();
         if live != canonical {
@@ -176,9 +175,10 @@ fn check_save(pack: &Path, entries: &[records::Record], base: &[u8]) -> Result<(
     }
     if let Some(checkpoint) = journal::find_latest_checkpoint(entries) {
         if compute_blake2s_tagged(&live) != checkpoint.state_hash {
-            let snap = fs::read(journal::build_checkpoint_path(pack, checkpoint.state_rev)).ok();
+            let checkpoint_bytes =
+                fs::read(journal::build_checkpoint_path(pack, checkpoint.state_rev)).ok();
             let diverged = replay::Divergence {
-                replayed_bytes: snap,
+                replayed_bytes: checkpoint_bytes,
                 ..replay::Divergence::new(
                     replay::DivergenceKind::Save,
                     checkpoint.state_rev,

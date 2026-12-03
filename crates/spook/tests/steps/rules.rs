@@ -925,7 +925,7 @@ async fn run(world: &mut World, args: &[&str]) {
 /// The world owns the pack lock, so the caller writes while holding it.
 pub(super) fn open(pack: &Path) -> spookery_engine::Session {
     let lock = spookery_engine::lock::take(pack).unwrap();
-    spookery_engine::Session::resume(pack, lock).unwrap_or_else(|err| {
+    spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| {
         panic!(
             "open {}: {}",
             err.as_str(),

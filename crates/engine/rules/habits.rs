@@ -38,7 +38,7 @@ fn find_intent(
     }
     let habits = defs.rules.list_habits(actor_id);
     habits.into_iter().find_map(|rule| {
-        let intent = Intent::habit(world, actor_id, &rule.local_id);
+        let intent = Intent::habit(&world.world_id, world.round_index, actor_id, &rule.local_id);
         let context = Context::new(defs, world, presence, &intent);
         let runs =
             gate::admit(&context, rule, None).is_ok() && expand::preview(&context, rule).is_ok();

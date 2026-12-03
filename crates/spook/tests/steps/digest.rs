@@ -210,7 +210,7 @@ async fn the_player_resume_for_does_not_list(world: &mut World, actor: String, n
 #[then(expr = "the perceive view for {string} does not list {string}")]
 fn the_perceive_view_for_does_not_list(world: &mut World, actor: String, note: String) {
     let pack = host::find_pack(world);
-    let opened = spookery_engine::Session::peek(pack).unwrap();
+    let opened = spookery_engine::startup::peek(pack).unwrap();
     let view = opened.perceive(&Presence::default(), &actor).unwrap();
     assert!(
         view.notes.iter().all(|message| message.id != note),
@@ -245,7 +245,7 @@ fn rewrite_mira(pack: &Path, from: &str, to: &str) {
 #[then(expr = "the shop lists the oil and the rooms do not")]
 fn the_shop_lists_the_oil(world: &mut World) {
     let pack = host::find_pack(world);
-    let opened = spookery_engine::Session::peek(pack).unwrap();
+    let opened = spookery_engine::startup::peek(pack).unwrap();
     let shop = opened.perceive(&Presence::default(), "rowan").unwrap();
     assert_eq!(shop.place.place_id, "docks_shop");
     assert_eq!(

@@ -14,7 +14,7 @@ use crate::{World, Writer};
 
 fn hold(world: &mut World, pack: PathBuf) {
     let lock = lock::take(&pack).unwrap_or_else(|err| panic!("lock {}: {err}", pack.display()));
-    let opened = spookery_engine::Session::resume(&pack, lock)
+    let opened = spookery_engine::startup::resume(&pack, lock)
         .unwrap_or_else(|err| panic!("resume {}: {err}", pack.display()));
     world.writer = Some(Writer { session: opened });
     world.pack = Some(pack);
@@ -41,7 +41,7 @@ fn commit_round(world: &mut World) {
 }
 
 fn peek_digest(pack: &Path) -> Result<String, String> {
-    spookery_engine::Session::peek_digest(pack).map_err(|err| err.to_string())
+    spookery_engine::startup::peek_digest(pack).map_err(|err| err.to_string())
 }
 
 /// What the status thread reports to the step, in the order it happens.
@@ -144,7 +144,7 @@ fn status_prints_the_committed_round(world: &mut World) {
     let pack = world.pack();
     let ecs_world = find_writer(world).world();
     assert!(ecs_world.state_rev > 0, "the writer committed nothing");
-    let tip = spookery_engine::Session::peek(pack).unwrap_or_else(|err| panic!("peek: {err}"));
+    let tip = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("peek: {err}"));
     assert_eq!(
         emit_save(tip.world()).unwrap(),
         emit_save(ecs_world).unwrap()

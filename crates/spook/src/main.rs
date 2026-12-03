@@ -147,7 +147,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let mcp_addr = parse_mcp_addr(mcp_addr)?;
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
             let session =
-                spookery_engine::Session::resume(&pack, lock).map_err(|e| e.to_string())?;
+                spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
             if let Some(path) = &log_path {
                 eprintln!("logging to {}", path.display());
             }
@@ -203,7 +203,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Round { pack } => {
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
             let mut session =
-                spookery_engine::Session::resume(&pack, lock).map_err(|e| e.to_string())?;
+                spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
             let wall = session.world().last_round_at.clone();
             let presence = spookery_engine::Presence::default();
             session
@@ -213,7 +213,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         }
         #[cfg(feature = "host")]
         Command::Status { pack } => {
-            let text = spookery_engine::Session::peek_digest(&pack).map_err(|e| e.to_string())?;
+            let text = spookery_engine::startup::peek_digest(&pack).map_err(|e| e.to_string())?;
             print!("{text}");
             Ok(())
         }

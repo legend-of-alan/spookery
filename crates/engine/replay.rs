@@ -1,18 +1,20 @@
-//! Walk the journal and rebuild the state it records.
+//! Walk the journal and rebuild the state it records, and verify the journal.
+
+pub mod verification;
 
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::diagnostic::{self, Diagnostic};
-use crate::game::{Presence, Save};
+use crate::game::{self, Presence};
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
-use crate::round;
 use crate::rules::effect::Effect;
 use crate::session;
 use crate::store;
 use crate::store::journal;
+use crate::store::lock::PackGuard;
 use crate::store::records::{self, MigrateRecord, RoundRecord};
 use crate::store::save;
 use crate::Reason;
@@ -70,7 +72,7 @@ pub struct Divergence {
 }
 
 impl Divergence {
-    pub(crate) fn new(
+    fn new(
         kind: DivergenceKind,
         state_rev: u64,
         round_index: Option<u64>,
@@ -208,18 +210,24 @@ pub fn apply_journal(
         now_yaml
     };
     let base_rev = parse_state_rev(&base_bytes)?;
-    let cap = until.unwrap_or_else(|| {
+    let until_state_rev = until.unwrap_or_else(|| {
         entries
             .iter()
             .map(records::Record::state_rev_after)
             .max()
             .unwrap_or(base_rev)
     });
-    check_sequence(entries, cap, base_rev, from.is_none(), &base_bytes)?;
+    check_sequence(
+        entries,
+        until_state_rev,
+        base_rev,
+        from.is_none(),
+        &base_bytes,
+    )?;
     let mut applied = 0u64;
     let needs_apply = entries.iter().any(|entry| {
         let rev = entry.state_rev_after();
-        entry.changes_state() && rev > base_rev && rev <= cap
+        entry.changes_state() && rev > base_rev && rev <= until_state_rev
     });
     if !needs_apply {
         return Ok(Report {
@@ -231,7 +239,7 @@ pub fn apply_journal(
     let mut session = open_at(pack, &base_bytes)?;
     for entry in entries.iter() {
         let rev = entry.state_rev_after();
-        if rev <= base_rev || rev > cap {
+        if rev <= base_rev || rev > until_state_rev {
             continue;
         }
         apply_record(&mut session, entry)?;
@@ -246,9 +254,41 @@ pub fn apply_journal(
     })
 }
 
+/// The session on the pack's `save.yaml`, checked against the pack.
+pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, Error> {
+    Ok(session::Session::open(pack)?)
+}
+
+/// `session`, holding the pack lock `guard`.
+pub(crate) fn with_lock(session: session::Session<()>, guard: PackGuard) -> session::Session {
+    session.with_lock(guard)
+}
+
+/// The host's digest text for `session`: the effect rows of every round in its journal, then
+/// its meter rows.
+pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
+    let journal_records =
+        journal::read_checked_records(session.root()).map_err(|error| error.reason)?;
+    let mut effects = Vec::new();
+    for record in &journal_records {
+        let records::Record::Round(round) = record else {
+            continue;
+        };
+        for effect in &round.effects {
+            effects.push((round.round_index, effect));
+        }
+    }
+    Ok(session.render_effects_and_meters(&effects))
+}
+
+/// `session`'s instance, for migrate to change and commit.
+pub(crate) fn into_instance(session: session::Session<()>) -> game::Instance {
+    session.into_instance()
+}
+
 /// A replay session at `base` with the pack's defs.
 pub(crate) fn open_at(pack: &Path, base: &[u8]) -> Result<session::Session<()>, Error> {
-    let save = parse_save_bytes(base)?;
+    let save = save::parse_bytes(base)?;
     let defs = loader::run(pack)?;
     Ok(session::Session::from_parts(pack, save, Arc::new(defs)))
 }
@@ -341,7 +381,7 @@ fn check_base_migrate(entry: &records::Record, base_bytes: &[u8]) -> Result<(), 
     if record.state_hash != compute_blake2s_tagged(base_bytes) {
         return Err(migrate_diverged("state_hash differed").into());
     }
-    let base_state = parse_save_bytes(base_bytes)?;
+    let base_state = save::parse_bytes(base_bytes)?;
     if record.pack_rev_after != base_state.pack_rev {
         return Err(migrate_diverged("pack_rev differed").into());
     }
@@ -379,21 +419,18 @@ fn apply_recorded_round(
     if session.world().round_index + 1 != record.round_index {
         return Err(build_round_divergence(record, "round_index differed").into());
     }
-    let replayed = round::replay(
-        session,
-        &record.last_round_at,
-        &record.intents,
-        &Presence {
-            players: record.presence_players,
-            actors_present: record.actors_present.clone(),
-        },
-    )
-    .map(|output| output.effects)
-    .map_err(|code| Divergence {
-        replayed_bytes: emit_save_bytes(session).ok(),
-        ..build_round_divergence(record, code.as_str())
-    })?;
-    let effect_diff = find_effect_diff(&record.effects, &replayed);
+    let presence = Presence {
+        players: record.presence_players,
+        actors_present: record.actors_present.clone(),
+    };
+    let replayed_effects =
+        (session.replay_round(&presence, &record.last_round_at, &record.intents))
+            .map(|output| output.effects)
+            .map_err(|code| Divergence {
+                replayed_bytes: emit_save_bytes(session).ok(),
+                ..build_round_divergence(record, code.as_str())
+            })?;
+    let effect_diff = find_effect_diff(&record.effects, &replayed_effects);
     if session.world().state_rev != record.state_rev_after {
         return Err(Divergence {
             replayed_bytes: emit_save_bytes(session).ok(),
@@ -455,7 +492,7 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
                 .into());
         }
         let (root, defs) = (session.root().to_path_buf(), Arc::clone(session.defs()));
-        *session = session::Session::from_parts(&root, parse_save_bytes(&bytes)?, defs);
+        *session = session::Session::from_parts(&root, save::parse_bytes(&bytes)?, defs);
         return Ok(());
     }
     session.migrate(record)?;
@@ -468,16 +505,11 @@ fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> 
     Ok(())
 }
 
-pub(crate) fn parse_save_bytes(bytes: &[u8]) -> Result<Save, Error> {
-    let text = std::str::from_utf8(bytes).map_err(|_| Reason::Schema)?;
-    Ok(save::parse(text)?)
+fn parse_state_rev(bytes: &[u8]) -> Result<u64, Error> {
+    Ok(save::parse_bytes(bytes)?.state_rev)
 }
 
-pub(crate) fn parse_state_rev(bytes: &[u8]) -> Result<u64, Error> {
-    Ok(parse_save_bytes(bytes)?.state_rev)
-}
-
-pub(crate) fn emit_save_bytes<Lock>(session: &session::Session<Lock>) -> Result<Vec<u8>, Error> {
+fn emit_save_bytes<Lock>(session: &session::Session<Lock>) -> Result<Vec<u8>, Error> {
     Ok(save::emit(session.world())?.into_bytes())
 }
 

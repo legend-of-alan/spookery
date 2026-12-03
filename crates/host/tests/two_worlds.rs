@@ -34,7 +34,7 @@ fn start_host(
     let mut config = Config::new("127.0.0.1:0".parse().unwrap());
     config.out = Box::new(writer);
     let (stop, stopped) = oneshot::channel::<()>();
-    let session = spookery_engine::Session::resume(dir, lock::take(dir).unwrap()).unwrap();
+    let session = spookery_engine::startup::resume(dir, lock::take(dir).unwrap()).unwrap();
     let served = tokio::spawn(spookery_host::serve(session, config, async {
         stopped.await.unwrap()
     }));
@@ -61,14 +61,14 @@ async fn serve_on_port_zero_and_stop_independently() {
     send_until_perceive(&mut c2, "claim", rowan);
     send_until_perceive(&mut c2, "wait", none.clone());
     assert_eq!(
-        spookery_engine::Session::peek(&first_dir)
+        spookery_engine::startup::peek(&first_dir)
             .unwrap()
             .world()
             .round_index,
         1
     );
     assert_eq!(
-        spookery_engine::Session::peek(&second_dir)
+        spookery_engine::startup::peek(&second_dir)
             .unwrap()
             .world()
             .round_index,
@@ -78,7 +78,7 @@ async fn serve_on_port_zero_and_stop_independently() {
     first.await.unwrap().unwrap();
     send_until_perceive(&mut c2, "wait", none);
     assert_eq!(
-        spookery_engine::Session::peek(&second_dir)
+        spookery_engine::startup::peek(&second_dir)
             .unwrap()
             .world()
             .round_index,

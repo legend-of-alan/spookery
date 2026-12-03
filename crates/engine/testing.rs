@@ -217,8 +217,8 @@ pub fn load_docks() -> (PackDefs, Save) {
 pub fn resume(pack: &Path) -> crate::session::Session {
     let lock = crate::lock::take(pack)
         .unwrap_or_else(|err| panic!("lock::take {}: {err}", pack.display()));
-    crate::session::Session::resume(pack, lock)
-        .unwrap_or_else(|err| panic!("Session::resume {}: {err}", pack.display()))
+    crate::startup::resume(pack, lock)
+        .unwrap_or_else(|err| panic!("startup::resume {}: {err}", pack.display()))
 }
 
 /// Play one round with no player seated, timed at the save's last round.

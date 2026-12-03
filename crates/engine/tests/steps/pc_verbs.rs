@@ -31,7 +31,7 @@ fn play(world: &mut World, actor: &str, line: &str) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut opened =
-        spookery_engine::Session::resume(pack, lock).unwrap_or_else(|err| panic!("resume: {err}"));
+        spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("resume: {err}"));
     let seated = Presence {
         players: 1,
         actors_present: vec![actor.into()],
