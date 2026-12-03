@@ -14,7 +14,7 @@ use super::host;
 const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/starter");
 
 #[when(expr = "the operator runs spook new in a fresh directory")]
-async fn the_operator_runs_spook_new_in_a_fresh_directory(world: &mut World) {
+async fn the_operator_makes_a_pack_in_a_fresh_directory(world: &mut World) {
     let pack = build_fresh_path("pack");
     create_pack(world, &pack).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
@@ -58,13 +58,13 @@ fn a_non_empty_directory(world: &mut World) {
 }
 
 #[when(expr = "the operator runs spook new on that directory")]
-async fn the_operator_runs_spook_new_on_that_directory(world: &mut World) {
+async fn the_operator_makes_a_pack_on_that_directory(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     create_pack(world, &pack).await;
 }
 
 #[when(expr = "the operator runs spook new under a missing parent")]
-async fn the_operator_runs_spook_new_under_a_missing_parent(world: &mut World) {
+async fn the_operator_makes_a_pack_under_a_missing_parent(world: &mut World) {
     let parent = build_fresh_path("missing");
     let pack = parent.join("pack");
     create_pack(world, &pack).await;
@@ -85,7 +85,7 @@ fn the_missing_parent_was_not_created(world: &mut World) {
 }
 
 #[when(expr = "the operator runs spook new beside a marker file")]
-async fn the_operator_runs_spook_new_beside_a_marker_file(world: &mut World) {
+async fn the_operator_makes_a_pack_beside_a_marker_file(world: &mut World) {
     let parent = build_fresh_path("sandbox");
     fs::create_dir(&parent).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(parent.join("keep.txt"), b"keep\n").unwrap();
@@ -105,7 +105,7 @@ fn the_marker_file_is_unchanged(world: &mut World) {
 }
 
 #[then(expr = "the parent gained only the new pack")]
-fn the_parent_gained_only_the_new_pack(world: &mut World) {
+fn the_parent_gained_only_the_pack(world: &mut World) {
     let parent = host::find_pack(world);
     let mut files = fs::read_dir(parent)
         .unwrap()
@@ -144,7 +144,7 @@ async fn the_travel_committed_a_round(world: &mut World) {
 }
 
 #[when(expr = "the operator runs spook new beside that pack")]
-async fn the_operator_runs_spook_new_beside_that_pack(world: &mut World) {
+async fn the_operator_makes_a_pack_beside_that_pack(world: &mut World) {
     let pack = host::find_pack(world);
     let dir = pack.file_name().unwrap().to_string_lossy();
     let idle = pack.parent().unwrap().join(format!("{dir}-idle"));

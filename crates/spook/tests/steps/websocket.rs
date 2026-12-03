@@ -137,7 +137,7 @@ async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
 }
 
 #[when(expr = "the WebSocket GM releases the seat")]
-async fn the_gm_releases_on_the_game_port(world: &mut World) {
+async fn the_gm_releases_the_seat(world: &mut World) {
     world.scratch = send_gm_command(world, "release", json!({})).await;
 }
 

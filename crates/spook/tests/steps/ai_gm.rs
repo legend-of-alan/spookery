@@ -131,7 +131,7 @@ fn the_tape_from_is_gm(world: &mut World) {
 }
 
 #[when(expr = "play and the AI GM and a stub run a speech turn and a travel turn")]
-async fn play_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World) {
+async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World) {
     let pack = copy_pack("docks", "host-stub");
     let (stub_port, stub_log) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
     host::listen(world, &pack).await;
