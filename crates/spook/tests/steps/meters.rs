@@ -96,7 +96,13 @@ pub(crate) async fn run_check(world: &mut World) {
 }
 
 pub(crate) fn assert_refused(world: &World, needles: &[&str]) {
-    assert_eq!(world.code, Some(1), "{}\n{}", world.stdout, world.stderr);
+    assert_eq!(
+        world.exit_code,
+        Some(1),
+        "{}\n{}",
+        world.stdout,
+        world.stderr
+    );
     for needle in needles {
         assert!(
             world.stderr.contains(needle),

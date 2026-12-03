@@ -35,8 +35,8 @@ Feature: One GM seat and up to three player seats
   Scenario: A one-player pack plays
     Given a one-player docks table
     When the player waits
-    Then world_time is 1085
-    And one round was played
+    Then world_time reaches 1085
+    And round index is 1
     When a second player connects
     Then the hello is refused with "SEAT_TAKEN"
     And players is 1

@@ -44,7 +44,7 @@ async fn the_trapdoor_is_hidden(world: &mut World) {
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
     world.pack = Some(pack);
-    world.player_added = host::read_player_text(world);
+    world.player_text_since_offset = host::read_player_text(world);
 }
 
 #[given(
@@ -78,15 +78,15 @@ async fn docks_street_has_no_exit_to_mira_rooms(world: &mut World) {
 #[when(expr = "rowan travels to mira_rooms from docks_street")]
 async fn rowan_travels_to_mira_rooms(world: &mut World) {
     let (mark, added) = host::send_player_line(world, "travel mira_rooms", "NO_EXIT").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[when(expr = "rowan travels via the trapdoor")]
 async fn rowan_travels_via_the_trapdoor(world: &mut World) {
     let (mark, added) = host::send_player_line(world, "travel trapdoor", "NO_EXIT").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 /// Rowan's view lists the stairs and does not list the trapdoor.
@@ -100,9 +100,9 @@ fn the_view_hides_the_trapdoor(world: &mut World) {
 #[then(expr = "the intent is refused with NO_EXIT and rowan stays in {word}")]
 fn refused_no_exit_and_stays(world: &mut World, place: String) {
     assert!(
-        world.player_added.contains("NO_EXIT"),
+        world.player_text_since_offset.contains("NO_EXIT"),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
     let now = replay_world(host::find_pack(world));
     assert_eq!(read_position_text(&now, "rowan"), place);
@@ -138,18 +138,19 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
 #[when(expr = "rowan travels via stairs")]
 async fn rowan_travels_via_stairs(world: &mut World) {
     let before = replay_world(host::find_pack(world));
-    (world.start_ticks, world.start_round_index) = (before.world_time, before.round_index);
-    world.start_position = read_position_text(&before, "rowan");
+    (world.world_time_before_ticks, world.round_index_before) =
+        (before.world_time, before.round_index);
+    world.position_before = read_position_text(&before, "rowan");
     let (_mark, added) = host::send_player_line(world, "travel stairs", "locked").await;
-    world.player_added = added;
+    world.player_text_since_offset = added;
 }
 
 #[then(expr = "rowan changed no state")]
 fn rowan_changed_no_state(world: &mut World) {
     let now = replay_world(host::find_pack(world));
-    assert_eq!(now.world_time, world.start_ticks);
-    assert_eq!(now.round_index, world.start_round_index);
-    assert_eq!(read_position_text(&now, "rowan"), world.start_position);
+    assert_eq!(now.world_time, world.world_time_before_ticks);
+    assert_eq!(now.round_index, world.round_index_before);
+    assert_eq!(read_position_text(&now, "rowan"), world.position_before);
     assert_eq!(
         now.reader()
             .get::<component::Item>(&entity::Id::Actor("rowan".into()))
@@ -319,7 +320,7 @@ fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
 #[then(expr = "rowan's line shows {string}")]
 async fn rowans_line_shows(world: &mut World, place_id: String) {
     let needle = format!("\"place\":{{\"place\":\"{place_id}\"");
-    let added = host::wait_player_from(world, world.mark, &needle).await;
+    let added = host::wait_player_from(world, world.player_text_offset, &needle).await;
     assert!(added.contains(&needle), "{added}");
 }
 
@@ -338,7 +339,7 @@ async fn seated_rounds_are_five_ticks(world: &mut World) {
 #[when(expr = "rowan travels via stairs in the round starting at tick 1290")]
 async fn rowan_travels_in_the_evening_round(world: &mut World) {
     let (_mark, added) = host::send_player_line(world, "travel stairs", "mira_rooms").await;
-    world.player_added = added;
+    world.player_text_since_offset = added;
 }
 
 #[then(expr = "the round still ends at tick 1295")]
@@ -530,18 +531,18 @@ async fn rowan_is_seated_and_travels_to_docks_street(world: &mut World) {
     host::seat_rowan(world, &pack).await;
     let needle = "\"place\":{\"place\":\"docks_street\"";
     let (_mark, added) = host::send_player_line(world, "travel docks_street", needle).await;
-    world.player_added = added;
+    world.player_text_since_offset = added;
 }
 
 /// The street's exits go to the shop, which rowan visited, and to Gate Yard, which they did
 /// not. The shop comes with the exits rowan saw there.
 #[then(expr = "the Docks Street view carries the shop nearby, with its stairs, and not Gate Yard")]
 fn the_docks_street_view_carries_the_shop_nearby_and_not_gate_yard(world: &mut World) {
-    let view = (world.player_added.lines())
+    let view = (world.player_text_since_offset.lines())
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .map(|message| message["body"].clone())
         .find(|body| body["kind"] == "view" && body["place"]["place"] == "docks_street")
-        .unwrap_or_else(|| panic!("no Docks Street view\n{}", world.player_added));
+        .unwrap_or_else(|| panic!("no Docks Street view\n{}", world.player_text_since_offset));
     let nearby = view["nearby"].as_array().cloned().unwrap_or_default();
     let place_ids: Vec<&str> = (nearby.iter())
         .filter_map(|place| place["place"].as_str())
@@ -574,7 +575,7 @@ async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
     for line in way {
         commit_line(world, line).await;
     }
-    world.start_ticks = replay_world(&pack).world_time;
+    world.world_time_before_ticks = replay_world(&pack).world_time;
     commit_line(world, lane).await;
 }
 
@@ -589,7 +590,7 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     assert!(lane_ticks > 0);
     let now = replay_world(&pack);
     assert_eq!(read_position_text(&now, "harbormouse"), "mill_lane");
-    assert_eq!(now.world_time - world.start_ticks, lane_ticks);
+    assert_eq!(now.world_time - world.world_time_before_ticks, lane_ticks);
     let flags = now.reader().get::<component::Flag>(&entity::Id::World);
     assert!(flags.contains("finished"), "finished is not set");
     host::wait_player_from(

@@ -7,7 +7,8 @@ use serde_json::Value;
 use spookery_engine::testing::roll;
 use spookery_engine::{self as engine, component, ecs, entity, Save};
 
-use super::host::{self, resolve_id};
+use super::host;
+use super::pack_copy::resolve_id;
 use super::rules::split_line;
 use crate::support;
 use crate::World;
@@ -187,7 +188,7 @@ fn harbormouse_is_healed_and_empty(world: &mut World) {
     assert_eq!(count(pack, "harbormouse", "tonic"), 0);
 }
 
-#[then(expr = "{string} again is rejected with {word} by the engine")]
+#[then(expr = "{string} again is refused with {word} by the engine")]
 fn again_is_refused(world: &mut World, line: String, code: String) {
     let pack = world.pack.as_ref().unwrap();
     let err = match handle_verb(pack, "harbormouse", &line) {
@@ -254,18 +255,19 @@ async fn harbormouse_holds_a_latch_at_a_table(world: &mut World) {
 #[when(expr = "harbormouse plays {string}")]
 async fn harbormouse_plays(world: &mut World, line: String) {
     let before = replay_world(world.pack.as_ref().unwrap());
-    (world.start_ticks, world.start_round_index) = (before.world_time, before.round_index);
+    (world.world_time_before_ticks, world.round_index_before) =
+        (before.world_time, before.round_index);
     let (_mark, added) = host::send_player_line(world, &line, "\"kind\":\"refused\"").await;
-    world.player_added = added;
+    world.player_text_since_offset = added;
 }
 
 #[then(expr = "harbormouse is refused with {word}")]
 fn harbormouse_is_refused(world: &mut World, code: String) {
     let row = world
-        .player_added
+        .player_text_since_offset
         .lines()
         .find(|row| row.contains("\"kind\":\"refused\""))
-        .unwrap_or_else(|| panic!("no refused message\n{}", world.player_added));
+        .unwrap_or_else(|| panic!("no refused message\n{}", world.player_text_since_offset));
     let message: Value = serde_json::from_str(row).unwrap();
     let payload = &message["body"];
     assert_eq!(payload["code"], code.as_str(), "{payload}");
@@ -278,7 +280,7 @@ fn no_round_was_spent(world: &mut World) {
     let now = replay_world(pack);
     assert_eq!(
         (now.world_time, now.round_index),
-        (world.start_ticks, world.start_round_index),
+        (world.world_time_before_ticks, world.round_index_before),
         "a round was spent"
     );
     assert_eq!(
@@ -291,7 +293,7 @@ fn no_round_was_spent(world: &mut World) {
     );
 }
 
-#[then(expr = "the line is rejected with {word} and no round was written")]
+#[then(expr = "the line is refused with {word} and no round was written")]
 fn the_line_is_refused_and_quiet(world: &mut World, code: String) {
     assert_eq!(world.refusals, code);
     let pack = world.pack.as_ref().unwrap();
@@ -344,7 +346,7 @@ fn harbormouse_wielded_slot_is_poisoned_dagger(world: &mut World) {
     );
 }
 
-#[then(expr = "it is rejected with NOT_A_WEAPON and the slot is unchanged")]
+#[then(expr = "it is refused with NOT_A_WEAPON and the slot is unchanged")]
 fn tonic_is_not_a_weapon(world: &mut World) {
     assert_eq!(world.refusals, "harbormouse NOT_A_WEAPON");
     assert_eq!(

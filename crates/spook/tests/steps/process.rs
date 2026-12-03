@@ -8,12 +8,12 @@ use super::host;
 use crate::support;
 use crate::World;
 
-/// Hosts the pack and plays as `pc` with `flags`.
-pub(crate) async fn play_as_pc(world: &mut World, pc: &str, flags: &[&str]) {
+/// Hosts the pack and plays as `actor_id` with `flags`.
+pub(crate) async fn play_as_pc(world: &mut World, actor_id: &str, flags: &[&str]) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     let addr = host::read_game_addr(world);
-    world.play = Some(spawn_play(&addr, pc, flags));
+    world.play = Some(spawn_play(&addr, actor_id, flags));
     let first_view = if flags.contains(&"--raw") {
         "\"kind\":\"view\""
     } else {
@@ -22,9 +22,9 @@ pub(crate) async fn play_as_pc(world: &mut World, pc: &str, flags: &[&str]) {
     wait_play(world, first_view).await;
 }
 
-/// Starts `spook play` on `addr` with `flags`, and types `pc` at its picker the way a player
+/// Starts `spook play` on `addr` with `flags`, and types `actor_id` at its picker the way a player
 /// does.
-pub(crate) fn spawn_play(addr: &str, pc: &str, flags: &[&str]) -> support::Process {
+pub(crate) fn spawn_play(addr: &str, actor_id: &str, flags: &[&str]) -> support::Process {
     let mut args = vec!["play", "--addr", addr];
     args.extend_from_slice(flags);
     let mut play = support::spawn(&args);
@@ -32,7 +32,7 @@ pub(crate) fn spawn_play(addr: &str, pc: &str, flags: &[&str]) -> support::Proce
         .stdin
         .as_mut()
         .unwrap_or_else(|| panic!("play stdin is closed"));
-    writeln!(stdin, "{pc}").unwrap_or_else(|err| panic!("pick {pc}: {err}"));
+    writeln!(stdin, "{actor_id}").unwrap_or_else(|err| panic!("pick {actor_id}: {err}"));
     stdin.flush().unwrap_or_else(|err| panic!("flush: {err}"));
     play
 }
@@ -98,8 +98,8 @@ async fn play_joins_the_table_on_a_free_loopback_address(world: &mut World) {
 }
 
 #[when(expr = "play joins the table as {string}")]
-async fn play_joins_the_table_as(world: &mut World, pick: String) {
-    play_as_pc(world, &pick, &[]).await;
+async fn play_joins_the_table_as(world: &mut World, actor_id: String) {
+    play_as_pc(world, &actor_id, &[]).await;
 }
 
 #[when(expr = "play types {string}")]
@@ -122,7 +122,7 @@ fn play_shows_no_protocol_json(world: &mut World) {
 #[then(expr = "the command exits {int}")]
 fn the_command_exits(world: &mut World, code: i32) {
     assert_eq!(
-        world.code,
+        world.exit_code,
         Some(code),
         "stdout:\n{}\nstderr:\n{}",
         world.stdout,
@@ -153,5 +153,11 @@ fn stderr_is_empty(world: &mut World) {
 
 #[then(regex = r"^stderr is ([A-Z_]+)$")]
 fn stderr_is(world: &mut World, reason: String) {
-    assert_eq!(world.stderr.trim(), reason, "{}", world.stderr);
+    assert_eq!(
+        world.stderr.trim(),
+        reason,
+        "stdout:\n{}\nstderr:\n{}",
+        world.stdout,
+        world.stderr
+    );
 }

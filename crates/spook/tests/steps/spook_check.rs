@@ -31,7 +31,7 @@ async fn the_operator_runs_spook_check_json(world: &mut World) {
 fn the_copy_is_broken_by(world: &mut World, breakage: String) {
     let pack = host::find_pack(world).to_path_buf();
     break_pack(&pack, &breakage);
-    world.before = host::read_files(&pack);
+    world.pack_files_before = host::read_files(&pack);
 }
 
 #[when(expr = "the operator runs spook check --json again")]
@@ -118,20 +118,6 @@ fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
 #[when(expr = "the save is matched to the pack")]
 fn the_save_is_matched_to_the_pack(world: &mut World) {
     support::match_save_to_pack(host::find_pack(world));
-}
-
-#[then(expr = "the check exits {int}")]
-fn the_check_exits(world: &mut World, code: i32) {
-    assert_eq!(world.code, Some(code), "{}\n{}", world.stdout, world.stderr);
-}
-
-#[then(expr = "the report says {string}")]
-fn the_report_says(world: &mut World, text: String) {
-    assert!(
-        world.stderr.contains(&text),
-        "missing {text}\n{}",
-        world.stderr
-    );
 }
 
 #[then(expr = "the report names {string}")]
@@ -299,9 +285,9 @@ async fn run_check_json(world: &mut World) {
     host::run(world, &["check", "--json", &support::build_pack_arg(&pack)]).await;
 }
 
-/// Writes `added` after `line` in the file at `path`.
-fn add_after(path: &Path, line: &str, added: &str) {
-    replace_in_file(path, line, &format!("{line}{added}"));
+/// Writes `added` after `line` in the file at `file_path`.
+fn add_after(file_path: &Path, line: &str, added: &str) {
+    replace_in_file(file_path, line, &format!("{line}{added}"));
 }
 
 /// Adds `actor_id` to the save as a pc in the shop, whether or not the cast has them.
@@ -313,8 +299,8 @@ fn add_saved_actor(pack: &Path, actor_id: &str) {
             format!("  {actor_id}: docks_shop\n"),
         ),
     ] {
-        let path = pack.join("state/save.yaml");
-        replace_in_file(&path, after, &format!("{after}{row}"));
+        let save_path = pack.join("state/save.yaml");
+        replace_in_file(&save_path, after, &format!("{after}{row}"));
     }
 }
 
@@ -417,10 +403,10 @@ fn break_pack(pack: &Path, breakage: &str) {
 ",
         ),
         "pack_rev mismatch" => {
-            let path = pack.join("state/save.yaml");
-            let text = fs::read_to_string(&path).unwrap();
+            let save_path = pack.join("state/save.yaml");
+            let text = fs::read_to_string(&save_path).unwrap();
             let text = text.replacen("pack_rev: blake2s:", "pack_rev: blake2s:0", 1);
-            fs::write(path, text).unwrap();
+            fs::write(save_path, text).unwrap();
         }
         "a control type with two keys" => replace_in_file(
             &pack.join("state/save.yaml"),
@@ -745,11 +731,11 @@ idle:
             "---\nschema: cast\nid: \"bob:\"\ncontrol_type: npc\nplace: docks_shop\nname: Bob\n---\nA colon.\n",
         ),
         "a save with no entity_ids" => {
-            let path = pack.join("state/save.yaml");
-            let text = fs::read_to_string(&path).unwrap();
+            let save_path = pack.join("state/save.yaml");
+            let text = fs::read_to_string(&save_path).unwrap();
             let (head, rest) = text.split_once("entity_ids:\n").expect("the save lists entity_ids");
             let (_, tail) = rest.split_once("control_types:\n").expect("the save has control types");
-            fs::write(&path, format!("{head}control_types:\n{tail}")).unwrap();
+            fs::write(&save_path, format!("{head}control_types:\n{tail}")).unwrap();
         }
         "entity_ids without world" => replace_in_file(&pack.join("state/save.yaml"), "  - world\n", ""),
         "a spawned place the pack lacks" => add_after(&pack.join("state/save.yaml"), "  - wren\n", "  - place:cellar\n"),

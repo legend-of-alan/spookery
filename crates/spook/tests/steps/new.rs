@@ -8,7 +8,8 @@ use cucumber::{given, then, when};
 use crate::support;
 use crate::World;
 
-use super::host::{self, read_flags};
+use super::host;
+use super::pack_copy::read_flags;
 use super::process::{spawn_play, wait_play};
 
 const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/starter");
@@ -17,7 +18,7 @@ const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/start
 async fn the_operator_makes_a_pack_in_a_fresh_directory(world: &mut World) {
     let pack = build_fresh_path("pack");
     create_pack(world, &pack).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     world.pack = Some(pack);
 }
 
@@ -54,7 +55,7 @@ fn a_non_empty_directory(world: &mut World) {
     fs::create_dir(&dir).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(dir.join("keep.txt"), b"keep\n").unwrap();
     world.pack = Some(dir);
-    world.before = host::read_files(host::find_pack(world));
+    world.pack_files_before = host::read_files(host::find_pack(world));
 }
 
 #[when(expr = "the operator runs spook new on that directory")]
@@ -89,7 +90,7 @@ async fn the_operator_makes_a_pack_beside_a_marker_file(world: &mut World) {
     let parent = build_fresh_path("sandbox");
     fs::create_dir(&parent).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(parent.join("keep.txt"), b"keep\n").unwrap();
-    world.before = host::read_files(Path::new(TEMPLATE_DIR));
+    world.pack_files_before = host::read_files(Path::new(TEMPLATE_DIR));
     world.now_bytes = fs::read(parent.join("keep.txt")).unwrap();
     let pack = parent.join("pack");
     create_pack(world, &pack).await;
@@ -121,7 +122,10 @@ fn the_parent_gained_only_the_pack(world: &mut World) {
 
 #[then(expr = "the starter template is unchanged")]
 fn the_starter_template_is_unchanged(world: &mut World) {
-    assert_eq!(host::read_files(Path::new(TEMPLATE_DIR)), world.before);
+    assert_eq!(
+        host::read_files(Path::new(TEMPLATE_DIR)),
+        world.pack_files_before
+    );
 }
 
 #[when(expr = "play joins that pack on a free loopback address")]
@@ -146,24 +150,24 @@ async fn the_travel_committed_a_round(world: &mut World) {
 async fn the_operator_makes_a_pack_beside_that_pack(world: &mut World) {
     let pack = host::find_pack(world);
     let dir = pack.file_name().unwrap().to_string_lossy();
-    let idle = pack.parent().unwrap().join(format!("{dir}-idle"));
-    let _ = fs::remove_dir_all(&idle);
-    create_pack(world, &idle).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
-    world.untouched_pack_dir = idle;
+    let untouched_pack_dir = pack.parent().unwrap().join(format!("{dir}-idle"));
+    let _ = fs::remove_dir_all(&untouched_pack_dir);
+    create_pack(world, &untouched_pack_dir).await;
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
+    world.untouched_pack_dir = untouched_pack_dir;
 }
 
 #[when(expr = "the operator plays a round on that untouched pack")]
 async fn the_operator_plays_a_round_on_that_untouched_pack(world: &mut World) {
-    let idle = world.untouched_pack_dir.clone();
-    host::run(world, &["round", idle.to_str().unwrap()]).await;
+    let untouched_pack_dir = world.untouched_pack_dir.clone();
+    host::run(world, &["round", untouched_pack_dir.to_str().unwrap()]).await;
 }
 
 #[then(expr = "the keeper habit has set tended")]
 fn the_keeper_habit_has_set_tended(world: &mut World) {
-    let idle = world.untouched_pack_dir.clone();
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
-    let now = replay_world(&idle);
+    let untouched_pack_dir = world.untouched_pack_dir.clone();
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
+    let now = replay_world(&untouched_pack_dir);
     assert_eq!(now.world_time, 60, "idle round did not advance 60 ticks");
     let keeper = entity::Id::Actor("keeper".into());
     let control_type = now.reader().get::<component::ControlType>(&keeper).get();
@@ -171,30 +175,33 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     assert_eq!(control_type, npc, "keeper missing: {control_type:?}");
     let flags = read_flags(&now, "keeper");
     assert!(flags.iter().any(|flag| flag == "tended"), "{flags:?}");
-    let _ = fs::remove_dir_all(idle);
+    let _ = fs::remove_dir_all(untouched_pack_dir);
 }
 
 #[when(
     expr = "the keeper's cast file puts the keeper in the yard before round 1, and the operator runs migrate"
 )]
 async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
-    let idle = world.untouched_pack_dir.clone();
+    let untouched_pack_dir = world.untouched_pack_dir.clone();
     super::pack_copy::replace_in_file(
-        &idle.join("cast/keeper.md"),
+        &untouched_pack_dir.join("cast/keeper.md"),
         "place: lane\n",
         "place: yard\n",
     );
-    host::run(world, &["migrate", idle.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
+    host::run(world, &["migrate", untouched_pack_dir.to_str().unwrap()]).await;
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
 }
 
 #[then(expr = "the keeper is in the yard and that pack verifies")]
 async fn the_keeper_is_in_the_yard(world: &mut World) {
-    let idle = world.untouched_pack_dir.clone();
-    host::run(world, &["verify", idle.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
-    assert_eq!(read_position_text(&replay_world(&idle), "keeper"), "yard");
-    let _ = fs::remove_dir_all(idle);
+    let untouched_pack_dir = world.untouched_pack_dir.clone();
+    host::run(world, &["verify", untouched_pack_dir.to_str().unwrap()]).await;
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
+    assert_eq!(
+        read_position_text(&replay_world(&untouched_pack_dir), "keeper"),
+        "yard"
+    );
+    let _ = fs::remove_dir_all(untouched_pack_dir);
 }
 
 async fn create_pack(world: &mut World, pack: &Path) {

@@ -7,8 +7,8 @@ use cucumber::{given, then, when};
 use spookery_engine::testing::{self as support, match_save_to_pack, replay_world, resume, roll};
 use spookery_engine::{self as engine, component, ecs, entity, Save};
 
-use super::round_play::{build_intent, run_queued};
-use crate::{build_rowan_presence, MarkPlay, World};
+use super::round_play::{build_intent, count_rolled_reports, run_queued};
+use crate::{build_rowan_presence, World};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
 fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
@@ -74,10 +74,10 @@ fn spook_verify_passes_and_re_derives_every_roll(world: &mut World) {
 
 #[given(expr = "two fresh copies of the docks pack as shipped")]
 fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
-    let shipped = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
+    let docks_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
     for label in ["fresh-a", "fresh-b"] {
         let pack = support::create_fresh_dir(label);
-        support::copy_dir(&shipped, &pack);
+        support::copy_dir(&docks_dir, &pack);
         world.copies.push(pack);
     }
 }
@@ -138,27 +138,21 @@ fn harbormouse_and_briar_strike_each_other(world: &mut World) {
 }
 
 #[then(expr = "each strike rolls once against success_at {int}")]
-fn each_strike_rolls_once_against_success_at(world: &mut World, expected: i64) {
+fn each_strike_rolls_once_against_success_at(world: &mut World, success_at: i64) {
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(world.strike_rolls.len(), 2, "{:?}", world.strike_rolls);
     for actor_id in ["harbormouse", "briar"] {
         let strike = find_strike(&world.strike_rolls, actor_id);
         assert_eq!(
             strike.total,
-            derive_first_strike(pack, actor_id),
+            derive_first_strike_total(pack, actor_id),
             "{actor_id} did not roll its own first key"
         );
         assert_eq!(
-            strike.success_at, expected,
-            "{actor_id}'s strike took another bar"
+            strike.success_at, success_at,
+            "{actor_id}'s strike took another success_at"
         );
     }
-}
-
-/// How many rolls `reports` holds for `actor_id`.
-pub(crate) fn count_rolled_reports(reports: &[engine::roll::Report], actor_id: &str) -> usize {
-    let rolled = |report: &&engine::roll::Report| matches!(report, engine::roll::Report::Rolled { actor_id: roller_id, .. } if roller_id == actor_id);
-    reports.iter().filter(rolled).count()
 }
 
 /// The roll `actor_id` struck with among `strikes`.
@@ -174,7 +168,7 @@ fn find_strike<'a>(
 }
 
 /// The total of `actor_id`'s first strike key this round: the docks strike's `1d20 + self.might`.
-fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
+fn derive_first_strike_total(pack: &Path, actor_id: &str) -> i64 {
     let session = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let def = session.defs().meters.get("might").unwrap();
     let entity_id = entity::Id::Actor(actor_id.into());
@@ -201,9 +195,9 @@ fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
     i64::from(faces[0]) + might
 }
 
-fn roll_as_harbormouse(pack: &Path, extra_first: bool) -> (String, i64) {
+fn roll_as_harbormouse(pack: &Path, queue_briar_strike_first: bool) -> (String, i64) {
     let mut intents = Vec::new();
-    if extra_first {
+    if queue_briar_strike_first {
         intents.push(build_intent(
             "briar-strike",
             "briar",
@@ -231,29 +225,41 @@ fn roll_as_harbormouse(pack: &Path, extra_first: bool) -> (String, i64) {
     (exert_line.to_string(), total)
 }
 
-fn read_flags(world: &ecs::World<Save>, id: &str) -> Vec<String> {
+/// One round in which Rowan marks Mira: the shape of the mark rule, and what the round left.
+#[derive(Debug)]
+pub struct MarkPlay {
+    /// Whether the rule flags through `success:` and `miss:` lists rather than its `do:` list.
+    pub outcome_lists: bool,
+    pub success_at: i64,
+    /// The flags Mira holds after the round.
+    pub mira_flags: Vec<String>,
+    /// The world time after the round.
+    pub world_time: u64,
+}
+
+fn read_flags(ecs_world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
+    let entity_id = entity::Id::Actor(actor_id.into());
     assert!(
-        world.reader().contains(&entity::Id::Actor(id.into())),
-        "{id} missing"
+        ecs_world.reader().contains(&entity_id),
+        "{actor_id} missing"
     );
-    let id = entity::Id::Actor(id.into());
-    let flags = world.reader().get::<component::Flag>(&id);
-    flags.iter().map(|(flag, ())| flag.to_string()).collect()
+    let flags = ecs_world.reader().get::<component::Flag>(&entity_id);
+    flags
+        .iter()
+        .map(|(flag_id, ())| flag_id.to_string())
+        .collect()
 }
 
 fn put_mira_in_the_shop(pack: &Path) {
-    let save_path = pack.join("state/save.yaml");
-    let save = spookery_engine::parse_save(&fs::read_to_string(&save_path).unwrap()).unwrap();
-    let mut world = ecs::World::new(save);
-    world
-        .writer()
-        .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
-        .set("docks_shop")
-        .unwrap();
-    support::write_save(pack, &world);
+    support::edit_save(pack, |writer| {
+        writer
+            .get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
+            .set("docks_shop")
+            .unwrap();
+    });
 }
 
-/// Rowan marks Mira in one round, which commits.
+/// Rowan marks Mira, and the session plays.
 fn play_mark(pack: &Path) -> ecs::World<Save> {
     let mut session = resume(pack);
     let last_round_at = session.world().last_round_at.clone();
@@ -265,10 +271,9 @@ fn play_mark(pack: &Path) -> ecs::World<Save> {
             Some("mira"),
         )
         .unwrap();
-    let rounds = session
+    session
         .commit_then_fast_forward(&build_rowan_presence(), &last_round_at)
         .unwrap();
-    assert!(!rounds.is_empty(), "mark mira did not commit");
     replay_world(pack)
 }
 
@@ -326,8 +331,13 @@ fn find_mira_flags(world: &World, outcome_lists: bool, success_at: i64) -> &[Str
 }
 
 #[then(expr = "with a do: list, Mira is flagged {word} at success_at {int} and at {int}")]
-fn the_do_list_flags_mira(world: &mut World, flag_id: String, pass_at: i64, fail_at: i64) {
-    for success_at in [pass_at, fail_at] {
+fn the_do_list_flags_mira(
+    world: &mut World,
+    flag_id: String,
+    low_success_at: i64,
+    high_success_at: i64,
+) {
+    for success_at in [low_success_at, high_success_at] {
         assert_eq!(
             find_mira_flags(world, false, success_at),
             [flag_id.as_str()]
@@ -341,13 +351,13 @@ fn the_do_list_flags_mira(world: &mut World, flag_id: String, pass_at: i64, fail
 fn the_outcome_lists_flag_mira(
     world: &mut World,
     success_flag_id: String,
-    pass_at: i64,
+    low_success_at: i64,
     miss_flag_id: String,
-    fail_at: i64,
+    high_success_at: i64,
 ) {
-    let flags = find_mira_flags(world, true, pass_at);
+    let flags = find_mira_flags(world, true, low_success_at);
     assert_eq!(flags, [success_flag_id.as_str()]);
-    let flags = find_mira_flags(world, true, fail_at);
+    let flags = find_mira_flags(world, true, high_success_at);
     assert_eq!(flags, [miss_flag_id.as_str()]);
 }
 

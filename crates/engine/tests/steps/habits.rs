@@ -13,7 +13,7 @@ use spookery_engine::testing::{
 };
 use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save};
 
-use super::pack_copy::{count_lamp_oil, read_files_outside_state, write_text};
+use super::pack_copy::{count_lamp_oil, read_files, write_text};
 use super::round_play::{build_intent, run_queued};
 use crate::{build_rowan_presence, World};
 
@@ -34,15 +34,15 @@ fn leave_door_note(writer: &mut ecs::Writer<'_, Save>) {
 }
 
 /// The ids of the notes left in the world, in order.
-fn list_note_ids(world: &ecs::World<Save>) -> Vec<&str> {
-    let notes = world.reader().get::<Note>(&entity::Id::World);
+fn list_note_ids(ecs_world: &ecs::World<Save>) -> Vec<&str> {
+    let notes = ecs_world.reader().get::<Note>(&entity::Id::World);
     notes.iter().map(|(id, _)| id).collect()
 }
 
 /// The door note left in the scenario's pack.
 fn read_door_note(world: &World) -> Note {
-    let now = replay_world(world.pack());
-    let notes = now.reader().get::<Note>(&entity::Id::World);
+    let ecs_world = replay_world(world.pack());
+    let notes = ecs_world.reader().get::<Note>(&entity::Id::World);
     notes.get("note_mira_door").expect("the door note").clone()
 }
 
@@ -72,11 +72,11 @@ fn queue_gm_intent(
 /// A docks copy at shop hours with the door note already left, where `edit` moves an actor.
 fn copy_shop_hours_pack(label: &str, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) -> PathBuf {
     let pack = support::copy_pack("docks", label);
-    let mut world = replay_world(&pack);
-    world.writer().set_world_time(600);
-    leave_door_note(&mut world.writer());
-    edit(&mut world.writer());
-    write_save(&pack, &world);
+    let mut ecs_world = replay_world(&pack);
+    ecs_world.writer().set_world_time(600);
+    leave_door_note(&mut ecs_world.writer());
+    edit(&mut ecs_world.writer());
+    write_save(&pack, &ecs_world);
     pack
 }
 
@@ -177,9 +177,9 @@ fn the_morning_round_caps_the_shelf(world: &mut World) {
 fn an_off_hours_round_runs(world: &mut World) {
     let pack = support::copy_pack("docks", "off-hours");
     {
-        let mut world = replay_world(&pack);
-        leave_door_note(&mut world.writer());
-        write_save(&pack, &world);
+        let mut ecs_world = replay_world(&pack);
+        leave_door_note(&mut ecs_world.writer());
+        write_save(&pack, &ecs_world);
     }
     play_empty_round(&pack);
     world.pack = Some(pack);
@@ -227,9 +227,9 @@ fn the_gm_queues_the_door_note(world: &mut World) {
     .unwrap();
     match_save_to_pack(&pack);
     {
-        let mut world = replay_world(&pack);
-        set_position(&mut world.writer(), "mira", "docks_shop");
-        write_save(&pack, &world);
+        let mut ecs_world = replay_world(&pack);
+        set_position(&mut ecs_world.writer(), "mira", "docks_shop");
+        write_save(&pack, &ecs_world);
     }
     let mut session = resume(&pack);
     let last_round_at = session.world().last_round_at.clone();
@@ -295,8 +295,8 @@ fn the_shop_holds_lamp_oil(world: &mut World, oil: u32) {
 
 #[then(expr = "the notes left are {string}")]
 fn the_notes_left_are(world: &mut World, note_ids: String) {
-    let now = replay_world(world.pack());
-    assert_eq!(list_note_ids(&now).join(" "), note_ids);
+    let ecs_world = replay_world(world.pack());
+    assert_eq!(list_note_ids(&ecs_world).join(" "), note_ids);
 }
 
 #[then(expr = "the door note is left in {word}")]
@@ -315,9 +315,9 @@ fn the_door_note_is_addressed_to(world: &mut World, actor_id: String) {
 
 #[then(expr = "{word} has not acted")]
 fn has_not_acted(world: &mut World, actor_id: String) {
-    let now = replay_world(world.pack());
+    let ecs_world = replay_world(world.pack());
     assert_eq!(
-        read_act(&now, &actor_id).last_act_round,
+        read_act(&ecs_world, &actor_id).last_act_round,
         0,
         "{actor_id} acted"
     );
@@ -331,14 +331,14 @@ fn some_npcs_acted_in_the_round(
     most: usize,
     expected_npc_count: usize,
 ) {
-    let now = replay_world(world.pack());
-    assert_eq!(now.round_index, round_index);
-    let control_types = now.reader().query::<&component::ControlType>();
+    let ecs_world = replay_world(world.pack());
+    assert_eq!(ecs_world.round_index, round_index);
+    let control_types = ecs_world.reader().query::<&component::ControlType>();
     let npc_count = (control_types.iter())
         .filter(|(_, control_type)| !control_type.is_pc())
         .count();
     assert_eq!(npc_count, expected_npc_count);
-    let acts = now.reader().query::<&component::Act>();
+    let acts = ecs_world.reader().query::<&component::Act>();
     let acted = (acts.iter())
         .filter(|(_, act)| act.get().last_act_round == round_index)
         .count();
@@ -355,7 +355,7 @@ fn the_docks_pack_where_miras_habit_is_due(world: &mut World) {
     assert!(view
         .habit_ids
         .iter()
-        .any(|habit| habit == "leave_door_note"));
+        .any(|habit_id| habit_id == "leave_door_note"));
     world.pack = Some(pack);
 }
 
@@ -390,7 +390,7 @@ Rowan.
 ";
     let cast_files = [("rowan".to_string(), rowan.to_string())];
     let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files);
-    world.pack_files_before = read_files_outside_state(&pack);
+    world.pack_files_before = read_files(&pack);
     let mut session = resume(&pack);
     let last_round_at = session.world().last_round_at.clone();
     session
@@ -411,11 +411,11 @@ fn one_hour_of_catch_up(world: &mut World) {
 }
 
 #[then(expr = "the save is at round {int} and state_rev {int}, with world_time {int}")]
-fn the_save_is_at_round(world: &mut World, expected_rounds: u64, state_rev: u64, world_time: u64) {
+fn the_save_is_at_round(world: &mut World, round_index: u64, state_rev: u64, world_time: u64) {
     let session =
         spookery_engine::startup::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
     let ecs_world = session.world();
-    assert_eq!(ecs_world.round_index, expected_rounds);
+    assert_eq!(ecs_world.round_index, round_index);
     assert_eq!(ecs_world.state_rev, state_rev);
     assert_eq!(ecs_world.world_time, world_time);
 }
@@ -429,8 +429,8 @@ fn last_round_at_is_still(world: &mut World, last_round_at: String) {
 
 fn read_rowan_debt(pack: &Path) -> i64 {
     let rowan = entity::Id::Actor("rowan".into());
-    let (defs, now) = (support::load_defs(pack), replay_world(pack));
-    support::read_meter_value(&defs, &now, &rowan, "assassination_debt")
+    let (defs, ecs_world) = (support::load_defs(pack), replay_world(pack));
+    support::read_meter_value(&defs, &ecs_world, &rowan, "assassination_debt")
         .unwrap_or_else(|err| panic!("assassination_debt: {err}"))
 }
 
@@ -463,9 +463,9 @@ rules:
           add: 1
 ---
 Rowan";
-    let path = pack.join("cast/pc-rowan.md");
-    let text = fs::read_to_string(&path).unwrap();
-    write_text(&path, &text.replacen("---\nRowan", rule, 1));
+    let cast_path = pack.join("cast/pc-rowan.md");
+    let text = fs::read_to_string(&cast_path).unwrap();
+    write_text(&cast_path, &text.replacen("---\nRowan", rule, 1));
     match_save_to_pack(pack);
 }
 

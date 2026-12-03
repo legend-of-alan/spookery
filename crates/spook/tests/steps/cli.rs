@@ -82,7 +82,7 @@ async fn another_play_picks_on_that_table(world: &mut World, pc: String) {
 pub(crate) async fn run_play_picking(world: &mut World, addr: &str, pc: &str) {
     let mut play = spawn_play(addr, pc, &[]);
     let (status, stdout, stderr) = play.wait_with_output().await;
-    world.code = status.code();
+    world.exit_code = status.code();
     world.stdout = stdout;
     world.stderr = stderr;
 }

@@ -71,10 +71,10 @@ async fn wren_is_seated(world: &mut World) {
 
 #[then(expr = "the seated player sees {string}")]
 async fn the_seated_player_sees(world: &mut World, text: String) {
-    let added = if world.player_added.contains(&text) {
-        world.player_added.clone()
+    let added = if world.player_text_since_offset.contains(&text) {
+        world.player_text_since_offset.clone()
     } else {
-        host::wait_player_from(world, world.mark, &text).await
+        host::wait_player_from(world, world.player_text_offset, &text).await
     };
     assert!(added.contains(&text), "{added}");
 }
@@ -87,7 +87,7 @@ async fn the_cli_holds_rowan(world: &mut World) {
 
 #[when(expr = "I type {string}")]
 fn i_type(world: &mut World, line: String) {
-    world.mark = super::process::capture_play_stdout(world).len();
+    world.player_text_offset = super::process::capture_play_stdout(world).len();
     super::process::write_play(world, &line);
 }
 
@@ -100,7 +100,7 @@ async fn i_see_the_view(world: &mut World) {
         "Here: Aldric, You",
         "Exits:\nDocks Street — 0 ticks\nstairs (locked) — 2 ticks",
     ];
-    let mark = world.mark;
+    let mark = world.player_text_offset;
     super::process::wait_play_until(
         world,
         |stdout| shown.iter().all(|text| stdout[mark..].contains(text)),
@@ -111,7 +111,7 @@ async fn i_see_the_view(world: &mut World) {
 
 #[then(expr = "I see the lines {string}, {string} and {string}")]
 async fn i_see_the_lines(world: &mut World, first: String, second: String, third: String) {
-    let mark = world.mark;
+    let mark = world.player_text_offset;
     super::process::wait_play_until(
         world,
         |stdout| {
@@ -185,7 +185,7 @@ async fn lamp_oil_has_a_sniff_verb(world: &mut World) {
 /// Waits for the help reply after the mark, then checks a line it must not hold.
 #[then(expr = "help shows {string} and not {string}")]
 async fn help_shows_and_not(world: &mut World, shown: String, hidden: String) {
-    let mark = world.mark;
+    let mark = world.player_text_offset;
     super::process::wait_play_until(
         world,
         |stdout| stdout[mark..].lines().any(|line| line == shown),

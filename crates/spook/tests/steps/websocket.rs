@@ -44,14 +44,14 @@ fn the_hello_lists_the_version_and_the_commands(world: &mut World, commands: Str
 fn it_sends(world: &mut World, text: String) {
     let mark = find_unclaimed_seat(world).mark();
     find_unclaimed_seat(world).send_raw(Message::text(text));
-    world.mark = mark;
+    world.player_text_offset = mark;
 }
 
 #[then(regex = r"^it gets (\{.+\})$")]
 async fn it_gets(world: &mut World, text: String) {
     let want: Value = serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}: {text}"));
     let seat = find_unclaimed_seat(world);
-    let got = host::wait_suffix(&seat.text, world.mark, "\n").await;
+    let got = host::wait_suffix(&seat.text, world.player_text_offset, "\n").await;
     let got: Value = serde_json::from_str(got.lines().next().unwrap_or_default())
         .unwrap_or_else(|err| panic!("{err}: {got}"));
     assert_eq!(got, want);
@@ -99,13 +99,13 @@ fn the_gm_gets_the_round_then_the_reply(world: &mut World) {
         round["seq"].as_u64() < reply["seq"].as_u64(),
         "{round}\n{reply}"
     );
-    world.player_added = round.to_string();
+    world.player_text_since_offset = round.to_string();
 }
 
 #[then(expr = "the player hears that round under the same seq")]
 async fn the_player_hears_that_round(world: &mut World) {
-    let round: Value = serde_json::from_str(&world.player_added).unwrap();
-    let heard = host::wait_player_from(world, world.mark, "\"kind\":\"round\"").await;
+    let round: Value = serde_json::from_str(&world.player_text_since_offset).unwrap();
+    let heard = host::wait_player_from(world, world.player_text_offset, "\"kind\":\"round\"").await;
     let heard = parse_messages(&heard)
         .into_iter()
         .find(|message| message["body"]["kind"] == "round")
@@ -129,7 +129,12 @@ fn the_gm_reply_is_its_own_speech(world: &mut World) {
 
 #[then(expr = "the player hears the GM say {string}")]
 async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
-    let heard = host::wait_player_from(world, world.mark, &format!("\"text\":\"{text}\"")).await;
+    let heard = host::wait_player_from(
+        world,
+        world.player_text_offset,
+        &format!("\"text\":\"{text}\""),
+    )
+    .await;
     let said = parse_messages(&heard).into_iter().any(|message| {
         let body = &message["body"];
         body["kind"] == "say" && body["from"] == "gm" && body["text"] == text

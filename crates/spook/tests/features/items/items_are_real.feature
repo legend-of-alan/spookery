@@ -4,7 +4,7 @@ Feature: Items are real
     Given harbormouse holds 1 tonic and has 3 of 10 hp
     When Harbormouse types "use tonic"
     Then harbormouse has 7 hp and 0 tonic
-    And "use tonic" again is rejected with NOT_IN_SPEC by the engine
+    And "use tonic" again is refused with NOT_IN_SPEC by the engine
 
   Scenario: Take and drop
     Given docks_shop has 3 lamp_oil
@@ -20,7 +20,7 @@ Feature: Items are real
   Scenario Outline: A line naming nothing the player can act on reads like an unknown word
     Given a docks table
     When Harbormouse types "<line>"
-    Then the line is rejected with NOT_IN_SPEC and no round was written
+    Then the line is refused with NOT_IN_SPEC and no round was written
 
     Examples:
       | line               |
@@ -47,7 +47,7 @@ Feature: Items are real
   Scenario: Only weapons can be wielded
     Given a docks table
     When Harbormouse types "wield tonic"
-    Then it is rejected with NOT_A_WEAPON and the slot is unchanged
+    Then it is refused with NOT_A_WEAPON and the slot is unchanged
 
   Scenario: Attack uses the wielded weapon's rule
     Given harbormouse wields poisoned_dagger

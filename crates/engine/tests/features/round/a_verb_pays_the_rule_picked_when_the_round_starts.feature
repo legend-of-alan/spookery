@@ -5,4 +5,4 @@ Feature: A verb pays the rule picked when the round starts
     And the walk to the street costs 1 rest
     When Rowan walks to the street and rummages in the same round
     Then Rowan's rest is 1
-    And the GM sees Rowan's roll against a bar of 1
+    And the GM sees Rowan's roll against success_at 1

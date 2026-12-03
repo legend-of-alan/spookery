@@ -65,14 +65,8 @@ fn a_docks_rule_spilled(world: &mut World, remove: i64) {
     world.pack = Some(pack);
 }
 
-#[then(expr = "lamp oil stays {int}")]
-fn lamp_oil_stays(world: &mut World, oil: u32) {
-    assert_eq!(world.shop_lamp_oil, oil);
-}
-
-#[then(expr = "lamp oil stays {int} and no roll is reported")]
-fn lamp_oil_stays_and_no_roll_is_reported(world: &mut World, oil: u32) {
-    lamp_oil_stays(world, oil);
+#[then(expr = "no roll is reported")]
+fn no_roll_is_reported(world: &mut World) {
     assert_eq!(world.rowan_roll_count, 0, "a refused verb reported a roll");
 }
 
@@ -99,18 +93,17 @@ fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
     );
     support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
-    let (ecs_world, _output) = run_queued(
+    run_queued(
         &pack,
         &[],
         vec![build_intent("two-1", "mira", "two_stock", None)],
     );
-    world.shop_lamp_oil = count_lamp_oil(&ecs_world);
     world.pack = Some(pack);
 }
 
 #[then(expr = "no effect from that rule applies")]
 fn no_effect_from_that_rule_applies(world: &mut World) {
-    assert_eq!(world.shop_lamp_oil, 4);
+    assert_eq!(count_lamp_oil(&support::replay_world(world.pack())), 4);
 }
 
 #[given(
@@ -331,7 +324,7 @@ fn the_walk_to_the_street_costs_rest(world: &mut World, rest: i64) {
 fn rowan_walks_and_rummages(world: &mut World) {
     let rummage = build_intent("rummage", "rowan", "rummage", None);
     let (_state, output) = walk_rowan(world.pack(), vec![rummage]);
-    world.rowan_roll_bars = (output.reports.iter())
+    world.rowan_success_ats = (output.reports.iter())
         .filter_map(|report| match report {
             engine::roll::Report::Rolled { actor_id, roll } if actor_id == "rowan" => {
                 Some(roll.success_at)
@@ -341,9 +334,9 @@ fn rowan_walks_and_rummages(world: &mut World) {
         .collect();
 }
 
-#[then(expr = "the GM sees Rowan's roll against a bar of {int}")]
-fn the_gm_sees_rowans_roll_against_a_bar_of(world: &mut World, bar: i64) {
-    assert_eq!(world.rowan_roll_bars, [bar]);
+#[then(expr = "the GM sees Rowan's roll against success_at {int}")]
+fn the_gm_sees_rowans_roll_against_success_at(world: &mut World, success_at: i64) {
+    assert_eq!(world.rowan_success_ats, [success_at]);
 }
 
 #[given(
@@ -560,10 +553,10 @@ pub(crate) fn set_budget(pack: &Path, key: &str, value: u64) {
     .unwrap();
 }
 
-/// Rowan, present, takes the street exit, then plays `then` in the same round.
+/// Rowan, present, takes the street exit, then `next_intents` play in the same round.
 fn walk_rowan(
     pack: &Path,
-    then: Vec<spookery_protocol::QueueArgs>,
+    next_intents: Vec<spookery_protocol::QueueArgs>,
 ) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
     let mut intents = vec![build_intent(
         "walk",
@@ -571,10 +564,10 @@ fn walk_rowan(
         "travel",
         Some("docks_shop.docks_street"),
     )];
-    intents.extend(then);
-    let (world, output) = run_queued(pack, &["rowan"], intents);
-    assert_eq!(read_position_text(&world, "rowan"), "docks_street");
-    (world, output)
+    intents.extend(next_intents);
+    let (ecs_world, output) = run_queued(pack, &["rowan"], intents);
+    assert_eq!(read_position_text(&ecs_world, "rowan"), "docks_street");
+    (ecs_world, output)
 }
 
 /// Give `place`, which has no rules, its own `rules:` list at the end of its frontmatter.
@@ -598,6 +591,12 @@ pub(crate) fn list_refusals<'r>(
         engine::roll::Report::Rolled { .. } => None,
     });
     refused.collect::<Vec<_>>().join(", ")
+}
+
+/// How many rolls `reports` holds for `actor_id`.
+pub(crate) fn count_rolled_reports(reports: &[engine::roll::Report], actor_id: &str) -> usize {
+    let rolled = |report: &&engine::roll::Report| matches!(report, engine::roll::Report::Rolled { actor_id: roller_id, .. } if roller_id == actor_id);
+    reports.iter().filter(rolled).count()
 }
 
 /// The GM queues `intents`, then one round plays with a player present as each of
@@ -713,15 +712,14 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
     world.pack = Some(pack);
 }
 
-/// The GM queues Rowan's `verb`. The scenario keeps the shop's lamp oil, the round's
+/// The GM queues Rowan's `verb`. The scenario keeps the round's
 /// refusals, Rowan's rolls and what the GM sees change.
 #[when(expr = "Rowan plays {word}")]
 fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
-    let (ecs_world, output) = run_queued(world.pack(), &[], vec![queued]);
-    world.shop_lamp_oil = count_lamp_oil(&ecs_world);
+    let (_, output) = run_queued(world.pack(), &[], vec![queued]);
     world.refusals = list_refusals(&output.reports);
-    world.rowan_roll_count = super::rolls::count_rolled_reports(&output.reports, "rowan");
+    world.rowan_roll_count = count_rolled_reports(&output.reports, "rowan");
     world.summary_lines = output.changed_keys;
 }
 

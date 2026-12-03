@@ -40,7 +40,7 @@ async fn thirteen_rounds_pass(world: &mut World) {
             "round {round}\nstdout:\n{stdout}\nstderr:\n{stderr}"
         );
     }
-    world.before = host::read_files(&pack);
+    world.pack_files_before = host::read_files(&pack);
 }
 
 #[then(expr = "the host text lists the meters")]

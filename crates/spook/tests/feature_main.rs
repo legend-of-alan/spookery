@@ -12,8 +12,8 @@ pub struct World {
     pub refusals: String,
     /// The token a player's claim got back.
     pub claim_token: String,
-    /// The raw wire text a player connection or a GM tool call got last: a reply, or the
-    /// messages a wait read.
+    /// The raw wire text a player connection or a GM tool call got last: a reply, a hello, or
+    /// the messages a wait read.
     pub last_reply: String,
     /// The raw text of the last HTTP response, status line first.
     pub http_response: String,
@@ -28,10 +28,12 @@ pub struct World {
     pub queue_result: String,
     /// The outcome of the roll a step read.
     pub roll_outcome: Option<spookery::protocol::Outcome>,
+    /// The total the roll a step read had to reach to succeed.
+    pub roll_success_at: i64,
     /// The round index before a scenario's player acts.
-    pub start_round_index: u64,
+    pub round_index_before: u64,
     /// Rowan's position before a scenario's player acts.
-    pub start_position: String,
+    pub position_before: String,
     /// The vigor a round's change reported for rowan.
     pub vigor_after: Option<i64>,
     /// The text a later step expects stderr to contain.
@@ -54,14 +56,24 @@ pub struct World {
     pub world_time_after_speech_ticks: u64,
     /// The requests the model stub got, in order.
     pub model_posts: Vec<String>,
-    pub before: Vec<(PathBuf, Vec<u8>)>,
-    pub code: Option<i32>,
+    /// What the AI GM process printed to stdout.
+    pub ai_gm_stdout: String,
+    /// Each pack file's path and bytes, read before a command ran.
+    pub pack_files_before: Vec<(PathBuf, Vec<u8>)>,
+    /// The exit code of the last command.
+    pub exit_code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
-    pub mark: usize,
+    /// A byte offset into a player's text: a later step reads what came after it.
+    pub player_text_offset: usize,
+    /// The `seq` of the last message a claim saw, sent back as `last_seq`.
+    pub last_seq: u64,
+    /// The MCP port a step connects to.
+    pub mcp_port: u16,
     pub host_mark: usize,
     pub wren_mark: usize,
-    pub player_added: String,
+    /// The player text a step's line added since its offset.
+    pub player_text_since_offset: String,
     /// The `claimed` reply of a pick, before any claim by token.
     pub pc_picked_reply: serde_json::Value,
     pub silent_closed: bool,
@@ -98,7 +110,7 @@ pub struct World {
     /// The AI GM once it connects, run in this process.
     pub ai_gm: Option<scripted_gm::AiGm>,
     /// World time before a scenario's player acts.
-    pub start_ticks: u64,
+    pub world_time_before_ticks: u64,
     /// The world times of the rounds a scenario's player heard.
     pub round_ticks: Vec<u64>,
     /// What `Rowan plays` showed Rowan.

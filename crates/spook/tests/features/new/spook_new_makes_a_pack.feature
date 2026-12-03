@@ -7,7 +7,7 @@ Feature: spook new makes a pack
     And stderr is empty
     And the written files match the starter template
     When the operator runs spook check --json
-    Then the check exits 0
+    Then the command exits 0
     And stdout says "[]"
     And stderr is empty
 

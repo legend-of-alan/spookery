@@ -22,9 +22,6 @@ mod pack_copy;
 #[path = "steps/process.rs"]
 mod process;
 
-#[path = "steps/refusal.rs"]
-mod refusal;
-
 #[path = "steps/replay.rs"]
 mod replay;
 

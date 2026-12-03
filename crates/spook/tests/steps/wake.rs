@@ -148,7 +148,7 @@ async fn idle_is_off_and_a_player_waits(world: &mut World) {
     assert_eq!(now.world_time, 1085);
     assert_eq!(now.round_index, 1);
     host::run(world, &["round", pack.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     let now = replay_world(&pack);
     assert_eq!(now.round_index, 2);
     assert_eq!(now.world_time, 1145);

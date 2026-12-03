@@ -12,7 +12,7 @@ use crate::World;
 
 const PCS: [&str; 3] = ["rowan", "wren", "harbormouse"];
 
-fn build_seated_presence() -> Presence {
+fn build_presence() -> Presence {
     Presence {
         players: 3,
         actors_present: PCS.iter().map(|id| (*id).into()).collect(),
@@ -22,17 +22,17 @@ fn build_seated_presence() -> Presence {
 /// Queue each `(actor, verb)` in order, then play one round. `refusals` lists the refusals
 /// the round reported.
 fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
-    let mut opened = open(world.pack.as_ref().unwrap());
+    let mut session = open(world.pack.as_ref().unwrap());
     for (actor, verb) in verbs {
         if let Err(refusal) =
-            opened.queue_player_verb(&build_seated_presence(), &(*actor).into(), verb, None)
+            session.queue_player_verb(&build_presence(), &(*actor).into(), verb, None)
         {
             panic!("{actor} {verb}: {}", refusal.code.as_str());
         }
     }
-    let wall = opened.world().last_round_at.clone();
-    let output = opened
-        .play(&build_seated_presence(), &wall)
+    let last_round_at = session.world().last_round_at.clone();
+    let output = session
+        .play(&build_presence(), &last_round_at)
         .unwrap_or_else(|err| panic!("round: {err}"));
     world.refusals = super::items::list_refusals(&output.reports);
 }

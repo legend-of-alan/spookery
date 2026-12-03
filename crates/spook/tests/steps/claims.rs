@@ -10,7 +10,7 @@ use crate::World;
 
 use super::host::{self, PlayerClient, Seat};
 
-/// Opens a player connection and claims Rowan. `claim_token` keeps the token and `mark` the
+/// Opens a player connection and claims Rowan. `claim_token` keeps the token and `last_seq` the
 /// `seq` of the view that ends the welcome.
 #[given(expr = "a player claimed rowan and got token t1")]
 async fn a_player_claimed_rowan(world: &mut World) {
@@ -28,7 +28,7 @@ async fn a_player_claimed_rowan(world: &mut World) {
         .as_str()
         .unwrap_or_else(|| panic!("no token\n{reply}"))
         .to_string();
-    world.mark = read_seq(&view) as usize;
+    world.last_seq = read_seq(&view);
     world.pc_picked_reply = reply;
     host::find_live_mut(world).players.push(PlayerClient {
         actor_id: "rowan".to_string(),
@@ -72,13 +72,13 @@ async fn the_player_releases_rowan(world: &mut World) {
 }
 
 /// A new connection claims by token, after the last `seq` the old one read. The reply
-/// goes to `player_added`.
+/// goes to `player_text_since_offset`.
 #[when(expr = "the player reconnects with token t1")]
 async fn the_player_reconnects(world: &mut World) {
     let seat = Seat::open(host::find_live_mut(world).game_port, "player").await;
-    let args = json!({ "token": world.claim_token, "last_seq": world.mark });
+    let args = json!({ "token": world.claim_token, "last_seq": world.last_seq });
     let id = seat.send("claim", args);
-    world.player_added = seat.wait_reply(&id).await;
+    world.player_text_since_offset = seat.wait_reply(&id).await;
     host::find_live_mut(world).players.push(PlayerClient {
         actor_id: "rowan".to_string(),
         seat,
@@ -109,7 +109,11 @@ fn each_claim_said_the_clock(
 ) {
     let clocks = [
         (&world.pc_picked_reply, pc_picked_round, pc_picked_tick),
-        (&parse(&world.player_added), token_round, token_tick),
+        (
+            &parse(&world.player_text_since_offset),
+            token_round,
+            token_tick,
+        ),
     ];
     for (reply, round_index, world_time) in clocks {
         assert_eq!(reply["body"]["round_index"], round_index, "{reply}");
@@ -143,14 +147,14 @@ async fn another_claim_is_refused(world: &mut World, code: String) {
 
 #[then(expr = "the reconnect is refused with {string}")]
 fn the_reconnect_is_refused(world: &mut World, code: String) {
-    let reply = parse(&world.player_added);
+    let reply = parse(&world.player_text_since_offset);
     assert_eq!(reply["body"]["code"], code.as_str(), "{reply}");
 }
 
 /// The reconnect's `claimed` reply holds Rowan under the same token, with `is_missed_truncated`
 /// equal to `is_truncated`. Returns its `missed_messages`, each after the old connection's last `seq`.
 fn read_missed_messages(world: &World, is_truncated: bool) -> Vec<Value> {
-    let reply = parse(&world.player_added);
+    let reply = parse(&world.player_text_since_offset);
     let body = &reply["body"];
     assert_eq!(body["kind"], "claimed", "{reply}");
     assert_eq!(body["actor"], "rowan", "{reply}");
@@ -163,7 +167,7 @@ fn read_missed_messages(world: &World, is_truncated: bool) -> Vec<Value> {
         .unwrap_or_default();
     let seqs: Vec<u64> = missed.iter().map(read_seq).collect();
     assert!(seqs.is_sorted(), "{seqs:?}");
-    assert!(seqs.iter().all(|&seq| seq > world.mark as u64), "{seqs:?}");
+    assert!(seqs.iter().all(|&seq| seq > world.last_seq), "{seqs:?}");
     assert!(seqs.iter().all(|&seq| seq < read_seq(&reply)), "{seqs:?}");
     missed
 }
@@ -234,6 +238,14 @@ async fn play_shows_the_shop_again(world: &mut World) {
     super::process::wait_play_until(world, shown, "a second view").await;
 }
 
+#[then(expr = "a player can claim and wait")]
+async fn a_player_can_claim_and_wait(world: &mut World) {
+    host::release_probe_gm(world).await;
+    let pack = host::find_pack(world).to_path_buf();
+    host::seat_actor(world, &pack, "harbormouse").await;
+    host::send_actor_line(world, "harbormouse", "wait", r#""kind":"round""#).await;
+}
+
 #[when(expr = "the GM releases its claim")]
 async fn the_gm_releases_its_claim(world: &mut World) {
     world.last_reply = host::release_gm(world).await;
@@ -260,7 +272,7 @@ async fn another_gm_connects(world: &mut World) {
 
 #[when(expr = "the closed session calls say")]
 async fn the_closed_session_calls_say(world: &mut World) {
-    world.before = host::read_files(host::find_pack(world));
+    world.pack_files_before = host::read_files(host::find_pack(world));
     world.last_reply =
         host::send_closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#)
             .await;
@@ -275,7 +287,7 @@ fn that_call_is_refused_and_nothing_was_written(world: &mut World) {
     );
     assert_eq!(
         host::read_files(host::find_pack(world)),
-        world.before,
+        world.pack_files_before,
         "the closed session wrote the pack"
     );
 }
@@ -303,5 +315,5 @@ fn that_call_is_refused_with(world: &mut World, code: String) {
 async fn the_gm_can_still_say(world: &mut World) {
     let text =
         host::send_gm_tool_call(world, 93, "say", r#"{"to":"session","text":"still here"}"#).await;
-    assert!(text.contains("\"seq\":"), "the GM lost the seat\n{text}");
+    assert!(text.contains("\"seq\":"), "the GM lost its claim\n{text}");
 }

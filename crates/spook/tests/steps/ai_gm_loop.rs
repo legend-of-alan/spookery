@@ -150,7 +150,7 @@ async fn the_table_refuses_the_queue(world: &mut World) {
 /// Starts the AI GM, has the player say `text`, and waits until the turn it started is done.
 async fn say_as_player(world: &mut World, text: &str) {
     start_ai_gm_once(world).await;
-    world.mark = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_mark(world);
     host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
     world.model.wait_past_script().await;
 }
@@ -158,16 +158,16 @@ async fn say_as_player(world: &mut World, text: &str) {
 #[when(expr = "the player queues travel")]
 async fn the_player_queues_travel(world: &mut World) {
     start_ai_gm_once(world).await;
-    world.mark = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_mark(world);
     host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
     world.model.wait_past_script().await;
 }
 
 #[when(expr = "the GM's turn runs")]
 async fn the_gms_turn_runs(world: &mut World) {
-    world.mark = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_mark(world);
     start_ai_gm_once(world).await;
-    host::wait_rounds_to_view(world, world.mark).await;
+    host::wait_rounds_to_view(world, world.player_text_offset).await;
 }
 
 #[when(expr = "the table stays quiet for longer than the graph's task timeout")]
@@ -252,7 +252,7 @@ fn rowans_perceive_holds_no_notes(world: &mut World) {
 
 #[then(expr = "the player saw Mira say hello")]
 async fn the_player_saw_mira_say_hello(world: &mut World) {
-    super::speech::wait_for_line(world, "rowan", world.mark, "Mira: hello").await;
+    super::speech::wait_for_line(world, "rowan", world.player_text_offset, "Mira: hello").await;
 }
 
 #[then(expr = "the model's next call shows Mira's \"hello\" from npc:mira")]
@@ -302,12 +302,22 @@ fn the_model_queues_wait_and_ends_the_turn(world: &mut World) {
 #[then(expr = "one round is committed")]
 #[then(expr = "the client commits the round itself")]
 async fn one_round_is_committed(world: &mut World) {
-    assert_eq!(host::wait_rounds_to_view(world, world.mark).await.len(), 1);
+    assert_eq!(
+        host::wait_rounds_to_view(world, world.player_text_offset)
+            .await
+            .len(),
+        1
+    );
 }
 
 #[then(expr = "the round resolves the player's, Mira's and Aldric's verbs together")]
 async fn the_round_resolves_three_verbs(world: &mut World) {
-    assert_eq!(host::wait_rounds_to_view(world, world.mark).await.len(), 1);
+    assert_eq!(
+        host::wait_rounds_to_view(world, world.player_text_offset)
+            .await
+            .len(),
+        1
+    );
     let now = replay_world(host::find_pack(world));
     for actor in ["rowan", "mira", "aldric"] {
         assert_eq!(
@@ -320,7 +330,7 @@ async fn the_round_resolves_three_verbs(world: &mut World) {
 
 #[then(expr = "the player sees the GM narrate the result, not the dice")]
 async fn the_player_sees_the_narration(world: &mut World) {
-    let seen = host::wait_player_from(world, world.mark, NARRATION).await;
+    let seen = host::wait_player_from(world, world.player_text_offset, NARRATION).await;
     assert!(!seen.contains("\"dice\""), "{seen}");
 }
 

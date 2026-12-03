@@ -7,7 +7,7 @@ Feature: Habits run by the clock and the room
     And the notes left are "note_ledger_short note_mira_door"
     And the door note is left in docks_shop
 
-  Scenario: Morning restock runs from Mira's rooms
+  Scenario: The morning restock fills the shelf while Mira stays in her rooms
     When the morning round runs with the note already left
     Then the shop holds 8 lamp oil
     And mira is in mira_rooms

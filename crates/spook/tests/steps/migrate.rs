@@ -45,7 +45,7 @@ fn the_pack_file_gains_a_byte(world: &mut World, file: String) {
 async fn one_round_has_committed(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["round", pack.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     assert!(
         !spookery_engine::testing::journal::list_round_keys(&pack).is_empty(),
         "no round committed"
@@ -71,7 +71,7 @@ async fn the_operator_migrates_twice(world: &mut World) {
     let arg = pack.to_str().unwrap();
     for _ in 0..2 {
         host::run(world, &["migrate", arg]).await;
-        assert_eq!(world.code, Some(0), "{}", world.stderr);
+        assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
         assert!(world.stdout.is_empty(), "{}", world.stdout);
         assert!(world.stderr.is_empty(), "{}", world.stderr);
     }
@@ -114,7 +114,7 @@ fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64, base: i
 fn the_save_is_replaced(world: &mut World) {
     let pack = host::find_pack(world);
     fs::write(pack.join("state/save.yaml"), "schema: no\n").unwrap();
-    world.before = host::read_files(pack);
+    world.pack_files_before = host::read_files(pack);
 }
 
 #[then(expr = "stderr names {word}")]
@@ -140,7 +140,13 @@ fn the_round_writes_nothing(world: &mut World) {
 async fn spook_check_reports(world: &mut World, code: String) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["check", pack.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(1), "{}\n{}", world.stdout, world.stderr);
+    assert_eq!(
+        world.exit_code,
+        Some(1),
+        "{}\n{}",
+        world.stdout,
+        world.stderr
+    );
     assert!(world.stderr.contains(&code), "{}", world.stderr);
 }
 
@@ -150,9 +156,9 @@ async fn the_host_refuses_to_start(world: &mut World, code: String) {
     let arg = support::build_pack_arg(&pack);
     let mut proc = support::spawn(&["run", &arg, "--addr", "127.0.0.1:0"]);
     let (status, _, stderr) = proc.wait_with_output().await;
-    world.code = status.code();
+    world.exit_code = status.code();
     world.stderr = stderr;
-    assert_eq!(world.code, Some(1), "{}", world.stderr);
+    assert_eq!(world.exit_code, Some(1), "{}", world.stderr);
     assert!(world.stderr.contains(&code), "{}", world.stderr);
 }
 
@@ -194,7 +200,7 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
     let edited = text.replacen("    lamp_oil: 4\n", &format!("    lamp_oil: {count}\n"), 1);
     assert_ne!(edited, text, "the shop did not hold 4 lamp oil\n{text}");
     fs::write(&path, edited).unwrap();
-    world.before = host::read_files(pack);
+    world.pack_files_before = host::read_files(pack);
 }
 
 /// Puts the hand edit back over the checkpoint migrate restored, as a crash between migrate's
@@ -202,7 +208,7 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
 #[when(expr = "a crash left the hand edited save in place of the checkpoint")]
 fn a_crash_left_the_hand_edited_save(world: &mut World) {
     let path = host::find_pack(world).join("state/save.yaml");
-    let (_, edited) = (world.before.iter())
+    let (_, edited) = (world.pack_files_before.iter())
         .find(|(file, _)| file.ends_with("state/save.yaml"))
         .unwrap_or_else(|| panic!("no hand edited save"));
     assert_ne!(
@@ -241,7 +247,7 @@ async fn the_operator_migrates_a_copy(world: &mut World, pack: String) {
     support::copy_dir(&root.join(pack), &copy);
     world.now_bytes = fs::read(copy.join("state/save.yaml")).unwrap();
     host::run(world, &["migrate", copy.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     world.pack = Some(copy);
 }
 
@@ -315,7 +321,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
 fn the_pack_drops_the_porter(world: &mut World) {
     let pack = host::find_pack(world);
     fs::remove_file(pack.join("cast/porter.md")).unwrap();
-    world.before = host::read_files(pack);
+    world.pack_files_before = host::read_files(pack);
 }
 
 #[when(expr = "harbormouse walks to {word}")]
@@ -348,7 +354,7 @@ fn the_pack_drops_a_place(world: &mut World, place_id: String) {
         |line: &&str| !(line.starts_with("  - path: ") && line.ends_with(&format!(" {place_id}")));
     let kept: Vec<&str> = map.lines().filter(is_kept).collect();
     fs::write(&map_path, format!("{}\n", kept.join("\n"))).unwrap();
-    world.before = host::read_files(pack);
+    world.pack_files_before = host::read_files(pack);
 }
 
 #[then(expr = "harbormouse's map and help answer, and the map leaves out {word}")]

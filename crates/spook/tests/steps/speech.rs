@@ -50,7 +50,7 @@ async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Opti
     if host::find_live_mut(world).gm.is_none() {
         host::seat_gm(world).await;
     }
-    world.before = host::read_files(host::find_pack(world));
+    world.pack_files_before = host::read_files(host::find_pack(world));
     let mut args = serde_json::json!({ "to": { "place": place }, "text": text });
     if let Some(speaker) = speaker {
         args["as"] = Value::String(speaker);
@@ -60,7 +60,7 @@ async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Opti
 
 #[when(expr = "{string} says {string} to the session as {string}")]
 async fn says_to_the_session_as(world: &mut World, actor: String, text: String, speaker: String) {
-    world.before = host::read_files(host::find_pack(world));
+    world.pack_files_before = host::read_files(host::find_pack(world));
     let seat = &host::find_player_client(world, &actor).seat;
     let args = serde_json::json!({ "to": "session", "text": text, "as": speaker });
     let id = seat.send("say", args);
@@ -74,7 +74,10 @@ fn that_say_is_refused(world: &mut World) {
         "{}",
         world.last_reply
     );
-    assert_eq!(host::read_files(host::find_pack(world)), world.before);
+    assert_eq!(
+        host::read_files(host::find_pack(world)),
+        world.pack_files_before
+    );
 }
 
 #[then(expr = "{string} reads {string} under the GM's seq")]

@@ -48,7 +48,7 @@ async fn spook_verify_passes(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
     assert_eq!(
-        world.code,
+        world.exit_code,
         Some(0),
         "stdout:\n{}\nstderr:\n{}",
         world.stdout,

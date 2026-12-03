@@ -65,7 +65,7 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
     host::listen(world, &pack).await;
     let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
-    world.mark = usize::from(host::find_live_mut(world).mcp_port);
+    world.mcp_port = host::find_live_mut(world).mcp_port;
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
     super::process::wait_until(
         gm,
@@ -77,7 +77,7 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
 
 #[when(expr = "a coding agent tries to connect at that MCP endpoint")]
 fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
-    let mut session = RawSession::open(read_port(world));
+    let mut session = RawSession::open(world.mcp_port);
     world.event_stream_text = session.open_event_stream();
 }
 
@@ -106,7 +106,7 @@ fn the_human_gm_leaves(world: &mut World) {
 
 #[then(expr = "a coding agent can connect at that MCP endpoint")]
 async fn a_coding_agent_can_connect_at_that_endpoint(world: &mut World) {
-    let http = read_port(world);
+    let http = world.mcp_port;
     host::poll_until("the agent to connect", || try_connect_gm(http)).await;
 }
 
@@ -114,12 +114,12 @@ async fn a_coding_agent_can_connect_at_that_endpoint(world: &mut World) {
 async fn spook_run_listens_on_the_default_port(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    world.mark = usize::from(host::find_live_mut(world).mcp_port);
+    world.mcp_port = host::find_live_mut(world).mcp_port;
 }
 
 #[then(expr = "the reported MCP address serves \\/mcp")]
 fn the_reported_address_serves_the_endpoint(world: &mut World) {
-    let http = u16::try_from(world.mark).unwrap_or_else(|_| panic!("no MCP port"));
+    let http = world.mcp_port;
     let raw = post_initialize(http, "127.0.0.1", None);
     assert!(
         raw.lines().next().unwrap_or("").contains(" 200 "),
@@ -174,23 +174,19 @@ fn the_response_is_accepted(world: &mut World) {
     );
 }
 
-fn read_port(world: &World) -> u16 {
-    u16::try_from(world.mark).unwrap_or_else(|_| panic!("no MCP port"))
-}
-
 #[given(expr = "a docks table with a seated player and an open MCP endpoint")]
 async fn a_docks_table_with_a_seated_player_and_an_open_endpoint(world: &mut World) {
     world.pack = Some(support::copy_pack("docks", "http-say"));
     let (_tcp, http) = listen_on_free_ports(world).await;
     let pack = host::find_pack(world).to_path_buf();
     host::seat_rowan(world, &pack).await;
-    world.mark = usize::from(http);
+    world.mcp_port = http;
 }
 
 #[when(expr = "a GM holds the seat over HTTP")]
 async fn gm_holds_over_http(world: &mut World) {
     let (_tcp, http) = listen_on_free_ports(world).await;
-    world.mark = usize::from(http);
+    world.mcp_port = http;
     let mut holder = GmClient::connect(to_addr(http))
         .await
         .unwrap_or_else(|err| panic!("HTTP GM: {err}"));
@@ -213,9 +209,9 @@ async fn the_http_gm_can_still_call_status(world: &mut World) {
 async fn an_agent_opens_a_session(world: &mut World) {
     if world.live.is_none() {
         let (_tcp, http) = listen_on_free_ports(world).await;
-        world.mark = usize::from(http);
+        world.mcp_port = http;
     }
-    world.mcp_session = Some(RawSession::open(read_port(world)));
+    world.mcp_session = Some(RawSession::open(world.mcp_port));
 }
 
 fn find_raw_session(world: &mut World) -> &mut RawSession {
@@ -283,7 +279,7 @@ async fn the_http_gm_leaves(world: &mut World) {
 
 #[then(expr = "a GM can connect over HTTP")]
 async fn a_gm_can_connect_over_http(world: &mut World) {
-    if let Err(err) = try_connect_gm(read_port(world)).await {
+    if let Err(err) = try_connect_gm(world.mcp_port).await {
         panic!("no GM could connect over HTTP: {err}");
     }
 }
@@ -375,7 +371,7 @@ fn world_time_moved_forward(world: &mut World) {
 
 #[when(expr = "a coding agent says good evening over HTTP")]
 async fn agent_says_over_http(world: &mut World) {
-    let http = read_port(world);
+    let http = world.mcp_port;
     let mark = host::read_player_mark(world);
     let mut gm = GmClient::connect(to_addr(http))
         .await
@@ -387,7 +383,7 @@ async fn agent_says_over_http(world: &mut World) {
     )
     .await;
     assert_not_refused(&speech, "say");
-    world.player_added = host::wait_player_from(world, mark, "{\"kind\":\"say\"").await;
+    world.player_text_since_offset = host::wait_player_from(world, mark, "{\"kind\":\"say\"").await;
     world.http_gm = Some(gm);
 }
 

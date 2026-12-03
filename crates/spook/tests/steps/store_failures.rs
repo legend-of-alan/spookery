@@ -27,8 +27,8 @@ fn the_live_journal_bundle_cannot_be_read(world: &mut World) {
 #[when(expr = "the player tries to say {string}")]
 async fn the_player_tries_to_say(world: &mut World, text: String) {
     let (mark, added) = host::send_player_line(world, &format!("say {text}"), "\"kind\":").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 /// Rewrites the last record of the open bundle and keeps its stored check, so the chain the table

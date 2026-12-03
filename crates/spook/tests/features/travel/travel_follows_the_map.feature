@@ -78,7 +78,7 @@ Feature: Travel follows the map
     Given rowan visited the shop and mira_rooms in an earlier session
     When play joins the table again
     Then play's map lists the shop and mira_rooms and not the trapdoor
-    And no round was played
+    And round index is 0
 
   Scenario: After a move, the view carries the places past its exits that the map knows
     Given rowan visited the shop and mira_rooms in an earlier session

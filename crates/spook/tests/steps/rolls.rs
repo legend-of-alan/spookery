@@ -10,6 +10,7 @@ use crate::support::{self, copy_pack};
 use crate::World;
 
 use super::host;
+use super::pack_copy::read_flags;
 
 /// Docks exert is 2d6 plus a vigor of 1, so the total is 3..=13.
 const NOTICE_ROWS: &str = "
@@ -81,27 +82,27 @@ const MIRA_VIGOR: i64 = 100;
 #[when(expr = "the player rolls exert")]
 async fn the_player_exerts(world: &mut World) {
     let (mark, added) = host::send_player_line(world, "exert", "\"kind\":").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[then(expr = "the player sees a roll success")]
 async fn the_player_sees_a_success(world: &mut World) {
-    world.player_added = host::wait_player_from(
+    world.player_text_since_offset = host::wait_player_from(
         world,
-        world.mark,
+        world.player_text_offset,
         "{\"kind\":\"attempt_outcome\",\"outcome\":\"success\"}",
     )
     .await;
     assert!(
-        !world.player_added.contains("\"dice\""),
+        !world.player_text_since_offset.contains("\"dice\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
     assert!(
-        !world.player_added.contains("\"success\":"),
+        !world.player_text_since_offset.contains("\"success\":"),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
 }
 
@@ -115,7 +116,7 @@ async fn the_gm_sees_the_exert_faces(world: &mut World) {
 async fn the_player_sees_an_outcome_without_faces(world: &mut World) {
     let added = host::wait_player_from(
         world,
-        world.mark,
+        world.player_text_offset,
         "{\"kind\":\"attempt_outcome\",\"outcome\":",
     )
     .await;
@@ -136,7 +137,7 @@ async fn a_docks_table_where_mira_can_notice(world: &mut World) {
     super::pack_copy::add_verb(&pack, NOTICE_ROWS);
     support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
-    world.mark = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_mark(world);
 }
 
 #[given(expr = "a docks table where Mira's vigor contests a mark")]
@@ -176,14 +177,14 @@ fn an_engine_habit_attempts_for_mira(world: &mut World) {
 async fn the_player_sends_a_line_with_a_player_prefix(world: &mut World) {
     let (mark, added) =
         host::send_player_line(world, "player:nell exert", "\"kind\":\"refused\"").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[then(expr = "Mira is braced")]
 fn mira_is_braced(world: &mut World) {
     assert_eq!(
-        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["braced".to_string()]
     );
 }
@@ -191,7 +192,7 @@ fn mira_is_braced(world: &mut World) {
 #[then(expr = "Mira slipped")]
 fn mira_slipped(world: &mut World) {
     assert_eq!(
-        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["slipped".to_string()]
     );
 }
@@ -199,7 +200,7 @@ fn mira_slipped(world: &mut World) {
 #[then(expr = "the mark missed Mira")]
 fn the_mark_missed_mira(world: &mut World) {
     assert_eq!(
-        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["missed".to_string()]
     );
 }
@@ -216,7 +217,7 @@ async fn the_gm_sees_miras_failed_notice(world: &mut World) {
 
 #[then(expr = "the player sees no attempt outcome message")]
 async fn the_player_sees_no_attempt_outcome_message(world: &mut World) {
-    let added = host::wait_player_from(world, world.mark, "\"kind\":\"view\"").await;
+    let added = host::wait_player_from(world, world.player_text_offset, "\"kind\":\"view\"").await;
     assert!(!added.contains("\"kind\":\"attempt_outcome\""), "{added}");
 }
 
@@ -224,7 +225,7 @@ async fn the_player_sees_no_attempt_outcome_message(world: &mut World) {
 async fn the_player_sees_only_their_own_outcome(world: &mut World) {
     let added = host::wait_player_from(
         world,
-        world.mark,
+        world.player_text_offset,
         "{\"kind\":\"attempt_outcome\",\"outcome\":\"miss\"}",
     )
     .await;
@@ -239,7 +240,7 @@ async fn the_player_sees_only_their_own_outcome(world: &mut World) {
 
 #[then(expr = "the GM sees one roll read from the attack and dodge dice lines")]
 fn the_gm_sees_attack_against_dodge(world: &mut World) {
-    let body = host::read_reply(&world.stdout);
+    let body = host::read_reply(&world.last_reply);
     let dice = body["dice"].as_array().unwrap_or_else(|| panic!("{body}"));
     assert_eq!(dice.len(), 2, "{body}");
     let (faces, _) = dice[1]
@@ -447,14 +448,14 @@ async fn a_docks_table_where_mira_can_partly_notice(world: &mut World) {
     set_vigor(&pack, "mira", 6);
     support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
-    world.mark = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_mark(world);
 }
 
 #[when(expr = "the player presses Mira")]
 async fn the_player_presses_mira(world: &mut World) {
     let (mark, added) = host::send_player_line(world, "press mira", "\"kind\":").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[when(expr = "the GM queues Mira's partial notice")]
@@ -465,7 +466,7 @@ async fn the_gm_queues_miras_partial_notice(world: &mut World) {
 #[then(expr = "Mira is touched and clean")]
 fn mira_is_touched_and_clean(world: &mut World) {
     assert_eq!(
-        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["clean".to_string(), "touched".to_string()]
     );
 }
@@ -473,7 +474,7 @@ fn mira_is_touched_and_clean(world: &mut World) {
 #[then(expr = "Mira is touched and halfway")]
 fn mira_is_touched_and_halfway(world: &mut World) {
     assert_eq!(
-        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["halfway".to_string(), "touched".to_string()]
     );
 }
@@ -481,7 +482,7 @@ fn mira_is_touched_and_halfway(world: &mut World) {
 #[then(expr = "Mira is touched and missed")]
 fn mira_is_touched_and_missed(world: &mut World) {
     assert_eq!(
-        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["missed".to_string(), "touched".to_string()]
     );
 }
@@ -489,26 +490,26 @@ fn mira_is_touched_and_missed(world: &mut World) {
 #[then(expr = "the player sees outcome {string} and no faces")]
 async fn the_player_sees_outcome_and_no_faces(world: &mut World, outcome: String) {
     let needle = format!("{{\"kind\":\"attempt_outcome\",\"outcome\":\"{outcome}\"}}");
-    let added = host::wait_player_from(world, world.mark, &needle).await;
-    world.player_added = added;
+    let added = host::wait_player_from(world, world.player_text_offset, &needle).await;
+    world.player_text_since_offset = added;
     assert!(
-        !world.player_added.contains("\"dice\""),
+        !world.player_text_since_offset.contains("\"dice\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
     assert!(
-        !world.player_added.contains("\"success\":"),
+        !world.player_text_since_offset.contains("\"success\":"),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
     assert_eq!(
         world
-            .player_added
+            .player_text_since_offset
             .matches("\"kind\":\"attempt_outcome\"")
             .count(),
         1,
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
 }
 
@@ -522,9 +523,9 @@ async fn the_gm_sees_outcome_and_the_faces(world: &mut World, outcome: String) {
 async fn the_player_does_not_see_outcome(world: &mut World, outcome: String) {
     let word = format!("\"outcome\":\"{outcome}\"");
     assert!(
-        !world.player_added.contains(&word),
+        !world.player_text_since_offset.contains(&word),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
     let text = host::wait_gm(world, "\"rolls\"").await;
     assert!(!text.contains(&word), "{text}");
@@ -567,8 +568,8 @@ fn assert_outcome_dice(body: &Value, outcome: &str) {
 #[when(regex = r"^the player marks (?P<actor>\S+)$")]
 async fn the_player_marks(world: &mut World, actor: String) {
     let defs = support::load_defs(host::find_pack(world));
-    let line = format!("mark {}", host::resolve_id(&defs, &actor));
+    let line = format!("mark {}", super::pack_copy::resolve_id(&defs, &actor));
     let (mark, added) = host::send_player_line(world, &line, "\"kind\":").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }

@@ -182,7 +182,7 @@ async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
             host::send_gm_tool_call(world, 6, "queue", r#"{"actor":"mira","verb":"rouse"}"#).await;
         assert!(!queued.contains("\"refused\""), "{queued}");
     }
-    world.mark = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_mark(world);
     world.stdout = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
 }
 
@@ -278,7 +278,7 @@ fn the_gm_commit_reply_holds_dice_lines(world: &mut World, expected: String) {
 
 #[then(expr = "the player text has no dice faces")]
 async fn the_player_text_has_no_dice_faces(world: &mut World) {
-    let added = host::wait_player_from(world, world.mark, "\"kind\":").await;
+    let added = host::wait_player_from(world, world.player_text_offset, "\"kind\":").await;
     assert!(!added.contains('→'), "{added}");
     assert!(!added.contains("2d6"), "{added}");
 }

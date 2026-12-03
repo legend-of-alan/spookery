@@ -9,12 +9,11 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::mcp_client::{build_event_line, GmClient};
-use cucumber::{given, then, when};
+use cucumber::{then, when};
 use serde_json::{json, Value};
 use spookery::protocol::{self, ClientMessage};
 use spookery_engine::testing::journal::list_round_keys;
-use spookery_engine::testing::{read_position_text, replay_world};
-use spookery_engine::{component, ecs, entity, Save};
+use spookery_engine::testing::replay_world;
 use tungstenite::protocol::Role;
 use tungstenite::{Message, WebSocket};
 
@@ -1097,25 +1096,9 @@ pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, mark: usize, needle: 
 
 pub(crate) async fn run(world: &mut World, args: &[&str]) {
     let (status, stdout, stderr) = support::run_spook(args).await;
-    world.code = status.code();
+    world.exit_code = status.code();
     world.stdout = stdout;
     world.stderr = stderr;
-}
-
-/// The flags `actor_id` holds, in id order.
-pub(crate) fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
-    let entity_id = entity::Id::Actor(actor_id.into());
-    let flags = world.reader().get::<component::Flag>(&entity_id);
-    flags.iter().map(|(flag, ())| flag.to_string()).collect()
-}
-
-/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
-/// an id or an exit address, as written.
-pub(crate) fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) -> String {
-    let cast = defs.cast.keys().map(spookery_engine::ActorId::as_str);
-    let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
-    let named = ids.find(|id| defs.get_name(id) == Some(text));
-    named.unwrap_or(text).to_string()
 }
 
 #[when(expr = "the operator runs spook round")]
@@ -1146,7 +1129,7 @@ async fn the_operator_passes_an_address_before_or_after_a_command(
         other => panic!("unknown placement {other}"),
     };
     run(world, &[leading_args, trailing_args].concat()).await;
-    if world.code == Some(2) {
+    if world.exit_code == Some(2) {
         let pack_args = [pack.to_str().unwrap()];
         run(world, &[leading_args, trailing_args, &pack_args].concat()).await;
     }
@@ -1155,85 +1138,73 @@ async fn the_operator_passes_an_address_before_or_after_a_command(
 #[when(expr = "the player waits")]
 async fn the_player_waits(world: &mut World) {
     let (mark, added) = send_player_line(world, "wait", "\"kind\":").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[when(expr = "the player travels to {string}")]
 async fn the_player_travels_to(world: &mut World, place: String) {
     let (mark, added) = send_player_line(world, &format!("travel {place}"), "\"kind\":").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[when(expr = "rowan travels via stairs at tick {int}")]
 async fn rowan_travels_via_stairs(world: &mut World, world_time_ticks: u64) {
     assert_eq!(replay_world(find_pack(world)).world_time, world_time_ticks);
     let (mark, added) = send_player_line(world, "travel stairs", "\"kind\":").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[when(expr = "the GM commits the round")]
 async fn the_gm_commits_the_round(world: &mut World) {
-    world.stdout = send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+    world.last_reply = send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[then(expr = "the player line is queued")]
 fn the_player_line_is_queued(world: &mut World) {
     assert!(
-        world.player_added.contains("\"kind\":\"queued\""),
+        world
+            .player_text_since_offset
+            .contains("\"kind\":\"queued\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
     assert!(
-        !world.player_added.contains("\"kind\":\"attempt_outcome\""),
+        !world
+            .player_text_since_offset
+            .contains("\"kind\":\"attempt_outcome\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
-    world.mark = read_player_mark(world);
+    world.player_text_offset = read_player_mark(world);
 }
 
-#[then(expr = "one round was played")]
-fn one_round_was_played(world: &mut World) {
-    assert_eq!(replay_world(find_pack(world)).round_index, 1);
+/// The player's line was refused with `refusal`: its code, or `CODE: detail` for a refusal
+/// that carries a detail.
+#[then(expr = "the player is refused with {string}")]
+fn the_player_is_refused_with(world: &mut World, refusal: String) {
+    let wire = match refusal.split_once(": ") {
+        Some((code, detail)) => format!("\"code\":\"{code}\",\"detail\":\"{detail}\""),
+        None => format!("\"code\":\"{refusal}\""),
+    };
+    assert!(
+        world.player_text_since_offset.contains(&wire),
+        "{}",
+        world.player_text_since_offset
+    );
 }
 
-#[then(expr = "no round was played")]
-fn no_round_was_played(world: &mut World) {
-    assert_eq!(replay_world(find_pack(world)).round_index, 0);
+#[then(expr = "save.yaml is unchanged since the seat")]
+fn save_is_unchanged_since_the_seat(world: &mut World) {
+    let claimed_save = &find_live(world).seated_save;
+    let now = fs::read(find_pack(world).join("state/save.yaml"))
+        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
+    assert_eq!(&now, claimed_save);
 }
 
-#[then(expr = "round index is {int}")]
-fn round_index_is(world: &mut World, index: u64) {
-    assert_eq!(replay_world(find_pack(world)).round_index, index);
-}
-
-#[then(expr = "world_time is 1080")]
-fn world_time_is_1080(world: &mut World) {
-    assert_eq!(replay_world(find_pack(world)).world_time, 1080);
-}
-
-#[then(expr = "world_time is 1085")]
-async fn world_time_is_1085(world: &mut World) {
+#[then(expr = "world_time reaches 1085")]
+async fn world_time_reaches_1085(world: &mut World) {
     wait_round(world, 1085).await;
-}
-
-#[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
-#[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
-fn is_in(world: &mut World, actor: String, place: String) {
-    let pack = find_pack(world);
-    let (defs, now) = (support::load_defs(pack), replay_world(pack));
-    let [actor_id, place_id] =
-        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
-    assert_eq!(read_position_text(&now, &actor_id), place_id);
-}
-
-#[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]
-fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
-    let pack = find_pack(world);
-    let (defs, now) = (support::load_defs(pack), replay_world(pack));
-    let actor_id = resolve_id(&defs, &actor);
-    let flags = read_flags(&now, &actor_id);
-    assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
 }

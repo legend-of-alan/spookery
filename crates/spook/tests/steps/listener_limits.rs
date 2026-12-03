@@ -39,7 +39,8 @@ async fn the_player_sends_a_message_over_the_cap(world: &mut World) {
     let mark = player.seat.mark();
     let long = json!({ "id": "long", "body": { "kind": "wait" }, "pad": "a".repeat(CLIENT_MESSAGE_CAP_BYTES) });
     player.seat.send_raw(Message::text(long.to_string()));
-    world.player_added = host::wait_player_from(world, mark, "\"code\":\"LINE_TOO_LONG\"").await;
+    world.player_text_since_offset =
+        host::wait_player_from(world, mark, "\"code\":\"LINE_TOO_LONG\"").await;
 }
 
 #[when(expr = "a socket sends a 1 MiB message")]
@@ -49,24 +50,16 @@ async fn a_socket_sends_a_mebibyte_message(world: &mut World) {
     let seat = host::Seat::open(host::find_live_mut(world).game_port, "player").await;
     let _ = seat.try_send_raw(Message::text("a".repeat(MIB)));
     seat.wait_closed().await;
-    world.player_added = support::read_text(&seat.text);
+    world.player_text_since_offset = support::read_text(&seat.text);
 }
 
 #[then(expr = "the socket was closed without a reply")]
 fn the_socket_was_closed_without_a_reply(world: &mut World) {
     assert!(
-        !world.player_added.contains("\"reply_to\""),
+        !world.player_text_since_offset.contains("\"reply_to\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
-}
-
-#[then(expr = "a player can claim and wait")]
-async fn a_player_can_claim_and_wait(world: &mut World) {
-    host::release_probe_gm(world).await;
-    let pack = host::find_pack(world).to_path_buf();
-    host::seat_actor(world, &pack, "harbormouse").await;
-    host::send_actor_line(world, "harbormouse", "wait", r#""kind":"round""#).await;
 }
 
 #[when(expr = "an HTTP body over 1 MiB is posted")]
@@ -106,7 +99,8 @@ async fn the_player_sends_a_binary_message(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
     let mark = player.seat.mark();
     player.seat.send_raw(Message::binary(vec![0xff]));
-    world.player_added = host::wait_player_from(world, mark, "\"code\":\"SCHEMA\"").await;
+    world.player_text_since_offset =
+        host::wait_player_from(world, mark, "\"code\":\"SCHEMA\"").await;
 }
 
 #[then(expr = "the player can wait")]
@@ -242,7 +236,8 @@ async fn one_player_stops_reading(world: &mut World) {
         let _ = host::send_gm_tool_call(world, 2, "say", &args).await;
         sent_bytes = sent_bytes.saturating_add(message_bytes);
     }
-    world.player_added = host::wait_actor_from(world, "harbormouse", 0, "\"kind\":\"say\"").await;
+    world.player_text_since_offset =
+        host::wait_actor_from(world, "harbormouse", 0, "\"kind\":\"say\"").await;
 }
 
 /// A pong the host ignores, so writing it only tests the connection.
@@ -268,9 +263,9 @@ async fn that_player_is_disconnected(world: &mut World) {
 #[then(expr = "the other player keeps receiving messages")]
 fn the_other_player_keeps_receiving_messages(world: &mut World) {
     assert!(
-        world.player_added.contains("\"kind\":\"say\""),
+        world.player_text_since_offset.contains("\"kind\":\"say\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
 }
 

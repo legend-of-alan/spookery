@@ -71,7 +71,7 @@ async fn the_operator_plays_n_rounds(world: &mut World, count: usize) {
     let arg = pack.to_str().unwrap().to_string();
     for _ in 0..count {
         host::run(world, &["round", &arg]).await;
-        assert_eq!(world.code, Some(0), "{}", world.stderr);
+        assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     }
 }
 
@@ -122,7 +122,7 @@ fn a_row_in_round_1s_line_is_changed(world: &mut World) {
 
 #[when(expr = "the pack bytes are remembered")]
 fn the_pack_bytes_are_remembered(world: &mut World) {
-    world.before = host::read_files(host::find_pack(world));
+    world.pack_files_before = host::read_files(host::find_pack(world));
 }
 
 #[then(expr = "stdout says the save was replayed")]

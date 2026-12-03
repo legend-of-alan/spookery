@@ -31,7 +31,7 @@ async fn spook_round_was_refused(world: &mut World) {
 
 #[then(expr = "spook {word} exits non-zero with {word}")]
 fn spook_exits_non_zero_with(world: &mut World, command: String, code: String) {
-    assert_ne!(world.code, Some(0), "spook {command} exited 0");
+    assert_ne!(world.exit_code, Some(0), "spook {command} exited 0");
     assert!(world.stderr.contains(&code), "{}", world.stderr);
 }
 
@@ -52,13 +52,18 @@ async fn a_seated_player_plays_a_verb(world: &mut World) {
 fn spook_run_is_stopped_while_the_gm_is_seated(world: &mut World) {
     assert!(host::find_live_mut(world).gm.is_some(), "no seated GM");
     let (status, stderr) = host::interrupt(world).expect("no spook run child");
-    world.code = status.code();
+    world.exit_code = status.code();
     world.stderr = stderr;
 }
 
 #[then(expr = "spook run exits 0")]
 fn spook_run_exits_0(world: &mut World) {
-    assert_eq!(world.code, Some(0), "spook run exited\n{}", world.stderr);
+    assert_eq!(
+        world.exit_code,
+        Some(0),
+        "spook run exited\n{}",
+        world.stderr
+    );
 }
 
 #[then(expr = "the pack can be opened again")]

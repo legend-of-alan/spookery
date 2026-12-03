@@ -5,8 +5,8 @@ use std::fs;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
-use super::host::resolve_id;
 use super::pack_copy::give_key_and_open_stairs;
+use super::pack_copy::resolve_id;
 use super::rules::{open, split_line};
 use super::triggers::read_world_flags;
 use crate::support::{

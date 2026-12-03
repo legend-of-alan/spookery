@@ -3,7 +3,7 @@ Feature: A rule's effects are all or nothing
   Scenario: A rule whose second effect is refused leaves the first effect unapplied and its cost unpaid
     Given a docks rule overreach that costs 1 rest, adds 1 lamp oil and then removes 8
     When Rowan plays overreach
-    Then lamp oil stays 4
+    Then the shop holds 4 lamp oil
     And Rowan's rest is 3
     And Rowan's verb is refused OUT_OF_RANGE
 
@@ -34,7 +34,8 @@ Feature: A rule's effects are all or nothing
   Scenario: A refused roll is not reported as a success
     Given a docks rule spilled that rolls exert and then removes 8 lamp oil
     When Rowan plays spilled
-    Then lamp oil stays 4 and no roll is reported
+    Then the shop holds 4 lamp oil
+    And no roll is reported
     And Rowan's verb is refused OUT_OF_RANGE
 
   Scenario: A later intent sees what the earlier one already did

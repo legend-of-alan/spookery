@@ -11,13 +11,13 @@ use spookery_engine::{component, ecs, entity, Save};
 
 use crate::{build_rowan_presence, World};
 
-/// Write `text` to `path`, making its folders first.
-pub(crate) fn write_text(path: &Path, text: &str) {
-    if let Some(parent) = path.parent() {
+/// Write `text` to `file_path`, making its folders first.
+pub(crate) fn write_text(file_path: &Path, text: &str) {
+    if let Some(parent) = file_path.parent() {
         fs::create_dir_all(parent)
             .unwrap_or_else(|err| panic!("mkdir {}: {err}", parent.display()));
     }
-    fs::write(path, text).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
+    fs::write(file_path, text).unwrap_or_else(|err| panic!("write {}: {err}", file_path.display()));
 }
 
 /// Every file under `root`, by its path from `root`, with its bytes, in path order.
@@ -59,15 +59,16 @@ fn a_docks_table(world: &mut World) {
 
 #[when(expr = "a player queues take lamp_oil and the host stops before a round")]
 fn a_player_queues_take_and_the_host_stops(world: &mut World) {
-    let mut host = resume(world.pack());
-    host.queue_player_verb(
-        &build_rowan_presence(),
-        &"rowan".into(),
-        "take",
-        Some("lamp_oil"),
-    )
-    .unwrap();
-    assert_eq!(host.queued_intents().len(), 1);
+    let mut session = resume(world.pack());
+    session
+        .queue_player_verb(
+            &build_rowan_presence(),
+            &"rowan".into(),
+            "take",
+            Some("lamp_oil"),
+        )
+        .unwrap();
+    assert_eq!(session.queued_intents().len(), 1);
 }
 
 #[when(expr = "a save.yaml.tmp and a bundle-0000.jsonl.gz.tmp are left under state\\/")]
@@ -88,8 +89,8 @@ fn the_save_bytes_are_unchanged(world: &mut World) {
     assert_eq!(save, world.save_before.as_bytes());
 }
 
-#[then(expr = "the next host opens at the same state_rev with the same lamp oil")]
-fn the_next_host_opens_at_the_same_state(world: &mut World) {
+#[then(expr = "the next session opens at the same state_rev with the same lamp oil")]
+fn the_next_session_opens_at_the_same_state(world: &mut World) {
     let before = ecs::World::new(spookery_engine::parse_save(&world.save_before).unwrap());
     let session = resume(world.pack());
     assert_eq!(session.world().state_rev, before.state_rev);
@@ -106,12 +107,10 @@ fn no_tmp_file_remains_under_state(world: &mut World) {
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// Every file in `pack` outside `state/`, as `read_files` lists them.
-pub(crate) fn read_files_outside_state(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let files = read_files(pack).into_iter();
-    files
-        .filter(|(path, _)| !path.starts_with("state"))
-        .collect()
+/// The entries of `files` outside `state/`.
+fn list_files_outside_state(files: &[(PathBuf, Vec<u8>)]) -> Vec<&(PathBuf, Vec<u8>)> {
+    let outside = files.iter().filter(|(path, _)| !path.starts_with("state"));
+    outside.collect()
 }
 
 #[then(expr = "no pack file changed")]
@@ -121,8 +120,9 @@ fn no_pack_file_changed(world: &mut World) {
 
 #[then(expr = "no file outside state\\/ changed")]
 fn no_file_outside_state_changed(world: &mut World) {
+    let files_now = read_files(world.pack());
     assert_eq!(
-        read_files_outside_state(world.pack()),
-        world.pack_files_before
+        list_files_outside_state(&files_now),
+        list_files_outside_state(&world.pack_files_before)
     );
 }

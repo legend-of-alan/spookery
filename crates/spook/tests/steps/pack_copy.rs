@@ -1,13 +1,14 @@
-//! Steps that copy the docks pack, edit the copy, and check what a command left in it.
+//! Steps that copy the docks pack, edit the copy, and read what the pack and its save hold.
 
 use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then};
+use spookery_engine::testing::{read_position_text, replay_world};
 use spookery_engine::{component, ecs, entity, Save};
 
 use super::host;
-use crate::support::{copy_pack, edit_save};
+use crate::support::{self, copy_pack, edit_save};
 use crate::World;
 
 /// The world time, in ticks, of an evening at the docks.
@@ -15,38 +16,43 @@ pub(crate) const EVENING_TICKS: u64 = 1290;
 
 /// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
 /// shop would have left it.
-pub(crate) fn give_key_and_open_stairs(now: &mut ecs::Writer<'_, Save>) {
-    now.get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
+pub(crate) fn give_key_and_open_stairs(writer: &mut ecs::Writer<'_, Save>) {
+    writer
+        .get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
         .shift("brass_key", 1, None)
         .unwrap();
-    (now.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
+    (writer.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
         .set("open", true)
         .unwrap();
 }
 
 /// Appends `yaml`, one or more verb rules, to the pack's `rules/verbs.yaml`.
 pub(crate) fn add_verb(pack: &Path, yaml: &str) {
-    let path = pack.join("rules/verbs.yaml");
-    let mut text = fs::read_to_string(&path).unwrap();
+    let verbs_path = pack.join("rules/verbs.yaml");
+    let mut text = fs::read_to_string(&verbs_path).unwrap();
     if !text.ends_with('\n') {
         text.push('\n');
     }
     text.push_str(yaml);
-    fs::write(path, text).unwrap();
+    fs::write(verbs_path, text).unwrap();
 }
 
-/// Replaces the first `from` in the file at `path` with `to`. Panics if the file has no `from`.
-pub(crate) fn replace_in_file(path: &Path, from: &str, to: &str) {
-    let text = fs::read_to_string(path).unwrap();
-    assert!(text.contains(from), "missing {from} in {}", path.display());
-    fs::write(path, text.replacen(from, to, 1)).unwrap();
+/// Replaces the first `from` in the file at `file_path` with `to`. Panics if the file has no `from`.
+pub(crate) fn replace_in_file(file_path: &Path, from: &str, to: &str) {
+    let text = fs::read_to_string(file_path).unwrap();
+    assert!(
+        text.contains(from),
+        "missing {from} in {}",
+        file_path.display()
+    );
+    fs::write(file_path, text.replacen(from, to, 1)).unwrap();
 }
 
 /// Writes `text` to the pack file at `file`, making its folder when the pack has none.
 pub(crate) fn write_file(pack: &Path, file: &str, text: &str) {
-    let path = pack.join(file);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
+    let file_path = pack.join(file);
+    fs::create_dir_all(file_path.parent().unwrap()).unwrap();
+    fs::write(file_path, text).unwrap();
 }
 
 /// Writes `story/tide.yaml`: one rule, `mark`, that watches the world's tide turn, with
@@ -67,7 +73,7 @@ pub(crate) fn format_meter_entry(id: &str, hidden: Option<bool>) -> String {
 /// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
 pub(crate) fn start_walk(
     defs: &spookery_engine::testing::PackDefs,
-    now: &mut ecs::Writer<'_, Save>,
+    writer: &mut ecs::Writer<'_, Save>,
     actor_id: &str,
     until_ticks: u64,
     from_place_id: &str,
@@ -83,18 +89,36 @@ pub(crate) fn start_walk(
         rule: "verb:travel".to_string(),
     };
     let actor_id = entity::Id::Actor(actor_id.into());
-    now.get_mut::<component::Position>(&actor_id)
+    writer
+        .get_mut::<component::Position>(&actor_id)
         .set(exit.build_walker_position())
         .unwrap();
-    now.get_mut::<component::Act>(&actor_id)
+    writer
+        .get_mut::<component::Act>(&actor_id)
         .set_busy(until_ticks, Some(walk_action))
         .unwrap();
+}
+
+/// The flags `actor_id` holds, in id order.
+pub(crate) fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let flags = world.reader().get::<component::Flag>(&entity_id);
+    flags.iter().map(|(flag, ())| flag.to_string()).collect()
+}
+
+/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
+/// an id or an exit address, as written.
+pub(crate) fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) -> String {
+    let cast = defs.cast.keys().map(spookery_engine::ActorId::as_str);
+    let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
+    let named = ids.find(|id| defs.get_name(id) == Some(text));
+    named.unwrap_or(text).to_string()
 }
 
 #[given(expr = "a docks table")]
 pub(crate) fn a_docks_table(world: &mut World) {
     let pack = copy_pack("docks", "status");
-    world.before = host::read_files(&pack);
+    world.pack_files_before = host::read_files(&pack);
     world.pack = Some(pack);
 }
 
@@ -150,10 +174,10 @@ fn a_docks_table_where_three_have_no_name(world: &mut World) {
         ("cast/aldric.md", "name: Aldric\n"),
         ("world/items/lamp_oil.md", "name: Lamp oil\n"),
     ] {
-        let path = pack.join(file);
-        let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("{file}: {err}"));
+        let file_path = pack.join(file);
+        let text = fs::read_to_string(&file_path).unwrap_or_else(|err| panic!("{file}: {err}"));
         assert!(text.contains(line), "{file} has no {line}");
-        fs::write(&path, text.replace(line, "")).unwrap_or_else(|err| panic!("{file}: {err}"));
+        fs::write(&file_path, text.replace(line, "")).unwrap_or_else(|err| panic!("{file}: {err}"));
     }
     spookery_engine::testing::match_save_to_pack(&pack);
     world.pack = Some(pack);
@@ -181,15 +205,42 @@ fn the_pack_bytes_are_unchanged(world: &mut World) {
     let pack = world.pack.as_ref().unwrap_or_else(|| panic!("no pack"));
     assert_eq!(
         host::read_files(pack),
-        world.before,
+        world.pack_files_before,
         "the command wrote the pack"
     );
 }
 
-#[then(expr = "save.yaml is unchanged since the seat")]
-fn save_is_unchanged_since_the_seat(world: &mut World) {
-    let claimed_save = host::find_live_mut(world).seated_save.clone();
-    let now = fs::read(host::find_pack(world).join("state/save.yaml"))
-        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    assert_eq!(now, claimed_save);
+#[then(expr = "round index is {int}")]
+fn round_index_is(world: &mut World, round_index: u64) {
+    assert_eq!(
+        replay_world(host::find_pack(world)).round_index,
+        round_index
+    );
+}
+
+#[then(expr = "world_time is {int}")]
+fn world_time_is(world: &mut World, world_time_ticks: u64) {
+    assert_eq!(
+        replay_world(host::find_pack(world)).world_time,
+        world_time_ticks
+    );
+}
+
+#[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
+#[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
+fn is_in(world: &mut World, actor: String, place: String) {
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let [actor_id, place_id] =
+        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
+    assert_eq!(read_position_text(&now, &actor_id), place_id);
+}
+
+#[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]
+fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
+    let pack = host::find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let actor_id = resolve_id(&defs, &actor);
+    let flags = read_flags(&now, &actor_id);
+    assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
 }

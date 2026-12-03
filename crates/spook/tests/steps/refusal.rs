@@ -35,9 +35,11 @@ async fn play_error_shows_once(world: &mut World, text: String) {
 #[then(expr = "the player sees no refused message")]
 fn the_player_sees_no_refused_message(world: &mut World) {
     assert!(
-        !world.player_added.contains("\"kind\":\"refused\""),
+        !world
+            .player_text_since_offset
+            .contains("\"kind\":\"refused\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
 }
 
@@ -122,7 +124,7 @@ async fn a_docks_table_with_a_strike_success_at_of(world: &mut World, success_at
 
 #[then(expr = "the GM sees no roll")]
 fn the_gm_sees_no_roll(world: &mut World) {
-    let body = host::read_reply(&world.stdout);
+    let body = host::read_reply(&world.last_reply);
     let rolls = body["rolls"].as_array().unwrap_or_else(|| panic!("{body}"));
     assert!(rolls.is_empty(), "{body}");
 }
@@ -183,8 +185,8 @@ async fn play_queues(world: &mut World, line: String) {
 #[when(expr = "Harbormouse queues {string}")]
 async fn harbormouse_queues(world: &mut World, line: String) {
     let (mark, added) = host::send_player_line(world, &line, "\"kind\":\"queued\"").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[when(expr = "the GM sends Harbormouse's strike on {word}")]
@@ -203,7 +205,12 @@ fn the_gms_queue_is_refused(world: &mut World, code: String) {
 #[then(expr = "Harbormouse's refused message for {string} has no missing field")]
 async fn harbormouses_refused_message_has_no_missing_field(world: &mut World, code: String) {
     let body = serde_json::json!({ "kind": "refused", "code": code });
-    let added = host::wait_player_from(world, world.mark, &format!("\"code\":\"{code}\"")).await;
+    let added = host::wait_player_from(
+        world,
+        world.player_text_offset,
+        &format!("\"code\":\"{code}\""),
+    )
+    .await;
     let refusals: Vec<serde_json::Value> = added
         .lines()
         .filter_map(|row| serde_json::from_str::<serde_json::Value>(row).ok())
@@ -269,8 +276,8 @@ rules:
 #[when(expr = "Harbormouse saps Bram")]
 async fn harbormouse_saps_bram(world: &mut World) {
     let (mark, added) = host::send_player_line(world, "sap", "\"kind\":\"resume\"").await;
-    world.mark = mark;
-    world.player_added = added;
+    world.player_text_offset = mark;
+    world.player_text_since_offset = added;
 }
 
 #[then(expr = "play does not show the intent ids the GM saw queued")]
@@ -305,15 +312,4 @@ fn replace_idle_and_rules(text: &str, block: &str) -> String {
     let next = format!("{}{}{}", &text[..start], block, &text[end + 1..]);
     assert_ne!(text, next, "the habit was not inserted");
     next
-}
-
-/// The player's line was refused with `refusal`: its code, or `CODE: detail` for a refusal
-/// that carries a detail.
-#[then(expr = "the player is refused with {string}")]
-fn the_player_is_refused_with(world: &mut World, refusal: String) {
-    let wire = match refusal.split_once(": ") {
-        Some((code, detail)) => format!("\"code\":\"{code}\",\"detail\":\"{detail}\""),
-        None => format!("\"code\":\"{refusal}\""),
-    };
-    assert!(world.player_added.contains(&wire), "{}", world.player_added);
 }

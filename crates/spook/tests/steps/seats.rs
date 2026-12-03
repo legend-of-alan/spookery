@@ -82,14 +82,14 @@ fn state_rev_is_0(world: &mut World) {
 
 #[when(expr = "the state directory is remembered")]
 fn the_state_directory_is_remembered(world: &mut World) {
-    world.before = host::read_files(&host::find_pack(world).join("state"));
+    world.pack_files_before = host::read_files(&host::find_pack(world).join("state"));
 }
 
 #[then(expr = "the state directory is unchanged")]
 fn the_state_directory_is_unchanged(world: &mut World) {
     assert_eq!(
         host::read_files(&host::find_pack(world).join("state")),
-        world.before
+        world.pack_files_before
     );
 }
 
@@ -278,7 +278,8 @@ async fn both_players_wait(world: &mut World) {
         .collect();
     assert_eq!(ids.len(), 2, "{ids:?}");
     for id in ids {
-        world.player_added = host::send_actor_line(world, &id, "wait", "\"kind\":").await;
+        world.player_text_since_offset =
+            host::send_actor_line(world, &id, "wait", "\"kind\":").await;
     }
 }
 

@@ -93,7 +93,7 @@ async fn the_player_sends_a_verb(world: &mut World, actor_id: String) {
     let host_len = host::read_stdout(world).len();
     let actor_len = host::read_actor_text(world, &actor_id).len();
     let wren_len = host::read_actor_text(world, "wren").len();
-    world.mark = actor_len;
+    world.player_text_offset = actor_len;
     world.host_mark = host_len;
     world.wren_mark = wren_len;
     host::write_actor_line(world, &actor_id, "wait");
@@ -104,8 +104,8 @@ fn the_commit_reply_lists_one_roll(world: &mut World) {
     let body = read_commit_body(world);
     let rolls = body["rolls"]
         .as_array()
-        .unwrap_or_else(|| panic!("rolls\n{}", world.stdout));
-    assert_eq!(rolls.len(), 1, "rolls\n{}", world.stdout);
+        .unwrap_or_else(|| panic!("rolls\n{}", world.last_reply));
+    assert_eq!(rolls.len(), 1, "rolls\n{}", world.last_reply);
 }
 
 #[then(expr = "the commit reply lists the committed round's dice line")]
@@ -113,24 +113,30 @@ fn the_commit_reply_lists_the_dice(world: &mut World) {
     let body = read_commit_body(world);
     let dice = body["dice"]
         .as_array()
-        .unwrap_or_else(|| panic!("no dice\n{}", world.stdout));
+        .unwrap_or_else(|| panic!("no dice\n{}", world.last_reply));
     assert!(
         dice.iter()
             .any(|line| line.as_str().is_some_and(|line| line.contains("2d6 →"))),
         "dice lines did not list the committed roll\n{}",
-        world.stdout
+        world.last_reply
     );
 }
 
 #[then(expr = "{string} gets a refused line with code {word}")]
 async fn the_player_is_refused(world: &mut World, actor: String, code: String) {
-    let added = host::wait_actor_from(world, &actor, world.mark, &code).await;
+    let added = host::wait_actor_from(world, &actor, world.player_text_offset, &code).await;
     assert!(added.contains(&format!("\"code\":\"{code}\"")), "{added}");
 }
 
 #[then(expr = "each seated player then gets a resume line and a perceive line")]
 async fn each_player_gets_one_refresh(world: &mut World) {
-    let rowan = host::wait_actor_from(world, "rowan", world.mark, "\"kind\":\"view\"").await;
+    let rowan = host::wait_actor_from(
+        world,
+        "rowan",
+        world.player_text_offset,
+        "\"kind\":\"view\"",
+    )
+    .await;
     let busy = rowan
         .find("\"code\":\"BUSY\"")
         .unwrap_or_else(|| panic!("no refusal\n{rowan}"));
@@ -181,5 +187,5 @@ async fn queue_verb(world: &mut World, actor: &str, verb_id: &str, place: Option
 }
 
 fn read_commit_body(world: &World) -> Value {
-    host::read_reply(&world.stdout)
+    host::read_reply(&world.last_reply)
 }
