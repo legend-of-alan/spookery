@@ -15,8 +15,9 @@ A round commit and a migrate each bump `state_rev`. Migrate stores a new hash of
 the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
 `story/`. Claiming or leaving writes nothing. A GM `say` is speech. A commit
 runs the queued intents as one round, in queue order. With no GM, each player
-line commits its own round. A call off the GM menu is refused. Speech goes on
-the tape and leaves the journal and the clock alone. When a pack file no longer
+line commits its own round. A call off the GM menu is refused, so a seat cannot
+patch the save by naming a tool. Speech goes on the tape and leaves the journal,
+the clock and the notes alone. When a pack file no longer
 matches the save, a round is refused and writes nothing until migrate stores
 the new hash. `save.yaml` is written at a checkpoint, not on every commit. One
 process writes a pack at a time.
@@ -189,7 +190,7 @@ exit into a seated player's room. An NPC habit stays quiet while a player shares
 the room. The GM can still queue it, and a GM-queued habit is checked the same
 as one the engine runs, so a habit that adds to a meter its place does not
 carry is refused either way and sets nothing. An intent the round has no room for is
-refused `BUDGET`, never dropped: one past the intent limit, and every one after
+refused `BUDGET`: one past the intent limit, and every one after
 a rule that goes over the state-key limit.
 
 Tested in `features/round/a_rules_effects_are_all_or_nothing.feature`,
@@ -208,7 +209,7 @@ A change rule fires in the same round that makes its watch true, and not again
 while the watch stays true. Change rules run right after each action starts and
 after each one ends, so an exit opened twice in one round fires its watcher
 twice, and a rule can refuse a later action in that round. The depth limit
-counts the passes after each action, not the round. Arrival fires a rule on that place, including an
+counts the passes after each action. Arrival fires a rule on that place, including an
 author teleport. A meter that crosses the watched line can set a flag in that
 round. An arrival that also meets a flag can set a flag and move a world
 meter in that round. Two rules that set each other's flags stop at depth 4, and the round
@@ -251,8 +252,8 @@ entity does not carry.
 An actor's meter change is told to that actor only, not to a player in the
 same room. A world meter is hidden from players unless the pack shows it. A
 shown one is told to every player, and its current value is in each view, so a
-player who comes back sees it. The GM sees every meter change. A meter never
-pauses: a rule that should wait for a seated player says so in its `if`.
+player who comes back sees it. The GM sees every meter change. A rule
+that should wait for a seated player says so in its `if`.
 
 Tested in `features/meters/meters_belong_to_their_entity.feature` and
 `features/meters/the_debt_waits_while_no_player_is_seated.feature`.
@@ -354,7 +355,7 @@ Tested in `features/rules/cancel_own_action.feature`.
 
 ## Game time
 
-World time is a count of ticks, and the engine knows no day or hour. A pack may
+World time is a count of ticks. A pack may
 name cycles in its budget, each with a length in ticks. A `cycle` condition
 reads the tick within its named cycle, world time modulo the length, and may
 wrap past the cycle's end. Idle and live acts each have a cap per window of
@@ -462,17 +463,3 @@ Tested in `features/seats/a_player_knows_the_place.feature`,
 `features/changes/actions_visibly_matter.feature`,
 `features/items/items_are_real.feature` and
 `features/perceive/the_map_shows_exits_as_the_actor_last_saw_them.feature`.
-
-## What the engine does not do
-
-Speech does not leave a note. A second GM is refused, and so is a fourth player.
-The host does not open on a public address. A call that is not on the GM menu
-is refused, so a seat cannot patch the save by naming a tool. A player who stops
-reading is dropped, and the other seats keep going.
-
-Tested in `features/speech/speech_appends_and_does_not_play_a_round.feature`,
-`features/seats/one_gm_and_three_players.feature`,
-`features/seats/a_claim_comes_back_with_its_token.feature`,
-`features/loopback/only_loopback_binds.feature`,
-`features/host/the_ai_gm_connects_as_the_gm.feature`, and
-`features/limits/the_listener_bounds_input.feature`.
