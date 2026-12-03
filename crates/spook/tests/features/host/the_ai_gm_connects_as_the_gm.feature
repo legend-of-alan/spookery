@@ -1,5 +1,7 @@
 Feature: The AI GM connects as the GM
 
+  The nothing-listening outline also covers spook gm.
+
   Scenario: The AI GM with an extra argument is a usage error
     Given a docks table
     When the operator runs ai-gm with an extra argument

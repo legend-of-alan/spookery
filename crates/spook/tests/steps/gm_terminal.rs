@@ -72,7 +72,7 @@ fn the_gm_queues_for_and_commits(world: &mut World, verb_id: String, actor: Stri
 }
 
 #[then(expr = "the GM terminal shows one roll line and one dice line for {string}")]
-async fn the_gm_terminal_shows_one_roll_and_one_dice(world: &mut World, shown: String) {
+async fn the_gm_shows_one_roll_and_one_dice(world: &mut World, shown: String) {
     let queued = format!("{shown} queued:");
     wait_gm(world, "dice ").await;
     let stdout = capture_gm_stdout(world);

@@ -83,7 +83,7 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
 }
 
 #[when(expr = "the WebSocket GM commits")]
-async fn the_websocket_gm_commits(world: &mut World) {
+async fn the_gm_commits_on_the_game_port(world: &mut World) {
     world.scratch = send_gm_command(world, "commit", json!({ "include_round": true })).await;
 }
 
@@ -114,7 +114,7 @@ async fn the_player_hears_that_round(world: &mut World) {
 }
 
 #[when(expr = "the WebSocket GM says {string}")]
-async fn the_websocket_gm_says(world: &mut World, text: String) {
+async fn the_gm_says_on_the_game_port(world: &mut World, text: String) {
     world.scratch = send_gm_command(world, "say", json!({ "to": "session", "text": text })).await;
 }
 
@@ -137,7 +137,7 @@ async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
 }
 
 #[when(expr = "the WebSocket GM releases the seat")]
-async fn the_websocket_gm_releases_the_seat(world: &mut World) {
+async fn the_gm_releases_on_the_game_port(world: &mut World) {
     world.scratch = send_gm_command(world, "release", json!({})).await;
 }
 

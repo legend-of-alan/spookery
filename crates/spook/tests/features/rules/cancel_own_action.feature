@@ -1,8 +1,8 @@
 Feature: Cancelling your own action
 
   A player may cancel their own timed action when its rule is cancellable. The action is
-  dropped with no refund and its end never runs. Any other cancel is refused, and the
-  action still lands.
+  dropped with no refund and its end never runs. A cancel ends only the canceller's own
+  action. Any other cancel is refused, and the action still lands.
 
   Background:
     Given a docks table with Rowan and Wren seated in the shop

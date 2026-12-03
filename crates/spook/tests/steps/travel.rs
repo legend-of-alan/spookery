@@ -118,8 +118,8 @@ async fn rowan_travels_via_stairs(world: &mut World) {
     world.player_added = added;
 }
 
-#[then(expr = "rowan's travel changed no state")]
-fn rowans_travel_changed_no_state(world: &mut World) {
+#[then(expr = "rowan changed no state")]
+fn rowan_changed_no_state(world: &mut World) {
     let now = replay_world(host::find_pack(world));
     let mut parts = world.scratch.split(' ');
     assert_eq!(now.world_time.to_string(), parts.next().unwrap());

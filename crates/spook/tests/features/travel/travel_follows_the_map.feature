@@ -9,7 +9,7 @@ Feature: Travel follows the map
     Given rowan stands in <place>, the stairs exit needs brass_key, rowan has none, and travel walks <walk>
     When rowan travels via stairs
     Then the player is refused with "NO_EXIT: The stair door is locked."
-    And rowan's travel changed no state
+    And rowan changed no state
 
     Examples:
       | place      | walk                    |

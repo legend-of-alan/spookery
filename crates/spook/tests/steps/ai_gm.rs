@@ -21,7 +21,7 @@ use super::scripted_gm::{
 };
 
 #[when(expr = "the operator runs ai-gm with an extra argument")]
-async fn the_operator_runs_ai_gm_with_an_extra_argument(world: &mut World) {
+async fn the_operator_runs_with_an_extra_argument(world: &mut World) {
     let (listener, addr) = bind_free_listener();
     world.listeners = vec![listener];
     host::run(world, &["ai-gm", "extra", "--addr", &addr]).await;
@@ -42,7 +42,7 @@ fn the_operator_runs_with_nothing_listening(world: &mut World, gm_command: Strin
 }
 
 #[when(expr = "the operator runs ai-gm without {string}")]
-fn the_operator_runs_ai_gm_without(world: &mut World, var: String) {
+fn the_operator_runs_without(world: &mut World, var: String) {
     let (listener, addr) = bind_free_listener();
     let listeners = [listener];
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
@@ -131,7 +131,7 @@ fn the_tape_from_is_gm(world: &mut World) {
 }
 
 #[when(expr = "play and the AI GM and a stub run a speech turn and a travel turn")]
-async fn play_and_ai_gm_and_a_stub(world: &mut World) {
+async fn play_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World) {
     let pack = copy_pack("docks", "host-stub");
     let (stub_port, stub_log) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
     host::listen(world, &pack).await;
@@ -202,7 +202,7 @@ async fn play_and_ai_gm_and_a_stub(world: &mut World) {
 }
 
 #[given(expr = "a docks table with the scripted AI GM and a seated player")]
-async fn a_docks_table_with_the_scripted_ai_gm_and_a_seated_player(world: &mut World) {
+async fn a_docks_table_with_the_scripted_gm_and_a_seated_player(world: &mut World) {
     let pack = copy_pack("docks", "host-turns");
     host::listen(world, &pack).await;
     world.ai_gm = Some(start_ai_gm(world, world.model.clone()).await);
