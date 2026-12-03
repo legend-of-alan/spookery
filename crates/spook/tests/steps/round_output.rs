@@ -5,7 +5,7 @@ use cucumber::{given, then, when};
 use serde_json::Value;
 
 use super::host;
-use super::pack_copy::start_walk;
+use super::travel::start_walk;
 use crate::support::edit_save;
 use crate::support::{self, copy_pack};
 use crate::World;

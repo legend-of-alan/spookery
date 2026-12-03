@@ -1,4 +1,4 @@
-//! Claims: a dropped player takes its PC back with its token and catches up on what it missed,
+//! Claims: a dropped player holds its PC again with its token and catches up on what it missed,
 //! and a GM releases its claim once.
 
 use std::io::Write;
@@ -100,14 +100,14 @@ async fn it_holds_rowan_and_catches_up(world: &mut World) {
 #[then(
     expr = "the pick said round {int} at tick {int} and the token claim round {int} at tick {int}"
 )]
-fn each_answer_said_the_clock(
+fn each_answer_said_the_round_and_tick(
     world: &mut World,
     pc_picked_round: u64,
     pc_picked_tick: u64,
     token_round: u64,
     token_tick: u64,
 ) {
-    let clocks = [
+    let replies = [
         (&world.pc_picked_reply, pc_picked_round, pc_picked_tick),
         (
             &parse(&world.player_text_since_offset),
@@ -115,7 +115,7 @@ fn each_answer_said_the_clock(
             token_tick,
         ),
     ];
-    for (reply, round_index, world_time) in clocks {
+    for (reply, round_index, world_time) in replies {
         assert_eq!(reply["body"]["round_index"], round_index, "{reply}");
         assert_eq!(reply["body"]["world_time"], world_time, "{reply}");
     }

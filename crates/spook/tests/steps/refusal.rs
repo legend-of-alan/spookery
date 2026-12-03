@@ -197,9 +197,9 @@ async fn the_gm_sends_harbormouses_strike(world: &mut World, target: String) {
 }
 
 #[then(expr = "the GM's queue is refused {string}")]
-fn the_gms_queue_gets_code(world: &mut World, reason: String) {
+fn the_gms_queue_gets_code(world: &mut World, code: String) {
     let text = &world.last_reply;
-    assert!(text.contains(&format!("\"code\":\"{reason}\"")), "{text}");
+    assert!(text.contains(&format!("\"code\":\"{code}\"")), "{text}");
     assert!(!text.contains("\"kind\":\"queued\""), "{text}");
 }
 

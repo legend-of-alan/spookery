@@ -108,16 +108,16 @@ async fn a_seated_players_host_is_killed_and_restarted(world: &mut World) {
 
 #[when(expr = "a row in round 1's line is changed")]
 fn a_row_in_round_1s_line_is_changed(world: &mut World) {
-    let mut expected_error = String::new();
+    let mut expected_stderr = String::new();
     edit_round_1_line(world, |line, record| {
         let world_time = line["rows"]["world_time"]
             .as_u64()
             .unwrap_or_else(|| panic!("{line}"));
         line["rows"]["world_time"] = Value::from(world_time + 1);
         let rev = record.state_rev_after();
-        expected_error = format!("state_rev {rev} round 1: state_hash differed");
+        expected_stderr = format!("state_rev {rev} round 1: state_hash differed");
     });
-    world.expected_error = expected_error;
+    world.expected_stderr = expected_stderr;
 }
 
 #[when(expr = "the pack bytes are remembered")]
@@ -143,9 +143,9 @@ fn stdout_names_the_rebuilt_save(world: &mut World) {
 #[then(expr = "stderr names that record")]
 fn stderr_names_that_record(world: &mut World) {
     assert!(
-        world.stderr.contains(world.expected_error.trim()),
+        world.stderr.contains(world.expected_stderr.trim()),
         "missing {}\n{}",
-        world.expected_error,
+        world.expected_stderr,
         world.stderr
     );
 }
@@ -172,7 +172,7 @@ fn the_round_record_gains_an_unknown_key(world: &mut World) {
     edit_round_1_line(world, |line, _| {
         line["rounds"][0]["surplus"] = Value::Bool(true);
     });
-    world.expected_error = "surplus".to_string();
+    world.expected_stderr = "surplus".to_string();
 }
 
 #[then(expr = "stderr names the round record and the field presence_players")]
@@ -195,9 +195,9 @@ fn stderr_names_the_round_field(world: &mut World) {
 #[then(expr = "stderr names that unknown key")]
 fn stderr_names_that_unknown_key(world: &mut World) {
     assert!(
-        world.stderr.contains(&world.expected_error),
+        world.stderr.contains(&world.expected_stderr),
         "missing {}\n{}",
-        world.expected_error,
+        world.expected_stderr,
         world.stderr
     );
     assert!(world.stderr.contains("bundle-"), "{}", world.stderr);
@@ -284,7 +284,7 @@ fn one_record_in_a_closed_bundle_is_changed(world: &mut World) {
     let next = spookery_engine::testing::journal::gzip_bytes(&change_payload(&text))
         .unwrap_or_else(|err| panic!("gzip: {err}"));
     fs::write(&path, next).unwrap();
-    world.expected_error = bundle;
+    world.expected_stderr = bundle;
 }
 
 #[when(expr = "one record in the open bundle is changed")]
@@ -313,7 +313,7 @@ fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
     let round = line.rounds.last().map(|round| round.round_index);
     let round = round.unwrap_or_else(|| panic!("{bundle} line {at} holds no round"));
     let state_rev = line.state_rev_after;
-    world.expected_error = format!("state_rev {state_rev} round {round}: state_hash differed");
+    world.expected_stderr = format!("state_rev {state_rev} round {round}: state_hash differed");
 }
 
 /// Change a value the chain hash covers, not the stored hash itself.
@@ -350,9 +350,9 @@ fn the_table_still_opens(world: &mut World) {
 #[then(expr = "stderr names that bundle")]
 fn stderr_names_that_bundle(world: &mut World) {
     assert!(
-        world.stderr.contains(world.expected_error.trim()),
+        world.stderr.contains(world.expected_stderr.trim()),
         "missing {}\n{}",
-        world.expected_error,
+        world.expected_stderr,
         world.stderr
     );
 }
@@ -505,7 +505,7 @@ fn the_first_closed_checkpoint_snapshot_is_changed(world: &mut World) {
     let mut text = fs::read(&path).unwrap();
     text.extend_from_slice(b"# changed\n");
     fs::write(&path, text).unwrap();
-    world.expected_error = "bundle-0000.jsonl.gz: state hash differed".into();
+    world.expected_stderr = "bundle-0000.jsonl.gz: state hash differed".into();
 }
 
 #[when(expr = "what round {int} showed is changed in its line")]

@@ -206,7 +206,7 @@ Tested in `features/round/a_rules_effects_are_all_or_nothing.feature`,
 `features/rules/rules_live_with_their_owner.feature`,
 `features/rules/a_gm_queued_habit_is_judged_like_the_engines.feature`,
 `features/items/items_are_real.feature`, and
-`features/habits/habits_run_by_the_clock_and_the_room.feature`.
+`features/habits/habits_by_world_time_and_presence.feature`.
 
 ## Triggers
 

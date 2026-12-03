@@ -5,7 +5,7 @@ use std::fs;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, Presence};
 
-use super::rules::open;
+use super::save::open;
 use super::triggers::read_world_flags;
 use crate::support::{self, append, copy_pack, edit_save, match_save_to_pack, replay_world};
 use crate::World;

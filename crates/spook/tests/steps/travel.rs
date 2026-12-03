@@ -3,14 +3,58 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{component, entity, ActorId, Presence};
+use spookery_engine::{component, ecs, entity, ActorId, Presence, Save};
 
 use super::host;
-use super::pack_copy::{give_key_and_open_stairs, start_walk, EVENING_TICKS};
+use super::pack_copy::replace_in_file;
 use super::process::{capture_play_stdout, play_as_pc, wait_play_until, write_play};
 use crate::support::edit_save;
 use crate::support::{self, copy_pack};
 use crate::World;
+
+/// The world time, in ticks, of an evening at the docks.
+pub(crate) const EVENING_TICKS: u64 = 1290;
+
+/// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
+/// shop would have left it.
+pub(crate) fn give_key_and_open_stairs(writer: &mut ecs::Writer<'_, Save>) {
+    writer
+        .get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
+        .shift("brass_key", 1, None)
+        .unwrap();
+    (writer.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
+        .set("open", true)
+        .unwrap();
+}
+
+/// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
+pub(crate) fn start_walk(
+    defs: &spookery_engine::testing::PackDefs,
+    writer: &mut ecs::Writer<'_, Save>,
+    actor_id: &str,
+    until_ticks: u64,
+    from_place_id: &str,
+    path_id: &str,
+) {
+    let path_def = defs.paths.get(&path_id.into());
+    let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
+    let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
+    let walk_action = spookery_engine::testing::PendingAction {
+        verb: "travel".to_string(),
+        source: spookery_engine::Source::Player,
+        target: spookery_engine::Target::Path(path_id.into()),
+        rule: "verb:travel".to_string(),
+    };
+    let actor_id = entity::Id::Actor(actor_id.into());
+    writer
+        .get_mut::<component::Position>(&actor_id)
+        .set(exit.build_walker_position())
+        .unwrap();
+    writer
+        .get_mut::<component::Act>(&actor_id)
+        .set_busy(until_ticks, Some(walk_action))
+        .unwrap();
+}
 
 fn add_toll(pack: &Path) {
     let path = pack.join("cast/bram.md");
@@ -75,16 +119,16 @@ async fn docks_street_has_no_exit_to_mira_rooms(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "rowan travels to mira_rooms from docks_street")]
-async fn rowan_heads_to_mira_rooms(world: &mut World) {
+#[when(expr = "rowan goes to mira_rooms from docks_street")]
+async fn rowan_goes_to_mira_rooms(world: &mut World) {
     let (offset, text_since_offset) =
         host::send_player_line(world, "travel mira_rooms", "NO_EXIT").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }
 
-#[when(expr = "rowan travels via the trapdoor")]
-async fn rowan_takes_the_trapdoor(world: &mut World) {
+#[when(expr = "rowan goes via the trapdoor")]
+async fn rowan_goes_via_the_trapdoor(world: &mut World) {
     let (offset, text_since_offset) =
         host::send_player_line(world, "travel trapdoor", "NO_EXIT").await;
     world.player_text_offset = offset;
@@ -137,8 +181,8 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "rowan travels via stairs")]
-async fn rowan_takes_the_stairs(world: &mut World) {
+#[when(expr = "rowan goes via stairs")]
+async fn rowan_goes_via_stairs(world: &mut World) {
     let before = replay_world(host::find_pack(world));
     (world.world_time_before_ticks, world.round_index_before) =
         (before.world_time, before.round_index);
@@ -239,7 +283,7 @@ fn rowans_only_exit_is_docks_street(world: &mut World) {
 
 #[when(expr = "rowan tries the new path and then walks to the street")]
 fn rowan_tries_the_new_path_and_walks(world: &mut World) {
-    let mut session = super::rules::open(host::find_pack(world));
+    let mut session = super::save::open(host::find_pack(world));
     let (rowan, seated) = (
         "rowan".into(),
         Presence {
@@ -338,8 +382,8 @@ async fn seated_rounds_are_five_ticks(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "rowan travels via stairs in the round starting at tick 1290")]
-async fn rowan_takes_the_stairs_in_the_evening_round(world: &mut World) {
+#[when(expr = "rowan goes via stairs in the round starting at tick 1290")]
+async fn rowan_goes_via_stairs_in_the_evening_round(world: &mut World) {
     let (_, text_since_offset) = host::send_player_line(world, "travel stairs", "mira_rooms").await;
     world.player_text_since_offset = text_since_offset;
 }
@@ -526,8 +570,8 @@ async fn plays_map_lists_both_rooms(world: &mut World) {
     assert!(!map.contains("trapdoor"), "{map}");
 }
 
-#[when(expr = "rowan is seated and travels to Docks Street")]
-async fn rowan_is_seated_and_heads_to_docks_street(world: &mut World) {
+#[when(expr = "rowan is seated and goes to Docks Street")]
+async fn rowan_is_seated_and_goes_to_docks_street(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -608,4 +652,21 @@ async fn commit_line(world: &mut World, line: &str) {
     let offset = host::write_player_line(world, line);
     host::wait_player_from(world, offset, "\"kind\":\"queued\"").await;
     host::send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+}
+
+#[given(expr = "the stairs exit costs 10 ticks")]
+async fn the_stairs_cost_ten_ticks(world: &mut World) {
+    let pack = copy_pack("docks", "ten-ticks");
+    replace_in_file(
+        &pack.join("world/map.yaml"),
+        "      ticks: 2\n",
+        "      ticks: 10\n",
+    );
+    edit_save(&pack, |now| {
+        give_key_and_open_stairs(now);
+        now.set_world_time(EVENING_TICKS);
+    });
+    host::listen(world, &pack).await;
+    host::seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
 }

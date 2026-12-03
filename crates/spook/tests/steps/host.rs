@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::mcp_client::{build_event_line, GmClient};
-use cucumber::{then, when};
+use cucumber::{given, then, when};
 use serde_json::{json, Value};
 use spookery::protocol::{self, ClientMessage};
 use spookery_engine::testing::journal::list_round_keys;
@@ -1153,8 +1153,8 @@ async fn the_player_travels_to(world: &mut World, place: String) {
     world.player_text_since_offset = text_since_offset;
 }
 
-#[when(expr = "rowan travels via stairs at tick {int}")]
-async fn rowan_travels_via_stairs(world: &mut World, world_time_ticks: u64) {
+#[when(expr = "rowan goes via stairs at tick {int}")]
+async fn rowan_goes_via_stairs_at_tick(world: &mut World, world_time_ticks: u64) {
     assert_eq!(replay_world(find_pack(world)).world_time, world_time_ticks);
     let (offset, text_since_offset) = send_player_line(world, "travel stairs", "\"kind\":").await;
     world.player_text_offset = offset;
@@ -1211,4 +1211,32 @@ fn save_is_unchanged_since_the_seat(world: &mut World) {
 #[then(expr = "world_time reaches 1085")]
 async fn world_time_reaches_1085(world: &mut World) {
     wait_round(world, 1085).await;
+}
+
+#[given(expr = "a docks table with a seated GM")]
+async fn a_docks_table_with_a_seated_gm(world: &mut World) {
+    let pack = support::copy_pack("docks", "gm-seat");
+    let save_bytes = fs::read(pack.join("state/save.yaml"))
+        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
+    listen(world, &pack).await;
+    seat_gm(world).await;
+    find_live_mut(world).opened_save = save_bytes;
+    world.pack = Some(pack);
+}
+
+#[given(expr = "a docks table with a seated player")]
+async fn a_docks_table_with_a_seated_player(world: &mut World) {
+    let pack = support::copy_pack("docks", "speech");
+    listen(world, &pack).await;
+    seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
+}
+
+#[given(expr = "a docks table with a GM and a seated player")]
+async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
+    let pack = support::copy_pack("docks", "round");
+    listen(world, &pack).await;
+    seat_gm(world).await;
+    seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
 }

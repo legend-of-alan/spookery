@@ -37,7 +37,7 @@ pub struct World {
     /// The vigor a round's change reported for rowan.
     pub vigor_after: Option<i64>,
     /// The text a later step expects stderr to contain.
-    pub expected_error: String,
+    pub expected_stderr: String,
     /// The save's text, kept before a step rolls it back.
     pub save_before: String,
     /// The stdout of the first of two runs a step compares.

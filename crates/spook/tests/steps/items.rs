@@ -47,7 +47,7 @@ fn handle_verb(
     actor: &str,
     line: &str,
 ) -> Result<Vec<spookery_engine::round::Output>, spookery_engine::Refusal> {
-    let mut session = super::rules::open(pack);
+    let mut session = super::save::open(pack);
     let actor = resolve_id(session.defs(), actor);
     let (verb, target) = split_line(line);
     let nobody = spookery_engine::Presence::default();

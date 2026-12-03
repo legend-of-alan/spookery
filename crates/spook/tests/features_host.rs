@@ -90,6 +90,9 @@ mod verification;
 #[path = "steps/replay.rs"]
 mod replay;
 
+#[path = "steps/travel.rs"]
+mod travel;
+
 fn runs(folder: &str) -> bool {
     HOST.contains(&folder)
 }

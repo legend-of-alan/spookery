@@ -593,7 +593,7 @@ pub(crate) fn list_refusals<'r>(
 }
 
 /// How many rolls `reports` holds for `actor_id`.
-pub(crate) fn count_rolled_reports(reports: &[engine::roll::Report], actor_id: &str) -> usize {
+pub(crate) fn count_roll_reports(reports: &[engine::roll::Report], actor_id: &str) -> usize {
     let rolled = |report: &&engine::roll::Report| matches!(report, engine::roll::Report::Rolled { actor_id: roller_id, .. } if roller_id == actor_id);
     reports.iter().filter(rolled).count()
 }
@@ -725,7 +725,7 @@ fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
     let (_, output) = run_queued(world.pack(), &[], vec![queued]);
     world.refusals = list_refusals(&output.reports);
-    world.rowan_roll_count = count_rolled_reports(&output.reports, "rowan");
+    world.rowan_roll_count = count_roll_reports(&output.reports, "rowan");
     world.summary_lines = output.changed_keys;
 }
 

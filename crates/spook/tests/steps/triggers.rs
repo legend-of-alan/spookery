@@ -909,7 +909,7 @@ pub(crate) fn play_round(
     pack: &Path,
     intents: Vec<protocol::QueueArgs>,
 ) -> PlayedRound {
-    let mut session = super::rules::open(pack);
+    let mut session = super::save::open(pack);
     let presence = get_presence(scenario, pack).unwrap_or_default();
     let wall = session.world().last_round_at.clone();
     for intent in intents {

@@ -1,5 +1,5 @@
-//! Habits that the clock and the room run, catch-up rounds that run them while nobody plays, and
-//! the debt rule that waits for a player who holds a claim.
+//! Habits by world time and presence, catch-up rounds that run them while nobody plays, and the
+//! debt rule that waits for a player who holds a claim.
 
 use cucumber::{given, then, when};
 
@@ -149,13 +149,17 @@ fn the_evening_round_runs(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "the morning round runs with the note already left")]
-fn the_morning_round_runs(world: &mut World) {
+#[given(expr = "the shop opens in the morning with the note already left")]
+fn the_shop_opens_in_the_morning(world: &mut World) {
     let pack = copy_shop_hours_pack("morning", |writer| {
         set_position(writer, "rowan", "docks_street");
     });
-    play_empty_round(&pack);
     world.pack = Some(pack);
+}
+
+#[when(expr = "an empty round plays")]
+fn an_empty_round_plays(world: &mut World) {
+    play_empty_round(world.pack());
 }
 
 #[when(expr = "the morning round runs and the shelf already holds 6 lamp oil")]
@@ -436,7 +440,9 @@ fn read_rowan_debt(pack: &Path) -> i64 {
 
 #[given(expr = "rowan's {string} meter is {int}")]
 fn rowans_meter_is(world: &mut World, meter_id: String, base: i64) {
+    assert_eq!(meter_id, "assassination_debt");
     let pack = support::copy_pack("docks", "debt");
+    assert_eq!(read_rowan_debt(&pack), base);
     support::edit_save(&pack, |writer| {
         (writer.get_mut::<component::Meter>(&entity::Id::Actor("rowan".into())))
             .set(&meter_id, Some(component::Meter { base, offset: 0 }))
@@ -445,8 +451,8 @@ fn rowans_meter_is(world: &mut World, meter_id: String, base: i64) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "the rule that advances it has \"if: players >= 1\"")]
-fn the_debt_rule_needs_a_player(world: &mut World) {
+#[given(expr = "Mira's first habit advances it, with \"if: players >= 1\"")]
+fn mira_advances_the_debt_first(world: &mut World) {
     let pack = world.pack();
     let rule = "\
 rules:
@@ -458,18 +464,21 @@ rules:
           value: 1
     do:
       - meter:
-          of: self
+          of: rowan
           id: assassination_debt
           add: 1
----
-Rowan";
-    let cast_path = pack.join("cast/pc-rowan.md");
+";
+    let cast_path = pack.join("cast/mira.md");
     let text = fs::read_to_string(&cast_path).unwrap();
-    write_text(&cast_path, &text.replacen("---\nRowan", rule, 1));
+    write_text(&cast_path, &text.replacen("rules:\n", rule, 1));
     match_save_to_pack(pack);
     let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
     let rule_ids = defs.rules.list_ids_in_order();
-    assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");
+    let mira_rule_ids = rule_ids.iter().filter(|id| id.starts_with("cast:mira/"));
+    assert_eq!(
+        mira_rule_ids.into_iter().next(),
+        Some(&"cast:mira/debt_grows")
+    );
 }
 
 #[when(expr = "twelve empty rounds pass")]

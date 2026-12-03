@@ -1,4 +1,4 @@
-Feature: Habits run by the clock and the room
+Feature: Habits by world time and presence
 
   Scenario: The evening round leaves the door note in the shop, the oil on the shelf, and Mira in her rooms
     When the evening round runs with Rowan away
@@ -8,7 +8,9 @@ Feature: Habits run by the clock and the room
     And the door note is left in docks_shop
 
   Scenario: The morning restock fills the shelf while Mira stays in her rooms
-    When the morning round runs with the note already left
+    Given the shop opens in the morning with the note already left
+    And mira is in mira_rooms
+    When an empty round plays
     Then the shop holds 8 lamp oil
     And mira is in mira_rooms
     And the notes left are "note_ledger_short note_mira_door"

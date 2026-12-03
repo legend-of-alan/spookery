@@ -9,7 +9,7 @@ use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_
 use spookery_engine::{self as engine, component, ecs, entity, Note, Presence, Reason, Save};
 
 use super::host;
-use super::save::read_flags;
+use super::save::{open, read_flags};
 use crate::support::{
     append, copy_pack, edit_save, match_save_to_pack, read_position_text, replay_world, run_spook,
 };
@@ -81,7 +81,7 @@ async fn a_recorded_round_that_verification_plays_differently(world: &mut World)
     host::run(world, &["round", pack.to_str().unwrap()]).await;
     assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     spookery_engine::testing::journal::change_what_round_showed(&pack, 1);
-    world.expected_error = "round 1".to_string();
+    world.expected_stderr = "round 1".to_string();
 }
 
 #[then(expr = "spook round says once that verification failed at round {int}")]
@@ -99,9 +99,9 @@ async fn spook_verify_names_the_round_and_what_it_showed(world: &mut World) {
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
     assert_eq!(world.exit_code, Some(1), "{}", world.stderr);
     assert!(
-        world.stderr.contains(world.expected_error.trim()),
+        world.stderr.contains(world.expected_stderr.trim()),
         "missing {}\n{}",
-        world.expected_error,
+        world.expected_stderr,
         world.stderr
     );
     assert!(
@@ -931,24 +931,6 @@ async fn run(world: &mut World, args: &[&str]) {
     full.extend_from_slice(args);
     full.push(pack.as_str());
     host::run(world, &full).await;
-}
-
-/// The world owns the pack lock, so the caller writes while holding it.
-pub(super) fn open(pack: &Path) -> spookery_engine::Session {
-    let lock = spookery_engine::lock::take(pack).unwrap();
-    spookery_engine::startup::resume(pack, lock)
-        .unwrap_or_else(|err| {
-            panic!(
-                "open {}: {}",
-                err.as_str(),
-                spookery_engine::check::run(pack)
-                    .iter()
-                    .map(|diagnostic| diagnostic.to_string())
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
-        })
-        .0
 }
 
 fn write(path: &Path, text: &str) {

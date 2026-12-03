@@ -1,5 +1,7 @@
 //! Steps that read the save a pack copy holds: round index, world time, positions and flags.
 
+use std::path::Path;
+
 use cucumber::{given, then};
 use spookery_engine::testing::{read_position_text, replay_world};
 use spookery_engine::{component, ecs, entity, Save};
@@ -7,6 +9,24 @@ use spookery_engine::{component, ecs, entity, Save};
 use super::host;
 use crate::support;
 use crate::World;
+
+/// The world owns the pack lock, so the caller writes while holding it.
+pub(crate) fn open(pack: &Path) -> spookery_engine::Session {
+    let lock = spookery_engine::lock::take(pack).unwrap();
+    spookery_engine::startup::resume(pack, lock)
+        .unwrap_or_else(|err| {
+            panic!(
+                "open {}: {}",
+                err.as_str(),
+                spookery_engine::check::run(pack)
+                    .iter()
+                    .map(|diagnostic| diagnostic.to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        })
+        .0
+}
 
 /// The flags `actor_id` holds, in id order.
 pub(crate) fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {

@@ -326,7 +326,7 @@ fn the_pack_drops_the_porter(world: &mut World) {
 
 #[when(expr = "harbormouse walks to {word}")]
 fn harbormouse_walks_to(world: &mut World, place_id: String) {
-    let mut session = super::rules::open(host::find_pack(world));
+    let mut session = super::save::open(host::find_pack(world));
     let harbormouse = "harbormouse".into();
     let seated = Presence {
         players: 1,

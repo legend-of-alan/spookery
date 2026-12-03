@@ -7,7 +7,7 @@ use cucumber::{given, then, when};
 use spookery_engine::testing::{self as support, match_save_to_pack, replay_world, resume, roll};
 use spookery_engine::{self as engine, component, ecs, entity, Save};
 
-use super::round_play::{build_intent, count_rolled_reports, run_queued};
+use super::round_play::{build_intent, count_roll_reports, run_queued};
 use crate::{build_rowan_presence, World};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
@@ -43,7 +43,7 @@ fn ten_exert_intents_in_one_round(world: &mut World) {
         .collect();
     let (_state, output) = run_queued(&pack, &[], intents);
     world.refusals = super::round_play::list_refusals(&output.reports);
-    world.rowan_roll_count = count_rolled_reports(&output.reports, "rowan");
+    world.rowan_roll_count = count_roll_reports(&output.reports, "rowan");
     world.pack = Some(pack);
 }
 
@@ -227,7 +227,7 @@ fn exert_as_harbormouse(pack: &Path, queue_briar_strike_first: bool) -> (String,
 
 /// One round in which Rowan marks Mira: the shape of the mark rule, and what the round left.
 #[derive(Debug)]
-pub struct MarkPlay {
+pub struct MarkRound {
     /// Whether the rule flags through `success:` and `miss:` lists rather than its `do:` list.
     pub outcome_lists: bool,
     pub success_at: i64,
@@ -312,7 +312,7 @@ fn rowans_marks_at_mira_are_played(world: &mut World) {
         put_mira_in_the_shop(&pack);
         match_save_to_pack(&pack);
         let ecs_world = play_mark(&pack);
-        world.mark_plays.push(MarkPlay {
+        world.mark_rounds.push(MarkRound {
             outcome_lists,
             success_at,
             mira_flags: read_flags(&ecs_world, "mira"),
@@ -324,9 +324,9 @@ fn rowans_marks_at_mira_are_played(world: &mut World) {
 
 /// The flags Mira holds after the mark with the given rule shape and success_at.
 fn find_mira_flags(world: &World, outcome_lists: bool, success_at: i64) -> &[String] {
-    let play = (world.mark_plays.iter())
+    let play = (world.mark_rounds.iter())
         .find(|play| play.outcome_lists == outcome_lists && play.success_at == success_at);
-    let play = play.unwrap_or_else(|| panic!("no such mark: {:?}", world.mark_plays));
+    let play = play.unwrap_or_else(|| panic!("no such mark: {:?}", world.mark_rounds));
     &play.mira_flags
 }
 
@@ -363,7 +363,7 @@ fn the_outcome_lists_flag_mira(
 
 #[then(expr = "each mark's round ends at world_time {int}")]
 fn each_marks_round_ends_at(world: &mut World, world_time: u64) {
-    for play in &world.mark_plays {
+    for play in &world.mark_rounds {
         assert_eq!(play.world_time, world_time, "{play:?}");
     }
 }

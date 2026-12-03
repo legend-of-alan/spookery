@@ -1,6 +1,6 @@
 //! A docks round plays a PC's verbs.
 
-use cucumber::{then, when};
+use cucumber::{given, then, when};
 use spookery_engine::testing as support;
 use spookery_engine::Presence;
 
@@ -11,6 +11,7 @@ fn harbormouse_plays(world: &mut World, line: String) {
     play(world, "harbormouse", &line);
 }
 
+#[given(regex = r#"^(?P<actor>\S+) is in (?P<place>\S+|"[^"]+")$"#)]
 #[then(regex = r#"^(?P<actor>\S+) is in (?P<place>\S+|"[^"]+")$"#)]
 fn is_in(world: &mut World, actor: String, place: String) {
     let pack = world.pack();

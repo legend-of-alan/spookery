@@ -54,7 +54,7 @@ pub struct World {
     /// Why the engine refused the scenario's perceive, if it did.
     pub perceive_refusal: Option<spookery_engine::Reason>,
     /// Each mark Rowan played at Mira and what its round left.
-    pub mark_plays: Vec<rolls::MarkPlay>,
+    pub mark_rounds: Vec<rolls::MarkRound>,
     pub summary_lines: Vec<String>,
     pub writer: Option<Writer>,
     pub lock_clone: Option<std::fs::File>,

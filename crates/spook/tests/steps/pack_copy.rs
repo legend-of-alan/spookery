@@ -4,26 +4,11 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then};
-use spookery_engine::{component, ecs, entity, Save};
+use spookery_engine::{component, entity};
 
 use super::host;
 use crate::support::{copy_pack, edit_save};
 use crate::World;
-
-/// The world time, in ticks, of an evening at the docks.
-pub(crate) const EVENING_TICKS: u64 = 1290;
-
-/// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
-/// shop would have left it.
-pub(crate) fn give_key_and_open_stairs(writer: &mut ecs::Writer<'_, Save>) {
-    writer
-        .get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
-        .shift("brass_key", 1, None)
-        .unwrap();
-    (writer.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
-        .set("open", true)
-        .unwrap();
-}
 
 /// Appends `yaml`, one or more verb rules, to the pack's `rules/verbs.yaml`.
 pub(crate) fn add_verb(pack: &Path, yaml: &str) {
@@ -69,67 +54,10 @@ pub(crate) fn format_meter_entry(id: &str, hidden: Option<bool>) -> String {
     format!("  - id: {id}\n    min: 0\n    base_cap: 6\n    max: 6\n    base: 0\n{hidden}")
 }
 
-/// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
-pub(crate) fn start_walk(
-    defs: &spookery_engine::testing::PackDefs,
-    writer: &mut ecs::Writer<'_, Save>,
-    actor_id: &str,
-    until_ticks: u64,
-    from_place_id: &str,
-    path_id: &str,
-) {
-    let path_def = defs.paths.get(&path_id.into());
-    let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
-    let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
-    let walk_action = spookery_engine::testing::PendingAction {
-        verb: "travel".to_string(),
-        source: spookery_engine::Source::Player,
-        target: spookery_engine::Target::Path(path_id.into()),
-        rule: "verb:travel".to_string(),
-    };
-    let actor_id = entity::Id::Actor(actor_id.into());
-    writer
-        .get_mut::<component::Position>(&actor_id)
-        .set(exit.build_walker_position())
-        .unwrap();
-    writer
-        .get_mut::<component::Act>(&actor_id)
-        .set_busy(until_ticks, Some(walk_action))
-        .unwrap();
-}
-
 #[given(expr = "a docks table")]
 pub(crate) fn a_docks_table(world: &mut World) {
     let pack = copy_pack("docks", "status");
     world.pack_files_before = host::read_files(&pack);
-    world.pack = Some(pack);
-}
-
-#[given(expr = "a docks table with a seated GM")]
-async fn a_docks_table_with_a_seated_gm(world: &mut World) {
-    let pack = copy_pack("docks", "gm-seat");
-    let save_bytes = fs::read(pack.join("state/save.yaml"))
-        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    host::listen(world, &pack).await;
-    host::seat_gm(world).await;
-    host::find_live_mut(world).opened_save = save_bytes;
-    world.pack = Some(pack);
-}
-
-#[given(expr = "a docks table with a seated player")]
-async fn a_docks_table_with_a_seated_player(world: &mut World) {
-    let pack = copy_pack("docks", "speech");
-    host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
-    world.pack = Some(pack);
-}
-
-#[given(expr = "a docks table with a GM and a seated player")]
-async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
-    let pack = copy_pack("docks", "round");
-    host::listen(world, &pack).await;
-    host::seat_gm(world).await;
-    host::seat_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -163,23 +91,6 @@ fn a_docks_table_where_three_have_no_name(world: &mut World) {
         fs::write(&file_path, text.replace(line, "")).unwrap_or_else(|err| panic!("{file}: {err}"));
     }
     spookery_engine::testing::match_save_to_pack(&pack);
-    world.pack = Some(pack);
-}
-
-#[given(expr = "the stairs exit costs 10 ticks")]
-async fn the_stairs_cost_ten_ticks(world: &mut World) {
-    let pack = copy_pack("docks", "ten-ticks");
-    replace_in_file(
-        &pack.join("world/map.yaml"),
-        "      ticks: 2\n",
-        "      ticks: 10\n",
-    );
-    edit_save(&pack, |now| {
-        give_key_and_open_stairs(now);
-        now.set_world_time(EVENING_TICKS);
-    });
-    host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
