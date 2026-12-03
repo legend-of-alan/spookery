@@ -53,7 +53,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | Rules: the list of rules | Table |
 | notify | deliver, delivery |
 | save: the live world file, `state/save.yaml`. checkpoint: a journal record that stamps a durable snapshot of that world, and the snapshot file under `state/checkpoints/`. latest checkpoint ref: the newest checkpoint's `state_rev`, hash and chain, kept in `state/journal/latest_checkpoint_ref.json` so startup can skip older bundles. verified ref: the last line a verification passed, kept in `state/journal/verified_ref.json`. | snapshot, mark |
-| open bundle: the journal bundle the next line goes to, `state/journal/bundle-NNNN.frames`, each line deflated against the lines before it. closed bundle: a bundle that ends in a checkpoint, gzipped as `bundle-NNNN.jsonl.gz`. plain: unstyled output only, as in `spook play --plain`. | live bundle, uncompressed (for an open bundle), plain (for compression) |
+| open bundle: the journal bundle the next line goes to, `state/journal/bundle-NNNN.frames`, each line deflated against the lines before it. state check: the 16-hex hash an open bundle's line stores of its chain and the save hash it reaches. closed bundle: a bundle that ends in a checkpoint, gzipped as `bundle-NNNN.jsonl.gz`. plain: unstyled output only, as in `spook play --plain`. | live bundle, uncompressed (for an open bundle), plain (for compression) |
 | tick | clock |
 | source: where an intent came from | origin |
 | handle, handler: receiving a message or event. A stored handler is written `handler()`. | on_, receive_, hook |

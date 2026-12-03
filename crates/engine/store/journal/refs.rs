@@ -17,7 +17,7 @@ pub(crate) const VERIFIED_REF: &str = "state/journal/verified_ref.json";
 /// The latest checkpoint, written beside the bundles so startup can skip them.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct LatestCheckpointRef {
-    /// A file without `rules_rev` is refused.
+    /// A file whose `rules_rev` is missing or not `RULES_REV` is refused as `RULES_REV_MISMATCH`.
     pub rules_rev: u64,
     pub state_rev: u64,
     pub round_index: u64,

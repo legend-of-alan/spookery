@@ -1,5 +1,6 @@
-//! Journal record shapes, and the line a session has not committed yet. Committing and the bundle
-//! files live in `journal`.
+//! Journal record shapes, the checkpoint among them, and the line a session has not committed yet.
+//! A line's stored format is in `line`, committing is in `writer`, and the bundle files are in
+//! `journal`.
 
 use std::collections::BTreeSet;
 

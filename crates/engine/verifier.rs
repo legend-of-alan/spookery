@@ -66,7 +66,7 @@ impl std::fmt::Display for Failure {
 }
 
 /// Play each round of `lines`, which start at `save`, again under `defs`. Each round must show
-/// the effects its line records, and each line's rounds must change its rows. A line with no
+/// what its line records the hash of, and each line's rounds must change its rows. A line with no
 /// rounds, a migrate's, only has its rows put in. It starts no thread and does no I/O.
 pub(crate) fn run(
     lines: &[records::Record],

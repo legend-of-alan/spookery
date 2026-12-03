@@ -1,6 +1,6 @@
 //! An open pack: its root, world and defs, the verbs its clients queue and the journal line it has
 //! not committed yet. Playing rounds, speech and the digest are in its child modules, and opening
-//! one at the journal tip is in `replay`.
+//! one at the journal tip is in `startup`.
 
 mod digest;
 mod play;

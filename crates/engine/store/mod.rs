@@ -1,4 +1,4 @@
-//! Save, journal, session tape, pack lock, and the rules version stamped on saves and rounds.
+//! Save, journal, session tape, pack lock, and the rules version saves and bundles carry.
 
 use crate::Reason;
 
@@ -20,7 +20,7 @@ pub(crate) use writer::{
     Outcome,
 };
 
-/// Rules version stamped on every save and every round.
+/// Rules version every save carries and every journal bundle starts with.
 /// A different version is refused.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub const RULES_REV: u64 = 39;
