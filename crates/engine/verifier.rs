@@ -158,7 +158,7 @@ fn verify_round(
         last_round_at,
         &recorded.intents,
         |round, time, queue| {
-            let replayed = record::take_record(round, time, queue, recorded.fast_forward);
+            let replayed = record::take(round, time, queue, recorded.fast_forward);
             (effect_count, refusal_count) = (replayed.effects.len(), replayed.refused.len());
             on_round(&replayed);
             pending.push(&mut round.world, replayed)

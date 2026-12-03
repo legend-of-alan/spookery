@@ -29,13 +29,13 @@ pub(crate) fn run(
     fast_forward: bool,
 ) -> (round::Output, RoundRecord) {
     let output = take_output(round);
-    let record = take_record(round, time, queue, fast_forward);
+    let record = take(round, time, queue, fast_forward);
     (output, record)
 }
 
 /// The record of `round`, which played `queue`, its ledger taken. Its memory lines are read when
 /// it joins a line.
-pub(crate) fn take_record(
+pub(crate) fn take(
     round: &mut round::Round<'_>,
     time: round::Time,
     queue: &[Intent],
