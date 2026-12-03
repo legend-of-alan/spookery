@@ -8,11 +8,16 @@ Feature: The AI GM connects as the GM
     And stdout is empty
     And nothing was dialed
 
-  Scenario: The AI GM with nothing listening leaves the pack
+  Scenario Outline: spook <command> with nothing listening leaves the pack
     Given a docks table
-    When the operator runs ai-gm with nothing listening
+    When the operator runs <command> with nothing listening
     Then the command exits 1
     And the pack bytes are unchanged
+
+    Examples:
+      | command |
+      | gm      |
+      | ai-gm   |
 
   Scenario Outline: A missing model setting does not dial
     Given a docks table

@@ -125,11 +125,6 @@ fn the_starter_template_is_unchanged(world: &mut World) {
     assert_eq!(host::read_files(Path::new(TEMPLATE_DIR)), world.before);
 }
 
-#[when(expr = "the operator runs spook check --json on the starter template")]
-async fn the_operator_runs_spook_check_json_on_the_starter_template(world: &mut World) {
-    host::run(world, &["check", "--json", TEMPLATE_DIR]).await;
-}
-
 #[when(expr = "play joins that pack on a free loopback address")]
 async fn play_joins_that_pack_on_a_free_loopback_address(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();

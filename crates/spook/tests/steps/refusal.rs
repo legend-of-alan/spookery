@@ -33,44 +33,6 @@ async fn play_error_shows_once(world: &mut World, text: String) {
     assert_eq!(count, 1, "saw {text} {count} times\n{stderr}");
 }
 
-#[given(expr = "Bram's habit takes a tonic that is not there")]
-async fn brams_habit_takes_a_missing_tonic(world: &mut World) {
-    let pack = support::copy_pack("docks", "bram-habit");
-    let path = pack.join("cast/bram.md");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read bram: {err}"));
-    let next = replace_idle_and_rules(
-        &text,
-        "\
-idle:
-  eligible: true
-rules:
-  - id: grab
-    when: habit
-    do:
-      - flag:
-          of: self
-          id: grabbed
-          value: true
-      - item:
-          of: here
-          id: tonic
-          add: -1
-",
-    );
-    fs::write(&path, next).unwrap_or_else(|err| panic!("write bram: {err}"));
-    edit_save(&pack, |_| {});
-    host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "harbormouse").await;
-    world.pack = Some(pack);
-}
-
-#[when(expr = "the player waits for the resume")]
-async fn the_player_waits_for_the_resume(world: &mut World) {
-    let (mark, added) = host::send_player_line(world, "wait", "\"kind\":\"resume\"").await;
-    world.mark = mark;
-    world.player_added = added;
-}
-
 #[then(expr = "the player sees no refused message")]
 fn the_player_sees_no_refused_message(world: &mut World) {
     assert!(

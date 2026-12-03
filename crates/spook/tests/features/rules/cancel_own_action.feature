@@ -31,3 +31,13 @@ Feature: Cancelling your own action
 
   Scenario: A free player's cancel is refused
     Then Rowan's "cancel" is refused INELIGIBLE at once
+
+  Scenario: A cancel drops only the canceller's action
+    Given the rule "chant" takes 20 ticks, is cancellable and costs 1 rest
+    And the rule "hum" takes 20 ticks, is cancellable and costs 1 rest
+    When Wren plays "hum"
+    And Rowan plays "chant"
+    And Rowan plays "cancel"
+    Then "chant" never ended and Rowan paid 1 rest
+    When rounds pass until tick 1105
+    Then "hum" ended

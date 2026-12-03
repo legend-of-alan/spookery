@@ -30,12 +30,6 @@ async fn the_operator_runs_with_a_public_http_address(world: &mut World) {
     host::run(world, &["run", &pack, "--mcp-addr", "0.0.0.0:9"]).await;
 }
 
-#[when(expr = "an HTTP request arrives with a public Origin")]
-async fn an_http_request_arrives_with_a_public_origin(world: &mut World) {
-    let (_tcp, http) = listen_on_free_ports(world).await;
-    world.scratch = post_initialize(http, "127.0.0.1", Some("https://evil.example"));
-}
-
 #[then(expr = "the response is forbidden")]
 fn the_response_is_forbidden(world: &mut World) {
     let status = world
@@ -55,10 +49,14 @@ async fn a_gm_hello_still_sits(world: &mut World) {
     host::seat_gm(world).await;
 }
 
-#[when(regex = r"^an HTTP request arrives with Host (\S+)$")]
-async fn an_http_request_arrives_with_host(world: &mut World, host: String) {
+#[when(regex = r"^an HTTP request arrives with (Host|Origin) (\S+)$")]
+async fn an_http_request_arrives_with_header(world: &mut World, header: String, value: String) {
     let (_tcp, http) = listen_on_free_ports(world).await;
-    world.scratch = post_initialize(http, &host, None);
+    world.scratch = match header.as_str() {
+        "Host" => post_initialize(http, &value, None),
+        "Origin" => post_initialize(http, "127.0.0.1", Some(&value)),
+        other => unreachable!("the step names no {other} header"),
+    };
 }
 
 #[when(expr = "a human GM connects on the game port")]

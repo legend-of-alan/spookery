@@ -167,11 +167,6 @@ async fn the_gm_exits(world: &mut World) {
     assert!(status.success(), "gm exited {status:?}\n{stderr}");
 }
 
-#[when(expr = "the operator runs gm with nothing listening")]
-async fn gm_with_nothing_listening(world: &mut World) {
-    host::run(world, &["gm", "--addr", "127.0.0.1:1"]).await;
-}
-
 #[then(expr = "the GM shows {string}")]
 async fn the_gm_shows(world: &mut World, text: String) {
     wait_gm(world, &text).await;

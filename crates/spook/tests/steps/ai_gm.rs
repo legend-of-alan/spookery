@@ -27,15 +27,15 @@ async fn the_operator_runs_ai_gm_with_an_extra_argument(world: &mut World) {
     host::run(world, &["ai-gm", "extra", "--addr", &addr]).await;
 }
 
-#[when(expr = "the operator runs ai-gm with nothing listening")]
-fn the_operator_runs_ai_gm_with_nothing_listening(world: &mut World) {
+#[when(regex = r"^the operator runs (gm|ai-gm) with nothing listening$")]
+fn the_operator_runs_with_nothing_listening(world: &mut World, gm_command: String) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
-    command.args(["ai-gm", "--addr", "127.0.0.1:1"]);
+    command.args([gm_command.as_str(), "--addr", "127.0.0.1:1"]);
     command.current_dir(env!("CARGO_TARGET_TMPDIR"));
     apply_model_env(&mut command, None);
     let output = command
         .output()
-        .unwrap_or_else(|err| panic!("spawn ai-gm: {err}"));
+        .unwrap_or_else(|err| panic!("spawn {gm_command}: {err}"));
     world.code = output.status.code();
     world.stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     world.stderr = String::from_utf8_lossy(&output.stderr).into_owned();

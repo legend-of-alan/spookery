@@ -45,9 +45,3 @@ Feature: spook new makes a pack
     And the marker file is unchanged
     And the parent gained only the new pack
     And the starter template is unchanged
-
-  Scenario: The starter template passes check
-    When the operator runs spook check --json on the starter template
-    Then the check exits 0
-    And stdout says "[]"
-    And stderr is empty

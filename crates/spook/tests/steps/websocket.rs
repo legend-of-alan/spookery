@@ -126,6 +126,16 @@ fn the_gm_reply_is_its_own_speech(world: &mut World) {
     assert_eq!(reply["body"]["recipients"], json!(["rowan"]), "{reply}");
 }
 
+#[then(expr = "the player hears the GM say {string}")]
+async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
+    let heard = host::wait_player_from(world, world.mark, &format!("\"text\":\"{text}\"")).await;
+    let said = parse_messages(&heard).into_iter().any(|message| {
+        let body = &message["body"];
+        body["kind"] == "say" && body["from"] == "gm" && body["text"] == text
+    });
+    assert!(said, "{heard}");
+}
+
 #[when(expr = "the WebSocket GM releases the seat")]
 async fn the_websocket_gm_releases_the_seat(world: &mut World) {
     world.scratch = send_gm_command(world, "release", json!({})).await;
