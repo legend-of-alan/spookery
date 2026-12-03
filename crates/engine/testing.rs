@@ -12,10 +12,6 @@ use crate::store::lock::WriteGuard;
 pub use crate::game::component::{Act, PendingAction};
 pub use crate::pack_defs::PackDefs;
 
-pub mod replay {
-    pub use crate::replay::apply_journal;
-}
-
 pub mod roll {
     pub use crate::rules::roll::{read_faces, Key};
 }
@@ -91,7 +87,7 @@ pub mod journal {
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
-    pub use crate::store::bundle::{compute_check, gunzip_bytes, gzip_bytes};
+    pub use crate::store::bundle::{gunzip_bytes, gzip_bytes};
     pub use crate::store::journal::{find_open_bundle, list_bundles, read_records};
     pub use crate::store::records::{find_latest_checkpoint, Record};
 
@@ -248,14 +244,6 @@ pub mod journal {
             .map(|entry| by_chain[entry.chain()].clone())
             .collect()
     }
-
-    /// A change line's state check, or a checkpoint's save hash.
-    pub fn read_check(entry: &Record) -> &str {
-        match entry {
-            Record::Change(record) => &record.check,
-            Record::Checkpoint(record) => &record.state_hash,
-        }
-    }
 }
 
 pub fn copy_dir(from: &Path, to: &Path) {
@@ -344,7 +332,7 @@ pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
 /// Read the pack's journal and replay all of it.
 pub fn replay_pack(pack: &Path) -> Result<crate::replay::Report, crate::replay::Error> {
     let records = crate::store::journal::read_records(pack)?;
-    replay::apply_journal(pack, &records, None, None)
+    crate::replay::apply_journal(pack, &records, None, None)
 }
 
 /// The pack's defs.

@@ -13,8 +13,7 @@ use crate::Reason;
 
 /// The state check a line of the open bundle stores: the first 8 bytes of the Blake2s of its
 /// chain and the save's hash once it is put in, as 16 hex digits.
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn compute_check(chain: &str, state_hash: &str) -> String {
+pub(crate) fn compute_check(chain: &str, state_hash: &str) -> String {
     let bytes = [chain.as_bytes(), &[0], state_hash.as_bytes()].concat();
     crate::store::records::compute_short_hash(&bytes)
 }

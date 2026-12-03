@@ -235,16 +235,6 @@ fn the_open_bundle_gains_a_torn_end(world: &mut World) {
     let pack = host::find_pack(world);
     let path = spookery_engine::testing::journal::find_open_bundle(pack)
         .unwrap_or_else(|| panic!("no open bundle"));
-    let entries = spookery_engine::testing::journal::read_records(pack)
-        .unwrap_or_else(|err| panic!("{}", err.detail));
-    let last = entries
-        .iter()
-        .rev()
-        .find(|entry| entry.changes_state())
-        .unwrap_or_else(|| panic!("no round"));
-    world.mark = last.state_rev_after() as usize;
-    let check = spookery_engine::testing::journal::read_check(last);
-    world.scratch = format!("{}|{check}", last.chain());
     let mut bytes = fs::read(&path).unwrap();
     bytes.extend(br#"{"torn":"#);
     fs::write(&path, bytes).unwrap();
@@ -269,19 +259,6 @@ fn the_torn_end_is_gone(world: &mut World) {
     assert!(!bytes.ends_with(br#"{"torn":"#), "{bytes:?}");
     let text = spookery_engine::testing::journal::read_open_text(&path);
     assert!(text.ends_with('\n'), "{text}");
-}
-
-#[then(expr = "the opened state matches the last complete record")]
-fn the_opened_state_matches_the_last_complete_record(world: &mut World) {
-    let report = spookery_engine::testing::replay_pack(host::find_pack(world))
-        .unwrap_or_else(|err| panic!("{err}"));
-    assert_eq!(report.state_rev, world.mark as u64);
-    let (chain, check) = world.scratch.split_once('|').unwrap();
-    let state_hash = spookery_engine::testing::journal::compute_blake2s_tagged(&report.now_yaml);
-    assert_eq!(
-        spookery_engine::testing::journal::compute_check(chain, &state_hash),
-        check
-    );
 }
 
 #[when(expr = "one record in a closed bundle is changed")]

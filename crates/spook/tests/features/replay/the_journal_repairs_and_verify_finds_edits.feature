@@ -1,12 +1,13 @@
 Feature: Startup repairs the journal and verify finds any edit
 
-  Scenario: A torn end is cut off on startup
+  Scenario: A torn end is cut off on startup and every complete round stays
     Given a docks table
     When the operator plays 3 rounds
     And the open bundle gains a torn end
     And the table is opened again
     Then the torn end is gone
-    And the opened state matches the last complete record
+    And round index is 3
+    And spook verify passes
 
   Scenario: Startup does not open a closed bundle
     Given a docks table

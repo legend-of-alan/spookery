@@ -76,3 +76,26 @@ fn parse_json<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Error> {
     serde_path_to_error::deserialize(&mut de)
         .map_err(|err| Error::new(Path::new(file), Reason::JournalDiverged, &err.to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_latest_checkpoint_ref_from_other_rules_is_refused() {
+        let pack = crate::testing::copy_pack("docks", "other-rules-checkpoint-ref");
+        let path = pack.join(LATEST_CHECKPOINT_REF);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let older = LatestCheckpointRef {
+            rules_rev: store::RULES_REV - 1,
+            state_rev: 1,
+            round_index: 1,
+            state_hash: String::new(),
+            chain: String::new(),
+        };
+        fs::write(&path, serde_json::to_string(&older).unwrap()).unwrap();
+        let refused = read_latest_checkpoint_ref(&pack).unwrap_err();
+        assert_eq!(refused.reason, Reason::RulesRevMismatch);
+        let _ = fs::remove_dir_all(&pack);
+    }
+}

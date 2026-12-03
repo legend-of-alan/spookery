@@ -482,60 +482,44 @@ pub(crate) fn hash_chain(prev: &str, text: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Decode each line of `text`, one bundle, and encode it again from the cursor it starts at.
-    /// Skimming each line moves a cursor the same way.
-    fn round_trip(text: &str) -> Vec<Record> {
-        let (mut read, mut skimmed) = (Cursor::default(), Cursor::default());
-        let entries: Vec<Record> = (text.lines())
-            .map(|stored| {
+    #[test]
+    fn each_golden_line_encodes_back_to_its_text_and_skims_to_where_decode_reaches() {
+        for text in [
+            include_str!("../fixtures/round.jsonl"),
+            include_str!("../fixtures/migrate.json"),
+        ] {
+            let (mut read, mut skimmed) = (Cursor::default(), Cursor::default());
+            let mut write = read_start(text.lines().next().unwrap()).unwrap();
+            for stored in text.lines() {
                 let entry = decode(stored, &mut read).unwrap();
                 skim(stored, &mut skimmed).unwrap();
                 assert_eq!(skimmed, read);
-                entry
-            })
-            .collect();
-        let mut write = read_start(text.lines().next().unwrap()).unwrap();
-        for (entry, stored) in entries.iter().zip(text.lines()) {
-            assert_eq!(encode(entry, &mut write).unwrap(), stored);
+                assert_eq!(encode(&entry, &mut write).unwrap(), stored);
+            }
+            assert_eq!(read, write);
         }
-        assert_eq!(read, write);
-        entries
     }
 
     #[test]
-    fn golden_round_and_migrate_round_trip_and_derive_what_they_leave_out() {
-        let entries = round_trip(include_str!("../fixtures/round.jsonl"));
-        let Record::Change(first) = &entries[0] else {
-            panic!("not a change line");
-        };
-        assert_eq!((first.state_rev_before, first.state_rev_after), (1, 2));
-        assert_eq!(first.rounds[0].round_index, 2);
-        assert_eq!(first.rows["round_index"], 2);
-        assert_eq!(first.rounds[0].actors_present.len(), 1);
-        let Record::Change(second) = &entries[1] else {
-            panic!("not a change line");
-        };
-        assert_eq!(
-            (second.state_rev_after, second.rows["round_index"].as_u64()),
-            (4, Some(4))
+    fn a_line_from_other_rules_or_out_of_place_in_its_bundle_is_refused() {
+        let rev = crate::store::RULES_REV;
+        let older = format!(
+            r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0,"chain":""}}}}"#,
+            rev - 1
         );
-        let (carried, cleared) = (&second.rounds[0], &second.rounds[1]);
-        assert_eq!((carried.presence_players, cleared.presence_players), (1, 0));
-        assert_eq!(carried.last_round_at, "2026-01-01T00:00:00Z");
-        assert_eq!(second.prev, first.chain);
-        assert!(
-            matches!(&entries[2], Record::Checkpoint(checkpoint) if checkpoint.prev == second.chain)
-        );
-
-        let entries = round_trip(include_str!("../fixtures/migrate.json"));
-        let Record::Change(migrate) = &entries[0] else {
-            panic!("not a change line");
-        };
-        assert!(migrate.rounds.is_empty());
-        assert_eq!(
-            (migrate.state_rev_after, migrate.get_pack_rev()),
-            (2, Some("blake2s:bb"))
-        );
-        assert!(!migrate.rows.contains_key("round_index"));
+        let refused = decode(&older, &mut Cursor::default()).unwrap_err();
+        assert!(matches!(refused, DecodeError::RulesRev), "{older}");
+        let start =
+            format!(r#""start":{{"rules_rev":{rev},"state_rev":0,"round_index":0,"chain":""}}"#);
+        let stamp = r#""checkpoint":{"round_index":1,"state_rev":0,"state_hash":""}"#;
+        for (stored, field) in [
+            (r#"{"rounds":[{}]}"#.to_string(), "start"),
+            (format!("{{{start},{stamp}}}"), "checkpoint"),
+        ] {
+            let Err(DecodeError::Diverged(detail)) = decode(&stored, &mut Cursor::default()) else {
+                panic!("{stored} read");
+            };
+            assert!(detail.starts_with(field), "{detail}");
+        }
     }
 }

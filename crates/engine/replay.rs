@@ -198,8 +198,7 @@ pub(crate) fn build_checkpoint_divergence(
 /// Replay the journal's `entries` from the base by their rows. `from` is a directory whose
 /// `state/save.yaml` replaces the base. `until` ignores entries with a later `state_rev`, so a
 /// live host cannot race a verify.
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn apply_journal(
+pub(crate) fn apply_journal(
     pack: &Path,
     entries: &[records::Record],
     from: Option<&Path>,
