@@ -57,7 +57,7 @@ Where an **actor** is.
 _Avoid_: location
 
 **Item**:
-An object the pack defines. Nothing else is an item.
+An object the pack defines in its own item file, with a name, tags and rules.
 _Avoid_: thing, stuff, gear, inventory
 
 **Meter**:
@@ -380,7 +380,7 @@ Turn a value into a byte format. JSON and YAML use `to_json`, or **emit**.
 Turn a byte format back into a value. JSON and YAML use `from_json`, or **parse**.
 
 **Get**:
-Fetch by key from loaded data, as `HashMap::get` does. Naming rule 2 says how to spell one.
+Fetch by key from loaded data, as `HashMap::get` does. [Naming rule 2](docs/STYLE-GUIDE.md#naming) says how to spell one.
 _Avoid_: lookup
 
 **Find**:
