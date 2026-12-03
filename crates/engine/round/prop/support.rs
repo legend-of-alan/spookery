@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::diagnostic;
 use crate::ecs;
 use crate::entity;
 use crate::game::{component, Presence, Save};
@@ -214,7 +215,8 @@ pub(crate) fn verify_every_round(
         .map_err(|error| fail(format!("{}: {}", error.file, error.detail)))?;
     replay::apply_journal(pack, &entries, None, None).map_err(|err| fail(err.to_string()))?;
     let base = journal::read_base(pack).map_err(|err| fail(err.to_string()))?;
-    let base = save::parse_bytes(&base).map_err(|err| fail(err.to_string()))?;
+    let base =
+        save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
     let mut played = Vec::new();
     let mut keep = |round: &RoundRecord| played.push(round.clone());

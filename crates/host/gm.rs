@@ -267,7 +267,7 @@ mod tests {
     #[test]
     fn parsed_intent_reaches_the_session_with_verb_and_to() {
         let pack = copy_pack("docks", "gm_intent");
-        let mut session = spookery_engine::Session::open(&pack).unwrap();
+        let mut session = spookery_engine::startup::peek(&pack).unwrap();
         let args = json!({"actor": "rowan", "verb": "wait", "to": ["wren"]});
         let call = crate::protocol::parse_args(args.as_object()).unwrap();
         let queued = session

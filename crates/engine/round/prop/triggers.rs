@@ -27,8 +27,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::entity;
+use crate::replay;
 use crate::rules::effect;
-use crate::session;
 use crate::store::records::{RoundRecord, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -85,14 +85,14 @@ fn assert_triggers_stop(
     rules: &[RuleSpec],
     rounds: usize,
 ) -> Result<usize, TestCaseError> {
-    let max = session::Session::open(pack)
+    let max_trigger_depth = replay::open(pack)
         .map_err(|err| TestCaseError::fail(err.to_string()))?
         .budget()
         .max_trigger_depth;
     let (mut flags, mut started) = (BTreeSet::new(), 0);
     for round in verify_every_round(pack, rounds)? {
         let starts = count_rowan_oil_gains(&round);
-        flags = check_round(&round, rules, max, flags, starts)?;
+        flags = check_round(&round, rules, max_trigger_depth, flags, starts)?;
         started += starts;
     }
     Ok(started)

@@ -35,7 +35,7 @@ block-beta
 - `session` commits.
 - Entry points that write take the `PackGuard`.
 
-Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: modules in the run chain above `round/`, and `save::load` in `store/save.rs`, which reads the open bundle's records and the latest checkpoint ref from the journal for `Session::open` and `check.rs`. Issue #888 audits these leaks, issue #889 the re-exports and issue #890 the lock and recovery cycle, all out of scope here.
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: modules in the run chain above `round/`. `save::check_file` does no I/O: `replay::read_save_file` reads the save, the journal facts and the pack hash it checks against. Issue #888 audits these leaks, issue #889 the re-exports and issue #890 the lock and recovery cycle, all out of scope here.
 
 ## Invariants
 

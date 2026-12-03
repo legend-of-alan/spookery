@@ -47,7 +47,10 @@ fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, root, out);
-            } else {
+            } else if path
+                .file_name()
+                .is_none_or(|file_name| file_name != ".pack.lock" && file_name != ".pack.rw.lock")
+            {
                 let rel = path.strip_prefix(root).unwrap().to_path_buf();
                 out.push((rel, fs::read(&path).unwrap()));
             }
@@ -488,7 +491,7 @@ rules:
 fn a_gm_perceive_is_refused_and_writes_nothing() {
     let pack = support::copy_pack("docks", "scope");
     let before = read_files(&pack);
-    let opened = spookery_engine::Session::open(&pack).unwrap();
+    let opened = spookery_engine::startup::peek(&pack).unwrap();
     opened.perceive(&Presence::default(), "mira").unwrap();
     let refused = opened.perceive(&Presence::default(), "gm").unwrap_err();
     assert_eq!(refused, spookery_engine::Reason::UnscopedPerceive);

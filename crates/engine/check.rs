@@ -5,9 +5,8 @@ use std::path::Path;
 use crate::diagnostic::Diagnostic;
 use crate::ecs;
 use crate::loader;
-use crate::store::journal;
+use crate::replay;
 use crate::store::save;
-use crate::Reason;
 
 /// Read the pack and report every loader and lint diagnostic. Writes nothing.
 pub fn run(root: &Path) -> Vec<Diagnostic> {
@@ -20,21 +19,14 @@ pub fn run(root: &Path) -> Vec<Diagnostic> {
         }
     };
     let mut save = None;
-    match journal::read_save(&root.join(save::FILE)) {
-        Ok(bytes) => match save::load(root, defs.as_ref(), &bytes) {
+    match replay::read_save_file(root) {
+        Ok(Some(file)) => match save::check_file(file.save, &file.bytes, defs.as_ref(), file.facts)
+        {
             Ok(loaded) => save = Some(loaded),
             Err(more) => diagnostics.extend(more),
         },
-        Err(Reason::NotInSpec) => {}
-        Err(reason) => diagnostics.push(
-            Diagnostic::error(
-                "state/save.yaml",
-                reason,
-                "state/save.yaml could not be read",
-                "check that the file is readable",
-            )
-            .at_key_path("schema"),
-        ),
+        Ok(None) => {}
+        Err(more) => diagnostics.extend(more),
     }
     if let Some(defs) = &defs {
         let world = save.map(ecs::World::new);
