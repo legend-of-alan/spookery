@@ -2,7 +2,7 @@
 
 Guidance for coding agents.
 
-- Before writing or reviewing code, read [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) and [docs/concept-map.md](docs/concept-map.md).
+- Before writing or reviewing code, read [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) and [GLOSSARY.md](GLOSSARY.md).
 - Before writing and reviewing tests, read [docs/TESTING-PRINCIPLES.md](docs/TESTING-PRINCIPLES.md).
 - For design and refactors, read [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - For design and refactors of the engine, also read [docs/ENGINE-ARCHITECTURE.md](docs/ENGINE-ARCHITECTURE.md).

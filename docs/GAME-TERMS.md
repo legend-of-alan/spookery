@@ -1,6 +1,6 @@
-# Glossary
+# Game terms
 
-Game terms for players and pack authors. Code and docs use these words in this sense. The [concept map](concept-map.md) is the word each concept gets in code, and the words not to substitute for it.
+Game terms for players and pack authors. Code and docs use these words in this sense. The [glossary](../GLOSSARY.md) lists the word each concept gets in code and docs, and the words not to substitute for it.
 
 
 | Term | Meaning |
@@ -16,7 +16,7 @@ Game terms for players and pack authors. Code and docs use these words in this s
 | **Speech** | One spoken line on the session tape. The command that writes it is `say`. Talking takes no ticks. |
 | **Round** | One batch of work, in which queued intents are settled together and the results are journaled. A round writes some ticks, but it is not a unit of time. |
 | **Intent** | A queued verb or habit, from a player, the GM or the engine's scheduler. |
-| **Effect** | A checked change to the world, produced from an intent. |
+| **Effect** | A checked edit to the world, produced from an intent. |
 | **Expression** | A number in a rule. An integer, dice such as `2d6` or `2d20kh1`, a meter read such as `self.might`, and `+`, `-`, `*`, `/`, `min`, and `max`. A condition's value does not roll dice. |
 | **GM** | The storyteller seat. Usually an agent that talks to the MCP endpoint. `spook ai-gm` is the built-in model GM. |
 | **Log** | A `tracing` event about what `spook` did, for an operator or developer. `spook run`, `spook ai-gm` and the `spook play` window write theirs to `logs/` under the directory they start in, and `spook run` names the file on stderr. Other commands log to stderr. The journal and the tape are the game record. Neither is a log. |
