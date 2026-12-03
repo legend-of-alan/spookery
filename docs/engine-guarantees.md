@@ -73,7 +73,7 @@ rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` 
 checkpoints the current state is the journal replayed from that snapshot. A
 missing snapshot is rebuilt from the bundles. History is not deleted.
 Bundles live in `state/journal/` as `bundle-NNNN.frames` and
-`bundle-NNNN.jsonl.gz`, and checkpoint snapshots in `state/checkpoints/`.
+`bundle-NNNN.jsonl.gz`, and checkpoint files in `state/checkpoints/`.
 Replay starts from the base save, `state/journal/base.yaml`. The newest
 checkpoint's `state_rev`, hash and chain are kept in
 `state/journal/latest_checkpoint_ref.json`, so startup can skip older bundles.
