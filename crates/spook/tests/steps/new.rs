@@ -9,8 +9,8 @@ use crate::support;
 use crate::World;
 
 use super::host;
-use super::pack_copy::read_flags;
 use super::process::{spawn_play, wait_play};
+use super::save::read_flags;
 
 const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/starter");
 

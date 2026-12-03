@@ -94,8 +94,8 @@ async fn the_player_sends_a_verb(world: &mut World, actor_id: String) {
     let actor_len = host::read_actor_text(world, &actor_id).len();
     let wren_len = host::read_actor_text(world, "wren").len();
     world.player_text_offset = actor_len;
-    world.host_mark = host_len;
-    world.wren_mark = wren_len;
+    world.host_text_offset = host_len;
+    world.wren_text_offset = wren_len;
     host::write_actor_line(world, &actor_id, "wait");
 }
 
@@ -149,20 +149,20 @@ async fn each_player_gets_one_refresh(world: &mut World) {
     assert!(busy < resume && resume < perceive, "{rowan}");
     assert_eq!(rowan.matches("\"kind\":\"resume\"").count(), 1, "{rowan}");
     assert_eq!(rowan.matches("\"kind\":\"view\"").count(), 1, "{rowan}");
-    let wren_mark = world.wren_mark;
-    let wren = host::wait_actor_from(world, "wren", wren_mark, "\"kind\":\"view\"").await;
+    let wren_text_offset = world.wren_text_offset;
+    let wren = host::wait_actor_from(world, "wren", wren_text_offset, "\"kind\":\"view\"").await;
     assert_eq!(wren.matches("\"kind\":\"resume\"").count(), 1, "{wren}");
     assert_eq!(wren.matches("\"kind\":\"view\"").count(), 1, "{wren}");
 }
 
 #[then(expr = "the host prints its status once")]
 async fn the_host_prints_its_status_once(world: &mut World) {
-    let host_mark = world.host_mark;
+    let host_text_offset = world.host_text_offset;
     let text = host::wait_until(world, "one status", |text| {
-        text.len() > host_mark && text[host_mark..].contains(STATUS_LINE)
+        text.len() > host_text_offset && text[host_text_offset..].contains(STATUS_LINE)
     })
     .await;
-    let added = &text[host_mark..];
+    let added = &text[host_text_offset..];
     assert_eq!(
         added.matches(STATUS_LINE).count(),
         1,

@@ -52,8 +52,10 @@ pub struct World {
     pub second_pack_dir: PathBuf,
     /// A copy of the pack taken before a round.
     pub pack_before_round_dir: PathBuf,
-    /// World time once a player's speech turn ended.
-    pub world_time_after_speech_ticks: u64,
+    /// The round index once a player's speech turn ended.
+    pub round_index_after_speech: u64,
+    /// The round index once a player's travel turn ended.
+    pub round_index_after_travel: u64,
     /// The requests the model stub got, in order.
     pub model_posts: Vec<String>,
     /// What the AI GM process printed to stdout.
@@ -70,8 +72,8 @@ pub struct World {
     pub last_seq: u64,
     /// The MCP port a step connects to.
     pub mcp_port: u16,
-    pub host_mark: usize,
-    pub wren_mark: usize,
+    pub host_text_offset: usize,
+    pub wren_text_offset: usize,
     /// The player text a step's line added since its offset.
     pub player_text_since_offset: String,
     /// The `claimed` reply of a pick, before any claim by token.

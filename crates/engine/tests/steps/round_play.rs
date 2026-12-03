@@ -4,7 +4,6 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use spookery_engine::{self as engine, component, entity};
 
-use super::pack_copy::count_lamp_oil;
 use crate::{build_rowan_presence, resolve_id, World};
 use spookery_engine::round::Output;
 use spookery_engine::testing::{self as support, read_act, read_position_text};
@@ -597,6 +596,15 @@ pub(crate) fn list_refusals<'r>(
 pub(crate) fn count_rolled_reports(reports: &[engine::roll::Report], actor_id: &str) -> usize {
     let rolled = |report: &&engine::roll::Report| matches!(report, engine::roll::Report::Rolled { actor_id: roller_id, .. } if roller_id == actor_id);
     reports.iter().filter(rolled).count()
+}
+
+/// The lamp oil on the Docks Shop's shelf.
+pub(crate) fn count_lamp_oil(
+    ecs_world: &spookery_engine::ecs::World<spookery_engine::Save>,
+) -> u32 {
+    let shop = entity::Id::Place("docks_shop".into());
+    let items = ecs_world.reader().get::<component::Item>(&shop);
+    *items.get("lamp_oil").expect("lamp_oil missing")
 }
 
 /// The GM queues `intents`, then one round plays with a player present as each of

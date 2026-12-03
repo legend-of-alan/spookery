@@ -42,9 +42,9 @@ fn the_hello_lists_the_version_and_the_commands(world: &mut World, commands: Str
 
 #[when(regex = r"^it sends (\{.+\})$")]
 fn it_sends(world: &mut World, text: String) {
-    let mark = find_unclaimed_seat(world).mark();
+    let offset = find_unclaimed_seat(world).text_offset();
     find_unclaimed_seat(world).send_raw(Message::text(text));
-    world.player_text_offset = mark;
+    world.player_text_offset = offset;
 }
 
 #[then(regex = r"^it gets (\{.+\})$")]

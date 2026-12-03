@@ -23,9 +23,9 @@ async fn play_error_shows_once(world: &mut World, text: String) {
         }
     })
     .await;
-    let mark = capture_play_stdout(world).len();
+    let offset = capture_play_stdout(world).len();
     write_play(world, "look");
-    wait_play_until(world, |stdout| stdout[mark..].contains("Exits:"), "look").await;
+    wait_play_until(world, |stdout| stdout[offset..].contains("Exits:"), "look").await;
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
     let stderr = read_text(&play.stderr);
     let count = stderr.matches(&text).count();
@@ -33,7 +33,7 @@ async fn play_error_shows_once(world: &mut World, text: String) {
 }
 
 #[then(expr = "the player sees no refused message")]
-fn the_player_sees_no_refused_message(world: &mut World) {
+fn the_player_line_went_through(world: &mut World) {
     assert!(
         !world
             .player_text_since_offset
@@ -184,9 +184,10 @@ async fn play_queues(world: &mut World, line: String) {
 
 #[when(expr = "Harbormouse queues {string}")]
 async fn harbormouse_queues(world: &mut World, line: String) {
-    let (mark, added) = host::send_player_line(world, &line, "\"kind\":\"queued\"").await;
-    world.player_text_offset = mark;
-    world.player_text_since_offset = added;
+    let (offset, text_since_offset) =
+        host::send_player_line(world, &line, "\"kind\":\"queued\"").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
 }
 
 #[when(expr = "the GM sends Harbormouse's strike on {word}")]
@@ -196,14 +197,14 @@ async fn the_gm_sends_harbormouses_strike(world: &mut World, target: String) {
 }
 
 #[then(expr = "the GM's queue is refused {string}")]
-fn the_gms_queue_is_refused(world: &mut World, code: String) {
+fn the_gms_queue_fails_with(world: &mut World, code: String) {
     let text = &world.last_reply;
     assert!(text.contains(&format!("\"code\":\"{code}\"")), "{text}");
     assert!(!text.contains("\"kind\":\"queued\""), "{text}");
 }
 
 #[then(expr = "Harbormouse's refused message for {string} has no missing field")]
-async fn harbormouses_refused_message_has_no_missing_field(world: &mut World, code: String) {
+async fn harbormouses_message_has_no_missing_field(world: &mut World, code: String) {
     let body = serde_json::json!({ "kind": "refused", "code": code });
     let added = host::wait_player_from(
         world,
@@ -275,9 +276,10 @@ rules:
 
 #[when(expr = "Harbormouse saps Bram")]
 async fn harbormouse_saps_bram(world: &mut World) {
-    let (mark, added) = host::send_player_line(world, "sap", "\"kind\":\"resume\"").await;
-    world.player_text_offset = mark;
-    world.player_text_since_offset = added;
+    let (offset, text_since_offset) =
+        host::send_player_line(world, "sap", "\"kind\":\"resume\"").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
 }
 
 #[then(expr = "play does not show the intent ids the GM saw queued")]

@@ -13,7 +13,7 @@ use super::host::{self, PlayerClient, Seat};
 /// Opens a player connection and claims Rowan. `claim_token` keeps the token and `last_seq` the
 /// `seq` of the view that ends the welcome.
 #[given(expr = "a player claimed rowan and got token t1")]
-async fn a_player_claimed_rowan(world: &mut World) {
+async fn a_player_took_rowan(world: &mut World) {
     if world.live.is_none() {
         let pack = host::find_pack(world).to_path_buf();
         host::listen(world, &pack).await;
@@ -100,7 +100,7 @@ async fn it_holds_rowan_and_catches_up(world: &mut World) {
 #[then(
     expr = "the pick said round {int} at tick {int} and the token claim round {int} at tick {int}"
 )]
-fn each_claim_said_the_clock(
+fn each_answer_said_the_clock(
     world: &mut World,
     pc_picked_round: u64,
     pc_picked_tick: u64,
@@ -140,7 +140,7 @@ async fn a_gm_intent_for_rowan_is_accepted(world: &mut World) {
 }
 
 #[then(expr = "another player's claim on rowan is refused with {string}")]
-async fn another_claim_is_refused(world: &mut World, code: String) {
+async fn a_second_player_is_refused(world: &mut World, code: String) {
     let reply = parse(&host::claim(world, "rowan").await);
     assert_eq!(reply["body"]["code"], code.as_str(), "{reply}");
 }
@@ -215,7 +215,7 @@ fn play_exits_0(world: &mut World) {
 }
 
 #[then(expr = "a new player can claim rowan")]
-async fn a_new_player_can_claim_rowan(world: &mut World) {
+async fn a_new_player_can_take_rowan(world: &mut World) {
     let reply = parse(&host::claim(world, "rowan").await);
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
 }
@@ -239,7 +239,7 @@ async fn play_shows_the_shop_again(world: &mut World) {
 }
 
 #[then(expr = "a player can claim and wait")]
-async fn a_player_can_claim_and_wait(world: &mut World) {
+async fn a_player_can_take_rowan_and_wait(world: &mut World) {
     host::release_probe_gm(world).await;
     let pack = host::find_pack(world).to_path_buf();
     host::seat_actor(world, &pack, "harbormouse").await;
@@ -247,12 +247,12 @@ async fn a_player_can_claim_and_wait(world: &mut World) {
 }
 
 #[when(expr = "the GM releases its claim")]
-async fn the_gm_releases_its_claim(world: &mut World) {
+async fn the_gm_releases(world: &mut World) {
     world.last_reply = host::release_gm(world).await;
 }
 
 #[then(expr = "the host confirms the GM claim is released")]
-fn the_host_confirms_the_gm_claim_is_released(world: &mut World) {
+fn the_host_confirms_the_gm_release(world: &mut World) {
     assert!(
         world.last_reply.contains("{\"kind\":\"released\"}"),
         "{}",
@@ -261,7 +261,7 @@ fn the_host_confirms_the_gm_claim_is_released(world: &mut World) {
 }
 
 #[when(expr = "the GM releases its claim and keeps the session")]
-async fn the_gm_releases_its_claim_and_keeps_the_session(world: &mut World) {
+async fn the_gm_releases_and_keeps_the_session(world: &mut World) {
     world.last_reply = host::release_gm_keep_session(world).await;
 }
 

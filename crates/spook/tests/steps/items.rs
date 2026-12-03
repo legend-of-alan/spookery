@@ -8,8 +8,8 @@ use spookery_engine::testing::roll;
 use spookery_engine::{self as engine, component, ecs, entity, Save};
 
 use super::host;
-use super::pack_copy::resolve_id;
 use super::rules::split_line;
+use super::save::resolve_id;
 use crate::support;
 use crate::World;
 
@@ -257,8 +257,8 @@ async fn harbormouse_plays(world: &mut World, line: String) {
     let before = replay_world(world.pack.as_ref().unwrap());
     (world.world_time_before_ticks, world.round_index_before) =
         (before.world_time, before.round_index);
-    let (_mark, added) = host::send_player_line(world, &line, "\"kind\":\"refused\"").await;
-    world.player_text_since_offset = added;
+    let (_, text_since_offset) = host::send_player_line(world, &line, "\"kind\":\"refused\"").await;
+    world.player_text_since_offset = text_since_offset;
 }
 
 #[then(expr = "harbormouse is refused with {word}")]
@@ -499,7 +499,7 @@ async fn harbormouse_hits_a_seated_wren_with_the_dagger(world: &mut World) {
     host::serve_in_process(world, &pack).await;
     host::seat_actor(world, &pack, "harbormouse").await;
     host::seat_actor(world, &pack, "wren").await;
-    world.wren_mark = host::find_player_client(world, "wren").seat.mark();
+    world.wren_text_offset = host::find_player_client(world, "wren").seat.text_offset();
     let _ = host::send_actor_line(
         world,
         "harbormouse",
@@ -512,7 +512,7 @@ async fn harbormouse_hits_a_seated_wren_with_the_dagger(world: &mut World) {
 #[then(expr = "wren is told she saved")]
 async fn wren_is_told_her_nested_attempt_succeeded(world: &mut World) {
     let needle = r#"{"kind":"attempt_outcome","outcome":"success"}"#;
-    let added = host::wait_actor_from(world, "wren", world.wren_mark, needle).await;
+    let added = host::wait_actor_from(world, "wren", world.wren_text_offset, needle).await;
     assert_eq!(
         added.matches(r#""kind":"attempt_outcome""#).count(),
         1,
@@ -528,7 +528,7 @@ async fn the_poison_fades(world: &mut World, text: String) {
         .reader()
         .get::<component::Flag>(&entity::Id::Actor("wren".into()))
         .contains("poisoned"));
-    host::wait_actor_from(world, "wren", world.wren_mark, &text).await;
+    host::wait_actor_from(world, "wren", world.wren_text_offset, &text).await;
 }
 
 #[then(expr = "spook verify reproduces both rolls")]

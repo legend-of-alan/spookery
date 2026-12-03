@@ -77,11 +77,11 @@ Feature: The AI GM plays through model failures
     And the model narrated the rolls in the same turn
     And world time moved one round
 
-  Scenario: Through play and a stub model, speech plays no round, travel plays two, and the model is called once per turn
+  Scenario: Through play and a stub model, speech plays no round, travel plays one, and the model is called once per turn
     When play and the AI GM and a stub run a speech turn and a travel turn
     Then the speech played no round
     And rowan is in docks_street
-    And the travel played two rounds
+    And the travel played one round
     And the model was called once per turn, and each call could end the turn
     And the AI GM printed nothing to stdout
 

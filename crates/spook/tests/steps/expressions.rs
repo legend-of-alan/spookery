@@ -182,7 +182,7 @@ async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
             host::send_gm_tool_call(world, 6, "queue", r#"{"actor":"mira","verb":"rouse"}"#).await;
         assert!(!queued.contains("\"refused\""), "{queued}");
     }
-    world.player_text_offset = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_text_offset(world);
     world.stdout = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
 }
 

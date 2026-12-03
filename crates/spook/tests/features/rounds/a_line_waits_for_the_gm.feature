@@ -5,7 +5,6 @@ Feature: A line waits for the GM
     When the player waits
     Then world_time reaches 1085
     And round index is 1
-    And round index is 1
 
   Scenario: An empty commit writes no round file
     Given a docks table with a seated GM
@@ -17,7 +16,6 @@ Feature: A line waits for the GM
     Given a docks table
     When the operator runs spook round
     Then the command exits 0
-    And round index is 1
     And round index is 1
 
   Scenario: A verb waits for the GM and lands when the GM commits

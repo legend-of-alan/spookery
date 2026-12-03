@@ -152,20 +152,22 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     host::wait_suffix(&ai_gm_stderr, 0, "listening").await;
     let mut play = super::process::spawn_play(&addr, "rowan", &[]);
     host::wait_suffix(&play.stdout, 0, "Docks Shop").await;
+    world.round_index_before = replay_world(&pack).round_index;
     let mut play_in = play.stdin.take().unwrap();
     writeln!(play_in, "say hello").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 1, 0).await;
-    world.world_time_after_speech_ticks = replay_world(&pack).world_time;
-    let mark = support::read_text(&play.stdout).len();
+    world.round_index_after_speech = replay_world(&pack).round_index;
+    let offset = support::read_text(&play.stdout).len();
     writeln!(play_in, "travel docks_street").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 2, 0).await;
-    host::wait_suffix(&play.stdout, mark, "You are in Docks Street.").await;
-    let mark = support::read_text(&play.stdout).len();
+    host::wait_suffix(&play.stdout, offset, "You are in Docks Street.").await;
+    let offset = support::read_text(&play.stdout).len();
     writeln!(play_in, "look").unwrap();
     play_in.flush().unwrap();
-    host::wait_suffix(&play.stdout, mark, "Exits:").await;
+    host::wait_suffix(&play.stdout, offset, "Exits:").await;
+    world.round_index_after_travel = replay_world(&pack).round_index;
     world.model_posts = stub_log.lock().unwrap().posts.clone();
     world.ai_gm_stdout = support::read_text(&ai_gm_stdout);
     drop(play_in);
@@ -176,16 +178,19 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
 
 #[then(expr = "the speech played no round")]
 fn the_speech_played_no_round(world: &mut World) {
-    assert_eq!(world.world_time_after_speech_ticks, 1080);
+    assert_eq!(world.round_index_after_speech, world.round_index_before);
 }
 
-#[then(expr = "the travel played two rounds")]
-fn the_travel_played_two_rounds(world: &mut World) {
-    assert_eq!(replay_world(host::find_pack(world)).world_time, 1085);
+#[then(expr = "the travel played one round")]
+fn the_travel_played_one_round(world: &mut World) {
+    assert_eq!(
+        world.round_index_after_travel,
+        world.round_index_after_speech + 1
+    );
 }
 
 #[then(expr = "the AI GM printed nothing to stdout")]
-fn the_ai_gm_printed_nothing_to_stdout(world: &mut World) {
+fn stdout_stayed_empty(world: &mut World) {
     assert!(world.ai_gm_stdout.is_empty(), "{}", world.ai_gm_stdout);
 }
 
@@ -232,22 +237,22 @@ fn a_scripted_model_that_ends_the_turn_then_says_the_roll_lands(world: &mut Worl
 
 #[when(expr = "the player says hello")]
 async fn the_player_says_hello(world: &mut World) {
-    let (mark, _) = host::send_player_line(world, "say hello", "\"kind\":\"say\"").await;
-    host::wait_player_from(world, mark, "evening").await;
+    let (offset, _) = host::send_player_line(world, "say hello", "\"kind\":\"say\"").await;
+    host::wait_player_from(world, offset, "evening").await;
 }
 
 #[when(expr = "the player travels to Docks Street")]
 async fn the_player_travels_to_docks_street(world: &mut World) {
-    let (mark, _) =
+    let (offset, _) =
         host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
-    world.round_ticks = host::wait_rounds_to_view(world, mark).await;
+    world.round_ticks = host::wait_rounds_to_view(world, offset).await;
 }
 
 #[when(expr = "the player tries exert")]
 async fn the_player_tries_exert(world: &mut World) {
-    let (mark, _) = host::send_player_line(world, "exert", "\"kind\":\"queued\"").await;
-    world.round_ticks = host::wait_rounds_to_view(world, mark).await;
-    host::wait_player_from(world, mark, "the roll lands").await;
+    let (offset, _) = host::send_player_line(world, "exert", "\"kind\":\"queued\"").await;
+    world.round_ticks = host::wait_rounds_to_view(world, offset).await;
+    host::wait_player_from(world, offset, "the roll lands").await;
 }
 
 #[then(expr = "world time moved one round")]
@@ -314,10 +319,10 @@ async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut Wo
         calls => Err(calls),
     })
     .await;
-    let (mark, _) =
+    let (offset, _) =
         host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
     gm.advance(HOLD).await;
-    world.round_ticks = host::wait_rounds_to_view(world, mark).await;
+    world.round_ticks = host::wait_rounds_to_view(world, offset).await;
     stop_ai_gm(world, gm);
     world.pack = Some(pack);
 }

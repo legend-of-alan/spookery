@@ -372,7 +372,7 @@ fn world_time_moved_forward(world: &mut World) {
 #[when(expr = "a coding agent says good evening over HTTP")]
 async fn agent_says_over_http(world: &mut World) {
     let http = world.mcp_port;
-    let mark = host::read_player_mark(world);
+    let offset = host::read_player_text_offset(world);
     let mut gm = GmClient::connect(to_addr(http))
         .await
         .unwrap_or_else(|err| panic!("HTTP: {err}"));
@@ -383,7 +383,8 @@ async fn agent_says_over_http(world: &mut World) {
     )
     .await;
     assert_not_refused(&speech, "say");
-    world.player_text_since_offset = host::wait_player_from(world, mark, "{\"kind\":\"say\"").await;
+    world.player_text_since_offset =
+        host::wait_player_from(world, offset, "{\"kind\":\"say\"").await;
     world.http_gm = Some(gm);
 }
 
@@ -552,12 +553,12 @@ async fn each_sends_travel_and_commits(world: &mut World) {
             .ws_gm
             .as_ref()
             .unwrap_or_else(|| panic!("no GM on WebSocket"));
-        let mark = gm.mark();
+        let offset = gm.text_offset();
         let id = gm.send(command, args);
         gm.wait_reply(&id).await;
         let text = support::read_text(&gm.text);
         over_ws.push(
-            text[mark..]
+            text[offset..]
                 .lines()
                 .map(|line| serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}")))
                 .collect(),

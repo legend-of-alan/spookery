@@ -125,10 +125,10 @@ async fn another_gm_joins(world: &mut World) {
 
 #[when(expr = "the GM is killed")]
 async fn the_gm_is_killed(world: &mut World) {
-    let mark = host::read_stdout(world).len();
+    let offset = host::read_stdout(world).len();
     world.gm.take();
     host::wait_until(world, "the GM seat freed", |text| {
-        text.get(mark..)
+        text.get(offset..)
             .is_some_and(|added| added.contains("gm seat free"))
     })
     .await;

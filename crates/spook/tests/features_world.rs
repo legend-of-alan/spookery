@@ -22,6 +22,9 @@ mod pack_copy;
 #[path = "steps/process.rs"]
 mod process;
 
+#[path = "steps/save.rs"]
+mod save;
+
 #[path = "steps/replay.rs"]
 mod replay;
 

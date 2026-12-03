@@ -6,8 +6,8 @@ use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
 use super::pack_copy::give_key_and_open_stairs;
-use super::pack_copy::resolve_id;
 use super::rules::{open, split_line};
+use super::save::resolve_id;
 use super::triggers::read_world_flags;
 use crate::support::{
     append, copy_pack, edit_save, load_defs, match_save_to_pack, read_act, replay_world,

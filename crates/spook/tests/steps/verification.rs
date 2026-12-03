@@ -38,13 +38,13 @@ fn play_rounds(world: &World, count: usize) -> spookery_engine::Session {
 }
 
 #[when(expr = "the operator runs verify")]
-async fn the_operator_runs_verify(world: &mut World) {
+async fn the_operator_runs_it(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
 }
 
 #[then(expr = "spook verify passes")]
-async fn spook_verify_passes(world: &mut World) {
+async fn the_operator_sees_it_pass(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
     assert_eq!(

@@ -13,8 +13,8 @@ use spookery_engine::testing::{
 };
 use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save};
 
-use super::pack_copy::{count_lamp_oil, read_files, write_text};
-use super::round_play::{build_intent, run_queued};
+use super::pack_copy::{read_files, write_text};
+use super::round_play::{build_intent, count_lamp_oil, run_queued};
 use crate::{build_rowan_presence, World};
 
 fn build_door_note() -> Note {
@@ -346,7 +346,7 @@ fn some_npcs_acted_in_the_round(
 }
 
 #[given(expr = "the docks pack, where Mira's door-note habit is due")]
-fn the_docks_pack_where_miras_habit_is_due(world: &mut World) {
+fn the_docks_pack_where_miras_door_note_is_due(world: &mut World) {
     let pack = support::copy_pack("docks", "habit-ineligible");
     let session = spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("open: {err}"));
     let view = session
@@ -366,7 +366,7 @@ fn the_gm_queues_mira_wait(world: &mut World) {
 }
 
 #[then(expr = "the wait lands, and Mira's habit does not run because she already acted this round")]
-fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
+fn the_wait_lands_and_mira_leaves_no_note(world: &mut World) {
     let ecs_world = replay_world(world.pack());
     assert_eq!(read_act(&ecs_world, "mira").last_act_round, 1);
     let notes = ecs_world.reader().get::<Note>(&entity::Id::World);
@@ -467,6 +467,9 @@ Rowan";
     let text = fs::read_to_string(&cast_path).unwrap();
     write_text(&cast_path, &text.replacen("---\nRowan", rule, 1));
     match_save_to_pack(pack);
+    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let rule_ids = defs.rules.list_ids_in_order();
+    assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");
 }
 
 #[when(expr = "twelve empty rounds pass")]
@@ -476,17 +479,12 @@ fn twelve_empty_rounds_pass(world: &mut World) {
     }
 }
 
-/// The debt rule loaded and twelve rounds committed, and the debt did not move.
+#[then(expr = "round {int} is committed")]
+fn round_is_committed(world: &mut World, round_index: u64) {
+    assert_eq!(replay_world(world.pack()).round_index, round_index);
+}
+
 #[then(expr = "assassination_debt is still {int}")]
 fn the_debt_is_still(world: &mut World, value: i64) {
-    let pack = world.pack();
-    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let rule_ids = defs.rules.list_ids_in_order();
-    assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");
-    assert_eq!(
-        replay_world(pack).round_index,
-        12,
-        "twelve empty rounds commit"
-    );
-    assert_eq!(read_rowan_debt(pack), value);
+    assert_eq!(read_rowan_debt(world.pack()), value);
 }

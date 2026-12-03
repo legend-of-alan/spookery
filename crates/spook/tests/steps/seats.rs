@@ -247,12 +247,12 @@ fn only_that_pcs_perceive_shows_the_private_note(world: &mut World) {
 
 #[when(expr = "that PC says the note's words and another PC waits")]
 async fn that_pc_says_the_notes_words(world: &mut World) {
-    let marks = ["rowan", "harbormouse"].map(|id| (id, host::read_actor_text(world, id).len()));
+    let offsets = ["rowan", "harbormouse"].map(|id| (id, host::read_actor_text(world, id).len()));
     let say = format!("say {PRIVATE_NOTE_TEXT}");
     host::send_actor_line(world, "wren", &say, "\"kind\":\"say\"").await;
     host::send_actor_line(world, "rowan", "wait", "\"kind\":\"view\"").await;
-    for (id, mark) in marks {
-        let heard = host::wait_actor_from(world, id, mark, "\"kind\":\"view\"").await;
+    for (id, offset) in offsets {
+        let heard = host::wait_actor_from(world, id, offset, "\"kind\":\"view\"").await;
         assert!(
             heard.contains(PRIVATE_NOTE_TEXT),
             "{id} did not hear it\n{heard}"

@@ -9,7 +9,7 @@ use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_
 use spookery_engine::{self as engine, component, ecs, entity, Note, Presence, Reason, Save};
 
 use super::host;
-use super::pack_copy::read_flags;
+use super::save::read_flags;
 use crate::support::{
     append, copy_pack, edit_save, match_save_to_pack, read_position_text, replay_world, run_spook,
 };

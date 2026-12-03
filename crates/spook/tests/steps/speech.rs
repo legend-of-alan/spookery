@@ -92,17 +92,17 @@ async fn reads_under_the_gms_seq(world: &mut World, actor: String, line: String)
     assert_eq!(speech.seq, reply["seq"].as_u64(), "{reply}");
 }
 
-/// The first speech after `mark` that `actor`'s client writes as `line`.
+/// The first speech after `offset` that `actor`'s client writes as `line`.
 pub(super) async fn wait_for_line(
     world: &World,
     actor: &str,
-    mark: usize,
+    offset: usize,
     line: &str,
 ) -> ServerMessage {
     let seen = host::find_player_client(world, actor).text();
     host::poll_until(line, async || {
         let added = support::read_text(seen)
-            .get(mark..)
+            .get(offset..)
             .unwrap_or_default()
             .to_string();
         let speech = added

@@ -13,7 +13,6 @@ Feature: Migrate fits the save after an edit
     Then state_rev is 2
     And world_time is 1080
     And round index is 0
-    And round index is 0
 
   Scenario: Migrate before round 1 builds the save again and keeps only its header's hand edits
     Given a docks table

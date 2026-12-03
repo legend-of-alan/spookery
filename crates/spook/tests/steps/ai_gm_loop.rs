@@ -150,7 +150,7 @@ async fn the_table_refuses_the_queue(world: &mut World) {
 /// Starts the AI GM, has the player say `text`, and waits until the turn it started is done.
 async fn say_as_player(world: &mut World, text: &str) {
     start_ai_gm_once(world).await;
-    world.player_text_offset = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_text_offset(world);
     host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
     world.model.wait_past_script().await;
 }
@@ -158,14 +158,14 @@ async fn say_as_player(world: &mut World, text: &str) {
 #[when(expr = "the player queues travel")]
 async fn the_player_queues_travel(world: &mut World) {
     start_ai_gm_once(world).await;
-    world.player_text_offset = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_text_offset(world);
     host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
     world.model.wait_past_script().await;
 }
 
 #[when(expr = "the GM's turn runs")]
 async fn the_gms_turn_runs(world: &mut World) {
-    world.player_text_offset = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_text_offset(world);
     start_ai_gm_once(world).await;
     host::wait_rounds_to_view(world, world.player_text_offset).await;
 }

@@ -100,10 +100,10 @@ async fn i_see_the_view(world: &mut World) {
         "Here: Aldric, You",
         "Exits:\nDocks Street — 0 ticks\nstairs (locked) — 2 ticks",
     ];
-    let mark = world.player_text_offset;
+    let offset = world.player_text_offset;
     super::process::wait_play_until(
         world,
-        |stdout| shown.iter().all(|text| stdout[mark..].contains(text)),
+        |stdout| shown.iter().all(|text| stdout[offset..].contains(text)),
         "the look",
     )
     .await;
@@ -111,11 +111,11 @@ async fn i_see_the_view(world: &mut World) {
 
 #[then(expr = "I see the lines {string}, {string} and {string}")]
 async fn i_see_the_lines(world: &mut World, first: String, second: String, third: String) {
-    let mark = world.player_text_offset;
+    let offset = world.player_text_offset;
     super::process::wait_play_until(
         world,
         |stdout| {
-            let lines: Vec<&str> = stdout[mark..].lines().collect();
+            let lines: Vec<&str> = stdout[offset..].lines().collect();
             [&first, &second, &third]
                 .iter()
                 .all(|text| lines.contains(&text.as_str()))
@@ -182,16 +182,16 @@ async fn lamp_oil_has_a_sniff_verb(world: &mut World) {
     .await;
 }
 
-/// Waits for the help reply after the mark, then checks a line it must not hold.
+/// Waits for the help reply after the offset, then checks a line it must not hold.
 #[then(expr = "help shows {string} and not {string}")]
 async fn help_shows_and_not(world: &mut World, shown: String, hidden: String) {
-    let mark = world.player_text_offset;
+    let offset = world.player_text_offset;
     super::process::wait_play_until(
         world,
-        |stdout| stdout[mark..].lines().any(|line| line == shown),
+        |stdout| stdout[offset..].lines().any(|line| line == shown),
         "the help",
     )
     .await;
-    let help = &world.stdout[mark..];
+    let help = &world.stdout[offset..];
     assert!(help.lines().all(|line| line != hidden), "{help}");
 }

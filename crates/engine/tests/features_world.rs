@@ -1,5 +1,7 @@
 #[path = "steps/changes.rs"]
 mod changes;
+#[path = "steps/commit.rs"]
+mod commit;
 #[path = "steps/doors.rs"]
 mod doors;
 #[path = "steps/habits.rs"]

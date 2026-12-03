@@ -11,20 +11,20 @@ use super::round_play::{build_intent, count_rolled_reports, run_queued};
 use crate::{build_rowan_presence, World};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
-fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
+fn a_round_where_harbormouse_exerts(world: &mut World) {
     let clean_pack = support::copy_pack("docks", "harbormouse-exert");
     let alone_pack = support::create_fresh_dir("harbormouse-alone");
     support::copy_dir(&clean_pack, &alone_pack);
-    let exert = roll_as_harbormouse(&alone_pack, false);
+    let exert = exert_as_harbormouse(&alone_pack, false);
     let _ = fs::remove_dir_all(alone_pack);
     world.exert_rolls.push(exert);
     world.pack = Some(clean_pack);
 }
 
 #[when(expr = "the same round is played again with an extra unrelated NPC roll queued first")]
-fn the_same_round_is_played_again_with_an_extra_roll(world: &mut World) {
+fn the_same_round_is_played_again_with_an_extra_npc_exert(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    world.exert_rolls.push(roll_as_harbormouse(&pack, true));
+    world.exert_rolls.push(exert_as_harbormouse(&pack, true));
 }
 
 #[then(expr = "Harbormouse's faces and total are identical")]
@@ -36,7 +36,7 @@ fn harbormouses_faces_and_total_are_identical(world: &mut World) {
 }
 
 #[given(expr = "ten rolling intents in one round")]
-fn ten_rolling_intents_in_one_round(world: &mut World) {
+fn ten_exert_intents_in_one_round(world: &mut World) {
     let pack = support::copy_pack("docks", "ten-dice");
     let intents = (0..10)
         .map(|index| build_intent(&format!("exert-{index}"), "rowan", "exert", None))
@@ -48,7 +48,7 @@ fn ten_rolling_intents_in_one_round(world: &mut World) {
 }
 
 #[then(expr = "all ten roll and none is refused")]
-fn all_ten_roll_and_none_is_refused(world: &mut World) {
+fn all_ten_land_and_none_is_refused(world: &mut World) {
     assert_eq!(world.refusals, "");
     assert_eq!(world.rowan_roll_count, 10);
 }
@@ -67,7 +67,7 @@ fn a_played_d20_strike(world: &mut World) {
 }
 
 #[then(expr = "spook verify passes and re-derives every roll")]
-fn spook_verify_passes_and_re_derives_every_roll(world: &mut World) {
+fn spook_verify_re_derives_the_dice(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     spookery_engine::verification::run(pack, None).expect("verify");
 }
@@ -138,7 +138,7 @@ fn harbormouse_and_briar_strike_each_other(world: &mut World) {
 }
 
 #[then(expr = "each strike rolls once against success_at {int}")]
-fn each_strike_rolls_once_against_success_at(world: &mut World, success_at: i64) {
+fn each_strike_tests_once_against_success_at(world: &mut World, success_at: i64) {
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(world.strike_rolls.len(), 2, "{:?}", world.strike_rolls);
     for actor_id in ["harbormouse", "briar"] {
@@ -195,7 +195,7 @@ fn derive_first_strike_total(pack: &Path, actor_id: &str) -> i64 {
     i64::from(faces[0]) + might
 }
 
-fn roll_as_harbormouse(pack: &Path, queue_briar_strike_first: bool) -> (String, i64) {
+fn exert_as_harbormouse(pack: &Path, queue_briar_strike_first: bool) -> (String, i64) {
     let mut intents = Vec::new();
     if queue_briar_strike_first {
         intents.push(build_intent(

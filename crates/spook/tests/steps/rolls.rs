@@ -10,7 +10,7 @@ use crate::support::{self, copy_pack};
 use crate::World;
 
 use super::host;
-use super::pack_copy::read_flags;
+use super::save::read_flags;
 
 /// Docks exert is 2d6 plus a vigor of 1, so the total is 3..=13.
 const NOTICE_ROWS: &str = "
@@ -81,9 +81,9 @@ const MIRA_VIGOR: i64 = 100;
 
 #[when(expr = "the player rolls exert")]
 async fn the_player_exerts(world: &mut World) {
-    let (mark, added) = host::send_player_line(world, "exert", "\"kind\":").await;
-    world.player_text_offset = mark;
-    world.player_text_since_offset = added;
+    let (offset, text_since_offset) = host::send_player_line(world, "exert", "\"kind\":").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
 }
 
 #[then(expr = "the player sees a roll success")]
@@ -137,7 +137,7 @@ async fn a_docks_table_where_mira_can_notice(world: &mut World) {
     super::pack_copy::add_verb(&pack, NOTICE_ROWS);
     support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
-    world.player_text_offset = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_text_offset(world);
 }
 
 #[given(expr = "a docks table where Mira's vigor contests a mark")]
@@ -175,10 +175,10 @@ fn an_engine_habit_attempts_for_mira(world: &mut World) {
 
 #[when(expr = "the player sends a line with a player prefix")]
 async fn the_player_sends_a_line_with_a_player_prefix(world: &mut World) {
-    let (mark, added) =
+    let (offset, text_since_offset) =
         host::send_player_line(world, "player:nell exert", "\"kind\":\"refused\"").await;
-    world.player_text_offset = mark;
-    world.player_text_since_offset = added;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
 }
 
 #[then(expr = "Mira is braced")]
@@ -448,14 +448,15 @@ async fn a_docks_table_where_mira_can_partly_notice(world: &mut World) {
     set_vigor(&pack, "mira", 6);
     support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
-    world.player_text_offset = host::read_player_mark(world);
+    world.player_text_offset = host::read_player_text_offset(world);
 }
 
 #[when(expr = "the player presses Mira")]
 async fn the_player_presses_mira(world: &mut World) {
-    let (mark, added) = host::send_player_line(world, "press mira", "\"kind\":").await;
-    world.player_text_offset = mark;
-    world.player_text_since_offset = added;
+    let (offset, text_since_offset) =
+        host::send_player_line(world, "press mira", "\"kind\":").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
 }
 
 #[when(expr = "the GM queues Mira's partial notice")]
@@ -568,8 +569,8 @@ fn assert_outcome_dice(body: &Value, outcome: &str) {
 #[when(regex = r"^the player marks (?P<actor>\S+)$")]
 async fn the_player_marks(world: &mut World, actor: String) {
     let defs = support::load_defs(host::find_pack(world));
-    let line = format!("mark {}", super::pack_copy::resolve_id(&defs, &actor));
-    let (mark, added) = host::send_player_line(world, &line, "\"kind\":").await;
-    world.player_text_offset = mark;
-    world.player_text_since_offset = added;
+    let line = format!("mark {}", super::save::resolve_id(&defs, &actor));
+    let (offset, text_since_offset) = host::send_player_line(world, &line, "\"kind\":").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
 }

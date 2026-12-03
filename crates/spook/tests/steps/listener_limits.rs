@@ -36,11 +36,11 @@ const WINDOW_BYTES: usize = 8 * 1024;
 #[when(expr = "the player sends a message over the cap")]
 async fn the_player_sends_a_message_over_the_cap(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
-    let mark = player.seat.mark();
+    let offset = player.seat.text_offset();
     let long = json!({ "id": "long", "body": { "kind": "wait" }, "pad": "a".repeat(CLIENT_MESSAGE_CAP_BYTES) });
     player.seat.send_raw(Message::text(long.to_string()));
     world.player_text_since_offset =
-        host::wait_player_from(world, mark, "\"code\":\"LINE_TOO_LONG\"").await;
+        host::wait_player_from(world, offset, "\"code\":\"LINE_TOO_LONG\"").await;
 }
 
 #[when(expr = "a socket sends a 1 MiB message")]
@@ -97,10 +97,10 @@ async fn a_new_gm_can_connect(world: &mut World) {
 #[when(expr = "the player sends a binary message")]
 async fn the_player_sends_a_binary_message(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
-    let mark = player.seat.mark();
+    let offset = player.seat.text_offset();
     player.seat.send_raw(Message::binary(vec![0xff]));
     world.player_text_since_offset =
-        host::wait_player_from(world, mark, "\"code\":\"SCHEMA\"").await;
+        host::wait_player_from(world, offset, "\"code\":\"SCHEMA\"").await;
 }
 
 #[then(expr = "the player can wait")]

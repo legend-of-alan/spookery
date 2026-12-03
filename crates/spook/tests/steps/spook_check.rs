@@ -17,14 +17,14 @@ use super::pack_copy::{
 const DIAGNOSTIC_KEYS: [&str; 7] = ["file", "line", "column", "path", "code", "message", "hint"];
 
 #[when(expr = "the operator runs spook check")]
-async fn the_operator_runs_spook_check_on_the_pack(world: &mut World) {
+async fn the_operator_runs_it(world: &mut World) {
     let pack = support::build_pack_arg(host::find_pack(world));
     host::run(world, &["check", &pack]).await;
 }
 
 #[when(expr = "the operator runs spook check --json")]
-async fn the_operator_runs_spook_check_json(world: &mut World) {
-    run_check_json(world).await;
+async fn the_operator_runs_it_with_json(world: &mut World) {
+    run_with_json(world).await;
 }
 
 #[when(expr = "the copy is broken by {string}")]
@@ -35,9 +35,9 @@ fn the_copy_is_broken_by(world: &mut World, breakage: String) {
 }
 
 #[when(expr = "the operator runs spook check --json again")]
-async fn the_operator_runs_spook_check_json_again(world: &mut World) {
+async fn the_operator_runs_it_with_json_again(world: &mut World) {
     world.first_stdout = world.stdout.clone();
-    run_check_json(world).await;
+    run_with_json(world).await;
 }
 
 #[when(expr = "the wheel shed's exit is removed")]
@@ -280,7 +280,7 @@ fn put_save_row(world: &World, store_id: &str, entity_text: &str, row: serde_jso
 }
 
 /// Runs `spook check --json` on the pack.
-async fn run_check_json(world: &mut World) {
+async fn run_with_json(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["check", "--json", &support::build_pack_arg(&pack)]).await;
 }
