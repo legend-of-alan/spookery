@@ -132,8 +132,9 @@ impl Save {
     }
 }
 
-/// The key of a row a round changed: the store's id, as the save spells it, and the entity.
-pub(crate) type RowKey = (&'static str, entity::Id);
+/// The key of a row a round changed: the store's id, as the save spells it, the entity, and the
+/// entry within the entity's row when the store keeps entries by id.
+pub(crate) type RowKey = (&'static str, entity::Id, Option<String>);
 
 /// How far the save has come: its round, its time and its revision, as a savepoint keeps them.
 pub struct Progress {
@@ -269,8 +270,8 @@ impl ecs::Writer<'_, Save> {
         let (save, _) = self.split_mut(WORLD_ACCESS);
         let mut changed = BTreeSet::new();
         for (store_id, history) in save.history_mut() {
-            let entity_ids = history.list_changed_entity_ids().into_iter();
-            changed.extend(entity_ids.map(|entity_id| (store_id, entity_id)));
+            let entries = history.list_changed_entries().into_iter();
+            changed.extend(entries.map(|(entity_id, entry_id)| (store_id, entity_id, entry_id)));
         }
         changed
     }

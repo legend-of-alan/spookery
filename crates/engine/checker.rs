@@ -1,6 +1,7 @@
 //! The rules check: play the recorded rounds of a stretch of the journal again under the pack's
 //! defs, and compare what they showed and changed with what the journal records.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::game::{self, Presence, Save};
@@ -80,8 +81,8 @@ pub(crate) fn run(
         };
         if line.rounds.is_empty() {
             let (save, defs) = instance.into_parts();
-            let save =
-                rows::apply(save, &line.rows).map_err(|code| fail(None, code.to_string()))?;
+            let save = rows::apply(save, &line.rows, &line.entries)
+                .map_err(|code| fail(None, code.to_string()))?;
             instance = game::Instance::new(save, defs);
             continue;
         }
@@ -96,18 +97,29 @@ pub(crate) fn run(
         let (replayed, _) = built.map_err(|code| fail(None, code.to_string()))?;
         let keys = line.rows.keys().chain(replayed.rows.keys());
         let get = |key: &&String| (line.rows.get(*key), replayed.rows.get(*key));
+        let last_round = line.rounds.last().map(|round| round.round_index);
         if let Some(detail) = find_first_diff("row", keys, get) {
-            return Err(fail(
-                line.rounds.last().map(|round| round.round_index),
-                detail,
-            ));
+            return Err(fail(last_round, detail));
+        }
+        let keys = line.entries.keys().chain(replayed.entries.keys());
+        let get = |key: &&String| {
+            let render = |entries: Option<&BTreeMap<String, serde_json::Value>>| {
+                entries.map(|entries| serde_json::Value::from_iter(entries.clone()))
+            };
+            (
+                render(line.entries.get(*key)),
+                render(replayed.entries.get(*key)),
+            )
+        };
+        if let Some(detail) = find_first_diff("entries of", keys, get) {
+            return Err(fail(last_round, detail));
         }
     }
     Ok(())
 }
 
-/// Play `recorded` again on `instance`, add it to `pending`, and compare its effects. `Err` says
-/// what differed.
+/// Play `recorded` again on `instance`, add it to `pending`, and compare the hash of what it
+/// showed. `Err` says what differed.
 fn check_round(
     instance: &mut game::Instance,
     pending: &mut PendingLine,
@@ -122,6 +134,7 @@ fn check_round(
         actors_present: recorded.actors_present.clone(),
     };
     let last_round_at = &recorded.last_round_at;
+    let mut counts = (0, 0);
     let played = round::play(
         defs,
         &mut world,
@@ -130,15 +143,30 @@ fn check_round(
         &recorded.intents,
         |round, time, queue| {
             let replayed = record::take_round(round, time, queue, recorded.fast_forward);
-            let effects = replayed.effects.clone();
-            pending.push(&mut round.world, replayed)?;
-            Ok(effects)
+            counts = (replayed.effects.len(), replayed.refused.len());
+            pending.push(&mut round.world, replayed)
         },
     );
-    let effects = played.map_err(|code: Reason| code.to_string())?;
-    let count = recorded.effects.len().max(effects.len());
-    let get = |index: &usize| (recorded.effects.get(*index), effects.get(*index));
-    find_first_diff("effect", 0..count, get).map_or(Ok(()), Err)
+    played.map_err(|code: Reason| code.to_string())?;
+    let replayed = pending.rounds().last().expect("the round joined the line");
+    let shown = replayed.shown.clone();
+    if shown == recorded.shown {
+        return Ok(());
+    }
+    let render = |shown: &str| {
+        if shown.is_empty() {
+            "nothing".to_string()
+        } else {
+            shown.to_string()
+        }
+    };
+    Err(format!(
+        "what it showed differed: recorded {} replayed {} ({} effects, {} refused)",
+        render(&recorded.shown),
+        render(&shown),
+        counts.0,
+        counts.1,
+    ))
 }
 
 /// The first of `keys` whose recorded and replayed values, as `get` gives them, differ, said as

@@ -14,6 +14,7 @@ use crate::hash::compute_blake2s_tagged;
 use crate::session;
 use crate::store;
 use crate::store::journal;
+use crate::store::line;
 use crate::store::lock::PackGuard;
 use crate::store::records::{self, ChangeRecord};
 use crate::store::rows;
@@ -260,26 +261,11 @@ pub(crate) fn with_lock(session: session::Session<()>, guard: PackGuard) -> sess
     session.with_lock(guard)
 }
 
-/// The host's digest text for `session`: the effect rows of every round in its journal, then
-/// its meter rows.
+/// The host's digest text for `session`: its meter rows. A journal line keeps only the hash of
+/// what its rounds showed, so no effect row is read back from it.
 pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
-    let journal_records =
-        journal::read_checked_records(session.root()).map_err(|error| error.reason)?;
-    let mut effects = Vec::new();
-    for record in &journal_records {
-        let records::Record::Change(line) = record else {
-            continue;
-        };
-        for round in &line.rounds {
-            effects.extend(
-                round
-                    .effects
-                    .iter()
-                    .map(|effect| (round.round_index, effect)),
-            );
-        }
-    }
-    Ok(session.render_effects_and_meters(&effects))
+    journal::read_checked_records(session.root()).map_err(|error| error.reason)?;
+    Ok(session.render_effects_and_meters(&[]))
 }
 
 /// `session` with the rows of each live record past its save put in. The second value is
@@ -358,8 +344,8 @@ fn check_sequence(entries: &[records::Record], cap: u64, base_bytes: &[u8]) -> R
     Ok(())
 }
 
-/// `save` with `entry` replayed: a change line's rows put in, its `state_rev` and save hash
-/// checked, or a checkpoint's hash checked. No rule runs.
+/// `save` with `entry` replayed: a change line's rows put in and its `state_rev` checked, and on a
+/// live line its state check, or a checkpoint's hash checked. No rule runs.
 pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, Error> {
     match entry {
         records::Record::Change(record) => {
@@ -370,15 +356,22 @@ pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, 
                     .with_replayed_bytes(bytes)
                     .into());
             }
-            let now = rows::apply(save, &record.rows)
+            let now = rows::apply(save, &record.rows, &record.entries)
                 .map_err(|_| build_change_divergence(record, "the rows do not fit the save"))?;
-            let written = save::emit(&now)?.into_bytes();
-            if now.state_rev != record.state_rev_after
-                || compute_blake2s_tagged(&written) != record.state_hash
-            {
-                return Err(build_change_divergence(record, "state_hash differed")
+            if now.state_rev != record.state_rev_after {
+                let written = save::emit(&now)?.into_bytes();
+                return Err(build_change_divergence(record, "state_rev differed")
                     .with_replayed_bytes(written)
                     .into());
+            }
+            if !record.check.is_empty() {
+                let written = save::emit(&now)?.into_bytes();
+                let state_hash = compute_blake2s_tagged(&written);
+                if line::compute_check(&record.chain, &state_hash) != record.check {
+                    return Err(build_change_divergence(record, "state_hash differed")
+                        .with_replayed_bytes(written)
+                        .into());
+                }
             }
             Ok(now)
         }

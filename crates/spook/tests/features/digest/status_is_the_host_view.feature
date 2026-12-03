@@ -12,7 +12,7 @@ Feature: Status is the host view
     When thirteen rounds pass
     And the operator runs status
     Then status exits 0
-    And the host text lists the door note
+    And the host text lists the meters only
     And the player resume lists the door message
     And the shop lists the oil and the rooms do not
     And the pack bytes are unchanged
@@ -23,7 +23,7 @@ Feature: Status is the host view
     And the operator runs status
     Then the host printed the door note exactly once
     And every host printout ends with the meters
-    And the status lists the door note
+    And the status lists no effects
 
   Scenario: A seat change prints the meters and no effects
     Given a docks table with "rowan" seated and no GM

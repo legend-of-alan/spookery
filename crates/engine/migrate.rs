@@ -50,15 +50,14 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     let has_round = journal::has_round(pack, world.round_index).map_err(|error| error.reason)?;
     save::check::run(defs, &world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
+    let (rows, entries) = rows::diff(&save_before, &world)?;
     let record = ChangeRecord {
         rules_rev: store::RULES_REV,
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
-        rounds: Vec::new(),
-        rows: rows::diff(&save_before, &world)?,
-        state_hash: String::new(),
-        prev: String::new(),
-        chain: String::new(),
+        rows,
+        entries,
+        ..ChangeRecord::default()
     };
     store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
     let entries = journal::read_records(pack).map_err(|error| error.reason)?;

@@ -3,10 +3,10 @@ Feature: Verify names a malformed journal record
   Scenario: A field with the wrong type is named
     Given a docks table
     When the operator tries a round
-    And the round record's round_index is a string
+    And the round record's presence_players is a string
     And the operator runs verify
     Then the command exits 1
-    And stderr names the round record and the field round_index
+    And stderr names the round record and the field presence_players
 
   Scenario: An unknown key is refused
     Given a docks table
@@ -15,11 +15,3 @@ Feature: Verify names a malformed journal record
     And the operator runs verify
     Then the command exits 1
     And stderr names that unknown key
-
-  Scenario: A retired effect kind is unknown
-    Given a docks table
-    When the operator tries a round
-    And one effect kind is need
-    And the operator runs verify
-    Then the command exits 1
-    And stderr names that record and says UNKNOWN_EFFECT

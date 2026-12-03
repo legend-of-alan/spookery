@@ -49,10 +49,12 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
             unchecked_rounds: None,
         });
     }
+    if from.is_none() {
+        journal::check_chain(pack, &bundles)?;
+    }
     let report = replay::apply_journal(pack, &journal_entries, from, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
     if from.is_none() {
-        journal::check_chain(pack, &bundles)?;
         let base = read_base(pack)?;
         check_bundle_starts(pack, &base, &bundles)?;
         check_save(pack, &journal_entries, &base)?;
@@ -89,7 +91,8 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
         });
     };
     let (bundle, _) = bundles.last().expect("bundle");
-    let end = check_bundle_end(pack, bundle, entries, replay_bundle(&start, entries))?;
+    let replayed = replay_bundle(&start, entries).map_err(|err| name_bundle(err, bundle));
+    let end = check_bundle_end(pack, bundle, entries, replayed)?;
     check_save(pack, &journal_entries, &base)?;
     let tip = save::parse_bytes(&end)?;
     Ok(Report {
@@ -195,6 +198,17 @@ fn check_bundle_end(
         }
     }
     Ok(end)
+}
+
+/// `err`, with a divergence's detail naming `bundle`.
+fn name_bundle(err: replay::Error, bundle: &str) -> replay::Error {
+    match err {
+        replay::Error::Diverged(mut diverged) => {
+            diverged.detail = format!("{bundle}: {}", diverged.detail);
+            diverged.into()
+        }
+        err => err,
+    }
 }
 
 fn check_save(pack: &Path, entries: &[records::Record], base: &[u8]) -> Result<(), replay::Error> {

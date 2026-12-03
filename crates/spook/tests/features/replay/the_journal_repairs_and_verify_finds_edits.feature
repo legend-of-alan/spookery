@@ -52,19 +52,19 @@ Feature: Startup repairs the journal and verify finds any edit
     Given a docks table
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
-    And the closed bundle is expanded back to uncompressed JSONL
+    And the closed bundle is opened back up as the live bundle
     And the operator plays a round
-    Then bundle-0000.jsonl is closed
+    Then bundle-0000.frames is closed
     When the operator runs verify
     Then the command exits 0
 
-  Scenario: An uncompressed bundle beside its gzip is removed on open
+  Scenario: A live bundle beside its gzip is removed on open
     Given a docks table
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
-    And the closed bundle is copied back beside its gzip
+    And the closed bundle is copied back beside its gzip as a live bundle
     And the table is opened again
-    Then the uncompressed bundle file is gone
+    Then the live bundle file is gone
     When the operator runs verify
     Then the command exits 0
 

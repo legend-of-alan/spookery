@@ -84,14 +84,15 @@ pub mod journal {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use crate::store::journal::{emit_record, read_bundle_records, Error};
+    use crate::store::journal::{read_bundle_entries, read_bundle_records, Error};
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
     pub use crate::store::journal::{
         find_latest_checkpoint, find_live_bundle, gunzip_bytes, gzip_bytes, list_bundles,
-        read_records,
+        read_bundle_lines, read_records,
     };
+    pub use crate::store::line::compute_check;
     pub use crate::store::records::Record;
 
     /// Keys of every round record, such as `round-0001`, in order.
@@ -110,18 +111,20 @@ pub mod journal {
 
     /// The stored line for a record key such as `round-0001` or `migrate-0002`, without a newline.
     pub fn read_record_line(pack: &Path, key: &str) -> Result<String, Error> {
-        let entries = read_records(pack)?;
-        let found = entries
-            .into_iter()
-            .find(|entry| format_record_key(entry) == key);
-        match found {
-            Some(entry) => Ok(emit_record(&entry).trim_end().to_string()),
-            None => Err(Error::new(
-                Path::new(key),
-                Reason::Schema,
-                "the journal record is missing",
-            )),
+        for (bundle, path) in list_bundles(pack)? {
+            let entries = read_bundle_entries(&bundle, &path)?;
+            let lines = read_bundle_lines(&bundle, &path)?;
+            for (entry, (stored, _)) in entries.iter().zip(lines) {
+                if format_record_key(entry) == key {
+                    return Ok(stored.trim_end().to_string());
+                }
+            }
         }
+        Err(Error::new(
+            Path::new(key),
+            Reason::Schema,
+            "the journal record is missing",
+        ))
     }
 
     /// The bundle a logical record lives in, so a test can edit that line.
@@ -151,32 +154,115 @@ pub mod journal {
     }
 
     /// Edit the line `key` names in the live bundle, then commit it and every line after it
-    /// again, so the chain holds and only the edit differs.
+    /// again with the save hashes the lines were committed with, so the chain holds and only the
+    /// edit differs.
     pub fn rewrite_live_line(pack: &Path, key: &str, edit: impl FnOnce(&mut Record)) {
         let path = find_bundle(pack, key).unwrap_or_else(|err| panic!("{}", err.detail));
-        let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read bundle: {err}"));
-        let mut lines = text.lines().map(|line| {
-            crate::store::journal::parse_line("bundle", line)
-                .unwrap_or_else(|err| panic!("{}", err.detail))
-        });
+        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
+        let entries =
+            read_bundle_entries(&bundle, &path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let state_hashes = list_state_hashes(pack, &entries);
+        let (first, _) = &read_bundle_lines(&bundle, &path).unwrap()[0];
+        let mut cursor = crate::store::line::read_start(first.trim_end()).expect("a start");
         let mut edit = Some(edit);
-        let first = lines.next().expect("the bundle has a line");
-        let mut prev = first.prev().to_string();
-        let mut rewritten = String::new();
-        for mut entry in std::iter::once(first).chain(lines) {
+        let (mut text, mut frames) = (Vec::new(), Vec::new());
+        for (mut entry, state_hash) in entries.into_iter().zip(state_hashes) {
             if format_record_key(&entry) == key {
                 (edit.take().expect("one line has the key"))(&mut entry);
             }
-            let line = crate::store::journal::commit(&entry, &prev);
-            prev = crate::store::journal::read_chain(&line).expect("the line has a chain");
-            rewritten.push_str(&line);
+            let stored = crate::store::line::encode(&entry, &mut cursor).expect("encode");
+            let check = compute_check(&cursor.chain, &state_hash);
+            let stored = format!("{stored}\n");
+            frames.extend(
+                crate::store::line::encode_frame(&text, stored.as_bytes(), &check).unwrap(),
+            );
+            text.extend(stored.as_bytes());
         }
-        fs::write(&path, rewritten).unwrap_or_else(|err| panic!("write bundle: {err}"));
+        fs::write(&path, frames).unwrap_or_else(|err| panic!("write bundle: {err}"));
     }
 
+    /// Edit the stored text of the live bundle at `path`, as JSONL, and write its frames again
+    /// with the checks they had. A line whose text changes keeps its old check.
+    pub fn edit_live_text(path: &Path, edit: impl FnOnce(String) -> String) {
+        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
+        let lines = read_bundle_lines(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let checks: Vec<String> = lines.iter().map(|(_, check)| check.clone()).collect();
+        let text: String = lines.into_iter().map(|(stored, _)| stored).collect();
+        let edited = edit(text);
+        let mut before = Vec::new();
+        let mut frames = Vec::new();
+        for (stored, check) in edited.split_inclusive('\n').zip(checks) {
+            frames.extend(
+                crate::store::line::encode_frame(&before, stored.as_bytes(), &check).unwrap(),
+            );
+            before.extend(stored.as_bytes());
+        }
+        fs::write(path, frames).unwrap_or_else(|err| panic!("write bundle: {err}"));
+    }
+
+    /// Write the closed bundle at `path` back as the live bundle beside it, each line with the
+    /// check it was committed with, as a crash before the close left it.
+    pub fn write_closed_as_live(pack: &Path, path: &Path) -> PathBuf {
+        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
+        let entries =
+            read_bundle_entries(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let lines = read_bundle_lines(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let state_hashes = list_state_hashes(pack, &entries);
+        let (mut before, mut frames) = (Vec::new(), Vec::new());
+        for ((entry, (stored, _)), state_hash) in entries.iter().zip(lines).zip(state_hashes) {
+            let check = compute_check(entry.chain(), &state_hash);
+            frames.extend(
+                crate::store::line::encode_frame(&before, stored.as_bytes(), &check).unwrap(),
+            );
+            before.extend(stored.as_bytes());
+        }
+        let live = path.with_file_name(
+            bundle.replace(crate::store::journal::CLOSED, crate::store::journal::LIVE),
+        );
+        fs::write(&live, frames).unwrap_or_else(|err| panic!("write bundle: {err}"));
+        live
+    }
+
+    /// The stored text of the live bundle at `path`, as JSONL.
+    pub fn read_live_text(path: &Path) -> String {
+        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
+        let lines = read_bundle_lines(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        lines.into_iter().map(|(stored, _)| stored).collect()
+    }
+
+    /// The save hash each of `entries` was committed with, by replaying the journal's rows from
+    /// the base.
+    fn list_state_hashes(pack: &Path, entries: &[Record]) -> Vec<String> {
+        let base = pack.join(crate::store::journal::BASE);
+        let base = if base.exists() {
+            base
+        } else {
+            pack.join(crate::store::save::FILE)
+        };
+        let mut save = crate::store::save::parse_bytes(&fs::read(base).unwrap()).unwrap();
+        let mut by_chain = std::collections::BTreeMap::new();
+        for record in read_records(pack).unwrap() {
+            if let Record::Change(line) = &record {
+                if line.state_rev_after > save.state_rev {
+                    save = crate::store::rows::apply(save, &line.rows, &line.entries).unwrap();
+                }
+            }
+            let yaml = crate::store::save::emit(&save).unwrap();
+            by_chain.insert(
+                record.chain().to_string(),
+                compute_blake2s_tagged(yaml.as_bytes()),
+            );
+        }
+        entries
+            .iter()
+            .map(|entry| by_chain[entry.chain()].clone())
+            .collect()
+    }
+
+    /// A change line's state check, or a checkpoint's save hash.
     pub fn read_state_hash(entry: &Record) -> &str {
         match entry {
-            Record::Change(record) => &record.state_hash,
+            Record::Change(record) => &record.check,
             Record::Checkpoint(record) => &record.state_hash,
         }
     }

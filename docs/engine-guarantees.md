@@ -52,13 +52,18 @@ Tested in `features/seats/one_gm_and_three_players.feature`,
 
 ## Replay
 
-The journal is a hash chain of bundle files. Each record's hash covers its own
-bytes and the previous record's hash. Closed bundles stay, gzip-compressed. An
-uncompressed bundle whose checkpoint matches `save.yaml` is closed on the next open
+The journal is a hash chain of bundle files. Each line's hash covers its own
+bytes and the previous line's hash, and is worked out on read, not stored. The
+first line of a bundle states the chain, `state_rev` and `round_index` it starts
+at. The live bundle (`.frames`) stores each line deflated against the bundle so
+far, with a 16-hex check of its chain and the save hash it reaches. Closed
+bundles stay as gzip-compressed JSONL with no checks: the checkpoint that ends
+each one, and the next bundle's starting chain, prove them. A live bundle whose
+checkpoint matches `save.yaml` is closed on the next open
 or the next commit, and the next round starts a new bundle. If `save.yaml` or
 the gzip does not land, the round stays committed and the engine logs a
 warning. The next commit writes that checkpoint and then starts a new
-bundle. An uncompressed copy beside a complete gzip is removed. `save.yaml` is the latest
+bundle. A live copy beside a complete gzip is removed. `save.yaml` is the latest
 checkpoint, taken every `checkpoint_every` rounds (100 when the pack omits it;
 the scenario "A pack that does not set checkpoint_every checkpoints every 100
 rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` pins it). Between
@@ -66,11 +71,13 @@ checkpoints the current state is the journal replayed from that snapshot. A
 missing snapshot is rebuilt from the bundles. History is not deleted.
 
 Each journal line records the save rows its rounds changed, such as
-`meters.briar` or `round_index`, with `null` for a row they removed, and each
-round's intents, effects, refusals, dice and memories. A line holds
+`meters.briar`, with `null` for a row they removed, or for a store of nested
+entries only the entries that changed, and each round's intents and a 16-hex
+hash of what it showed (its effects, refusals, dice and memories). A row or a
+presence value the reader can work out from the line before is left out. A line holds
 `commit_every` rounds (1 when the pack omits it), and a session also commits
-its line when it closes. Replay puts each line's rows in and checks the save
-hash it records. It runs no rule, so a journal replays under any pack files.
+its line when it closes. Replay puts each line's rows in and checks each live
+line's save check. It runs no rule, so a journal replays under any pack files.
 Full verification (`spook verify`) replays the journal once from round 0 and
 checks every closed bundle's checkpoint snapshot against its checkpoint record. Quick
 verification (`spook verify --quick`)
@@ -83,14 +90,14 @@ edited passes verify. Verify leaves the pack
 unchanged.
 
 The rules check plays the rounds again under the pack files and compares
-each round's effects and each line's rows with the journal. It covers the
+the hash of what each round showed and each line's rows with the journal. It covers the
 rounds since the last line that moved `pack_rev`, and runs only while the pack
 files hash to the tip's `pack_rev`. A session runs it when it closes, `spook run`
 also starts one in the background at each checkpoint, and opening a pack runs
 one a crash missed. A check that passes records the line it reached in
 `state/journal/rules_checked_ref.json`, and the next check starts after it. A
 check that fails is reported on the host console, or by `spook round`, with
-the round and the first effect or row that differs, and play goes on. One that
+the round and the row that differs, or that what it showed differed, and play goes on. One that
 fails on open is reported when the pack opens. Full
 verification runs the rules check from the last line that moved `pack_rev`
 and refuses a difference with `JOURNAL_DIVERGED`. It says
@@ -138,8 +145,8 @@ A player reads a note only when it is left to that character or lies where
 they stand, and never sees a flag. Saying a note's words does not leave the
 note to anyone else. Dice faces,
 an attempt's among them, go to the GM. The player hears success, partial, or miss, and does not see those faces. An NPC's roll sends
-the player no roll line. Host status shows the host-only trace. The player's
-resume leaves that trace out. The resume digest shows only notes the view shows. A place lists only its own stock.
+the player no roll line. Host status shows the meter rows, since the journal keeps
+no past effects to list. The player's resume leaves host-only rows out. The resume digest shows only notes the view shows. A place lists only its own stock.
 
 Tested in `features/seats/one_gm_and_three_players.feature`,
 `features/rolls/the_player_sees_success_and_the_gm_sees_faces.feature`,

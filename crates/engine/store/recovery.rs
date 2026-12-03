@@ -17,7 +17,7 @@ pub(crate) fn recover(root: &Path, write: &WriteGuard) -> Result<(), Reason> {
     Ok(())
 }
 
-/// Gzip every uncompressed bundle that ends in a checkpoint the save has.
+/// Close every live bundle that ends in a checkpoint the save has: gzip its lines.
 /// When the gzip is already complete, only the uncompressed file is removed. A bundle whose
 /// checkpoint file is missing stays open, and the next commit writes that file and closes it.
 pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(), Reason> {
@@ -34,8 +34,11 @@ pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(),
 }
 
 fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
-    let bytes = fs::read(bundle).map_err(refuse_io)?;
-    let gz = add_suffix(bundle, ".gz");
+    let name = bundle.file_name().unwrap_or_default().to_string_lossy();
+    let lines = journal::read_bundle_lines(&name, bundle).map_err(|error| error.reason)?;
+    let bytes: String = lines.into_iter().map(|(stored, _)| stored).collect();
+    let bytes = bytes.into_bytes();
+    let gz = bundle.with_file_name(name.replace(journal::LIVE, journal::CLOSED));
     if matches_gz(&gz, &bytes) {
         return remove_uncompressed(bundle);
     }
@@ -87,7 +90,7 @@ fn list_uncompressed(root: &Path) -> Vec<PathBuf> {
         let Some(file) = file.to_str() else {
             continue;
         };
-        if file.ends_with(".jsonl") && journal::parse_bundle_index(file).is_some() {
+        if file.ends_with(journal::LIVE) && journal::parse_bundle_index(file).is_some() {
             bundles.push(entry.path());
         }
     }
@@ -99,15 +102,14 @@ fn cut_torn_end(root: &Path) -> Result<(), Reason> {
     let Some(path) = journal::find_live_bundle(root) else {
         return Ok(());
     };
-    let bytes = fs::read(&path).map_err(|_| Reason::Schema)?;
-    if bytes.is_empty() || bytes.ends_with(b"\n") {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let len = fs::metadata(&path).map_err(refuse_io)?.len() as usize;
+    let Ok((_, end)) = journal::read_live_lines(&name, &path) else {
+        return Ok(());
+    };
+    if end == len {
         return Ok(());
     }
-    let end = bytes
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map(|at| at + 1)
-        .unwrap_or(0);
     let file = OpenOptions::new()
         .write(true)
         .open(&path)
@@ -116,7 +118,7 @@ fn cut_torn_end(root: &Path) -> Result<(), Reason> {
     fsync_file(&path)?;
     tracing::warn!(
         bundle_path = %path.display(),
-        cut_bytes = bytes.len() - end,
+        cut_bytes = len - end,
         "cut a torn journal record a crash left"
     );
     Ok(())

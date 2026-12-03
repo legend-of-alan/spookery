@@ -4,6 +4,7 @@ use crate::Reason;
 
 pub(crate) mod durability;
 pub(crate) mod journal;
+pub(crate) mod line;
 pub mod lock;
 pub(crate) mod records;
 pub(crate) mod recovery;
@@ -21,7 +22,7 @@ pub(crate) use writer::{
 /// Rules version stamped on every save and every round.
 /// A different version is refused.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub const RULES_REV: u64 = 38;
+pub const RULES_REV: u64 = 39;
 
 pub(crate) fn check_rules_rev(rev: u64) -> Result<(), Reason> {
     if rev == RULES_REV {

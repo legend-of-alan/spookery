@@ -31,21 +31,23 @@ async fn the_player_tries_to_say(world: &mut World, text: String) {
     world.player_added = added;
 }
 
-/// Rewrites the last live record without resealing it, so its chain hash no longer covers it.
+/// Rewrites the last live record and keeps its stored check, so the chain the table last wrote
+/// no longer ends the journal.
 #[when(expr = "the last journal record is changed under the table")]
 fn the_last_journal_record_is_changed(world: &mut World) {
     let path = spookery_engine::testing::journal::find_live_bundle(host::find_pack(world))
         .unwrap_or_else(|| panic!("no live bundle"));
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read bundle: {err}"));
-    let last = text
-        .lines()
-        .last()
-        .unwrap_or_else(|| panic!("empty bundle"));
-    let mut record: Value = serde_json::from_str(last).unwrap_or_else(|err| panic!("{err}"));
-    record["state_hash"] = Value::from("changed");
-    let changed = text.replacen(last, &record.to_string(), 1);
-    assert_ne!(changed, text);
-    fs::write(&path, changed).unwrap_or_else(|err| panic!("write bundle: {err}"));
+    spookery_engine::testing::journal::edit_live_text(&path, |text| {
+        let last = text
+            .lines()
+            .last()
+            .unwrap_or_else(|| panic!("empty bundle"));
+        let mut record: Value = serde_json::from_str(last).unwrap_or_else(|err| panic!("{err}"));
+        record["rows"]["world_time"] = Value::from(1);
+        let changed = text.replacen(last, &record.to_string(), 1);
+        assert_ne!(changed, text);
+        changed
+    });
 }
 
 /// Reads the clock from the host status, which shows the host's world in memory, not the journal.

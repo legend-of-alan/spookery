@@ -71,17 +71,25 @@ impl<K: Ord + Clone> Entries for BTreeSet<K> {
 /// A key whose entry belongs to one entity: that entity's id, or the pair of it and an entry id.
 pub trait EntityKey<Id> {
     fn entity_id(&self) -> &Id;
+    /// The entry id within the entity's row, for a key of a pair.
+    fn entry_id(&self) -> Option<&str>;
 }
 
 impl<Id> EntityKey<Id> for Id {
     fn entity_id(&self) -> &Id {
         self
     }
+    fn entry_id(&self) -> Option<&str> {
+        None
+    }
 }
 
 impl<Id> EntityKey<Id> for (Id, String) {
     fn entity_id(&self) -> &Id {
         &self.0
+    }
+    fn entry_id(&self) -> Option<&str> {
+        Some(&self.1)
     }
 }
 
@@ -91,8 +99,9 @@ pub trait History<Id> {
     fn undo_to(&mut self, change_no: u64);
     /// An accept: drop every inverse, so nothing rolls the value back past here.
     fn clear(&mut self);
-    /// The entity of each entry changed since the last accept, each once.
-    fn list_changed_entity_ids(&self) -> BTreeSet<Id>;
+    /// The entity, and the entry id when the key has one, of each entry changed since the last
+    /// accept, each once.
+    fn list_changed_entries(&self) -> BTreeSet<(Id, Option<String>)>;
 }
 
 /// One component's value, and beside it the inverse of each change made since the last accept,
@@ -160,9 +169,10 @@ where
         self.history.clear();
     }
 
-    fn list_changed_entity_ids(&self) -> BTreeSet<Id> {
+    fn list_changed_entries(&self) -> BTreeSet<(Id, Option<String>)> {
         let keys = self.history.iter().map(|(_, inverse)| &inverse.key);
-        keys.map(|key| key.entity_id().clone()).collect()
+        keys.map(|key| (key.entity_id().clone(), key.entry_id().map(str::to_string)))
+            .collect()
     }
 }
 

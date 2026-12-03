@@ -42,7 +42,7 @@ Feature: The rules check plays rounds again
     Given a docks table
     And each journal line holds 3 rounds
     When a session plays 4 rounds and is killed
-    And round 1's first recorded effect is changed
+    And what round 1 showed is changed in its record
     And the operator tries a round
     Then the command exits 0
     And spook round says once that the rules check failed at round 1
@@ -60,8 +60,8 @@ Feature: The rules check plays rounds again
     And a line of stdout says "rounds 2-3 were not rules-checked"
 
   Scenario: Divergence is named by verify and by spook round
-    Given recorded effects that differ from the rules check
-    Then spook verify names the round and the first differing effect
+    Given a recorded round that showed other than the rules check
+    Then spook verify names the round and that what it showed differed
     When the operator tries a round
     Then the command exits 0
     And spook round says once that the rules check failed at round 1
