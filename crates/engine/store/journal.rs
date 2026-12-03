@@ -215,9 +215,10 @@ pub(crate) fn read_tip(pack: &Path, state_rev: u64, round_index: u64) -> Result<
         let (lines, _) = read_live_lines(&bundle, &path)?;
         let mut cursor = Cursor::unread();
         let mut text = Vec::new();
-        for (stored, _) in &lines {
+        for (at, (stored, _)) in lines.iter().enumerate() {
+            let line = cursor.name_line(at);
             line::skim(stored.trim_end(), &mut cursor)
-                .map_err(|err| name_line_error(&bundle, err))?;
+                .map_err(|err| name_line_error(&bundle, &line, err))?;
             text.extend(stored.as_bytes());
         }
         if let Some((_, check)) = lines.last() {
@@ -339,8 +340,8 @@ pub(crate) fn read_bundle_entries(
 ) -> Result<Vec<records::Record>, Error> {
     let mut cursor = Cursor::unread();
     let mut entries = Vec::new();
-    for (stored, check) in read_bundle_lines(bundle, path)? {
-        let mut entry = decode_line(bundle, stored.trim_end(), &mut cursor)?;
+    for (at, (stored, check)) in read_bundle_lines(bundle, path)?.into_iter().enumerate() {
+        let mut entry = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
         if let records::Record::Change(record) = &mut entry {
             record.check = check;
         }
@@ -394,21 +395,29 @@ fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
     })
 }
 
-fn decode_line(bundle: &str, stored: &str, cursor: &mut Cursor) -> Result<records::Record, Error> {
-    line::decode(stored, cursor).map_err(|error| name_line_error(bundle, error))
+fn decode_line(
+    bundle: &str,
+    at: usize,
+    stored: &str,
+    cursor: &mut Cursor,
+) -> Result<records::Record, Error> {
+    let line = cursor.name_line(at);
+    line::decode(stored, cursor).map_err(|error| name_line_error(bundle, &line, error))
 }
 
-/// The journal error of a line of `bundle` that does not read.
-fn name_line_error(bundle: &str, error: DecodeError) -> Error {
+/// The journal error of `line` of `bundle`, which does not read.
+fn name_line_error(bundle: &str, line: &str, error: DecodeError) -> Error {
     match error {
         DecodeError::RulesRev => Error::new(
             Path::new(bundle),
             Reason::RulesRevMismatch,
             "written by older rules",
         ),
-        DecodeError::Diverged(detail) => {
-            Error::new(Path::new(bundle), Reason::JournalDiverged, &detail)
-        }
+        DecodeError::Diverged(detail) => Error::new(
+            Path::new(bundle),
+            Reason::JournalDiverged,
+            &format!("{line}: {detail}"),
+        ),
     }
 }
 
@@ -629,7 +638,7 @@ mod tests {
         };
         assert_eq!(lines[0].1, line::compute_check(&first.chain, "blake2s:dd"));
         assert!(
-            frames.len() * 2 < text.len(),
+            frames.len() < text.len(),
             "{} of {}",
             frames.len(),
             text.len()
@@ -640,6 +649,20 @@ mod tests {
         let last = frames.len() - 9;
         frames[last] ^= 0xff;
         assert!(line::decode_frames(&frames[..frames.len() - 8]).is_err());
+    }
+
+    #[test]
+    fn each_frame_inflates_against_only_the_bundle_text_before_it() {
+        use std::io::Read as _;
+        let text = include_str!("../fixtures/round.jsonl");
+        let first = format!("{}\n", text.lines().next().unwrap());
+        let frame = line::encode_frame(&[], first.as_bytes(), "0011223344556677").unwrap();
+        let header = frame.iter().position(|byte| byte & 0x80 == 0).unwrap() + 1;
+        let mut inflated = String::new();
+        flate2::read::DeflateDecoder::new(&frame[header + 8..])
+            .read_to_string(&mut inflated)
+            .unwrap();
+        assert_eq!(inflated, first);
     }
 
     #[test]

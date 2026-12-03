@@ -147,6 +147,18 @@ Feature: A hand edit waits for migrate
     And the shop has 2 lamp oil
     And spook verify passes
 
+  Scenario: A crash before migrate restores the save heals on the next start
+    Given a docks table
+    And checkpoints are taken every 2 rounds
+    When the operator plays 2 rounds
+    And the shop's lamp oil is hand edited to 2
+    And the operator runs migrate
+    And a crash left the hand edited save in place of the checkpoint
+    And the operator tries a round
+    Then the command exits 0
+    And the shop has 2 lamp oil
+    And spook verify passes
+
   Scenario: A hand edit behind the journal tip is refused
     Given a docks table
     And checkpoints are taken every 2 rounds

@@ -27,7 +27,8 @@ Feature: Startup repairs the journal and verify finds any edit
     Examples:
       | rounds | edit                                            | command      | edited_part                   |
       | 4      | one record in a closed bundle is changed        | verify       | that bundle                   |
-      | 5      | one record in the live bundle is changed        | quick verify | that bundle                   |
+      | 5      | one record in the live bundle is changed        | quick verify | that record                   |
+      | 5      | one record in the live bundle is changed        | verify       | that record                   |
       | 6      | the first closed checkpoint snapshot is changed | verify       | that bundle                   |
       | 2      | the shop's lamp oil is hand edited to 2         | verify       | the first differing save line |
       | 2      | the shop's lamp oil is hand edited to 2         | quick verify | the first differing save line |

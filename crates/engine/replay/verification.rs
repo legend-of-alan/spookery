@@ -200,11 +200,11 @@ fn check_bundle_end(
     Ok(end)
 }
 
-/// `err`, with a divergence's detail naming `bundle`.
+/// `err`, with a divergence's detail naming `bundle` after the line it names.
 fn name_bundle(err: replay::Error, bundle: &str) -> replay::Error {
     match err {
         replay::Error::Diverged(mut diverged) => {
-            diverged.detail = format!("{bundle}: {}", diverged.detail);
+            diverged.detail = format!("{} in {bundle}", diverged.detail);
             diverged.into()
         }
         err => err,

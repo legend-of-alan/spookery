@@ -223,6 +223,12 @@ pub mod journal {
         live
     }
 
+    /// The records of the bundle at `path`, in file order.
+    pub fn read_bundle(path: &Path) -> Vec<Record> {
+        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
+        read_bundle_entries(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail))
+    }
+
     /// The stored text of the live bundle at `path`, as JSONL.
     pub fn read_live_text(path: &Path) -> String {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();

@@ -10,6 +10,8 @@ use crate::session::Session;
 use crate::store::durability;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
+use crate::store::records;
+use crate::store::rows;
 use crate::store::save;
 use crate::Reason;
 
@@ -136,6 +138,36 @@ pub(crate) fn load_tip_unchecked(
     Ok(replay::into_instance(session))
 }
 
+/// Whether `text`, a save at the checkpoint `state_rev` that differs from it, is a hand edit
+/// that the migrate line after the checkpoint already holds: migrate wrote its line, then a crash
+/// came before it put the checkpoint back. Putting that line's rows in gives the same save from
+/// `text` as from the checkpoint.
+fn is_left_by_migrate(pack: &Path, text: &str, state_rev: u64) -> Result<bool, replay::Error> {
+    let entries = journal::read_records(pack)?;
+    let migrate = entries.iter().find_map(|entry| match entry {
+        records::Record::Change(line)
+            if line.state_rev_before == state_rev && line.rounds.is_empty() =>
+        {
+            Some(line)
+        }
+        _ => None,
+    });
+    let Some(migrate) = migrate else {
+        return Ok(false);
+    };
+    let Ok(bytes) = journal::read_save(&journal::build_checkpoint_path(pack, state_rev)) else {
+        return Ok(false);
+    };
+    let checkpoint = save::parse_bytes(&bytes)?;
+    let put_in = |save: crate::game::Save| {
+        let save = rows::apply(save, &migrate.rows, &migrate.entries).ok()?;
+        save::emit(&save).ok()
+    };
+    Ok(put_in(checkpoint).is_some_and(|from_checkpoint| {
+        save::parse(text).ok().and_then(put_in) == Some(from_checkpoint)
+    }))
+}
+
 fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
     let Some(latest_checkpoint_ref) = journal::read_latest_checkpoint_ref(pack)? else {
         return Ok(());
@@ -148,12 +180,16 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
             }
             if let Ok(text) = std::str::from_utf8(&bytes) {
                 if let Ok(file_save) = save::parse(text) {
-                    if file_save.state_rev == latest_checkpoint_ref.state_rev
+                    let at_checkpoint = file_save.state_rev == latest_checkpoint_ref.state_rev;
+                    let is_hand_edit = at_checkpoint
                         || save::emit(&file_save)
                             .map(|emitted| emitted.into_bytes())
                             .ok()
                             .as_deref()
-                            != Some(bytes.as_slice())
+                            != Some(bytes.as_slice());
+                    let state_rev = latest_checkpoint_ref.state_rev;
+                    if is_hand_edit
+                        && !(at_checkpoint && is_left_by_migrate(pack, text, state_rev)?)
                     {
                         return Ok(());
                     }

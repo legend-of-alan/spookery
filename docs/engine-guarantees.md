@@ -56,7 +56,9 @@ The journal is a hash chain of bundle files. Each line's hash covers its own
 bytes and the previous line's hash, and is worked out on read, not stored. The
 first line of a bundle states the chain, `state_rev` and `round_index` it starts
 at. The live bundle (`.frames`) stores each line deflated against the bundle so
-far, with a 16-hex check of its chain and the save hash it reaches. Closed
+far and nothing else, so the format holds no built-in dictionary, with a
+16-hex check of its chain and the save hash it reaches. A line that does not
+read is named by its number and the `state_rev` and round before it. Closed
 bundles stay as gzip-compressed JSONL with no checks: the checkpoint that ends
 each one, and the next bundle's starting chain, prove them. A live bundle whose
 checkpoint matches `save.yaml` is closed on the next open
@@ -85,7 +87,8 @@ checks the chain and replays only the latest bundle from the snapshot it starts
 at. Startup uses that same snapshot and the live bundle, and does not open a
 closed bundle. Verify names the line and the first save line that
 differs when a line's rows do not reach its hash. An edit in a closed bundle fails
-verification and names that bundle. A journal nobody
+verification and names that bundle. An edit in the live bundle names the
+`state_rev` and round whose check it breaks, and the bundle. A journal nobody
 edited passes verify. Verify leaves the pack
 unchanged.
 
@@ -123,6 +126,9 @@ or drops, each modifier it drops and each pending action whose rule is gone.
 It prints `rounds A-B were not rules-checked` for the rounds no check can play
 again. Migrate may carry a hand edit of the latest checkpoint in `save.yaml`:
 the edit goes in the line as rows, and `save.yaml` goes back to the checkpoint.
+If the engine stops after the line lands and before `save.yaml` goes back, the
+next open sees that the hand edit is the one the line carries and builds
+`save.yaml` again from the journal.
 A hand edit made while the journal has rounds past `save.yaml` is refused with
 `HAND_EDIT`, and migrate writes nothing. Before round 1, migrate builds the
 starting save again from the pack and commits it the same way. Opening a pack
@@ -145,8 +151,11 @@ A player reads a note only when it is left to that character or lies where
 they stand, and never sees a flag. Saying a note's words does not leave the
 note to anyone else. Dice faces,
 an attempt's among them, go to the GM. The player hears success, partial, or miss, and does not see those faces. An NPC's roll sends
-the player no roll line. Host status shows the meter rows, since the journal keeps
-no past effects to list. The player's resume leaves host-only rows out. The resume digest shows only notes the view shows. A place lists only its own stock.
+the player no roll line. Host status shows the host-only trace. The journal
+keeps a hash of each round's effects, not the effects, so status plays the
+rounds since the last line that moved `pack_rev` again to list them, and lists
+none while the pack files differ from the tip's `pack_rev`. The player's
+resume leaves that trace out. The resume digest shows only notes the view shows. A place lists only its own stock.
 
 Tested in `features/seats/one_gm_and_three_players.feature`,
 `features/rolls/the_player_sees_success_and_the_gm_sees_faces.feature`,

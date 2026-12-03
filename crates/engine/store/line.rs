@@ -13,6 +13,7 @@
 use std::io::Write as _;
 
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 
 use crate::intent::Intent;
@@ -51,6 +52,20 @@ impl Cursor {
     pub(crate) fn unread() -> Self {
         Self::default()
     }
+
+    /// The line at 0-based `at` of a bundle, which follows this cursor, as a reader names it:
+    /// its number, and the `state_rev` and round the bundle had come to before it.
+    pub(crate) fn name_line(&self, at: usize) -> String {
+        if self.has_line {
+            let (state_rev, round_index) = (self.state_rev, self.round_index);
+            format!(
+                "line {} after state_rev {state_rev} round {round_index}",
+                at + 1
+            )
+        } else {
+            format!("line {}", at + 1)
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -70,8 +85,7 @@ struct StoredCheckpoint {
     state_hash: String,
 }
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Default, Serialize)]
 struct StoredRound {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     presence_players: Option<u32>,
@@ -87,8 +101,7 @@ struct StoredRound {
     shown: String,
 }
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Default, Serialize)]
 struct Stored {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     start: Option<Start>,
@@ -100,6 +113,94 @@ struct Stored {
     rows: Rows,
     #[serde(default, skip_serializing_if = "Entries::is_empty")]
     entries: Entries,
+}
+
+/// How much of a stored line a read builds. Each depth reads the same fields and moves the cursor
+/// the same way. `Whole` builds the rows, entries and intents too, and `Header` only the header
+/// rows the cursor needs.
+trait Depth {
+    type Rows: DeserializeOwned + Default;
+    type Entries: DeserializeOwned + Default;
+    type Intents: DeserializeOwned + Default;
+    fn into_rows(rows: Self::Rows) -> Rows;
+    fn into_entries(entries: Self::Entries) -> Entries;
+    fn into_intents(intents: Self::Intents) -> Vec<Intent>;
+}
+
+/// Every field of a line, for replay and verification.
+struct Whole;
+
+impl Depth for Whole {
+    type Rows = Rows;
+    type Entries = Entries;
+    type Intents = Vec<Intent>;
+    fn into_rows(rows: Rows) -> Rows {
+        rows
+    }
+    fn into_entries(entries: Entries) -> Entries {
+        entries
+    }
+    fn into_intents(intents: Vec<Intent>) -> Vec<Intent> {
+        intents
+    }
+}
+
+/// Only what the cursor keeps, for the writer that appends after the live bundle.
+struct Header;
+
+/// The header rows of a line's rows, the others left unread.
+#[derive(Default, Deserialize)]
+struct HeaderRows {
+    state_rev: Option<serde_json::Value>,
+    round_index: Option<serde_json::Value>,
+}
+
+impl Depth for Header {
+    type Rows = HeaderRows;
+    type Entries = IgnoredAny;
+    type Intents = IgnoredAny;
+    fn into_rows(rows: HeaderRows) -> Rows {
+        let header = [
+            ("state_rev", rows.state_rev),
+            ("round_index", rows.round_index),
+        ];
+        (header.into_iter())
+            .filter_map(|(key, value)| Some((key.to_string(), value?)))
+            .collect()
+    }
+    fn into_entries(_: IgnoredAny) -> Entries {
+        Entries::new()
+    }
+    fn into_intents(_: IgnoredAny) -> Vec<Intent> {
+        Vec::new()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, bound = "")]
+struct ReadRound<D: Depth> {
+    presence_players: Option<u32>,
+    actors_present: Option<Vec<ActorId>>,
+    last_round_at: Option<String>,
+    #[serde(default)]
+    intents: D::Intents,
+    #[serde(default)]
+    fast_forward: bool,
+    #[serde(default)]
+    shown: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, bound = "")]
+struct Read<D: Depth> {
+    start: Option<Start>,
+    checkpoint: Option<StoredCheckpoint>,
+    #[serde(default)]
+    rounds: Vec<ReadRound<D>>,
+    #[serde(default)]
+    rows: D::Rows,
+    #[serde(default)]
+    entries: D::Entries,
 }
 
 /// The stored text of `record`, without a newline, after the line `cursor` has come to. It
@@ -183,19 +284,41 @@ impl From<&str> for DecodeError {
 /// The record `text` stores, after the line `cursor` has come to, with its chain hashes filled.
 /// It moves `cursor` past it.
 pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
+    read::<Whole>(text, cursor)
+}
+
+/// The error of `text`, a line that does not read as `Read<D>`, with the path to the field it
+/// stops at. It reads the line again only to find that path, so a line that reads pays nothing.
+fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
     let mut de = serde_json::Deserializer::from_str(text);
-    let stored: Stored = match serde_path_to_error::deserialize(&mut de) {
+    match serde_path_to_error::deserialize::<_, Read<D>>(&mut de) {
+        Err(err) => err.to_string(),
+        Ok(_) => err.to_string(),
+    }
+}
+
+/// Move `cursor` past the stored line `text` as `decode` does, building only the header rows of
+/// its record.
+pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
+    read::<Header>(text, cursor).map(drop)
+}
+
+/// The record `text` stores to depth `D`, after the line `cursor` has come to. It moves `cursor`
+/// past it.
+fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
+    let stored: Read<D> = match serde_json::from_str(text) {
         Ok(stored) => stored,
         Err(_) if is_other_rules_rev(text) => return Err(DecodeError::RulesRev),
-        Err(err) => return Err(err.to_string().into()),
+        Err(err) => return Err(name_field_error::<D>(text, err).into()),
     };
     open_bundle(stored.start, cursor)?;
     let prev = cursor.chain.clone();
     let chain = hash_chain(&prev, text);
     let record = match stored.checkpoint {
         Some(checkpoint) => {
-            let is_empty = stored.rounds.is_empty() && stored.rows.is_empty();
-            if !is_empty || !stored.entries.is_empty() {
+            let (rows, entries) = (D::into_rows(stored.rows), D::into_entries(stored.entries));
+            let is_empty = stored.rounds.is_empty() && rows.is_empty();
+            if !is_empty || !entries.is_empty() {
                 return Err("checkpoint: a checkpoint line holds nothing else".into());
             }
             if checkpoint.state_rev != cursor.state_rev
@@ -218,7 +341,7 @@ pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeEr
                 next.round_index += 1;
                 rounds.push(decode_round(round, &mut next));
             }
-            let mut rows = stored.rows;
+            let mut rows = D::into_rows(stored.rows);
             for (key, derived) in derive_header(cursor, rounds.len()) {
                 rows.entry(key.to_string()).or_insert(derived.into());
             }
@@ -235,7 +358,7 @@ pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeEr
                 state_rev_after,
                 rounds,
                 rows,
-                entries: stored.entries,
+                entries: D::into_entries(stored.entries),
                 prev: prev.clone(),
                 chain: chain.clone(),
                 ..ChangeRecord::default()
@@ -302,63 +425,6 @@ pub(crate) fn is_checkpoint(text: &str) -> bool {
     serde_json::from_str::<Probe>(text).is_ok_and(|probe| probe.checkpoint.is_some())
 }
 
-/// Move `cursor` past the stored line `text` as `decode` does, reading only what the cursor
-/// keeps: the start, the presence and time of each round, and the header rows.
-pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
-    #[derive(Deserialize)]
-    struct Skimmed {
-        start: Option<Start>,
-        checkpoint: Option<serde::de::IgnoredAny>,
-        #[serde(default)]
-        rounds: Vec<SkimmedRound>,
-        #[serde(default)]
-        rows: SkimmedRows,
-    }
-    #[derive(Deserialize)]
-    struct SkimmedRound {
-        presence_players: Option<u32>,
-        actors_present: Option<Vec<ActorId>>,
-        last_round_at: Option<String>,
-    }
-    #[derive(Default, Deserialize)]
-    struct SkimmedRows {
-        state_rev: Option<u64>,
-        round_index: Option<u64>,
-    }
-    let skimmed: Skimmed = match serde_json::from_str(text) {
-        Ok(skimmed) => skimmed,
-        Err(_) if is_other_rules_rev(text) => return Err(DecodeError::RulesRev),
-        Err(err) => return Err(err.to_string().into()),
-    };
-    open_bundle(skimmed.start, cursor)?;
-    let chain = hash_chain(&cursor.chain, text);
-    if skimmed.checkpoint.is_none() {
-        let mut next = cursor.clone();
-        let rounds = skimmed.rounds.len() as u64;
-        for round in skimmed.rounds {
-            next.round_index += 1;
-            decode_round(
-                StoredRound {
-                    presence_players: round.presence_players,
-                    actors_present: round.actors_present,
-                    last_round_at: round.last_round_at,
-                    ..StoredRound::default()
-                },
-                &mut next,
-            );
-        }
-        if let Some(round_index) = skimmed.rows.round_index {
-            next.round_index = round_index;
-        }
-        let state_rev = skimmed.rows.state_rev;
-        next.state_rev = state_rev.unwrap_or(cursor.state_rev + rounds.max(1));
-        *cursor = next;
-    }
-    cursor.has_line = true;
-    cursor.chain = chain;
-    Ok(())
-}
-
 /// The header rows a line with `rounds` rounds after `cursor` writes, which its text leaves out
 /// when it holds them: `state_rev` one past the line before per round, or one for a migrate, and
 /// `round_index` past each round.
@@ -393,7 +459,7 @@ fn encode_round(round: &RoundRecord, cursor: &mut Cursor) -> StoredRound {
     stored
 }
 
-fn decode_round(stored: StoredRound, cursor: &mut Cursor) -> RoundRecord {
+fn decode_round<D: Depth>(stored: ReadRound<D>, cursor: &mut Cursor) -> RoundRecord {
     if let Some(players) = stored.presence_players {
         cursor.presence_players = players;
     }
@@ -408,7 +474,7 @@ fn decode_round(stored: StoredRound, cursor: &mut Cursor) -> RoundRecord {
         presence_players: cursor.presence_players,
         actors_present: cursor.actors_present.clone(),
         last_round_at: cursor.last_round_at.clone(),
-        intents: stored.intents,
+        intents: D::into_intents(stored.intents),
         fast_forward: stored.fast_forward,
         shown: stored.shown,
         ..RoundRecord::default()
@@ -418,7 +484,7 @@ fn decode_round(stored: StoredRound, cursor: &mut Cursor) -> RoundRecord {
 /// The cursor before the line `text`, which starts a bundle.
 #[cfg(feature = "testing")]
 pub(crate) fn read_start(text: &str) -> Option<Cursor> {
-    let start = serde_json::from_str::<Stored>(text).ok()?.start?;
+    let start = serde_json::from_str::<Read<Header>>(text).ok()?.start?;
     Some(Cursor::new(
         start.rules_rev,
         start.state_rev,
@@ -444,11 +510,6 @@ pub fn compute_check(chain: &str, state_hash: &str) -> String {
     crate::store::records::compute_short_hash(&bytes)
 }
 
-/// Text every live bundle deflates against before its own, so its first line is short too.
-const SEED: &[u8] = br#"{"start":{"rules_rev":39,"state_rev":0,"round_index":0,"chain":"blake2s:"},"rounds":[{"presence_players":1,"actors_present":[],"last_round_at":"2026-01-01T00:00:00Z","intents":[{"id":"","round_index":0,"actor":"","source":"player","verb":"","target":{},"args":{},"rationale_code":""}],"fast_forward":true,"shown":""}],"rows":{"acts.":{"last_act_round":0,"idle_acts_this_window":0,"live_acts_this_window":0},"state_rev":0,"world_time":0},"entries":{"notes.world":{}}}
-{"checkpoint":{"round_index":0,"state_rev":0,"state_hash":"blake2s:"}}
-"#;
-
 /// How much of the text before a frame it deflates against: deflate's whole window.
 const WINDOW: usize = 32 * 1024;
 
@@ -458,9 +519,12 @@ const WINDOW: usize = 32 * 1024;
 pub(crate) fn encode_frame(before: &[u8], line: &[u8], check: &str) -> Result<Vec<u8>, Reason> {
     let check = parse_check(check).ok_or(Reason::Schema)?;
     let mut deflate = Compress::new(Compression::new(6), false);
-    deflate
-        .set_dictionary(&build_dictionary(before))
-        .map_err(|_| Reason::Schema)?;
+    let dictionary = build_dictionary(before);
+    if !dictionary.is_empty() {
+        deflate
+            .set_dictionary(dictionary)
+            .map_err(|_| Reason::Schema)?;
+    }
     let mut data = Vec::with_capacity(line.len() + 64);
     loop {
         let read = deflate.total_in() as usize;
@@ -500,7 +564,7 @@ pub(crate) fn decode_frames(bytes: &[u8]) -> Result<(Vec<(String, String)>, usiz
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        let line = inflate(&mut inflater, &build_dictionary(&text), &payload[8..])
+        let line = inflate(&mut inflater, build_dictionary(&text), &payload[8..])
             .ok_or_else(|| format!("frame {}: it does not inflate", lines.len() + 1))?;
         let is_line = line.ends_with(b"\n") && !line[..line.len() - 1].contains(&b'\n');
         let line = String::from_utf8(line)
@@ -540,18 +604,16 @@ fn is_checkpoint_bytes(line: &[u8]) -> bool {
     std::str::from_utf8(line).is_ok_and(is_checkpoint)
 }
 
-/// The last `WINDOW` bytes of the seed and then `before`.
-fn build_dictionary(before: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    if before.len() >= WINDOW {
-        return before[before.len() - WINDOW..].into();
-    }
-    let seed = &SEED[SEED.len().saturating_sub(WINDOW - before.len())..];
-    [seed, before].concat().into()
+/// The last `WINDOW` bytes of `before`, the bundle text a frame deflates against.
+fn build_dictionary(before: &[u8]) -> &[u8] {
+    &before[before.len().saturating_sub(WINDOW)..]
 }
 
 fn inflate(inflater: &mut Decompress, dictionary: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     inflater.reset(false);
-    inflater.set_dictionary(dictionary).ok()?;
+    if !dictionary.is_empty() {
+        inflater.set_dictionary(dictionary).ok()?;
+    }
     let mut out = Vec::with_capacity(data.len() * 8 + 64);
     loop {
         let read = inflater.total_in() as usize;

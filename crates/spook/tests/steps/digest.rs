@@ -22,6 +22,13 @@ const PRINTOUT_END: &str = "meter mira shop_day ";
 
 const DOOR_NOTE: &str = "effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"place\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}";
 
+const HOST: &str = "\
+effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"place\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}
+meter rowan assassination_debt 2 6
+meter place:docks_shop comfort 2 3
+meter mira shop_day 1 1
+";
+
 #[when(expr = "thirteen rounds pass")]
 async fn thirteen_rounds_pass(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
@@ -41,9 +48,9 @@ fn the_host_text_lists_the_meters(world: &mut World) {
     assert_eq!(world.stdout, METERS);
 }
 
-#[then(expr = "the host text lists the meters only")]
-fn the_host_text_lists_the_meters_only(world: &mut World) {
-    assert_eq!(world.stdout, METERS);
+#[then(expr = "the host text lists the door note")]
+fn the_host_text_lists_the_door_note(world: &mut World) {
+    assert_eq!(world.stdout, HOST);
     let pack = host::find_pack(world);
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
     assert_eq!(now.round_index, 13);
@@ -161,9 +168,9 @@ async fn closes_the_seat(world: &mut World, actor: String) {
     .await;
 }
 
-#[then(expr = "the status lists no effects")]
-fn the_status_lists_no_effects(world: &mut World) {
-    assert!(!world.stdout.contains("effect "), "{}", world.stdout);
+#[then(expr = "the status lists the door note")]
+fn the_status_lists_the_door_note(world: &mut World) {
+    assert!(world.stdout.contains(DOOR_NOTE), "{}", world.stdout);
 }
 
 #[then(expr = "the host printed the door note exactly once")]

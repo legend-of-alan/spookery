@@ -69,6 +69,17 @@ pub(crate) fn run(
     save: Save,
     defs: Arc<PackDefs>,
 ) -> Result<(), Failure> {
+    run_with(lines, save, defs, &mut |_| {})
+}
+
+/// `run`, handing each round it plays again to `on_round` with what it showed, before the line
+/// keeps only the hash of it.
+pub(crate) fn run_with(
+    lines: &[records::Record],
+    save: Save,
+    defs: Arc<PackDefs>,
+    on_round: &mut dyn FnMut(&RoundRecord),
+) -> Result<(), Failure> {
     let mut instance = game::Instance::new(save, defs);
     for line in lines {
         let records::Record::Change(line) = line else {
@@ -90,7 +101,7 @@ pub(crate) fn run(
             PendingLine::new(instance.world()).map_err(|code| fail(None, code.to_string()))?;
         for recorded in &line.rounds {
             let round_index = Some(recorded.round_index);
-            check_round(&mut instance, &mut pending, recorded)
+            check_round(&mut instance, &mut pending, recorded, on_round)
                 .map_err(|detail| fail(round_index, detail))?;
         }
         let built = pending.build_line(instance.world());
@@ -124,6 +135,7 @@ fn check_round(
     instance: &mut game::Instance,
     pending: &mut PendingLine,
     recorded: &RoundRecord,
+    on_round: &mut dyn FnMut(&RoundRecord),
 ) -> Result<(), String> {
     let (defs, mut world) = instance.split_mut();
     if world.round_index + 1 != recorded.round_index {
@@ -144,6 +156,7 @@ fn check_round(
         |round, time, queue| {
             let replayed = record::take_round(round, time, queue, recorded.fast_forward);
             counts = (replayed.effects.len(), replayed.refused.len());
+            on_round(&replayed);
             pending.push(&mut round.world, replayed)
         },
     );

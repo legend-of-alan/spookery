@@ -261,11 +261,35 @@ pub(crate) fn with_lock(session: session::Session<()>, guard: PackGuard) -> sess
     session.with_lock(guard)
 }
 
-/// The host's digest text for `session`: its meter rows. A journal line keeps only the hash of
-/// what its rounds showed, so no effect row is read back from it.
+/// The host's digest text for `session`: the effect rows of every round since the last line that
+/// moved `pack_rev`, which the rules play again because a line keeps only the hash of what its
+/// rounds showed, then its meter rows. When the pack files no longer hash to the tip's
+/// `pack_rev`, or no round is past that line, it lists the meter rows only and plays nothing.
 pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
-    journal::read_checked_records(session.root()).map_err(|error| error.reason)?;
-    Ok(session.render_effects_and_meters(&[]))
+    let root = session.root();
+    journal::read_checked_records(root).map_err(|error| error.reason)?;
+    let mut played = Vec::new();
+    if crate::loader::hash(root)? == session.world().pack_rev {
+        let read_base = || verification::read_base(root);
+        let stretch = rules_check::find_stretch(root, None, read_base).map_err(Reason::from)?;
+        let has_round = |lines: &[records::Record]| {
+            (lines.iter()).any(
+                |line| matches!(line, records::Record::Change(line) if !line.rounds.is_empty()),
+            )
+        };
+        if let Some(stretch) = stretch.filter(|stretch| has_round(&stretch.lines)) {
+            let defs = std::sync::Arc::clone(session.defs());
+            let mut keep = |round: &records::RoundRecord| {
+                let effects = round.effects.iter().cloned();
+                played.extend(effects.map(|effect| (round.round_index, effect)));
+            };
+            let _ = checker::run_with(&stretch.lines, stretch.save, defs, &mut keep);
+        }
+    }
+    let effects: Vec<_> = (played.iter())
+        .map(|(round_index, effect)| (*round_index, effect))
+        .collect();
+    Ok(session.render_effects_and_meters(&effects))
 }
 
 /// `session` with the rows of each live record past its save put in. The second value is

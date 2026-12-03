@@ -311,10 +311,23 @@ fn one_record_in_the_live_bundle_is_changed(world: &mut World) {
         .and_then(|file| file.to_str())
         .unwrap_or("bundle")
         .to_string();
+    let records = spookery_engine::testing::journal::read_bundle(&path);
+    let mut at = None;
     spookery_engine::testing::journal::edit_live_text(&path, |text| {
-        String::from_utf8(change_payload(&text)).unwrap()
+        let changed = change_payload(&text);
+        at = text
+            .find("\"world_time\":")
+            .map(|end| text[..end].matches('\n').count());
+        String::from_utf8(changed).unwrap()
     });
-    world.scratch = bundle;
+    let at = at.unwrap_or_else(|| panic!("no line holds world_time"));
+    let spookery_engine::testing::journal::Record::Change(line) = &records[at] else {
+        panic!("{bundle} line {at} is not a change line");
+    };
+    let round = line.rounds.last().map(|round| round.round_index);
+    let round = round.unwrap_or_else(|| panic!("{bundle} line {at} holds no round"));
+    let state_rev = line.state_rev_after;
+    world.scratch = format!("state_rev {state_rev} round {round}: state_hash differed");
 }
 
 /// Change a value the chain hash covers, not the stored hash itself.
