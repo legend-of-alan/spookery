@@ -152,6 +152,27 @@ pub mod journal {
         }
     }
 
+    /// Change the hash of what round `round_index` showed, in the journal line that holds it.
+    pub fn change_what_round_showed(pack: &Path, round_index: u64) {
+        let records = read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
+        let line = records.iter().find_map(|record| match record {
+            Record::Change(line) => {
+                let at = (line.rounds.iter()).position(|round| round.round_index == round_index)?;
+                Some((line.rounds.last()?.round_index, at))
+            }
+            Record::Checkpoint(_) => None,
+        });
+        let (last_round, at) = line.unwrap_or_else(|| panic!("no line holds round {round_index}"));
+        rewrite_open_line(pack, &format!("round-{last_round:04}"), |record| {
+            let Record::Change(line) = record else {
+                panic!("the line that holds round {round_index} is not a change line");
+            };
+            let shown_hash = &mut line.rounds[at].shown_hash;
+            assert_ne!(shown_hash, "0000000000000000");
+            *shown_hash = "0000000000000000".to_string();
+        });
+    }
+
     /// Edit the line `key` names in the open bundle, then commit it and every line after it
     /// again with the save hashes the lines were committed with, so the chain holds and only the
     /// edit differs.

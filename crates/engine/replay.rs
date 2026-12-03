@@ -263,7 +263,8 @@ pub(crate) fn with_lock(session: session::Session<()>, guard: PackGuard) -> sess
 /// The host's digest text for `session`: the effect rows of every round since the last line that
 /// moved `pack_rev`, which the rules play again because a line keeps only the hash of what its
 /// rounds showed, then its meter rows. When the pack files no longer hash to the tip's
-/// `pack_rev`, or no round is past that line, it lists the meter rows only and plays nothing.
+/// `pack_rev`, or no round is past that line, it lists the meter rows only and plays nothing. When
+/// a round plays differently from its line, it lists the meter rows only.
 pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
     let root = session.root();
     journal::read_checked_records(root).map_err(|error| error.reason)?;
@@ -281,7 +282,9 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
                 let effects = round.effects.iter().cloned();
                 played.extend(effects.map(|effect| (round.round_index, effect)));
             };
-            let _ = verifier::run_with(&stretch.lines, stretch.save, defs, &mut keep);
+            if verifier::run_with(&stretch.lines, stretch.save, defs, &mut keep).is_err() {
+                played.clear();
+            }
         }
     }
     let effects: Vec<_> = (played.iter())

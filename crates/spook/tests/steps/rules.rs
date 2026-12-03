@@ -80,35 +80,16 @@ async fn a_recorded_round_that_verification_plays_differently(world: &mut World)
     world.pack = Some(pack.clone());
     host::run(world, &["round", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
-    change_what_round_showed(&pack, 1);
+    spookery_engine::testing::journal::change_what_round_showed(&pack, 1);
     world.scratch = "round 1".to_string();
 }
 
 #[when(expr = "what round {int} showed is changed in its record")]
 fn what_round_n_showed_is_changed(world: &mut World, round_index: u64) {
-    change_what_round_showed(host::find_pack(world), round_index);
-}
-
-/// Change the hash of what round `round_index` showed, in the journal line that holds it.
-fn change_what_round_showed(pack: &Path, round_index: u64) {
-    use spookery_engine::testing::journal::{read_records, rewrite_open_line, Record};
-    let records = read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
-    let line = records.iter().find_map(|record| match record {
-        Record::Change(line) => {
-            let at = (line.rounds.iter()).position(|round| round.round_index == round_index)?;
-            Some((line.rounds.last()?.round_index, at))
-        }
-        Record::Checkpoint(_) => None,
-    });
-    let (last_round, at) = line.unwrap_or_else(|| panic!("no line holds round {round_index}"));
-    rewrite_open_line(pack, &format!("round-{last_round:04}"), |entry| {
-        let Record::Change(line) = entry else {
-            panic!("the line that holds round {round_index} is not a change line");
-        };
-        let shown_hash = &mut line.rounds[at].shown_hash;
-        assert_ne!(shown_hash, "0000000000000000");
-        *shown_hash = "0000000000000000".to_string();
-    });
+    spookery_engine::testing::journal::change_what_round_showed(
+        host::find_pack(world),
+        round_index,
+    );
 }
 
 #[then(expr = "spook round says once that verification failed at round {int}")]
