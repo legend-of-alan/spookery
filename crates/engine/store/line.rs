@@ -294,9 +294,11 @@ pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
 /// The record `text` stores to depth `D`, after the line `cursor` has come to. It moves `cursor`
 /// past it.
 fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
+    if !cursor.has_line && is_other_rules_rev(text) {
+        return Err(DecodeError::RulesRev);
+    }
     let stored: DecodedLine<D> = match serde_json::from_str(text) {
         Ok(stored) => stored,
-        Err(_) if is_other_rules_rev(text) => return Err(DecodeError::RulesRev),
         Err(err) => return Err(name_field_error::<D>(text, err).into()),
     };
     start_bundle(stored.start, cursor)?;
@@ -381,9 +383,6 @@ fn is_other_rules_rev(text: &str) -> bool {
 fn start_bundle(start: Option<Start>, cursor: &mut Cursor) -> Result<(), DecodeError> {
     match (start, cursor.has_line) {
         (Some(start), false) => {
-            if crate::store::check_rules_rev(start.rules_rev).is_err() {
-                return Err(DecodeError::RulesRev);
-            }
             *cursor = Cursor::new(start.state_rev, start.round_index, &start.chain);
             Ok(())
         }

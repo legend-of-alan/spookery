@@ -17,7 +17,7 @@ pub(crate) const VERIFIED_REF: &str = "state/journal/verified_ref.json";
 /// The latest checkpoint, written beside the bundles so startup can skip them.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct LatestCheckpoint {
-    /// A file whose `rules_rev` is missing or not `RULES_REV` is refused as `RULES_REV_MISMATCH`.
+    /// A file whose `rules_rev` is not `RULES_REV` is refused as `RULES_REV_MISMATCH`.
     pub rules_rev: u64,
     pub state_rev: u64,
     pub round_index: u64,
@@ -37,13 +37,11 @@ pub(crate) fn read_latest_checkpoint(pack: &Path) -> Result<Option<LatestCheckpo
             "the latest checkpoint could not be read",
         )
     })?;
-    let value: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|err| Error::new(&path, Reason::JournalDiverged, &err.to_string()))?;
-    let rules_rev = value.get("rules_rev").and_then(|rev| rev.as_u64());
-    if let Err(reason) = store::check_rules_rev(rules_rev.unwrap_or(0)) {
+    let latest: LatestCheckpoint = parse_json(LATEST_CHECKPOINT_REF, &text)?;
+    if let Err(reason) = store::check_rules_rev(latest.rules_rev) {
         return Err(Error::new(&path, reason, "written by older rules"));
     }
-    Ok(Some(parse_json(LATEST_CHECKPOINT_REF, &text)?))
+    Ok(Some(latest))
 }
 
 /// The last line a verification passed, or `None` when none has.

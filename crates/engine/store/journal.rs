@@ -42,14 +42,19 @@ pub(crate) fn read_save(path: &Path) -> Result<Vec<u8>, Reason> {
     })
 }
 
-/// The base the journal starts from: `journal/base.yaml`, or `save.yaml` before the first
-/// checkpoint writes it.
+/// The bytes of the base the journal starts from, the file `find_base` names.
 pub(crate) fn read_base(pack: &Path) -> Result<Vec<u8>, Reason> {
-    let base = pack.join(BASE);
-    if base.exists() {
-        return read_save(&base);
+    read_save(&pack.join(find_base(pack)))
+}
+
+/// The file the journal starts from, relative to `pack`: `journal/base.yaml`, or `save.yaml`
+/// before the first checkpoint writes it.
+fn find_base(pack: &Path) -> &'static str {
+    if pack.join(BASE).exists() {
+        BASE
+    } else {
+        save::FILE
     }
-    read_save(&pack.join(save::FILE))
 }
 
 #[derive(Debug)]
@@ -143,8 +148,9 @@ pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<records::Record>, Err
 
 /// The hash of the base, which the first bundle starts its chain at.
 fn hash_base(pack: &Path) -> Result<String, Error> {
-    let bytes = read_base(pack)
-        .map_err(|reason| Error::new(Path::new(BASE), reason, "the base could not be read"))?;
+    let base = find_base(pack);
+    let bytes = read_save(&pack.join(base))
+        .map_err(|reason| Error::new(Path::new(base), reason, "the base could not be read"))?;
     Ok(compute_blake2s_tagged(&bytes))
 }
 
