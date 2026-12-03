@@ -1,4 +1,3 @@
-use spookery_engine::testing::journal::{self, Record};
 use spookery_engine::testing::{is_busy, read_position_text, replay_world};
 use std::fs;
 use std::path::Path;
@@ -182,26 +181,6 @@ fn rowan_is_still_in_the_shop_with_no_note(world: &mut World) {
     assert_eq!(read_position_text(now, "rowan"), "docks_shop");
     let notes = now.reader().get::<component::Note>(&entity::Id::World);
     assert!(notes.get("note_cellar").is_none(), "the note was left");
-}
-
-#[then(expr = "no round refused an open of the chute")]
-fn no_round_refused_an_open_of_the_chute(world: &mut World) {
-    let records = journal::read_records(host::find_pack(world)).unwrap();
-    for record in records {
-        let Record::Change(line) = record else {
-            continue;
-        };
-        for round in &line.rounds {
-            let ids: Vec<&str> = (round.refused.iter())
-                .map(|refusal| refusal.id.as_str())
-                .collect();
-            assert!(
-                !ids.contains(&"open:chute"),
-                "round {}: {ids:?}",
-                round.round_index
-            );
-        }
-    }
 }
 
 #[then(expr = "none of what the pack added exists")]

@@ -1,14 +1,14 @@
 //! The host, the one owner of the session and its seats: connections, commands, say and rounds.
 //! Every message it sends but a hello takes the next `seq` from its one counter.
 
-mod rules_check;
+mod verification;
 
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::mpsc::{Receiver, Sender};
 
 use serde_json::{Map, Value};
-use spookery_engine::{checker, startup, tape, ActorId, Presence, Reason, RecipientLine};
+use spookery_engine::{startup, tape, verifier, ActorId, Presence, Reason, RecipientLine};
 use tokio::sync::{oneshot, watch};
 
 use super::gm::{self, Reply};
@@ -62,8 +62,8 @@ pub(super) enum Request {
         reply: oneshot::Sender<Vec<ServerMessage>>,
     },
     Wake,
-    /// A rules check the host started has run on its own thread.
-    RecordRulesCheck(checker::Verdict),
+    /// A verification the host started has run on its own thread.
+    RecordVerification(verifier::Verdict),
     Stop,
 }
 
@@ -94,10 +94,10 @@ pub(crate) struct Host {
     idle: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<ServerMessage>)>,
-    /// Where a rules check thread sends its result.
+    /// Where a verification thread sends its result.
     requests: Sender<Request>,
-    /// The rules check thread, while one runs. The host starts at most one.
-    check_thread: Option<std::thread::JoinHandle<()>>,
+    /// The verification thread, while one runs. The host starts at most one.
+    verification_thread: Option<std::thread::JoinHandle<()>>,
     out: Box<dyn Write>,
 }
 
@@ -117,7 +117,7 @@ impl Host {
             idle,
             tool_call: None,
             requests,
-            check_thread: None,
+            verification_thread: None,
             out,
         }
     }
@@ -168,7 +168,7 @@ impl Host {
                     let _ = reply.send(messages.unwrap_or_default());
                 }
                 Request::Wake => handled = self.wake(),
-                Request::RecordRulesCheck(verdict) => self.record_rules_check(verdict),
+                Request::RecordVerification(verdict) => self.record_verification(verdict),
                 Request::Stop => {
                     self.seats = Seats::default();
                     return self.close(&rx);
@@ -178,12 +178,12 @@ impl Host {
         }
     }
 
-    /// Wait for the rules check that runs, if one does, then close the session: commit its
-    /// pending line and check the lines past the last check. Other requests are dropped.
+    /// Wait for the verification that runs, if one does, then close the session: commit its
+    /// pending line and verify the lines past the last verified one. Other requests are dropped.
     fn close(mut self, rx: &Receiver<Request>) -> Result<(), Error> {
-        self.wait_for_rules_check(rx);
+        self.wait_for_verification(rx);
         if let Some(failure) = startup::close(&mut self.session).map_err(Error::Reason)? {
-            self.report_rules_check_failure(&failure);
+            self.report_verification_failure(&failure);
         }
         Ok(())
     }
@@ -585,7 +585,7 @@ impl Host {
         if outputs.iter().any(|output| {
             (output.commit.as_ref()).is_some_and(|commit| commit.checkpoint_committed)
         }) {
-            self.start_rules_check();
+            self.start_verification();
         }
     }
 

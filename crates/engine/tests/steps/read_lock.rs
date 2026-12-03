@@ -100,11 +100,11 @@ fn the_writer_holds_a_checkpointing_pack(world: &mut World) {
 #[when(expr = "status peeks while the writer is halfway through appending a round")]
 fn status_peeks_mid_append(world: &mut World) {
     let pack = world.pack().to_path_buf();
-    let before = journal::find_live_bundle(&pack)
+    let before = journal::find_open_bundle(&pack)
         .map(|path| fs::read(path).unwrap().len())
         .unwrap_or(0);
     commit_round(world);
-    let bundle = journal::find_live_bundle(&pack).expect("the round is in a live bundle");
+    let bundle = journal::find_open_bundle(&pack).expect("the round is in an open bundle");
     let full = fs::read(&bundle).unwrap();
     let torn = &full[..before + (full.len() - before) / 2];
     peek_during(

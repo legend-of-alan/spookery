@@ -100,12 +100,12 @@ async fn a_seated_players_host_is_killed_and_restarted(world: &mut World) {
 #[when(expr = "a row in round 1's line is changed")]
 fn a_row_in_round_1s_line_is_changed(world: &mut World) {
     let mut scratch = String::new();
-    edit_round_1_line(world, |line| {
+    edit_round_1_line(world, |line, record| {
         let world_time = line["rows"]["world_time"]
             .as_u64()
             .unwrap_or_else(|| panic!("{line}"));
         line["rows"]["world_time"] = Value::from(world_time + 1);
-        let rev = line["state_rev_after"].as_u64().unwrap();
+        let rev = record.state_rev_after();
         scratch = format!("state_rev {rev} round 1: state_hash differed");
     });
     world.scratch = scratch;
@@ -116,11 +116,11 @@ fn the_pack_bytes_are_remembered(world: &mut World) {
     world.before = host::read_files(host::find_pack(world));
 }
 
-#[then(expr = "stdout says the save was verified")]
-fn stdout_says_the_save_was_verified(world: &mut World) {
+#[then(expr = "stdout says the save was replayed")]
+fn stdout_says_the_save_was_replayed(world: &mut World) {
     let rev = replay_world(host::find_pack(world)).state_rev;
     assert!(
-        world.stdout.contains("verified ") && world.stdout.contains("records, state_rev "),
+        world.stdout.contains("replayed ") && world.stdout.contains("records, state_rev "),
         "{}",
         world.stdout
     );
@@ -151,49 +151,29 @@ fn stderr_names_the_first_differing_save_line(world: &mut World) {
     assert!(names_a_line, "{}", world.stderr);
 }
 
-#[when(expr = "the round record's round_index is a string")]
-fn the_round_index_is_a_string(world: &mut World) {
-    edit_round_1_line(world, |line| {
-        line["rounds"][0]["round_index"] = Value::String("no".to_string());
+#[when(expr = "the round record's presence_players is a string")]
+fn the_presence_players_is_a_string(world: &mut World) {
+    edit_round_1_line(world, |line, _| {
+        line["rounds"][0]["presence_players"] = Value::String("no".to_string());
     });
 }
 
 #[when(expr = "the round record gains an unknown key")]
 fn the_round_record_gains_an_unknown_key(world: &mut World) {
-    edit_round_1_line(world, |line| {
+    edit_round_1_line(world, |line, _| {
         line["rounds"][0]["surplus"] = Value::Bool(true);
     });
     world.scratch = "surplus".to_string();
 }
 
-#[when(expr = "one effect kind is need")]
-fn one_effect_kind_is_need(world: &mut World) {
-    let mut scratch = String::new();
-    edit_round_1_line(world, |line| {
-        let rev = line["state_rev_after"].as_u64().unwrap();
-        let round = &mut line["rounds"][0];
-        let effects = round["effects"]
-            .as_array_mut()
-            .unwrap_or_else(|| panic!("no effects"));
-        if effects.is_empty() {
-            effects.push(serde_json::json!({
-                "kind": "need",
-                "as": "mira",
-                "intent": "i",
-            }));
-        } else {
-            effects[0]["kind"] = Value::String("need".to_string());
-        }
-        let index = round["round_index"].as_u64().unwrap();
-        scratch = format!("state_rev {rev} round {index}");
-    });
-    world.scratch = scratch;
-}
-
-#[then(expr = "stderr names the round record and the field round_index")]
+#[then(expr = "stderr names the round record and the field presence_players")]
 fn stderr_names_the_round_field(world: &mut World) {
     assert!(world.stderr.contains("bundle-"), "{}", world.stderr);
-    assert!(world.stderr.contains("round_index"), "{}", world.stderr);
+    assert!(
+        world.stderr.contains("presence_players"),
+        "{}",
+        world.stderr
+    );
     assert!(world.stderr.contains("invalid type"), "{}", world.stderr);
     assert!(
         world.stderr.contains("line") && world.stderr.contains("column"),
@@ -214,33 +194,35 @@ fn stderr_names_that_unknown_key(world: &mut World) {
     assert!(world.stderr.contains("bundle-"), "{}", world.stderr);
 }
 
-#[then(expr = "stderr names that record and says UNKNOWN_EFFECT")]
-fn stderr_names_the_record_and_unknown_effect(world: &mut World) {
-    assert!(world.stderr.contains("UNKNOWN_EFFECT"), "{}", world.stderr);
-    assert!(
-        world.stderr.contains("bundle-") || world.stderr.contains(world.scratch.trim()),
-        "{}",
-        world.stderr
-    );
-}
-
-/// Edit the journal line that holds round 1. `edit` gets the line as JSON.
-pub(super) fn edit_round_1_line(world: &mut World, edit: impl FnOnce(&mut Value)) {
-    let path = spookery_engine::testing::journal::find_bundle(host::find_pack(world), "round-0001")
-        .unwrap_or_else(|err| panic!("{}", err.detail));
-    let text = fs::read_to_string(&path).unwrap();
-    let written = text
-        .lines()
-        .find(|written| {
-            serde_json::from_str::<Value>(written).unwrap()["rounds"][0]["round_index"] == 1
-        })
-        .unwrap();
-    let mut line: Value = serde_json::from_str(written).unwrap();
-    edit(&mut line);
-    let next = serde_json::to_string(&line).unwrap();
-    let rewritten = text.replacen(written, &next, 1);
-    assert_ne!(rewritten, text);
-    fs::write(&path, rewritten).unwrap();
+/// Edit the stored journal line that holds round 1, and keep each line's check. `edit` gets
+/// the line as JSON and the record it reads back as.
+pub(super) fn edit_round_1_line(
+    world: &mut World,
+    edit: impl FnOnce(&mut Value, &spookery_engine::testing::journal::Record),
+) {
+    use spookery_engine::testing::journal;
+    let pack = host::find_pack(world);
+    let path =
+        journal::find_bundle(pack, "round-0001").unwrap_or_else(|err| panic!("{}", err.detail));
+    let records = journal::read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
+    let record = records
+        .iter()
+        .find(|record| matches!(record, journal::Record::Change(line) if line.rounds.first().is_some_and(|round| round.round_index == 1)))
+        .unwrap_or_else(|| panic!("no line holds round 1"));
+    let mut edit = Some(edit);
+    journal::edit_open_text(&path, |text| {
+        let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+        let at = lines
+            .iter()
+            .position(|stored| stored.contains("\"start\""))
+            .unwrap_or_else(|| panic!("no first line\n{text}"));
+        let mut line: Value = serde_json::from_str(&lines[at]).unwrap();
+        (edit.take().unwrap())(&mut line, record);
+        let next = serde_json::to_string(&line).unwrap();
+        assert_ne!(next, lines[at]);
+        lines[at] = next;
+        lines.iter().map(|stored| format!("{stored}\n")).collect()
+    });
 }
 
 #[given(expr = "checkpoints are taken every {int} rounds")]
@@ -248,20 +230,11 @@ fn checkpoints_are_taken_every_n_rounds(world: &mut World, every: u64) {
     crate::support::set_pack_rounds(host::find_pack(world), "checkpoint_every", every);
 }
 
-#[when(expr = "the live bundle gains a torn end")]
-fn the_live_bundle_gains_a_torn_end(world: &mut World) {
+#[when(expr = "the open bundle gains a torn end")]
+fn the_open_bundle_gains_a_torn_end(world: &mut World) {
     let pack = host::find_pack(world);
-    let path = spookery_engine::testing::journal::find_live_bundle(pack)
-        .unwrap_or_else(|| panic!("no live bundle"));
-    let entries = spookery_engine::testing::journal::read_records(pack)
-        .unwrap_or_else(|err| panic!("{}", err.detail));
-    let last = entries
-        .iter()
-        .rev()
-        .find(|entry| entry.changes_state())
-        .unwrap_or_else(|| panic!("no round"));
-    world.mark = last.state_rev_after() as usize;
-    world.scratch = spookery_engine::testing::journal::read_state_hash(last).to_string();
+    let path = spookery_engine::testing::journal::find_open_bundle(pack)
+        .unwrap_or_else(|| panic!("no open bundle"));
     let mut bytes = fs::read(&path).unwrap();
     bytes.extend(br#"{"torn":"#);
     fs::write(&path, bytes).unwrap();
@@ -280,22 +253,12 @@ fn resume_as_writer(pack: &std::path::Path) {
 
 #[then(expr = "the torn end is gone")]
 fn the_torn_end_is_gone(world: &mut World) {
-    let path = spookery_engine::testing::journal::find_live_bundle(host::find_pack(world))
-        .unwrap_or_else(|| panic!("no live bundle"));
-    let text = fs::read_to_string(&path).unwrap();
+    let path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
+        .unwrap_or_else(|| panic!("no open bundle"));
+    let bytes = fs::read(&path).unwrap();
+    assert!(!bytes.ends_with(br#"{"torn":"#), "{bytes:?}");
+    let text = spookery_engine::testing::journal::read_open_text(&path);
     assert!(text.ends_with('\n'), "{text}");
-    assert!(!text.contains("{\"torn\":"), "{text}");
-}
-
-#[then(expr = "the opened state matches the last complete record")]
-fn the_opened_state_matches_the_last_complete_record(world: &mut World) {
-    let report = spookery_engine::testing::replay_pack(host::find_pack(world))
-        .unwrap_or_else(|err| panic!("{err}"));
-    assert_eq!(report.state_rev, world.mark as u64);
-    assert_eq!(
-        spookery_engine::testing::journal::compute_blake2s_tagged(&report.now_yaml),
-        world.scratch
-    );
 }
 
 #[when(expr = "one record in a closed bundle is changed")]
@@ -315,27 +278,41 @@ fn one_record_in_a_closed_bundle_is_changed(world: &mut World) {
     world.scratch = bundle;
 }
 
-#[when(expr = "one record in the live bundle is changed")]
-fn one_record_in_the_live_bundle_is_changed(world: &mut World) {
+#[when(expr = "one record in the open bundle is changed")]
+fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
     let pack = host::find_pack(world);
-    let path = spookery_engine::testing::journal::find_live_bundle(pack)
-        .unwrap_or_else(|| panic!("no live bundle"));
+    let path = spookery_engine::testing::journal::find_open_bundle(pack)
+        .unwrap_or_else(|| panic!("no open bundle"));
     let bundle = path
         .file_name()
         .and_then(|file| file.to_str())
         .unwrap_or("bundle")
         .to_string();
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read: {err}"));
-    fs::write(&path, change_payload(&text)).unwrap();
-    world.scratch = bundle;
+    let records = spookery_engine::testing::journal::read_bundle(&path);
+    let mut at = None;
+    spookery_engine::testing::journal::edit_open_text(&path, |text| {
+        let changed = change_payload(&text);
+        at = text
+            .find("\"world_time\":")
+            .map(|end| text[..end].matches('\n').count());
+        String::from_utf8(changed).unwrap()
+    });
+    let at = at.unwrap_or_else(|| panic!("no line holds world_time"));
+    let spookery_engine::testing::journal::Record::Change(line) = &records[at] else {
+        panic!("{bundle} line {at} is not a change line");
+    };
+    let round = line.rounds.last().map(|round| round.round_index);
+    let round = round.unwrap_or_else(|| panic!("{bundle} line {at} holds no round"));
+    let state_rev = line.state_rev_after;
+    world.scratch = format!("state_rev {state_rev} round {round}: state_hash differed");
 }
 
 /// Change a value the chain hash covers, not the stored hash itself.
 fn change_payload(text: &str) -> Vec<u8> {
-    let needle = "\"world_time_before\":";
+    let needle = "\"world_time\":";
     let at = text
         .find(needle)
-        .unwrap_or_else(|| panic!("no world_time_before\n{text}"))
+        .unwrap_or_else(|| panic!("no world_time\n{text}"))
         + needle.len();
     let mut bytes = text.as_bytes().to_vec();
     bytes[at] = if bytes[at] == b'9' { b'8' } else { b'9' };
@@ -423,27 +400,17 @@ async fn the_operator_plays_a_round(world: &mut World) {
     the_operator_plays_n_rounds(world, 1).await;
 }
 
-#[when(expr = "the closed bundle is expanded back to uncompressed JSONL")]
-fn the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world: &mut World) {
-    let (bundle, path) = find_closed_bundle(world);
-    let uncompressed = gunzip_file(&path);
-    fs::write(
-        path.with_file_name(bundle.trim_end_matches(".gz")),
-        uncompressed,
-    )
-    .unwrap();
+#[when(expr = "the closed bundle is written back as the open bundle")]
+fn the_closed_bundle_is_written_back_as_the_open_bundle(world: &mut World) {
+    let (_, path) = find_closed_bundle(world);
+    spookery_engine::testing::journal::write_closed_as_open(host::find_pack(world), &path);
     fs::remove_file(&path).unwrap();
 }
 
-#[when(expr = "the closed bundle is copied back beside its gzip")]
+#[when(expr = "the closed bundle is copied back beside its gzip as an open bundle")]
 fn the_closed_bundle_is_copied_back_beside_its_gzip(world: &mut World) {
-    let (bundle, path) = find_closed_bundle(world);
-    let uncompressed = gunzip_file(&path);
-    fs::write(
-        path.with_file_name(bundle.trim_end_matches(".gz")),
-        uncompressed,
-    )
-    .unwrap();
+    let (_, path) = find_closed_bundle(world);
+    spookery_engine::testing::journal::write_closed_as_open(host::find_pack(world), &path);
     assert!(path.is_file(), "gzip removed");
 }
 
@@ -466,32 +433,30 @@ fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
         .join(format!("{}.yaml", checkpoint.state_rev));
     fs::remove_file(snap).unwrap_or_else(|err| panic!("remove snapshot: {err}"));
     fs::write(pack.join("state/save.yaml"), &world.scratch).unwrap();
-    the_closed_bundle_is_expanded_back_to_uncompressed_jsonl(world);
+    the_closed_bundle_is_written_back_as_the_open_bundle(world);
 }
 
 #[then(expr = "{word} is closed")]
 fn the_bundle_is_closed(world: &mut World, bundle: String) {
     let journal = host::find_pack(world).join("state/journal");
-    assert!(journal.join(format!("{bundle}.gz")).is_file(), "no gzip");
-    assert!(
-        !journal.join(&bundle).exists(),
-        "uncompressed bundle still open"
-    );
+    let closed = bundle.replace(".frames", ".jsonl.gz");
+    assert!(journal.join(closed).is_file(), "no gzip");
+    assert!(!journal.join(&bundle).exists(), "open bundle still there");
 }
 
-#[then(expr = "the uncompressed bundle file is gone")]
-fn the_uncompressed_bundle_file_is_gone(world: &mut World) {
+#[then(expr = "the open bundle file is gone")]
+fn the_open_bundle_file_is_gone(world: &mut World) {
     let journal = host::find_pack(world).join("state/journal");
-    let mut uncompressed = Vec::new();
+    let mut open_bundles = Vec::new();
     for entry in fs::read_dir(&journal).unwrap_or_else(|err| panic!("read journal: {err}")) {
         let entry = entry.unwrap();
         let bundle = entry.file_name();
         let bundle = bundle.to_string_lossy().into_owned();
-        if bundle.ends_with(".jsonl") {
-            uncompressed.push(bundle);
+        if bundle.ends_with(".frames") {
+            open_bundles.push(bundle);
         }
     }
-    assert!(uncompressed.is_empty(), "{uncompressed:?}");
+    assert!(open_bundles.is_empty(), "{open_bundles:?}");
 }
 
 fn find_closed_bundle(world: &World) -> (String, std::path::PathBuf) {

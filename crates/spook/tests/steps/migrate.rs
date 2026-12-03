@@ -197,6 +197,22 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
     world.before = host::read_files(pack);
 }
 
+/// Puts the hand edit back over the checkpoint migrate restored, as a crash between migrate's
+/// journal line and its save restore leaves the pack.
+#[when(expr = "a crash left the hand edited save in place of the checkpoint")]
+fn a_crash_left_the_hand_edited_save(world: &mut World) {
+    let path = host::find_pack(world).join("state/save.yaml");
+    let (_, edited) = (world.before.iter())
+        .find(|(file, _)| file.ends_with("state/save.yaml"))
+        .unwrap_or_else(|| panic!("no hand edited save"));
+    assert_ne!(
+        &fs::read(&path).unwrap(),
+        edited,
+        "migrate did not restore the save"
+    );
+    fs::write(&path, edited).unwrap();
+}
+
 #[when(expr = "the journal is deleted")]
 fn the_journal_is_deleted(world: &mut World) {
     let pack = host::find_pack(world);

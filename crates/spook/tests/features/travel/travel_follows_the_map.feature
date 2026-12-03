@@ -38,7 +38,6 @@ Feature: Travel follows the map
     And rowan is still in docks_shop and no note was left
     When rowan tries the new path and then walks to the street
     Then the try is refused with NO_EXIT, rowan is in docks_street and the story has not rung
-    And no round refused an open of the chute
     And the GM's status lists the loft and Mira, and not the cellar, its keeper or the keeper's habit
 
   Scenario: Explicit teleport

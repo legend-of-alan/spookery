@@ -12,6 +12,13 @@ pub(crate) fn compute_blake2s_hex(bytes: &[u8]) -> String {
         .concat()
 }
 
+/// The first 16 hex digits of the Blake2s of `bytes`.
+pub(crate) fn compute_blake2s_short_hex(bytes: &[u8]) -> String {
+    let mut hex = compute_blake2s_hex(bytes);
+    hex.truncate(16);
+    hex
+}
+
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn compute_blake2s_tagged(bytes: &[u8]) -> String {
     format!("blake2s:{}", compute_blake2s_hex(bytes))

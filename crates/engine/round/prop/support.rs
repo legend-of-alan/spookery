@@ -1,5 +1,5 @@
 //! Shared parts of the property tests: the runner config, a temporary pack, a world parsed
-//! from save text, random legal verbs played against the pack, and the rules check.
+//! from save text, random legal verbs played against the pack, and verification.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,14 +13,15 @@ use crate::pack_defs::entity::ActorId;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::store::journal;
+use crate::store::records::RoundRecord;
 use crate::store::save;
 use crate::testing::edit_save;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
-use crate::checker;
 use crate::loader;
-use crate::replay::{self, verification};
+use crate::replay;
+use crate::verifier;
 
 pub(crate) const CASES: u32 = 64;
 pub(crate) const SEED: u64 = 0x0018_0018;
@@ -78,7 +79,8 @@ fn pick_verb() -> impl Strategy<Value = VerbPlan> {
     })
 }
 
-/// Queue the verbs the gate accepts, then play the round. Habits are gathered with them.
+/// Queue the verbs the gate accepts, then play the round. Habits are gathered with them. Closing
+/// the session at the end commits the rounds its last line still holds.
 pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
     add_exert_success(pack)?;
     let lock = crate::lock::take(pack).map_err(|err| err.to_string())?;
@@ -107,7 +109,25 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
             .play(&Presence::default(), &wall)
             .map_err(|err| format!("round {} refused to play: {err}", index + 1))?;
     }
-    Ok(())
+    match crate::startup::close(&mut session) {
+        Ok(None) => Ok(()),
+        Ok(Some(failure)) => Err(failure.to_string()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+/// Set how many rounds a journal line holds at most, `commit_every`, and how often a checkpoint
+/// is taken, `checkpoint_every`, in the pack's `pack.yaml`. `play_rounds` stamps the save after.
+pub(crate) fn set_line_rounds(
+    pack: &Path,
+    commit_every: u64,
+    checkpoint_every: u64,
+) -> Result<(), String> {
+    let path = pack.join("pack.yaml");
+    let text = fs::read_to_string(&path).map_err(|err| err.to_string())?;
+    let keys = format!("commit_every: {commit_every}\ncheckpoint_every: {checkpoint_every}\n");
+    let text = format!("{}\n{keys}", text.trim_end());
+    fs::write(&path, text).map_err(|err| err.to_string())
 }
 
 /// A successful `exert` attempt adds one lamp oil. The docks list is empty, so the
@@ -183,17 +203,28 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
 }
 
 /// Put the rows of each line in the pack's journal in from the base, checking each save hash,
-/// then play every round again from the base under the pack's defs through the rules check.
-pub(crate) fn assert_rules_check_passes(pack: &Path) -> Result<(), TestCaseError> {
+/// then play every round again from the base under the pack's defs through verification. Gives
+/// back each round verification played, with what it showed, which must be all `rounds` played.
+pub(crate) fn verify_every_round(
+    pack: &Path,
+    rounds: usize,
+) -> Result<Vec<RoundRecord>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
     let entries = journal::read_records(pack)
         .map_err(|error| fail(format!("{}: {}", error.file, error.detail)))?;
-    if !entries.iter().any(|entry| entry.changes_state()) {
-        return Err(fail("the rounds wrote no record".to_string()));
-    }
     replay::apply_journal(pack, &entries, None, None).map_err(|err| fail(err.to_string()))?;
-    let base = verification::read_base(pack).map_err(|err| fail(err.to_string()))?;
+    let base = journal::read_base(pack).map_err(|err| fail(err.to_string()))?;
     let base = save::parse_bytes(&base).map_err(|err| fail(err.to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
-    checker::run(&entries, base, Arc::new(defs)).map_err(|failure| fail(failure.to_string()))
+    let mut played = Vec::new();
+    let mut keep = |round: &RoundRecord| played.push(round.clone());
+    verifier::run_with(&entries, base, Arc::new(defs), &mut keep)
+        .map_err(|failure| fail(failure.to_string()))?;
+    if played.len() != rounds {
+        return Err(fail(format!(
+            "played {rounds} rounds but verification played {} again",
+            played.len()
+        )));
+    }
+    Ok(played)
 }

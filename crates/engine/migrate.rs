@@ -10,23 +10,23 @@ use crate::loader;
 use crate::replay::{self, verification};
 use crate::rules::spawn;
 use crate::startup;
-use crate::store::journal;
+use crate::store::journal::{self, refs};
 use crate::store::lock::{self, PackGuard};
 use crate::store::records::{self, ChangeRecord};
 use crate::store::{self, rows, save};
 use crate::Reason;
 
-/// What a migrate reports: the rounds no rules check can play again.
+/// What a migrate reports: the rounds no verification can play again.
 #[derive(Debug)]
 pub struct Report {
-    /// The first and last round past the last rules check that no rules check can play again,
+    /// The first and last round past the last verification that no verification can play again,
     /// because they ran under a pack the files no longer hash to.
-    pub unchecked_rounds: Option<(u64, u64)>,
+    pub unverified_rounds: Option<(u64, u64)>,
 }
 
-/// The journal tip before the migrate, the instance the migrate changes, and the save bytes to put
-/// back in `save.yaml` after it.
-struct Tip {
+/// What a migrate starts from: the save at the journal tip before it, the instance it changes, and
+/// the save bytes to put back in `save.yaml` after it.
+struct Source {
     save_before: Save,
     instance: game::Instance,
     restored_save: Option<Vec<u8>>,
@@ -38,11 +38,11 @@ struct Tip {
 pub fn pack(pack: &Path) -> Result<Report, Reason> {
     let guard = lock::take(pack)?;
     startup::choose_seed(pack, &guard)?;
-    let Tip {
+    let Source {
         save_before,
         mut instance,
         restored_save,
-    } = load_tip(pack, &guard)?;
+    } = load_source(pack, &guard)?;
     let pack_rev = loader::hash(pack)?;
     let (defs, mut world) = instance.split_mut();
     world.bump_state_rev()?;
@@ -50,29 +50,28 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     let has_round = journal::has_round(pack, world.round_index).map_err(|error| error.reason)?;
     save::check::run(defs, &world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
+    let (rows, entries) = rows::diff(&save_before, &world)?;
     let record = ChangeRecord {
-        rules_rev: store::RULES_REV,
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
-        rounds: Vec::new(),
-        rows: rows::diff(&save_before, &world)?,
-        state_hash: String::new(),
-        prev: String::new(),
-        chain: String::new(),
+        rows,
+        entries,
+        ..ChangeRecord::default()
     };
     store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
-    let entries = journal::read_records(pack).map_err(|error| error.reason)?;
-    let unchecked_rounds = verification::read_unchecked_rounds(pack, &entries)?;
-    Ok(Report { unchecked_rounds })
+    let records = journal::read_records(pack).map_err(|error| error.reason)?;
+    let unverified_rounds = verification::read_unverified_rounds(pack, &records)?;
+    Ok(Report { unverified_rounds })
 }
 
-/// The tip to migrate. A hand edit of the latest checkpoint is migrated from that checkpoint to
-/// the edit, and one with live rounds past it is refused, because the tip does not hold it.
-fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Tip, replay::Error> {
+/// The source to migrate, at the journal tip. A hand edit of the latest checkpoint is migrated from
+/// that checkpoint to the edit, and one with rounds in the open bundle past it is refused, because
+/// the tip does not hold it.
+fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = save::parse_bytes(&bytes)?;
-    let is_hand_edit = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
-    let has_later_record = journal::read_live_records(pack)?.iter().any(|record| {
+    let is_hand_edit = refs::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
+    let has_later_record = journal::read_open_records(pack)?.iter().any(|record| {
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
     });
@@ -99,7 +98,7 @@ fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Tip, replay::Error> {
     } else {
         build_starting_instance(&instance)?
     };
-    Ok(Tip {
+    Ok(Source {
         save_before: save::parse_bytes(&before_bytes)?,
         instance,
         restored_save,
