@@ -13,7 +13,7 @@ pub(crate) fn compute_blake2s_hex(bytes: &[u8]) -> String {
 }
 
 /// The first 16 hex digits of the Blake2s of `bytes`.
-pub(crate) fn compute_short_hash(bytes: &[u8]) -> String {
+pub(crate) fn compute_blake2s_short_hex(bytes: &[u8]) -> String {
     let mut hex = compute_blake2s_hex(bytes);
     hex.truncate(16);
     hex

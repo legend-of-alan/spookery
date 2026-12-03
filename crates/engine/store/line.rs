@@ -89,7 +89,7 @@ struct EncodedRound {
 }
 
 #[derive(Default, Serialize)]
-struct EncodedLine {
+struct EncodedRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     start: Option<Start>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -179,7 +179,7 @@ struct DecodedRound<D: Depth> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, bound = "")]
-struct DecodedLine<D: Depth> {
+struct DecodedRecord<D: Depth> {
     start: Option<Start>,
     checkpoint: Option<StoredCheckpoint>,
     #[serde(default)]
@@ -199,9 +199,9 @@ pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Rea
         round_index: cursor.round_index,
         chain: cursor.chain.clone(),
     });
-    let mut stored = EncodedLine {
+    let mut stored = EncodedRecord {
         start,
-        ..EncodedLine::default()
+        ..EncodedRecord::default()
     };
     match record {
         Record::Checkpoint(checkpoint) => {
@@ -275,11 +275,11 @@ pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeEr
     read::<FullDepth>(text, cursor)
 }
 
-/// The error of `text`, a line that does not read as `DecodedLine<D>`, with the path to the field it
+/// The error of `text`, a line that does not read as `DecodedRecord<D>`, with the path to the field it
 /// stops at. It reads the line again only to find that path, so a line that reads pays nothing.
 fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
     let mut de = serde_json::Deserializer::from_str(text);
-    match serde_path_to_error::deserialize::<_, DecodedLine<D>>(&mut de) {
+    match serde_path_to_error::deserialize::<_, DecodedRecord<D>>(&mut de) {
         Err(err) => err.to_string(),
         Ok(_) => err.to_string(),
     }
@@ -297,7 +297,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError
     if !cursor.has_line && is_other_rules_rev(text) {
         return Err(DecodeError::RulesRev);
     }
-    let stored: DecodedLine<D> = match serde_json::from_str(text) {
+    let stored: DecodedRecord<D> = match serde_json::from_str(text) {
         Ok(stored) => stored,
         Err(err) => return Err(name_field_error::<D>(text, err).into()),
     };
@@ -460,7 +460,7 @@ fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> Round
 /// The cursor before the line `text`, which starts a bundle.
 #[cfg(feature = "testing")]
 pub(crate) fn read_start(text: &str) -> Option<Cursor> {
-    let start = serde_json::from_str::<DecodedLine<HeaderDepth>>(text)
+    let start = serde_json::from_str::<DecodedRecord<HeaderDepth>>(text)
         .ok()?
         .start?;
     Some(Cursor::new(

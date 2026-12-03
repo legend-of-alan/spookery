@@ -187,7 +187,7 @@ impl RoundRecord {
         }
         let shown = (effects, refused, memories, dice, extra_steps);
         let bytes = serde_json::to_vec(&shown).expect("a round's output serializes");
-        crate::hash::compute_short_hash(&bytes)
+        crate::hash::compute_blake2s_short_hex(&bytes)
     }
 }
 

@@ -15,7 +15,7 @@ use crate::Reason;
 /// chain and the save's hash once it is put in, as 16 hex digits.
 pub(crate) fn compute_check(chain: &str, state_hash: &str) -> String {
     let bytes = [chain.as_bytes(), &[0], state_hash.as_bytes()].concat();
-    crate::hash::compute_short_hash(&bytes)
+    crate::hash::compute_blake2s_short_hex(&bytes)
 }
 
 /// How much of the bundle text before a line it deflates against: deflate's whole window.
