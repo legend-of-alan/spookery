@@ -147,10 +147,7 @@ fn declare_ending_meter(pack: &Path, meter: &str) {
 fn break_pack(pack: &Path, breakage: &str) {
     match breakage {
         "zero commit_every" | "zero checkpoint_every" => {
-            let key = breakage.trim_start_matches("zero ");
-            let path = pack.join("pack.yaml");
-            let text = fs::read_to_string(&path).unwrap();
-            fs::write(&path, format!("{}\n{key}: 0\n", text.trim_end())).unwrap();
+            support::add_pack_key(pack, breakage.trim_start_matches("zero "), 0);
         }
         "missing when" => replace_in_file(
             &pack.join("rules/verbs.yaml"),

@@ -38,7 +38,7 @@ pub struct Verdict {
 }
 
 /// A recorded line or round the rules check did not reproduce: the line's `state_rev`, the
-/// round, and what differed.
+/// round, and what differed. It displays as the line printed for whoever runs the pack.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Failure {
     pub state_rev: u64,
@@ -49,8 +49,12 @@ pub struct Failure {
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.round_index {
-            Some(round_index) => write!(f, "state_rev {} round {round_index}", self.state_rev)?,
-            None => write!(f, "state_rev {} change", self.state_rev)?,
+            Some(round_index) => write!(
+                f,
+                "rules check failed: state_rev {} round {round_index}",
+                self.state_rev
+            )?,
+            None => write!(f, "rules check failed: state_rev {} change", self.state_rev)?,
         }
         write!(f, ": {}", self.detail)
     }

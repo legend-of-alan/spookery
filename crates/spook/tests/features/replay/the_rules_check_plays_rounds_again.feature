@@ -38,6 +38,15 @@ Feature: The rules check plays rounds again
     Then the command exits 0
     And stdout is empty
 
+  Scenario: A check a crash missed fails when spook round opens the pack, and spook round says so once
+    Given a docks table
+    And each journal line holds 3 rounds
+    When a session plays 4 rounds and is killed
+    And round 1's first recorded effect is changed
+    And the operator tries a round
+    Then the command exits 0
+    And spook round says once that the rules check failed at round 1
+
   Scenario: A pack edit after a kill migrates and names the rounds no check can play again
     Given a docks table
     And one round has committed
@@ -55,4 +64,4 @@ Feature: The rules check plays rounds again
     Then spook verify names the round and the first differing effect
     When the operator tries a round
     Then the command exits 0
-    And spook round says the rules check failed at round 1
+    And spook round says once that the rules check failed at round 1

@@ -125,6 +125,13 @@ async fn waits_each_round_printed(world: &mut World, actor: String, count: usize
     }
 }
 
+#[when(expr = "spook run stops and starts again")]
+async fn spook_run_stops_and_starts_again(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::stop(world);
+    host::listen(world, &pack).await;
+}
+
 #[when(expr = "the operator stops spook run")]
 fn the_operator_stops_spook_run(world: &mut World) {
     host::stop(world);

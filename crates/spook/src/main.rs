@@ -159,7 +159,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let (session, failure) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
             if let Some(failure) = failure {
-                println!("rules check failed: {failure}");
+                println!("{failure}");
             }
             if let Some(path) = &log_path {
                 eprintln!("logging to {}", path.display());
@@ -218,7 +218,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let (mut session, open_failure) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
             if let Some(failure) = &open_failure {
-                println!("rules check failed: {failure}");
+                println!("{failure}");
             }
             let last_round_at = session.world().last_round_at.clone();
             let presence = spookery_engine::Presence::default();
@@ -227,7 +227,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 spookery_engine::startup::close(&mut session).map_err(|e| e.to_string())?;
             if let Some(failure) = failure.filter(|failure| Some(failure) != open_failure.as_ref())
             {
-                println!("rules check failed: {failure}");
+                println!("{failure}");
             }
             Ok(())
         }

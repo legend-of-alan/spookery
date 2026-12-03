@@ -61,7 +61,7 @@ pub(crate) fn build<Lock>(
 
 /// Whether a rules check starts after `line`: it moved `pack_rev`, or it is the line
 /// `checked_ref` names.
-pub(crate) fn starts_check(line: &ChangeRecord, checked_ref: Option<&RulesCheckedRef>) -> bool {
+fn starts_check(line: &ChangeRecord, checked_ref: Option<&RulesCheckedRef>) -> bool {
     line.get_pack_rev().is_some()
         || checked_ref.is_some_and(|checked_ref| {
             checked_ref.state_rev == line.state_rev_after && checked_ref.chain == line.chain

@@ -58,19 +58,11 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         check_save(pack, &journal_entries, &base)?;
     }
     let tip = save::parse_bytes(&report.now_yaml)?;
-    let start_rev = (journal_entries.iter().rev())
-        .find_map(|entry| match entry {
-            records::Record::Change(line) if rules_check::starts_check(line, None) => {
-                Some(line.state_rev_after)
-            }
-            _ => None,
-        })
-        .unwrap_or(0);
-    let pack_matches = loader::hash(pack)? == tip.pack_rev;
-    if pack_matches {
-        check_rules(pack, from)?;
-    }
-    let check_from_rev = if pack_matches { start_rev } else { u64::MAX };
+    let check_from_rev = if loader::hash(pack)? == tip.pack_rev {
+        check_rules(pack, from)?
+    } else {
+        u64::MAX
+    };
     Ok(Report {
         state_rev: report.state_rev,
         applied: report.applied,
@@ -110,17 +102,20 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
 
 /// Play every round since the last line that moved `pack_rev` again under the pack's defs, from
 /// the save the journal reaches there. `from` is the base when no checkpoint comes before it.
-fn check_rules(pack: &Path, from: Option<&Path>) -> Result<(), replay::Error> {
+/// Gives back the `state_rev` the check started from, as the rounds up to it were not played
+/// again, or `u64::MAX` when no round is past that line.
+fn check_rules(pack: &Path, from: Option<&Path>) -> Result<u64, replay::Error> {
     let read_base = || match from {
         Some(from) => Ok(journal::read_save(&from.join(save::FILE))?),
         None => read_base(pack),
     };
     let Some(stretch) = rules_check::find_stretch(pack, None, read_base)? else {
-        return Ok(());
+        return Ok(u64::MAX);
     };
+    let start_rev = stretch.save.state_rev;
     let defs = Arc::new(loader::run(pack)?);
-    (checker::run(&stretch.lines, stretch.save, defs))
-        .map_err(|failure| replay::Divergence::from(failure).into())
+    (checker::run(&stretch.lines, stretch.save, defs)).map_err(replay::Divergence::from)?;
+    Ok(start_rev)
 }
 
 /// The rounds past the last rules check that ran under a `pack_rev` other than the files' hash.
