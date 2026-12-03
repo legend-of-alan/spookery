@@ -1,4 +1,4 @@
-Feature: A hand edit waits for migrate
+Feature: Migrate fits the save after an edit
 
   Scenario: A pack file byte change writes nothing
     Given a docks table

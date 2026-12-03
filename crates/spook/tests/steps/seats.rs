@@ -15,13 +15,13 @@ use super::host;
 
 #[when(expr = "a second player connects")]
 async fn a_second_player_connects(world: &mut World) {
-    world.scratch = host::claim(world, "rowan").await;
+    world.last_reply = host::claim(world, "rowan").await;
 }
 
 #[when(expr = "a second GM connects on the game port")]
 async fn a_second_gm_connects_on_the_game_port(world: &mut World) {
     let seat = host::Seat::open(host::find_live_mut(world).game_port, "gm").await;
-    world.scratch = host::wait_suffix(&seat.text, 0, "\"kind\":\"refused\"").await;
+    world.last_reply = host::wait_suffix(&seat.text, 0, "\"kind\":\"refused\"").await;
     seat.wait_closed().await;
 }
 
@@ -32,23 +32,23 @@ async fn an_unclaimed_player_waits(world: &mut World) {
     }
     let seat = host::Seat::open(host::find_live_mut(world).game_port, "player").await;
     let id = seat.send("wait", serde_json::json!({}));
-    world.scratch = seat.wait_reply(&id).await;
+    world.last_reply = seat.wait_reply(&id).await;
 }
 
 #[when(expr = "a player claims an empty id")]
 async fn a_player_claims_an_empty_id(world: &mut World) {
-    world.scratch = host::claim(world, "").await;
+    world.last_reply = host::claim(world, "").await;
 }
 
 #[when(expr = "a player claims {word}")]
 async fn a_player_claims(world: &mut World, actor: String) {
     listen_pack(world).await;
-    world.scratch = host::claim(world, &actor).await;
+    world.last_reply = host::claim(world, &actor).await;
 }
 
 #[then(expr = "the hello reply does not contain {string}")]
 fn the_hello_reply_does_not_contain(world: &mut World, needle: String) {
-    assert!(!world.scratch.contains(&needle), "{}", world.scratch);
+    assert!(!world.last_reply.contains(&needle), "{}", world.last_reply);
 }
 
 #[when(expr = "the operator runs play on that table")]
@@ -165,9 +165,9 @@ fn the_hello_is_refused_with(world: &mut World, code: String) {
     let tcp = format!("\"code\":\"{code}\"");
     let http = format!("[{code}]");
     assert!(
-        world.scratch.contains(&tcp) || world.scratch.contains(&http),
+        world.last_reply.contains(&tcp) || world.last_reply.contains(&http),
         "hello reply:\n{}",
-        world.scratch
+        world.last_reply
     );
 }
 
@@ -460,12 +460,12 @@ async fn the_gm_says_a_line_to_the_session(world: &mut World) {
         host::seat_gm(world).await;
     }
     let args = format!(r#"{{"to":"session","text":"{SESSION_LINE}"}}"#);
-    world.scratch = host::send_gm_tool_call(world, 3, "say", &args).await;
+    world.last_reply = host::send_gm_tool_call(world, 3, "say", &args).await;
 }
 
 #[then(expr = "{string} hears it and {string} does not")]
 async fn hears_it_and_does_not(world: &mut World, seated: String, free: String) {
-    let speech = host::read_reply(&world.scratch);
+    let speech = host::read_reply(&world.last_reply);
     assert_eq!(
         speech["recipients"],
         serde_json::json!([seated]),

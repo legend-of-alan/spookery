@@ -1,4 +1,4 @@
-Feature: A human GM runs a round
+Feature: The GM terminal runs a session
 
   Scenario: The GM hears a player, answers, and commits an NPC habit
     Given a docks table

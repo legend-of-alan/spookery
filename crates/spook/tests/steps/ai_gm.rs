@@ -55,11 +55,7 @@ fn the_operator_runs_without(world: &mut World, var: String) {
     world.code = output.status.code();
     world.stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     world.stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    world.scratch = if has_accepted_any(&listeners) {
-        "dialed".to_string()
-    } else {
-        "quiet".to_string()
-    };
+    world.is_ai_gm_dialed = has_accepted_any(&listeners);
 }
 
 #[then(expr = "stderr names {string} as unset")]
@@ -73,7 +69,7 @@ fn stderr_names_as_unset(world: &mut World, var: String) {
 
 #[then(expr = "the listener accepted no connection")]
 fn the_listener_accepted_no_connection(world: &mut World) {
-    assert_eq!(world.scratch, "quiet", "{}", world.stderr);
+    assert!(!world.is_ai_gm_dialed, "{}", world.stderr);
 }
 
 #[then(expr = "nothing was dialed")]
@@ -106,12 +102,12 @@ async fn the_gm_is_pointed_at_a_game_port(world: &mut World) {
         }
     })
     .await;
-    world.scratch = "dialed".to_string();
+    world.is_ai_gm_dialed = true;
 }
 
 #[then(expr = "the AI GM dialed that address")]
 fn the_gm_dialed_that_address(world: &mut World) {
-    assert_eq!(world.scratch, "dialed");
+    assert!(world.is_ai_gm_dialed);
 }
 
 #[then(expr = "the player saw speech from the GM")]
@@ -154,7 +150,7 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     support::drain(ai_gm.stderr.take().unwrap(), Arc::clone(&ai_gm_stderr));
     world.children.push(ai_gm);
     host::wait_suffix(&ai_gm_stderr, 0, "listening").await;
-    let mut play = super::common::spawn_play(&addr, "rowan", &[]);
+    let mut play = super::process::spawn_play(&addr, "rowan", &[]);
     host::wait_suffix(&play.stdout, 0, "Docks Shop").await;
     let mut play_in = play.stdin.take().unwrap();
     writeln!(play_in, "say hello").unwrap();

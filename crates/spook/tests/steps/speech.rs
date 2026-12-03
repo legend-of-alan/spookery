@@ -55,7 +55,7 @@ async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Opti
     if let Some(speaker) = speaker {
         args["as"] = Value::String(speaker);
     }
-    world.scratch = host::send_gm_tool_call(world, 1, "say", &args.to_string()).await;
+    world.last_reply = host::send_gm_tool_call(world, 1, "say", &args.to_string()).await;
 }
 
 #[when(expr = "{string} says {string} to the session as {string}")]
@@ -64,23 +64,23 @@ async fn says_to_the_session_as(world: &mut World, actor: String, text: String, 
     let seat = &host::find_player_client(world, &actor).seat;
     let args = serde_json::json!({ "to": "session", "text": text, "as": speaker });
     let id = seat.send("say", args);
-    world.scratch = seat.wait_reply(&id).await;
+    world.last_reply = seat.wait_reply(&id).await;
 }
 
 #[then(expr = "that say is refused SCHEMA and nothing was written")]
 fn that_say_is_refused(world: &mut World) {
     assert!(
-        world.scratch.contains("\"code\":\"SCHEMA\""),
+        world.last_reply.contains("\"code\":\"SCHEMA\""),
         "{}",
-        world.scratch
+        world.last_reply
     );
     assert_eq!(host::read_files(host::find_pack(world)), world.before);
 }
 
 #[then(expr = "{string} reads {string} under the GM's seq")]
 async fn reads_under_the_gms_seq(world: &mut World, actor: String, line: String) {
-    let result: Value = serde_json::from_str(&world.scratch)
-        .unwrap_or_else(|err| panic!("result json: {err}\n{}", world.scratch));
+    let result: Value = serde_json::from_str(&world.last_reply)
+        .unwrap_or_else(|err| panic!("result json: {err}\n{}", world.last_reply));
     let reply = result["result"]["structuredContent"]["messages"]
         .as_array()
         .and_then(|messages| messages.last())
@@ -236,8 +236,7 @@ async fn the_gm_has_said_lines_then_more(
     second: String,
 ) {
     say_lines(world, &first, first_count).await;
-    let lines = say_lines(world, &second, second_count).await;
-    world.scratch = lines.join("\n");
+    world.said_lines = say_lines(world, &second, second_count).await;
 }
 
 #[when(expr = "{string} leaves and claims again")]
@@ -283,9 +282,8 @@ fn the_newest_replayed_line_is(world: &mut World, text: String) {
 
 #[then(expr = "{string} gets exactly those {int} lines, in order")]
 fn gets_exactly_those_lines(world: &mut World, actor: String, count: usize) {
-    let expected: Vec<String> = world.scratch.lines().map(str::to_string).collect();
-    assert_eq!(expected.len(), count, "{}", world.scratch);
-    assert_eq!(list_replayed_texts(world, &actor), expected);
+    assert_eq!(world.said_lines.len(), count, "{:?}", world.said_lines);
+    assert_eq!(list_replayed_texts(world, &actor), world.said_lines);
 }
 
 async fn say_lines(world: &mut World, actor: &str, count: usize) -> Vec<String> {

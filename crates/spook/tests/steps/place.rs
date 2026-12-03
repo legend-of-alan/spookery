@@ -3,7 +3,7 @@ use std::fs;
 
 use cucumber::{given, then, when};
 
-use super::{common, host};
+use super::host;
 use crate::World;
 
 #[given(expr = "rowan starts in docks_street")]
@@ -25,7 +25,7 @@ fn rowan_starts_in_docks_street(world: &mut World) {
 fn rowan_wields_the_latch_and_the_world_shows_dawn(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "view-sections");
     let weapon = "tags:\n  - weapon\n";
-    common::replace_in_file(&pack.join("world/items/latch.md"), "tags: []\n", weapon);
+    super::pack_copy::replace_in_file(&pack.join("world/items/latch.md"), "tags: []\n", weapon);
     let dawn = "schema: meters\nmeters:\n  - id: dawn\n    min: 0\n    base_cap: 6\n    max: 6\n    base: 6\n    hidden: false\n";
     fs::write(pack.join("world/meters.yaml"), dawn).unwrap();
     let hidden = "    revealed_by: street_mapped\n";
@@ -52,7 +52,7 @@ async fn the_docks_street_view_shows_no_exits(world: &mut World) {
         let end = exits + stdout[start + exits..].find('\n')?;
         Some(stdout[start..start + end].to_string())
     };
-    common::wait_play_until(
+    super::process::wait_play_until(
         world,
         |stdout| find_street_view(stdout).is_some(),
         "Docks Street",
@@ -82,13 +82,13 @@ async fn the_seated_player_sees(world: &mut World, text: String) {
 #[given(expr = "the CLI is connected as a player holding rowan")]
 async fn the_cli_holds_rowan(world: &mut World) {
     world.pack = Some(crate::support::copy_pack("docks", "cli"));
-    common::play_as_pc(world, "rowan", &[]).await;
+    super::process::play_as_pc(world, "rowan", &[]).await;
 }
 
 #[when(expr = "I type {string}")]
 fn i_type(world: &mut World, line: String) {
-    world.mark = common::capture_play_stdout(world).len();
-    common::write_play(world, &line);
+    world.mark = super::process::capture_play_stdout(world).len();
+    super::process::write_play(world, &line);
 }
 
 /// `You are in` and `Here:` are the client's words for a view, not engine prose.
@@ -101,7 +101,7 @@ async fn i_see_the_view(world: &mut World) {
         "Exits:\nDocks Street — 0 ticks\nstairs (locked) — 2 ticks",
     ];
     let mark = world.mark;
-    common::wait_play_until(
+    super::process::wait_play_until(
         world,
         |stdout| shown.iter().all(|text| stdout[mark..].contains(text)),
         "the look",
@@ -112,7 +112,7 @@ async fn i_see_the_view(world: &mut World) {
 #[then(expr = "I see the lines {string}, {string} and {string}")]
 async fn i_see_the_lines(world: &mut World, first: String, second: String, third: String) {
     let mark = world.mark;
-    common::wait_play_until(
+    super::process::wait_play_until(
         world,
         |stdout| {
             let lines: Vec<&str> = stdout[mark..].lines().collect();
@@ -136,7 +136,7 @@ async fn add_rule_and_join(world: &mut World, label: &str, page: &str, from: &st
     fs::write(&path, next).unwrap();
     crate::support::match_save_to_pack(&pack);
     world.pack = Some(pack);
-    common::play_as_pc(world, "rowan", &[]).await;
+    super::process::play_as_pc(world, "rowan", &[]).await;
 }
 
 #[given(expr = "Aldric has an ask verb and the CLI holds rowan in the shop")]
@@ -186,7 +186,7 @@ async fn lamp_oil_has_a_sniff_verb(world: &mut World) {
 #[then(expr = "help shows {string} and not {string}")]
 async fn help_shows_and_not(world: &mut World, shown: String, hidden: String) {
     let mark = world.mark;
-    common::wait_play_until(
+    super::process::wait_play_until(
         world,
         |stdout| stdout[mark..].lines().any(|line| line == shown),
         "the help",

@@ -8,8 +8,7 @@ use spookery_engine::testing::roll;
 use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_meter};
 use spookery_engine::{self as engine, component, ecs, entity, Note, Presence, Reason, Save};
 
-use super::common::read_flags;
-use super::host;
+use super::host::{self, read_flags};
 use crate::support::{
     append, copy_pack, edit_save, match_save_to_pack, read_position_text, replay_world, run_spook,
 };
@@ -81,7 +80,7 @@ async fn a_recorded_round_that_verification_plays_differently(world: &mut World)
     host::run(world, &["round", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     spookery_engine::testing::journal::change_what_round_showed(&pack, 1);
-    world.scratch = "round 1".to_string();
+    world.expected_error = "round 1".to_string();
 }
 
 #[then(expr = "spook round says once that verification failed at round {int}")]
@@ -99,9 +98,9 @@ async fn spook_verify_names_the_round_and_what_it_showed(world: &mut World) {
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(1), "{}", world.stderr);
     assert!(
-        world.stderr.contains(world.scratch.trim()),
+        world.stderr.contains(world.expected_error.trim()),
         "missing {}\n{}",
-        world.scratch,
+        world.expected_error,
         world.stderr
     );
     assert!(
@@ -264,7 +263,7 @@ fn budget_sets_cycle(world: &mut World, cycle_id: String, length: u64) {
             format!("cycles:\n  {cycle_id}: {length}\n"),
         ),
     };
-    super::common::replace_in_file(&budget, &old, &new);
+    super::pack_copy::replace_in_file(&budget, &old, &new);
     world.pack = Some(pack);
 }
 
@@ -368,7 +367,7 @@ fn lamp_oil_increases_by_4(world: &mut World) {
 )]
 fn every_actor_used_its_idle_acts(world: &mut World, window: u64, tick: u64) {
     let pack = copy_pack("docks", "rules-idle-window");
-    super::common::replace_in_file(
+    super::pack_copy::replace_in_file(
         &pack.join("rules/budget.yaml"),
         "idle_act_window_ticks: 1440\n",
         &format!("idle_act_window_ticks: {window}\n"),
@@ -499,17 +498,12 @@ fn harbormouse_attacks(world: &mut World) {
     let rolled = rolled.unwrap_or_else(|| panic!("Harbormouse did not roll"));
     assert_eq!(rolled.total, 21, "{rolled:?}");
     assert_eq!(rolled.success_at, 22, "{rolled:?}");
-    world.scratch = match rolled.outcome {
-        spookery::protocol::Outcome::Success => "success",
-        spookery::protocol::Outcome::Partial => "partial",
-        spookery::protocol::Outcome::Miss => "miss",
-    }
-    .to_string();
+    world.roll_outcome = Some(rolled.outcome);
 }
 
 #[then(expr = "the outcome is a miss")]
 fn the_outcome_is_a_miss(world: &mut World) {
-    assert_eq!(world.scratch, "miss");
+    assert_eq!(world.roll_outcome, Some(spookery::protocol::Outcome::Miss));
     let now = replay_world(world.pack.as_ref().unwrap());
     let flags = read_flags(&now, "briar");
     assert!(flags.iter().any(|flag| flag == "missed"), "{flags:?}");
@@ -633,7 +627,7 @@ fn the_seated_pc_plays_steady(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let mut opened = open(&pack);
     let played = opened.queue_player_verb(&Presence::default(), &"rowan".into(), "steady", None);
-    world.scratch = match played {
+    world.queue_result = match played {
         Err(err) => format!("{} {}", err.code.as_str(), err.detail.unwrap_or_default()),
         Ok(_) => "queued".to_string(),
     };
@@ -642,7 +636,7 @@ fn the_seated_pc_plays_steady(world: &mut World) {
 #[then(expr = "the refusal is CANT_AFFORD naming vigor and world_time stays 1080")]
 fn the_refusal_is_cant_afford(world: &mut World) {
     assert_eq!(
-        world.scratch,
+        world.queue_result,
         format!("{} vigor", Reason::CantAfford.as_str())
     );
     let now = replay_world(world.pack.as_ref().unwrap());
@@ -689,13 +683,13 @@ fn a_pc_is_gated_on_those_full_ids(world: &mut World) {
             other => panic!("{verb_id}: {other:?}"),
         }
     }
-    world.scratch = codes.join(" ");
+    world.refusals = codes.join(" ");
 }
 
 #[then(expr = "both are refused with NOT_IN_SPEC and the save is unchanged")]
 fn both_full_ids_are_refused(world: &mut World) {
     assert_eq!(
-        world.scratch,
+        world.refusals,
         format!(
             "{} {}",
             Reason::NotInSpec.as_str(),
@@ -761,7 +755,7 @@ fn the_seated_pc_queues_use_tonic(world: &mut World) {
     let mut opened = open(&pack);
     let played =
         opened.queue_player_verb(&Presence::default(), &"rowan".into(), "use", Some("tonic"));
-    world.scratch = match played {
+    world.queue_result = match played {
         Ok((queued, _)) => {
             let intent = opened
                 .queued_intents()
@@ -776,7 +770,7 @@ fn the_seated_pc_queues_use_tonic(world: &mut World) {
 
 #[then(expr = "the queued target is that item and the save is unchanged")]
 fn the_queued_target_is_that_item(world: &mut World) {
-    assert_eq!(world.scratch, "Item(\"tonic\") use");
+    assert_eq!(world.queue_result, "Item(\"tonic\") use");
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
     assert_eq!(now.world_time, 1080);
@@ -869,7 +863,7 @@ fn harbormouse_alone_plays(world: &mut World, line: String) {
 
 #[then(expr = "the verb is refused NOT_IN_SPEC before the round and the save is unchanged")]
 fn the_verb_is_refused_before_the_round(world: &mut World) {
-    assert_eq!(world.scratch, Reason::NotInSpec.as_str());
+    assert_eq!(world.refusals, Reason::NotInSpec.as_str());
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(
         host::read_files(pack),
@@ -879,14 +873,14 @@ fn the_verb_is_refused_before_the_round(world: &mut World) {
 }
 
 /// Harbormouse plays `line` seated, keeping the pack's bytes from before. A queued line plays its
-/// round and keeps the lines it told, else the scratch holds the refusal code.
+/// round and keeps the lines it told, else `refusals` holds the refusal code.
 fn play_harbormouse_line(world: &mut World, line: &str) {
     let pack = world.pack.clone().unwrap();
     world.before = host::read_files(&pack);
     let (verb, target) = split_line(line);
     let (seated, mut opened) = (build_harbormouse_presence(), open(&pack));
     if let Err(refusal) = opened.queue_player_verb(&seated, &"harbormouse".into(), verb, target) {
-        world.scratch = refusal.code.as_str().to_string();
+        world.refusals = refusal.code.as_str().to_string();
         return;
     }
     let wall = opened.world().last_round_at.clone();

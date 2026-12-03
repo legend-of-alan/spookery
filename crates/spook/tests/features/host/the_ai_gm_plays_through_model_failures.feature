@@ -1,4 +1,4 @@
-Feature: The AI GM connects as the GM
+Feature: The AI GM plays through model failures
 
   The nothing-listening outline also covers spook gm.
 

@@ -8,8 +8,8 @@ use cucumber::{given, then, when};
 use crate::support;
 use crate::World;
 
-use super::common::replace_in_file;
 use super::host;
+use super::pack_copy::replace_in_file;
 
 fn read_state_files(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let state = pack.join("state");

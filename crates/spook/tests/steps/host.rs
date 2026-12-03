@@ -9,10 +9,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::mcp_client::{build_event_line, GmClient};
+use cucumber::{given, then, when};
 use serde_json::{json, Value};
 use spookery::protocol::{self, ClientMessage};
 use spookery_engine::testing::journal::list_round_keys;
-use spookery_engine::testing::replay_world;
+use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::{component, ecs, entity, Save};
 use tungstenite::protocol::Role;
 use tungstenite::{Message, WebSocket};
 
@@ -1098,4 +1100,168 @@ pub(crate) async fn run(world: &mut World, args: &[&str]) {
     world.code = status.code();
     world.stdout = stdout;
     world.stderr = stderr;
+}
+
+/// The flags `actor` holds, in id order.
+pub(crate) fn read_flags(world: &ecs::World<Save>, actor: &str) -> Vec<String> {
+    let actor = entity::Id::Actor(actor.into());
+    let flags = world.reader().get::<component::Flag>(&actor);
+    flags.iter().map(|(flag, ())| flag.to_string()).collect()
+}
+
+/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
+/// an id or an exit address, as written.
+pub(crate) fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) -> String {
+    let cast = defs.cast.keys().map(spookery_engine::ActorId::as_str);
+    let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
+    let named = ids.find(|id| defs.get_name(id) == Some(text));
+    named.unwrap_or(text).to_string()
+}
+
+#[given(expr = "a docks table with a GM and a seated player")]
+async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
+    let pack = support::copy_pack("docks", "round");
+    listen(world, &pack).await;
+    seat_gm(world).await;
+    seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
+}
+
+#[when(expr = "the operator runs spook round")]
+async fn the_operator_runs_spook_round(world: &mut World) {
+    let pack = find_pack(world).to_path_buf();
+    run(world, &["round", pack.to_str().unwrap()]).await;
+}
+
+#[when(expr = "the operator runs status")]
+async fn the_operator_runs_status(world: &mut World) {
+    let pack = support::build_pack_arg(find_pack(world));
+    run(world, &["status", &pack]).await;
+}
+
+#[when(expr = "the operator passes {string} as --addr {word} {word}")]
+async fn the_operator_passes_an_address_before_or_after_a_command(
+    world: &mut World,
+    addr: String,
+    placement: String,
+    command: String,
+) {
+    let pack = find_pack(world).to_path_buf();
+    let addr_args = ["--addr", addr.as_str()];
+    let command_args = [command.as_str()];
+    let (leading_args, trailing_args): (&[&str], &[&str]) = match placement.as_str() {
+        "after" => (&command_args, &addr_args),
+        "before" => (&addr_args, &command_args),
+        other => panic!("unknown placement {other}"),
+    };
+    run(world, &[leading_args, trailing_args].concat()).await;
+    if world.code == Some(2) {
+        let pack_args = [pack.to_str().unwrap()];
+        run(world, &[leading_args, trailing_args, &pack_args].concat()).await;
+    }
+}
+
+#[when(expr = "the player waits")]
+async fn the_player_waits(world: &mut World) {
+    let (mark, added) = send_player_line(world, "wait", "\"kind\":").await;
+    world.mark = mark;
+    world.player_added = added;
+}
+
+#[when(expr = "the player travels to {string}")]
+async fn the_player_travels_to(world: &mut World, place: String) {
+    let (mark, added) = send_player_line(world, &format!("travel {place}"), "\"kind\":").await;
+    world.mark = mark;
+    world.player_added = added;
+}
+
+#[when(expr = "rowan travels via stairs at tick {int}")]
+async fn rowan_travels_via_stairs(world: &mut World, tick: u64) {
+    assert_eq!(replay_world(find_pack(world)).world_time, tick);
+    let (mark, added) = send_player_line(world, "travel stairs", "\"kind\":").await;
+    world.mark = mark;
+    world.player_added = added;
+}
+
+#[when(expr = "the GM commits the round")]
+async fn the_gm_commits_the_round(world: &mut World) {
+    world.stdout = send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+}
+
+#[then(expr = "the player line is queued")]
+fn the_player_line_is_queued(world: &mut World) {
+    assert!(
+        world.player_added.contains("\"kind\":\"queued\""),
+        "{}",
+        world.player_added
+    );
+    assert!(
+        !world.player_added.contains("\"kind\":\"attempt_outcome\""),
+        "{}",
+        world.player_added
+    );
+    world.mark = read_player_mark(world);
+}
+
+#[then(expr = "status exits 0")]
+fn status_exits_0(world: &mut World) {
+    assert_eq!(
+        world.code,
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        world.stdout,
+        world.stderr
+    );
+}
+
+#[then(expr = "one round was played")]
+fn one_round_was_played(world: &mut World) {
+    assert_eq!(replay_world(find_pack(world)).round_index, 1);
+}
+
+#[then(expr = "no round was played")]
+fn no_round_was_played(world: &mut World) {
+    assert_eq!(replay_world(find_pack(world)).round_index, 0);
+}
+
+#[then(expr = "round index is {int}")]
+fn round_index_is(world: &mut World, index: u64) {
+    assert_eq!(replay_world(find_pack(world)).round_index, index);
+}
+
+#[then(expr = "world_time is 1080")]
+fn world_time_is_1080(world: &mut World) {
+    assert_eq!(replay_world(find_pack(world)).world_time, 1080);
+}
+
+#[then(expr = "world_time is 1085")]
+async fn world_time_is_1085(world: &mut World) {
+    wait_round(world, 1085).await;
+}
+
+#[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
+#[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
+fn is_in(world: &mut World, actor: String, place: String) {
+    let pack = find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let [actor_id, place_id] =
+        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
+    assert_eq!(read_position_text(&now, &actor_id), place_id);
+}
+
+#[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]
+fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
+    let pack = find_pack(world);
+    let (defs, now) = (support::load_defs(pack), replay_world(pack));
+    let actor_id = resolve_id(&defs, &actor);
+    let flags = read_flags(&now, &actor_id);
+    assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
+}
+
+/// `help` lists the exits of this same view, so it hides what the view hides.
+#[then(expr = "rowan's view does not list the trapdoor")]
+fn the_view_hides_the_trapdoor(world: &mut World) {
+    let view = read_player_text(world);
+    assert!(!view.contains("trapdoor"), "the view listed it\n{view}");
+    assert!(view.contains("stairs"), "the view hid the stairs\n{view}");
 }

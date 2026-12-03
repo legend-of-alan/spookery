@@ -16,11 +16,14 @@ mod scripted_gm;
 #[allow(dead_code)]
 mod host;
 
-#[path = "steps/common.rs"]
-mod common;
+#[path = "steps/pack_copy.rs"]
+mod pack_copy;
 
-#[path = "steps/rounds.rs"]
-mod rounds;
+#[path = "steps/process.rs"]
+mod process;
+
+#[path = "steps/refusal.rs"]
+mod refusal;
 
 #[path = "steps/replay.rs"]
 mod replay;

@@ -1,15 +1,19 @@
 #[path = "steps/changes.rs"]
 mod changes;
-#[path = "steps/docks.rs"]
-mod docks;
 #[path = "steps/doors.rs"]
 mod doors;
+#[path = "steps/habits.rs"]
+mod habits;
 #[path = "steps/map.rs"]
 mod map;
+#[path = "steps/pack_copy.rs"]
+mod pack_copy;
 #[path = "steps/pc_verbs.rs"]
 mod pc_verbs;
 #[path = "steps/read_lock.rs"]
 mod read_lock;
+#[path = "steps/rolls.rs"]
+mod rolls;
 #[path = "steps/round_play.rs"]
 mod round_play;
 
@@ -23,11 +27,22 @@ pub struct World {
     pub pack: Option<PathBuf>,
     /// Packs a scenario copies besides `pack`, removed with it.
     pub copies: Vec<PathBuf>,
-    pub scratch: String,
+    /// Each verb the scenario's rounds refused, as `actor CODE` joined by commas.
+    pub refusals: String,
+    /// The save text as it stood before the scenario's When steps.
+    pub save_before: String,
+    /// What status printed.
+    pub status_text: String,
+    /// Harbormouse's exert roll in each play of the same round: its dice line and total.
+    pub exert_rolls: Vec<(String, i64)>,
+    /// Each strike roll the round reported, with the id of the actor who struck.
+    pub strike_rolls: Vec<(String, spookery_protocol::Roll)>,
+    /// The error of the round that failed to play, if one did.
+    pub round_failure: Option<String>,
     pub seen: String,
     pub count: usize,
-    pub intent_id: String,
-    pub oil: Vec<u8>,
+    /// The lamp oil the shop holds after the last round a step played, if any.
+    pub shop_lamp_oil: Option<i64>,
     pub summary_lines: Vec<String>,
     pub writer: Option<Writer>,
     pub lock_clone: Option<std::fs::File>,
@@ -49,6 +64,14 @@ impl World {
         self.pack
             .as_deref()
             .unwrap_or_else(|| panic!("no docks table"))
+    }
+}
+
+/// Rowan is the one seated player.
+pub fn build_rowan_presence() -> spookery_engine::Presence {
+    spookery_engine::Presence {
+        players: 1,
+        actors_present: vec!["rowan".into()],
     }
 }
 

@@ -7,8 +7,7 @@ use serde_json::Value;
 use spookery_engine::testing::roll;
 use spookery_engine::{self as engine, component, ecs, entity, Save};
 
-use super::common::resolve_id;
-use super::host;
+use super::host::{self, resolve_id};
 use super::rules::split_line;
 use crate::support;
 use crate::World;
@@ -158,7 +157,7 @@ fn harbormouse_holds_a_tonic(world: &mut World) {
 #[when(regex = r#"^(?P<actor>[A-Z]\S*) types "(?P<text>.*)"$"#)]
 fn actor_types(world: &mut World, actor: String, line: String) {
     let pack = world.pack.clone().unwrap();
-    world.scratch = match handle_verb(&pack, &actor, &line) {
+    world.refusals = match handle_verb(&pack, &actor, &line) {
         Ok(outputs) => {
             let refused = list_refusals(outputs.iter().flat_map(|output| &output.reports));
             world.summary = outputs.into_iter().flat_map(|o| o.changed_keys).collect();
@@ -255,7 +254,7 @@ async fn harbormouse_holds_a_latch_at_a_table(world: &mut World) {
 #[when(expr = "harbormouse plays {string}")]
 async fn harbormouse_plays(world: &mut World, line: String) {
     let before = replay_world(world.pack.as_ref().unwrap());
-    world.scratch = format!("{} {}", before.world_time, before.round_index);
+    (world.start_ticks, world.start_round_index) = (before.world_time, before.round_index);
     let (_mark, added) = host::send_player_line(world, &line, "\"kind\":\"refused\"").await;
     world.player_added = added;
 }
@@ -278,8 +277,8 @@ fn no_round_was_spent(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     let now = replay_world(pack);
     assert_eq!(
-        format!("{} {}", now.world_time, now.round_index),
-        world.scratch,
+        (now.world_time, now.round_index),
+        (world.start_ticks, world.start_round_index),
         "a round was spent"
     );
     assert_eq!(
@@ -294,7 +293,7 @@ fn no_round_was_spent(world: &mut World) {
 
 #[then(expr = "the line is rejected with {word} and no round was written")]
 fn the_line_is_refused_and_quiet(world: &mut World, code: String) {
-    assert_eq!(world.scratch, code);
+    assert_eq!(world.refusals, code);
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(support::replay_world(pack).round_index, 0);
 }
@@ -304,12 +303,12 @@ fn rowan_drops_oil(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let outputs = handle_verb(&pack, "rowan", "drop lamp_oil")
         .unwrap_or_else(|err| panic!("{}", err.code.as_str()));
-    world.scratch = list_refusals(outputs.iter().flat_map(|output| &output.reports));
+    world.refusals = list_refusals(outputs.iter().flat_map(|output| &output.reports));
 }
 
 #[then(expr = "rowan is told MISSING_ITEM and still has no lamp_oil")]
 fn the_drop_was_missing(world: &mut World) {
-    assert_eq!(world.scratch, "rowan MISSING_ITEM");
+    assert_eq!(world.refusals, "rowan MISSING_ITEM");
     let pack = world.pack.as_ref().unwrap();
     let now = support::replay_world(pack);
     assert_eq!(
@@ -347,7 +346,7 @@ fn harbormouse_wielded_slot_is_poisoned_dagger(world: &mut World) {
 
 #[then(expr = "it is rejected with NOT_A_WEAPON and the slot is unchanged")]
 fn tonic_is_not_a_weapon(world: &mut World) {
-    assert_eq!(world.scratch, "harbormouse NOT_A_WEAPON");
+    assert_eq!(world.refusals, "harbormouse NOT_A_WEAPON");
     assert_eq!(
         read_wielded(world.pack.as_ref().unwrap(), "harbormouse"),
         None

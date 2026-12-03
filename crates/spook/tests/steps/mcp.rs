@@ -33,14 +33,14 @@ async fn the_operator_runs_with_a_public_http_address(world: &mut World) {
 #[then(expr = "the response is forbidden")]
 fn the_response_is_forbidden(world: &mut World) {
     let status = world
-        .scratch
+        .http_response
         .lines()
         .next()
-        .unwrap_or_else(|| panic!("no HTTP status\n{}", world.scratch));
+        .unwrap_or_else(|| panic!("no HTTP status\n{}", world.http_response));
     assert!(
         status.contains(" 403 "),
         "status: {status}\n{}",
-        world.scratch
+        world.http_response
     );
 }
 
@@ -52,7 +52,7 @@ async fn a_gm_hello_still_sits(world: &mut World) {
 #[when(regex = r"^an HTTP request arrives with (Host|Origin) (\S+)$")]
 async fn an_http_request_arrives_with_header(world: &mut World, header: String, value: String) {
     let (_tcp, http) = listen_on_free_ports(world).await;
-    world.scratch = match header.as_str() {
+    world.http_response = match header.as_str() {
         "Host" => post_initialize(http, &value, None),
         "Origin" => post_initialize(http, "127.0.0.1", Some(&value)),
         other => unreachable!("the step names no {other} header"),
@@ -67,7 +67,7 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
     world.mark = usize::from(host::find_live_mut(world).mcp_port);
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    super::common::wait_proc_until(
+    super::process::wait_proc_until(
         gm,
         |stdout| stdout.contains("Commands:"),
         "the gm to connect",
@@ -78,15 +78,15 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
 #[when(expr = "a coding agent tries to connect at that MCP endpoint")]
 fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
     let mut session = RawSession::open(read_port(world));
-    world.scratch = session.open_event_stream();
+    world.event_stream = session.open_event_stream();
 }
 
 #[then(expr = "the agent is told the session is full")]
 fn the_agent_is_told_the_session_is_full(world: &mut World) {
     assert!(
-        world.scratch.contains("SESSION_FULL"),
+        world.event_stream.contains("SESSION_FULL"),
         "refusal:\n{}",
-        world.scratch
+        world.event_stream
     );
 }
 
@@ -131,42 +131,46 @@ fn the_reported_address_serves_the_endpoint(world: &mut World) {
 #[when(expr = "an HTTP request arrives with an unknown MCP-Protocol-Version")]
 async fn an_http_request_arrives_with_an_unknown_version(world: &mut World) {
     let (_tcp, http) = listen_on_free_ports(world).await;
-    world.scratch = post_initialize_with_version(http, "1999-01-01");
+    world.http_response = post_initialize_with_version(http, "1999-01-01");
 }
 
 #[when(expr = "an HTTP request arrives with the negotiated MCP-Protocol-Version")]
 async fn an_http_request_arrives_with_the_negotiated_version(world: &mut World) {
     let (_tcp, http) = listen_on_free_ports(world).await;
-    world.scratch = post_initialize_with_version(http, ProtocolVersion::LATEST.as_str());
+    world.http_response = post_initialize_with_version(http, ProtocolVersion::LATEST.as_str());
 }
 
 #[then(expr = "the response status is {int}")]
 fn the_response_status_is(world: &mut World, status: usize) {
     let line = world
-        .scratch
+        .http_response
         .lines()
         .next()
-        .unwrap_or_else(|| panic!("no HTTP status\n{}", world.scratch));
+        .unwrap_or_else(|| panic!("no HTTP status\n{}", world.http_response));
     let needle = format!(" {status} ");
-    assert!(line.contains(&needle), "status: {line}\n{}", world.scratch);
+    assert!(
+        line.contains(&needle),
+        "status: {line}\n{}",
+        world.http_response
+    );
 }
 
 #[then(expr = "the response is accepted")]
 fn the_response_is_accepted(world: &mut World) {
     let status = world
-        .scratch
+        .http_response
         .lines()
         .next()
-        .unwrap_or_else(|| panic!("no HTTP status\n{}", world.scratch));
+        .unwrap_or_else(|| panic!("no HTTP status\n{}", world.http_response));
     assert!(
         status.contains(" 200 "),
         "status: {status}\n{}",
-        world.scratch
+        world.http_response
     );
     assert!(
-        world.scratch.contains("\"protocolVersion\""),
+        world.http_response.contains("\"protocolVersion\""),
         "no initialize result\n{}",
-        world.scratch
+        world.http_response
     );
 }
 
@@ -232,25 +236,25 @@ fn the_session_opened(world: &mut World) {
 
 #[when(expr = "that MCP session opens its event stream")]
 fn that_session_opens_its_event_stream(world: &mut World) {
-    world.scratch = find_raw_session(world).open_event_stream();
+    world.event_stream = find_raw_session(world).open_event_stream();
 }
 
 #[then(expr = "the event stream opens with the hello")]
 fn the_event_stream_opens_with_the_hello(world: &mut World) {
-    let event = crate::mcp_client::read_event(&world.scratch);
+    let event = crate::mcp_client::read_event(&world.event_stream);
     assert_eq!(
         event["params"]["body"]["kind"], "hello",
         "{}",
-        world.scratch
+        world.event_stream
     );
 }
 
 #[then(expr = "the event stream is refused with {string}")]
 fn the_event_stream_is_refused_with(world: &mut World, code: String) {
-    let event = crate::mcp_client::read_event(&world.scratch);
+    let event = crate::mcp_client::read_event(&world.event_stream);
     let body = &event["params"]["body"];
-    assert_eq!(body["kind"], "refused", "{}", world.scratch);
-    assert_eq!(body["code"], code.as_str(), "{}", world.scratch);
+    assert_eq!(body["kind"], "refused", "{}", world.event_stream);
+    assert_eq!(body["code"], code.as_str(), "{}", world.event_stream);
 }
 
 #[then(expr = "that MCP session's status call is refused with {string}")]
@@ -302,17 +306,18 @@ async fn the_gm_lists_the_tools(world: &mut World) {
         .list_tools()
         .await
         .unwrap_or_else(|err| panic!("tools/list: {err}"));
-    world.scratch = serde_json::to_string(&tools).unwrap_or_else(|err| panic!("tools: {err}"));
+    let tools = tools.iter().map(serde_json::to_value);
+    world.gm_tools = tools
+        .collect::<Result<_, _>>()
+        .unwrap_or_else(|err| panic!("tools: {err}"));
 }
 
 /// One row per tool, in the order `tools/list` gives. Each input schema must refuse keys it
 /// does not name, so its fields are all a GM may send.
 #[then(expr = "the tools are the GM commands, and each input schema names these fields")]
 fn the_tools_are_the_gm_commands(world: &mut World, step: &Step) {
-    let tools: Vec<Value> =
-        serde_json::from_str(&world.scratch).unwrap_or_else(|err| panic!("tools: {err}"));
     let mut rows = Vec::new();
-    for tool in &tools {
+    for tool in &world.gm_tools {
         let tool_id = tool["name"].as_str().unwrap_or_default();
         let schema = &tool["inputSchema"];
         let closed = schema["additionalProperties"] == false;
@@ -394,18 +399,18 @@ async fn agent_calls_an_unknown_tool(world: &mut World) {
         .unwrap_or_else(|| panic!("no agent holds the seat"));
     let reply = call(&mut gm, "not_in_spec", json!({})).await;
     gm.close().await;
-    world.scratch = json!(reply).to_string();
+    world.last_reply = json!(reply).to_string();
 }
 
 #[then(expr = "the unknown tool call was refused SCHEMA and the save is unchanged")]
 fn the_unknown_tool_call_was_refused(world: &mut World) {
     let reply: Vec<ServerMessage> =
-        serde_json::from_str(&world.scratch).unwrap_or_else(|err| panic!("reply: {err}"));
+        serde_json::from_str(&world.last_reply).unwrap_or_else(|err| panic!("reply: {err}"));
     let last = reply.last().map(|reply| &reply.body);
     let Some(ServerBody::Refused(refused)) = last else {
-        panic!("not refused: {}", world.scratch);
+        panic!("not refused: {}", world.last_reply);
     };
-    assert_eq!(refused.code.as_str(), "SCHEMA", "{}", world.scratch);
+    assert_eq!(refused.code.as_str(), "SCHEMA", "{}", world.last_reply);
     let saved = std::fs::read(host::find_pack(world).join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save: {err}"));
     assert_eq!(saved, host::find_live_mut(world).opened_save);

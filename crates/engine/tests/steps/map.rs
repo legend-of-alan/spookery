@@ -5,15 +5,8 @@ use cucumber::{given, then, when};
 use spookery_engine::testing as support;
 use spookery_engine::{component, entity, Presence};
 
-use crate::World;
-
-/// Rowan holds a seat, so each round is a short seated one.
-fn build_rowan_presence() -> Presence {
-    Presence {
-        players: 1,
-        actors_present: vec!["rowan".into()],
-    }
-}
+use super::pack_copy::read_files;
+use crate::{build_rowan_presence, World};
 
 /// One round in which the GM has Mira play `verb` at `target`.
 fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
@@ -153,4 +146,22 @@ fn the_map_has_the_trapdoor(world: &mut World) {
 #[then(expr = "Mira's map shows the shop with the trapdoor after that round")]
 fn the_map_has_the_trapdoor_after_that_round(world: &mut World) {
     the_map_has_the_trapdoor(world);
+}
+
+/// A viewer that is no actor, such as `gm`, is refused, and the pack is not written.
+fn a_gm_perceive_is_refused_and_writes_nothing() {
+    let pack = support::copy_pack("docks", "scope");
+    let before = read_files(&pack);
+    let opened = spookery_engine::Session::open(&pack).unwrap();
+    opened.perceive(&Presence::default(), "mira").unwrap();
+    let refused = opened.perceive(&Presence::default(), "gm").unwrap_err();
+    assert_eq!(refused, spookery_engine::Reason::UnscopedPerceive);
+    drop(opened);
+    assert_eq!(read_files(&pack), before);
+    let _ = fs::remove_dir_all(&pack);
+}
+
+#[when(expr = "the GM's own seat is perceived")]
+fn the_gms_own_seat_is_perceived(_world: &mut World) {
+    a_gm_perceive_is_refused_and_writes_nothing();
 }

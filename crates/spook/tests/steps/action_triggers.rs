@@ -19,7 +19,7 @@ fn build_seated_presence() -> Presence {
     }
 }
 
-/// Queue each `(actor, verb)` in order, then play one round. The scratch lists the refusals
+/// Queue each `(actor, verb)` in order, then play one round. `refusals` lists the refusals
 /// the round reported.
 fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
     let mut opened = open(world.pack.as_ref().unwrap());
@@ -34,7 +34,7 @@ fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
     let output = opened
         .play(&build_seated_presence(), &wall)
         .unwrap_or_else(|err| panic!("round: {err}"));
-    world.scratch = super::items::list_refusals(&output.reports);
+    world.refusals = super::items::list_refusals(&output.reports);
 }
 
 /// Add `verbs` to `rules/verbs.yaml` and `story/<id>.yaml` holding `rules`.
@@ -127,7 +127,7 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 
 #[then(expr = "Wren is refused because the gate is locked")]
 fn wren_is_refused(world: &mut World) {
-    assert_eq!(world.scratch, "wren NOT_IN_SPEC");
+    assert_eq!(world.refusals, "wren NOT_IN_SPEC");
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(
         crate::support::read_position_text(&now, "rowan"),

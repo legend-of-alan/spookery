@@ -24,7 +24,7 @@ fn the_pack_is_copied_before_the_round(world: &mut World) {
     let pack = host::find_pack(world);
     let dest = crate::support::create_fresh_dir("from");
     crate::support::copy_dir(pack, &dest);
-    world.scratch = dest.display().to_string();
+    world.copied_pack_dir = dest;
 }
 
 #[when(expr = "the replay base is removed")]
@@ -38,8 +38,17 @@ fn the_base_is_removed(world: &mut World) {
 #[when(expr = "the operator runs verify from that copy")]
 async fn the_operator_runs_verify_from_that_copy(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    let from = world.scratch.clone();
-    host::run(world, &["verify", pack.to_str().unwrap(), "--from", &from]).await;
+    let from = world.copied_pack_dir.clone();
+    host::run(
+        world,
+        &[
+            "verify",
+            pack.to_str().unwrap(),
+            "--from",
+            from.to_str().unwrap(),
+        ],
+    )
+    .await;
     let _ = fs::remove_dir_all(&from);
 }
 
@@ -99,16 +108,16 @@ async fn a_seated_players_host_is_killed_and_restarted(world: &mut World) {
 
 #[when(expr = "a row in round 1's line is changed")]
 fn a_row_in_round_1s_line_is_changed(world: &mut World) {
-    let mut scratch = String::new();
+    let mut expected_error = String::new();
     edit_round_1_line(world, |line, record| {
         let world_time = line["rows"]["world_time"]
             .as_u64()
             .unwrap_or_else(|| panic!("{line}"));
         line["rows"]["world_time"] = Value::from(world_time + 1);
         let rev = record.state_rev_after();
-        scratch = format!("state_rev {rev} round 1: state_hash differed");
+        expected_error = format!("state_rev {rev} round 1: state_hash differed");
     });
-    world.scratch = scratch;
+    world.expected_error = expected_error;
 }
 
 #[when(expr = "the pack bytes are remembered")]
@@ -134,9 +143,9 @@ fn stdout_says_the_save_was_replayed(world: &mut World) {
 #[then(expr = "stderr names that record")]
 fn stderr_names_that_record(world: &mut World) {
     assert!(
-        world.stderr.contains(world.scratch.trim()),
+        world.stderr.contains(world.expected_error.trim()),
         "missing {}\n{}",
-        world.scratch,
+        world.expected_error,
         world.stderr
     );
 }
@@ -163,7 +172,7 @@ fn the_round_record_gains_an_unknown_key(world: &mut World) {
     edit_round_1_line(world, |line, _| {
         line["rounds"][0]["surplus"] = Value::Bool(true);
     });
-    world.scratch = "surplus".to_string();
+    world.expected_error = "surplus".to_string();
 }
 
 #[then(expr = "stderr names the round record and the field presence_players")]
@@ -186,9 +195,9 @@ fn stderr_names_the_round_field(world: &mut World) {
 #[then(expr = "stderr names that unknown key")]
 fn stderr_names_that_unknown_key(world: &mut World) {
     assert!(
-        world.stderr.contains(&world.scratch),
+        world.stderr.contains(&world.expected_error),
         "missing {}\n{}",
-        world.scratch,
+        world.expected_error,
         world.stderr
     );
     assert!(world.stderr.contains("bundle-"), "{}", world.stderr);
@@ -275,7 +284,7 @@ fn one_record_in_a_closed_bundle_is_changed(world: &mut World) {
     let next = spookery_engine::testing::journal::gzip_bytes(&change_payload(&text))
         .unwrap_or_else(|err| panic!("gzip: {err}"));
     fs::write(&path, next).unwrap();
-    world.scratch = bundle;
+    world.expected_error = bundle;
 }
 
 #[when(expr = "one record in the open bundle is changed")]
@@ -304,7 +313,7 @@ fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
     let round = line.rounds.last().map(|round| round.round_index);
     let round = round.unwrap_or_else(|| panic!("{bundle} line {at} holds no round"));
     let state_rev = line.state_rev_after;
-    world.scratch = format!("state_rev {state_rev} round {round}: state_hash differed");
+    world.expected_error = format!("state_rev {state_rev} round {round}: state_hash differed");
 }
 
 /// Change a value the chain hash covers, not the stored hash itself.
@@ -341,9 +350,9 @@ fn the_table_still_opens(world: &mut World) {
 #[then(expr = "stderr names that bundle")]
 fn stderr_names_that_bundle(world: &mut World) {
     assert!(
-        world.stderr.contains(world.scratch.trim()),
+        world.stderr.contains(world.expected_error.trim()),
         "missing {}\n{}",
-        world.scratch,
+        world.expected_error,
         world.stderr
     );
 }
@@ -373,7 +382,7 @@ fn the_base_cannot_be_read(world: &mut World) {
 
 #[when(expr = "the copied save cannot be read")]
 fn the_copied_save_cannot_be_read(world: &mut World) {
-    make_unreadable(&std::path::Path::new(&world.scratch).join("state/save.yaml"));
+    make_unreadable(&world.copied_pack_dir.join("state/save.yaml"));
 }
 
 #[when(expr = "the operator rebuilds the save")]
@@ -417,7 +426,7 @@ fn the_closed_bundle_is_copied_back_beside_its_gzip(world: &mut World) {
 #[when(expr = "the save is kept")]
 fn the_save_is_kept(world: &mut World) {
     let save = host::find_pack(world).join("state/save.yaml");
-    world.scratch = fs::read_to_string(save).unwrap_or_else(|err| panic!("read save: {err}"));
+    world.save_before = fs::read_to_string(save).unwrap_or_else(|err| panic!("read save: {err}"));
 }
 
 /// Leave the journal as a commit whose `save.yaml` and snapshot did not land.
@@ -432,7 +441,7 @@ fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
         .join("state/checkpoints")
         .join(format!("{}.yaml", checkpoint.state_rev));
     fs::remove_file(snap).unwrap_or_else(|err| panic!("remove snapshot: {err}"));
-    fs::write(pack.join("state/save.yaml"), &world.scratch).unwrap();
+    fs::write(pack.join("state/save.yaml"), &world.save_before).unwrap();
     the_closed_bundle_is_written_back_as_the_open_bundle(world);
 }
 
@@ -496,5 +505,13 @@ fn the_first_closed_checkpoint_snapshot_is_changed(world: &mut World) {
     let mut text = fs::read(&path).unwrap();
     text.extend_from_slice(b"# changed\n");
     fs::write(&path, text).unwrap();
-    world.scratch = "bundle-0000.jsonl.gz: state hash differed".into();
+    world.expected_error = "bundle-0000.jsonl.gz: state hash differed".into();
+}
+
+#[when(expr = "what round {int} showed is changed in its line")]
+fn what_round_n_showed_is_changed(world: &mut World, round_index: u64) {
+    spookery_engine::testing::journal::change_what_round_showed(
+        host::find_pack(world),
+        round_index,
+    );
 }

@@ -1,4 +1,3 @@
-use spookery_engine::{component, entity};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -9,7 +8,46 @@ use cucumber::World as _;
 #[derive(Default, cucumber::World)]
 pub struct World {
     pub pack: Option<PathBuf>,
-    pub scratch: String,
+    /// The refusals a verb or a round gave, as `actor CODE` rows or bare codes.
+    pub refusals: String,
+    /// The token a player's claim got back.
+    pub claim_token: String,
+    /// The raw wire text of the last reply a seat or a GM tool call got.
+    pub last_reply: String,
+    /// The raw text of the last HTTP response, status line first.
+    pub http_response: String,
+    /// The text an MCP event stream opened with.
+    pub event_stream: String,
+    /// The tools `tools/list` gave the GM, each as JSON.
+    pub gm_tools: Vec<serde_json::Value>,
+    /// Whether the AI GM dialed the address it was given.
+    pub is_ai_gm_dialed: bool,
+    /// What queuing a verb gave: the queued intent's target and verb, or the refusal.
+    pub queue_result: String,
+    /// The outcome of the roll a step read.
+    pub roll_outcome: Option<spookery::protocol::Outcome>,
+    /// The round index before a scenario's player acts.
+    pub start_round_index: u64,
+    /// Rowan's position before a scenario's player acts.
+    pub start_position: String,
+    /// The vigor a round's change reported for rowan.
+    pub vigor_after: Option<i64>,
+    /// The text a later step expects stderr to contain.
+    pub expected_error: String,
+    /// The save's text, kept before a step rolls it back.
+    pub save_before: String,
+    /// The stdout of the first of two runs a step compares.
+    pub first_stdout: String,
+    /// The lines the GM said last, in order.
+    pub said_lines: Vec<String>,
+    /// A second pack `spook new` made, beside the first.
+    pub idle_dir: PathBuf,
+    /// The directory a host was started in, where it writes its `logs/`.
+    pub host_dir: PathBuf,
+    /// A second pack copy, for a second host.
+    pub second_pack_dir: PathBuf,
+    /// A copy of the pack taken before a round.
+    pub copied_pack_dir: PathBuf,
     pub before: Vec<(PathBuf, Vec<u8>)>,
     pub code: Option<i32>,
     pub stdout: String,
@@ -65,37 +103,6 @@ impl std::fmt::Debug for World {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("World").finish_non_exhaustive()
     }
-}
-
-#[cucumber::given(expr = "a docks table where Bram is called {string} and stands in the Gate Yard")]
-fn a_docks_table_where_bram_is_called(world: &mut World, name: String) {
-    let pack = support::copy_pack("docks", "bram-renamed");
-    let bram = pack.join("cast/bram.md");
-    let text = std::fs::read_to_string(&bram).unwrap_or_else(|err| panic!("bram: {err}"));
-    let renamed = text.replace("name: Bram", &format!("name: {name}"));
-    std::fs::write(&bram, renamed).unwrap_or_else(|err| panic!("bram: {err}"));
-    spookery_engine::testing::edit_save(&pack, |now| {
-        let bram = entity::Id::Actor("bram".into());
-        now.get_mut::<component::Position>(&bram).set("gate_yard").unwrap();
-    });
-    world.pack = Some(pack);
-}
-
-#[cucumber::given(expr = "a docks table where the shop, Aldric and the lamp oil have no name")]
-fn a_docks_table_where_three_have_no_name(world: &mut World) {
-    let pack = support::copy_pack("docks", "no-names");
-    for (file, line) in [
-        ("world/places/docks_shop.md", "name: Docks Shop\n"),
-        ("cast/aldric.md", "name: Aldric\n"),
-        ("world/items/lamp_oil.md", "name: Lamp oil\n"),
-    ] {
-        let path = pack.join(file);
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{file}: {err}"));
-        assert!(text.contains(line), "{file} has no {line}");
-        std::fs::write(&path, text.replace(line, "")).unwrap_or_else(|err| panic!("{file}: {err}"));
-    }
-    spookery_engine::testing::match_save_to_pack(&pack);
-    world.pack = Some(pack);
 }
 
 /// The folders under `tests/features` the host program runs. The world program runs everything else there.

@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::{common, host};
+use super::host;
 
 /// Docks exert is 2d6 plus a vigor of 1, so the total is 3..=13.
 const NOTICE_ROWS: &str = "
@@ -133,7 +133,7 @@ async fn the_player_sees_an_outcome_without_faces(world: &mut World) {
 async fn a_docks_table_where_mira_can_notice(world: &mut World) {
     let pack = copy_pack("docks", "npc-notice");
     world.pack = Some(pack.clone());
-    common::add_verb(&pack, NOTICE_ROWS);
+    super::pack_copy::add_verb(&pack, NOTICE_ROWS);
     support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
     world.mark = host::read_player_mark(world);
@@ -143,9 +143,9 @@ async fn a_docks_table_where_mira_can_notice(world: &mut World) {
 async fn a_docks_table_where_miras_vigor_contests_a_mark(world: &mut World) {
     let pack = copy_pack("docks", "contested-mark");
     world.pack = Some(pack.clone());
-    common::add_verb(&pack, CONTESTED_MARK_ROW);
+    super::pack_copy::add_verb(&pack, CONTESTED_MARK_ROW);
     set_vigor(&pack, "mira", MIRA_VIGOR);
-    super::common::edit_save(&pack, |now| {
+    crate::support::edit_save(&pack, |now| {
         now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
@@ -249,7 +249,8 @@ fn the_gm_sees_attack_against_dodge(world: &mut World) {
 #[then(expr = "play shows {int} successful rolls")]
 async fn play_shows_successes(world: &mut World, successes: usize) {
     let succeeded = |stdout: &str| stdout.matches("Your roll succeeded.").count() >= successes;
-    common::wait_play_until(world, succeeded, &format!("{successes} successful rolls")).await;
+    super::process::wait_play_until(world, succeeded, &format!("{successes} successful rolls"))
+        .await;
 }
 
 #[then(expr = "{word}'s hp is {int}")]
@@ -444,7 +445,7 @@ async fn a_docks_copy_where_press_vigor_base_is(world: &mut World, base: usize) 
 async fn a_docks_table_where_mira_can_partly_notice(world: &mut World) {
     let pack = copy_pack("docks", "press-notice");
     world.pack = Some(pack.clone());
-    common::add_verb(&pack, NOTICE_PARTIAL_ROW);
+    super::pack_copy::add_verb(&pack, NOTICE_PARTIAL_ROW);
     set_vigor(&pack, "mira", 6);
     support::match_save_to_pack(&pack);
     listen_and_seat_both(world, &pack).await;
@@ -534,9 +535,9 @@ async fn the_player_does_not_see_outcome(world: &mut World, outcome: String) {
 async fn prepare_press(world: &mut World, base: i64, is_seated: bool) {
     let pack = copy_pack("docks", "press");
     world.pack = Some(pack.clone());
-    common::add_verb(&pack, PRESS_ROW);
+    super::pack_copy::add_verb(&pack, PRESS_ROW);
     set_vigor(&pack, "rowan", base);
-    super::common::edit_save(&pack, |now| {
+    crate::support::edit_save(&pack, |now| {
         now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();
@@ -563,4 +564,13 @@ fn assert_outcome_dice(body: &Value, outcome: &str) {
     if line.starts_with("1d1 → ") {
         assert_eq!(roll["success_at"].as_i64(), Some(10), "{body}");
     }
+}
+
+#[when(regex = r"^the player marks (?P<actor>\S+)$")]
+async fn the_player_marks(world: &mut World, actor: String) {
+    let defs = support::load_defs(host::find_pack(world));
+    let line = format!("mark {}", host::resolve_id(&defs, &actor));
+    let (mark, added) = host::send_player_line(world, &line, "\"kind\":").await;
+    world.mark = mark;
+    world.player_added = added;
 }

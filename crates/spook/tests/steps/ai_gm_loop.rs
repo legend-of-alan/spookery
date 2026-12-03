@@ -43,7 +43,7 @@ async fn start_docks_table_with_mira(world: &mut World, notes: Option<&str>) {
     if let Some(notes) = notes {
         host::append_gm_notes(&pack, notes);
     }
-    super::common::edit_save(&pack, |now| {
+    crate::support::edit_save(&pack, |now| {
         now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
             .unwrap();

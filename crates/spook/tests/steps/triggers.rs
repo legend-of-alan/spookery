@@ -7,8 +7,8 @@ use spookery_engine::testing::replay_world;
 use spookery_engine::{self as engine, ecs, entity, Presence, Save};
 use spookery_engine::{component, emit_save, parse_save};
 
-use super::common::{add_verb, replace_in_file, write_tide_story};
 use super::meters::write_world_meter_rows;
+use super::pack_copy::{add_verb, replace_in_file, write_tide_story};
 use crate::support::{self, copy_pack};
 use crate::World;
 

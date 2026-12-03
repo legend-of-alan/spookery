@@ -8,8 +8,8 @@ use cucumber::{given, then, when};
 use crate::support;
 use crate::World;
 
-use super::common::{read_flags, spawn_play, wait_play};
-use super::host;
+use super::host::{self, read_flags};
+use super::process::{spawn_play, wait_play};
 
 const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/starter");
 
@@ -93,7 +93,6 @@ async fn the_operator_makes_a_pack_beside_a_marker_file(world: &mut World) {
     world.now_bytes = fs::read(parent.join("keep.txt")).unwrap();
     let pack = parent.join("pack");
     create_pack(world, &pack).await;
-    world.scratch = pack.to_str().unwrap().to_string();
     world.pack = Some(parent);
 }
 
@@ -151,18 +150,18 @@ async fn the_operator_makes_a_pack_beside_that_pack(world: &mut World) {
     let _ = fs::remove_dir_all(&idle);
     create_pack(world, &idle).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
-    world.scratch = idle.to_str().unwrap().to_string();
+    world.idle_dir = idle;
 }
 
 #[when(expr = "the operator plays a round on that untouched pack")]
 async fn the_operator_plays_a_round_on_that_untouched_pack(world: &mut World) {
-    let idle = PathBuf::from(&world.scratch);
+    let idle = world.idle_dir.clone();
     host::run(world, &["round", idle.to_str().unwrap()]).await;
 }
 
 #[then(expr = "the keeper habit has set tended")]
 fn the_keeper_habit_has_set_tended(world: &mut World) {
-    let idle = PathBuf::from(&world.scratch);
+    let idle = world.idle_dir.clone();
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     let now = replay_world(&idle);
     assert_eq!(now.world_time, 60, "idle round did not advance 60 ticks");
@@ -179,8 +178,8 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     expr = "the keeper's cast file puts the keeper in the yard before round 1, and the operator runs migrate"
 )]
 async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
-    let idle = PathBuf::from(&world.scratch);
-    super::common::replace_in_file(
+    let idle = world.idle_dir.clone();
+    super::pack_copy::replace_in_file(
         &idle.join("cast/keeper.md"),
         "place: lane\n",
         "place: yard\n",
@@ -191,7 +190,7 @@ async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
 
 #[then(expr = "the keeper is in the yard and that pack verifies")]
 async fn the_keeper_is_in_the_yard(world: &mut World) {
-    let idle = PathBuf::from(&world.scratch);
+    let idle = world.idle_dir.clone();
     host::run(world, &["verify", idle.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     assert_eq!(read_position_text(&replay_world(&idle), "keeper"), "yard");

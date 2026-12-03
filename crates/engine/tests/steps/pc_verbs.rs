@@ -22,7 +22,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
 
 #[then(expr = "the wait lands with nothing refused")]
 fn the_wait_lands_with_nothing_refused(world: &mut World) {
-    assert_eq!(world.scratch, "", "refused");
+    assert_eq!(world.refusals, "", "refused");
     let now = support::replay_world(world.pack());
     assert_eq!(support::read_act(&now, "harbormouse").last_act_round, 1);
 }
@@ -45,5 +45,5 @@ fn play(world: &mut World, actor: &str, line: &str) {
         .commit_then_fast_forward(&seated, &wall)
         .unwrap_or_else(|err| panic!("{line}: {err}"));
     let reports = outputs.iter().flat_map(|output| &output.reports);
-    world.scratch = super::round_play::list_refusals(reports);
+    world.refusals = super::round_play::list_refusals(reports);
 }

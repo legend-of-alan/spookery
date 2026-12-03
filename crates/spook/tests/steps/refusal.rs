@@ -5,10 +5,9 @@ use std::fs;
 use cucumber::{given, then, when};
 use serde_json::Value;
 
-use super::common::{
-    capture_play_stdout, edit_save, spawn_play, wait_play, wait_play_until, write_play,
-};
 use super::host;
+use super::process::{capture_play_stdout, spawn_play, wait_play, wait_play_until, write_play};
+use crate::support::edit_save;
 use crate::support::{self, read_text};
 use crate::World;
 
@@ -191,12 +190,12 @@ async fn harbormouse_queues(world: &mut World, line: String) {
 #[when(expr = "the GM sends Harbormouse's strike on {word}")]
 async fn the_gm_sends_harbormouses_strike(world: &mut World, target: String) {
     let args = format!(r#"{{"actor":"harbormouse","verb":"strike","target":"{target}"}}"#);
-    world.scratch = host::send_gm_tool_call(world, 4, "queue", &args).await;
+    world.last_reply = host::send_gm_tool_call(world, 4, "queue", &args).await;
 }
 
 #[then(expr = "the GM's queue is refused {string}")]
 fn the_gms_queue_is_refused(world: &mut World, code: String) {
-    let text = &world.scratch;
+    let text = &world.last_reply;
     assert!(text.contains(&format!("\"code\":\"{code}\"")), "{text}");
     assert!(!text.contains("\"kind\":\"queued\""), "{text}");
 }
@@ -306,4 +305,15 @@ fn replace_idle_and_rules(text: &str, block: &str) -> String {
     let next = format!("{}{}{}", &text[..start], block, &text[end + 1..]);
     assert_ne!(text, next, "the habit was not inserted");
     next
+}
+
+/// The player's line was refused with `refusal`: its code, or `CODE: detail` for a refusal
+/// that carries a detail.
+#[then(expr = "the player is refused with {string}")]
+fn the_player_is_refused_with(world: &mut World, refusal: String) {
+    let wire = match refusal.split_once(": ") {
+        Some((code, detail)) => format!("\"code\":\"{code}\",\"detail\":\"{detail}\""),
+        None => format!("\"code\":\"{refusal}\""),
+    };
+    assert!(world.player_added.contains(&wire), "{}", world.player_added);
 }

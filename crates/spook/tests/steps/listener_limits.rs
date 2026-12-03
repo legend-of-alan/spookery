@@ -71,21 +71,21 @@ async fn a_player_can_claim_and_wait(world: &mut World) {
 
 #[when(expr = "the GM releases its claim")]
 async fn the_gm_releases_its_claim(world: &mut World) {
-    world.scratch = host::release_gm(world).await;
+    world.last_reply = host::release_gm(world).await;
 }
 
 #[then(expr = "the host confirms the GM claim is released")]
 fn the_host_confirms_the_gm_claim_is_released(world: &mut World) {
     assert!(
-        world.scratch.contains("{\"kind\":\"released\"}"),
+        world.last_reply.contains("{\"kind\":\"released\"}"),
         "{}",
-        world.scratch
+        world.last_reply
     );
 }
 
 #[when(expr = "the GM releases its claim and keeps the session")]
 async fn the_gm_releases_its_claim_and_keeps_the_session(world: &mut World) {
-    world.scratch = host::release_gm_keep_session(world).await;
+    world.last_reply = host::release_gm_keep_session(world).await;
 }
 
 #[when(expr = "another GM connects")]
@@ -96,7 +96,7 @@ async fn another_gm_connects(world: &mut World) {
 #[when(expr = "the closed session calls say")]
 async fn the_closed_session_calls_say(world: &mut World) {
     world.before = host::read_files(host::find_pack(world));
-    world.scratch =
+    world.last_reply =
         host::send_closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#)
             .await;
 }
@@ -104,9 +104,9 @@ async fn the_closed_session_calls_say(world: &mut World) {
 #[then(expr = "that call is refused and nothing was written")]
 fn that_call_is_refused_and_nothing_was_written(world: &mut World) {
     assert!(
-        world.scratch.contains("\"code\":\"NOT_IN_SPEC\""),
+        world.last_reply.contains("\"code\":\"NOT_IN_SPEC\""),
         "{}",
-        world.scratch
+        world.last_reply
     );
     assert_eq!(
         host::read_files(host::find_pack(world)),
@@ -137,7 +137,7 @@ async fn an_http_body_over_a_mebibyte(world: &mut World) {
         .unwrap_or_else(|err| panic!("write body: {err}"));
     let mut buf = String::new();
     let _ = stream.read_to_string(&mut buf);
-    world.scratch = buf;
+    world.http_response = buf;
     world.pack = Some(pack);
 }
 
@@ -157,20 +157,20 @@ async fn the_player_sends_a_binary_message(world: &mut World) {
 
 #[when(expr = "the GM calls release with a key")]
 async fn the_gm_calls_release_with_a_key(world: &mut World) {
-    world.scratch = host::send_gm_tool_call(world, 91, "release", r#"{"now":true}"#).await;
+    world.last_reply = host::send_gm_tool_call(world, 91, "release", r#"{"now":true}"#).await;
 }
 
 #[then(expr = "that call is refused with {string}")]
 fn that_call_is_refused_with(world: &mut World, code: String) {
     assert!(
-        world.scratch.contains(&format!("\"code\":\"{code}\"")),
+        world.last_reply.contains(&format!("\"code\":\"{code}\"")),
         "{}",
-        world.scratch
+        world.last_reply
     );
     assert!(
-        !world.scratch.contains("{\"kind\":\"released\"}"),
+        !world.last_reply.contains("{\"kind\":\"released\"}"),
         "{}",
-        world.scratch
+        world.last_reply
     );
 }
 

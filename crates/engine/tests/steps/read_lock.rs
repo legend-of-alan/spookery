@@ -53,7 +53,7 @@ enum StatusEvent {
 }
 
 /// Hold the write guard while the disk is `halfway`, start status, then `end` and drop it
-/// once status is waiting on the guard. `scratch` gets the text status printed.
+/// once status is waiting on the guard. `status_text` gets the text status printed.
 fn peek_during(world: &mut World, halfway: impl FnOnce(), end: impl FnOnce()) {
     let pack = world.pack().to_path_buf();
     let write = lock_write(find_writer(world)).unwrap_or_else(|err| panic!("write guard: {err}"));
@@ -75,7 +75,7 @@ fn peek_during(world: &mut World, halfway: impl FnOnce(), end: impl FnOnce()) {
             _ => panic!("status sent no result"),
         }
     });
-    world.scratch = peeked.unwrap_or_else(|err| panic!("status: {err}"));
+    world.status_text = peeked.unwrap_or_else(|err| panic!("status: {err}"));
 }
 
 #[given(expr = "the writer holds a docks pack")]
@@ -151,7 +151,7 @@ fn status_prints_the_committed_round(world: &mut World) {
     );
     let text = peek_digest(pack).unwrap_or_else(|err| panic!("status: {err}"));
     assert!(text.contains("meter "), "{text}");
-    assert_eq!(world.scratch, text);
+    assert_eq!(world.status_text, text);
 }
 
 #[given(expr = "a second handle to the lock file stays open, like a child that has not exec'd yet")]

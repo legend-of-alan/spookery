@@ -7,10 +7,9 @@ use serde_json::{json, Value};
 
 use crate::World;
 
-use super::common;
 use super::host::{self, PlayerClient, Seat};
 
-/// Opens a player connection and claims Rowan. `scratch` keeps the token and `mark` the
+/// Opens a player connection and claims Rowan. `claim_token` keeps the token and `mark` the
 /// `seq` of the view that ends the welcome.
 #[given(expr = "a player claimed rowan and got token t1")]
 async fn a_player_claimed_rowan(world: &mut World) {
@@ -24,7 +23,7 @@ async fn a_player_claimed_rowan(world: &mut World) {
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
     let view = host::wait_suffix(&seat.text, 0, "\"kind\":\"view\"").await;
     let view = parse(view.lines().last().unwrap_or_default());
-    world.scratch = reply["body"]["token"]
+    world.claim_token = reply["body"]["token"]
         .as_str()
         .unwrap_or_else(|| panic!("no token\n{reply}"))
         .to_string();
@@ -76,7 +75,7 @@ async fn the_player_releases_rowan(world: &mut World) {
 #[when(expr = "the player reconnects with token t1")]
 async fn the_player_reconnects(world: &mut World) {
     let seat = Seat::open(host::find_live_mut(world).game_port, "player").await;
-    let args = json!({ "token": world.scratch, "last_seq": world.mark });
+    let args = json!({ "token": world.claim_token, "last_seq": world.mark });
     let id = seat.send("claim", args);
     world.player_added = seat.wait_reply(&id).await;
     host::find_live_mut(world).players.push(PlayerClient {
@@ -154,7 +153,7 @@ fn read_missed_messages(world: &World, is_truncated: bool) -> Vec<Value> {
     let body = &reply["body"];
     assert_eq!(body["kind"], "claimed", "{reply}");
     assert_eq!(body["actor"], "rowan", "{reply}");
-    assert_eq!(body["token"], world.scratch.as_str(), "{reply}");
+    assert_eq!(body["token"], world.claim_token.as_str(), "{reply}");
     let is_missed_truncated = body["is_missed_truncated"].as_bool().unwrap_or(false);
     assert_eq!(is_missed_truncated, is_truncated, "{reply}");
     let missed = body["missed_messages"]
@@ -231,5 +230,5 @@ fn play_says_a_line_over_the_cap(world: &mut World) {
 #[then(expr = "play shows the shop again as rowan")]
 async fn play_shows_the_shop_again(world: &mut World) {
     let shown = |stdout: &str| stdout.matches("You are in").count() >= 2;
-    common::wait_play_until(world, shown, "a second view").await;
+    super::process::wait_play_until(world, shown, "a second view").await;
 }

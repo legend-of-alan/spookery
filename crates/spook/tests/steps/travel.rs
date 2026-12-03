@@ -5,11 +5,10 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, ActorId, Presence};
 
-use super::common::{
-    add_trapdoor, capture_play_stdout, edit_save, give_key, play_as_pc, set_busy, wait_play_until,
-    write_play, EVENING,
-};
 use super::host;
+use super::pack_copy::{add_trapdoor, give_key, set_busy, EVENING};
+use super::process::{capture_play_stdout, play_as_pc, wait_play_until, write_play};
+use crate::support::edit_save;
 use crate::support::{self, copy_pack};
 use crate::World;
 
@@ -92,7 +91,7 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
         });
     }
     if walk == "inside a nested attempt" {
-        super::common::replace_in_file(
+        super::pack_copy::replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "    do:\n      - location:\n          via: target\n",
             "    do:\n      - attempt:\n          total: 1\n          success_at: 1\n          success:\n            - location:\n                via: target\n",
@@ -107,12 +106,8 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
 #[when(expr = "rowan travels via stairs")]
 async fn rowan_travels_via_stairs(world: &mut World) {
     let before = replay_world(host::find_pack(world));
-    world.scratch = format!(
-        "{} {} {}",
-        before.world_time,
-        before.round_index,
-        read_position_text(&before, "rowan")
-    );
+    (world.start_ticks, world.start_round_index) = (before.world_time, before.round_index);
+    world.start_position = read_position_text(&before, "rowan");
     let (_mark, added) = host::send_player_line(world, "travel stairs", "locked").await;
     world.player_added = added;
 }
@@ -120,10 +115,9 @@ async fn rowan_travels_via_stairs(world: &mut World) {
 #[then(expr = "rowan changed no state")]
 fn rowan_changed_no_state(world: &mut World) {
     let now = replay_world(host::find_pack(world));
-    let mut parts = world.scratch.split(' ');
-    assert_eq!(now.world_time.to_string(), parts.next().unwrap());
-    assert_eq!(now.round_index.to_string(), parts.next().unwrap());
-    assert_eq!(read_position_text(&now, "rowan"), parts.next().unwrap());
+    assert_eq!(now.world_time, world.start_ticks);
+    assert_eq!(now.round_index, world.start_round_index);
+    assert_eq!(read_position_text(&now, "rowan"), world.start_position);
     assert_eq!(
         now.reader()
             .get::<component::Item>(&entity::Id::Actor("rowan".into()))
@@ -219,7 +213,7 @@ fn rowan_tries_the_new_path_and_walks(world: &mut World) {
         },
     );
     let refused = session.queue_player_verb(&seated, &rowan, "travel", Some("hatch"));
-    world.scratch = refused
+    world.refusals = refused
         .expect_err("the hatch is refused")
         .code
         .as_str()
@@ -233,7 +227,7 @@ fn rowan_tries_the_new_path_and_walks(world: &mut World) {
     expr = "the try is refused with {word}, rowan is in docks_street and the story has not rung"
 )]
 fn the_try_is_refused(world: &mut World, code: String) {
-    assert_eq!(world.scratch, code);
+    assert_eq!(world.refusals, code);
     let session = spookery_engine::startup::peek(host::find_pack(world)).unwrap();
     let now = session.world();
     assert_eq!(read_position_text(now, "rowan"), "docks_street");

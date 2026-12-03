@@ -5,7 +5,8 @@ use std::fs;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
-use super::common::{give_key, resolve_id};
+use super::host::resolve_id;
+use super::pack_copy::give_key;
 use super::rules::{open, split_line};
 use super::triggers::read_world_flags;
 use crate::support::{
@@ -59,7 +60,7 @@ fn rowan_and_wren_in_the_shop(world: &mut World) {
 #[given(expr = "the stairs take {int} ticks and Rowan holds the brass key")]
 fn the_stairs_take(world: &mut World, ticks: u64) {
     let pack = world.pack.clone().unwrap();
-    super::common::replace_in_file(
+    super::pack_copy::replace_in_file(
         &pack.join("world/map.yaml"),
         "    name: stairs\n    cost:\n      ticks: 2\n",
         &format!("    name: stairs\n    cost:\n      ticks: {ticks}\n"),
@@ -70,7 +71,7 @@ fn the_stairs_take(world: &mut World, ticks: u64) {
 #[given(expr = "the two-way path between the shop and the street takes {int} ticks")]
 fn the_shop_street_path_takes(world: &mut World, ticks: u64) {
     let pack = world.pack.clone().unwrap();
-    super::common::replace_in_file(
+    super::pack_copy::replace_in_file(
         &pack.join("world/map.yaml"),
         "  - path: docks_shop <-> docks_street\n",
         &format!("  - path: docks_shop <-> docks_street\n    cost:\n      ticks: {ticks}\n"),

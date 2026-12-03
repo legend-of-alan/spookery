@@ -1,119 +1,12 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::roll;
 use spookery_engine::{self as engine, component, entity, Note};
 
 use crate::{resolve_id, World};
 use spookery_engine::round::Output;
 use spookery_engine::testing::{self as support, read_act, read_position_text};
-
-#[given(expr = "a round where Harbormouse rolls exert")]
-fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
-    let clean = support::copy_pack("docks", "harbormouse-exert");
-    let played = support::create_fresh_dir("harbormouse-alone");
-    support::copy_dir(&clean, &played);
-    let (faces, total) = roll_as_harbormouse(&played, false);
-    let _ = fs::remove_dir_all(played);
-    world.scratch = format!("{faces}|{total}");
-    world.pack = Some(clean);
-}
-
-#[when(expr = "the same round is played again with an extra unrelated NPC roll queued first")]
-fn the_same_round_is_played_again_with_an_extra_roll(world: &mut World) {
-    let pack = world.pack.as_ref().unwrap().clone();
-    let (faces, total) = roll_as_harbormouse(&pack, true);
-    world.intent_id = format!("{faces}|{total}");
-}
-
-#[then(expr = "Harbormouse's faces and total are identical")]
-fn harbormouses_faces_and_total_are_identical(world: &mut World) {
-    assert_eq!(world.intent_id, world.scratch);
-}
-
-#[given(expr = "ten rolling intents in one round")]
-fn ten_rolling_intents_in_one_round(world: &mut World) {
-    let pack = support::copy_pack("docks", "ten-dice");
-    let intents = (0..10)
-        .map(|index| build_intent(&format!("exert-{index}"), "rowan", "exert", None))
-        .collect();
-    let (_state, output) = run_queued(&pack, &[], intents);
-    world.scratch = list_refusals(&output.reports);
-    world.count = count_rolls(&output.reports, "rowan");
-    world.pack = Some(pack);
-}
-
-#[then(expr = "all ten roll and none is refused")]
-fn all_ten_roll_and_none_is_refused(world: &mut World) {
-    assert_eq!(world.scratch, "");
-    assert_eq!(world.count, 10);
-}
-
-#[given(expr = "a played d20 strike")]
-fn a_played_d20_strike(world: &mut World) {
-    let pack = support::copy_pack("docks", "d20-strike");
-    let intents = vec![build_intent(
-        "strike-harbormouse",
-        "harbormouse",
-        "strike",
-        Some("briar"),
-    )];
-    let (ecs_world, _output) = run_queued(&pack, &[], intents);
-    world.oil = spookery_engine::emit_save(&ecs_world).unwrap().into_bytes();
-    world.pack = Some(pack);
-}
-
-#[then(expr = "spook verify passes and re-derives every roll")]
-fn spook_verify_passes_and_re_derives_every_roll(world: &mut World) {
-    let pack = world.pack.as_ref().unwrap();
-    spookery_engine::verification::run(pack, None).expect("verify");
-}
-
-#[given(expr = "two fresh copies of the docks pack as shipped")]
-fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
-    let shipped = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
-    for label in ["fresh-a", "fresh-b"] {
-        let pack = support::create_fresh_dir(label);
-        support::copy_dir(&shipped, &pack);
-        world.copies.push(pack);
-    }
-}
-
-#[when(expr = "one round is played on each")]
-fn one_round_is_played_on_each(world: &mut World) {
-    for pack in &world.copies {
-        run_queued(
-            pack,
-            &[],
-            vec![build_intent("exert", "rowan", "exert", None)],
-        );
-    }
-}
-
-#[then(expr = "the two saves hold different seeds")]
-fn the_two_saves_hold_different_seeds(world: &mut World) {
-    let seeds: Vec<String> = world
-        .copies
-        .iter()
-        .map(|pack| read_saved_seed(pack))
-        .collect();
-    assert!(seeds.iter().all(|seed| !seed.is_empty()), "{seeds:?}");
-    assert_ne!(seeds[0], seeds[1]);
-}
-
-#[then(expr = "spook verify passes on each")]
-fn spook_verify_passes_on_each(world: &mut World) {
-    for pack in &world.copies {
-        spookery_engine::verification::run(pack, None)
-            .unwrap_or_else(|err| panic!("verify {}: {err:?}", pack.display()));
-    }
-}
-
-fn read_saved_seed(pack: &Path) -> String {
-    let text = fs::read_to_string(pack.join("state/save.yaml")).unwrap();
-    spookery_engine::parse_save(&text).unwrap().seed
-}
 
 #[given(
     expr = "a docks rule overreach that costs {int} rest, adds {int} lamp oil and then removes {int}"
@@ -173,7 +66,7 @@ fn a_docks_rule_spilled(world: &mut World, remove: i64) {
 
 #[then(expr = "lamp oil stays {int}")]
 fn lamp_oil_stays(world: &mut World, oil: i64) {
-    assert_eq!(String::from_utf8_lossy(&world.oil), oil.to_string());
+    assert_eq!(world.shop_lamp_oil, Some(oil));
 }
 
 #[then(expr = "lamp oil stays {int} and no roll is reported")]
@@ -213,44 +106,6 @@ fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
     );
 }
 
-#[when(expr = "Harbormouse and Briar strike each other")]
-fn harbormouse_and_briar_strike_each_other(world: &mut World) {
-    let pack = support::copy_pack("docks", "mutual-strike");
-    let (_state, output) = run_queued(
-        &pack,
-        &[],
-        vec![
-            build_intent("harbormouse-strike", "harbormouse", "strike", Some("briar")),
-            build_intent("briar-strike", "briar", "strike", Some("harbormouse")),
-        ],
-    );
-    world.pack = Some(pack);
-    world.scratch = (output.reports.iter())
-        .filter_map(|report| match report {
-            engine::roll::Report::Rolled { actor_id, roll } => {
-                Some(format!("{actor_id}={}:{}", roll.total, roll.success_at))
-            }
-            engine::roll::Report::Refused { .. } => None,
-        })
-        .collect::<Vec<_>>()
-        .join(";");
-}
-
-#[then(expr = "each strike rolls once against success_at {int}")]
-fn each_strike_rolls_once_against_success_at(world: &mut World, expected: i64) {
-    let pack = world.pack.as_ref().unwrap();
-    assert_eq!(world.scratch.split(';').count(), 2, "{}", world.scratch);
-    for actor_id in ["harbormouse", "briar"] {
-        let (total, success_at) = parse_strike(&world.scratch, actor_id);
-        assert_eq!(
-            total,
-            derive_first_strike(pack, actor_id),
-            "{actor_id} did not roll its own first key"
-        );
-        assert_eq!(success_at, expected, "{actor_id}'s strike took another bar");
-    }
-}
-
 #[given(expr = "max_effects_per_intent is 1 and a rule with 2 effects")]
 fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
     let pack = support::copy_pack("docks", "effect-cap");
@@ -279,23 +134,13 @@ fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
         &[],
         vec![build_intent("two-1", "mira", "two_stock", None)],
     );
-    world.oil = format!(
-        "{}",
-        ecs_world
-            .reader()
-            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
-            .get("lamp_oil")
-            .copied()
-            .map(i64::from)
-            .unwrap_or(-1)
-    )
-    .into_bytes();
+    world.shop_lamp_oil = read_shop_lamp_oil(&ecs_world);
     world.pack = Some(pack);
 }
 
 #[then(expr = "no effect from that rule applies")]
 fn no_effect_from_that_rule_applies(world: &mut World) {
-    assert_eq!(String::from_utf8_lossy(&world.oil), "4");
+    assert_eq!(world.shop_lamp_oil, Some(4));
 }
 
 #[given(
@@ -351,7 +196,7 @@ fn rest_is(world: &mut World, actor: String, rest: i64) {
     let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
     let entity_id = spookery_engine::entity::Id::Actor(resolve_id(&defs, &actor).into());
     let rest_now = support::read_meter_value(&defs, &now, &entity_id, "rest");
-    assert_eq!(rest_now, Ok(rest), "{}", world.scratch);
+    assert_eq!(rest_now, Ok(rest), "{:?}", world.round_failure);
 }
 
 #[given(
@@ -392,12 +237,11 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
         .queue_player_verb(&rowan, &"rowan".into(), "haul", None)
         .unwrap_or_else(|refusal| panic!("haul: {refusal:?}"));
     let wall = session.world().last_round_at.clone();
-    world.scratch.clear();
     for round in 1..=6 {
         match session.play(&rowan, &wall) {
-            Ok(output) => world.seen.push_str(&list_refusals(&output.reports)),
+            Ok(output) => world.refusals.push_str(&list_refusals(&output.reports)),
             Err(err) => {
-                world.scratch = format!("round {round} failed: {err}");
+                world.round_failure = Some(format!("round {round} failed: {err}"));
                 return;
             }
         }
@@ -412,8 +256,8 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
     expr = "the ending round commits with Rowan's haul refused {word}, Rowan is no longer busy, and spook verify passes"
 )]
 fn the_refused_end_commits(world: &mut World, reason: String) {
-    assert!(world.scratch.is_empty(), "{}", world.scratch);
-    assert_eq!(world.seen, format!("rowan {reason}"));
+    assert!(world.round_failure.is_none(), "{:?}", world.round_failure);
+    assert_eq!(world.refusals, format!("rowan {reason}"));
     let pack = world.pack();
     let saved = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let ecs_world = saved.world();
@@ -442,12 +286,12 @@ fn a_docks_pack_with_a_broken_pick(world: &mut World) {
 fn rowan_walks_and_wren_picks(world: &mut World) {
     let pick = build_intent("pick-1", "wren", "pick", None);
     let (_state, output) = walk_rowan(world.pack(), vec![pick]);
-    world.scratch = list_refusals(&output.reports);
+    world.refusals = list_refusals(&output.reports);
 }
 
 #[then(expr = "Wren's pick is refused {word} and Rowan is on the street")]
 fn wrens_pick_is_refused(world: &mut World, reason: String) {
-    assert_eq!(world.scratch, format!("wren {reason}"));
+    assert_eq!(world.refusals, format!("wren {reason}"));
     let saved = spookery_engine::startup::peek(world.pack()).unwrap();
     assert_eq!(read_position_text(saved.world(), "rowan"), "docks_street");
 }
@@ -653,7 +497,7 @@ fn harbormouse_and_wren_wait(world: &mut World) {
         build_intent("wren-wait", "wren", "wait", None),
     ];
     let (_state, output) = run_queued(world.pack(), &[], intents);
-    world.scratch = list_refusals(&output.reports);
+    world.refusals = list_refusals(&output.reports);
 }
 
 #[then(expr = "Wren's wait is refused BUDGET and nothing is left queued")]
@@ -690,7 +534,7 @@ fn rowan_oversets_and_wren_waits(world: &mut World) {
         build_intent("wren-wait", "wren", "wait", None),
     ];
     let (_state, output) = run_queued(world.pack(), &[], intents);
-    world.scratch = list_refusals(&output.reports);
+    world.refusals = list_refusals(&output.reports);
 }
 
 #[then(expr = "Rowan's overset and Wren's wait are both refused BUDGET and nothing is left queued")]
@@ -725,12 +569,12 @@ fn rowan_recalls_and_wren_recalls(world: &mut World) {
         build_intent("wren-recall", "wren", "recall", None),
     ];
     let (_state, output) = run_queued(world.pack(), &[], intents);
-    world.scratch = list_refusals(&output.reports);
+    world.refusals = list_refusals(&output.reports);
 }
 
 /// The round's refusals are `expected`, and the save keeps no queue.
 fn assert_budget_refusals(world: &World, expected: &str) {
-    assert_eq!(world.scratch, expected);
+    assert_eq!(world.refusals, expected);
     let saved = spookery_engine::startup::peek(world.pack()).unwrap();
     assert!(saved.queued_intents().is_empty());
 }
@@ -790,83 +634,8 @@ pub(crate) fn list_refusals<'r>(
     refused.collect::<Vec<_>>().join(", ")
 }
 
-/// How many rolls `reports` holds for `actor`.
-fn count_rolls(reports: &[engine::roll::Report], actor: &str) -> usize {
-    let rolled = |report: &&engine::roll::Report| matches!(report, engine::roll::Report::Rolled { actor_id, .. } if actor_id == actor);
-    reports.iter().filter(rolled).count()
-}
-
-fn parse_strike(scratch: &str, actor: &str) -> (i64, i64) {
-    let prefix = format!("{actor}=");
-    let line = scratch
-        .split(';')
-        .find(|item| item.starts_with(&prefix))
-        .unwrap_or_else(|| panic!("no roll for {actor} in {scratch}"));
-    let rest = line.trim_start_matches(&prefix);
-    let (total, success_at) = rest.split_once(':').unwrap();
-    (total.parse().unwrap(), success_at.parse().unwrap())
-}
-
-/// The total of `actor_id`'s first strike key this round: the docks strike's `1d20 + self.might`.
-fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
-    let session = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
-    let def = session.defs().meters.get("might").unwrap();
-    let actor = entity::Id::Actor(actor_id.into());
-    let meter = session
-        .world()
-        .reader()
-        .get::<component::Meter>(&actor)
-        .get("might")
-        .unwrap_or_else(|| panic!("missing {actor_id}'s might"));
-    let stat = (meter.base + meter.offset).clamp(def.min, def.max);
-    let rolled = roll::read_faces(
-        &roll::Key {
-            seed: session.world().seed.clone(),
-            round_index: session.world().round_index,
-            rule_id: "verb:strike".to_string(),
-            subject_id: Some(actor_id.into()),
-            index: 0,
-        },
-        0,
-        1,
-        20,
-    )
-    .unwrap_or_else(|err| panic!("roll: {err}"));
-    i64::from(rolled[0]) + stat
-}
-
-fn roll_as_harbormouse(pack: &Path, extra_first: bool) -> (String, i64) {
-    let mut intents = Vec::new();
-    if extra_first {
-        intents.push(build_intent(
-            "briar-strike",
-            "briar",
-            "strike",
-            Some("harbormouse"),
-        ));
-    }
-    intents.push(build_intent(
-        "harbormouse-exert",
-        "harbormouse",
-        "exert",
-        None,
-    ));
-    let (_state, output) = run_queued(pack, &[], intents);
-    let total = output.reports.into_iter().find_map(|report| match report {
-        engine::roll::Report::Rolled { actor_id, roll } if actor_id == *"harbormouse" => {
-            Some(roll.total)
-        }
-        _ => None,
-    });
-    let total = total.unwrap_or_else(|| panic!("Harbormouse did not roll"));
-    let exert_line = (output.dice.iter())
-        .find(|line| line.starts_with("2d6 "))
-        .unwrap_or_else(|| panic!("no exert dice line: {:?}", output.dice));
-    (exert_line.to_string(), total)
-}
-
 /// The GM queues `intents`, then one round plays. Any `seated` players are at the table for it.
-fn run_queued(
+pub(crate) fn run_queued(
     pack: &Path,
     seated: &[&str],
     intents: Vec<spookery_protocol::QueueArgs>,
@@ -893,7 +662,7 @@ fn run_queued(
 }
 
 /// The GM's `queue` command: `actor` plays `verb` at `target`, under the id `id`.
-fn build_intent(
+pub(crate) fn build_intent(
     id: &str,
     actor_id: &str,
     verb: &str,
@@ -908,6 +677,15 @@ fn build_intent(
         message_to: None,
         rationale_code: "test".to_string(),
     }
+}
+
+/// The lamp oil the docks shop holds in `ecs_world`, or `None` when it holds no entry for it.
+fn read_shop_lamp_oil(
+    ecs_world: &spookery_engine::ecs::World<spookery_engine::Save>,
+) -> Option<i64> {
+    let shop = entity::Id::Place("docks_shop".into());
+    let items = ecs_world.reader().get::<component::Item>(&shop);
+    items.get("lamp_oil").copied().map(i64::from)
 }
 
 fn make_mira_ineligible(pack: &Path) {
@@ -983,23 +761,20 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
 fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
     let (ecs_world, output) = run_queued(world.pack(), &[], vec![queued]);
-    let shop = entity::Id::Place("docks_shop".into());
-    let items = ecs_world.reader().get::<component::Item>(&shop);
-    let oil = items.get("lamp_oil").copied().map_or(-1, i64::from);
-    world.oil = oil.to_string().into_bytes();
-    world.scratch = list_refusals(&output.reports);
-    world.count = count_rolls(&output.reports, "rowan");
+    world.shop_lamp_oil = read_shop_lamp_oil(&ecs_world);
+    world.refusals = list_refusals(&output.reports);
+    world.count = super::rolls::count_rolled_reports(&output.reports, "rowan");
     world.summary_lines = output.changed_keys;
 }
 
 #[then(expr = "Rowan's verb is refused {word}")]
 fn rowans_verb_is_refused(world: &mut World, reason: String) {
-    assert_eq!(world.scratch, format!("rowan {reason}"));
+    assert_eq!(world.refusals, format!("rowan {reason}"));
 }
 
 #[then(expr = "Rowan's brace lands, and the GM sees both {string} and {string} change")]
 fn rowans_brace_lands(world: &mut World, modifier: String, meter: String) {
-    assert_eq!(world.scratch, "");
+    assert_eq!(world.refusals, "");
     for key in [modifier, meter] {
         assert!(
             world.summary_lines.contains(&key),
