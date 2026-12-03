@@ -4,38 +4,37 @@ How `crates/engine` is layered, and the invariants that keep a round the one wri
 
 ## Engine layers
 
-The run chain `migrate.rs` → `startup.rs` → `replay.rs` → `session/` → `round/` is closed, so a module in it calls only the next one down, never two down. The open stack is the save format (parse, emit, check, migration, in `store/save.rs`), then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/`, `game.rs`, `intent.rs`), then Foundation (`ecs/`, `pack_defs/`, `hash.rs`). Any layer above may call any row of it directly, and a row never calls one above it. Storage I/O (`store/`: journal, writer, lock) is closed with one owner per job: `replay.rs` reads the journal, `session/` commits, and a lock goes with the I/O it guards. Entry points, the host and `migrate::pack`, take the `PackGuard`. A module may name a type from any lower layer by its real path, and never re-exports it up ([Layers](DESIGN-PRINCIPLES.md) in the design principles). A getter on a lower layer's value names the type and is not a call. `lib.rs` only re-exports. `testing.rs` only serves tests, so it is not a layer, and test modules such as `round/prop/` are exempt.
+This file holds the only list of the engine's modules by layer. [Layers](DESIGN-PRINCIPLES.md) in the design principles holds the rule.
 
-`migrate.rs` calls `startup.rs` for the tip. `startup.rs` calls `replay.rs` to open, replay, lock and read a session, and only reads its getters. `replay.rs` replays rounds through `session/`, and only `session/` imports `round/`. `check.rs` is a peer of `replay.rs`: it imports `store/`, `loader/`, `diagnostic.rs` and `ecs/`, and not `replay.rs`, `session/` or `round/`. `game.rs` imports `intent.rs` for the target and source a pending action keeps, and `intent.rs` imports no game state. `ecs/`, `pack_defs/` and `hash.rs` import no other engine module, and not each other. `loader/` imports `diagnostic.rs`, which imports only `pack_defs/`. Some modules still reach storage I/O beyond those owners, and they stay as they are for now: modules in the run chain, and `save::load` in `store/save.rs`, which reads the live records and the latest checkpoint ref from the journal, for `Session::open` and `check.rs`. The diagram draws only the owners.
+Each row is a layer. Upward edges and cycles are banned everywhere. A closed layer can't be skipped. An open layer is one a caller above may pass through to reach the layer below it.
+
+- **Entry points:** the host, `migrate.rs` and `check.rs` are clients above the run chain. Ones that write take the `PackGuard`, and read-only ones take a read lock or none.
+- **Run chain (closed):** `startup.rs` → `replay.rs` → `session/` → `round/`. A module in it calls the next one down. Skipping a step is forbidden on the paths that keep a single writer: `round/` is reached only through `session/`, and storage only through its owners.
+- **Storage I/O (owned):** `store/` (journal, writer, lock, tape, recovery, durability) sits beside the run chain, not in a row, so nothing passes through it. It has one owner per job, and a lock goes with the I/O it guards.
+- **Open rows, top to bottom:** the save and journal format (`store/save.rs` parse, emit, check and migration, `store/records.rs` and `store::RULES_REV`), then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/` over `game.rs` over `intent.rs`), then Foundation (`ecs/`, `pack_defs/`, `hash.rs`). An open row never calls up. Open rows do no I/O and take facts as arguments.
+
+A module names a type from any lower layer by its real path. A read-only getter on a lower type counts as naming it, and a method that changes state or does I/O is a call. A module never re-exports a type up. Only `lib.rs` re-exports, for the public API. `testing.rs` and test modules such as `round/prop/` are exempt.
 
 ```mermaid
-flowchart TB
-  entry["host and migrate::pack"]
-  subgraph chain ["Run chain (closed)"]
-    direction TB
-    migrate["migrate.rs"] --> startup["startup.rs"]
-    startup --> replay["replay.rs"]
-    startup ~~~ check["check.rs"]
-    replay --> session["session/"]
-    session --> round["round/"]
-  end
-  subgraph storage ["Storage I/O (closed)"]
-    store["store/: journal, writer, lock"]
-  end
-  subgraph stack ["Shared stack (open)"]
-    direction TB
-    fmt["Save format: parse, emit, check, migration"] --> load["Pack loading: loader/, diagnostic.rs"]
-    load --> gp["Gameplay: rules/, game, intent"]
-    gp --> fd["Foundation: ecs/, pack_defs/, hash"]
-  end
-  entry -->|takes PackGuard| store
-  replay -->|reads journal| store
-  session -->|commits| store
-  store --> fmt
-  chain -.->|may call any row| stack
-  classDef open stroke-dasharray: 5 5
-  class stack,fmt,load,gp,fd open
+block-beta
+  columns 4
+  entry["Entry points: host / transport/, migrate, check.rs"]:3 space
+  chain["Run chain (closed): startup → replay → session → round"]:3 store["Storage I/O (owned): journal, writer, lock, tape, recovery"]
+  fmt["Save and journal format (open): parse, emit, check, migration, records, RULES_REV"]:4
+  load["Pack loading (open): loader/, diagnostic"]:4
+  play["Gameplay (open): rules → game → intent"]:4
+  found["Foundation (open): ecs/, pack_defs/, hash"]:4
+  style fmt stroke-dasharray: 5 5
+  style load stroke-dasharray: 5 5
+  style play stroke-dasharray: 5 5
+  style found stroke-dasharray: 5 5
 ```
+
+- `replay` folds the journal.
+- `session` commits and reads the digest.
+- Entry points that write take the `PackGuard`.
+
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now (issue #888): modules in the run chain, and `save::load` in `store/save.rs`, which reads the live records and the latest checkpoint ref from the journal for `Session::open` and `check.rs`.
 
 ## Invariants
 
