@@ -15,8 +15,9 @@ A round commit and a migrate each bump `state_rev`. Migrate stores a new hash of
 the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
 `story/`. Claiming or leaving writes nothing. A GM `say` is speech. A commit
 runs the queued intents as one round, in queue order. With no GM, each player
-line commits its own round. A call off the GM menu is refused. Speech goes on
-the tape and leaves the journal and the clock alone. When a pack file no longer
+line commits its own round. A call off the GM menu is refused, so a seat cannot
+patch the save by naming a tool. Speech goes on the tape and leaves the journal,
+the clock and the notes alone. When a pack file no longer
 matches the save, a round is refused and writes nothing until migrate stores
 the new hash. `save.yaml` is written at a checkpoint, not on every commit. One
 process writes a pack at a time.
@@ -462,17 +463,3 @@ Tested in `features/seats/a_player_knows_the_place.feature`,
 `features/changes/actions_visibly_matter.feature`,
 `features/items/items_are_real.feature` and
 `features/perceive/the_map_shows_exits_as_the_actor_last_saw_them.feature`.
-
-## What the engine does not do
-
-Speech does not leave a note. A second GM is refused, and so is a fourth player.
-The host does not open on a public address. A call that is not on the GM menu
-is refused, so a seat cannot patch the save by naming a tool. A player who stops
-reading is dropped, and the other seats keep going.
-
-Tested in `features/speech/speech_appends_and_does_not_play_a_round.feature`,
-`features/seats/one_gm_and_three_players.feature`,
-`features/seats/a_claim_comes_back_with_its_token.feature`,
-`features/loopback/only_loopback_binds.feature`,
-`features/host/the_ai_gm_connects_as_the_gm.feature`, and
-`features/limits/the_listener_bounds_input.feature`.

@@ -231,7 +231,7 @@ A short knife.
 
 `place`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands.
 
-A meter never pauses. To stop a rule from advancing a meter while no player is seated, give the rule `if: players >= 1`.
+To stop a rule from advancing a meter while no player is seated, give the rule `if: players >= 1`.
 
 ```yaml file=cast/pc-ada.md
 ---
