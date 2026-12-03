@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::diagnostic;
 use crate::game::{self, Save};
 use crate::loader;
-use crate::replay::{self, verification};
+use crate::replay::{self, save_file, verification};
 use crate::rules::spawn;
 use crate::startup;
 use crate::store::journal;
@@ -68,11 +68,11 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
 /// that checkpoint to the edit, and one with rounds in the open bundle past it is refused, because
 /// the tip does not hold it.
 fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, replay::Error> {
-    let replay::SaveFile {
+    let save_file::SaveFile {
         bytes,
         save: file_save,
         facts,
-    } = replay::read_save_file(pack)?.ok_or(Reason::NotInSpec)?;
+    } = save_file::read(pack)?.ok_or(Reason::NotInSpec)?;
     let is_hand_edit = facts.is_edit_of_latest_checkpoint?;
     let has_later_line = facts.has_later_line?;
     let (before_bytes, instance, restored_save) = match (has_later_line, is_hand_edit) {

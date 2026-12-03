@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::game;
 use crate::hash;
-use crate::replay;
+use crate::replay::{self, save_file};
 use crate::session::Session;
 use crate::store::durability;
 use crate::store::journal::{self, refs};
@@ -112,7 +112,7 @@ pub(crate) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::
 
 /// The journal tip in memory. Writes nothing.
 fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
-    let (session, applied) = replay::apply_open_records(replay::open(pack)?)?;
+    let (session, applied) = replay::apply_open_records(save_file::open(pack)?)?;
     if applied {
         let has_round = journal::has_round(pack, session.world().round_index)?;
         save::check::run(session.defs(), session.world(), has_round)?;

@@ -1,4 +1,4 @@
-//! Load, read and write the save.
+//! Parse, emit and check the save.
 
 use std::collections::BTreeSet;
 

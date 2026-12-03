@@ -30,12 +30,12 @@ block-beta
   style found stroke-dasharray: 5 5
 ```
 
-- `replay` folds the journal's rows, reads the digest and builds the verification.
+- `replay` folds the journal's rows, reads the digest and builds the verification. Its `save_file` reads the save with the journal facts and the pack hash, and opens a session on it.
 - `verifier` plays recorded rounds again and compares them.
 - `session` commits.
 - Entry points that write take the `PackGuard`.
 
-Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: modules in the run chain above `round/`. `save::check_file` does no I/O: `replay::read_save_file` reads the save, the journal facts and the pack hash it checks against. Issue #888 audits these leaks, issue #889 the re-exports and issue #890 the lock and recovery cycle, all out of scope here.
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: modules in the run chain above `round/`. `save::check_file` does no I/O: `replay::save_file::read` reads the save, the journal facts and the pack hash it checks against. Issue #888 audits these leaks, issue #889 the re-exports and issue #890 the lock and recovery cycle, all out of scope here.
 
 ## Invariants
 
