@@ -72,6 +72,11 @@ the scenario "A pack that does not set checkpoint_every checkpoints every 100
 rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` pins it). Between
 checkpoints the current state is the journal replayed from that snapshot. A
 missing snapshot is rebuilt from the bundles. History is not deleted.
+Bundles live in `state/journal/` as `bundle-NNNN.frames` and
+`bundle-NNNN.jsonl.gz`, and checkpoint files in `state/checkpoints/`.
+Replay starts from the base save, `state/journal/base.yaml`. The newest
+checkpoint's `state_rev`, hash and chain are kept in
+`state/journal/latest_checkpoint_ref.json`, so startup can skip older bundles.
 
 Each journal line records the save rows its rounds changed, such as
 `meters.briar`, with `null` for a row they removed, or for a store of nested
@@ -396,8 +401,7 @@ connection dropped. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
 is a message over 8 KiB, and the connection stays up. `SCHEMA` is a command the
 hello did not list. `NOT_IN_SPEC` is a full rule id used as a verb, an address
 that is not loopback, or a verb no rule matches, which is refused before the
-round so the turn is kept. `UNKNOWN_EFFECT` is
-a journal effect the engine does not run. `INELIGIBLE` is an NPC's habit in a round
+round so the turn is kept. `INELIGIBLE` is an NPC's habit in a round
 where an intent the GM queued for that NPC already landed. `NO_EXIT` is a missing exit.
 `BUSY` is an intent from a busy actor.
 

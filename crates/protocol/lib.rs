@@ -63,14 +63,12 @@ pub fn default_mcp_addr(game: std::net::SocketAddr) -> Option<std::net::SocketAd
 /// The published client schema, `schema/client.json`. Its `$defs` hold each command's `args`.
 pub const CLIENT_SCHEMA: &str = include_str!("schema/client.json");
 
-/// Every refusal code. The `code` of a `refused` body, and the token the journal stores on
-/// a round line (`engine::Refusal`).
+/// Every refusal code: the `code` of a `refused` body.
 /// Strict and `Copy` on purpose: `spook verify` must fail on a code it does not know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Reason {
-    UnknownEffect,
     OutOfRange,
     Budget,
     UnknownId,
@@ -104,7 +102,6 @@ pub enum Reason {
 impl Reason {
     pub fn as_str(self) -> &'static str {
         match self {
-            Reason::UnknownEffect => "UNKNOWN_EFFECT",
             Reason::OutOfRange => "OUT_OF_RANGE",
             Reason::Budget => "BUDGET",
             Reason::UnknownId => "UNKNOWN_ID",
@@ -210,7 +207,6 @@ impl fmt::Display for Refusal {
             _ => None,
         };
         let sentence = match reason {
-            Reason::UnknownEffect => "That action is not allowed.",
             Reason::OutOfRange => "That is out of range.",
             Reason::Budget => "That does not fit.",
             Reason::UnknownId => "That is not in the world.",
@@ -312,8 +308,7 @@ impl From<Speaker> for String {
 mod tests {
     use super::*;
 
-    const ALL: [Reason; 29] = [
-        Reason::UnknownEffect,
+    const ALL: [Reason; 28] = [
         Reason::OutOfRange,
         Reason::Budget,
         Reason::UnknownId,
@@ -347,8 +342,7 @@ mod tests {
     /// A new variant fails to compile here until it is added to `ALL`.
     fn is_listed(reason: Reason) -> bool {
         match reason {
-            Reason::UnknownEffect
-            | Reason::OutOfRange
+            Reason::OutOfRange
             | Reason::Budget
             | Reason::UnknownId
             | Reason::ViewerMismatch

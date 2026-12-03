@@ -1,0 +1,391 @@
+# Spookery
+
+This glossary gives the one word each concept gets in code and docs, and the words not to substitute for it. [Style guide](docs/STYLE-GUIDE.md) Naming rule 19 says how to use it, and [game terms](docs/GAME-TERMS.md) explains the game's words for players and pack authors.
+
+## Language
+
+### Entities and the world
+
+**Entity**:
+A game object with **components**, as in Bevy, where an [Entity](https://docs.rs/bevy_ecs/0.20.1/bevy_ecs/entity/struct.Entity.html) is only an id.
+_Avoid_: owner, carrier, holder, bearer, held
+
+**Component**:
+Plain data on an **entity**, as a Bevy [Component](https://docs.rs/bevy_ecs/0.20.1/bevy_ecs/component/trait.Component.html) is, with at most one value of each component on an entity.
+
+**Entity kind**:
+What an **entity** is: **actor**, **place**, path, story or world.
+_Avoid_: collection, type
+
+**KINDS**:
+The **entity kinds** a **component** may be on.
+
+**Parent**:
+Any composition other than an **entity** and its **components**.
+_Avoid_: owner, holder, carrier, bearer
+
+**Spawn**:
+Make an **entity** exist from its **def**. `spawn_empty` makes an entity id exist with no **components** and no def data.
+_Avoid_: create
+
+**Despawn**:
+Take an **entity** out, with every **component** on it.
+_Avoid_: destroy, delete
+
+**entity_ids**:
+The ids of the **entities** that exist, as the **save** lists them.
+_Avoid_: alive, spawned
+
+**Start value**:
+A **def** field that **spawn** copies into the **save**, which owns it from then on. Not a rule's `start:` block.
+_Avoid_: starting value
+
+**Shared value**:
+A **def** field read through its id and never copied.
+_Avoid_: static field
+
+**Actor**:
+An **entity** that acts, such as a player character or an NPC.
+_Avoid_: character, creature, person
+
+**Place**:
+An **entity** an **actor** can be in.
+_Avoid_: room, location, site
+
+**Position**:
+Where an **actor** is.
+_Avoid_: location
+
+**Item**:
+An object the pack defines in its own item file, with a name, tags and rules.
+_Avoid_: thing, stuff, gear, inventory
+
+**Meter**:
+A number an **entity** carries, such as health.
+_Avoid_: stat, counter, gauge, attribute
+
+**Flag**:
+A yes-or-no value an **entity** carries.
+
+**Modifier**:
+A temporary addition to one **actor**'s **meter**, which expires after its ticks.
+_Avoid_: buff
+
+**Tick**:
+The only unit of game time.
+_Avoid_: clock
+
+### Sessions and the wire
+
+**Session**:
+An open pack, with its root, queue and lock.
+_Avoid_: table
+
+**Instance**:
+A **session**'s world and the **defs** the world is read against.
+
+**Rollback**:
+What a world needs from its live state to run a round and undo it: the entity id and kind types, the report type, the **WorldAccess** key, Progress, and the undo histories. The `Save` type is the game's, not the rollback's.
+
+**WorldAccess**:
+The value that opens a Reader or a Writer to a world, which only the game module builds. Not Bevy's Access, which tracks what a query reads and writes.
+
+**Host**:
+The program that serves a **session** to its clients.
+_Avoid_: server
+
+**Command**:
+What a client asks the **host** to do.
+_Avoid_: operation, order
+
+**Verb**:
+What a player plays.
+_Avoid_: move, act
+
+**Intent**:
+A queued **verb** or habit.
+_Avoid_: proposal, order
+
+**Source**:
+Where an **intent** came from.
+_Avoid_: origin
+
+**Stage**:
+One step of a round, such as pick or apply.
+_Avoid_: phase, beat
+
+**Claim**:
+A hold on a **role**.
+_Avoid_: seat, table
+
+**Connection**:
+A hold on a network resource.
+
+**Role**:
+A player character's **actor** id, or the GM, as `Pc(ActorId)` or `Gm`.
+
+**Message**:
+One wire text.
+_Avoid_: packet, frame
+
+**Payload**:
+What a **message** carries.
+_Avoid_: body
+
+**Audience**:
+Who a speaker addresses, as in `to: Audience`: the **session**, a **place** or one **actor**.
+_Avoid_: listener, hearer
+
+**Recipient**:
+Who actually gets a **message**, as in `recipient_ids`.
+_Avoid_: audience
+
+**Notify**:
+Send a **message** to its **recipients**.
+_Avoid_: deliver, delivery
+
+**Plain**:
+Unstyled output only, as in `spook play --plain`.
+
+### Packs and rules
+
+**Def**:
+What the pack says about one thing.
+_Avoid_: Descriptor
+
+**PackDefs**:
+The whole loaded pack, from the pack files: every **def** and the **rules**.
+_Avoid_: canon
+
+**Yaml**:
+The typed YAML of one pack file. A part of it ends in Yaml, as in CondYaml.
+_Avoid_: Doc
+
+**Rules**:
+The list of rules.
+_Avoid_: Table
+
+**File**:
+The pack file a rule lives in.
+_Avoid_: owner, rel
+
+**File location**:
+A line and column in a file, written `file_location`.
+_Avoid_: line_column, spot
+
+**Scope**:
+What a rule is attached to: a **verb**, **place**, **item**, cast or story.
+_Avoid_: owner
+
+**Rule kind**:
+Whether a rule fires on a **verb**, a habit or a **change**, as a rule's `Kind` and `kind`.
+_Avoid_: when (past the pack edge)
+
+**Effect**:
+A checked edit to the world, produced from an **intent**.
+_Avoid_: mutation, modification, update
+
+**Change**:
+One **row** a round changed, with its value before and after, which a change rule fires on.
+_Avoid_: mutation, modification, update
+
+**Move**:
+The **effect** that puts an **actor** in a **place**.
+_Avoid_: location (for the effect)
+
+**Cond**:
+A pack's true-or-false test, as in a rule's `if`.
+_Avoid_: condition
+
+**Mention**:
+An **entity**, **actor**, **item** id or `target` key that a rule's or path's lines name, as written and before it is **resolved**.
+_Avoid_: reference, named
+
+**Variable**:
+A value in a pack number that **eval** reads at runtime, from live state or the rule's own lines, such as a **meter** or a `let:` id.
+_Avoid_: reference
+
+**Constant**:
+A value in a pack number that is fixed when the pack loads, as in `eval_constant`.
+
+**Attempt**:
+A pack's dice test, as in the pack's `attempt:` key, with a `Roll` result.
+_Avoid_: check
+
+**Entry**:
+One thing in a list or map.
+_Avoid_: item
+
+### Checks and failures
+
+**Check**:
+Compare fixed data, such as a pack, **save**, journal or input, against a fixed rule, at load or at runtime.
+_Avoid_: validate, checker
+
+**Lint**:
+One **check** that a pack's files must pass.
+
+**Eval**:
+Resolve live values, then compute or judge a pack's expression or **cond**, as in `roll_number` and `eval_all`.
+_Avoid_: evaluate
+
+**Verification**:
+Replaying the journal against the **save** and its **checkpoints**, and playing its recorded rounds again under the pack files to compare them with the journal. Its verb is verify, as in `spook verify`.
+_Avoid_: rules check, re-run
+
+**Diagnostic**:
+One finding that a **check** or **lint** reports, with its **severity**.
+_Avoid_: problem, diag, diags
+
+**Severity**:
+Whether a **diagnostic** is an error or a warning.
+_Avoid_: error (as a severity)
+
+**Refusal**:
+The answer that an **intent** or **command** may not happen.
+_Avoid_: reject, deny, fail, detail
+
+**Reason**:
+Why something was refused or flagged.
+
+**Code**:
+The number or enum that names a **reason**, never a string.
+
+**Fault**:
+A failure underneath the engine, such as a disk or fsync failing. A fault causes an **error**, and neither is a **refusal**.
+
+**Injected fault**:
+A test-only **fault** armed on purpose.
+
+**Error**:
+The value code returns for a **fault** or a bad input, a Rust `Err` or a **Reason**.
+
+### The journal and the save
+
+**Save**:
+The live world file.
+
+**Commit**:
+Make a round, a record, a **save** or a wire write final.
+_Avoid_: seal, settle
+
+**Line**:
+One record of the journal.
+
+**Change line**:
+A **line** that holds the **rows** its rounds or its migrate changed.
+
+**Row**:
+One key of the **save**, such as `meters.briar` or `round_index`, and its value.
+_Avoid_: delta
+
+**Pending line**:
+The rounds a **session** has played and not yet **committed**.
+
+**Checkpoint**:
+A journal record that stamps a durable copy of the world, and the file that holds that copy.
+_Avoid_: snapshot, mark
+
+**Latest checkpoint ref**:
+The newest **checkpoint**'s `state_rev`, hash and chain, kept so startup can skip older bundles.
+
+**Verified ref**:
+The last **line** a **verification** passed.
+
+**Open bundle**:
+The journal bundle the next **line** goes to, each line deflated against the lines before it.
+_Avoid_: live bundle, uncompressed, plain
+
+**State check**:
+The 16-hex hash an **open bundle**'s line stores of its chain and the **save** hash it reaches.
+
+**Closed bundle**:
+A bundle that ends in a **checkpoint**, gzipped.
+
+**Tip**:
+The newest record of the hash-chained journal.
+_Avoid_: head
+
+**Base**:
+The **save** the replay starts from. A **meter**'s base is a different concept.
+
+### Verbs in code
+
+**Handle**:
+Act on a **message** or event that arrives.
+_Avoid_: on_, receive_
+
+**Handler**:
+What **handles** a **message** or event. A stored handler is written `handler()`.
+_Avoid_: hook
+
+**Call**:
+Make a request to an outside API or model. Std's `Fn::call` is exempt.
+_Avoid_: invoke
+
+**Run**:
+Execute our own code, including a **check** or a **verification**.
+_Avoid_: invoke
+
+**Start**:
+The first end of a span, such as a bundle, a round, a file or a timed action.
+_Avoid_: begin
+
+**End**:
+The last end of a span, such as a bundle, a round, a file or a timed action.
+_Avoid_: finish
+
+**Init**:
+Set up a singleton, or a value after it is created.
+_Avoid_: initialize
+
+**Poll**:
+One non-blocking try for a ready value, as in std and tokio `Poll`.
+
+**Wait**:
+Loop until a condition holds, as in `wait_until`.
+
+**Read**:
+Take bytes, records or state as stored, with no **compile** step, as in `read_save` or `read_meter`.
+
+**Load**:
+**Read** if needed, then **parse** and **compile** into the engine's loaded form.
+
+**Parse**:
+Turn text into a typed value, such as pack YAML or JSON into its typed source form.
+_Avoid_: decode
+
+**Compile**:
+Turn the typed source form into the engine's loaded form.
+
+**Build**:
+Assemble any other value, as a builder does.
+
+**Emit**:
+Turn a value into text in a format such as YAML or JSON.
+_Avoid_: convert, dump, encode
+
+**Write**:
+Put bytes or text into a file or stream.
+_Avoid_: convert, dump
+
+**Render**:
+Turn a value into the text a person reads.
+_Avoid_: convert, dump
+
+**Encode**:
+Turn a value into a byte format. JSON and YAML use `to_json`, or **emit**.
+
+**Decode**:
+Turn a byte format back into a value. JSON and YAML use `from_json`, or **parse**.
+
+**Get**:
+Fetch by key from loaded data, as `HashMap::get` does. [Naming rule 2](docs/STYLE-GUIDE.md#naming) says how to spell one.
+_Avoid_: lookup
+
+**Find**:
+Return what matches a predicate.
+_Avoid_: search, locate, scan
+
+**Resolve**:
+Turn a name into an id.

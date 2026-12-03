@@ -2,7 +2,7 @@
 
 Guidance for coding agents.
 
-- Before writing or reviewing code, read [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) and [docs/concept-map.md](docs/concept-map.md).
+- Before writing or reviewing code, read [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) and [GLOSSARY.md](GLOSSARY.md).
 - Before writing and reviewing tests, read [docs/TESTING-PRINCIPLES.md](docs/TESTING-PRINCIPLES.md).
 - For design and refactors, read [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - For design and refactors of the engine, also read [docs/ENGINE-ARCHITECTURE.md](docs/ENGINE-ARCHITECTURE.md).
@@ -37,7 +37,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 ## Tests
 
 - Scenarios live in `crates/engine/tests/features/<folder>` and `crates/spook/tests/features/<folder>`. A new spook folder runs without being listed, and a new step module is registered with `#[path]` in `features_host.rs` or `features_world.rs`.
-- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v10.jsonl` and the examples in `docs/seat-protocol.md` move with it.
+- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v11.jsonl` and the examples in `docs/seat-protocol.md` move with it.
 
 ## PRs
 

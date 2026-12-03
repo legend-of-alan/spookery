@@ -28,6 +28,7 @@ Design, style and testing conventions live in these files:
 
 - [Design principles](docs/DESIGN-PRINCIPLES.md)
 - [Style guide](docs/STYLE-GUIDE.md) (naming, logs and output)
+- [Glossary](GLOSSARY.md) (the word each concept gets in code and docs)
 - [Testing principles](docs/TESTING-PRINCIPLES.md)
 
 ## Live AI CI
