@@ -146,6 +146,12 @@ fn declare_ending_meter(pack: &Path, meter: &str) {
 
 fn break_pack(pack: &Path, breakage: &str) {
     match breakage {
+        "zero commit_every" | "zero checkpoint_every" => {
+            let key = breakage.trim_start_matches("zero ");
+            let path = pack.join("pack.yaml");
+            let text = fs::read_to_string(&path).unwrap();
+            fs::write(&path, format!("{}\n{key}: 0\n", text.trim_end())).unwrap();
+        }
         "missing when" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "  - id: exert\n    when:\n      verb: exert\n",
@@ -746,6 +752,11 @@ fn the_copy_is_broken_by(world: &mut World, breakage: String) {
 #[then(expr = "the check exits {int}")]
 fn the_check_exits(world: &mut World, code: i32) {
     assert_eq!(world.code, Some(code), "{}\n{}", world.stdout, world.stderr);
+}
+
+#[then(expr = "round index is {int}")]
+fn round_index_is(world: &mut World, index: u64) {
+    assert_eq!(replay_world(host::find_pack(world)).round_index, index);
 }
 
 #[then(expr = "stdout says {string}")]

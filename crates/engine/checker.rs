@@ -8,6 +8,7 @@ use crate::pack_defs::PackDefs;
 use crate::round;
 use crate::round::stages::record;
 use crate::store::records::{self, PendingLine, RoundRecord, RulesCheckedRef};
+use crate::store::rows;
 use crate::Reason;
 
 /// A rules check to run: the lines past the last one, the save they start from, the defs to play
@@ -38,7 +39,7 @@ pub struct Verdict {
 
 /// A recorded line or round the rules check did not reproduce: the line's `state_rev`, the
 /// round, and what differed.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Failure {
     pub state_rev: u64,
     pub round_index: Option<u64>,
@@ -76,7 +77,7 @@ pub(crate) fn run(
         if line.rounds.is_empty() {
             let (save, defs) = instance.into_parts();
             let save =
-                (save.apply_rows(&line.rows)).map_err(|code| fail(None, code.to_string()))?;
+                rows::apply(save, &line.rows).map_err(|code| fail(None, code.to_string()))?;
             instance = game::Instance::new(save, defs);
             continue;
         }
@@ -87,7 +88,7 @@ pub(crate) fn run(
             check_round(&mut instance, &mut pending, recorded)
                 .map_err(|detail| fail(round_index, detail))?;
         }
-        let built = pending.build_record(instance.world());
+        let built = pending.build_line(instance.world());
         let (replayed, _) = built.map_err(|code| fail(None, code.to_string()))?;
         let keys = line.rows.keys().chain(replayed.rows.keys());
         let get = |key: &&String| (line.rows.get(*key), replayed.rows.get(*key));
@@ -124,7 +125,7 @@ fn check_round(
         last_round_at,
         &recorded.intents,
         |round, time, queue| {
-            let replayed = record::build_record(round, time, queue, recorded.fast_forward);
+            let replayed = record::take_round(round, time, queue, recorded.fast_forward);
             let effects = replayed.effects.clone();
             pending.push(&mut round.world, replayed)?;
             Ok(effects)

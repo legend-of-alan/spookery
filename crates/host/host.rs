@@ -1,6 +1,8 @@
 //! The host, the one owner of the session and its seats: connections, commands, say and rounds.
 //! Every message it sends but a hello takes the next `seq` from its one counter.
 
+mod rules_check;
+
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::mpsc::{Receiver, Sender};
@@ -179,60 +181,11 @@ impl Host {
     /// Wait for the rules check that runs, if one does, then close the session: commit its
     /// pending line and check the lines past the last check. Other requests are dropped.
     fn close(mut self, rx: &Receiver<Request>) -> Result<(), Error> {
-        if let Some(check_thread) = self.check_thread.take() {
-            if check_thread.join().is_err() {
-                tracing::warn!("rules check thread panicked");
-            }
-        }
-        while let Ok(request) = rx.try_recv() {
-            if let Request::RecordRulesCheck(verdict) = request {
-                self.record_rules_check(verdict);
-            }
-        }
+        self.wait_for_rules_check(rx);
         if let Some(failure) = startup::close(&mut self.session).map_err(Error::Reason)? {
             self.report_rules_check_failure(&failure);
         }
         Ok(())
-    }
-
-    /// Start the rules check of the lines past the last one on its own thread, unless one runs.
-    fn start_rules_check(&mut self) {
-        if let Some(check_thread) = self.check_thread.take_if(|thread| thread.is_finished()) {
-            if check_thread.join().is_err() {
-                tracing::warn!("rules check thread panicked");
-            }
-        }
-        if self.check_thread.is_some() {
-            return;
-        }
-        let check = match startup::build_rules_check(&self.session) {
-            Ok(Some(check)) => check,
-            Ok(None) => return,
-            Err(code) => {
-                tracing::warn!(code = %code, "rules check not started");
-                return;
-            }
-        };
-        let requests = self.requests.clone();
-        self.check_thread = Some(std::thread::spawn(move || {
-            let _ = requests.send(Request::RecordRulesCheck(check.run()));
-        }));
-    }
-
-    /// Record a rules check that has run, and say on the host console when it failed. Play goes
-    /// on either way.
-    fn record_rules_check(&mut self, verdict: checker::Verdict) {
-        self.check_thread = None;
-        match self.session.record_rules_check(verdict) {
-            Ok(Some(failure)) => self.report_rules_check_failure(&failure),
-            Ok(None) => {}
-            Err(code) => tracing::warn!(code = %code, "rules check not recorded"),
-        }
-    }
-
-    fn report_rules_check_failure(&mut self, failure: &checker::Failure) {
-        let _ = writeln!(self.out, "rules check failed: {failure}");
-        let _ = self.out.flush();
     }
 
     /// Opens the connection and sends its hello. A GM connection while the seat is held, or a

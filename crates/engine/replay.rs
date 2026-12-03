@@ -1,21 +1,22 @@
 //! Walk the journal and rebuild the state it records from its rows, verify the journal, and find
 //! the lines a rules check plays again.
 
+pub(crate) mod rules_check;
 pub mod verification;
 
 use std::path::Path;
-use std::sync::Arc;
 
 use crate::checker;
 use crate::diagnostic::{self, Diagnostic};
 use crate::game::{self, Save};
 use crate::hash::compute_blake2s_tagged;
-use crate::loader;
+
 use crate::session;
 use crate::store;
 use crate::store::journal;
 use crate::store::lock::PackGuard;
-use crate::store::records::{self, ChangeRecord, RulesCheckedRef};
+use crate::store::records::{self, ChangeRecord};
+use crate::store::rows;
 use crate::store::save;
 use crate::Reason;
 
@@ -113,11 +114,7 @@ impl std::error::Error for Divergence {}
 
 impl From<checker::Failure> for Divergence {
     fn from(failure: checker::Failure) -> Self {
-        let kind = match failure.round_index {
-            Some(_) => DivergenceKind::Round,
-            None => DivergenceKind::Change,
-        };
-        Divergence::new(kind, failure.state_rev, failure.round_index, failure.detail)
+        build_line_divergence(failure.state_rev, failure.round_index, failure.detail)
     }
 }
 
@@ -168,11 +165,20 @@ impl std::error::Error for Error {}
 /// A change line that did not replay as written.
 fn build_change_divergence(record: &ChangeRecord, detail: impl Into<String>) -> Divergence {
     let round_index = record.rounds.last().map(|round| round.round_index);
+    build_line_divergence(record.state_rev_after, round_index, detail)
+}
+
+/// A line at `state_rev` that did not replay as written: named by its round, when it has one.
+fn build_line_divergence(
+    state_rev: u64,
+    round_index: Option<u64>,
+    detail: impl Into<String>,
+) -> Divergence {
     let kind = match round_index {
         Some(_) => DivergenceKind::Round,
         None => DivergenceKind::Change,
     };
-    Divergence::new(kind, record.state_rev_after, round_index, detail)
+    Divergence::new(kind, state_rev, round_index, detail)
 }
 
 /// A checkpoint whose hash no longer matches.
@@ -364,7 +370,7 @@ pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, 
                     .with_replayed_bytes(bytes)
                     .into());
             }
-            let now = (save.apply_rows(&record.rows))
+            let now = rows::apply(save, &record.rows)
                 .map_err(|_| build_change_divergence(record, "the rows do not fit the save"))?;
             let written = save::emit(&now)?.into_bytes();
             if now.state_rev != record.state_rev_after
@@ -390,131 +396,6 @@ pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, 
             Ok(save)
         }
     }
-}
-
-/// The rules check of `session`'s committed lines past the last check, or past the last line that
-/// moved `pack_rev`, whichever is later. `None` when no line is past both, or when the pack files
-/// no longer hash to the tip's `pack_rev`. It reads the journal back to the checkpoint before the
-/// unchecked lines, and rebuilds the save they start from by its rows.
-pub(crate) fn build_rules_check<Lock>(
-    session: &session::Session<Lock>,
-) -> Result<Option<checker::RulesCheck>, Error> {
-    let root = session.root();
-    let pack_rev = &session.world().pack_rev;
-    if loader::hash(root)? != *pack_rev {
-        return Ok(None);
-    }
-    let checked_ref = journal::read_rules_checked_ref(root)?;
-    let state_rev = session.world().state_rev;
-    if checked_ref
-        .as_ref()
-        .is_some_and(|checked_ref| checked_ref.state_rev == state_rev)
-    {
-        return Ok(None);
-    }
-    let mut unchecked_lines: Vec<records::Record> = Vec::new();
-    let mut lines_before: Vec<records::Record> = Vec::new();
-    let mut start_bytes: Option<Vec<u8>> = None;
-    let mut is_unchecked = true;
-    let mut next_checkpoint_rev = None;
-    'bundles: for (bundle, path) in journal::list_bundles(root)?.into_iter().rev() {
-        for entry in journal::read_bundle_entries(&bundle, &path)?
-            .into_iter()
-            .rev()
-        {
-            let line = match &entry {
-                records::Record::Change(line) => line,
-                records::Record::Checkpoint(checkpoint) if is_unchecked => {
-                    next_checkpoint_rev = Some(checkpoint.state_rev);
-                    continue;
-                }
-                records::Record::Checkpoint(checkpoint) => {
-                    let checkpoint_path =
-                        journal::build_checkpoint_path(root, checkpoint.state_rev);
-                    start_bytes = Some(journal::read_save(&checkpoint_path)?);
-                    break 'bundles;
-                }
-            };
-            let is_checked_ref_line = checked_ref.as_ref().is_some_and(|checked_ref| {
-                checked_ref.state_rev == line.state_rev_after && checked_ref.chain == line.chain
-            });
-            if is_unchecked && (is_checked_ref_line || line.get_pack_rev().is_some()) {
-                if unchecked_lines.is_empty() {
-                    return Ok(None);
-                }
-                is_unchecked = false;
-                if next_checkpoint_rev == Some(line.state_rev_after) {
-                    let checkpoint_path =
-                        journal::build_checkpoint_path(root, line.state_rev_after);
-                    start_bytes = Some(journal::read_save(&checkpoint_path)?);
-                    break 'bundles;
-                }
-            }
-            if is_unchecked {
-                unchecked_lines.push(entry);
-            } else {
-                lines_before.push(entry);
-            }
-        }
-    }
-    let Some(records::Record::Change(tip)) = unchecked_lines.first() else {
-        return Ok(None);
-    };
-    let start_bytes = match start_bytes {
-        Some(bytes) => bytes,
-        None => verification::read_base(root)?,
-    };
-    let mut save = save::parse_bytes(&start_bytes)?;
-    for entry in lines_before.iter().rev() {
-        if entry.state_rev_after() > save.state_rev {
-            save = apply_record(save, entry)?;
-        }
-    }
-    let last_round = unchecked_lines.iter().find_map(|entry| match entry {
-        records::Record::Change(line) => line.rounds.last(),
-        records::Record::Checkpoint(_) => None,
-    });
-    let reached_ref = RulesCheckedRef {
-        round_index: last_round.map_or(save.round_index, |round| round.round_index),
-        state_rev: tip.state_rev_after,
-        pack_rev: pack_rev.clone(),
-        chain: tip.chain.clone(),
-    };
-    unchecked_lines.reverse();
-    Ok(Some(checker::RulesCheck {
-        lines: unchecked_lines,
-        save,
-        defs: Arc::clone(session.defs()),
-        reached_ref,
-    }))
-}
-
-/// The first and last round past the last rules check that ran under a `pack_rev` other than
-/// `pack_rev`, so no rules check can play them again. With no check, every round counts as past
-/// it.
-pub(crate) fn find_unchecked_rounds(
-    entries: &[records::Record],
-    base_pack_rev: &str,
-    checked_ref: Option<&RulesCheckedRef>,
-    pack_rev: &str,
-) -> Option<(u64, u64)> {
-    let mut line_pack_rev = base_pack_rev;
-    let mut is_past_check = checked_ref.is_none();
-    let mut unchecked: Option<(u64, u64)> = None;
-    for entry in entries {
-        let records::Record::Change(line) = entry else {
-            continue;
-        };
-        if is_past_check && line_pack_rev != pack_rev {
-            for round in &line.rounds {
-                let first = unchecked.map_or(round.round_index, |(first, _)| first);
-                unchecked = Some((first, round.round_index));
-            }
-        }
-        line_pack_rev = line.get_pack_rev().unwrap_or(line_pack_rev);
-        is_past_check |= checked_ref.is_some_and(|checked_ref| checked_ref.chain == line.chain);
-    }
-    unchecked
 }
 
 pub(crate) fn parse_state_rev(bytes: &[u8]) -> Result<u64, Error> {

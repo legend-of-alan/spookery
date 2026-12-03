@@ -81,10 +81,15 @@ async fn a_docks_table_with_one_pc_and_no_gm(world: &mut World, actor: String) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with checkpoints every {int} rounds and {string} seated")]
-async fn a_docks_table_with_checkpoints_and_one_pc(world: &mut World, every: u64, actor: String) {
+#[given(expr = "a docks table with {word} set to {int} and {string} seated")]
+async fn a_docks_table_with_a_pack_key_and_one_pc(
+    world: &mut World,
+    key: String,
+    rounds: u64,
+    actor: String,
+) {
     let pack = crate::support::copy_pack("docks", "host-check");
-    support::set_pack_rounds(&pack, "checkpoint_every", every);
+    support::set_pack_rounds(&pack, &key, rounds);
     host::listen(world, &pack).await;
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
     host::seat_actor(world, &pack, &actor).await;
@@ -111,6 +116,18 @@ fn round_1s_intents_are_taken_out(world: &mut World) {
 async fn the_host_says_the_rules_check_failed(world: &mut World, round_index: u64) {
     let want = format!("rules check failed: state_rev {round_index} round {round_index}: ");
     host::wait_until(world, &want, |text| text.contains(&want)).await;
+}
+
+#[when(expr = "{string} waits {int} times, each round printed")]
+async fn waits_each_round_printed(world: &mut World, actor: String, count: usize) {
+    for _ in 0..count {
+        has_waited_once(world, actor.clone()).await;
+    }
+}
+
+#[when(expr = "the operator stops spook run")]
+fn the_operator_stops_spook_run(world: &mut World) {
+    host::stop(world);
 }
 
 #[given(expr = "{string} has waited once")]

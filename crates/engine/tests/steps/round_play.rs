@@ -324,7 +324,7 @@ rules:
 fn rowan_asks_aldric_until_it_ends(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
-    let mut session =
+    let (mut session, _) =
         spookery_engine::startup::resume(&pack, lock).unwrap_or_else(|e| panic!("{e}"));
     let rowan = spookery_engine::Presence {
         players: 1,
@@ -456,7 +456,7 @@ fn wrens_pick_is_refused(world: &mut World, reason: String) {
 fn the_next_round_plays_and_verify_passes(world: &mut World) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
-    let mut table =
+    let (mut table, _) =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
     let wall = table.world().last_round_at.clone();
     table
@@ -872,7 +872,7 @@ fn run_queued(
     intents: Vec<spookery_protocol::QueueArgs>,
 ) -> (spookery_engine::ecs::World<spookery_engine::Save>, Output) {
     let lock = spookery_engine::lock::take(pack).unwrap();
-    let mut session =
+    let (mut session, _) =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
     let presence = spookery_engine::Presence {
         players: u32::try_from(seated.len()).unwrap(),

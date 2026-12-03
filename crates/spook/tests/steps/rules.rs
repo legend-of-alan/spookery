@@ -91,6 +91,13 @@ async fn recorded_effects_that_differ_from_the_rules_check(world: &mut World) {
     world.scratch = "round 1".to_string();
 }
 
+#[then(expr = "spook round says the rules check failed at round {int}")]
+fn spook_round_says_the_rules_check_failed(world: &mut World, round_index: u64) {
+    let want = format!("rules check failed: state_rev {round_index} round {round_index}: effect 0");
+    let said = world.stdout.lines().filter(|line| line.starts_with(&want));
+    assert_eq!(said.count(), 1, "{}", world.stdout);
+}
+
 #[then(expr = "spook verify names the round and the first differing effect")]
 async fn spook_verify_names_the_round_and_the_first_differing_effect(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
@@ -913,17 +920,19 @@ async fn run(world: &mut World, args: &[&str]) {
 /// The world owns the pack lock, so the caller writes while holding it.
 pub(super) fn open(pack: &Path) -> spookery_engine::Session {
     let lock = spookery_engine::lock::take(pack).unwrap();
-    spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| {
-        panic!(
-            "open {}: {}",
-            err.as_str(),
-            spookery_engine::check::run(pack)
-                .iter()
-                .map(|diagnostic| diagnostic.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        )
-    })
+    spookery_engine::startup::resume(pack, lock)
+        .unwrap_or_else(|err| {
+            panic!(
+                "open {}: {}",
+                err.as_str(),
+                spookery_engine::check::run(pack)
+                    .iter()
+                    .map(|diagnostic| diagnostic.to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        })
+        .0
 }
 
 fn write(path: &Path, text: &str) {

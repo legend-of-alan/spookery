@@ -13,9 +13,12 @@ use crate::store::lock::{self, PackGuard};
 use crate::store::save;
 use crate::Reason;
 
-/// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
-/// Records after that checkpoint are in the live bundle, so closed bundles stay unread.
-pub fn resume(root: &Path, guard: PackGuard) -> Result<Session, Reason> {
+/// Open the pack at the journal tip, then run the rules check a crash missed, if one did. A failed
+/// check is given back with the session. `save.yaml` stays the last checkpoint.
+pub fn resume(
+    root: &Path,
+    guard: PackGuard,
+) -> Result<(Session, Option<checker::Failure>), Reason> {
     let session = replay::with_lock(load_tip(root, &guard)?, guard);
     let world = session.world();
     tracing::info!(
@@ -25,10 +28,8 @@ pub fn resume(root: &Path, guard: PackGuard) -> Result<Session, Reason> {
         world_time = world.world_time,
         "pack opened"
     );
-    if let Err(code) = check_rules(&session) {
-        tracing::warn!(code = %code, "rules check not recorded at open");
-    }
-    Ok(session)
+    let failure = check_rules(&session)?;
+    Ok((session, failure))
 }
 
 /// Close `session`: commit its pending line, then run the rules check of the lines past the last
@@ -43,19 +44,15 @@ pub fn close(session: &mut Session) -> Result<Option<checker::Failure>, Reason> 
 /// give back to `Session::record_rules_check`. `None` when there is nothing to check, or the pack
 /// files no longer hash to the tip's `pack_rev`.
 pub fn build_rules_check(session: &Session) -> Result<Option<checker::RulesCheck>, Reason> {
-    Ok(replay::build_rules_check(session)?)
+    Ok(replay::rules_check::build(session)?)
 }
 
 /// Run the rules check of `session`'s committed lines past the last one on this thread, and
-/// record it. A check that cannot be built is a warning, and nothing is checked.
+/// record it.
 fn check_rules(session: &Session) -> Result<Option<checker::Failure>, Reason> {
-    match build_rules_check(session) {
-        Ok(Some(check)) => session.record_rules_check(check.run()),
-        Ok(None) => Ok(None),
-        Err(code) => {
-            tracing::warn!(code = %code, "rules check not built");
-            Ok(None)
-        }
+    match build_rules_check(session)? {
+        Some(check) => session.record_rules_check(check.run()),
+        None => Ok(None),
     }
 }
 

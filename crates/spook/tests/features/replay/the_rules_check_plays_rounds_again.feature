@@ -17,10 +17,10 @@ Feature: The rules check plays rounds again
     Then the command exits 0
     And a line of stdout says "rounds 1-2 were not played again: the pack changed after them"
 
-  Scenario: A closed session commits its pending line and the rules check reaches it
+  Scenario: spook round commits its pending line when it closes, and the rules check reaches it
     Given a docks table
     And each journal line holds 3 rounds
-    When a session plays 4 rounds and closes
+    When the operator plays 4 rounds
     Then round index is 4
     When a pack file gains a byte
     And the operator runs migrate
@@ -50,6 +50,9 @@ Feature: The rules check plays rounds again
     Then the command exits 0
     And a line of stdout says "rounds 2-3 were not rules-checked"
 
-  Scenario: Divergence is named
+  Scenario: Divergence is named by verify and by spook round
     Given recorded effects that differ from the rules check
     Then spook verify names the round and the first differing effect
+    When the operator tries a round
+    Then the command exits 0
+    And spook round says the rules check failed at round 1

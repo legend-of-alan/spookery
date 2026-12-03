@@ -38,7 +38,7 @@ pub(crate) fn run(
     write_guard: &WriteGuard,
 ) -> Result<round::Output, Reason> {
     let mut output = take_output(round);
-    let record = build_record(round, time, queue, fast_forward);
+    let record = take_round(round, time, queue, fast_forward);
     output.commit = Some(store::commit_round(
         root,
         round.defs,
@@ -52,7 +52,7 @@ pub(crate) fn run(
 
 /// The record of `round`, which played `queue`, its ledger taken. Its memory lines are read when
 /// it joins a line.
-pub(crate) fn build_record(
+pub(crate) fn take_round(
     round: &mut round::Round<'_>,
     time: round::Time,
     queue: &[Intent],

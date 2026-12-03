@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::checker;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
-use crate::replay;
+use crate::replay::{self, rules_check};
 use crate::store::journal;
 use crate::store::records;
 use crate::store::save;
@@ -58,19 +58,26 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         check_save(pack, &journal_entries, &base)?;
     }
     let tip = save::parse_bytes(&report.now_yaml)?;
-    let start_rev = find_last_pack_rev_change(&journal_entries);
+    let start_rev = (journal_entries.iter().rev())
+        .find_map(|entry| match entry {
+            records::Record::Change(line) if rules_check::starts_check(line, None) => {
+                Some(line.state_rev_after)
+            }
+            _ => None,
+        })
+        .unwrap_or(0);
     let pack_matches = loader::hash(pack)? == tip.pack_rev;
     if pack_matches {
-        check_rules(pack, &journal_entries, from, start_rev)?;
+        check_rules(pack, from)?;
     }
     let check_from_rev = if pack_matches { start_rev } else { u64::MAX };
     Ok(Report {
         state_rev: report.state_rev,
         applied: report.applied,
-        unplayed_rounds: find_round_span(&journal_entries, |line| {
+        unplayed_rounds: rules_check::find_round_span(&journal_entries, |line| {
             line.state_rev_after <= check_from_rev
         }),
-        unchecked_rounds: read_unchecked_rounds(pack, &journal_entries, &tip.pack_rev)?,
+        unchecked_rounds: read_unchecked_rounds(pack, &journal_entries)?,
     })
 }
 
@@ -97,62 +104,34 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
         state_rev: tip.state_rev,
         applied: entries.iter().filter(|entry| entry.changes_state()).count() as u64,
         unplayed_rounds: None,
-        unchecked_rounds: read_unchecked_rounds(pack, &journal_entries, &tip.pack_rev)?,
+        unchecked_rounds: read_unchecked_rounds(pack, &journal_entries)?,
     })
 }
 
-/// The `state_rev` the rules check starts from: that of the last line that moved `pack_rev`, or
-/// 0 when none did.
-fn find_last_pack_rev_change(entries: &[records::Record]) -> u64 {
-    let moves_pack_rev = |entry: &&records::Record| match entry {
-        records::Record::Change(line) => line.get_pack_rev().is_some(),
-        records::Record::Checkpoint(_) => false,
+/// Play every round since the last line that moved `pack_rev` again under the pack's defs, from
+/// the save the journal reaches there. `from` is the base when no checkpoint comes before it.
+fn check_rules(pack: &Path, from: Option<&Path>) -> Result<(), replay::Error> {
+    let read_base = || match from {
+        Some(from) => Ok(journal::read_save(&from.join(save::FILE))?),
+        None => read_base(pack),
     };
-    (entries.iter().rev().find(moves_pack_rev)).map_or(0, records::Record::state_rev_after)
-}
-
-/// Play every round past `start_rev` again under the pack's defs, from the save the journal
-/// reaches at `start_rev`.
-fn check_rules(
-    pack: &Path,
-    entries: &[records::Record],
-    from: Option<&Path>,
-    start_rev: u64,
-) -> Result<(), replay::Error> {
-    let start_report = replay::apply_journal(pack, entries, from, Some(start_rev))?;
-    let start = save::parse_bytes(&start_report.now_yaml)?;
-    let lines: Vec<records::Record> = (entries.iter())
-        .filter(|entry| entry.state_rev_after() > start.state_rev)
-        .cloned()
-        .collect();
+    let Some(stretch) = rules_check::find_stretch(pack, None, read_base)? else {
+        return Ok(());
+    };
     let defs = Arc::new(loader::run(pack)?);
-    checker::run(&lines, start, defs).map_err(|failure| replay::Divergence::from(failure).into())
-}
-
-/// The first and last round of the change lines `is_counted` keeps.
-fn find_round_span(
-    entries: &[records::Record],
-    is_counted: impl Fn(&records::ChangeRecord) -> bool,
-) -> Option<(u64, u64)> {
-    let lines = entries.iter().filter_map(|entry| match entry {
-        records::Record::Change(line) if is_counted(line) => Some(line),
-        _ => None,
-    });
-    let mut rounds = lines.flat_map(|line| line.rounds.iter().map(|round| round.round_index));
-    let first = rounds.next()?;
-    Some((first, rounds.last().unwrap_or(first)))
+    (checker::run(&stretch.lines, stretch.save, defs))
+        .map_err(|failure| replay::Divergence::from(failure).into())
 }
 
 /// The rounds past the last rules check that ran under a `pack_rev` other than the files' hash.
 pub(crate) fn read_unchecked_rounds(
     pack: &Path,
     entries: &[records::Record],
-    tip_pack_rev: &str,
 ) -> Result<Option<(u64, u64)>, replay::Error> {
     let checked_ref = journal::read_rules_checked_ref(pack)?;
     let base = save::parse_bytes(&read_base(pack)?)?;
-    let pack_rev = loader::hash(pack).unwrap_or_else(|_| tip_pack_rev.to_string());
-    Ok(replay::find_unchecked_rounds(
+    let pack_rev = loader::hash(pack)?;
+    Ok(rules_check::find_unchecked_rounds(
         entries,
         &base.pack_rev,
         checked_ref.as_ref(),

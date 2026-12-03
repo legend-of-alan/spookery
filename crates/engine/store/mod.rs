@@ -7,6 +7,7 @@ pub(crate) mod journal;
 pub mod lock;
 pub(crate) mod records;
 pub(crate) mod recovery;
+pub(crate) mod rows;
 pub(crate) mod save;
 pub mod tape;
 mod writer;

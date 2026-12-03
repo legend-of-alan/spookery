@@ -91,7 +91,7 @@ one a crash missed. A check that passes records the line it reached in
 `state/journal/rules_checked_ref.json`, and the next check starts after it. A
 check that fails is reported on the host console, or by `spook round`, with
 the round and the first effect or row that differs, and play goes on. One that
-fails on open is logged, and reported when the session closes. Full
+fails on open is reported when the pack opens. Full
 verification runs the rules check from the last line that moved `pack_rev`
 and refuses a difference with `JOURNAL_DIVERGED`. It says
 `rounds A-B were not played again: the pack changed after them` for the rounds before

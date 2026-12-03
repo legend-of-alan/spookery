@@ -96,7 +96,7 @@ fn commit_line(
 ) -> Result<String, Reason> {
     let prev = journal::read_chain_tip(root).map_err(|error| error.reason)?;
     let save_bytes = save::emit(world)?.into_bytes();
-    let (mut record, header) = pending.build_record(world)?;
+    let (mut record, header) = pending.build_line(world)?;
     record.state_hash = compute_blake2s_tagged(&save_bytes);
     let line = journal::commit(&records::Record::Change(record), &prev);
     let (payload, chain) = if checkpoint {

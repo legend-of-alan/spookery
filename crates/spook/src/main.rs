@@ -156,8 +156,11 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Run { pack, mcp_addr } => {
             let mcp_addr = parse_mcp_addr(mcp_addr)?;
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let session =
+            let (session, failure) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
+            if let Some(failure) = failure {
+                println!("rules check failed: {failure}");
+            }
             if let Some(path) = &log_path {
                 eprintln!("logging to {}", path.display());
             }
@@ -212,14 +215,18 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         #[cfg(feature = "host")]
         Command::Round { pack } => {
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let mut session =
+            let (mut session, open_failure) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
-            let wall = session.world().last_round_at.clone();
+            if let Some(failure) = &open_failure {
+                println!("rules check failed: {failure}");
+            }
+            let last_round_at = session.world().last_round_at.clone();
             let presence = spookery_engine::Presence::default();
-            session.play(&presence, &wall).map_err(|e| e.to_string())?;
+            (session.play(&presence, &last_round_at)).map_err(|e| e.to_string())?;
             let failure =
                 spookery_engine::startup::close(&mut session).map_err(|e| e.to_string())?;
-            if let Some(failure) = failure {
+            if let Some(failure) = failure.filter(|failure| Some(failure) != open_failure.as_ref())
+            {
                 println!("rules check failed: {failure}");
             }
             Ok(())

@@ -25,14 +25,6 @@ fn a_session_plays_rounds_and_is_killed(world: &mut World, count: usize) {
     drop(session);
 }
 
-#[when(expr = "a session plays {int} rounds and closes")]
-fn a_session_plays_rounds_and_closes(world: &mut World, count: usize) {
-    let mut session = play_rounds(world, count);
-    let failure =
-        spookery_engine::startup::close(&mut session).unwrap_or_else(|err| panic!("close: {err}"));
-    assert!(failure.is_none(), "{failure:?}");
-}
-
 /// A session on the pack that has played `count` empty rounds and is still open.
 fn play_rounds(world: &World, count: usize) -> spookery_engine::Session {
     let mut session = spookery_engine::testing::resume(host::find_pack(world));

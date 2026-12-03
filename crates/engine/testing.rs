@@ -245,6 +245,7 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .unwrap_or_else(|err| panic!("lock::take {}: {err}", pack.display()));
     crate::startup::resume(pack, lock)
         .unwrap_or_else(|err| panic!("startup::resume {}: {err}", pack.display()))
+        .0
 }
 
 /// Play one round with no player seated, timed at the save's last round.

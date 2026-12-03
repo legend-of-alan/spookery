@@ -13,7 +13,7 @@ use crate::startup;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
 use crate::store::records::{self, ChangeRecord};
-use crate::store::{self, save};
+use crate::store::{self, rows, save};
 use crate::Reason;
 
 /// What a migrate reports: the rounds no rules check can play again.
@@ -55,14 +55,14 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
         rounds: Vec::new(),
-        rows: save_before.diff_rows(&world)?,
+        rows: rows::diff(&save_before, &world)?,
         state_hash: String::new(),
         prev: String::new(),
         chain: String::new(),
     };
     store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
     let entries = journal::read_records(pack).map_err(|error| error.reason)?;
-    let unchecked_rounds = verification::read_unchecked_rounds(pack, &entries, &pack_rev)?;
+    let unchecked_rounds = verification::read_unchecked_rounds(pack, &entries)?;
     Ok(Report { unchecked_rounds })
 }
 

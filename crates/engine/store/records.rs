@@ -6,11 +6,12 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
-use crate::game::{change, RowKey, Rows, Save};
+use crate::game::{change, RowKey, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
+use crate::store::rows::{self, Rows};
 use crate::store::RULES_REV;
 use crate::Reason;
 
@@ -27,7 +28,7 @@ pub(crate) struct PendingLine {
 impl PendingLine {
     /// An empty line that starts at `save`.
     pub(crate) fn new(save: &Save) -> Result<Self, Reason> {
-        let (_, header) = save.read_rows(&BTreeSet::new(), &Rows::new())?;
+        let (_, header) = rows::build(save, &BTreeSet::new(), &Rows::new())?;
         Ok(Self {
             state_rev_before: save.state_rev,
             rounds: Vec::new(),
@@ -68,15 +69,17 @@ impl PendingLine {
 
     /// The line for `save`, which has played every round of it, and the header the next line
     /// starts from. The line is not stamped with a hash or a chain.
-    pub(crate) fn build_record(&self, save: &Save) -> Result<(ChangeRecord, Rows), Reason> {
-        let (rows, header) = save.read_rows(&self.changed_row_keys, &self.header)?;
+    pub(crate) fn build_line(&self, save: &Save) -> Result<(ChangeRecord, Rows), Reason> {
+        let (rows, header) = rows::build(save, &self.changed_row_keys, &self.header)?;
         let record = ChangeRecord {
             rules_rev: RULES_REV,
             state_rev_before: self.state_rev_before,
             state_rev_after: save.state_rev,
             rounds: self.rounds.clone(),
             rows,
-            ..ChangeRecord::default()
+            state_hash: String::new(),
+            prev: String::new(),
+            chain: String::new(),
         };
         Ok((record, header))
     }
@@ -86,6 +89,7 @@ impl PendingLine {
         self.state_rev_before = state_rev;
         self.rounds.clear();
         self.changed_row_keys.clear();
+        self.last_added_row_keys.clear();
         self.header = header;
     }
 }
@@ -155,7 +159,7 @@ pub struct RoundRecord {
 /// One change line: the save rows that changed since the line before it, and the rounds that
 /// changed them, each with its own inputs and effects. A migrate's line has no rounds.
 /// `state_hash` is the save's hash once the rows are put in.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChangeRecord {
     pub rules_rev: u64,
