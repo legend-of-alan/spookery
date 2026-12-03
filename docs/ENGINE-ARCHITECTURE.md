@@ -30,11 +30,11 @@ block-beta
   style found stroke-dasharray: 5 5
 ```
 
-- `replay` folds the journal.
-- `session` commits and reads the digest.
+- `replay` folds the journal and reads the digest.
+- `session` commits.
 - Entry points that write take the `PackGuard`.
 
-Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now (issue #888): modules in the run chain, and `save::load` in `store/save.rs`, which reads the live records and the latest checkpoint ref from the journal for `Session::open` and `check.rs`.
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: modules in the run chain, and `save::load` in `store/save.rs`, which reads the live records and the latest checkpoint ref from the journal for `Session::open` and `check.rs`. Issue #888 audits these leaks, issue #889 the re-exports and issue #890 the lock and recovery cycle, all out of scope here.
 
 ## Invariants
 
