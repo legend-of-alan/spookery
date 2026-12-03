@@ -3,7 +3,7 @@ Feature: Status is the host view
   Scenario: Status prints the host meters and writes nothing
     Given a docks table
     When the operator runs status
-    Then status exits 0
+    Then the command exits 0
     And the host text lists the meters
     And the pack bytes are unchanged
 
@@ -11,7 +11,7 @@ Feature: Status is the host view
     Given a docks table
     When thirteen rounds pass
     And the operator runs status
-    Then status exits 0
+    Then the command exits 0
     And the host text lists the door note
     And the player resume lists the door message
     And the shop lists the oil and the rooms do not
@@ -22,7 +22,7 @@ Feature: Status is the host view
     When thirteen rounds pass
     And what round 2 showed is changed in its line
     And the operator runs status
-    Then status exits 0
+    Then the command exits 0
     And the host text lists the meters
 
   Scenario: The host prints each round's effects once

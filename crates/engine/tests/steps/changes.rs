@@ -22,14 +22,14 @@ fn harbormouse_has_a_hidden_meter(world: &mut World) {
 fn harbormouse_looks_at_their_view(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let session = testing::resume(&pack);
-    let seated = Presence {
+    let presence = Presence {
         players: 1,
         actors_present: vec!["harbormouse".into()],
     };
     let view = session
-        .perceive(&seated, "harbormouse")
+        .perceive(&presence, "harbormouse")
         .unwrap_or_else(|err| panic!("perceive: {}", err.as_str()));
-    world.seen = view
+    world.perceived_meters = view
         .meters
         .iter()
         .map(|meter| format!("{}: {}", meter.id, meter.value))
@@ -39,16 +39,28 @@ fn harbormouse_looks_at_their_view(world: &mut World) {
 
 #[then(expr = "harbormouse sees their own hp and might")]
 fn harbormouse_sees_hp_and_might(world: &mut World) {
-    assert!(world.seen.contains("hp: 8"), "{}", world.seen);
-    assert!(world.seen.contains("might: 30"), "{}", world.seen);
-    assert!(!world.seen.contains("might: 2"), "{}", world.seen);
+    assert!(
+        world.perceived_meters.contains("hp: 8"),
+        "{}",
+        world.perceived_meters
+    );
+    assert!(
+        world.perceived_meters.contains("might: 30"),
+        "{}",
+        world.perceived_meters
+    );
+    assert!(
+        !world.perceived_meters.contains("might: 2"),
+        "{}",
+        world.perceived_meters
+    );
 }
 
 #[then(expr = "harbormouse does not see a hidden meter")]
 fn harbormouse_does_not_see_a_hidden_meter(world: &mut World) {
     assert!(
-        !world.seen.to_lowercase().contains("omen"),
+        !world.perceived_meters.to_lowercase().contains("omen"),
         "{}",
-        world.seen
+        world.perceived_meters
     );
 }

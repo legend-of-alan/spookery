@@ -67,7 +67,7 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
     world.mark = usize::from(host::find_live_mut(world).mcp_port);
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    super::process::wait_proc_until(
+    super::process::wait_until(
         gm,
         |stdout| stdout.contains("Commands:"),
         "the gm to connect",
@@ -78,15 +78,15 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
 #[when(expr = "a coding agent tries to connect at that MCP endpoint")]
 fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
     let mut session = RawSession::open(read_port(world));
-    world.event_stream = session.open_event_stream();
+    world.event_stream_text = session.open_event_stream();
 }
 
 #[then(expr = "the agent is told the session is full")]
 fn the_agent_is_told_the_session_is_full(world: &mut World) {
     assert!(
-        world.event_stream.contains("SESSION_FULL"),
+        world.event_stream_text.contains("SESSION_FULL"),
         "refusal:\n{}",
-        world.event_stream
+        world.event_stream_text
     );
 }
 
@@ -236,25 +236,25 @@ fn the_session_opened(world: &mut World) {
 
 #[when(expr = "that MCP session opens its event stream")]
 fn that_session_opens_its_event_stream(world: &mut World) {
-    world.event_stream = find_raw_session(world).open_event_stream();
+    world.event_stream_text = find_raw_session(world).open_event_stream();
 }
 
 #[then(expr = "the event stream opens with the hello")]
 fn the_event_stream_opens_with_the_hello(world: &mut World) {
-    let event = crate::mcp_client::read_event(&world.event_stream);
+    let event = crate::mcp_client::read_event(&world.event_stream_text);
     assert_eq!(
         event["params"]["body"]["kind"], "hello",
         "{}",
-        world.event_stream
+        world.event_stream_text
     );
 }
 
 #[then(expr = "the event stream is refused with {string}")]
 fn the_event_stream_is_refused_with(world: &mut World, code: String) {
-    let event = crate::mcp_client::read_event(&world.event_stream);
+    let event = crate::mcp_client::read_event(&world.event_stream_text);
     let body = &event["params"]["body"];
-    assert_eq!(body["kind"], "refused", "{}", world.event_stream);
-    assert_eq!(body["code"], code.as_str(), "{}", world.event_stream);
+    assert_eq!(body["kind"], "refused", "{}", world.event_stream_text);
+    assert_eq!(body["code"], code.as_str(), "{}", world.event_stream_text);
 }
 
 #[then(expr = "that MCP session's status call is refused with {string}")]

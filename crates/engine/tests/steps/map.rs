@@ -27,16 +27,16 @@ fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
             panic!("the GM chose the id")
         })
         .unwrap_or_else(|code| panic!("queue: {code}"));
-    let wall = session.world().last_round_at.clone();
+    let last_round_at = session.world().last_round_at.clone();
     session
-        .play(&build_rowan_presence(), &wall)
+        .play(&build_rowan_presence(), &last_round_at)
         .unwrap_or_else(|err| panic!("play: {err}"));
 }
 
 /// The path ids of the exits Mira's map lists for the Docks Shop.
 fn list_shop_exits_mira_knows(pack: &Path) -> Vec<String> {
-    let saved = spookery_engine::startup::peek(pack).unwrap();
-    let places = saved.build_map(&"mira".into()).unwrap();
+    let session = spookery_engine::startup::peek(pack).unwrap();
+    let places = session.build_map(&"mira".into()).unwrap();
     let shop = places
         .iter()
         .find(|place| place.name == "Docks Shop")
@@ -85,9 +85,9 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
 fn mira_has_visited_the_shop_and_left(world: &mut World) {
     play_as_mira(world.pack(), "wait", None);
     play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
     assert_eq!(
-        support::read_position_text(saved.world(), "mira"),
+        support::read_position_text(session.world(), "mira"),
         "docks_street"
     );
 }
@@ -101,8 +101,8 @@ fn mira_is_standing_in_the_shop(world: &mut World) {
 #[when(expr = "Mira finds the trapdoor on the street")]
 fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
     play_as_mira(world.pack(), "dig", None);
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
-    let (ecs_world, mira) = (saved.world(), entity::Id::Actor("mira".into()));
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
+    let (ecs_world, mira) = (session.world(), entity::Id::Actor("mira".into()));
     assert_eq!(
         support::read_position_text(ecs_world, "mira"),
         "docks_street"
@@ -114,9 +114,9 @@ fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
 #[when(expr = "Mira finds the trapdoor")]
 fn mira_finds_the_trapdoor(world: &mut World) {
     play_as_mira(world.pack(), "dig", None);
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
     assert_eq!(
-        support::read_position_text(saved.world(), "mira"),
+        support::read_position_text(session.world(), "mira"),
         "docks_shop"
     );
 }
@@ -124,9 +124,9 @@ fn mira_finds_the_trapdoor(world: &mut World) {
 #[when(expr = "Mira walks back to the shop")]
 fn mira_walks_back(world: &mut World) {
     play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
-    let saved = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::startup::peek(world.pack()).unwrap();
     assert_eq!(
-        support::read_position_text(saved.world(), "mira"),
+        support::read_position_text(session.world(), "mira"),
         "docks_shop"
     );
 }
@@ -148,20 +148,20 @@ fn the_map_has_the_trapdoor_after_that_round(world: &mut World) {
     the_map_has_the_trapdoor(world);
 }
 
-/// A viewer that is no actor, such as `gm`, is refused, and the pack is not written.
-fn a_gm_perceive_is_refused_and_writes_nothing() {
+/// Mira's view, then that of `gm`, a viewer that is no actor.
+#[when(expr = "the GM's own seat is perceived")]
+fn the_gms_own_seat_is_perceived(world: &mut World) {
     let pack = support::copy_pack("docks", "scope");
-    let before = read_files(&pack);
-    let opened = spookery_engine::Session::open(&pack).unwrap();
-    opened.perceive(&Presence::default(), "mira").unwrap();
-    let refused = opened.perceive(&Presence::default(), "gm").unwrap_err();
-    assert_eq!(refused, spookery_engine::Reason::UnscopedPerceive);
-    drop(opened);
-    assert_eq!(read_files(&pack), before);
-    let _ = fs::remove_dir_all(&pack);
+    world.pack_files_before = read_files(&pack);
+    let session = spookery_engine::Session::open(&pack).unwrap();
+    session.perceive(&Presence::default(), "mira").unwrap();
+    world.perceive_refusal = session.perceive(&Presence::default(), "gm").err();
+    drop(session);
+    world.pack = Some(pack);
 }
 
-#[when(expr = "the GM's own seat is perceived")]
-fn the_gms_own_seat_is_perceived(_world: &mut World) {
-    a_gm_perceive_is_refused_and_writes_nothing();
+#[then(expr = "the perceive is refused {word}")]
+fn the_perceive_is_refused(world: &mut World, code: String) {
+    let refusal = world.perceive_refusal.map(spookery_engine::Reason::as_str);
+    assert_eq!(refusal, Some(code.as_str()));
 }

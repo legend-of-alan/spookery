@@ -45,23 +45,23 @@ pub(crate) async fn wait_play(world: &mut World, needle: &str) {
 /// Waits until play's stdout satisfies `ready`, and keeps it in `world.stdout`.
 pub(crate) async fn wait_play_until(world: &mut World, ready: impl Fn(&str) -> bool, label: &str) {
     let play = world.play.as_mut().unwrap_or_else(|| panic!("no play"));
-    world.stdout = wait_proc_until(play, ready, label).await;
+    world.stdout = wait_until(play, ready, label).await;
 }
 
-/// Waits until `proc`'s stdout satisfies `ready`, and returns it. Panics if the
+/// Waits until `process`'s stdout satisfies `ready`, and returns it. Panics if the
 /// process exits first.
-pub(crate) async fn wait_proc_until(
-    proc: &mut support::Process,
+pub(crate) async fn wait_until(
+    process: &mut support::Process,
     ready: impl Fn(&str) -> bool,
     label: &str,
 ) -> String {
     host::poll_until(label, async || {
-        let stdout = support::read_text(&proc.stdout);
+        let stdout = support::read_text(&process.stdout);
         if ready(&stdout) {
             return Ok(stdout);
         }
-        let stderr = support::read_text(&proc.stderr);
-        if let Some(status) = proc
+        let stderr = support::read_text(&process.stderr);
+        if let Some(status) = process
             .child
             .try_wait()
             .unwrap_or_else(|err| panic!("try_wait: {err}"))
@@ -137,8 +137,8 @@ fn stdout_says(world: &mut World, text: String) {
 
 #[then(expr = "a line of stdout says {string}")]
 fn a_line_of_stdout_says(world: &mut World, line: String) {
-    let printed = world.stdout.lines().any(|printed| printed == line);
-    assert!(printed, "{}", world.stdout);
+    let is_printed = world.stdout.lines().any(|stdout_line| stdout_line == line);
+    assert!(is_printed, "{}", world.stdout);
 }
 
 #[then(expr = "stdout is empty")]
@@ -152,6 +152,6 @@ fn stderr_is_empty(world: &mut World) {
 }
 
 #[then(regex = r"^stderr is ([A-Z_]+)$")]
-fn stderr_is(world: &mut World, code: String) {
-    assert_eq!(world.stderr.trim(), code, "{}", world.stdout);
+fn stderr_is(world: &mut World, reason: String) {
+    assert_eq!(world.stderr.trim(), reason, "{}", world.stderr);
 }

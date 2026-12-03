@@ -24,7 +24,7 @@ fn the_pack_is_copied_before_the_round(world: &mut World) {
     let pack = host::find_pack(world);
     let dest = crate::support::create_fresh_dir("from");
     crate::support::copy_dir(pack, &dest);
-    world.copied_pack_dir = dest;
+    world.pack_before_round_dir = dest;
 }
 
 #[when(expr = "the replay base is removed")]
@@ -38,7 +38,7 @@ fn the_base_is_removed(world: &mut World) {
 #[when(expr = "the operator runs verify from that copy")]
 async fn the_operator_runs_verify_from_that_copy(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    let from = world.copied_pack_dir.clone();
+    let from = world.pack_before_round_dir.clone();
     host::run(
         world,
         &[
@@ -382,7 +382,7 @@ fn the_base_cannot_be_read(world: &mut World) {
 
 #[when(expr = "the copied save cannot be read")]
 fn the_copied_save_cannot_be_read(world: &mut World) {
-    make_unreadable(&world.copied_pack_dir.join("state/save.yaml"));
+    make_unreadable(&world.pack_before_round_dir.join("state/save.yaml"));
 }
 
 #[when(expr = "the operator rebuilds the save")]

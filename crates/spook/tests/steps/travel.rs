@@ -6,7 +6,7 @@ use cucumber::{given, then, when};
 use spookery_engine::{component, entity, ActorId, Presence};
 
 use super::host;
-use super::pack_copy::{add_trapdoor, give_key, set_busy, EVENING};
+use super::pack_copy::{give_key_and_open_stairs, start_walk, EVENING_TICKS};
 use super::process::{capture_play_stdout, play_as_pc, wait_play_until, write_play};
 use crate::support::edit_save;
 use crate::support::{self, copy_pack};
@@ -21,6 +21,30 @@ fn add_toll(pack: &Path) {
     );
     assert_ne!(text, next);
     fs::write(path, next).unwrap();
+}
+
+/// A trapdoor from the shop to a cellar, shown only to whoever carries `found_trapdoor`.
+fn add_trapdoor(pack: &Path) {
+    support::append(
+        &pack.join("world/map.yaml"),
+        "  - path: docks_shop -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
+    );
+    fs::write(
+        pack.join("world/places/cellar.md"),
+        "---\nschema: place\nid: cellar\nname: Cellar\n---\nUnder the shop.\n",
+    )
+    .unwrap();
+}
+
+#[given(expr = "the trapdoor is hidden and rowan does not carry found_trapdoor")]
+async fn the_trapdoor_is_hidden(world: &mut World) {
+    let pack = copy_pack("docks", "trapdoor");
+    add_trapdoor(&pack);
+    edit_save(&pack, |_| {});
+    host::listen(world, &pack).await;
+    host::seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
+    world.player_added = host::read_player_text(world);
 }
 
 #[given(
@@ -63,6 +87,14 @@ async fn rowan_travels_via_the_trapdoor(world: &mut World) {
     let (mark, added) = host::send_player_line(world, "travel trapdoor", "NO_EXIT").await;
     world.mark = mark;
     world.player_added = added;
+}
+
+/// Rowan's view lists the stairs and does not list the trapdoor.
+#[then(expr = "rowan's view does not list the trapdoor")]
+fn the_view_hides_the_trapdoor(world: &mut World) {
+    let view = host::read_player_text(world);
+    assert!(!view.contains("trapdoor"), "the view listed it\n{view}");
+    assert!(view.contains("stairs"), "the view hid the stairs\n{view}");
 }
 
 #[then(expr = "the intent is refused with NO_EXIT and rowan stays in {word}")]
@@ -280,7 +312,7 @@ async fn the_pc_reaches_the_cellar(world: &mut World) {
 #[then(expr = "the world is at tick 1300 and rowan is in mira_rooms")]
 fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
     let now = replay_world(host::find_pack(world));
-    assert_eq!(now.world_time, EVENING + 10);
+    assert_eq!(now.world_time, EVENING_TICKS + 10);
     assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
 }
 
@@ -295,8 +327,8 @@ async fn rowans_line_shows(world: &mut World, place_id: String) {
 async fn seated_rounds_are_five_ticks(world: &mut World) {
     let pack = copy_pack("docks", "exact-tick");
     edit_save(&pack, |now| {
-        give_key(now);
-        now.set_world_time(EVENING);
+        give_key_and_open_stairs(now);
+        now.set_world_time(EVENING_TICKS);
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -311,7 +343,10 @@ async fn rowan_travels_in_the_evening_round(world: &mut World) {
 
 #[then(expr = "the round still ends at tick 1295")]
 fn the_round_still_ends_at_tick_1295(world: &mut World) {
-    assert_eq!(replay_world(host::find_pack(world)).world_time, EVENING + 5);
+    assert_eq!(
+        replay_world(host::find_pack(world)).world_time,
+        EVENING_TICKS + 5
+    );
 }
 
 #[then(expr = "a verb from rowan is accepted from the round starting at tick 1295")]
@@ -319,7 +354,7 @@ async fn the_next_round_accepts_a_verb(world: &mut World) {
     let (_mark, added) = host::send_player_line(world, "wait", "\"kind\":").await;
     assert!(!added.contains("BUSY"), "{added}");
     let now = replay_world(host::find_pack(world));
-    assert_eq!(now.world_time, EVENING + 10);
+    assert_eq!(now.world_time, EVENING_TICKS + 10);
     assert!(!is_busy(&now, "rowan"));
 }
 
@@ -347,8 +382,15 @@ async fn both_busy_without_a_gm(world: &mut World) {
     add_toll(&pack);
     let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
-        now.set_world_time(EVENING);
-        set_busy(&defs, now, "rowan", EVENING + 10, "docks_shop", "stairs");
+        now.set_world_time(EVENING_TICKS);
+        start_walk(
+            &defs,
+            now,
+            "rowan",
+            EVENING_TICKS + 10,
+            "docks_shop",
+            "stairs",
+        );
     });
     fs::write(
         pack.join("cast/pc-nell.md"),
@@ -356,11 +398,11 @@ async fn both_busy_without_a_gm(world: &mut World) {
     )
     .unwrap();
     edit_save(&pack, |now| {
-        set_busy(
+        start_walk(
             &defs,
             now,
             "nell",
-            EVENING + 5,
+            EVENING_TICKS + 5,
             "docks_shop",
             "docks_shop.docks_street",
         );
@@ -377,7 +419,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
 async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
     let (mark, _added) = host::send_player_line(world, "wait", "BUSY").await;
     let rounds = host::wait_rounds_to_view(world, mark).await;
-    assert_eq!(rounds, [EVENING + 5, EVENING + 10]);
+    assert_eq!(rounds, [EVENING_TICKS + 5, EVENING_TICKS + 10]);
     let now = replay_world(host::find_pack(world));
     assert_eq!(read_position_text(&now, "nell"), "docks_street");
     assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
@@ -405,12 +447,12 @@ async fn a_long_journey_and_the_cap(world: &mut World) {
     let pack = copy_pack("docks", "cap");
     let defs = support::load_defs(&pack);
     edit_save(&pack, |now| {
-        now.set_world_time(EVENING);
-        set_busy(
+        now.set_world_time(EVENING_TICKS);
+        start_walk(
             &defs,
             now,
             "rowan",
-            EVENING + 200 * 5,
+            EVENING_TICKS + 200 * 5,
             "docks_shop",
             "stairs",
         );
@@ -431,7 +473,7 @@ async fn twelve_rounds_then_more(world: &mut World) {
         "first burst"
     );
     let mid = replay_world(&pack).world_time;
-    assert_eq!(mid, EVENING + 12 * 5);
+    assert_eq!(mid, EVENING_TICKS + 12 * 5);
     assert!(is_busy(&replay_world(&pack), "rowan"));
     let (mark, added) = host::send_player_line(world, "wait", "BUSY").await;
     assert!(added.contains("BUSY"), "{added}");

@@ -38,11 +38,23 @@ pub struct World {
     /// Each strike roll the round reported, with the id of the actor who struck.
     pub strike_rolls: Vec<(String, spookery_protocol::Roll)>,
     /// The error of the round that failed to play, if one did.
-    pub round_failure: Option<String>,
-    pub seen: String,
-    pub count: usize,
-    /// The lamp oil the shop holds after the last round a step played, if any.
-    pub shop_lamp_oil: Option<i64>,
+    pub round_error: Option<String>,
+    /// The meters an actor's view showed, one `id: value` line each.
+    pub perceived_meters: String,
+    /// The success_at of each roll Rowan made in the round.
+    pub rowan_roll_bars: Vec<i64>,
+    /// How many rolls Rowan made in the round.
+    pub rowan_roll_count: usize,
+    /// How many flags Rowan holds after the round.
+    pub rowan_flag_count: usize,
+    /// The lamp oil the shop holds after the last round a step played.
+    pub shop_lamp_oil: u32,
+    /// Each file in the pack, by its path from the pack, with its bytes, before the When steps.
+    pub pack_files_before: Vec<(PathBuf, Vec<u8>)>,
+    /// Why the engine refused the scenario's perceive, if it did.
+    pub perceive_refusal: Option<spookery_engine::Reason>,
+    /// Each mark Rowan played at Mira and what its round left.
+    pub mark_plays: Vec<MarkPlay>,
     pub summary_lines: Vec<String>,
     pub writer: Option<Writer>,
     pub lock_clone: Option<std::fs::File>,
@@ -59,6 +71,18 @@ impl std::fmt::Debug for Writer {
     }
 }
 
+/// One round in which Rowan marks Mira: the shape of the mark rule, and what the round left.
+#[derive(Debug)]
+pub struct MarkPlay {
+    /// Whether the rule flags through `success:` and `miss:` lists rather than its `do:` list.
+    pub outcome_lists: bool,
+    pub success_at: i64,
+    /// The flags Mira holds after the round.
+    pub mira_flags: Vec<String>,
+    /// The world time after the round.
+    pub world_time: u64,
+}
+
 impl World {
     pub fn pack(&self) -> &Path {
         self.pack
@@ -67,7 +91,7 @@ impl World {
     }
 }
 
-/// Rowan is the one seated player.
+/// Rowan is the one present player.
 pub fn build_rowan_presence() -> spookery_engine::Presence {
     spookery_engine::Presence {
         players: 1,

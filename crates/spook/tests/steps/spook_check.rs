@@ -11,10 +11,28 @@ use crate::World;
 
 use super::host;
 use super::pack_copy::{
-    add_after, add_verb, format_meter_row, replace_in_file, write_file, write_tide_story,
+    add_verb, format_meter_entry, replace_in_file, write_file, write_tide_story,
 };
 
 const DIAGNOSTIC_KEYS: [&str; 7] = ["file", "line", "column", "path", "code", "message", "hint"];
+
+#[when(expr = "the operator runs spook check")]
+async fn the_operator_runs_spook_check_on_the_pack(world: &mut World) {
+    let pack = support::build_pack_arg(host::find_pack(world));
+    host::run(world, &["check", &pack]).await;
+}
+
+#[when(expr = "the operator runs spook check --json")]
+async fn the_operator_runs_spook_check_json(world: &mut World) {
+    run_check_json(world).await;
+}
+
+#[when(expr = "the copy is broken by {string}")]
+fn the_copy_is_broken_by(world: &mut World, breakage: String) {
+    let pack = host::find_pack(world).to_path_buf();
+    break_pack(&pack, &breakage);
+    world.before = host::read_files(&pack);
+}
 
 #[when(expr = "the operator runs spook check --json again")]
 async fn the_operator_runs_spook_check_json_again(world: &mut World) {
@@ -76,7 +94,7 @@ rules:
 #[when(expr = "an exit's revealed_by names flag {string}, which no rule sets")]
 fn an_exit_names_an_unset_flag(world: &mut World, flag: String) {
     let path_line = format!("  - path: loft -> mill_lane\n    revealed_by: {flag}\n");
-    crate::support::append(&host::find_pack(world).join("world/map.yaml"), &path_line);
+    support::append(&host::find_pack(world).join("world/map.yaml"), &path_line);
 }
 
 #[when(expr = "rowan's cast file gives rowan the flag {string}")]
@@ -100,6 +118,20 @@ fn the_save_gives_rowan_the_flag(world: &mut World, flag: String) {
 #[when(expr = "the save is matched to the pack")]
 fn the_save_is_matched_to_the_pack(world: &mut World) {
     support::match_save_to_pack(host::find_pack(world));
+}
+
+#[then(expr = "the check exits {int}")]
+fn the_check_exits(world: &mut World, code: i32) {
+    assert_eq!(world.code, Some(code), "{}\n{}", world.stdout, world.stderr);
+}
+
+#[then(expr = "the report says {string}")]
+fn the_report_says(world: &mut World, text: String) {
+    assert!(
+        world.stderr.contains(&text),
+        "missing {text}\n{}",
+        world.stderr
+    );
 }
 
 #[then(expr = "the report names {string}")]
@@ -262,20 +294,24 @@ fn put_save_row(world: &World, store_id: &str, entity_text: &str, row: serde_jso
 }
 
 /// Runs `spook check --json` on the pack.
-pub(crate) async fn run_check_json(world: &mut World) {
+async fn run_check_json(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::run(
-        world,
-        &["check", "--json", &crate::support::build_pack_arg(&pack)],
-    )
-    .await;
+    host::run(world, &["check", "--json", &support::build_pack_arg(&pack)]).await;
 }
 
-/// Adds `actor` to the save as a pc in the shop, whether or not the cast has them.
-fn add_saved_actor(pack: &Path, actor: &str) {
+/// Writes `added` after `line` in the file at `path`.
+fn add_after(path: &Path, line: &str, added: &str) {
+    replace_in_file(path, line, &format!("{line}{added}"));
+}
+
+/// Adds `actor_id` to the save as a pc in the shop, whether or not the cast has them.
+fn add_saved_actor(pack: &Path, actor_id: &str) {
     for (after, row) in [
-        ("  aldric: npc\n", format!("  {actor}: pc\n")),
-        ("  aldric: docks_shop\n", format!("  {actor}: docks_shop\n")),
+        ("  aldric: npc\n", format!("  {actor_id}: pc\n")),
+        (
+            "  aldric: docks_shop\n",
+            format!("  {actor_id}: docks_shop\n"),
+        ),
     ] {
         let path = pack.join("state/save.yaml");
         replace_in_file(&path, after, &format!("{after}{row}"));
@@ -286,9 +322,9 @@ fn add_saved_actor(pack: &Path, actor: &str) {
 /// `story/tide.yaml` a world change rule.
 const TURN_TIDE: &str = "    do:\n      - flag: { of: world, id: tide_turned, value: true }\n";
 
-/// Writes `rules/modifiers.yaml` with these rows.
-fn write_modifiers(pack: &Path, rows: &str) {
-    let text = format!("schema: modifiers\nmodifiers:\n{rows}");
+/// Writes `rules/modifiers.yaml` with these entries.
+fn write_modifiers(pack: &Path, entries: &str) {
+    let text = format!("schema: modifiers\nmodifiers:\n{entries}");
     write_file(pack, "rules/modifiers.yaml", &text);
 }
 
@@ -296,7 +332,7 @@ fn write_modifiers(pack: &Path, rows: &str) {
 fn write_world_dawn(pack: &Path) {
     let text = format!(
         "schema: meters\nmeters:\n{}",
-        format_meter_row("dawn", None)
+        format_meter_entry("dawn", None)
     );
     write_file(pack, "world/meters.yaml", &text);
 }
@@ -309,9 +345,12 @@ fn add_verb_rule(pack: &Path, verb_id: &str, body: &str) {
     );
 }
 
-/// Gives the `ending` story a `meters:` list of this one meter.
-fn declare_ending_meter(pack: &Path, meter: &str) {
-    let meters = format!("id: ending\nmeters:\n{}", format_meter_row(meter, None));
+/// Gives the `ending` story a `meters:` list of this one meter, `meter_id`.
+fn declare_ending_meter(pack: &Path, meter_id: &str) {
+    let meters = format!(
+        "id: ending\nmeters:\n{}",
+        format_meter_entry(meter_id, None)
+    );
     replace_in_file(&pack.join("story/ending.yaml"), "id: ending\n", &meters);
 }
 
@@ -393,7 +432,7 @@ fn break_pack(pack: &Path, breakage: &str) {
             "  - path: docks_shop <-> docks_street\n",
             "  - path: docks_shop <-> nowhere\n",
         ),
-        "two paths with one id" => crate::support::append(
+        "two paths with one id" => support::append(
             &pack.join("world/map.yaml"),
             "  - path: docks_shop -> docks_street\n",
         ),
@@ -402,7 +441,7 @@ fn break_pack(pack: &Path, breakage: &str) {
             "    id: stairs\n",
             "    id: shop.stairs\n",
         ),
-        "exits in a place file" => crate::support::insert_before_fence(
+        "exits in a place file" => support::insert_before_fence(
             &pack.join("world/places/docks_shop.md"),
             "exits:\n  - to: docks_street\n    id: docks_street\n",
         ),
@@ -544,7 +583,7 @@ idle:
             "  eligible: true\nrules:\n  - id: tally_shop_day\n    when: habit\n    do:\n      - meter: { of: self, id: shop_day, add: 1 }\n",
         ),
         "a cast meter that is global" => {
-            let meters = format!("meters:\n{}", format_meter_row("vigor", None));
+            let meters = format!("meters:\n{}", format_meter_entry("vigor", None));
             replace_in_file(&pack.join("cast/mira.md"), "meters:\n", &meters);
         }
         "a meter its actor lacks" => {
@@ -726,7 +765,7 @@ idle:
         "an items list on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "items:\n  tonic: 1\n"),
         "an items list on the world" => add_after(&pack.join("world/world.yaml"), "schema: world\n", "items:\n  tonic: 1\n"),
         "a cast place that is no place" => replace_in_file(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "place: nowhere\n"),
-        "a note place that is no place" => crate::support::append(
+        "a note place that is no place" => support::append(
             &pack.join("world/world.yaml"),
             "  - id: note_two\n    to: [mira]\n    place: nowhere\n    text: Again.\n",
         ),
@@ -747,46 +786,14 @@ idle:
         "a start base on a story" => add_after(&pack.join("story/ending.yaml"), "id: ending\n", "meter_bases:\n  vigor: 1\n"),
         "a start base above base_cap" => add_after(&pack.join("cast/pc-rowan.md"), "place: docks_shop\n", "meter_bases:\n  might: 41\n"),
         "a start note to nobody" => replace_in_file(&pack.join("world/world.yaml"), "    to:\n      - mira\n", "    to: []\n"),
-        "a start note to a stranger" => crate::support::append(
+        "a start note to a stranger" => support::append(
             &pack.join("world/world.yaml"),
             "  - id: note_two\n    to: [mira, ghost]\n    text: Again.\n",
         ),
-        "a start note listed twice" => crate::support::append(
+        "a start note listed twice" => support::append(
             &pack.join("world/world.yaml"),
             "  - id: note_ledger_short\n    to: [mira]\n    text: Again.\n",
         ),
         other => panic!("unknown breakage {other}"),
     }
-}
-
-#[when(expr = "the operator runs spook check")]
-async fn the_operator_runs_check(world: &mut World) {
-    let pack = crate::support::build_pack_arg(host::find_pack(world));
-    host::run(world, &["check", &pack]).await;
-}
-
-#[when(expr = "the operator runs spook check --json")]
-async fn the_operator_runs_spook_check_json(world: &mut World) {
-    run_check_json(world).await;
-}
-
-#[when(expr = "the copy is broken by {string}")]
-fn the_copy_is_broken_by(world: &mut World, breakage: String) {
-    let pack = host::find_pack(world).to_path_buf();
-    break_pack(&pack, &breakage);
-    world.before = host::read_files(&pack);
-}
-
-#[then(expr = "the check exits {int}")]
-fn the_check_exits(world: &mut World, code: i32) {
-    assert_eq!(world.code, Some(code), "{}\n{}", world.stdout, world.stderr);
-}
-
-#[then(expr = "the report says {string}")]
-fn the_report_says(world: &mut World, text: String) {
-    assert!(
-        world.stderr.contains(&text),
-        "missing {text}\n{}",
-        world.stderr
-    );
 }

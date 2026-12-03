@@ -6,7 +6,7 @@ use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
 use super::host::resolve_id;
-use super::pack_copy::give_key;
+use super::pack_copy::give_key_and_open_stairs;
 use super::rules::{open, split_line};
 use super::triggers::read_world_flags;
 use crate::support::{
@@ -65,7 +65,7 @@ fn the_stairs_take(world: &mut World, ticks: u64) {
         "    name: stairs\n    cost:\n      ticks: 2\n",
         &format!("    name: stairs\n    cost:\n      ticks: {ticks}\n"),
     );
-    edit_save(&pack, give_key);
+    edit_save(&pack, give_key_and_open_stairs);
 }
 
 #[given(expr = "the two-way path between the shop and the street takes {int} ticks")]

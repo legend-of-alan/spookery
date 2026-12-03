@@ -8,21 +8,23 @@ use cucumber::World as _;
 #[derive(Default, cucumber::World)]
 pub struct World {
     pub pack: Option<PathBuf>,
-    /// The refusals a verb or a round gave, as `actor CODE` rows or bare codes.
+    /// The refusals a verb or a round gave, as `actor CODE` entries or bare codes.
     pub refusals: String,
     /// The token a player's claim got back.
     pub claim_token: String,
-    /// The raw wire text of the last reply a seat or a GM tool call got.
+    /// The raw wire text a player connection or a GM tool call got last: a reply, or the
+    /// messages a wait read.
     pub last_reply: String,
     /// The raw text of the last HTTP response, status line first.
     pub http_response: String,
     /// The text an MCP event stream opened with.
-    pub event_stream: String,
+    pub event_stream_text: String,
     /// The tools `tools/list` gave the GM, each as JSON.
     pub gm_tools: Vec<serde_json::Value>,
     /// Whether the AI GM dialed the address it was given.
     pub is_ai_gm_dialed: bool,
-    /// What queuing a verb gave: the queued intent's target and verb, or the refusal.
+    /// What queuing a verb gave: `queued` or the queued intent's target and verb, else the
+    /// refusal as `CODE detail`.
     pub queue_result: String,
     /// The outcome of the roll a step read.
     pub roll_outcome: Option<spookery::protocol::Outcome>,
@@ -40,14 +42,18 @@ pub struct World {
     pub first_stdout: String,
     /// The lines the GM said last, in order.
     pub said_lines: Vec<String>,
-    /// A second pack `spook new` made, beside the first.
-    pub idle_dir: PathBuf,
+    /// A second pack `spook new` made, beside the first, that no command has touched.
+    pub untouched_pack_dir: PathBuf,
     /// The directory a host was started in, where it writes its `logs/`.
     pub host_dir: PathBuf,
     /// A second pack copy, for a second host.
     pub second_pack_dir: PathBuf,
     /// A copy of the pack taken before a round.
-    pub copied_pack_dir: PathBuf,
+    pub pack_before_round_dir: PathBuf,
+    /// World time once a player's speech turn ended.
+    pub world_time_after_speech_ticks: u64,
+    /// The requests the model stub got, in order.
+    pub model_posts: Vec<String>,
     pub before: Vec<(PathBuf, Vec<u8>)>,
     pub code: Option<i32>,
     pub stdout: String,

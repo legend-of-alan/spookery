@@ -8,7 +8,7 @@ use spookery_engine::testing::{read_position_text, replay_world};
 use spookery_engine::{component, entity, Presence};
 
 use super::meters::migrate_and_play;
-use super::pack_copy::{add_verb, format_meter_row};
+use super::pack_copy::{add_verb, format_meter_entry};
 use super::triggers::{build_intent, edit_table, list_seen, set_position, set_present};
 use crate::support::copy_pack;
 use crate::World;
@@ -90,13 +90,13 @@ fn story_declares_a_meter(world: &mut World, story: String, key: String) {
     write_story(
         world,
         &story,
-        &format!("meters:\n{}", format_meter_row(&key, None)),
+        &format!("meters:\n{}", format_meter_entry(&key, None)),
     );
 }
 
 #[given(expr = "story\\/{word}.yaml declares {string} with hidden false")]
 fn story_declares_a_shown_meter(world: &mut World, story: String, key: String) {
-    let keys = format!("meters:\n{}", format_meter_row(&key, Some(false)));
+    let keys = format!("meters:\n{}", format_meter_entry(&key, Some(false)));
     write_story(world, &story, &keys);
 }
 
@@ -204,7 +204,7 @@ fn the_gm_sees_the_siege_flag(world: &mut World) {
     expr = "world\\/places\\/attic.md declares {string} with hidden false and {string} with no hidden key"
 )]
 fn attic_declares_shown_and_hidden(world: &mut World, shown: String, hidden: String) {
-    let rows = format_meter_row(&shown, Some(false)) + &format_meter_row(&hidden, None);
+    let rows = format_meter_entry(&shown, Some(false)) + &format_meter_entry(&hidden, None);
     write_attic(world, &format!("meters:\n{rows}"));
 }
 

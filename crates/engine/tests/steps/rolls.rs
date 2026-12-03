@@ -1,4 +1,4 @@
-//! Each roll's own seed and dice, and the effect rows and outcome lists an attempt plays.
+//! Each roll's own seed and dice, and the `do:` effects and outcome lists an attempt plays.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,17 +8,17 @@ use spookery_engine::testing::{self as support, match_save_to_pack, replay_world
 use spookery_engine::{self as engine, component, ecs, entity, Save};
 
 use super::round_play::{build_intent, run_queued};
-use crate::{build_rowan_presence, World};
+use crate::{build_rowan_presence, MarkPlay, World};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
 fn a_round_where_harbormouse_rolls_exert(world: &mut World) {
-    let clean = support::copy_pack("docks", "harbormouse-exert");
-    let played = support::create_fresh_dir("harbormouse-alone");
-    support::copy_dir(&clean, &played);
-    let exert = roll_as_harbormouse(&played, false);
-    let _ = fs::remove_dir_all(played);
+    let clean_pack = support::copy_pack("docks", "harbormouse-exert");
+    let alone_pack = support::create_fresh_dir("harbormouse-alone");
+    support::copy_dir(&clean_pack, &alone_pack);
+    let exert = roll_as_harbormouse(&alone_pack, false);
+    let _ = fs::remove_dir_all(alone_pack);
     world.exert_rolls.push(exert);
-    world.pack = Some(clean);
+    world.pack = Some(clean_pack);
 }
 
 #[when(expr = "the same round is played again with an extra unrelated NPC roll queued first")]
@@ -43,14 +43,14 @@ fn ten_rolling_intents_in_one_round(world: &mut World) {
         .collect();
     let (_state, output) = run_queued(&pack, &[], intents);
     world.refusals = super::round_play::list_refusals(&output.reports);
-    world.count = count_rolled_reports(&output.reports, "rowan");
+    world.rowan_roll_count = count_rolled_reports(&output.reports, "rowan");
     world.pack = Some(pack);
 }
 
 #[then(expr = "all ten roll and none is refused")]
 fn all_ten_roll_and_none_is_refused(world: &mut World) {
     assert_eq!(world.refusals, "");
-    assert_eq!(world.count, 10);
+    assert_eq!(world.rowan_roll_count, 10);
 }
 
 #[given(expr = "a played d20 strike")]
@@ -155,19 +155,21 @@ fn each_strike_rolls_once_against_success_at(world: &mut World, expected: i64) {
     }
 }
 
-/// How many rolls `reports` holds for `actor`.
-pub(crate) fn count_rolled_reports(reports: &[engine::roll::Report], actor: &str) -> usize {
-    let rolled = |report: &&engine::roll::Report| matches!(report, engine::roll::Report::Rolled { actor_id, .. } if actor_id == actor);
+/// How many rolls `reports` holds for `actor_id`.
+pub(crate) fn count_rolled_reports(reports: &[engine::roll::Report], actor_id: &str) -> usize {
+    let rolled = |report: &&engine::roll::Report| matches!(report, engine::roll::Report::Rolled { actor_id: roller_id, .. } if roller_id == actor_id);
     reports.iter().filter(rolled).count()
 }
 
-/// The roll `actor` struck with among `strikes`.
+/// The roll `actor_id` struck with among `strikes`.
 fn find_strike<'a>(
     strikes: &'a [(String, spookery_protocol::Roll)],
-    actor: &str,
+    actor_id: &str,
 ) -> &'a spookery_protocol::Roll {
-    let strike = strikes.iter().find(|(actor_id, _)| actor_id == actor);
-    let (_, roll) = strike.unwrap_or_else(|| panic!("no roll for {actor} in {strikes:?}"));
+    let strike = strikes
+        .iter()
+        .find(|(striker_id, _)| striker_id == actor_id);
+    let (_, roll) = strike.unwrap_or_else(|| panic!("no roll for {actor_id} in {strikes:?}"));
     roll
 }
 
@@ -175,15 +177,15 @@ fn find_strike<'a>(
 fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
     let session = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let def = session.defs().meters.get("might").unwrap();
-    let actor = entity::Id::Actor(actor_id.into());
+    let entity_id = entity::Id::Actor(actor_id.into());
     let meter = session
         .world()
         .reader()
-        .get::<component::Meter>(&actor)
+        .get::<component::Meter>(&entity_id)
         .get("might")
         .unwrap_or_else(|| panic!("missing {actor_id}'s might"));
-    let stat = (meter.base + meter.offset).clamp(def.min, def.max);
-    let rolled = roll::read_faces(
+    let might = (meter.base + meter.offset).clamp(def.min, def.max);
+    let faces = roll::read_faces(
         &roll::Key {
             seed: session.world().seed.clone(),
             round_index: session.world().round_index,
@@ -196,7 +198,7 @@ fn derive_first_strike(pack: &Path, actor_id: &str) -> i64 {
         20,
     )
     .unwrap_or_else(|err| panic!("roll: {err}"));
-    i64::from(rolled[0]) + stat
+    i64::from(faces[0]) + might
 }
 
 fn roll_as_harbormouse(pack: &Path, extra_first: bool) -> (String, i64) {
@@ -240,8 +242,8 @@ fn read_flags(world: &ecs::World<Save>, id: &str) -> Vec<String> {
 }
 
 fn put_mira_in_the_shop(pack: &Path) {
-    let now_path = pack.join("state/save.yaml");
-    let save = spookery_engine::parse_save(&fs::read_to_string(&now_path).unwrap()).unwrap();
+    let save_path = pack.join("state/save.yaml");
+    let save = spookery_engine::parse_save(&fs::read_to_string(&save_path).unwrap()).unwrap();
     let mut world = ecs::World::new(save);
     world
         .writer()
@@ -251,10 +253,11 @@ fn put_mira_in_the_shop(pack: &Path) {
     support::write_save(pack, &world);
 }
 
+/// Rowan marks Mira in one round, which commits.
 fn play_mark(pack: &Path) -> ecs::World<Save> {
-    let mut opened = resume(pack);
-    let wall = opened.world().last_round_at.clone();
-    opened
+    let mut session = resume(pack);
+    let last_round_at = session.world().last_round_at.clone();
+    session
         .queue_player_verb(
             &build_rowan_presence(),
             &"rowan".into(),
@@ -262,54 +265,95 @@ fn play_mark(pack: &Path) -> ecs::World<Save> {
             Some("mira"),
         )
         .unwrap();
-    let played = opened
-        .commit_then_fast_forward(&build_rowan_presence(), &wall)
+    let rounds = session
+        .commit_then_fast_forward(&build_rowan_presence(), &last_round_at)
         .unwrap();
-    assert!(!played.is_empty(), "mark mira did not commit");
+    assert!(!rounds.is_empty(), "mark mira did not commit");
     replay_world(pack)
 }
 
-fn effects_run_on_both_outcomes_and_lists_run_on_one() {
-    for (label, difficulty, success) in [("effects-pass", 0, true), ("effects-fail", 14, false)] {
-        let pack = support::copy_pack("docks", label);
-        let mut verbs = fs::read_to_string(pack.join("rules/verbs.yaml")).unwrap();
-        verbs.push_str(&format!(
-            "\n  - id: mark\n    when:\n      verb: mark\n      target: actor\n    attempt:\n      total: 2d6 + self.vigor\n      success_at: {difficulty}\n    do:\n      - flag:\n          of: target\n          id: marked\n          value: true\n",
-        ));
-        fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
-        put_mira_in_the_shop(&pack);
-        match_save_to_pack(&pack);
-        let world = play_mark(&pack);
-        assert_eq!(world.world_time, 1085);
-        assert_eq!(
-            read_flags(&world, "mira"),
-            vec!["marked".to_string()],
-            "{label} success {success}"
-        );
-        let _ = fs::remove_dir_all(&pack);
-    }
+/// The `mark` rule against `success_at`: flagging `marked` from its `do:` list, or, with
+/// `outcome_lists`, `marked` from its `success:` list and `missed` from its `miss:` list.
+fn build_mark_rule(outcome_lists: bool, success_at: i64) -> String {
+    let flag = |flag_id| {
+        format!(
+            "      - flag:\n          of: target\n          id: {flag_id}\n          value: true\n"
+        )
+    };
+    let effects = if outcome_lists {
+        format!(
+            "    success:\n{}    miss:\n{}",
+            flag("marked"),
+            flag("missed")
+        )
+    } else {
+        format!("    do:\n{}", flag("marked"))
+    };
+    format!(
+        "\n  - id: mark\n    when:\n      verb: mark\n      target: actor\n    attempt:\n      total: 2d6 + self.vigor\n      success_at: {success_at}\n{effects}",
+    )
+}
 
-    for (label, difficulty, flag) in [("lists-pass", 0, "marked"), ("lists-fail", 14, "missed")] {
-        let pack = support::copy_pack("docks", label);
-        let mut verbs = fs::read_to_string(pack.join("rules/verbs.yaml")).unwrap();
-        verbs.push_str(&format!(
-            "\n  - id: mark\n    when:\n      verb: mark\n      target: actor\n    attempt:\n      total: 2d6 + self.vigor\n      success_at: {difficulty}\n    success:\n      - flag:\n          of: target\n          id: marked\n          value: true\n    miss:\n      - flag:\n          of: target\n          id: missed\n          value: true\n",
-        ));
-        fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
+/// Rowan marks Mira once with each shape of the `mark` rule: its `do:` list, then its outcome
+/// lists, each against success_at 0 and 14.
+#[when(expr = "Rowan's marks at Mira are played")]
+fn rowans_marks_at_mira_are_played(world: &mut World) {
+    for (outcome_lists, success_at) in [(false, 0), (false, 14), (true, 0), (true, 14)] {
+        let pack = support::copy_pack("docks", &format!("mark-{outcome_lists}-{success_at}"));
+        support::append(
+            &pack.join("rules/verbs.yaml"),
+            &build_mark_rule(outcome_lists, success_at),
+        );
         put_mira_in_the_shop(&pack);
         match_save_to_pack(&pack);
-        let world = play_mark(&pack);
-        assert_eq!(
-            read_flags(&world, "mira"),
-            vec![flag.to_string()],
-            "{label}"
-        );
-        assert_eq!(world.world_time, 1085);
-        let _ = fs::remove_dir_all(&pack);
+        let ecs_world = play_mark(&pack);
+        world.mark_plays.push(MarkPlay {
+            outcome_lists,
+            success_at,
+            mira_flags: read_flags(&ecs_world, "mira"),
+            world_time: ecs_world.world_time,
+        });
+        world.copies.push(pack);
     }
 }
 
-#[when(expr = "effect rows and outcome lists are played")]
-fn effect_rows_and_outcome_lists_are_played(_world: &mut World) {
-    effects_run_on_both_outcomes_and_lists_run_on_one();
+/// The flags Mira holds after the mark with the given rule shape and success_at.
+fn find_mira_flags(world: &World, outcome_lists: bool, success_at: i64) -> &[String] {
+    let play = (world.mark_plays.iter())
+        .find(|play| play.outcome_lists == outcome_lists && play.success_at == success_at);
+    let play = play.unwrap_or_else(|| panic!("no such mark: {:?}", world.mark_plays));
+    &play.mira_flags
+}
+
+#[then(expr = "with a do: list, Mira is flagged {word} at success_at {int} and at {int}")]
+fn the_do_list_flags_mira(world: &mut World, flag_id: String, pass_at: i64, fail_at: i64) {
+    for success_at in [pass_at, fail_at] {
+        assert_eq!(
+            find_mira_flags(world, false, success_at),
+            [flag_id.as_str()]
+        );
+    }
+}
+
+#[then(
+    expr = "with success: and miss: lists, Mira is flagged {word} at success_at {int} and {word} at {int}"
+)]
+fn the_outcome_lists_flag_mira(
+    world: &mut World,
+    success_flag_id: String,
+    pass_at: i64,
+    miss_flag_id: String,
+    fail_at: i64,
+) {
+    let flags = find_mira_flags(world, true, pass_at);
+    assert_eq!(flags, [success_flag_id.as_str()]);
+    let flags = find_mira_flags(world, true, fail_at);
+    assert_eq!(flags, [miss_flag_id.as_str()]);
+}
+
+#[then(expr = "each mark's round ends at world_time {int}")]
+fn each_marks_round_ends_at(world: &mut World, world_time: u64) {
+    for play in &world.mark_plays {
+        assert_eq!(play.world_time, world_time, "{play:?}");
+    }
 }

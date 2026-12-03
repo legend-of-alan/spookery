@@ -1102,10 +1102,10 @@ pub(crate) async fn run(world: &mut World, args: &[&str]) {
     world.stderr = stderr;
 }
 
-/// The flags `actor` holds, in id order.
-pub(crate) fn read_flags(world: &ecs::World<Save>, actor: &str) -> Vec<String> {
-    let actor = entity::Id::Actor(actor.into());
-    let flags = world.reader().get::<component::Flag>(&actor);
+/// The flags `actor_id` holds, in id order.
+pub(crate) fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let flags = world.reader().get::<component::Flag>(&entity_id);
     flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
@@ -1116,15 +1116,6 @@ pub(crate) fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) 
     let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
     let named = ids.find(|id| defs.get_name(id) == Some(text));
     named.unwrap_or(text).to_string()
-}
-
-#[given(expr = "a docks table with a GM and a seated player")]
-async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
-    let pack = support::copy_pack("docks", "round");
-    listen(world, &pack).await;
-    seat_gm(world).await;
-    seat_rowan(world, &pack).await;
-    world.pack = Some(pack);
 }
 
 #[when(expr = "the operator runs spook round")]
@@ -1176,8 +1167,8 @@ async fn the_player_travels_to(world: &mut World, place: String) {
 }
 
 #[when(expr = "rowan travels via stairs at tick {int}")]
-async fn rowan_travels_via_stairs(world: &mut World, tick: u64) {
-    assert_eq!(replay_world(find_pack(world)).world_time, tick);
+async fn rowan_travels_via_stairs(world: &mut World, world_time_ticks: u64) {
+    assert_eq!(replay_world(find_pack(world)).world_time, world_time_ticks);
     let (mark, added) = send_player_line(world, "travel stairs", "\"kind\":").await;
     world.mark = mark;
     world.player_added = added;
@@ -1201,17 +1192,6 @@ fn the_player_line_is_queued(world: &mut World) {
         world.player_added
     );
     world.mark = read_player_mark(world);
-}
-
-#[then(expr = "status exits 0")]
-fn status_exits_0(world: &mut World) {
-    assert_eq!(
-        world.code,
-        Some(0),
-        "stdout:\n{}\nstderr:\n{}",
-        world.stdout,
-        world.stderr
-    );
 }
 
 #[then(expr = "one round was played")]
@@ -1256,12 +1236,4 @@ fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
     let actor_id = resolve_id(&defs, &actor);
     let flags = read_flags(&now, &actor_id);
     assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
-}
-
-/// `help` lists the exits of this same view, so it hides what the view hides.
-#[then(expr = "rowan's view does not list the trapdoor")]
-fn the_view_hides_the_trapdoor(world: &mut World) {
-    let view = read_player_text(world);
-    assert!(!view.contains("trapdoor"), "the view listed it\n{view}");
-    assert!(view.contains("stairs"), "the view hid the stairs\n{view}");
 }

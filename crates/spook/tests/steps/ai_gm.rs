@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::testing::replay_world;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -156,45 +156,41 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     writeln!(play_in, "say hello").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 1, 0).await;
-    assert_eq!(
-        replay_world(&pack).world_time,
-        1080,
-        "speech played a round"
-    );
-    let first = stub_log.lock().unwrap().posts[0].clone();
-    assert!(first.contains("end_turn"), "{first}");
-    assert_chat_post(&first);
+    world.world_time_after_speech_ticks = replay_world(&pack).world_time;
     let mark = support::read_text(&play.stdout).len();
     writeln!(play_in, "travel docks_street").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 2, 0).await;
     host::wait_suffix(&play.stdout, mark, "You are in Docks Street.").await;
-    assert_eq!(
-        read_position_text(&replay_world(&pack), "rowan"),
-        "docks_street"
-    );
-    let second = stub_log.lock().unwrap().posts[1].clone();
-    assert!(second.contains("end_turn"), "{second}");
-    assert_chat_post(&second);
     let mark = support::read_text(&play.stdout).len();
     writeln!(play_in, "look").unwrap();
     play_in.flush().unwrap();
     host::wait_suffix(&play.stdout, mark, "Exits:").await;
-    assert_eq!(
-        replay_world(&pack).world_time,
-        1085,
-        "travel played two rounds"
-    );
-    assert_eq!(stub_log.lock().unwrap().posts.len(), 2);
-    assert!(
-        support::read_text(&ai_gm_stdout).is_empty(),
-        "{}",
-        support::read_text(&ai_gm_stdout)
-    );
+    world.model_posts = stub_log.lock().unwrap().posts.clone();
+    world.stdout = support::read_text(&ai_gm_stdout);
     drop(play_in);
     drop(play);
     host::stop(world);
-    let _ = fs::remove_dir_all(&pack);
+    world.pack = Some(pack);
+}
+
+#[then(expr = "the speech played no round")]
+fn the_speech_played_no_round(world: &mut World) {
+    assert_eq!(world.world_time_after_speech_ticks, 1080);
+}
+
+#[then(expr = "the travel played two rounds")]
+fn the_travel_played_two_rounds(world: &mut World) {
+    assert_eq!(replay_world(host::find_pack(world)).world_time, 1085);
+}
+
+#[then(expr = "the model was called once per turn, and each call could end the turn")]
+fn the_model_was_called_once_per_turn(world: &mut World) {
+    assert_eq!(world.model_posts.len(), 2, "{:?}", world.model_posts);
+    for post in &world.model_posts {
+        assert!(post.contains("end_turn"), "{post}");
+        assert_chat_post(post);
+    }
 }
 
 #[given(expr = "a docks table with the scripted AI GM and a seated player")]

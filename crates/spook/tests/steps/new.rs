@@ -150,18 +150,18 @@ async fn the_operator_makes_a_pack_beside_that_pack(world: &mut World) {
     let _ = fs::remove_dir_all(&idle);
     create_pack(world, &idle).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
-    world.idle_dir = idle;
+    world.untouched_pack_dir = idle;
 }
 
 #[when(expr = "the operator plays a round on that untouched pack")]
 async fn the_operator_plays_a_round_on_that_untouched_pack(world: &mut World) {
-    let idle = world.idle_dir.clone();
+    let idle = world.untouched_pack_dir.clone();
     host::run(world, &["round", idle.to_str().unwrap()]).await;
 }
 
 #[then(expr = "the keeper habit has set tended")]
 fn the_keeper_habit_has_set_tended(world: &mut World) {
-    let idle = world.idle_dir.clone();
+    let idle = world.untouched_pack_dir.clone();
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     let now = replay_world(&idle);
     assert_eq!(now.world_time, 60, "idle round did not advance 60 ticks");
@@ -178,7 +178,7 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     expr = "the keeper's cast file puts the keeper in the yard before round 1, and the operator runs migrate"
 )]
 async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
-    let idle = world.idle_dir.clone();
+    let idle = world.untouched_pack_dir.clone();
     super::pack_copy::replace_in_file(
         &idle.join("cast/keeper.md"),
         "place: lane\n",
@@ -190,7 +190,7 @@ async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
 
 #[then(expr = "the keeper is in the yard and that pack verifies")]
 async fn the_keeper_is_in_the_yard(world: &mut World) {
-    let idle = world.idle_dir.clone();
+    let idle = world.untouched_pack_dir.clone();
     host::run(world, &["verify", idle.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
     assert_eq!(read_position_text(&replay_world(&idle), "keeper"), "yard");

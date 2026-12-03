@@ -249,7 +249,7 @@ async fn connect_gm(world: &mut World, raw: bool) -> String {
 
 async fn play_as_pc_at(world: &mut World, addr: &str, as_player: Option<&str>) {
     let mut play = super::process::spawn_play(addr, as_player.unwrap_or("rowan"), &[]);
-    super::process::wait_proc_until(
+    super::process::wait_until(
         &mut play,
         |stdout| stdout.contains("You are in"),
         "You are in",
@@ -281,7 +281,7 @@ fn write_gm(world: &mut World, line: &str) {
 
 async fn wait_gm(world: &mut World, needle: &str) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    super::process::wait_proc_until(gm, |stdout| stdout.contains(needle), needle).await;
+    super::process::wait_until(gm, |stdout| stdout.contains(needle), needle).await;
 }
 
 fn count_gm_matches(world: &mut World, needle: &str) -> usize {
@@ -291,8 +291,7 @@ fn count_gm_matches(world: &mut World, needle: &str) -> usize {
 async fn wait_gm_count(world: &mut World, needle: &str, count: usize) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
     let enough = |stdout: &str| stdout.matches(needle).count() >= count;
-    world.stdout =
-        super::process::wait_proc_until(gm, enough, &format!("{count} x {needle}")).await;
+    world.stdout = super::process::wait_until(gm, enough, &format!("{count} x {needle}")).await;
 }
 
 fn capture_gm_stdout(world: &mut World) -> String {

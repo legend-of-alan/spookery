@@ -5,7 +5,7 @@ use cucumber::{given, then, when};
 use serde_json::Value;
 
 use super::host;
-use super::pack_copy::set_busy;
+use super::pack_copy::start_walk;
 use crate::support::edit_save;
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -29,7 +29,7 @@ async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
     let defs = support::load_defs(&pack);
     edit_save(&pack, |writer| {
         let until_ticks = writer.world_time + 30;
-        set_busy(&defs, writer, "wren", until_ticks, "docks_shop", "stairs");
+        start_walk(&defs, writer, "wren", until_ticks, "docks_shop", "stairs");
     });
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
@@ -43,7 +43,7 @@ async fn start_docks_with_rowan_and_wren_and_no_gm(world: &mut World) {
     let defs = support::load_defs(&pack);
     edit_save(&pack, |writer| {
         let until_ticks = writer.world_time + 10;
-        set_busy(
+        start_walk(
             &defs,
             writer,
             "rowan",
@@ -51,7 +51,7 @@ async fn start_docks_with_rowan_and_wren_and_no_gm(world: &mut World) {
             "docks_shop",
             "docks_shop.docks_street",
         );
-        set_busy(
+        start_walk(
             &defs,
             writer,
             "wren",

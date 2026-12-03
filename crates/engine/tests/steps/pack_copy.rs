@@ -7,9 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use spookery_engine::testing::{self as support, resume};
-use spookery_engine::{ecs, Save};
+use spookery_engine::{component, ecs, entity, Save};
 
-use super::habits::count_lamp_oil;
 use crate::{build_rowan_presence, World};
 
 /// Write `text` to `path`, making its folders first.
@@ -34,8 +33,8 @@ pub(crate) fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             if path.is_dir() {
                 walk(&path, root, out);
             } else {
-                let rel = path.strip_prefix(root).unwrap().to_path_buf();
-                out.push((rel, fs::read(&path).unwrap()));
+                let relative_path = path.strip_prefix(root).unwrap().to_path_buf();
+                out.push((relative_path, fs::read(&path).unwrap()));
             }
         }
     }
@@ -44,23 +43,11 @@ pub(crate) fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// A world with no actors, for world `world_id` at pack revision `rev`.
-pub(crate) fn build_empty_world(world_id: &str, rev: &str) -> ecs::World<Save> {
-    let rules_rev = spookery_engine::testing::RULES_REV;
-    let text = format!(
-        "\
-schema: save
-world: {world_id}
-pack_rev: \"{rev}\"
-rules_rev: {rules_rev}
-state_rev: 0
-round_index: 0
-world_time: 0
-last_round_at: \"2026-01-01T00:00:00Z\"
-"
-    );
-    let save = spookery_engine::parse_save(&text).unwrap_or_else(|err| panic!("save: {err:?}"));
-    ecs::World::new(save)
+/// The lamp oil on the Docks Shop's shelf.
+pub(crate) fn count_lamp_oil(world: &ecs::World<Save>) -> u32 {
+    let shop = entity::Id::Place("docks_shop".into());
+    let items = world.reader().get::<component::Item>(&shop);
+    *items.get("lamp_oil").expect("lamp_oil missing")
 }
 
 #[given(expr = "a docks table")]
@@ -85,9 +72,9 @@ fn a_player_queues_take_and_the_host_stops(world: &mut World) {
 
 #[when(expr = "a save.yaml.tmp and a bundle-0000.jsonl.gz.tmp are left under state\\/")]
 fn stray_temp_files_are_left(world: &mut World) {
-    let state = world.pack().join("state");
-    write_text(&state.join("save.yaml.tmp"), "half");
-    write_text(&state.join("journal/bundle-0000.jsonl.gz.tmp"), "half");
+    let state_dir = world.pack().join("state");
+    write_text(&state_dir.join("save.yaml.tmp"), "half");
+    write_text(&state_dir.join("journal/bundle-0000.jsonl.gz.tmp"), "half");
 }
 
 #[when(expr = "the table is opened again")]
@@ -117,4 +104,25 @@ fn no_tmp_file_remains_under_state(world: &mut World) {
         .filter(|path| path.extension().is_some_and(|ext| ext == "tmp"))
         .collect();
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// Every file in `pack` outside `state/`, as `read_files` lists them.
+pub(crate) fn read_files_outside_state(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let files = read_files(pack).into_iter();
+    files
+        .filter(|(path, _)| !path.starts_with("state"))
+        .collect()
+}
+
+#[then(expr = "no pack file changed")]
+fn no_pack_file_changed(world: &mut World) {
+    assert_eq!(read_files(world.pack()), world.pack_files_before);
+}
+
+#[then(expr = "no file outside state\\/ changed")]
+fn no_file_outside_state_changed(world: &mut World) {
+    assert_eq!(
+        read_files_outside_state(world.pack()),
+        world.pack_files_before
+    );
 }

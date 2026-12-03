@@ -7,34 +7,21 @@ use cucumber::{given, then};
 use spookery_engine::{component, ecs, entity, Save};
 
 use super::host;
-use crate::support::{self, copy_pack, edit_save};
+use crate::support::{copy_pack, edit_save};
 use crate::World;
 
 /// The world time, in ticks, of an evening at the docks.
-pub(crate) const EVENING: u64 = 1290;
+pub(crate) const EVENING_TICKS: u64 = 1290;
 
 /// Rowan holds brass_key, and the stair door is open, as a round that ended with him in the
 /// shop would have left it.
-pub(crate) fn give_key(now: &mut ecs::Writer<'_, Save>) {
+pub(crate) fn give_key_and_open_stairs(now: &mut ecs::Writer<'_, Save>) {
     now.get_mut::<component::Item>(&entity::Id::Actor("rowan".into()))
         .shift("brass_key", 1, None)
         .unwrap();
     (now.get_mut::<component::Flag>(&entity::Id::Path("stairs".into())))
         .set("open", true)
         .unwrap();
-}
-
-/// A trapdoor from the shop to a cellar, shown only to whoever carries `found_trapdoor`.
-pub(crate) fn add_trapdoor(pack: &Path) {
-    support::append(
-        &pack.join("world/map.yaml"),
-        "  - path: docks_shop -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
-    );
-    fs::write(
-        pack.join("world/places/cellar.md"),
-        "---\nschema: place\nid: cellar\nname: Cellar\n---\nUnder the shop.\n",
-    )
-    .unwrap();
 }
 
 /// Appends `yaml`, one or more verb rules, to the pack's `rules/verbs.yaml`.
@@ -55,11 +42,6 @@ pub(crate) fn replace_in_file(path: &Path, from: &str, to: &str) {
     fs::write(path, text.replacen(from, to, 1)).unwrap();
 }
 
-/// Writes `added` after `line` in the file at `path`.
-pub(crate) fn add_after(path: &Path, line: &str, added: &str) {
-    replace_in_file(path, line, &format!("{line}{added}"));
-}
-
 /// Writes `text` to the pack file at `file`, making its folder when the pack has none.
 pub(crate) fn write_file(pack: &Path, file: &str, text: &str) {
     let path = pack.join(file);
@@ -75,15 +57,15 @@ pub(crate) fn write_tide_story(pack: &Path, fields: &str) {
     write_file(pack, "story/tide.yaml", &text);
 }
 
-/// A meters list row for meter `id`, from 0 to 6 at base 0, with its `hidden` key when it
+/// A meters list entry for meter `id`, from 0 to 6 at base 0, with its `hidden` key when it
 /// has one.
-pub(crate) fn format_meter_row(id: &str, hidden: Option<bool>) -> String {
+pub(crate) fn format_meter_entry(id: &str, hidden: Option<bool>) -> String {
     let hidden = hidden.map_or(String::new(), |hidden| format!("    hidden: {hidden}\n"));
     format!("  - id: {id}\n    min: 0\n    base_cap: 6\n    max: 6\n    base: 0\n{hidden}")
 }
 
 /// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
-pub(crate) fn set_busy(
+pub(crate) fn start_walk(
     defs: &spookery_engine::testing::PackDefs,
     now: &mut ecs::Writer<'_, Save>,
     actor_id: &str,
@@ -94,23 +76,19 @@ pub(crate) fn set_busy(
     let path_def = defs.paths.get(&path_id.into());
     let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
+    let walk_action = spookery_engine::testing::PendingAction {
+        verb: "travel".to_string(),
+        source: spookery_engine::Source::Player,
+        target: spookery_engine::Target::Path(path_id.into()),
+        rule: "verb:travel".to_string(),
+    };
     let actor_id = entity::Id::Actor(actor_id.into());
     now.get_mut::<component::Position>(&actor_id)
         .set(exit.build_walker_position())
         .unwrap();
     now.get_mut::<component::Act>(&actor_id)
-        .set_busy(until_ticks, Some(walk_action(path_id)))
+        .set_busy(until_ticks, Some(walk_action))
         .unwrap();
-}
-
-/// A walk along path `path_id` by the travel verb.
-pub(crate) fn walk_action(path_id: &str) -> spookery_engine::testing::PendingAction {
-    spookery_engine::testing::PendingAction {
-        verb: "travel".to_string(),
-        source: spookery_engine::Source::Player,
-        target: spookery_engine::Target::Path(path_id.into()),
-        rule: "verb:travel".to_string(),
-    }
 }
 
 #[given(expr = "a docks table")]
@@ -123,11 +101,11 @@ pub(crate) fn a_docks_table(world: &mut World) {
 #[given(expr = "a docks table with a seated GM")]
 async fn a_docks_table_with_a_seated_gm(world: &mut World) {
     let pack = copy_pack("docks", "gm-seat");
-    let opened = fs::read(pack.join("state/save.yaml"))
+    let save_bytes = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     host::listen(world, &pack).await;
     host::seat_gm(world).await;
-    host::find_live_mut(world).opened_save = opened;
+    host::find_live_mut(world).opened_save = save_bytes;
     world.pack = Some(pack);
 }
 
@@ -135,6 +113,15 @@ async fn a_docks_table_with_a_seated_gm(world: &mut World) {
 async fn a_docks_table_with_a_seated_player(world: &mut World) {
     let pack = copy_pack("docks", "speech");
     host::listen(world, &pack).await;
+    host::seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
+}
+
+#[given(expr = "a docks table with a GM and a seated player")]
+async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
+    let pack = copy_pack("docks", "round");
+    host::listen(world, &pack).await;
+    host::seat_gm(world).await;
     host::seat_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -172,17 +159,6 @@ fn a_docks_table_where_three_have_no_name(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "the trapdoor is hidden and rowan does not carry found_trapdoor")]
-async fn the_trapdoor_is_hidden(world: &mut World) {
-    let pack = copy_pack("docks", "trapdoor");
-    add_trapdoor(&pack);
-    edit_save(&pack, |_| {});
-    host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
-    world.pack = Some(pack);
-    world.player_added = host::read_player_text(world);
-}
-
 #[given(expr = "the stairs exit costs 10 ticks")]
 async fn the_stairs_cost_ten_ticks(world: &mut World) {
     let pack = copy_pack("docks", "ten-ticks");
@@ -192,8 +168,8 @@ async fn the_stairs_cost_ten_ticks(world: &mut World) {
         "      ticks: 10\n",
     );
     edit_save(&pack, |now| {
-        give_key(now);
-        now.set_world_time(EVENING);
+        give_key_and_open_stairs(now);
+        now.set_world_time(EVENING_TICKS);
     });
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
@@ -202,10 +178,7 @@ async fn the_stairs_cost_ten_ticks(world: &mut World) {
 
 #[then(expr = "the pack bytes are unchanged")]
 fn the_pack_bytes_are_unchanged(world: &mut World) {
-    let pack = world
-        .pack
-        .as_ref()
-        .unwrap_or_else(|| panic!("no docks table"));
+    let pack = world.pack.as_ref().unwrap_or_else(|| panic!("no pack"));
     assert_eq!(
         host::read_files(pack),
         world.before,
@@ -215,8 +188,8 @@ fn the_pack_bytes_are_unchanged(world: &mut World) {
 
 #[then(expr = "save.yaml is unchanged since the seat")]
 fn save_is_unchanged_since_the_seat(world: &mut World) {
-    let seated = host::find_live_mut(world).seated_save.clone();
+    let claimed_save = host::find_live_mut(world).seated_save.clone();
     let now = fs::read(host::find_pack(world).join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    assert_eq!(now, seated);
+    assert_eq!(now, claimed_save);
 }

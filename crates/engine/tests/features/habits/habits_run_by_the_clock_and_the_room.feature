@@ -1,6 +1,6 @@
 Feature: Habits run by the clock and the room
 
-  Scenario: The evening round leaves the door note in the shop and the oil on the shelf
+  Scenario: The evening round leaves the door note in the shop, the oil on the shelf, and Mira in her rooms
     When the evening round runs with Rowan away
     Then the shop holds 4 lamp oil
     And mira is in mira_rooms

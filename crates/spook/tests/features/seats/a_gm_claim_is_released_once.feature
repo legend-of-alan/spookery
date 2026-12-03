@@ -14,7 +14,7 @@ Feature: A GM claim is released once
     And the closed session calls say
     Then that call is refused and nothing was written
 
-  Scenario: A release with a key is refused and the GM keeps the seat
+  Scenario: A release with a key is refused SCHEMA and the GM can still say
     Given a docks table with a seated GM
     When the GM calls release with a key
     Then that call is refused with "SCHEMA"

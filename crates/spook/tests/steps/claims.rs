@@ -1,4 +1,5 @@
-//! A claim's token: a dropped player takes its PC back and catches up on what it missed.
+//! Claims: a dropped player takes its PC back with its token and catches up on what it missed,
+//! and a GM releases its claim once.
 
 use std::io::Write;
 
@@ -231,4 +232,76 @@ fn play_says_a_line_over_the_cap(world: &mut World) {
 async fn play_shows_the_shop_again(world: &mut World) {
     let shown = |stdout: &str| stdout.matches("You are in").count() >= 2;
     super::process::wait_play_until(world, shown, "a second view").await;
+}
+
+#[when(expr = "the GM releases its claim")]
+async fn the_gm_releases_its_claim(world: &mut World) {
+    world.last_reply = host::release_gm(world).await;
+}
+
+#[then(expr = "the host confirms the GM claim is released")]
+fn the_host_confirms_the_gm_claim_is_released(world: &mut World) {
+    assert!(
+        world.last_reply.contains("{\"kind\":\"released\"}"),
+        "{}",
+        world.last_reply
+    );
+}
+
+#[when(expr = "the GM releases its claim and keeps the session")]
+async fn the_gm_releases_its_claim_and_keeps_the_session(world: &mut World) {
+    world.last_reply = host::release_gm_keep_session(world).await;
+}
+
+#[when(expr = "another GM connects")]
+async fn another_gm_connects(world: &mut World) {
+    host::seat_gm(world).await;
+}
+
+#[when(expr = "the closed session calls say")]
+async fn the_closed_session_calls_say(world: &mut World) {
+    world.before = host::read_files(host::find_pack(world));
+    world.last_reply =
+        host::send_closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#)
+            .await;
+}
+
+#[then(expr = "that call is refused and nothing was written")]
+fn that_call_is_refused_and_nothing_was_written(world: &mut World) {
+    assert!(
+        world.last_reply.contains("\"code\":\"NOT_IN_SPEC\""),
+        "{}",
+        world.last_reply
+    );
+    assert_eq!(
+        host::read_files(host::find_pack(world)),
+        world.before,
+        "the closed session wrote the pack"
+    );
+}
+
+#[when(expr = "the GM calls release with a key")]
+async fn the_gm_calls_release_with_a_key(world: &mut World) {
+    world.last_reply = host::send_gm_tool_call(world, 91, "release", r#"{"now":true}"#).await;
+}
+
+#[then(expr = "that call is refused with {string}")]
+fn that_call_is_refused_with(world: &mut World, code: String) {
+    assert!(
+        world.last_reply.contains(&format!("\"code\":\"{code}\"")),
+        "{}",
+        world.last_reply
+    );
+    assert!(
+        !world.last_reply.contains("{\"kind\":\"released\"}"),
+        "{}",
+        world.last_reply
+    );
+}
+
+#[then(expr = "the GM can still say")]
+async fn the_gm_can_still_say(world: &mut World) {
+    let text =
+        host::send_gm_tool_call(world, 93, "say", r#"{"to":"session","text":"still here"}"#).await;
+    assert!(text.contains("\"seq\":"), "the GM lost the seat\n{text}");
 }

@@ -1,5 +1,5 @@
 //! Habits that the clock and the room run, catch-up rounds that run them while nobody plays, and
-//! the debt rule that waits for a seated player.
+//! the debt rule that waits for a player who holds a claim.
 
 use cucumber::{given, then, when};
 
@@ -8,20 +8,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use spookery_engine::testing::{
-    self as support, match_save_to_pack, play_empty_round, read_act, read_position_text,
-    replay_world, resume, write_save,
+    self as support, match_save_to_pack, play_empty_round, read_act, replay_world, resume,
+    write_save,
 };
 use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save};
 
-use super::pack_copy::{build_empty_world, write_text};
+use super::pack_copy::{count_lamp_oil, read_files_outside_state, write_text};
+use super::round_play::{build_intent, run_queued};
 use crate::{build_rowan_presence, World};
-
-/// The lamp oil on the Docks Shop's shelf.
-pub(crate) fn count_lamp_oil(world: &ecs::World<Save>) -> u32 {
-    let shop = entity::Id::Place("docks_shop".into());
-    let items = world.reader().get::<component::Item>(&shop);
-    *items.get("lamp_oil").expect("lamp_oil missing")
-}
 
 fn build_door_note() -> Note {
     Note {
@@ -32,8 +26,8 @@ fn build_door_note() -> Note {
 }
 
 /// Leave Mira's door note, as her habit would.
-fn leave_door_note(world: &mut ecs::Writer<'_, Save>) {
-    let left = world
+fn leave_door_note(writer: &mut ecs::Writer<'_, Save>) {
+    let left = writer
         .get_mut::<Note>(&entity::Id::World)
         .leave("note_mira_door", build_door_note());
     left.unwrap();
@@ -52,20 +46,25 @@ fn read_door_note(world: &World) -> Note {
     notes.get("note_mira_door").expect("the door note").clone()
 }
 
-fn queue_gm_intent(opened: &mut spookery_engine::Session, id: &str, actor: &str, verb_id: &str) {
-    opened
+fn queue_gm_intent(
+    session: &mut spookery_engine::Session,
+    intent_id: &str,
+    actor_id: &str,
+    verb_id: &str,
+) {
+    session
         .queue_gm_intent(
             &spookery_engine::Presence::default(),
             spookery_protocol::QueueArgs {
                 id: None,
                 round_index: None,
-                actor_id: Some(actor.to_string()),
+                actor_id: Some(actor_id.to_string()),
                 verb_id: Some(verb_id.to_string()),
                 target: None,
                 message_to: None,
                 rationale_code: String::new(),
             },
-            || Ok(id.to_string()),
+            || Ok(intent_id.to_string()),
         )
         .unwrap();
 }
@@ -82,11 +81,65 @@ fn copy_shop_hours_pack(label: &str, edit: impl FnOnce(&mut ecs::Writer<'_, Save
 }
 
 /// Put `actor_id` in `place_id`.
-fn set_position(world: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
-    world
+fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
+    writer
         .get_mut::<component::Position>(&entity::Id::Actor(actor_id.into()))
         .set(place_id)
         .unwrap();
+}
+
+/// A fresh pack `pack_id` titled `title`, with the one place `place_id` named `place_name`, the
+/// cast files `cast_files` holds as (actor id, file text), the docks verbs, meters and budget,
+/// and a save before round 1 that holds no actor but those the cast spawns.
+fn create_bare_pack(
+    (pack_id, title): (&str, &str),
+    (place_id, place_name): (&str, &str),
+    cast_files: &[(String, String)],
+) -> PathBuf {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let pack = support::create_fresh_dir(pack_id);
+    let _ = fs::remove_dir_all(&pack);
+    let rules_dir = manifest_dir.join("../../tests/packs/docks/rules");
+    write_text(
+        &pack.join("pack.yaml"),
+        &format!("schema: pack\nid: {pack_id}\ntitle: {title}\nsystem: {pack_id}\n"),
+    );
+    write_text(&pack.join("world/map.yaml"), "schema: map\npaths: []\n");
+    write_text(
+        &pack.join(format!("world/places/{place_id}.md")),
+        &format!("---\nschema: place\nid: {place_id}\nname: {place_name}\n---\nA {place_id}.\n"),
+    );
+    for (actor_id, text) in cast_files {
+        write_text(&pack.join(format!("cast/{actor_id}.md")), text);
+    }
+    for file in ["verbs.yaml", "meters.yaml", "budget.yaml"] {
+        let dest_path = pack.join("rules").join(file);
+        fs::create_dir_all(dest_path.parent().unwrap()).unwrap();
+        fs::copy(rules_dir.join(file), &dest_path)
+            .unwrap_or_else(|err| panic!("copy {file}: {err}"));
+    }
+    let pack_rev = loader::hash(&pack).unwrap();
+    let rules_rev = spookery_engine::testing::RULES_REV;
+    let save = format!(
+        "\
+schema: save
+world: {pack_id}
+pack_rev: \"{pack_rev}\"
+rules_rev: {rules_rev}
+state_rev: 0
+round_index: 0
+world_time: 0
+last_round_at: \"2026-01-01T00:00:00Z\"
+"
+    );
+    let save = spookery_engine::parse_save(&save).unwrap_or_else(|err| panic!("save: {err:?}"));
+    let mut ecs_world = ecs::World::new(save);
+    support::spawn_and_migrate_before_round_1(&pack, &mut ecs_world.writer());
+    write_text(
+        &pack.join("state/save.yaml"),
+        &emit_save(&ecs_world).unwrap(),
+    );
+    pack
 }
 
 #[when(expr = "the evening round runs with Rowan away")]
@@ -98,25 +151,21 @@ fn the_evening_round_runs(world: &mut World) {
 
 #[when(expr = "the morning round runs with the note already left")]
 fn the_morning_round_runs(world: &mut World) {
-    let pack = copy_shop_hours_pack("morning", |now| {
-        set_position(now, "rowan", "docks_street");
+    let pack = copy_shop_hours_pack("morning", |writer| {
+        set_position(writer, "rowan", "docks_street");
     });
-    assert_eq!(
-        read_position_text(&replay_world(&pack), "mira"),
-        "mira_rooms"
-    );
     play_empty_round(&pack);
     world.pack = Some(pack);
 }
 
 #[when(expr = "the morning round runs and the shelf already holds 6 lamp oil")]
 fn the_morning_round_caps_the_shelf(world: &mut World) {
-    let pack = copy_shop_hours_pack("capped", |now| {
-        set_position(now, "rowan", "docks_street");
+    let pack = copy_shop_hours_pack("capped", |writer| {
+        set_position(writer, "rowan", "docks_street");
         let shop = entity::Id::Place("docks_shop".into());
-        let stock = now.reader().get::<component::Item>(&shop);
+        let stock = writer.reader().get::<component::Item>(&shop);
         let count = i64::from(stock.get("lamp_oil").copied().unwrap_or(0));
-        (now.get_mut::<component::Item>(&shop))
+        (writer.get_mut::<component::Item>(&shop))
             .shift("lamp_oil", 6 - count, None)
             .unwrap();
     });
@@ -138,24 +187,30 @@ fn an_off_hours_round_runs(world: &mut World) {
 
 #[when(expr = "Rowan stands with Mira during shop hours")]
 fn rowan_stands_with_mira(world: &mut World) {
-    let pack = copy_shop_hours_pack("present", |now| set_position(now, "mira", "docks_shop"));
-    let mut opened = resume(&pack);
-    let wall = opened.world().last_round_at.clone();
-    opened
-        .play(&build_rowan_presence(), &wall)
+    let pack = copy_shop_hours_pack("present", |writer| {
+        set_position(writer, "mira", "docks_shop");
+    });
+    let mut session = resume(&pack);
+    let last_round_at = session.world().last_round_at.clone();
+    session
+        .play(&build_rowan_presence(), &last_round_at)
         .unwrap_or_else(|err| panic!("round: {err}"));
-    drop(opened);
+    drop(session);
     world.pack = Some(pack);
 }
 
 #[when(expr = "the GM queues Mira's restock in front of Rowan")]
 fn the_gm_queues_miras_restock(world: &mut World) {
-    let pack = copy_shop_hours_pack("gm-restock", |now| set_position(now, "mira", "docks_shop"));
-    let mut opened = resume(&pack);
-    let wall = opened.world().last_round_at.clone();
-    queue_gm_intent(&mut opened, "gm-1", "mira", "restock_lamp_oil");
-    opened.play(&build_rowan_presence(), &wall).unwrap();
-    drop(opened);
+    let pack = copy_shop_hours_pack("gm-restock", |writer| {
+        set_position(writer, "mira", "docks_shop");
+    });
+    let mut session = resume(&pack);
+    let last_round_at = session.world().last_round_at.clone();
+    queue_gm_intent(&mut session, "gm-1", "mira", "restock_lamp_oil");
+    session
+        .play(&build_rowan_presence(), &last_round_at)
+        .unwrap();
+    drop(session);
     world.pack = Some(pack);
 }
 
@@ -163,10 +218,10 @@ fn the_gm_queues_miras_restock(world: &mut World) {
 #[when(expr = "the GM queues the door note ahead of a wait")]
 fn the_gm_queues_the_door_note(world: &mut World) {
     let pack = support::copy_pack("docks", "claimed");
-    let budget = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&budget).unwrap();
+    let budget_path = pack.join("rules/budget.yaml");
+    let text = fs::read_to_string(&budget_path).unwrap();
     fs::write(
-        &budget,
+        &budget_path,
         text.replace("max_intents_applied: 12", "max_intents_applied: 1"),
     )
     .unwrap();
@@ -176,26 +231,28 @@ fn the_gm_queues_the_door_note(world: &mut World) {
         set_position(&mut world.writer(), "mira", "docks_shop");
         write_save(&pack, &world);
     }
-    let mut opened = resume(&pack);
-    let wall = opened.world().last_round_at.clone();
-    for (id, actor, verb_id) in [
+    let mut session = resume(&pack);
+    let last_round_at = session.world().last_round_at.clone();
+    for (intent_id, actor_id, verb_id) in [
         ("gm-1", "bram", "wait"),
         ("gm-2", "mira", "leave_door_note"),
     ] {
-        queue_gm_intent(&mut opened, id, actor, verb_id);
+        queue_gm_intent(&mut session, intent_id, actor_id, verb_id);
     }
-    opened.play(&build_rowan_presence(), &wall).unwrap();
-    drop(opened);
+    session
+        .play(&build_rowan_presence(), &last_round_at)
+        .unwrap();
+    drop(session);
     world.pack = Some(pack);
 }
 
 #[when(expr = "Mira is busy and a round runs")]
 fn mira_is_busy(world: &mut World) {
-    let pack = copy_shop_hours_pack("busy", |now| {
-        (now.get_mut::<component::Act>(&entity::Id::Actor("mira".into())))
+    let pack = copy_shop_hours_pack("busy", |writer| {
+        (writer.get_mut::<component::Act>(&entity::Id::Actor("mira".into())))
             .set_busy(u64::MAX, None)
             .unwrap();
-        set_position(now, "rowan", "docks_street");
+        set_position(writer, "rowan", "docks_street");
     });
     play_empty_round(&pack);
     world.pack = Some(pack);
@@ -203,45 +260,14 @@ fn mira_is_busy(world: &mut World) {
 
 #[when(expr = "fifty NPCs share one round")]
 fn fifty_npcs_share_one_round(world: &mut World) {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let pack = support::create_fresh_dir("budget");
-    let _ = fs::remove_dir_all(&pack);
-    let rules = manifest.join("../../tests/packs/docks/rules");
-    write_text(
-        &pack.join("pack.yaml"),
-        "\
-schema: pack
-id: crowd
-title: Crowd
-system: crowd
-",
-    );
-    write_text(
-        &pack.join("world/map.yaml"),
-        "schema: map
-paths: []
-",
-    );
-    write_text(
-        &pack.join("world/places/yard.md"),
-        "\
----
-schema: place
-id: yard
-name: Yard
----
-A yard.
-",
-    );
-    for index in 1..=50 {
-        let id = format!("n{index}");
-        write_text(
-            &pack.join(format!("cast/{id}.md")),
-            &format!(
+    let cast_files: Vec<(String, String)> = (1..=50)
+        .map(|index| {
+            let actor_id = format!("n{index}");
+            let text = format!(
                 "\
 ---
 schema: cast
-id: {id}
+id: {actor_id}
 control_type: npc
 place: yard
 idle:
@@ -251,23 +277,13 @@ rules:
     when: habit
     do: []
 ---
-{id}
+{actor_id}
 "
-            ),
-        );
-    }
-    for file in ["verbs.yaml", "meters.yaml", "budget.yaml"] {
-        let dest = pack.join("rules").join(file);
-        fs::create_dir_all(dest.parent().unwrap()).unwrap();
-        fs::copy(rules.join(file), &dest).unwrap();
-    }
-    let rev = loader::hash(&pack).unwrap();
-    let mut ecs_world = build_empty_world("crowd", &rev);
-    support::spawn_and_migrate_before_round_1(&pack, &mut ecs_world.writer());
-    write_text(
-        &pack.join("state/save.yaml"),
-        &emit_save(&ecs_world).unwrap(),
-    );
+            );
+            (actor_id, text)
+        })
+        .collect();
+    let pack = create_bare_pack(("crowd", "Crowd"), ("yard", "Yard"), &cast_files);
     play_empty_round(&pack);
     world.pack = Some(pack);
 }
@@ -313,7 +329,7 @@ fn some_npcs_acted_in_the_round(
     round_index: u64,
     fewest: usize,
     most: usize,
-    npcs: usize,
+    expected_npc_count: usize,
 ) {
     let now = replay_world(world.pack());
     assert_eq!(now.round_index, round_index);
@@ -321,7 +337,7 @@ fn some_npcs_acted_in_the_round(
     let npc_count = (control_types.iter())
         .filter(|(_, control_type)| !control_type.is_pc())
         .count();
-    assert_eq!(npc_count, npcs);
+    assert_eq!(npc_count, expected_npc_count);
     let acts = now.reader().query::<&component::Act>();
     let acted = (acts.iter())
         .filter(|(_, act)| act.get().last_act_round == round_index)
@@ -329,40 +345,40 @@ fn some_npcs_acted_in_the_round(
     assert!((fewest..=most).contains(&acted), "acted {acted}");
 }
 
-fn play_idle_for(hours: u64, rounds: u64) {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let pack = support::create_fresh_dir("play_idle");
-    let _ = fs::remove_dir_all(&pack);
-    let rules = manifest.join("../../tests/packs/docks/rules");
-    write_text(
-        &pack.join("pack.yaml"),
-        "\
-schema: pack
-id: ex
-title: Ex
-system: ex
-",
+#[given(expr = "the docks pack, where Mira's door-note habit is due")]
+fn the_docks_pack_where_miras_habit_is_due(world: &mut World) {
+    let pack = support::copy_pack("docks", "habit-ineligible");
+    let session = spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("open: {err}"));
+    let view = session
+        .perceive(&spookery_engine::Presence::default(), "mira")
+        .unwrap_or_else(|err| panic!("perceive: {err}"));
+    assert!(view
+        .habit_ids
+        .iter()
+        .any(|habit| habit == "leave_door_note"));
+    world.pack = Some(pack);
+}
+
+#[when(expr = "the GM queues mira wait and an empty round plays")]
+fn the_gm_queues_mira_wait(world: &mut World) {
+    let wait = build_intent("gm-wait", "mira", "wait", None);
+    run_queued(world.pack(), &[], vec![wait]);
+}
+
+#[then(expr = "the wait lands, and Mira's habit does not run because she already acted this round")]
+fn the_wait_lands_and_miras_habit_does_not_run(world: &mut World) {
+    let ecs_world = replay_world(world.pack());
+    assert_eq!(read_act(&ecs_world, "mira").last_act_round, 1);
+    let notes = ecs_world.reader().get::<Note>(&entity::Id::World);
+    assert!(
+        !notes.contains("note_mira_door"),
+        "the door note was stored"
     );
-    write_text(
-        &pack.join("world/map.yaml"),
-        "schema: map
-paths: []
-",
-    );
-    write_text(
-        &pack.join("world/places/gate.md"),
-        "\
----
-schema: place
-id: gate
-name: Gate
----
-A gate.
-",
-    );
-    write_text(
-        &pack.join("cast/rowan.md"),
-        "\
+}
+
+/// `idle_hours` of catch-up on a bare pack with Rowan alone at a gate.
+fn play_idle_for(world: &mut World, idle_hours: u64) {
+    let rowan = "\
 ---
 schema: cast
 id: rowan
@@ -371,49 +387,44 @@ place: gate
 name: Rowan
 ---
 Rowan.
-",
-    );
-    for file in ["verbs.yaml", "meters.yaml", "budget.yaml"] {
-        fs::copy(rules.join(file), {
-            let dest = pack.join("rules").join(file);
-            fs::create_dir_all(dest.parent().unwrap()).unwrap();
-            dest
-        })
-        .unwrap_or_else(|err| panic!("copy {file}: {err}"));
-    }
-    let rev = loader::hash(&pack).unwrap();
-    let mut world = build_empty_world("ex", &rev);
-    support::spawn_and_migrate_before_round_1(&pack, &mut world.writer());
-    write_text(&pack.join("state/save.yaml"), &emit_save(&world).unwrap());
-    let place_before = fs::read(pack.join("world/places/gate.md")).unwrap();
-    let cast_before = fs::read(pack.join("cast/rowan.md")).unwrap();
-    let mut opened = resume(&pack);
-    let wall = opened.world().last_round_at.clone();
-    opened
-        .play_idle(&wall, hours)
+";
+    let cast_files = [("rowan".to_string(), rowan.to_string())];
+    let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files);
+    world.pack_files_before = read_files_outside_state(&pack);
+    let mut session = resume(&pack);
+    let last_round_at = session.world().last_round_at.clone();
+    session
+        .play_idle(&last_round_at, idle_hours)
         .unwrap_or_else(|err| panic!("catch-up: {err}"));
-    let saved = spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("peek: {err}"));
-    let world = saved.world();
-    assert_eq!(world.state_rev, rounds, "{hours} hours");
-    assert_eq!(world.round_index, rounds);
-    assert_eq!(world.world_time, rounds * 60);
-    assert_eq!(world.last_round_at, "2026-01-01T00:00:00Z");
-    assert_eq!(
-        fs::read(pack.join("world/places/gate.md")).unwrap(),
-        place_before
-    );
-    assert_eq!(fs::read(pack.join("cast/rowan.md")).unwrap(), cast_before);
-    let _ = fs::remove_dir_all(&pack);
+    drop(session);
+    world.pack = Some(pack);
 }
 
 #[when(expr = "seventy-two hours of catch-up run")]
-fn seventy_two_hours_of_catch_up_run(_world: &mut World) {
-    play_idle_for(72, 12);
+fn seventy_two_hours_of_catch_up_run(world: &mut World) {
+    play_idle_for(world, 72);
 }
 
 #[when(expr = "one hour of catch-up runs")]
-fn one_hour_of_catch_up(_world: &mut World) {
-    play_idle_for(1, 8);
+fn one_hour_of_catch_up(world: &mut World) {
+    play_idle_for(world, 1);
+}
+
+#[then(expr = "the save is at round {int} and state_rev {int}, with world_time {int}")]
+fn the_save_is_at_round(world: &mut World, expected_rounds: u64, state_rev: u64, world_time: u64) {
+    let session =
+        spookery_engine::startup::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
+    let ecs_world = session.world();
+    assert_eq!(ecs_world.round_index, expected_rounds);
+    assert_eq!(ecs_world.state_rev, state_rev);
+    assert_eq!(ecs_world.world_time, world_time);
+}
+
+#[then(expr = "last_round_at is still {string}")]
+fn last_round_at_is_still(world: &mut World, last_round_at: String) {
+    let session =
+        spookery_engine::startup::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
+    assert_eq!(session.world().last_round_at, last_round_at);
 }
 
 fn read_rowan_debt(pack: &Path) -> i64 {
@@ -424,16 +435,18 @@ fn read_rowan_debt(pack: &Path) -> i64 {
 }
 
 #[given(expr = "rowan's {string} meter is {int}")]
-fn rowans_meter_is(world: &mut World, key: String, value: i64) {
-    assert_eq!(key, "assassination_debt");
+fn rowans_meter_is(world: &mut World, meter_id: String, base: i64) {
     let pack = support::copy_pack("docks", "debt");
-    assert_eq!(read_rowan_debt(&pack), value);
+    support::edit_save(&pack, |writer| {
+        (writer.get_mut::<component::Meter>(&entity::Id::Actor("rowan".into())))
+            .set(&meter_id, Some(component::Meter { base, offset: 0 }))
+            .unwrap();
+    });
     world.pack = Some(pack);
 }
 
-#[given(expr = "the rule that advances it has {string}")]
-fn the_debt_rule_has(world: &mut World, guard: String) {
-    assert_eq!(guard, "if: players >= 1");
+#[given(expr = "the rule that advances it has \"if: players >= 1\"")]
+fn the_debt_rule_needs_a_player(world: &mut World) {
     let pack = world.pack();
     let rule = "\
 rules:
@@ -454,9 +467,6 @@ Rowan";
     let text = fs::read_to_string(&path).unwrap();
     write_text(&path, &text.replacen("---\nRowan", rule, 1));
     match_save_to_pack(pack);
-    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
-    let rule_ids = defs.rules.list_ids_in_order();
-    assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");
 }
 
 #[when(expr = "twelve empty rounds pass")]
@@ -464,14 +474,19 @@ fn twelve_empty_rounds_pass(world: &mut World) {
     for _ in 1..=12 {
         play_empty_round(world.pack());
     }
-    assert_eq!(
-        replay_world(world.pack()).round_index,
-        12,
-        "twelve empty-table rounds commit"
-    );
 }
 
+/// The debt rule loaded and twelve rounds committed, and the debt did not move.
 #[then(expr = "assassination_debt is still {int}")]
 fn the_debt_is_still(world: &mut World, value: i64) {
-    assert_eq!(read_rowan_debt(world.pack()), value);
+    let pack = world.pack();
+    let defs = loader::run(pack).unwrap_or_else(|err| panic!("load: {err:?}"));
+    let rule_ids = defs.rules.list_ids_in_order();
+    assert!(rule_ids.contains(&"cast:rowan/debt_grows"), "{rule_ids:?}");
+    assert_eq!(
+        replay_world(pack).round_index,
+        12,
+        "twelve empty rounds commit"
+    );
+    assert_eq!(read_rowan_debt(pack), value);
 }

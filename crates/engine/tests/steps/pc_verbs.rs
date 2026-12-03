@@ -30,19 +30,19 @@ fn the_wait_lands_with_nothing_refused(world: &mut World) {
 fn play(world: &mut World, actor: &str, line: &str) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
-    let (mut opened, _) =
+    let (mut session, _) =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("resume: {err}"));
-    let seated = Presence {
+    let presence = Presence {
         players: 1,
         actors_present: vec![actor.into()],
     };
     let (verb, target) = split_line(line);
-    let wall = opened.world().last_round_at.clone();
-    opened
-        .queue_player_verb(&seated, &actor.into(), verb, target)
+    let last_round_at = session.world().last_round_at.clone();
+    session
+        .queue_player_verb(&presence, &actor.into(), verb, target)
         .unwrap_or_else(|err| panic!("{line}: {}", err.code.as_str()));
-    let outputs = opened
-        .commit_then_fast_forward(&seated, &wall)
+    let outputs = session
+        .commit_then_fast_forward(&presence, &last_round_at)
         .unwrap_or_else(|err| panic!("{line}: {err}"));
     let reports = outputs.iter().flat_map(|output| &output.reports);
     world.refusals = super::round_play::list_refusals(reports);

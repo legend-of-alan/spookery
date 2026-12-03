@@ -182,17 +182,26 @@ async fn the_player_sends_a_line_with_a_player_prefix(world: &mut World) {
 
 #[then(expr = "Mira is braced")]
 fn mira_is_braced(world: &mut World) {
-    assert_eq!(read_flags(world, "mira"), vec!["braced".to_string()]);
+    assert_eq!(
+        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        vec!["braced".to_string()]
+    );
 }
 
 #[then(expr = "Mira slipped")]
 fn mira_slipped(world: &mut World) {
-    assert_eq!(read_flags(world, "mira"), vec!["slipped".to_string()]);
+    assert_eq!(
+        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        vec!["slipped".to_string()]
+    );
 }
 
 #[then(expr = "the mark missed Mira")]
 fn the_mark_missed_mira(world: &mut World) {
-    assert_eq!(read_flags(world, "mira"), vec!["missed".to_string()]);
+    assert_eq!(
+        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
+        vec!["missed".to_string()]
+    );
 }
 
 #[then(expr = "the GM sees Mira's sure notice")]
@@ -299,17 +308,6 @@ fn set_vigor(pack: &Path, actor_id: &str, base: i64) {
     support::edit_save(pack, |now| {
         support::edit_meter(&defs, now, actor_id, "vigor", |vigor| vigor.base = base);
     });
-}
-
-fn read_flags(world: &World, id: &str) -> Vec<String> {
-    let now = replay_world(host::find_pack(world));
-    assert!(
-        now.reader().contains(&entity::Id::Actor(id.into())),
-        "{id} missing"
-    );
-    let id = entity::Id::Actor(id.into());
-    let flags = now.reader().get::<component::Flag>(&id);
-    flags.iter().map(|(flag, ())| flag.to_string()).collect()
 }
 
 async fn assert_gm_dice_line_total(world: &mut World, vigor: i64, success_at: i64, outcome: &str) {
@@ -467,7 +465,7 @@ async fn the_gm_queues_miras_partial_notice(world: &mut World) {
 #[then(expr = "Mira is touched and clean")]
 fn mira_is_touched_and_clean(world: &mut World) {
     assert_eq!(
-        read_flags(world, "mira"),
+        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["clean".to_string(), "touched".to_string()]
     );
 }
@@ -475,7 +473,7 @@ fn mira_is_touched_and_clean(world: &mut World) {
 #[then(expr = "Mira is touched and halfway")]
 fn mira_is_touched_and_halfway(world: &mut World) {
     assert_eq!(
-        read_flags(world, "mira"),
+        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["halfway".to_string(), "touched".to_string()]
     );
 }
@@ -483,7 +481,7 @@ fn mira_is_touched_and_halfway(world: &mut World) {
 #[then(expr = "Mira is touched and missed")]
 fn mira_is_touched_and_missed(world: &mut World) {
     assert_eq!(
-        read_flags(world, "mira"),
+        host::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["missed".to_string(), "touched".to_string()]
     );
 }
