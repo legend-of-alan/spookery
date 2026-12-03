@@ -96,7 +96,7 @@ pub(crate) fn list_saved_flag_ids(world: &ecs::World<Save>) -> BTreeSet<&str> {
 
 /// What the journal and the pack files say about a save, which `check_file` checks it
 /// against.
-pub(crate) struct Facts {
+pub(crate) struct JournalFacts {
     /// The hash of the pack files.
     pub(crate) pack_hash: Result<String, Reason>,
     /// The `pack_rev` at the journal tip: the newest line past the save that moved it, or the
@@ -113,7 +113,7 @@ pub(crate) struct Facts {
 }
 
 /// `Some` when the pack files are not the journal tip's hash.
-fn find_rev_mismatch(facts: &Facts, bytes: &[u8]) -> Option<Diagnostic> {
+fn find_rev_mismatch(facts: &JournalFacts, bytes: &[u8]) -> Option<Diagnostic> {
     match &facts.pack_hash {
         Ok(pack_hash) if facts.tip_pack_rev != *pack_hash => {
             let mut diagnostic = Diagnostic::error(
@@ -156,12 +156,13 @@ pub(crate) fn parse_bytes(bytes: &[u8]) -> Result<Save, Vec<Diagnostic>> {
 
 /// Checks `save` against its file `bytes`, `defs` and `facts`, and gives it back, or every
 /// diagnostic for it. A hand edit is refused unless a later migrate line accepted it. A checkpoint
-/// save is not the tip, so only a save that no line continues is checked against `defs`.
+/// save is not the tip, so only a save that no line continues is checked against `defs`, through
+/// `check::run`. `check::run` checks a world against the pack alone, and this checks the file.
 pub(crate) fn check_file(
     mut save: Save,
     bytes: &[u8],
     defs: Option<&PackDefs>,
-    facts: Facts,
+    facts: JournalFacts,
 ) -> Result<Save, Vec<Diagnostic>> {
     let mut diagnostics = diagnose_text(&save, bytes);
     if let Some(diagnostic) = find_rev_mismatch(&facts, bytes) {

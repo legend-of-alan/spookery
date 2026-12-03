@@ -1,14 +1,10 @@
-//! Read the pack's save with what the journal and the pack files say about it, and open a session
-//! on it.
+//! Read the pack's `save.yaml` with what the journal and the pack files say about it.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use crate::diagnostic::Diagnostic;
 use crate::game::Save;
 use crate::loader;
-use crate::replay;
-use crate::session;
 use crate::store::journal::{self, refs};
 use crate::store::records::{self, ChangeRecord};
 use crate::store::save;
@@ -19,7 +15,7 @@ use crate::Reason;
 pub(crate) struct SaveFile {
     pub(crate) bytes: Vec<u8>,
     pub(crate) save: Save,
-    pub(crate) facts: save::Facts,
+    pub(crate) facts: save::JournalFacts,
 }
 
 /// Read the pack's `save.yaml` and the facts `save::check_file` checks it against. `None` when
@@ -52,7 +48,7 @@ pub(crate) fn read(pack: &Path) -> Result<Option<SaveFile>, Vec<Diagnostic>> {
         .to_string();
     let has_later_migrate = later_lines.iter().any(|line| line.rounds.is_empty());
     let has_later_line = !later_lines.is_empty();
-    let facts = save::Facts {
+    let facts = save::JournalFacts {
         pack_hash: loader::hash(pack),
         tip_pack_rev,
         has_later_migrate,
@@ -65,16 +61,4 @@ pub(crate) fn read(pack: &Path) -> Result<Option<SaveFile>, Vec<Diagnostic>> {
         has_round: journal::has_round(pack, save.round_index),
     };
     Ok(Some(SaveFile { bytes, save, facts }))
-}
-
-/// The session on the pack's `save.yaml`, checked against the pack. A save that later journal
-/// records continue is a checkpoint, and resume checks the tip instead.
-pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, replay::Error> {
-    if !pack.join("pack.yaml").is_file() {
-        return Err(Reason::NotInSpec.into());
-    }
-    let file = read(pack)?.ok_or(Reason::NotInSpec)?;
-    let defs = Arc::new(loader::run(pack)?);
-    let save = save::check_file(file.save, &file.bytes, Some(&defs), file.facts)?;
-    Ok(session::Session::from_parts(pack, save, defs)?)
 }

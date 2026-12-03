@@ -1,7 +1,6 @@
 //! Walk the journal and rebuild the state it records from its rows, verify the journal, and find
 //! the lines verification plays again.
 
-pub(crate) mod save_file;
 pub(crate) mod stretch;
 pub mod verification;
 
@@ -21,6 +20,7 @@ use crate::store::lock::PackGuard;
 use crate::store::records::{self, ChangeRecord};
 use crate::store::rows;
 use crate::store::save;
+use crate::store::save_file;
 use crate::Reason;
 
 #[derive(Debug)]
@@ -251,6 +251,18 @@ pub(crate) fn read_base(pack: &Path, from: Option<&Path>) -> Result<Vec<u8>, Rea
         Some(from) => journal::read_save(&from.join(save::FILE)),
         None => journal::read_base(pack),
     }
+}
+
+/// The session on the pack's `save.yaml`, checked against the pack. A save that later journal
+/// records continue is a checkpoint, and resume checks the tip instead.
+pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, Error> {
+    if !pack.join("pack.yaml").is_file() {
+        return Err(Reason::NotInSpec.into());
+    }
+    let file = save_file::read(pack)?.ok_or(Reason::NotInSpec)?;
+    let defs = Arc::new(loader::run(pack)?);
+    let save = save::check_file(file.save, &file.bytes, Some(&defs), file.facts)?;
+    Ok(session::Session::from_parts(pack, save, defs)?)
 }
 
 /// `session`, holding the pack lock `guard`.
