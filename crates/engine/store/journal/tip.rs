@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::store;
 use crate::store::bundle;
 use crate::store::journal::{self, Error};
 use crate::store::line::{self, Cursor};
@@ -18,6 +17,16 @@ pub(crate) struct Tip {
 }
 
 impl Tip {
+    /// The tip of a new bundle at `path`, whose first line starts at `cursor`.
+    pub(crate) fn new(path: PathBuf, cursor: Cursor) -> Self {
+        Self {
+            path,
+            text: Vec::new(),
+            cursor,
+            last_check: None,
+        }
+    }
+
     /// The chain the next line follows.
     pub(crate) fn chain(&self) -> &str {
         &self.cursor.chain
@@ -43,9 +52,8 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
         let mut cursor = Cursor::default();
         let mut text = Vec::new();
         for (at, (stored, _)) in lines.iter().enumerate() {
-            let line = cursor.name_line(at);
             line::skim(stored.trim_end(), &mut cursor)
-                .map_err(|err| journal::name_line_error(&bundle, &line, err))?;
+                .map_err(|err| journal::name_line_error(&bundle, &cursor, at, err))?;
             text.extend(stored.as_bytes());
         }
         if let Some((_, check)) = lines.last() {
@@ -69,13 +77,8 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
         Some(chain) => chain,
         None => journal::hash_base(pack)?,
     };
-    let cursor = Cursor::new(store::RULES_REV, state_rev, round_index, &chain);
-    Ok(Tip {
-        path,
-        text: Vec::new(),
-        cursor,
-        last_check: None,
-    })
+    let cursor = Cursor::new(state_rev, round_index, &chain);
+    Ok(Tip::new(path, cursor))
 }
 
 /// The encoded lines of `entries` after `tip`, each change line checked with the save hash
@@ -89,15 +92,9 @@ pub(crate) fn commit(
     let mut encoded = Vec::new();
     for entry in entries {
         let prev = tip.cursor.chain.clone();
-        let stored = line::encode(entry, &mut tip.cursor)?;
+        let stored = line::encode(entry, &mut tip.cursor)? + "\n";
         let check = bundle::compute_check(&tip.cursor.chain, state_hash);
-        let stored = format!("{stored}\n");
-        encoded.extend(bundle::encode_open_line(
-            &tip.text,
-            stored.as_bytes(),
-            &check,
-        )?);
-        tip.text.extend(stored.as_bytes());
+        encoded.extend(bundle::encode_open_line(&mut tip.text, &stored, &check)?);
         entry.set_prev(prev);
         entry.set_chain(tip.cursor.chain.clone());
         if let records::Record::Change(record) = entry {
@@ -119,12 +116,8 @@ mod tests {
         let mut entries: Vec<Record> = (text.lines())
             .map(|stored| line::decode(stored, &mut cursor).unwrap())
             .collect();
-        let mut tip = Tip {
-            path: PathBuf::new(),
-            text: Vec::new(),
-            cursor: line::read_start(text.lines().next().unwrap()).unwrap(),
-            last_check: None,
-        };
+        let start = line::read_start(text.lines().next().unwrap()).unwrap();
+        let mut tip = Tip::new(PathBuf::new(), start);
         let mut encoded = commit(&mut entries, "blake2s:dd", &mut tip).unwrap();
         let (lines, end) = bundle::decode_open_lines(&encoded).unwrap();
         assert_eq!(end, encoded.len());

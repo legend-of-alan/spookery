@@ -118,8 +118,9 @@ fn commit_line(
     let payload = tip::commit(&mut entries, &state_hash, &mut tip)?;
     let mut journal_path = append_to_bundle(root, &tip.path, &payload, write_guard)?;
     pending.restart_after(world.state_rev, header, &state_hash);
-    if checkpoint {
-        let end_result = end_checkpoint(root, world, &save_bytes, tip.chain(), write_guard);
+    if let [_, records::Record::Checkpoint(committed)] = entries.as_slice() {
+        let end_result = store_checkpoint(root, &save_bytes, committed, write_guard)
+            .and_then(|()| close_checkpointed(root, write_guard));
         if warn_if_left_open(end_result) {
             journal_path = journal_path.replace(journal::OPEN, journal::CLOSED);
         }
@@ -209,20 +210,22 @@ fn append_to_bundle(
         .replace('\\', "/"))
 }
 
+/// Write `checkpoint` as the latest checkpoint ref, the base when there is none yet, and
+/// `save_bytes`, the save it stamps, as `save.yaml` and its checkpoint file. `checkpoint` is
+/// already durable in the journal, so its round stays committed when this fails.
 fn store_checkpoint(
     root: &Path,
     save_bytes: &[u8],
-    state_rev: u64,
-    round_index: u64,
-    chain: &str,
+    checkpoint: &records::CheckpointRecord,
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
+    let state_rev = checkpoint.state_rev;
     let json = serde_json::to_string(&refs::LatestCheckpointRef {
         rules_rev: crate::store::RULES_REV,
         state_rev,
-        round_index,
-        state_hash: compute_blake2s_tagged(save_bytes),
-        chain: chain.to_string(),
+        round_index: checkpoint.round_index,
+        state_hash: checkpoint.state_hash.clone(),
+        chain: checkpoint.chain.clone(),
     })
     .map_err(|_| Reason::Schema)?;
     write_atomic(&root.join(refs::LATEST_CHECKPOINT_REF), json.as_bytes())?;
@@ -242,20 +245,6 @@ fn store_checkpoint(
     write_atomic(&save_path, save_bytes)?;
     write_atomic(&checkpoint_path, save_bytes)?;
     Ok(())
-}
-
-/// The journal line is already durable. An error means `save.yaml` or the gzip did
-/// not land. The round stays committed either way.
-fn end_checkpoint(
-    root: &Path,
-    world: &ecs::World<Save>,
-    save_bytes: &[u8],
-    chain: &str,
-    write_guard: &WriteGuard,
-) -> Result<(), Reason> {
-    let (rev, round) = (world.state_rev, world.round_index);
-    store_checkpoint(root, save_bytes, rev, round, chain, write_guard)?;
-    close_checkpointed(root, write_guard)
 }
 
 /// A checkpointed bundle that could not be closed stays open, and the next commit closes it.
@@ -289,14 +278,7 @@ pub(crate) fn write_latest_checkpoint(
     let save_matches = journal::hashes_to(&save_path, &checkpoint.state_hash);
     let checkpoint_matches = journal::hashes_to(&checkpoint_path, &checkpoint.state_hash);
     if !save_matches || !checkpoint_matches {
-        store_checkpoint(
-            root,
-            &save_bytes,
-            checkpoint.state_rev,
-            checkpoint.round_index,
-            &checkpoint.chain,
-            write_guard,
-        )?;
+        store_checkpoint(root, &save_bytes, &checkpoint, write_guard)?;
     }
     warn_if_left_open(close_checkpointed(root, write_guard));
     Ok(())

@@ -23,12 +23,16 @@ pub fn compute_check(chain: &str, state_hash: &str) -> String {
 const WINDOW: usize = 32 * 1024;
 
 /// `line`, which ends with a newline, as the open bundle holds it: with its state check `check`,
-/// deflated against `before`, the bundle text ahead of it. Its length's low bit marks a
-/// checkpoint, so the bundle's end reads without inflating it.
-pub(crate) fn encode_open_line(before: &[u8], line: &[u8], check: &str) -> Result<Vec<u8>, Reason> {
+/// deflated against `text`, the bundle text ahead of it, which `line` then joins. Its length's low
+/// bit marks a checkpoint, so the bundle's end reads without inflating it.
+pub(crate) fn encode_open_line(
+    text: &mut Vec<u8>,
+    line: &str,
+    check: &str,
+) -> Result<Vec<u8>, Reason> {
     let check = parse_check(check).ok_or(Reason::Schema)?;
     let mut deflate = Compress::new(Compression::new(6), false);
-    let dictionary = build_dictionary(before);
+    let dictionary = build_dictionary(text);
     if !dictionary.is_empty() {
         deflate
             .set_dictionary(dictionary)
@@ -38,7 +42,7 @@ pub(crate) fn encode_open_line(before: &[u8], line: &[u8], check: &str) -> Resul
     loop {
         let read = deflate.total_in() as usize;
         let status = deflate
-            .compress_vec(&line[read..], &mut data, FlushCompress::Finish)
+            .compress_vec(&line.as_bytes()[read..], &mut data, FlushCompress::Finish)
             .map_err(|_| Reason::Schema)?;
         if status == Status::StreamEnd {
             break;
@@ -49,10 +53,11 @@ pub(crate) fn encode_open_line(before: &[u8], line: &[u8], check: &str) -> Resul
     let len = (check.len() + data.len()) as u64;
     write_varint(
         &mut encoded,
-        len << 1 | u64::from(is_checkpoint_bytes(line)),
+        len << 1 | u64::from(line::is_checkpoint(line)),
     );
     encoded.extend(check);
     encoded.write_all(&data).map_err(|_| Reason::Schema)?;
+    text.extend(line.as_bytes());
     Ok(encoded)
 }
 
@@ -60,18 +65,9 @@ pub(crate) fn encode_open_line(before: &[u8], line: &[u8], check: &str) -> Resul
 /// byte length of those that are whole. A torn last line is left out. `Err` says which line does
 /// not read.
 pub(crate) fn decode_open_lines(bytes: &[u8]) -> Result<(Vec<(String, String)>, usize), String> {
-    let (mut lines, mut text, mut at) = (Vec::new(), Vec::new(), 0usize);
+    let (mut lines, mut text, mut whole) = (Vec::new(), Vec::new(), 0usize);
     let mut inflater = Decompress::new(false);
-    while at < bytes.len() {
-        let Some((mark, header)) = read_varint(&bytes[at..]) else {
-            break;
-        };
-        let len = mark >> 1;
-        let end = at.saturating_add(header).saturating_add(len as usize);
-        if end > bytes.len() || len < 8 {
-            break;
-        }
-        let payload = &bytes[at + header..end];
+    for (mark, payload, end) in split_open_lines(bytes) {
         let check: String = payload[..8]
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -91,25 +87,35 @@ pub(crate) fn decode_open_lines(bytes: &[u8]) -> Result<(Vec<(String, String)>, 
         }
         text.extend(line.as_bytes());
         lines.push((line, check));
-        at = end;
+        whole = end;
     }
-    Ok((lines, at))
+    Ok((lines, whole))
 }
 
 /// Whether the last whole line of an open bundle's `bytes` is marked a checkpoint.
 pub(crate) fn ends_with_checkpoint(bytes: &[u8]) -> bool {
-    let (mut at, mut last) = (0usize, false);
-    while let Some((mark, header)) = bytes.get(at..).and_then(read_varint) {
+    split_open_lines(bytes)
+        .last()
+        .is_some_and(|(mark, _, _)| mark & 1 == 1)
+}
+
+/// Each whole line of an open bundle's `bytes`, still deflated: its length and checkpoint mark,
+/// its state check and deflated text, and the byte length up to its end. A torn last line is left
+/// out.
+fn split_open_lines(bytes: &[u8]) -> impl Iterator<Item = (u64, &[u8], usize)> {
+    let mut at = 0usize;
+    std::iter::from_fn(move || {
+        let (mark, header) = read_varint(bytes.get(at..)?)?;
         let end = at
             .saturating_add(header)
             .saturating_add((mark >> 1) as usize);
         if end > bytes.len() || mark >> 1 < 8 {
-            break;
+            return None;
         }
-        last = mark & 1 == 1;
+        let payload = &bytes[at + header..end];
         at = end;
-    }
-    last
+        Some((mark, payload, end))
+    })
 }
 
 /// Gzip `bytes` into memory. The commit path writes and flushes the bytes.
@@ -127,10 +133,6 @@ pub fn gunzip_bytes(bytes: &[u8]) -> Result<Vec<u8>, Reason> {
         .read_to_end(&mut out)
         .map_err(|_| Reason::Schema)?;
     Ok(out)
-}
-
-fn is_checkpoint_bytes(line: &[u8]) -> bool {
-    std::str::from_utf8(line).is_ok_and(line::is_checkpoint)
 }
 
 /// The last `WINDOW` bytes of `before`, the bundle text a line deflates against.
@@ -196,7 +198,7 @@ mod tests {
     fn each_open_line_inflates_against_only_the_bundle_text_before_it() {
         let text = include_str!("../fixtures/round.jsonl");
         let first = format!("{}\n", text.lines().next().unwrap());
-        let encoded = super::encode_open_line(&[], first.as_bytes(), "0011223344556677").unwrap();
+        let encoded = super::encode_open_line(&mut Vec::new(), &first, "0011223344556677").unwrap();
         let header = encoded.iter().position(|byte| byte & 0x80 == 0).unwrap() + 1;
         let mut inflated = String::new();
         flate2::read::DeflateDecoder::new(&encoded[header + 8..])

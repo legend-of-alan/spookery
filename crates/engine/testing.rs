@@ -84,14 +84,15 @@ pub mod journal {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use crate::store::journal::{read_bundle_entries, read_bundle_records, Error};
+    use crate::store::journal::tip::{self, Tip};
+    use crate::store::journal::{
+        read_base, read_bundle_entries, read_bundle_lines, read_bundle_records, Error,
+    };
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
     pub use crate::store::bundle::{compute_check, gunzip_bytes, gzip_bytes};
-    pub use crate::store::journal::{
-        find_open_bundle, list_bundles, read_bundle_lines, read_records,
-    };
+    pub use crate::store::journal::{find_open_bundle, list_bundles, read_records};
     pub use crate::store::records::{find_latest_checkpoint, Record};
 
     /// Keys of every round record, such as `round-0001`, in order.
@@ -157,26 +158,12 @@ pub mod journal {
     /// edit differs.
     pub fn rewrite_open_line(pack: &Path, key: &str, edit: impl FnOnce(&mut Record)) {
         let path = find_bundle(pack, key).unwrap_or_else(|err| panic!("{}", err.detail));
-        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        let entries =
-            read_bundle_entries(&bundle, &path).unwrap_or_else(|err| panic!("{}", err.detail));
-        let state_hashes = list_state_hashes(pack, &entries);
-        let (first, _) = &read_bundle_lines(&bundle, &path).unwrap()[0];
-        let mut cursor = crate::store::line::read_start(first.trim_end()).expect("a start");
         let mut edit = Some(edit);
-        let (mut text, mut encoded) = (Vec::new(), Vec::new());
-        for (mut entry, state_hash) in entries.into_iter().zip(state_hashes) {
-            if format_record_key(&entry) == key {
-                (edit.take().expect("one line has the key"))(&mut entry);
+        let encoded = commit_bundle_again(pack, &path, |entry| {
+            if format_record_key(entry) == key {
+                (edit.take().expect("one line has the key"))(entry);
             }
-            let stored = crate::store::line::encode(&entry, &mut cursor).expect("encode");
-            let check = compute_check(&cursor.chain, &state_hash);
-            let stored = format!("{stored}\n");
-            encoded.extend(
-                crate::store::bundle::encode_open_line(&text, stored.as_bytes(), &check).unwrap(),
-            );
-            text.extend(stored.as_bytes());
-        }
+        });
         fs::write(&path, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
     }
 
@@ -185,16 +172,12 @@ pub mod journal {
     pub fn edit_open_text(path: &Path, edit: impl FnOnce(String) -> String) {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
         let lines = read_bundle_lines(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
-        let checks: Vec<String> = lines.iter().map(|(_, check)| check.clone()).collect();
-        let text: String = lines.into_iter().map(|(stored, _)| stored).collect();
-        let edited = edit(text);
-        let mut before = Vec::new();
-        let mut encoded = Vec::new();
+        let (text, checks): (Vec<String>, Vec<String>) = lines.into_iter().unzip();
+        let edited = edit(text.concat());
+        let (mut text, mut encoded) = (Vec::new(), Vec::new());
         for (stored, check) in edited.split_inclusive('\n').zip(checks) {
-            encoded.extend(
-                crate::store::bundle::encode_open_line(&before, stored.as_bytes(), &check).unwrap(),
-            );
-            before.extend(stored.as_bytes());
+            let line = crate::store::bundle::encode_open_line(&mut text, stored, &check);
+            encoded.extend(line.unwrap());
         }
         fs::write(path, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
     }
@@ -202,24 +185,32 @@ pub mod journal {
     /// Write the closed bundle at `path` back as the open bundle beside it, each line with the
     /// check it was committed with, as a crash before the close left it.
     pub fn write_closed_as_open(pack: &Path, path: &Path) -> PathBuf {
-        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        let entries =
-            read_bundle_entries(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
-        let lines = read_bundle_lines(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
-        let state_hashes = list_state_hashes(pack, &entries);
-        let (mut before, mut encoded) = (Vec::new(), Vec::new());
-        for ((entry, (stored, _)), state_hash) in entries.iter().zip(lines).zip(state_hashes) {
-            let check = compute_check(entry.chain(), &state_hash);
-            encoded.extend(
-                crate::store::bundle::encode_open_line(&before, stored.as_bytes(), &check).unwrap(),
-            );
-            before.extend(stored.as_bytes());
-        }
+        let encoded = commit_bundle_again(pack, path, |_| {});
+        let bundle = path.file_name().unwrap().to_string_lossy();
         let open = path.with_file_name(
             bundle.replace(crate::store::journal::CLOSED, crate::store::journal::OPEN),
         );
         fs::write(&open, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
         open
+    }
+
+    /// The lines of the bundle at `path`, each after `edit`, committed again as the open bundle
+    /// holds them, with the save hash each was committed with.
+    fn commit_bundle_again(pack: &Path, path: &Path, mut edit: impl FnMut(&mut Record)) -> Vec<u8> {
+        let bundle = path.file_name().unwrap().to_string_lossy().to_string();
+        let entries =
+            read_bundle_entries(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let state_hashes = list_state_hashes(pack, &entries);
+        let (first, _) = &read_bundle_lines(&bundle, path).unwrap()[0];
+        let start = crate::store::line::read_start(first.trim_end()).expect("a start");
+        let mut tip = Tip::new(path.to_path_buf(), start);
+        let mut encoded = Vec::new();
+        for (mut entry, state_hash) in entries.into_iter().zip(state_hashes) {
+            edit(&mut entry);
+            let entry = std::slice::from_mut(&mut entry);
+            encoded.extend(tip::commit(entry, &state_hash, &mut tip).expect("encode"));
+        }
+        encoded
     }
 
     /// The records of the bundle at `path`, in file order.
@@ -238,13 +229,7 @@ pub mod journal {
     /// The save hash each of `entries` was committed with, by replaying the journal's rows from
     /// the base.
     fn list_state_hashes(pack: &Path, entries: &[Record]) -> Vec<String> {
-        let base = pack.join(crate::store::journal::BASE);
-        let base = if base.exists() {
-            base
-        } else {
-            pack.join(crate::store::save::FILE)
-        };
-        let mut save = crate::store::save::parse_bytes(&fs::read(base).unwrap()).unwrap();
+        let mut save = crate::store::save::parse_bytes(&read_base(pack).unwrap()).unwrap();
         let mut by_chain = std::collections::BTreeMap::new();
         for record in read_records(pack).unwrap() {
             if let Record::Change(line) = &record {

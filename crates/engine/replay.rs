@@ -12,7 +12,6 @@ use crate::hash::compute_blake2s_tagged;
 use crate::verifier;
 
 use crate::session;
-use crate::store;
 use crate::store::bundle;
 use crate::store::journal;
 use crate::store::lock::PackGuard;
@@ -209,10 +208,7 @@ pub fn apply_journal(
     if !pack.join("pack.yaml").is_file() {
         return Err(Error::Reason(Reason::NotInSpec));
     }
-    let base_bytes = match from {
-        Some(from) => journal::read_save(&from.join(save::FILE))?,
-        None => journal::read_base(pack)?,
-    };
+    let base_bytes = read_base(pack, from)?;
     let base = save::parse_bytes(&base_bytes)?;
     let base_rev = base.state_rev;
     let until_state_rev = until.unwrap_or_else(|| {
@@ -247,6 +243,14 @@ pub fn apply_journal(
     })
 }
 
+/// The base a replay of `pack` starts from: the `state/save.yaml` of `from` when it is given.
+pub(crate) fn read_base(pack: &Path, from: Option<&Path>) -> Result<Vec<u8>, Reason> {
+    match from {
+        Some(from) => journal::read_save(&from.join(save::FILE)),
+        None => journal::read_base(pack),
+    }
+}
+
 /// The session on the pack's `save.yaml`, checked against the pack.
 pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, Error> {
     Ok(session::Session::open(pack)?)
@@ -266,8 +270,7 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
     journal::read_checked_records(root).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if crate::loader::hash(root)? == session.world().pack_rev {
-        let read_base = || Ok(journal::read_base(root)?);
-        let stretch = stretch::find(root, None, read_base).map_err(Reason::from)?;
+        let stretch = stretch::find(root, None, None).map_err(Reason::from)?;
         let has_round = |lines: &[records::Record]| {
             (lines.iter()).any(
                 |line| matches!(line, records::Record::Change(line) if !line.rounds.is_empty()),
@@ -369,7 +372,6 @@ fn check_sequence(entries: &[records::Record], cap: u64, base_bytes: &[u8]) -> R
 pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, Error> {
     match entry {
         records::Record::Change(record) => {
-            store::check_rules_rev(record.rules_rev)?;
             if save.state_rev != record.state_rev_before {
                 let bytes = save::emit(&save)?.into_bytes();
                 return Err(build_change_divergence(record, "state_rev differed")

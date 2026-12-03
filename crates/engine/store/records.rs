@@ -7,13 +7,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::ecs;
 use crate::game::{change, RowKey, Save};
-use crate::hash::compute_blake2s_tagged;
+use crate::hash::compute_blake2s_hex;
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
 use crate::store::rows::{self, Entries, Rows};
-use crate::store::RULES_REV;
 use crate::Reason;
 
 /// The line a session has not committed yet: the rounds played since the last line, the rows they
@@ -56,11 +55,10 @@ impl PendingLine {
         mut round: RoundRecord,
     ) -> Result<(), Reason> {
         world.bump_state_rev()?;
-        round.memories = world.list_memories().cloned().collect();
-        round.shown_hash = round.hash_shown();
+        let memories: Vec<_> = world.list_memories().cloned().collect();
+        round.shown_hash = round.hash_shown(&memories);
         round.effects = Vec::new();
         round.refused = Vec::new();
-        round.memories = Vec::new();
         round.dice = Vec::new();
         round.extra_steps = Vec::new();
         let changed = world.list_changed_row_keys().into_iter();
@@ -85,7 +83,6 @@ impl PendingLine {
         let (rows, entries, header) = rows::build(save, &self.changed_row_keys, &self.header)?;
         let rounds = self.rounds.clone();
         let record = ChangeRecord {
-            rules_rev: RULES_REV,
             state_rev_before: self.state_rev_before,
             state_rev_after: save.state_rev,
             rounds,
@@ -137,7 +134,7 @@ pub struct CheckpointRecord {
 }
 
 /// One step off the standard order of a round.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
     EffectApplied,
@@ -147,8 +144,8 @@ pub enum Step {
 
 /// One round of a change line: what it was given, which verification plays again, and what it
 /// showed. A round read back from the journal holds its inputs and `shown_hash`, the hash of what
-/// it showed, and not the effects, refusals, dice, steps and memories themselves.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+/// it showed, and not the effects, refusals, dice and steps themselves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RoundRecord {
     pub round_index: u64,
     pub presence_players: u32,
@@ -165,21 +162,17 @@ pub struct RoundRecord {
     pub dice: Vec<String>,
     /// Steps off the standard order. Empty when the round followed it.
     pub extra_steps: Vec<Step>,
-    /// Lines for this round.
-    pub memories: Vec<change::MemoryLine>,
     /// The hash of what the round showed, as `hash_shown` gives it. Empty when it showed nothing.
-    #[serde(rename = "shown")]
     pub shown_hash: String,
 }
 
 impl RoundRecord {
-    /// The first 16 hex digits of the Blake2s of the round's effects, refusals, memories, dice and
-    /// steps. Empty when the round has none of them.
-    pub(crate) fn hash_shown(&self) -> String {
+    /// The first 16 hex digits of the Blake2s of the round's effects, refusals, `memories` (its
+    /// memory lines), dice and steps. Empty when the round has none of them.
+    pub(crate) fn hash_shown(&self, memories: &[change::MemoryLine]) -> String {
         let Self {
             effects,
             refused,
-            memories,
             dice,
             extra_steps,
             ..
@@ -200,27 +193,22 @@ impl RoundRecord {
 
 /// The first 16 hex digits of the Blake2s of `bytes`.
 pub(crate) fn compute_short_hash(bytes: &[u8]) -> String {
-    let tagged = compute_blake2s_tagged(bytes);
-    let hex = tagged
-        .split_once(':')
-        .map_or(tagged.as_str(), |(_, hex)| hex);
-    hex[..16].to_string()
+    let mut hex = compute_blake2s_hex(bytes);
+    hex.truncate(16);
+    hex
 }
 
 /// One change line: the save rows and entries that changed since the line before it, and the
 /// rounds that changed them, each with its own inputs and the hash of what it showed. A migrate's
-/// line has no rounds. `state_hash` is the save's hash once the rows are put in, known only while
-/// the line is committed. `check` is the line's stored state check, empty on a line of a closed
+/// line has no rounds. `check` is the line's stored state check, empty on a line of a closed
 /// bundle. `prev` and `chain` are the chain hashes before and after it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChangeRecord {
-    pub rules_rev: u64,
     pub state_rev_before: u64,
     pub state_rev_after: u64,
     pub rounds: Vec<RoundRecord>,
     pub rows: Rows,
     pub entries: Entries,
-    pub state_hash: String,
     pub check: String,
     pub prev: String,
     pub chain: String,

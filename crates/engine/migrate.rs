@@ -52,7 +52,6 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let (rows, entries) = rows::diff(&save_before, &world)?;
     let record = ChangeRecord {
-        rules_rev: store::RULES_REV,
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
         rows,

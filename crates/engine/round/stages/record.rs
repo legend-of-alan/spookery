@@ -70,7 +70,6 @@ pub(crate) fn take_round(
         fast_forward,
         dice: ledger.dice,
         extra_steps: ledger.extra_steps,
-        memories: Vec::new(),
         shown_hash: String::new(),
     }
 }

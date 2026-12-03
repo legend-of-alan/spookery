@@ -120,19 +120,13 @@ fn as_entries<'r>(row: Option<&'r serde_json::Value>, empty: &'r JsonMap) -> Opt
 /// the save does not have is `SCHEMA`.
 pub(crate) fn apply(save: Save, rows: &Rows, entries: &Entries) -> Result<Save, Reason> {
     let mut save = to_json_map(&save)?;
-    apply_json(&mut save, rows, entries)?;
-    from_json_map(save)
-}
-
-/// `apply` on the save's JSON map, for a replay that reads the save back only at a hash.
-pub(crate) fn apply_json(save: &mut JsonMap, rows: &Rows, entries: &Entries) -> Result<(), Reason> {
     for (key, value) in rows {
         let (map, row_key) = match key.split_once('.') {
             Some((store_id, row_key)) => match save.get_mut(store_id) {
                 Some(serde_json::Value::Object(store)) => (store, row_key),
                 _ => return Err(Reason::Schema),
             },
-            None => (&mut *save, key.as_str()),
+            None => (&mut save, key.as_str()),
         };
         if value.is_null() {
             map.remove(row_key);
@@ -164,23 +158,18 @@ pub(crate) fn apply_json(save: &mut JsonMap, rows: &Rows, entries: &Entries) -> 
             store.remove(row_key);
         }
     }
-    Ok(())
+    serde_json::from_value(serde_json::Value::Object(save)).map_err(|_| Reason::Schema)
 }
 
 /// `save` as a JSON map of its top-level keys.
-pub(crate) fn to_json_map(save: &Save) -> Result<JsonMap, Reason> {
+fn to_json_map(save: &Save) -> Result<JsonMap, Reason> {
     match serde_json::to_value(save) {
         Ok(serde_json::Value::Object(map)) => Ok(map),
         _ => Err(Reason::Schema),
     }
 }
 
-/// The save a JSON map of its top-level keys holds.
-pub(crate) fn from_json_map(save: JsonMap) -> Result<Save, Reason> {
-    serde_json::from_value(serde_json::Value::Object(save)).map_err(|_| Reason::Schema)
-}
-
-pub(crate) type JsonMap = serde_json::Map<String, serde_json::Value>;
+type JsonMap = serde_json::Map<String, serde_json::Value>;
 
 /// Each store of `save`, by its id.
 fn list_stores(save: &JsonMap) -> BTreeMap<&String, &JsonMap> {

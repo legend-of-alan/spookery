@@ -20,7 +20,6 @@ use crate::Reason;
 /// before a bundle whose first line has not been read yet: that line states where it starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Cursor {
-    pub(crate) rules_rev: u64,
     pub(crate) state_rev: u64,
     pub(crate) round_index: u64,
     pub(crate) chain: String,
@@ -32,9 +31,8 @@ pub(crate) struct Cursor {
 
 impl Cursor {
     /// A bundle with no line yet, which starts at `state_rev`, `round_index` and `chain`.
-    pub(crate) fn new(rules_rev: u64, state_rev: u64, round_index: u64, chain: &str) -> Self {
+    pub(crate) fn new(state_rev: u64, round_index: u64, chain: &str) -> Self {
         Self {
-            rules_rev,
             state_rev,
             round_index,
             chain: chain.to_string(),
@@ -76,31 +74,31 @@ struct StoredCheckpoint {
 
 #[derive(Default, Serialize)]
 struct StoredRound {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     presence_players: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     actors_present: Option<Vec<ActorId>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     last_round_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     intents: Vec<Intent>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     fast_forward: bool,
-    #[serde(default, skip_serializing_if = "String::is_empty", rename = "shown")]
+    #[serde(skip_serializing_if = "String::is_empty", rename = "shown")]
     shown_hash: String,
 }
 
 #[derive(Default, Serialize)]
 struct Stored {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     start: Option<Start>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     checkpoint: Option<StoredCheckpoint>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     rounds: Vec<StoredRound>,
-    #[serde(default, skip_serializing_if = "Rows::is_empty")]
+    #[serde(skip_serializing_if = "Rows::is_empty")]
     rows: Rows,
-    #[serde(default, skip_serializing_if = "Entries::is_empty")]
+    #[serde(skip_serializing_if = "Entries::is_empty")]
     entries: Entries,
 }
 
@@ -196,7 +194,7 @@ struct Read<D: Depth> {
 /// moves `cursor` past it. A record that does not follow `cursor` is `SCHEMA`.
 pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Reason> {
     let start = (!cursor.has_line).then(|| Start {
-        rules_rev: cursor.rules_rev,
+        rules_rev: crate::store::RULES_REV,
         state_rev: cursor.state_rev,
         round_index: cursor.round_index,
         chain: cursor.chain.clone(),
@@ -219,7 +217,7 @@ pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Rea
             });
         }
         Record::Change(line) => {
-            if line.state_rev_before != cursor.state_rev || line.rules_rev != cursor.rules_rev {
+            if line.state_rev_before != cursor.state_rev {
                 return Err(Reason::Schema);
             }
             let mut next = cursor.clone();
@@ -271,7 +269,8 @@ impl From<&str> for DecodeError {
 }
 
 /// The record `text` stores, after the line `cursor` has come to, with its chain hashes filled.
-/// It moves `cursor` past it.
+/// It moves `cursor` past it. On `Err`, `cursor` still names the line, as `Cursor::name_line`
+/// does.
 pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
     read::<Whole>(text, cursor)
 }
@@ -342,7 +341,6 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError
                     .ok_or("rows.round_index: not a number")?;
             }
             let line = ChangeRecord {
-                rules_rev: cursor.rules_rev,
                 state_rev_before: cursor.state_rev,
                 state_rev_after,
                 rounds,
@@ -364,24 +362,19 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError
     Ok(record)
 }
 
-/// Whether `text` is a line other engine rules wrote, which states a `rules_rev` this one refuses.
+/// Whether `text` is a bundle's first line that other engine rules wrote, which starts at a
+/// `rules_rev` this one refuses.
 fn is_other_rules_rev(text: &str) -> bool {
     #[derive(Deserialize)]
     struct Probe {
-        rules_rev: Option<u64>,
-        start: Option<ProbeStart>,
+        start: ProbeStart,
     }
     #[derive(Deserialize)]
     struct ProbeStart {
-        rules_rev: Option<u64>,
+        rules_rev: u64,
     }
-    let Ok(probe) = serde_json::from_str::<Probe>(text) else {
-        return false;
-    };
-    let rules_rev = probe
-        .rules_rev
-        .or(probe.start.and_then(|start| start.rules_rev));
-    rules_rev.is_some_and(|rev| crate::store::check_rules_rev(rev).is_err())
+    serde_json::from_str::<Probe>(text)
+        .is_ok_and(|probe| crate::store::check_rules_rev(probe.start.rules_rev).is_err())
 }
 
 /// Start `cursor` at `start` when it has read no line, which only a bundle's first line states.
@@ -391,12 +384,7 @@ fn start_bundle(start: Option<Start>, cursor: &mut Cursor) -> Result<(), DecodeE
             if crate::store::check_rules_rev(start.rules_rev).is_err() {
                 return Err(DecodeError::RulesRev);
             }
-            *cursor = Cursor::new(
-                start.rules_rev,
-                start.state_rev,
-                start.round_index,
-                &start.chain,
-            );
+            *cursor = Cursor::new(start.state_rev, start.round_index, &start.chain);
             Ok(())
         }
         (None, true) => Ok(()),
@@ -475,7 +463,6 @@ fn decode_round<D: Depth>(stored: ReadRound<D>, cursor: &mut Cursor) -> RoundRec
 pub(crate) fn read_start(text: &str) -> Option<Cursor> {
     let start = serde_json::from_str::<Read<Header>>(text).ok()?.start?;
     Some(Cursor::new(
-        start.rules_rev,
         start.state_rev,
         start.round_index,
         &start.chain,

@@ -72,21 +72,23 @@ impl Error {
 /// Parse every complete record. A torn last line is left unread. The chain is not checked.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
-    Ok(flatten_bundles(&read_bundle_records(pack)?))
+    Ok(flatten_bundles(read_bundle_records(pack)?))
 }
 
 /// Read the bundles and check that each one starts at the chain the one before it ends at.
 pub(crate) fn read_checked_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
     let bundles = read_bundle_records(pack)?;
     check_chain(pack, &bundles)?;
-    Ok(flatten_bundles(&bundles))
+    Ok(flatten_bundles(bundles))
 }
 
 /// Every record of `bundles`, in file order.
-pub(crate) fn flatten_bundles(bundles: &[(String, Vec<records::Record>)]) -> Vec<records::Record> {
+pub(crate) fn flatten_bundles(
+    bundles: Vec<(String, Vec<records::Record>)>,
+) -> Vec<records::Record> {
     bundles
-        .iter()
-        .flat_map(|(_, entries)| entries.clone())
+        .into_iter()
+        .flat_map(|(_, entries)| entries)
         .collect()
 }
 
@@ -139,15 +141,10 @@ pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<records::Record>, Err
     read_bundle_entries(&bundle, &path)
 }
 
+/// The hash of the base, which the first bundle starts its chain at.
 fn hash_base(pack: &Path) -> Result<String, Error> {
-    let base = pack.join(BASE);
-    let path = if base.exists() {
-        base
-    } else {
-        pack.join(save::FILE)
-    };
-    let bytes = fs::read(&path)
-        .map_err(|_| Error::new(&path, Reason::StoreIo, "the snapshot could not be read"))?;
+    let bytes = read_base(pack)
+        .map_err(|reason| Error::new(Path::new(BASE), reason, "the base could not be read"))?;
     Ok(compute_blake2s_tagged(&bytes))
 }
 
@@ -183,8 +180,7 @@ pub(crate) fn read_bundle_entries(
 
 /// The stored lines of the bundle `bundle` at `path`, each with its newline and its state check,
 /// which is empty in a closed bundle. A torn end is not included.
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn read_bundle_lines(bundle: &str, path: &Path) -> Result<Vec<(String, String)>, Error> {
+pub(crate) fn read_bundle_lines(bundle: &str, path: &Path) -> Result<Vec<(String, String)>, Error> {
     if bundle.ends_with(OPEN) {
         return Ok(read_open_lines(bundle, path)?.0);
     }
@@ -232,12 +228,12 @@ fn decode_line(
     stored: &str,
     cursor: &mut Cursor,
 ) -> Result<records::Record, Error> {
-    let line = cursor.name_line(at);
-    line::decode(stored, cursor).map_err(|error| name_line_error(bundle, &line, error))
+    line::decode(stored, cursor).map_err(|error| name_line_error(bundle, cursor, at, error))
 }
 
-/// The journal error of `line` of `bundle`, which does not read.
-fn name_line_error(bundle: &str, line: &str, error: DecodeError) -> Error {
+/// The journal error of the line at 0-based `at` of `bundle`, which follows `cursor` and does not
+/// read.
+fn name_line_error(bundle: &str, cursor: &Cursor, at: usize, error: DecodeError) -> Error {
     match error {
         DecodeError::RulesRev => Error::new(
             Path::new(bundle),
@@ -247,7 +243,7 @@ fn name_line_error(bundle: &str, line: &str, error: DecodeError) -> Error {
         DecodeError::Diverged(detail) => Error::new(
             Path::new(bundle),
             Reason::JournalDiverged,
-            &format!("{line}: {detail}"),
+            &format!("{}: {detail}", cursor.name_line(at)),
         ),
     }
 }
@@ -303,8 +299,7 @@ pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
         .join(format!("bundle-{index:04}{OPEN}"))
 }
 
-/// The bundles under `state/journal`, in index order, a closed one over an open one. A bundle in
-/// the uncompressed JSONL of older rules is refused.
+/// The bundles under `state/journal`, in index order, a closed one over an open one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, Error> {
     let dir = pack.join("state/journal");
@@ -324,13 +319,6 @@ pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, Error> {
         let entry = entry.map_err(|_| unreadable())?;
         let bundle = entry.file_name();
         let bundle = bundle.to_string_lossy().into_owned();
-        if bundle.starts_with("bundle-") && bundle.ends_with(".jsonl") {
-            return Err(Error::new(
-                &entry.path(),
-                Reason::RulesRevMismatch,
-                "written by older rules",
-            ));
-        }
         let Some(index) = parse_bundle_index(&bundle) else {
             continue;
         };
@@ -362,13 +350,9 @@ mod tests {
 
     #[test]
     fn old_unknown_and_misplaced_lines_and_an_old_latest_checkpoint_ref_are_refused() {
-        for old in [
-            r#"{"kind":"change","rules_rev":38,"state_rev_before":0}"#,
-            r#"{"start":{"rules_rev":38,"state_rev":0,"round_index":0,"chain":""}}"#,
-        ] {
-            let refused = line::decode(old, &mut Cursor::default()).unwrap_err();
-            assert!(matches!(refused, DecodeError::RulesRev), "{old}");
-        }
+        let old = r#"{"start":{"rules_rev":38,"state_rev":0,"round_index":0,"chain":""}}"#;
+        let refused = line::decode(old, &mut Cursor::default()).unwrap_err();
+        assert!(matches!(refused, DecodeError::RulesRev), "{old}");
         let start = r#""start":{"rules_rev":39,"state_rev":0,"round_index":0,"chain":""}"#;
         for (stored, word) in [
             (format!(r#"{{{start},"tick":1}}"#), "tick"),
@@ -397,11 +381,6 @@ mod tests {
         .unwrap();
         assert_eq!(
             refs::read_latest_checkpoint_ref(&pack).unwrap_err().reason,
-            Reason::RulesRevMismatch
-        );
-        fs::write(pack.join("state/journal/bundle-0000.jsonl"), "{}\n").unwrap();
-        assert_eq!(
-            list_bundles(&pack).unwrap_err().reason,
             Reason::RulesRevMismatch
         );
         let _ = fs::remove_dir_all(&pack);

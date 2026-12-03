@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{apply_record, Error};
+use super::{apply_record, read_base, Error};
 use crate::game::Save;
 use crate::loader;
 use crate::session;
@@ -35,8 +35,7 @@ pub(crate) fn build_verification<Lock>(
     if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
         return Ok(None);
     }
-    let read_base = || Ok(journal::read_base(root)?);
-    let Some(stretch) = find(root, verified_ref.as_ref(), read_base)? else {
+    let Some(stretch) = find(root, verified_ref.as_ref(), None)? else {
         return Ok(None);
     };
     let Some(records::Record::Change(tip)) = stretch.lines.last() else {
@@ -70,12 +69,13 @@ fn is_boundary(line: &ChangeRecord, verified_ref: Option<&VerifiedRef>) -> bool 
 }
 
 /// The lines past the last one `is_boundary` names, and the save they start from, rebuilt by
-/// rows from the checkpoint before them, or from `read_base` when there is none. `None` when no
-/// line is past it. It reads the journal backward and stops at that checkpoint.
+/// rows from the checkpoint before them, or, when there is none, from the base `read_base` gives
+/// for `from`. `None` when no line is past it. It reads the journal backward and stops at that
+/// checkpoint.
 pub(crate) fn find(
     root: &Path,
     verified_ref: Option<&VerifiedRef>,
-    read_base: impl FnOnce() -> Result<Vec<u8>, Error>,
+    from: Option<&Path>,
 ) -> Result<Option<Stretch>, Error> {
     let mut lines: Vec<records::Record> = Vec::new();
     let mut lines_before: Vec<records::Record> = Vec::new();
@@ -124,7 +124,7 @@ pub(crate) fn find(
     }
     let start_bytes = match start_bytes {
         Some(bytes) => bytes,
-        None => read_base()?,
+        None => read_base(root, from)?,
     };
     let mut save = save::parse_bytes(&start_bytes)?;
     for entry in lines_before.iter().rev() {

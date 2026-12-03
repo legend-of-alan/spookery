@@ -7,6 +7,8 @@ use crate::store::bundle;
 use crate::store::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
 use crate::store::journal;
 use crate::store::lock::WriteGuard;
+use crate::store::records::CheckpointRecord;
+use crate::store::save;
 use crate::Reason;
 
 /// Run by `lock::take` before the writer reads a pack that a crash may have left mid-commit.
@@ -24,26 +26,31 @@ pub(crate) fn recover(root: &Path, write: &WriteGuard) -> Result<(), Reason> {
 pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(), Reason> {
     let mut failed = Ok(());
     for bundle in list_open_bundles(root) {
-        if journal::read_trailing_checkpoint(&bundle).is_none() {
+        let Some(checkpoint) = journal::read_trailing_checkpoint(&bundle) else {
             continue;
-        }
-        if let Err(reason) = close_one(root, &bundle) {
+        };
+        if let Err(reason) = close_one(root, &bundle, &checkpoint) {
             failed = Err(reason);
         }
     }
     failed
 }
 
-fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
+/// Close `bundle`, which ends in `checkpoint`, once the save and the checkpoint file both hold
+/// the save it stamps.
+fn close_one(root: &Path, bundle: &Path, checkpoint: &CheckpointRecord) -> Result<(), Reason> {
     let name = bundle.file_name().unwrap_or_default().to_string_lossy();
     let lines = journal::read_bundle_lines(&name, bundle).map_err(|error| error.reason)?;
-    let text: String = lines.into_iter().map(|(stored, _)| stored).collect();
-    let bytes = text.into_bytes();
+    let bytes: Vec<u8> = (lines.into_iter())
+        .flat_map(|(stored, _)| stored.into_bytes())
+        .collect();
     let gz = bundle.with_file_name(name.replace(journal::OPEN, journal::CLOSED));
     if matches_gz(&gz, &bytes) {
         return remove_open_bundle(bundle);
     }
-    if !journal::has_saved_checkpoint(root, bundle) || !matches_checkpoint(root, bundle) {
+    let checkpoint_path = journal::build_checkpoint_path(root, checkpoint.state_rev);
+    let is_stored = |path: &Path| journal::hashes_to(path, &checkpoint.state_hash);
+    if !is_stored(&root.join(save::FILE)) || !is_stored(&checkpoint_path) {
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");
@@ -52,14 +59,6 @@ fn close_one(root: &Path, bundle: &Path) -> Result<(), Reason> {
     fsync_file(&tmp)?;
     rename(&tmp, &gz)?;
     remove_open_bundle(bundle)
-}
-
-fn matches_checkpoint(root: &Path, bundle: &Path) -> bool {
-    let Some(checkpoint) = journal::read_trailing_checkpoint(bundle) else {
-        return false;
-    };
-    let checkpoint_path = journal::build_checkpoint_path(root, checkpoint.state_rev);
-    journal::hashes_to(&checkpoint_path, &checkpoint.state_hash)
 }
 
 fn matches_gz(gz: &Path, text: &[u8]) -> bool {
