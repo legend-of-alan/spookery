@@ -21,7 +21,7 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
     output
 }
 
-/// What `round`, which played `queue`, showed and its record, for the caller to commit.
+/// What `round` showed after playing `queue`, and its record for the caller to commit.
 pub(crate) fn run(
     round: &mut round::Round<'_>,
     time: round::Time,
