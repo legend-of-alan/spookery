@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::ecs;
 use crate::game::{change, RowKey, Save};
-use crate::hash::compute_blake2s_hex;
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
@@ -188,15 +187,8 @@ impl RoundRecord {
         }
         let shown = (effects, refused, memories, dice, extra_steps);
         let bytes = serde_json::to_vec(&shown).expect("a round's output serializes");
-        compute_short_hash(&bytes)
+        crate::hash::compute_short_hash(&bytes)
     }
-}
-
-/// The first 16 hex digits of the Blake2s of `bytes`.
-pub(crate) fn compute_short_hash(bytes: &[u8]) -> String {
-    let mut hex = compute_blake2s_hex(bytes);
-    hex.truncate(16);
-    hex
 }
 
 /// One change line: the save rows and entries that changed since the line before it, and the

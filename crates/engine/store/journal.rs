@@ -88,7 +88,7 @@ pub(crate) fn flatten_bundles(
 ) -> Vec<records::Record> {
     bundles
         .into_iter()
-        .flat_map(|(_, entries)| entries)
+        .flat_map(|(_, records)| records)
         .collect()
 }
 
@@ -99,8 +99,8 @@ pub(crate) fn check_chain(
     bundles: &[(String, Vec<records::Record>)],
 ) -> Result<(), Error> {
     let mut prev = (String::new(), hash_base(pack)?);
-    for (bundle, entries) in bundles {
-        let Some(first) = entries.first() else {
+    for (bundle, records) in bundles {
+        let Some(first) = records.first() else {
             continue;
         };
         if first.prev() != prev.1 {
@@ -111,7 +111,7 @@ pub(crate) fn check_chain(
                 "the record does not follow the previous hash",
             ));
         }
-        let last = entries.last().expect("a bundle with a first record");
+        let last = records.last().expect("a bundle with a first record");
         prev = (bundle.clone(), last.chain().to_string());
     }
     Ok(())
@@ -121,7 +121,7 @@ pub(crate) fn check_chain(
 /// it and the save's `round_index`. The save alone answers when the journal was deleted. A journal
 /// that cannot be read is an error even when the save answers.
 pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, Error> {
-    let checkpoint_ref = refs::read_latest_checkpoint_ref(pack)?;
+    let checkpoint_ref = refs::read_latest_checkpoint(pack)?;
     let is_round = |record: &records::Record| match record {
         records::Record::Change(line) => !line.rounds.is_empty(),
         records::Record::Checkpoint(_) => false,
@@ -138,7 +138,7 @@ pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<records::Record>, Err
         return Ok(Vec::new());
     };
     let bundle = path.file_name().unwrap_or_default().to_string_lossy();
-    read_bundle_entries(&bundle, &path)
+    read_one_bundle(&bundle, &path)
 }
 
 /// The hash of the base, which the first bundle starts its chain at.
@@ -154,28 +154,25 @@ pub(crate) fn read_bundle_records(
 ) -> Result<Vec<(String, Vec<records::Record>)>, Error> {
     let mut out = Vec::new();
     for (bundle, path) in list_bundles(pack)? {
-        let entries = read_bundle_entries(&bundle, &path)?;
-        out.push((bundle, entries));
+        let records = read_one_bundle(&bundle, &path)?;
+        out.push((bundle, records));
     }
     Ok(out)
 }
 
 /// The records of the one bundle `bundle` at `path`, in file order, each change line of an open
 /// bundle with its state check. A torn end is not included.
-pub(crate) fn read_bundle_entries(
-    bundle: &str,
-    path: &Path,
-) -> Result<Vec<records::Record>, Error> {
+pub(crate) fn read_one_bundle(bundle: &str, path: &Path) -> Result<Vec<records::Record>, Error> {
     let mut cursor = Cursor::default();
-    let mut entries = Vec::new();
+    let mut records = Vec::new();
     for (at, (stored, check)) in read_bundle_lines(bundle, path)?.into_iter().enumerate() {
-        let mut entry = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
-        if let records::Record::Change(record) = &mut entry {
-            record.check = check;
+        let mut record = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
+        if let records::Record::Change(line) = &mut record {
+            line.check = check;
         }
-        entries.push(entry);
+        records.push(record);
     }
-    Ok(entries)
+    Ok(records)
 }
 
 /// The stored lines of the bundle `bundle` at `path`, each with its newline and its state check,
@@ -266,7 +263,7 @@ pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<CheckpointRecord> 
     if bundle.ends_with(OPEN) && !bundle::ends_with_checkpoint(&fs::read(path).ok()?) {
         return None;
     }
-    match read_bundle_entries(&bundle, path).ok()?.pop()? {
+    match read_one_bundle(&bundle, path).ok()?.pop()? {
         records::Record::Checkpoint(record) => Some(record),
         records::Record::Change(_) => None,
     }

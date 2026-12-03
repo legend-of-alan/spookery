@@ -107,18 +107,18 @@ fn commit_line(
             return Err(Reason::JournalDiverged);
         }
     }
-    let mut entries = vec![records::Record::Change(record)];
+    let mut records = vec![records::Record::Change(record)];
     if checkpoint {
-        entries.push(records::build_checkpoint(
+        records.push(records::build_checkpoint(
             world.round_index,
             world.state_rev,
             &state_hash,
         ));
     }
-    let payload = tip::commit(&mut entries, &state_hash, &mut tip)?;
+    let payload = tip::encode_lines(&mut records, &state_hash, &mut tip)?;
     let mut journal_path = append_to_bundle(root, &tip.path, &payload, write_guard)?;
     pending.restart_after(world.state_rev, header, &state_hash);
-    if let [_, records::Record::Checkpoint(committed)] = entries.as_slice() {
+    if let [_, records::Record::Checkpoint(committed)] = records.as_slice() {
         let end_result = store_checkpoint(root, &save_bytes, committed, write_guard)
             .and_then(|()| close_checkpointed(root, write_guard));
         if warn_if_left_open(end_result) {
@@ -144,8 +144,8 @@ pub(crate) fn commit_migrate(
     warn_if_left_open(close_checkpointed(root, &write_guard));
     let mut tip = tip::read(root, record.state_rev_before, world.round_index)
         .map_err(|error| error.reason)?;
-    let mut entries = [records::Record::Change(record)];
-    let payload = tip::commit(&mut entries, &state_hash, &mut tip)?;
+    let mut records = [records::Record::Change(record)];
+    let payload = tip::encode_lines(&mut records, &state_hash, &mut tip)?;
     append_to_bundle(root, &tip.path, &payload, &write_guard)?;
     if let Some(bytes) = restored_save {
         write_atomic(&root.join(save::FILE), bytes)?;
@@ -220,7 +220,7 @@ fn store_checkpoint(
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
-    let json = serde_json::to_string(&refs::LatestCheckpointRef {
+    let json = serde_json::to_string(&refs::LatestCheckpoint {
         rules_rev: crate::store::RULES_REV,
         state_rev,
         round_index: checkpoint.round_index,
@@ -301,7 +301,7 @@ mod tests {
         durability::injected_fault::arm(".jsonl.gz.tmp");
         play_round(&mut session, 1);
         let open_records = crate::store::journal::read_open_records(&root).unwrap();
-        let round_rev = open_records.iter().rev().find_map(|entry| match entry {
+        let round_rev = open_records.iter().rev().find_map(|record| match record {
             crate::store::records::Record::Change(record) => Some(record.state_rev_after),
             crate::store::records::Record::Checkpoint(_) => None,
         });
@@ -314,10 +314,10 @@ mod tests {
         play_round(&mut session, 2);
         let bundles = crate::store::journal::read_bundle_records(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
-        for (bundle, entries) in &bundles {
-            let checkpoints = entries
+        for (bundle, records) in &bundles {
+            let checkpoints = records
                 .iter()
-                .filter(|entry| matches!(entry, crate::store::records::Record::Checkpoint(_)))
+                .filter(|record| matches!(record, crate::store::records::Record::Checkpoint(_)))
                 .count();
             assert_eq!(checkpoints, 1, "{bundle}");
         }
@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(count_checkpoints(second_entries), 0, "{second_bundle}");
         assert!(second_entries
             .iter()
-            .any(|entry| { entry.round_index() == Some(3) && entry.changes_state() }));
+            .any(|record| { record.round_index() == Some(3) && record.changes_state() }));
         let saved = fs::read(root.join("state/save.yaml")).unwrap();
         let kept = crate::store::records::find_latest_checkpoint(first_entries).unwrap();
         assert_eq!(crate::hash::compute_blake2s_tagged(&saved), kept.state_hash);
@@ -384,10 +384,10 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    fn count_checkpoints(entries: &[crate::store::records::Record]) -> usize {
-        entries
+    fn count_checkpoints(records: &[crate::store::records::Record]) -> usize {
+        records
             .iter()
-            .filter(|entry| matches!(entry, crate::store::records::Record::Checkpoint(_)))
+            .filter(|record| matches!(record, crate::store::records::Record::Checkpoint(_)))
             .count()
     }
 

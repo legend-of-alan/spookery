@@ -96,9 +96,7 @@ fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
 /// Write a fresh dice seed into `save.yaml` when it has none and the journal is still empty,
 /// so the first round, and replay from the base save, roll from it. A seed already there stays.
 pub(crate) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    if refs::read_latest_checkpoint_ref(pack)?.is_some()
-        || journal::find_open_bundle(pack).is_some()
-    {
+    if refs::read_latest_checkpoint(pack)?.is_some() || journal::find_open_bundle(pack).is_some() {
         return Ok(());
     }
     let save_path = pack.join(save::FILE);
@@ -143,8 +141,8 @@ pub(crate) fn load_tip_unchecked(
 /// came before it put the checkpoint back. Putting that line's rows in gives the same save from
 /// `text` as from the checkpoint.
 fn is_left_by_migrate(pack: &Path, text: &str, state_rev: u64) -> Result<bool, replay::Error> {
-    let entries = journal::read_records(pack)?;
-    let migrate = entries.iter().find_map(|entry| match entry {
+    let records = journal::read_records(pack)?;
+    let migrate = records.iter().find_map(|record| match record {
         records::Record::Change(line)
             if line.state_rev_before == state_rev && line.rounds.is_empty() =>
         {
@@ -169,7 +167,7 @@ fn is_left_by_migrate(pack: &Path, text: &str, state_rev: u64) -> Result<bool, r
 }
 
 fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint_ref(pack)? else {
+    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint(pack)? else {
         return Ok(());
     };
     let save_path = pack.join(save::FILE);
@@ -199,9 +197,9 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
         Err(Reason::NotInSpec) => {}
         Err(reason) => return Err(reason.into()),
     }
-    let entries = journal::read_records(pack)?;
+    let records = journal::read_records(pack)?;
     let report =
-        replay::apply_journal(pack, &entries, None, Some(latest_checkpoint_ref.state_rev))?;
+        replay::apply_journal(pack, &records, None, Some(latest_checkpoint_ref.state_rev))?;
     if hash::compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
         return Err(replay::build_checkpoint_divergence(
             latest_checkpoint_ref.state_rev,

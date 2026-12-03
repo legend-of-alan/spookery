@@ -16,7 +16,7 @@ pub(crate) const VERIFIED_REF: &str = "state/journal/verified_ref.json";
 
 /// The latest checkpoint, written beside the bundles so startup can skip them.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct LatestCheckpointRef {
+pub(crate) struct LatestCheckpoint {
     /// A file whose `rules_rev` is missing or not `RULES_REV` is refused as `RULES_REV_MISMATCH`.
     pub rules_rev: u64,
     pub state_rev: u64,
@@ -25,9 +25,7 @@ pub(crate) struct LatestCheckpointRef {
     pub chain: String,
 }
 
-pub(crate) fn read_latest_checkpoint_ref(
-    pack: &Path,
-) -> Result<Option<LatestCheckpointRef>, Error> {
+pub(crate) fn read_latest_checkpoint(pack: &Path) -> Result<Option<LatestCheckpoint>, Error> {
     let path = pack.join(LATEST_CHECKPOINT_REF);
     if !path.is_file() {
         return Ok(None);
@@ -49,7 +47,7 @@ pub(crate) fn read_latest_checkpoint_ref(
 }
 
 /// The last line a verification passed, or `None` when none has.
-pub(crate) fn read_verified_ref(pack: &Path) -> Result<Option<records::VerifiedRef>, Error> {
+pub(crate) fn read_verified(pack: &Path) -> Result<Option<records::VerifiedRef>, Error> {
     let path = pack.join(VERIFIED_REF);
     if !path.is_file() {
         return Ok(None);
@@ -66,7 +64,7 @@ pub(crate) fn is_edit_of_latest_checkpoint(
     state_rev: u64,
     bytes: &[u8],
 ) -> Result<bool, Error> {
-    Ok(read_latest_checkpoint_ref(pack)?.is_some_and(|latest| {
+    Ok(read_latest_checkpoint(pack)?.is_some_and(|latest| {
         latest.state_rev == state_rev && latest.state_hash != compute_blake2s_tagged(bytes)
     }))
 }
@@ -86,7 +84,7 @@ mod tests {
         let pack = crate::testing::copy_pack("docks", "other-rules-checkpoint-ref");
         let path = pack.join(LATEST_CHECKPOINT_REF);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let older = LatestCheckpointRef {
+        let older = LatestCheckpoint {
             rules_rev: store::RULES_REV - 1,
             state_rev: 1,
             round_index: 1,
@@ -94,7 +92,7 @@ mod tests {
             chain: String::new(),
         };
         fs::write(&path, serde_json::to_string(&older).unwrap()).unwrap();
-        let refused = read_latest_checkpoint_ref(&pack).unwrap_err();
+        let refused = read_latest_checkpoint(&pack).unwrap_err();
         assert_eq!(refused.reason, Reason::RulesRevMismatch);
         let _ = fs::remove_dir_all(&pack);
     }

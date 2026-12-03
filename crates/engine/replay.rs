@@ -52,8 +52,8 @@ impl DivergenceKind {
 }
 
 impl From<&records::Record> for DivergenceKind {
-    fn from(entry: &records::Record) -> Self {
-        match entry {
+    fn from(record: &records::Record) -> Self {
+        match record {
             records::Record::Change(_) => Self::Change,
             records::Record::Checkpoint(_) => Self::Checkpoint,
         }
@@ -195,12 +195,12 @@ pub(crate) fn build_checkpoint_divergence(
     )
 }
 
-/// Replay the journal's `entries` from the base by their rows. `from` is a directory whose
-/// `state/save.yaml` replaces the base. `until` ignores entries with a later `state_rev`, so a
+/// Replay the journal's `records` from the base by their rows. `from` is a directory whose
+/// `state/save.yaml` replaces the base. `until` ignores records with a later `state_rev`, so a
 /// live host cannot race a verify.
 pub(crate) fn apply_journal(
     pack: &Path,
-    entries: &[records::Record],
+    records: &[records::Record],
     from: Option<&Path>,
     until: Option<u64>,
 ) -> Result<Report, Error> {
@@ -211,22 +211,22 @@ pub(crate) fn apply_journal(
     let base = save::parse_bytes(&base_bytes)?;
     let base_rev = base.state_rev;
     let until_state_rev = until.unwrap_or_else(|| {
-        entries
+        records
             .iter()
             .map(records::Record::state_rev_after)
             .max()
             .unwrap_or(base_rev)
     });
-    check_sequence(entries, until_state_rev, &base_bytes)?;
+    check_sequence(records, until_state_rev, &base_bytes)?;
     let mut applied = 0u64;
     let mut now = base;
-    for entry in entries {
-        let rev = entry.state_rev_after();
+    for record in records {
+        let rev = record.state_rev_after();
         if rev <= base_rev || rev > until_state_rev {
             continue;
         }
-        now = apply_record(now, entry)?;
-        if entry.changes_state() {
+        now = apply_record(now, record)?;
+        if record.changes_state() {
             applied += 1;
         }
     }
@@ -295,12 +295,12 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
 pub(crate) fn apply_open_records(
     session: session::Session<()>,
 ) -> Result<(session::Session<()>, bool), Error> {
-    let entries = journal::read_open_records(session.root())?;
+    let records = journal::read_open_records(session.root())?;
     let root = session.root().to_path_buf();
     let (mut now, defs) = session.into_instance().into_parts();
     let base_rev = now.state_rev;
     let mut applied = false;
-    for record in &entries {
+    for record in &records {
         if record.state_rev_after() <= base_rev {
             continue;
         }
@@ -331,15 +331,15 @@ impl From<crate::store::journal::Error> for Error {
 }
 
 /// Each line that moves `state_rev` up to `cap` follows the one before it, with no gap.
-fn check_sequence(entries: &[records::Record], cap: u64, base_bytes: &[u8]) -> Result<(), Error> {
-    let mut changes: Vec<&records::Record> = (entries.iter())
-        .filter(|entry| entry.changes_state() && entry.state_rev_after() <= cap)
+fn check_sequence(records: &[records::Record], cap: u64, base_bytes: &[u8]) -> Result<(), Error> {
+    let mut changes: Vec<&records::Record> = (records.iter())
+        .filter(|record| record.changes_state() && record.state_rev_after() <= cap)
         .collect();
-    changes.sort_by_key(|entry| entry.state_rev_after());
+    changes.sort_by_key(|record| record.state_rev_after());
     let mut expected = None;
-    for entry in changes {
-        let rev = entry.state_rev_after();
-        let before = entry.state_rev_before();
+    for record in changes {
+        let rev = record.state_rev_after();
+        let before = record.state_rev_before();
         if expected.is_some_and(|expected| before != expected) {
             let missing = expected.unwrap_or_default() + 1;
             return Err(Divergence::new(
@@ -353,9 +353,9 @@ fn check_sequence(entries: &[records::Record], cap: u64, base_bytes: &[u8]) -> R
         }
         if before >= rev {
             return Err(Divergence::new(
-                entry.into(),
+                record.into(),
                 rev,
-                entry.round_index(),
+                record.round_index(),
                 "state_rev differed",
             )
             .with_replayed_bytes(base_bytes.to_vec())
@@ -366,10 +366,10 @@ fn check_sequence(entries: &[records::Record], cap: u64, base_bytes: &[u8]) -> R
     Ok(())
 }
 
-/// `save` with `entry` replayed: a change line's rows put in and its `state_rev` checked, and on a
+/// `save` with `record` replayed: a change line's rows put in and its `state_rev` checked, and on a
 /// line of the open bundle its state check, or a checkpoint's hash checked. No rule runs.
-pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, Error> {
-    match entry {
+pub(crate) fn apply_record(save: Save, record: &records::Record) -> Result<Save, Error> {
+    match record {
         records::Record::Change(record) => {
             if save.state_rev != record.state_rev_before {
                 let bytes = save::emit(&save)?.into_bytes();

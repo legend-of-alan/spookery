@@ -82,7 +82,7 @@ pub mod journal {
 
     use crate::store::journal::tip::{self, Tip};
     use crate::store::journal::{
-        read_base, read_bundle_entries, read_bundle_lines, read_bundle_records, Error,
+        read_base, read_bundle_lines, read_bundle_records, read_one_bundle, Error,
     };
     use crate::Reason;
 
@@ -93,12 +93,12 @@ pub mod journal {
 
     /// Keys of every round record, such as `round-0001`, in order.
     pub fn list_round_keys(pack: &Path) -> Vec<String> {
-        let Ok(entries) = read_records(pack) else {
+        let Ok(records) = read_records(pack) else {
             return Vec::new();
         };
-        let mut keys: Vec<String> = entries
+        let mut keys: Vec<String> = records
             .iter()
-            .filter(|entry| matches!(entry, Record::Change(line) if !line.rounds.is_empty()))
+            .filter(|record| matches!(record, Record::Change(line) if !line.rounds.is_empty()))
             .map(format_record_key)
             .collect();
         keys.sort();
@@ -108,10 +108,10 @@ pub mod journal {
     /// The stored line for a record key such as `round-0001` or `migrate-0002`, without a newline.
     pub fn read_record_line(pack: &Path, key: &str) -> Result<String, Error> {
         for (bundle, path) in list_bundles(pack)? {
-            let entries = read_bundle_entries(&bundle, &path)?;
+            let records = read_one_bundle(&bundle, &path)?;
             let lines = read_bundle_lines(&bundle, &path)?;
-            for (entry, (stored, _)) in entries.iter().zip(lines) {
-                if format_record_key(entry) == key {
+            for (record, (stored, _)) in records.iter().zip(lines) {
+                if format_record_key(record) == key {
                     return Ok(stored.trim_end().to_string());
                 }
             }
@@ -125,8 +125,11 @@ pub mod journal {
 
     /// The bundle a logical record lives in, so a test can edit that line.
     pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, Error> {
-        for (bundle, entries) in read_bundle_records(pack)? {
-            if entries.iter().any(|entry| format_record_key(entry) == key) {
+        for (bundle, records) in read_bundle_records(pack)? {
+            if records
+                .iter()
+                .any(|record| format_record_key(record) == key)
+            {
                 return Ok(pack.join("state/journal").join(bundle));
             }
         }
@@ -155,9 +158,9 @@ pub mod journal {
     pub fn rewrite_open_line(pack: &Path, key: &str, edit: impl FnOnce(&mut Record)) {
         let path = find_bundle(pack, key).unwrap_or_else(|err| panic!("{}", err.detail));
         let mut edit = Some(edit);
-        let encoded = commit_bundle_again(pack, &path, |entry| {
-            if format_record_key(entry) == key {
-                (edit.take().expect("one line has the key"))(entry);
+        let encoded = commit_bundle_again(pack, &path, |record| {
+            if format_record_key(record) == key {
+                (edit.take().expect("one line has the key"))(record);
             }
         });
         fs::write(&path, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
@@ -194,17 +197,16 @@ pub mod journal {
     /// holds them, with the save hash each was committed with.
     fn commit_bundle_again(pack: &Path, path: &Path, mut edit: impl FnMut(&mut Record)) -> Vec<u8> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        let entries =
-            read_bundle_entries(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
-        let state_hashes = list_state_hashes(pack, &entries);
+        let records = read_one_bundle(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let state_hashes = list_state_hashes(pack, &records);
         let (first, _) = &read_bundle_lines(&bundle, path).unwrap()[0];
         let start = crate::store::line::read_start(first.trim_end()).expect("a start");
         let mut tip = Tip::new(path.to_path_buf(), start);
         let mut encoded = Vec::new();
-        for (mut entry, state_hash) in entries.into_iter().zip(state_hashes) {
-            edit(&mut entry);
-            let entry = std::slice::from_mut(&mut entry);
-            encoded.extend(tip::commit(entry, &state_hash, &mut tip).expect("encode"));
+        for (mut record, state_hash) in records.into_iter().zip(state_hashes) {
+            edit(&mut record);
+            let record = std::slice::from_mut(&mut record);
+            encoded.extend(tip::encode_lines(record, &state_hash, &mut tip).expect("encode"));
         }
         encoded
     }
@@ -212,7 +214,7 @@ pub mod journal {
     /// The records of the bundle at `path`, in file order.
     pub fn read_bundle(path: &Path) -> Vec<Record> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        read_bundle_entries(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail))
+        read_one_bundle(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail))
     }
 
     /// The stored text of the open bundle at `path`, as JSONL.
@@ -222,9 +224,9 @@ pub mod journal {
         lines.into_iter().map(|(stored, _)| stored).collect()
     }
 
-    /// The save hash each of `entries` was committed with, by replaying the journal's rows from
+    /// The save hash each of `records` was committed with, by replaying the journal's rows from
     /// the base.
-    fn list_state_hashes(pack: &Path, entries: &[Record]) -> Vec<String> {
+    fn list_state_hashes(pack: &Path, records: &[Record]) -> Vec<String> {
         let mut save = crate::store::save::parse_bytes(&read_base(pack).unwrap()).unwrap();
         let mut by_chain = std::collections::BTreeMap::new();
         for record in read_records(pack).unwrap() {
@@ -239,9 +241,9 @@ pub mod journal {
                 compute_blake2s_tagged(yaml.as_bytes()),
             );
         }
-        entries
+        records
             .iter()
-            .map(|entry| by_chain[entry.chain()].clone())
+            .map(|record| by_chain[record.chain()].clone())
             .collect()
     }
 }

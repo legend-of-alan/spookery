@@ -15,7 +15,7 @@ use crate::Reason;
 /// chain and the save's hash once it is put in, as 16 hex digits.
 pub(crate) fn compute_check(chain: &str, state_hash: &str) -> String {
     let bytes = [chain.as_bytes(), &[0], state_hash.as_bytes()].concat();
-    crate::store::records::compute_short_hash(&bytes)
+    crate::hash::compute_short_hash(&bytes)
 }
 
 /// How much of the bundle text before a line it deflates against: deflate's whole window.
@@ -31,7 +31,7 @@ pub(crate) fn encode_open_line(
 ) -> Result<Vec<u8>, Reason> {
     let check = parse_check(check).ok_or(Reason::Schema)?;
     let mut deflate = Compress::new(Compression::new(6), false);
-    let dictionary = build_dictionary(text);
+    let dictionary = take_window(text);
     if !dictionary.is_empty() {
         deflate
             .set_dictionary(dictionary)
@@ -71,7 +71,7 @@ pub(crate) fn decode_open_lines(bytes: &[u8]) -> Result<(Vec<(String, String)>, 
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        let line = inflate(&mut inflater, build_dictionary(&text), &payload[8..])
+        let line = inflate(&mut inflater, take_window(&text), &payload[8..])
             .ok_or_else(|| format!("line {}: it does not inflate", lines.len() + 1))?;
         let is_line = line.ends_with(b"\n") && !line[..line.len() - 1].contains(&b'\n');
         let line = String::from_utf8(line)
@@ -135,7 +135,7 @@ pub fn gunzip_bytes(bytes: &[u8]) -> Result<Vec<u8>, Reason> {
 }
 
 /// The last `WINDOW` bytes of `before`, the bundle text a line deflates against.
-fn build_dictionary(before: &[u8]) -> &[u8] {
+fn take_window(before: &[u8]) -> &[u8] {
     &before[before.len().saturating_sub(WINDOW)..]
 }
 

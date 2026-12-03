@@ -24,9 +24,9 @@ pub struct Report {
     pub unverified_rounds: Option<(u64, u64)>,
 }
 
-/// The journal tip before the migrate, the instance the migrate changes, and the save bytes to put
-/// back in `save.yaml` after it.
-struct Tip {
+/// What a migrate starts from: the save at the journal tip before it, the instance it changes, and
+/// the save bytes to put back in `save.yaml` after it.
+struct Source {
     save_before: Save,
     instance: game::Instance,
     restored_save: Option<Vec<u8>>,
@@ -38,11 +38,11 @@ struct Tip {
 pub fn pack(pack: &Path) -> Result<Report, Reason> {
     let guard = lock::take(pack)?;
     startup::choose_seed(pack, &guard)?;
-    let Tip {
+    let Source {
         save_before,
         mut instance,
         restored_save,
-    } = load_tip(pack, &guard)?;
+    } = load_source(pack, &guard)?;
     let pack_rev = loader::hash(pack)?;
     let (defs, mut world) = instance.split_mut();
     world.bump_state_rev()?;
@@ -59,15 +59,15 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
         ..ChangeRecord::default()
     };
     store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
-    let entries = journal::read_records(pack).map_err(|error| error.reason)?;
-    let unverified_rounds = verification::read_unverified_rounds(pack, &entries)?;
+    let records = journal::read_records(pack).map_err(|error| error.reason)?;
+    let unverified_rounds = verification::read_unverified_rounds(pack, &records)?;
     Ok(Report { unverified_rounds })
 }
 
-/// The tip to migrate. A hand edit of the latest checkpoint is migrated from that checkpoint to
-/// the edit, and one with rounds in the open bundle past it is refused, because the tip does not
-/// hold it.
-fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Tip, replay::Error> {
+/// The source to migrate, at the journal tip. A hand edit of the latest checkpoint is migrated from
+/// that checkpoint to the edit, and one with rounds in the open bundle past it is refused, because
+/// the tip does not hold it.
+fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = save::parse_bytes(&bytes)?;
     let is_hand_edit = refs::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
@@ -98,7 +98,7 @@ fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Tip, replay::Error> {
     } else {
         build_starting_instance(&instance)?
     };
-    Ok(Tip {
+    Ok(Source {
         save_before: save::parse_bytes(&before_bytes)?,
         instance,
         restored_save,

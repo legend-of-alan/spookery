@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{apply_record, read_base, Error};
+use super::{apply_record, Error};
 use crate::game::Save;
 use crate::loader;
 use crate::session;
@@ -30,7 +30,7 @@ pub(crate) fn build_verification<Lock>(
     if loader::hash(root)? != *pack_rev {
         return Ok(None);
     }
-    let verified_ref = refs::read_verified_ref(root)?;
+    let verified_ref = refs::read_verified(root)?;
     let state_rev = session.world().state_rev;
     if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
         return Ok(None);
@@ -41,7 +41,7 @@ pub(crate) fn build_verification<Lock>(
     let Some(records::Record::Change(tip)) = stretch.lines.last() else {
         return Ok(None);
     };
-    let last_round = stretch.lines.iter().rev().find_map(|entry| match entry {
+    let last_round = stretch.lines.iter().rev().find_map(|record| match record {
         records::Record::Change(line) => line.rounds.last(),
         records::Record::Checkpoint(_) => None,
     });
@@ -83,11 +83,8 @@ pub(crate) fn find(
     let mut is_past_start = true;
     let mut next_checkpoint_rev = None;
     'bundles: for (bundle, path) in journal::list_bundles(root)?.into_iter().rev() {
-        for entry in journal::read_bundle_entries(&bundle, &path)?
-            .into_iter()
-            .rev()
-        {
-            let line = match &entry {
+        for record in journal::read_one_bundle(&bundle, &path)?.into_iter().rev() {
+            let line = match &record {
                 records::Record::Change(line) => line,
                 records::Record::Checkpoint(checkpoint) if is_past_start => {
                     next_checkpoint_rev = Some(checkpoint.state_rev);
@@ -113,9 +110,9 @@ pub(crate) fn find(
                 }
             }
             if is_past_start {
-                lines.push(entry);
+                lines.push(record);
             } else {
-                lines_before.push(entry);
+                lines_before.push(record);
             }
         }
     }
@@ -124,12 +121,12 @@ pub(crate) fn find(
     }
     let start_bytes = match start_bytes {
         Some(bytes) => bytes,
-        None => read_base(root, from)?,
+        None => super::read_base(root, from)?,
     };
     let mut save = save::parse_bytes(&start_bytes)?;
-    for entry in lines_before.iter().rev() {
-        if entry.state_rev_after() > save.state_rev {
-            save = apply_record(save, entry)?;
+    for record in lines_before.iter().rev() {
+        if record.state_rev_after() > save.state_rev {
+            save = apply_record(save, record)?;
         }
     }
     lines.reverse();
@@ -140,14 +137,14 @@ pub(crate) fn find(
 /// `pack_rev`, so no verification can play them again. With none, every round counts as past
 /// it.
 pub(crate) fn find_unverified_rounds(
-    entries: &[records::Record],
+    records: &[records::Record],
     base_pack_rev: &str,
     verified_ref: Option<&VerifiedRef>,
     pack_rev: &str,
 ) -> Option<(u64, u64)> {
     let mut line_pack_rev = base_pack_rev;
     let mut is_past_verified = verified_ref.is_none();
-    find_round_span(entries, |line| {
+    find_round_span(records, |line| {
         let is_unverified = is_past_verified && line_pack_rev != pack_rev;
         line_pack_rev = line.get_pack_rev().unwrap_or(line_pack_rev);
         is_past_verified |=
@@ -158,10 +155,10 @@ pub(crate) fn find_unverified_rounds(
 
 /// The first and last round of the change lines `is_counted` keeps, in journal order.
 pub(crate) fn find_round_span<'j>(
-    entries: &'j [records::Record],
+    records: &'j [records::Record],
     mut is_counted: impl FnMut(&'j ChangeRecord) -> bool,
 ) -> Option<(u64, u64)> {
-    let lines = entries.iter().filter_map(|entry| match entry {
+    let lines = records.iter().filter_map(|record| match record {
         records::Record::Change(line) if is_counted(line) => Some(line),
         _ => None,
     });

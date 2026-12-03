@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::store::records::{ChangeRecord, CheckpointRecord, Record, RoundRecord};
-use crate::store::rows::{Entries, Rows};
+use crate::store::rows::{self, Rows};
 use crate::Reason;
 
 /// Where a bundle has come to: the line after it starts at this `state_rev`, `round_index` and
@@ -73,7 +73,7 @@ struct StoredCheckpoint {
 }
 
 #[derive(Default, Serialize)]
-struct StoredRound {
+struct EncodedRound {
     #[serde(skip_serializing_if = "Option::is_none")]
     presence_players: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,42 +89,42 @@ struct StoredRound {
 }
 
 #[derive(Default, Serialize)]
-struct Stored {
+struct EncodedLine {
     #[serde(skip_serializing_if = "Option::is_none")]
     start: Option<Start>,
     #[serde(skip_serializing_if = "Option::is_none")]
     checkpoint: Option<StoredCheckpoint>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    rounds: Vec<StoredRound>,
+    rounds: Vec<EncodedRound>,
     #[serde(skip_serializing_if = "Rows::is_empty")]
     rows: Rows,
-    #[serde(skip_serializing_if = "Entries::is_empty")]
-    entries: Entries,
+    #[serde(skip_serializing_if = "rows::Entries::is_empty")]
+    entries: rows::Entries,
 }
 
 /// How much of a stored line a read builds. Each depth reads the same fields and moves the cursor
-/// the same way. `Whole` builds the rows, entries and intents too, and `Header` only the header
-/// rows the cursor needs.
+/// the same way. `FullDepth` builds the rows, entries and intents too, and `HeaderDepth` only the
+/// header rows the cursor needs.
 trait Depth {
     type Rows: DeserializeOwned + Default;
     type Entries: DeserializeOwned + Default;
     type Intents: DeserializeOwned + Default;
     fn into_rows(rows: Self::Rows) -> Rows;
-    fn into_entries(entries: Self::Entries) -> Entries;
+    fn into_entries(entries: Self::Entries) -> rows::Entries;
     fn into_intents(intents: Self::Intents) -> Vec<Intent>;
 }
 
 /// Every field of a line, for replay and verification.
-struct Whole;
+struct FullDepth;
 
-impl Depth for Whole {
+impl Depth for FullDepth {
     type Rows = Rows;
-    type Entries = Entries;
+    type Entries = rows::Entries;
     type Intents = Vec<Intent>;
     fn into_rows(rows: Rows) -> Rows {
         rows
     }
-    fn into_entries(entries: Entries) -> Entries {
+    fn into_entries(entries: rows::Entries) -> rows::Entries {
         entries
     }
     fn into_intents(intents: Vec<Intent>) -> Vec<Intent> {
@@ -133,7 +133,7 @@ impl Depth for Whole {
 }
 
 /// Only what the cursor keeps, for the writer that appends to the open bundle.
-struct Header;
+struct HeaderDepth;
 
 /// The header rows of a line's rows, the others left unread.
 #[derive(Default, Deserialize)]
@@ -142,7 +142,7 @@ struct HeaderRows {
     round_index: Option<serde_json::Value>,
 }
 
-impl Depth for Header {
+impl Depth for HeaderDepth {
     type Rows = HeaderRows;
     type Entries = IgnoredAny;
     type Intents = IgnoredAny;
@@ -155,8 +155,8 @@ impl Depth for Header {
             .filter_map(|(key, value)| Some((key.to_string(), value?)))
             .collect()
     }
-    fn into_entries(_: IgnoredAny) -> Entries {
-        Entries::new()
+    fn into_entries(_: IgnoredAny) -> rows::Entries {
+        rows::Entries::new()
     }
     fn into_intents(_: IgnoredAny) -> Vec<Intent> {
         Vec::new()
@@ -165,7 +165,7 @@ impl Depth for Header {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, bound = "")]
-struct ReadRound<D: Depth> {
+struct DecodedRound<D: Depth> {
     presence_players: Option<u32>,
     actors_present: Option<Vec<ActorId>>,
     last_round_at: Option<String>,
@@ -179,11 +179,11 @@ struct ReadRound<D: Depth> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, bound = "")]
-struct Read<D: Depth> {
+struct DecodedLine<D: Depth> {
     start: Option<Start>,
     checkpoint: Option<StoredCheckpoint>,
     #[serde(default)]
-    rounds: Vec<ReadRound<D>>,
+    rounds: Vec<DecodedRound<D>>,
     #[serde(default)]
     rows: D::Rows,
     #[serde(default)]
@@ -199,9 +199,9 @@ pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Rea
         round_index: cursor.round_index,
         chain: cursor.chain.clone(),
     });
-    let mut stored = Stored {
+    let mut stored = EncodedLine {
         start,
-        ..Stored::default()
+        ..EncodedLine::default()
     };
     match record {
         Record::Checkpoint(checkpoint) => {
@@ -272,14 +272,14 @@ impl From<&str> for DecodeError {
 /// It moves `cursor` past it. On `Err`, `cursor` still names the line, as `Cursor::name_line`
 /// does.
 pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
-    read::<Whole>(text, cursor)
+    read::<FullDepth>(text, cursor)
 }
 
-/// The error of `text`, a line that does not read as `Read<D>`, with the path to the field it
+/// The error of `text`, a line that does not read as `DecodedLine<D>`, with the path to the field it
 /// stops at. It reads the line again only to find that path, so a line that reads pays nothing.
 fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
     let mut de = serde_json::Deserializer::from_str(text);
-    match serde_path_to_error::deserialize::<_, Read<D>>(&mut de) {
+    match serde_path_to_error::deserialize::<_, DecodedLine<D>>(&mut de) {
         Err(err) => err.to_string(),
         Ok(_) => err.to_string(),
     }
@@ -288,13 +288,13 @@ fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
 /// Move `cursor` past the stored line `text` as `decode` does, building only the header rows of
 /// its record.
 pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
-    read::<Header>(text, cursor).map(drop)
+    read::<HeaderDepth>(text, cursor).map(drop)
 }
 
 /// The record `text` stores to depth `D`, after the line `cursor` has come to. It moves `cursor`
 /// past it.
 fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
-    let stored: Read<D> = match serde_json::from_str(text) {
+    let stored: DecodedLine<D> = match serde_json::from_str(text) {
         Ok(stored) => stored,
         Err(_) if is_other_rules_rev(text) => return Err(DecodeError::RulesRev),
         Err(err) => return Err(name_field_error::<D>(text, err).into()),
@@ -414,12 +414,12 @@ fn derive_header(cursor: &Cursor, rounds: usize) -> Vec<(&'static str, u64)> {
     derived
 }
 
-fn encode_round(round: &RoundRecord, cursor: &mut Cursor) -> StoredRound {
-    let mut stored = StoredRound {
+fn encode_round(round: &RoundRecord, cursor: &mut Cursor) -> EncodedRound {
+    let mut stored = EncodedRound {
         intents: round.intents.clone(),
         fast_forward: round.fast_forward,
         shown_hash: round.shown_hash.clone(),
-        ..StoredRound::default()
+        ..EncodedRound::default()
     };
     if round.presence_players != cursor.presence_players {
         stored.presence_players = Some(round.presence_players);
@@ -436,7 +436,7 @@ fn encode_round(round: &RoundRecord, cursor: &mut Cursor) -> StoredRound {
     stored
 }
 
-fn decode_round<D: Depth>(stored: ReadRound<D>, cursor: &mut Cursor) -> RoundRecord {
+fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> RoundRecord {
     if let Some(players) = stored.presence_players {
         cursor.presence_players = players;
     }
@@ -461,7 +461,9 @@ fn decode_round<D: Depth>(stored: ReadRound<D>, cursor: &mut Cursor) -> RoundRec
 /// The cursor before the line `text`, which starts a bundle.
 #[cfg(feature = "testing")]
 pub(crate) fn read_start(text: &str) -> Option<Cursor> {
-    let start = serde_json::from_str::<Read<Header>>(text).ok()?.start?;
+    let start = serde_json::from_str::<DecodedLine<HeaderDepth>>(text)
+        .ok()?
+        .start?;
     Some(Cursor::new(
         start.state_rev,
         start.round_index,
