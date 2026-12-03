@@ -477,10 +477,9 @@
       ]
     },
     "Reason": {
-      "description": "Every refusal code. The `code` of a `refused` body, and the token the journal stores on\na round line (`engine::Refusal`).\nStrict and `Copy` on purpose: `spook verify` must fail on a code it does not know.",
+      "description": "Every refusal code: the `code` of a `refused` body.\nStrict and `Copy` on purpose: `spook verify` must fail on a code it does not know.",
       "type": "string",
       "enum": [
-        "UNKNOWN_EFFECT",
         "OUT_OF_RANGE",
         "BUDGET",
         "UNKNOWN_ID",
