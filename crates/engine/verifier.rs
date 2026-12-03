@@ -52,10 +52,14 @@ impl std::fmt::Display for Failure {
         match self.round_index {
             Some(round_index) => write!(
                 f,
-                "rules check failed: state_rev {} round {round_index}",
+                "verification failed: state_rev {} round {round_index}",
                 self.state_rev
             )?,
-            None => write!(f, "rules check failed: state_rev {} change", self.state_rev)?,
+            None => write!(
+                f,
+                "verification failed: state_rev {} change",
+                self.state_rev
+            )?,
         }
         write!(f, ": {}", self.detail)
     }

@@ -4,7 +4,7 @@ Feature: The journal verifies
     Given a docks table
     When the operator runs verify
     Then the command exits 0
-    And stdout says "verified 0 records, state_rev 0"
+    And stdout says "replayed 0 records, state_rev 0"
     And stderr is empty
 
   Scenario: Twelve rounds verify
@@ -12,7 +12,7 @@ Feature: The journal verifies
     When the operator plays 12 rounds
     And the operator runs verify
     Then the command exits 0
-    And stdout says the save was verified
+    And stdout says the save was replayed
     And stderr is empty
 
   Scenario: A seated session with presence changes verifies
@@ -20,7 +20,7 @@ Feature: The journal verifies
     When two players play, a GM commits one round, and the players leave
     And the operator runs verify
     Then the command exits 0
-    And stdout says the save was verified
+    And stdout says the save was replayed
     And stderr is empty
 
   Scenario: Startup repair verifies
@@ -28,7 +28,7 @@ Feature: The journal verifies
     When a seated player's host is killed and restarted
     And the operator runs verify
     Then the command exits 0
-    And stdout says the save was verified
+    And stdout says the save was replayed
     And stderr is empty
 
   Scenario: A changed row fails verify
@@ -62,7 +62,7 @@ Feature: The journal verifies
     And the replay base is removed
     And the operator runs verify from that copy
     Then the command exits 0
-    And stdout says "verified 1 records, state_rev 1"
+    And stdout says "replayed 1 records, state_rev 1"
     And stderr is empty
 
   Scenario: An empty directory is not a pack

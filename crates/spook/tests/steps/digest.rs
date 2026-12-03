@@ -112,9 +112,9 @@ fn round_1s_intents_are_taken_out(world: &mut World) {
     });
 }
 
-#[then(expr = "the host says the rules check failed at round {int}")]
-async fn the_host_says_the_rules_check_failed(world: &mut World, round_index: u64) {
-    let want = format!("rules check failed: state_rev {round_index} round {round_index}: ");
+#[then(expr = "the host says verification failed at round {int}")]
+async fn the_host_says_verification_failed(world: &mut World, round_index: u64) {
+    let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
     host::wait_until(world, &want, |text| text.contains(&want)).await;
 }
 

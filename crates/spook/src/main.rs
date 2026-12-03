@@ -241,7 +241,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Migrate { pack } => {
             let report = spookery_engine::migrate_pack(&pack).map_err(|e| e.to_string())?;
             if let Some(rounds) = report.unverified_rounds {
-                println!("{} not rules-checked", render_rounds(rounds));
+                println!("{} not verified", render_rounds(rounds));
             }
             Ok(())
         }
@@ -257,7 +257,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             }
             .map_err(|e| e.to_string())?;
             println!(
-                "verified {} records, state_rev {}",
+                "replayed {} records, state_rev {}",
                 report.applied, report.state_rev
             );
             if let Some(rounds) = report.unplayed_rounds {
@@ -267,7 +267,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 );
             }
             if let Some(rounds) = report.unverified_rounds {
-                println!("{} not rules-checked", render_rounds(rounds));
+                println!("{} not verified", render_rounds(rounds));
             }
             Ok(())
         }

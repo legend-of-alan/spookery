@@ -65,7 +65,7 @@ impl Host {
     }
 
     fn report_verification_not_run(&mut self, reason: &str) {
-        let _ = writeln!(self.out, "rules check not run: {reason}");
+        let _ = writeln!(self.out, "verification not run: {reason}");
         let _ = self.out.flush();
     }
 }

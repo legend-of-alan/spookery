@@ -5,10 +5,10 @@ Feature: The host runs verification
     And "rowan" has waited once
     When round 1's intents are taken out of its line
     And "rowan" has waited once
-    Then the host says the rules check failed at round 1
+    Then the host says verification failed at round 1
     And "rowan" has waited once
     When spook run stops and starts again
-    Then the host says the rules check failed at round 1
+    Then the host says verification failed at round 1
 
   Scenario: Stopping spook run commits the rounds its journal line had not yet written
     Given a docks table with commit_every set to 3 and "rowan" seated

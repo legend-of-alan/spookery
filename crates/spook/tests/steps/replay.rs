@@ -116,11 +116,11 @@ fn the_pack_bytes_are_remembered(world: &mut World) {
     world.before = host::read_files(host::find_pack(world));
 }
 
-#[then(expr = "stdout says the save was verified")]
-fn stdout_says_the_save_was_verified(world: &mut World) {
+#[then(expr = "stdout says the save was replayed")]
+fn stdout_says_the_save_was_replayed(world: &mut World) {
     let rev = replay_world(host::find_pack(world)).state_rev;
     assert!(
-        world.stdout.contains("verified ") && world.stdout.contains("records, state_rev "),
+        world.stdout.contains("replayed ") && world.stdout.contains("records, state_rev "),
         "{}",
         world.stdout
     );

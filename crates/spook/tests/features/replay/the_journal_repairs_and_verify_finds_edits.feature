@@ -47,7 +47,7 @@ Feature: Startup repairs the journal and verify finds any edit
     When the operator plays 5 rounds
     And the operator runs quick verify
     Then the command exits 0
-    And stdout says the save was verified
+    And stdout says the save was replayed
 
   Scenario: A bundle left open after its checkpoint is closed on the next round
     Given a docks table
@@ -84,7 +84,7 @@ Feature: Startup repairs the journal and verify finds any edit
   Scenario: A pack that does not set checkpoint_every checkpoints every 100 rounds
     Given a docks table that has played 99 rounds
     When the operator runs quick verify
-    Then stdout says "verified 99 records, state_rev 99"
+    Then stdout says "replayed 99 records, state_rev 99"
     When the operator plays 2 rounds
     And the operator runs quick verify
-    Then stdout says "verified 1 records, state_rev 101"
+    Then stdout says "replayed 1 records, state_rev 101"

@@ -45,7 +45,7 @@ Feature: Verification plays rounds again
     And what round 1 showed is changed in its record
     And the operator tries a round
     Then the command exits 0
-    And spook round says once that the rules check failed at round 1
+    And spook round says once that verification failed at round 1
 
   Scenario: A pack edit after a kill migrates and names the rounds no verification can play again
     Given a docks table
@@ -54,14 +54,14 @@ Feature: Verification plays rounds again
     And a pack file gains a byte
     And the operator runs migrate
     Then the command exits 0
-    And stdout says "rounds 2-3 were not rules-checked"
+    And stdout says "rounds 2-3 were not verified"
     When the operator runs verify
     Then the command exits 0
-    And a line of stdout says "rounds 2-3 were not rules-checked"
+    And a line of stdout says "rounds 2-3 were not verified"
 
   Scenario: Divergence is named by verify and by spook round
     Given a recorded round that verification plays differently
     Then spook verify names the round and that what it showed differed
     When the operator tries a round
     Then the command exits 0
-    And spook round says once that the rules check failed at round 1
+    And spook round says once that verification failed at round 1

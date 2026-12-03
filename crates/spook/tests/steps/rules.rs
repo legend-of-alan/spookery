@@ -115,11 +115,12 @@ fn change_what_round_1_showed(pack: &Path) {
     });
 }
 
-#[then(expr = "spook round says once that the rules check failed at round {int}")]
-fn spook_round_says_the_rules_check_failed(world: &mut World, round_index: u64) {
+#[then(expr = "spook round says once that verification failed at round {int}")]
+fn spook_round_says_verification_failed(world: &mut World, round_index: u64) {
     let round = format!(" round {round_index}: what it showed differed");
-    let said = (world.stdout.lines())
-        .filter(|line| line.starts_with("rules check failed: state_rev ") && line.contains(&round));
+    let said = (world.stdout.lines()).filter(|line| {
+        line.starts_with("verification failed: state_rev ") && line.contains(&round)
+    });
     assert_eq!(said.count(), 1, "{}", world.stdout);
 }
 
