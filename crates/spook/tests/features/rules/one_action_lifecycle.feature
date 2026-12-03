@@ -54,6 +54,15 @@ Feature: One action lifecycle
     When rounds pass until tick 1090
     Then Rowan's "wait" lands
 
+  Scenario: Migrate ends an action whose rule the pack dropped
+    Given the rule "chant" takes 20 ticks
+    When Rowan plays "chant"
+    And the pack drops the rule "chant"
+    And the operator runs migrate
+    Then the command exits 0
+    And Rowan's "wait" lands
+    And spook verify passes
+
   Scenario: A free instant drink does not use the act
     Given the rule "drink" does not count its start as an act
     When Rowan plays "drink"

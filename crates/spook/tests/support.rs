@@ -24,6 +24,20 @@ pub(crate) fn edit_meter(
         .unwrap();
 }
 
+/// Set `key` in `pack`'s `pack.yaml` to `rounds`, and match the save to the pack.
+pub(crate) fn set_pack_rounds(pack: &Path, key: &str, rounds: u64) {
+    let path = pack.join("pack.yaml");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("read pack.yaml: {err}"));
+    let next = format!(
+        "{}
+{key}: {rounds}
+",
+        text.trim_end()
+    );
+    std::fs::write(&path, next).unwrap_or_else(|err| panic!("write pack.yaml: {err}"));
+    match_save_to_pack(pack);
+}
+
 /// Before round 1, match the pack's save to its files, because a migrate would discard the
 /// steps' edits. After it, migrate.
 pub(crate) fn match_or_migrate_save(pack: &Path) {

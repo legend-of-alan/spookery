@@ -753,6 +753,12 @@ fn stdout_says(world: &mut World, text: String) {
     assert_eq!(world.stdout.trim(), text, "{}", world.stdout);
 }
 
+#[then(expr = "a line of stdout says {string}")]
+fn a_line_of_stdout_says(world: &mut World, line: String) {
+    let printed = world.stdout.lines().any(|printed| printed == line);
+    assert!(printed, "{}", world.stdout);
+}
+
 #[then(expr = "the report says {string}")]
 fn the_report_says(world: &mut World, text: String) {
     assert!(

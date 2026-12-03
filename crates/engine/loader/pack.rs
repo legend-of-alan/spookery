@@ -22,16 +22,30 @@ pub(super) fn load(text: &str) -> Result<Yaml, Vec<Diagnostic>> {
 impl Yaml {
     /// Rounds between checkpoints: 100 when unset, refused when 0.
     pub(super) fn read_checkpoint_every(&self) -> Result<u64, Vec<Diagnostic>> {
-        match self.checkpoint_every {
-            None => Ok(100),
-            Some(0) => Err(vec![Diagnostic::schema_error(
-                "pack.yaml",
-                "checkpoint_every is 0",
-                "set checkpoint_every to a positive number of rounds, or omit it",
-            )
-            .at_key_path("checkpoint_every")]),
-            Some(every) => Ok(every),
-        }
+        read_round_count("checkpoint_every", self.checkpoint_every, 100)
+    }
+
+    /// Rounds one journal line holds: 1 when unset, refused when 0.
+    pub(super) fn read_commit_every(&self) -> Result<u64, Vec<Diagnostic>> {
+        read_round_count("commit_every", self.commit_every, 1)
+    }
+}
+
+/// The count of rounds `key` sets, `default` when it is unset. 0 is refused.
+fn read_round_count(
+    key: &str,
+    round_count: Option<u64>,
+    default: u64,
+) -> Result<u64, Vec<Diagnostic>> {
+    match round_count {
+        None => Ok(default),
+        Some(0) => Err(vec![Diagnostic::schema_error(
+            "pack.yaml",
+            &format!("{key} is 0"),
+            &format!("set {key} to a positive number of rounds, or omit it"),
+        )
+        .at_key_path(key)]),
+        Some(round_count) => Ok(round_count),
     }
 }
 
@@ -46,6 +60,7 @@ pub(super) struct Yaml {
     #[serde(rename = "system")]
     _system: String,
     checkpoint_every: Option<u64>,
+    commit_every: Option<u64>,
     #[serde(default)]
     pub(super) gm_notes: String,
 }

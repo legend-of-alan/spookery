@@ -1,0 +1,157 @@
+//! The rules check: play the recorded rounds of a stretch of the journal again under the pack's
+//! defs, and compare what they showed and changed with what the journal records.
+
+use std::sync::Arc;
+
+use crate::game::{self, Presence, Save};
+use crate::pack_defs::PackDefs;
+use crate::round;
+use crate::round::stages::record;
+use crate::store::records::{self, PendingLine, RoundRecord, RulesCheckedRef};
+use crate::Reason;
+
+/// A rules check to run: the lines past the last one, the save they start from, the defs to play
+/// them under, and the line the check reaches. Building one reads the journal. Running it does no
+/// I/O, so it may run on any thread.
+pub struct RulesCheck {
+    pub(crate) lines: Vec<records::Record>,
+    pub(crate) save: Save,
+    pub(crate) defs: Arc<PackDefs>,
+    pub(crate) reached_ref: RulesCheckedRef,
+}
+
+impl RulesCheck {
+    /// Run the check. It starts no thread and does no I/O.
+    pub fn run(self) -> Verdict {
+        Verdict {
+            failure: run(&self.lines, self.save, self.defs).err(),
+            reached_ref: self.reached_ref,
+        }
+    }
+}
+
+/// A rules check that has run: the line it reaches, and what it did not reproduce, if anything.
+pub struct Verdict {
+    pub(crate) reached_ref: RulesCheckedRef,
+    pub(crate) failure: Option<Failure>,
+}
+
+/// A recorded line or round the rules check did not reproduce: the line's `state_rev`, the
+/// round, and what differed.
+#[derive(Debug)]
+pub struct Failure {
+    pub state_rev: u64,
+    pub round_index: Option<u64>,
+    pub detail: String,
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.round_index {
+            Some(round_index) => write!(f, "state_rev {} round {round_index}", self.state_rev)?,
+            None => write!(f, "state_rev {} change", self.state_rev)?,
+        }
+        write!(f, ": {}", self.detail)
+    }
+}
+
+/// Play each round of `lines`, which start at `save`, again under `defs`. Each round must show
+/// the effects its line records, and each line's rounds must change its rows. A line with no
+/// rounds, a migrate's, only has its rows put in. It starts no thread and does no I/O.
+pub(crate) fn run(
+    lines: &[records::Record],
+    save: Save,
+    defs: Arc<PackDefs>,
+) -> Result<(), Failure> {
+    let mut instance = game::Instance::new(save, defs);
+    for line in lines {
+        let records::Record::Change(line) = line else {
+            continue;
+        };
+        let fail = |round_index, detail: String| Failure {
+            state_rev: line.state_rev_after,
+            round_index,
+            detail,
+        };
+        if line.rounds.is_empty() {
+            let (save, defs) = instance.into_parts();
+            let save =
+                (save.apply_rows(&line.rows)).map_err(|code| fail(None, code.to_string()))?;
+            instance = game::Instance::new(save, defs);
+            continue;
+        }
+        let mut pending =
+            PendingLine::new(instance.world()).map_err(|code| fail(None, code.to_string()))?;
+        for recorded in &line.rounds {
+            let round_index = Some(recorded.round_index);
+            check_round(&mut instance, &mut pending, recorded)
+                .map_err(|detail| fail(round_index, detail))?;
+        }
+        let built = pending.build_record(instance.world());
+        let (replayed, _) = built.map_err(|code| fail(None, code.to_string()))?;
+        let keys = line.rows.keys().chain(replayed.rows.keys());
+        let get = |key: &&String| (line.rows.get(*key), replayed.rows.get(*key));
+        if let Some(detail) = find_first_diff("row", keys, get) {
+            return Err(fail(
+                line.rounds.last().map(|round| round.round_index),
+                detail,
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Play `recorded` again on `instance`, add it to `pending`, and compare its effects. `Err` says
+/// what differed.
+fn check_round(
+    instance: &mut game::Instance,
+    pending: &mut PendingLine,
+    recorded: &RoundRecord,
+) -> Result<(), String> {
+    let (defs, mut world) = instance.split_mut();
+    if world.round_index + 1 != recorded.round_index {
+        return Err("round_index differed".to_string());
+    }
+    let presence = Presence {
+        players: recorded.presence_players,
+        actors_present: recorded.actors_present.clone(),
+    };
+    let last_round_at = &recorded.last_round_at;
+    let played = round::play(
+        defs,
+        &mut world,
+        &presence,
+        last_round_at,
+        &recorded.intents,
+        |round, time, queue| {
+            let replayed = record::build_record(round, time, queue, recorded.fast_forward);
+            let effects = replayed.effects.clone();
+            pending.push(&mut round.world, replayed)?;
+            Ok(effects)
+        },
+    );
+    let effects = played.map_err(|code: Reason| code.to_string())?;
+    let count = recorded.effects.len().max(effects.len());
+    let get = |index: &usize| (recorded.effects.get(*index), effects.get(*index));
+    find_first_diff("effect", 0..count, get).map_or(Ok(()), Err)
+}
+
+/// The first of `keys` whose recorded and replayed values, as `get` gives them, differ, said as
+/// the detail of a failure.
+fn find_first_diff<K: std::fmt::Display, V: PartialEq + ToString>(
+    label: &str,
+    keys: impl IntoIterator<Item = K>,
+    get: impl Fn(&K) -> (Option<V>, Option<V>),
+) -> Option<String> {
+    let render = |value: &Option<V>| value.as_ref().map_or_else(|| "none".into(), V::to_string);
+    keys.into_iter().find_map(|key| {
+        let (recorded, replayed) = get(&key);
+        (recorded != replayed).then(|| {
+            format!(
+                "{label} {key} differed: recorded {} replayed {}",
+                render(&recorded),
+                render(&replayed)
+            )
+        })
+    })
+}

@@ -1,34 +1,74 @@
-//! Migrate a pack: bring the save at the journal tip to the pack's current files.
+//! Migrate a pack: bring the save at the journal tip to the pack's current files, as one change
+//! line.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::game;
+use crate::diagnostic;
+use crate::game::{self, Save};
 use crate::loader;
-use crate::replay;
+use crate::replay::{self, verification};
 use crate::rules::spawn;
 use crate::startup;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
-use crate::store::records;
-use crate::store::save;
+use crate::store::records::{self, ChangeRecord};
+use crate::store::{self, save};
 use crate::Reason;
 
-/// Migrate the journal tip. A save that the journal has not passed is migrated as it stands, and
-/// before round 1 the starting save is built again from the pack.
-pub fn pack(pack: &Path) -> Result<(), Reason> {
-    let guard = lock::take(pack)?;
-    startup::choose_seed(pack, &guard)?;
-    let (mut instance, restarts_replay) = load_instance(pack, &guard)?;
-    let (defs, mut world) = instance.split_mut();
-    crate::store::commit_migrate(pack, defs, &mut world, restarts_replay, &guard)?;
-    Ok(())
+/// What a migrate reports: the rounds no rules check can play again.
+#[derive(Debug)]
+pub struct Report {
+    /// The first and last round past the last rules check that no rules check can play again,
+    /// because they ran under a pack the files no longer hash to.
+    pub unchecked_rounds: Option<(u64, u64)>,
 }
 
-/// The instance to migrate, and whether replay must restart from it: it is a hand edit of the
-/// latest checkpoint, or the starting save spawned again. A hand edit with live rounds past it is
-/// refused, because the tip does not hold it.
-fn load_instance(pack: &Path, guard: &PackGuard) -> Result<(game::Instance, bool), replay::Error> {
+/// The journal tip before the migrate, the instance the migrate changes, and the save bytes to put
+/// back in `save.yaml` after it.
+struct Tip {
+    save_before: Save,
+    instance: game::Instance,
+    restored_save: Option<Vec<u8>>,
+}
+
+/// Migrate the journal tip and commit one change line with the rows the migrate changed. A hand
+/// edit of the latest checkpoint is migrated as it stands, and before round 1 the starting save
+/// is built again from the pack.
+pub fn pack(pack: &Path) -> Result<Report, Reason> {
+    let guard = lock::take(pack)?;
+    startup::choose_seed(pack, &guard)?;
+    let Tip {
+        save_before,
+        mut instance,
+        restored_save,
+    } = load_tip(pack, &guard)?;
+    let pack_rev = loader::hash(pack)?;
+    let (defs, mut world) = instance.split_mut();
+    world.bump_state_rev()?;
+    save::migration::run(defs, &mut world, pack_rev.clone())?;
+    let has_round = journal::has_round(pack, world.round_index).map_err(|error| error.reason)?;
+    save::check::run(defs, &world, has_round)
+        .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
+    let record = ChangeRecord {
+        rules_rev: store::RULES_REV,
+        state_rev_before: save_before.state_rev,
+        state_rev_after: world.state_rev,
+        rounds: Vec::new(),
+        rows: save_before.diff_rows(&world)?,
+        state_hash: String::new(),
+        prev: String::new(),
+        chain: String::new(),
+    };
+    store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
+    let entries = journal::read_records(pack).map_err(|error| error.reason)?;
+    let unchecked_rounds = verification::read_unchecked_rounds(pack, &entries, &pack_rev)?;
+    Ok(Report { unchecked_rounds })
+}
+
+/// The tip to migrate. A hand edit of the latest checkpoint is migrated from that checkpoint to
+/// the edit, and one with live rounds past it is refused, because the tip does not hold it.
+fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Tip, replay::Error> {
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let file_save = save::parse_bytes(&bytes)?;
     let is_hand_edit = journal::is_edit_of_latest_checkpoint(pack, file_save.state_rev, &bytes)?;
@@ -36,15 +76,34 @@ fn load_instance(pack: &Path, guard: &PackGuard) -> Result<(game::Instance, bool
         !matches!(record, records::Record::Checkpoint(_))
             && record.state_rev_after() > file_save.state_rev
     });
-    let instance = match (has_later_record, is_hand_edit) {
+    let (before_bytes, instance, restored_save) = match (has_later_record, is_hand_edit) {
         (true, true) => return Err(Reason::HandEdit.into()),
-        (true, false) => startup::load_tip_unchecked(pack, guard)?,
-        (false, _) => game::Instance::new(file_save, Arc::new(loader::run(pack)?)),
+        (true, false) => {
+            let instance = startup::load_tip_unchecked(pack, guard)?;
+            (save::emit(instance.world())?.into_bytes(), instance, None)
+        }
+        (false, true) => {
+            let checkpoint_path = journal::build_checkpoint_path(pack, file_save.state_rev);
+            let checkpoint_bytes = journal::read_save(&checkpoint_path)?;
+            let defs = Arc::new(loader::run(pack)?);
+            let instance = game::Instance::new(file_save, defs);
+            (checkpoint_bytes.clone(), instance, Some(checkpoint_bytes))
+        }
+        (false, false) => {
+            let defs = Arc::new(loader::run(pack)?);
+            (bytes, game::Instance::new(file_save, defs), None)
+        }
     };
-    if journal::has_round(pack, instance.world().round_index)? {
-        return Ok((instance, is_hand_edit));
-    }
-    Ok((build_starting_instance(&instance)?, true))
+    let instance = if journal::has_round(pack, instance.world().round_index)? {
+        instance
+    } else {
+        build_starting_instance(&instance)?
+    };
+    Ok(Tip {
+        save_before: save::parse_bytes(&before_bytes)?,
+        instance,
+        restored_save,
+    })
 }
 
 /// `instance`'s starting save, spawned from its defs. Only the header is kept.

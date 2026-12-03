@@ -117,7 +117,7 @@ impl<T: ecs::Rollback> ecs::Writer<'_, T> {
     /// transaction back to it. The round's limit stays. `savepoint` must be built on
     /// this world, inside this round, before `accept`.
     pub(crate) fn rollback(&mut self, savepoint: Savepoint<T>) {
-        for history in self.world.state.history_mut() {
+        for (_, history) in self.world.state.history_mut() {
             history.undo_to(savepoint.change_no);
         }
         self.world.state.set_progress(savepoint.progress);
@@ -151,7 +151,7 @@ impl<T: ecs::Rollback> ecs::Writer<'_, T> {
 
     /// Close the round: every store forgets its inverses, and the transaction goes back to rest.
     pub fn accept(&mut self) {
-        for history in self.world.state.history_mut() {
+        for (_, history) in self.world.state.history_mut() {
             history.clear();
         }
         self.world.transaction = Transaction::default();

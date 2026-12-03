@@ -103,14 +103,15 @@ pub(crate) fn list_saved_flag_ids(world: &ecs::World<Save>) -> BTreeSet<&str> {
     flag_ids.map(|(flag_id, ())| flag_id).collect()
 }
 
-/// Hash of the newest migrate in `live` past the checkpoint, or the save's own hash.
+/// The `pack_rev` of the newest line in `live` past the checkpoint that moved it, or the save's
+/// own.
 fn find_tip_pack_rev<'rec>(live: &'rec [records::Record], save: &'rec Save) -> &'rec str {
     live.iter()
         .rev()
         .filter(|entry| entry.state_rev_after() > save.state_rev)
         .find_map(|entry| match entry {
-            records::Record::Migrate(record) => Some(record.pack_rev_after.as_str()),
-            _ => None,
+            records::Record::Change(record) => record.get_pack_rev(),
+            records::Record::Checkpoint(_) => None,
         })
         .unwrap_or(&save.pack_rev)
 }
@@ -173,8 +174,11 @@ pub(crate) fn load(
     if let Some(diagnostic) = find_rev_mismatch(root, find_tip_pack_rev(&live, &save), bytes) {
         diagnostics.insert(0, diagnostic);
     }
-    let migrate_follows = live.iter().any(|entry| {
-        matches!(entry, records::Record::Migrate(_)) && entry.state_rev_after() > save.state_rev
+    let migrate_follows = live.iter().any(|entry| match entry {
+        records::Record::Change(record) => {
+            record.rounds.is_empty() && record.state_rev_after > save.state_rev
+        }
+        records::Record::Checkpoint(_) => false,
     });
     let has_later = has_later_records(&live, &save);
     let is_hand_edit = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(Reason::HandEdit);

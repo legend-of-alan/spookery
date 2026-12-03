@@ -1,9 +1,13 @@
-//! Verify the journal: replay it against the save and the checkpoints.
+//! Verify the journal: put its rows in from the base and check every hash, the chain, the
+//! checkpoints and `state/save.yaml`, then play the rounds since the last pack change again.
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
+use crate::checker;
 use crate::hash::compute_blake2s_tagged;
+use crate::loader;
 use crate::replay;
 use crate::store::journal;
 use crate::store::records;
@@ -14,12 +18,18 @@ use crate::Reason;
 pub struct Report {
     pub state_rev: u64,
     pub applied: u64,
-    /// The `state_rev` of each migrate that carried a hand edit. Full verify fills it.
-    pub trusted_edits: Vec<u64>,
+    /// The first and last round that ran under a pack the files no longer hash to, so verify
+    /// did not play them again. Full verify fills it.
+    pub unplayed_rounds: Option<(u64, u64)>,
+    /// The first and last round past the last rules check that no rules check can play again,
+    /// because the pack changed after them.
+    pub unchecked_rounds: Option<(u64, u64)>,
 }
 
-/// Read the journal, replay it, and check checkpoints and `state/save.yaml`. A pack with
-/// neither a save nor a base is refused `NOT_IN_SPEC`, with or without `from`.
+/// Read the journal, put its rows in from the base, and check every line, the checkpoints and
+/// `state/save.yaml`. Then, when the pack files hash to the tip's `pack_rev`, play every round
+/// since the last line that moved it again. A pack with neither a save nor a base is refused
+/// `NOT_IN_SPEC`, with or without `from`.
 pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     if !pack.join("pack.yaml").is_file() {
         return Err(replay::Error::Reason(Reason::NotInSpec));
@@ -35,37 +45,33 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
             applied: 0,
-            trusted_edits: Vec::new(),
+            unplayed_rounds: None,
+            unchecked_rounds: None,
         });
     }
-    let until_state_rev = journal_entries
-        .iter()
-        .map(records::Record::state_rev_after)
-        .max();
-    let report = replay::apply_journal(pack, &journal_entries, from, until_state_rev)
+    let report = replay::apply_journal(pack, &journal_entries, from, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
-    let trusted_edits = journal_entries
-        .iter()
-        .filter_map(|entry| match entry {
-            records::Record::Migrate(record) if record.restarts_replay => {
-                Some(record.state_rev_after)
-            }
-            _ => None,
-        })
-        .collect();
-    let verified = Report {
+    if from.is_none() {
+        journal::check_chain(pack, &bundles)?;
+        let base = read_base(pack)?;
+        check_bundle_starts(pack, &base, &bundles)?;
+        check_save(pack, &journal_entries, &base)?;
+    }
+    let tip = save::parse_bytes(&report.now_yaml)?;
+    let start_rev = find_last_pack_rev_change(&journal_entries);
+    let pack_matches = loader::hash(pack)? == tip.pack_rev;
+    if pack_matches {
+        check_rules(pack, &journal_entries, from, start_rev)?;
+    }
+    let check_from_rev = if pack_matches { start_rev } else { u64::MAX };
+    Ok(Report {
         state_rev: report.state_rev,
         applied: report.applied,
-        trusted_edits,
-    };
-    if from.is_some() {
-        return Ok(verified);
-    }
-    journal::check_chain(pack, &bundles)?;
-    let base = read_base(pack)?;
-    check_bundle_starts(pack, &base, &bundles)?;
-    check_save(pack, &journal_entries, &base)?;
-    Ok(verified)
+        unplayed_rounds: find_round_span(&journal_entries, |line| {
+            line.state_rev_after <= check_from_rev
+        }),
+        unchecked_rounds: read_unchecked_rounds(pack, &journal_entries, &tip.pack_rev)?,
+    })
 }
 
 /// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
@@ -79,17 +85,79 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
             applied: 0,
-            trusted_edits: Vec::new(),
+            unplayed_rounds: None,
+            unchecked_rounds: None,
         });
     };
     let (bundle, _) = bundles.last().expect("bundle");
-    let end = check_bundle_end(pack, bundle, entries, replay_bundle(pack, &start, entries))?;
+    let end = check_bundle_end(pack, bundle, entries, replay_bundle(&start, entries))?;
     check_save(pack, &journal_entries, &base)?;
+    let tip = save::parse_bytes(&end)?;
     Ok(Report {
-        state_rev: replay::parse_state_rev(&end)?,
+        state_rev: tip.state_rev,
         applied: entries.iter().filter(|entry| entry.changes_state()).count() as u64,
-        trusted_edits: Vec::new(),
+        unplayed_rounds: None,
+        unchecked_rounds: read_unchecked_rounds(pack, &journal_entries, &tip.pack_rev)?,
     })
+}
+
+/// The `state_rev` the rules check starts from: that of the last line that moved `pack_rev`, or
+/// 0 when none did.
+fn find_last_pack_rev_change(entries: &[records::Record]) -> u64 {
+    let moves_pack_rev = |entry: &&records::Record| match entry {
+        records::Record::Change(line) => line.get_pack_rev().is_some(),
+        records::Record::Checkpoint(_) => false,
+    };
+    (entries.iter().rev().find(moves_pack_rev)).map_or(0, records::Record::state_rev_after)
+}
+
+/// Play every round past `start_rev` again under the pack's defs, from the save the journal
+/// reaches at `start_rev`.
+fn check_rules(
+    pack: &Path,
+    entries: &[records::Record],
+    from: Option<&Path>,
+    start_rev: u64,
+) -> Result<(), replay::Error> {
+    let start_report = replay::apply_journal(pack, entries, from, Some(start_rev))?;
+    let start = save::parse_bytes(&start_report.now_yaml)?;
+    let lines: Vec<records::Record> = (entries.iter())
+        .filter(|entry| entry.state_rev_after() > start.state_rev)
+        .cloned()
+        .collect();
+    let defs = Arc::new(loader::run(pack)?);
+    checker::run(&lines, start, defs).map_err(|failure| replay::Divergence::from(failure).into())
+}
+
+/// The first and last round of the change lines `is_counted` keeps.
+fn find_round_span(
+    entries: &[records::Record],
+    is_counted: impl Fn(&records::ChangeRecord) -> bool,
+) -> Option<(u64, u64)> {
+    let lines = entries.iter().filter_map(|entry| match entry {
+        records::Record::Change(line) if is_counted(line) => Some(line),
+        _ => None,
+    });
+    let mut rounds = lines.flat_map(|line| line.rounds.iter().map(|round| round.round_index));
+    let first = rounds.next()?;
+    Some((first, rounds.last().unwrap_or(first)))
+}
+
+/// The rounds past the last rules check that ran under a `pack_rev` other than the files' hash.
+pub(crate) fn read_unchecked_rounds(
+    pack: &Path,
+    entries: &[records::Record],
+    tip_pack_rev: &str,
+) -> Result<Option<(u64, u64)>, replay::Error> {
+    let checked_ref = journal::read_rules_checked_ref(pack)?;
+    let base = save::parse_bytes(&read_base(pack)?)?;
+    let pack_rev = loader::hash(pack).unwrap_or_else(|_| tip_pack_rev.to_string());
+    Ok(replay::find_unchecked_rounds(
+        entries,
+        &base.pack_rev,
+        checked_ref.as_ref(),
+        &pack_rev,
+    ))
 }
 
 type BundleStart<'j> = (Vec<u8>, &'j [records::Record]);
@@ -224,7 +292,9 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
     set_first_diverged_line(diverged, &live)
 }
 
-fn read_base(pack: &Path) -> Result<Vec<u8>, replay::Error> {
+/// The base the journal starts from: `journal/base.yaml`, or `save.yaml` before the first
+/// checkpoint writes it.
+pub(crate) fn read_base(pack: &Path) -> Result<Vec<u8>, replay::Error> {
     let base = pack.join(journal::BASE);
     if base.exists() {
         return Ok(journal::read_save(&base)?);
@@ -232,19 +302,15 @@ fn read_base(pack: &Path) -> Result<Vec<u8>, replay::Error> {
     Ok(journal::read_save(&pack.join(save::FILE))?)
 }
 
-fn replay_bundle(
-    pack: &Path,
-    start: &[u8],
-    entries: &[records::Record],
-) -> Result<Vec<u8>, replay::Error> {
-    let mut session = replay::open_at(pack, start)?;
+fn replay_bundle(start: &[u8], entries: &[records::Record]) -> Result<Vec<u8>, replay::Error> {
+    let mut now = save::parse_bytes(start)?;
     let mut changed = false;
     for entry in entries {
-        replay::apply_record(&mut session, entry)?;
+        now = replay::apply_record(now, entry)?;
         changed |= entry.changes_state();
     }
     if changed {
-        replay::emit_save_bytes(&session)
+        Ok(save::emit(&now)?.into_bytes())
     } else {
         Ok(start.to_vec())
     }

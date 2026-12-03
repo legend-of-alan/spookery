@@ -2,7 +2,6 @@
 
 use crate::entity;
 use crate::game::{component, Presence};
-use crate::intent::Intent;
 use crate::pack_defs::budget::Budget;
 use crate::round;
 use crate::round::stages::record;
@@ -95,8 +94,8 @@ impl Session {
             .collect()
     }
 
-    /// Play the queue and commit the round. A failure taking the write guard or writing the
-    /// latest checkpoint leaves the world and the queue as they were.
+    /// Play the queue as `round::play` does and commit the round. `Ok` clears the queue. A failure
+    /// leaves the world and the queue as they were. Only this writes the session's world.
     fn commit_round(
         &mut self,
         presence: &Presence,
@@ -106,53 +105,29 @@ impl Session {
         let root = self.root.clone();
         let write_guard = store::lock::take_write(&root, self.lock())?;
         store::write_latest_checkpoint(&root, self.world(), &write_guard)?;
-        self.play_or_rollback(presence, wall, None, |round, time, queue| {
-            record::run(round, &root, time, queue, is_fast_forward, &write_guard)
-        })
-    }
-}
-
-impl Session<()> {
-    /// Play the queue a journal round record kept, in memory, with the presence it recorded and
-    /// at its `wall`.
-    pub(crate) fn replay_round(
-        &mut self,
-        presence: &Presence,
-        wall: &str,
-        queue: &[Intent],
-    ) -> Result<round::Output, Reason> {
-        self.play_or_rollback(presence, wall, Some(queue), |round, _, _| {
-            let output = record::take_output(round);
-            round.world.bump_state_rev()?;
-            Ok(output)
-        })
-    }
-}
-
-impl<Lock> Session<Lock> {
-    /// Open a round on the world, play its stages on `queue`, or the session's queue when it is
-    /// `None`, with the PCs in `presence` present at `wall`, and pass the round, its time and
-    /// the queue to `record_stage`. `Ok` keeps the round and clears the session's queue. `Err`
-    /// rolls the world back to where the round opened, clock included, and keeps the queue.
-    /// Either way the round closes. Only this and `migrate` write the session's world.
-    fn play_or_rollback<T>(
-        &mut self,
-        presence: &Presence,
-        wall: &str,
-        queue: Option<&[Intent]>,
-        record_stage: impl FnOnce(&mut round::Round<'_>, round::Time, &[Intent]) -> Result<T, Reason>,
-    ) -> Result<T, Reason> {
         let (defs, mut world) = self.instance.split_mut();
-        world.open_round(defs.budget.max_state_keys_mutated);
-        let savepoint = world.build_savepoint();
-        let queue = queue.unwrap_or(&self.queue);
-        let played = round::run_stages(defs, &mut world, presence, wall, queue)
-            .and_then(|(mut round, time)| record_stage(&mut round, time, queue));
-        match &played {
-            Ok(_) => self.queue.clear(),
-            Err(_) => world.rollback(savepoint),
+        let pending = &mut self.pending;
+        let played = round::play(
+            defs,
+            &mut world,
+            presence,
+            wall,
+            &self.queue,
+            |round, time, queue| {
+                record::run(
+                    round,
+                    &root,
+                    time,
+                    queue,
+                    is_fast_forward,
+                    pending,
+                    &write_guard,
+                )
+            },
+        );
+        if played.is_ok() {
+            self.queue.clear();
         }
-        world.accept();
         played
     }
 }

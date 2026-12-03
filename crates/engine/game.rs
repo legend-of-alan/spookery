@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, undo, EntityRemoval as _};
+use crate::ecs::{self, undo, Component as _, EntityRemoval as _, Rollback as _};
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
 use crate::Reason;
@@ -35,6 +35,11 @@ impl Instance {
 
     pub(crate) fn defs(&self) -> &Arc<PackDefs> {
         &self.defs
+    }
+
+    /// The save and the defs, given back when the instance is done with them.
+    pub(crate) fn into_parts(self) -> (Save, Arc<PackDefs>) {
+        (self.world.into_inner(), self.defs)
     }
 
     /// The defs, and the world to write against them.
@@ -127,6 +132,121 @@ impl Save {
     }
 }
 
+/// Save rows as a journal line records them. A key is a store and an entity's row key, as
+/// `meters.briar`, or a key the save writes whole, as `round_index` or `entity_ids`. A value is
+/// what the save holds there, `null` when it was taken off.
+pub(crate) type Rows = BTreeMap<String, serde_json::Value>;
+
+/// The key of a row a round changed: the store's id, as the save spells it, and the entity.
+pub(crate) type RowKey = (&'static str, entity::Id);
+
+impl Save {
+    /// `self`'s value of each of `changed_row_keys`, and of each key it writes whole that is not a store,
+    /// such as `round_index`, where it differs from `header`. The second value is the save's own
+    /// header, for the next line to compare with.
+    pub(crate) fn read_rows(
+        &self,
+        changed_row_keys: &BTreeSet<RowKey>,
+        header: &Rows,
+    ) -> Result<(Rows, Rows), Reason> {
+        let save = to_json_map(self)?;
+        let mut rows = Rows::new();
+        for (store_id, entity_id) in changed_row_keys {
+            match save.get(*store_id) {
+                Some(serde_json::Value::Object(store)) => {
+                    let row_key = entity_id.to_string();
+                    let value = store.get(&row_key).cloned();
+                    rows.insert(format!("{store_id}.{row_key}"), value.unwrap_or_default());
+                }
+                value => {
+                    rows.insert(store_id.to_string(), value.cloned().unwrap_or_default());
+                }
+            }
+        }
+        let header_now: Rows = (save.into_iter())
+            .filter(|(_, value)| !value.is_object() && !value.is_array())
+            .collect();
+        rows.extend(diff_entries(header, &header_now));
+        Ok((rows, header_now))
+    }
+
+    /// The rows that take `self` to `to`: each store row and each other key whose value differs.
+    pub(crate) fn diff_rows(&self, to: &Save) -> Result<Rows, Reason> {
+        let (from, to) = (to_json_map(self)?, to_json_map(to)?);
+        let mut rows = diff_entries(
+            &from
+                .iter()
+                .filter(|(_, value)| !value.is_object())
+                .collect(),
+            &to.iter().filter(|(_, value)| !value.is_object()).collect(),
+        );
+        let (from_stores, to_stores) = (list_stores(&from), list_stores(&to));
+        let empty = serde_json::Map::new();
+        for store_id in from_stores.keys().chain(to_stores.keys()) {
+            let from_rows = from_stores.get(store_id).copied().unwrap_or(&empty);
+            let to_rows = to_stores.get(store_id).copied().unwrap_or(&empty);
+            let changed = diff_entries(&from_rows.iter().collect(), &to_rows.iter().collect());
+            rows.extend(
+                (changed.into_iter()).map(|(key, value)| (format!("{store_id}.{key}"), value)),
+            );
+        }
+        Ok(rows)
+    }
+
+    /// `self` with `rows` put in: a store row set in its store, or taken off with `null`, and any
+    /// other key set or taken off whole. A key the save does not have is `SCHEMA`.
+    pub(crate) fn apply_rows(self, rows: &Rows) -> Result<Save, Reason> {
+        let mut save = to_json_map(&self)?;
+        for (key, value) in rows {
+            let (map, row_key) = match key.split_once('.') {
+                Some((store_id, row_key)) => match save.get_mut(store_id) {
+                    Some(serde_json::Value::Object(store)) => (store, row_key),
+                    _ => return Err(Reason::Schema),
+                },
+                None => (&mut save, key.as_str()),
+            };
+            if value.is_null() {
+                map.remove(row_key);
+            } else {
+                map.insert(row_key.to_string(), value.clone());
+            }
+        }
+        serde_json::from_value(serde_json::Value::Object(save)).map_err(|_| Reason::Schema)
+    }
+}
+
+/// `save` as a JSON map of its top-level keys.
+fn to_json_map(save: &Save) -> Result<JsonMap, Reason> {
+    match serde_json::to_value(save) {
+        Ok(serde_json::Value::Object(map)) => Ok(map),
+        _ => Err(Reason::Schema),
+    }
+}
+
+type JsonMap = serde_json::Map<String, serde_json::Value>;
+
+/// Each store of `save`, by its id.
+fn list_stores(save: &JsonMap) -> BTreeMap<&String, &JsonMap> {
+    let stores = save
+        .iter()
+        .filter_map(|(key, value)| Some((key, value.as_object()?)));
+    stores.collect()
+}
+
+/// Each key of `from` or `to` whose value differs, with its value in `to`, `null` when `to` has
+/// none.
+fn diff_entries<K: ToString + Ord, V: std::borrow::Borrow<serde_json::Value>>(
+    from: &BTreeMap<K, V>,
+    to: &BTreeMap<K, V>,
+) -> Rows {
+    let keys = from.keys().chain(to.keys()).collect::<BTreeSet<_>>();
+    let get = |map: &BTreeMap<K, V>, key: &K| map.get(key).map(|value| value.borrow().clone());
+    keys.into_iter()
+        .filter(|key| get(from, key) != get(to, key))
+        .map(|key| (key.to_string(), get(to, key).unwrap_or_default()))
+        .collect()
+}
+
 /// How far the save has come: its round, its time and its revision, as a savepoint keeps them.
 pub struct Progress {
     round_index: u64,
@@ -158,7 +278,9 @@ impl ecs::Rollback for Save {
         self.last_round_at = progress.last_round_at;
     }
 
-    fn history_mut(&mut self) -> impl Iterator<Item = &mut dyn undo::History> {
+    fn history_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (&'static str, &mut dyn undo::History<entity::Id>)> {
         let Save {
             schema: _,
             world_id: _,
@@ -181,18 +303,18 @@ impl ecs::Rollback for Save {
             flags,
             notes,
         } = self;
-        let histories: [&mut dyn undo::History; 11] = [
-            entity_ids,
-            control_types,
-            positions,
-            wielded_item_ids,
-            visits,
-            acts,
-            items,
-            meters,
-            modifiers,
-            flags,
-            notes,
+        let histories: [(&'static str, &mut dyn undo::History<entity::Id>); 11] = [
+            ("entity_ids", entity_ids),
+            (component::ControlType::STORE_ID, control_types),
+            (component::Position::STORE_ID, positions),
+            (component::WieldedItem::STORE_ID, wielded_item_ids),
+            (component::Visit::STORE_ID, visits),
+            (component::Act::STORE_ID, acts),
+            (component::Item::STORE_ID, items),
+            (component::Meter::STORE_ID, meters),
+            (component::Modifier::STORE_ID, modifiers),
+            (component::Flag::STORE_ID, flags),
+            (component::Note::STORE_ID, notes),
         ];
         histories.into_iter()
     }
@@ -253,6 +375,18 @@ impl ecs::World<Save> {
 }
 
 impl ecs::Writer<'_, Save> {
+    /// Each row the open round changed, from every store's history. It reads the history, so call
+    /// it before `accept`.
+    pub(crate) fn list_changed_row_keys(&mut self) -> BTreeSet<RowKey> {
+        let (save, _) = self.split_mut(WORLD_ACCESS);
+        let mut changed = BTreeSet::new();
+        for (store_id, history) in save.history_mut() {
+            let entity_ids = history.list_changed_entity_ids().into_iter();
+            changed.extend(entity_ids.map(|entity_id| (store_id, entity_id)));
+        }
+        changed
+    }
+
     /// Make `entity_id` exist, with no component on it. It reports nothing.
     pub fn spawn_empty(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
         let (save, transaction) = self.split_mut(WORLD_ACCESS);

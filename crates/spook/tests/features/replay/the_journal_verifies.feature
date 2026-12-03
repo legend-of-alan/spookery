@@ -31,19 +31,19 @@ Feature: The journal verifies
     And stdout says the save was verified
     And stderr is empty
 
-  Scenario: A changed round intent fails verify
+  Scenario: A changed row fails verify
     Given a docks table
     When the operator tries a round
-    And a queued intent the round never had is written into its record
+    And a row in round 1's line is changed
     And the operator runs verify
     Then the command exits 1
     And stderr names that record
     And stderr names the first differing save line
 
-  Scenario: A changed round refuses to open with JOURNAL_DIVERGED
+  Scenario: A changed row refuses to open with JOURNAL_DIVERGED
     Given a docks table
     When the operator tries a round
-    And a queued intent the round never had is written into its record
+    And a row in round 1's line is changed
     And the operator tries a round
     Then the command exits 1
     And stderr is JOURNAL_DIVERGED

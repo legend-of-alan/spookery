@@ -344,9 +344,12 @@ pub(crate) fn append_gm_notes(pack: &Path, notes: &str) {
 pub(crate) fn list_player_waits(pack: &Path, key: &str) -> Vec<String> {
     let text = spookery_engine::testing::journal::read_record_line(pack, key)
         .unwrap_or_else(|err| panic!("read {key}: {}", err.detail));
-    let round: Value =
+    let line: Value =
         serde_json::from_str(text.trim_end()).unwrap_or_else(|err| panic!("{key}: {err}"));
-    round["intents"]
+    let rounds = line["rounds"]
+        .as_array()
+        .unwrap_or_else(|| panic!("rounds"));
+    rounds.last().unwrap_or_else(|| panic!("no round"))["intents"]
         .as_array()
         .unwrap_or_else(|| panic!("intents"))
         .iter()

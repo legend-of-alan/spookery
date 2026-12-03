@@ -65,39 +65,62 @@ rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` 
 checkpoints the current state is the journal replayed from that snapshot. A
 missing snapshot is rebuilt from the bundles. History is not deleted.
 
+Each journal line records the save rows its rounds changed, such as
+`meters.briar` or `round_index`, with `null` for a row they removed, and each
+round's intents, effects, refusals, dice and memories. A line holds
+`commit_every` rounds (1 when the pack omits it), and a session also commits
+its line when it closes. Replay puts each line's rows in and checks the save
+hash it records. It runs no rule, so a journal replays under any pack files.
 Full verification (`spook verify`) replays the journal once from round 0 and
 checks every closed bundle's checkpoint snapshot against its checkpoint record. Quick
 verification (`spook verify --quick`)
 checks the chain and replays only the latest bundle from the snapshot it starts
 at. Startup uses that same snapshot and the live bundle, and does not open a
-closed bundle. Verify names the record and the first save line that
-differs when a logged verb no longer matches. An edit in a closed bundle fails
-verification and names that bundle. When logged effects differ from a fresh
-run, verify names that round and the first effect that differs. A journal nobody
+closed bundle. Verify names the line and the first save line that
+differs when a line's rows do not reach its hash. An edit in a closed bundle fails
+verification and names that bundle. A journal nobody
 edited passes verify. Verify leaves the pack
-unchanged. Each roll keeps its own dice. An
-unrelated roll in the same round does not move them, and verify reproduces
+unchanged.
+
+The rules check plays the rounds again under the pack files and compares
+each round's effects and each line's rows with the journal. It covers the
+rounds since the last line that moved `pack_rev`, and runs only while the pack
+files hash to the tip's `pack_rev`. A session runs it when it closes, `spook run`
+also starts one in the background at each checkpoint, and opening a pack runs
+one a crash missed. A check that passes records the line it reached in
+`state/journal/rules_checked_ref.json`, and the next check starts after it. A
+check that fails is reported on the host console, or by `spook round`, with
+the round and the first effect or row that differs, and play goes on. One that
+fails on open is logged, and reported when the session closes. Full
+verification runs the rules check from the last line that moved `pack_rev`
+and refuses a difference with `JOURNAL_DIVERGED`. It says
+`rounds A-B were not played again: the pack changed after them` for the rounds before
+that line, and `rounds A-B were not rules-checked` for rounds past the last check
+that ran under pack files that have since changed. Each roll keeps its own dice. An
+unrelated roll in the same round does not move them, and the rules check reproduces
 them. Two verbs that target each other in one round each roll once, against
 their own rule's `success_at`. A number in a rule can roll dice, an attempt's `total` and an NPC habit's effect among them. Those faces derive from the world's
 seed and the round, are written on the journal line, and are shown to the GM. A
 save with no seed gets a fresh one the first time the world opens for play, so
 each copy of a shipped pack rolls its own dice; writing `seed:` into
-`state/save.yaml` pins them. The base save keeps the seed, and `spook verify`
-replays the journal, rolls the dice again from it, and checks the save. A
+`state/save.yaml` pins them. The base save keeps the seed, and the rules check
+rolls the dice again from it. A
 rule's dice roll in the order it reads: its `let:` ids top to bottom, then
 its attempt's `total`, `success_at` and `partial_at`, then each effect as it
 runs. A `let:` id rolls once however often it is read, and an effect that
 does not run rolls nothing. A condition's value does not roll; dice there fail `spook check`. A change of who is present, and a migrate between rounds, verify too.
 A pack author can edit any pack file while a save exists, and migrate fits that
-save to the new pack files.
-Migrate may carry a hand edit of `save.yaml`. It writes a checkpoint of the
-migrated save, replay restarts from that checkpoint, and full verification
-trusts the edit and names it as `operator edit trusted at state_rev N`. A hand
-edit made while the journal has rounds past `save.yaml` is refused with
+save to the new pack files. Migrate commits one line with the rows it changed
+and no rounds: the new `pack_rev`, each entity it despawns, each meter it adds
+or drops, each modifier it drops and each pending action whose rule is gone.
+It prints `rounds A-B were not rules-checked` for the rounds no check can play
+again. Migrate may carry a hand edit of the latest checkpoint in `save.yaml`:
+the edit goes in the line as rows, and `save.yaml` goes back to the checkpoint.
+A hand edit made while the journal has rounds past `save.yaml` is refused with
 `HAND_EDIT`, and migrate writes nothing. Before round 1, migrate builds the
-starting save again from the pack and commits it the same way, so full
-verification names it as an operator edit too. Opening a pack whose journal
-does not replay to its recorded hash is refused with `JOURNAL_DIVERGED`.
+starting save again from the pack and commits it the same way. Opening a pack
+whose journal does not replay to its recorded hash is refused with
+`JOURNAL_DIVERGED`.
 
 Tested in `features/replay/the_journal_verifies.feature`,
 `features/commit/a_hand_edit_waits_for_migrate.feature`,
@@ -222,8 +245,7 @@ from then on only the save counts: a pack edit to a start value, such as a
 meter's `base`, reaches only entities spawned after it. Every meter a spawned
 entity carries has a row. An actor with no action state reads as one that has
 not acted, and a write that brings it back takes that row off. After round 1,
-migrate spawns nothing, despawns each entity the pack no longer defines and
-records it, and gives a row to each meter the pack newly gives an entity. Any
+migrate spawns nothing, despawns each entity the pack no longer defines, and gives a row to each meter the pack newly gives an entity. Any
 actor, place, story or the world may carry any flag, and a `flags` list starts
 an entity with some. Check warns about a flag a condition or a path's
 `revealed_by` names that no rule or flags list sets and no save holds.

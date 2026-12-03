@@ -1,6 +1,6 @@
-//! An open pack: its root, world and defs, and the verbs its clients queue. Playing rounds,
-//! speech and the digest are in its child modules, and opening one at the journal tip is in
-//! `replay`.
+//! An open pack: its root, world and defs, the verbs its clients queue and the journal line it has
+//! not committed yet. Playing rounds, speech and the digest are in its child modules, and opening
+//! one at the journal tip is in `replay`.
 
 mod digest;
 mod play;
@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use spookery_protocol::{CommandView, PlaceView};
 
+use crate::checker;
 use crate::diagnostic;
 use crate::ecs;
 use crate::entity;
@@ -24,6 +25,7 @@ use crate::pack_defs::rule::{Rule, TargetKind};
 use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::gate;
+use crate::store;
 use crate::store::journal;
 use crate::store::records;
 use crate::store::save;
@@ -31,12 +33,13 @@ use crate::store::tape;
 use crate::Reason;
 use spookery_protocol::QueuedVerb;
 
-/// An open pack: its root, its `game::Instance`, the queued intents and the pack lock `Lock`,
-/// which is `()` for a session that only reads.
+/// An open pack: its root, its `game::Instance`, the queued intents, the journal line it has not
+/// committed yet, and the pack lock `Lock`, which is `()` for a session that only reads.
 pub struct Session<Lock = crate::PackGuard> {
     root: PathBuf,
     instance: game::Instance,
     queue: Vec<Intent>,
+    pending: records::PendingLine,
     lock: Lock,
 }
 
@@ -44,6 +47,32 @@ impl Session {
     /// The pack lock this session holds, which every write to `state/` needs.
     pub(crate) fn lock(&self) -> &crate::PackGuard {
         &self.lock
+    }
+
+    /// Commit the line this session has not committed yet, if it holds a round.
+    pub(crate) fn commit_pending(&mut self) -> Result<(), Reason> {
+        let write_guard = store::lock::take_write(&self.root, &self.lock)?;
+        let world = self.instance.world();
+        store::commit_pending(&self.root, world, &mut self.pending, &write_guard)
+    }
+
+    /// Record a rules check that has run. One that passed writes `rules_checked_ref.json`, and
+    /// one that failed leaves it and gives back what it did not reproduce.
+    pub fn record_rules_check(
+        &self,
+        verdict: checker::Verdict,
+    ) -> Result<Option<checker::Failure>, Reason> {
+        if verdict.failure.is_some() {
+            return Ok(verdict.failure);
+        }
+        let write_guard = store::lock::take_write(&self.root, &self.lock)?;
+        store::store_rules_checked_ref(&self.root, &verdict.reached_ref, &write_guard)?;
+        tracing::info!(
+            round_index = verdict.reached_ref.round_index,
+            state_rev = verdict.reached_ref.state_rev,
+            "rules checked"
+        );
+        Ok(None)
     }
 }
 
@@ -88,13 +117,6 @@ impl<Lock> Session<Lock> {
 
     pub fn world(&self) -> &ecs::World<Save> {
         self.instance.world()
-    }
-
-    /// Migrate the world in memory as `record` says, with no round open. Nothing here writes
-    /// `save.yaml`.
-    pub(crate) fn migrate(&mut self, record: &records::MigrateRecord) -> Result<(), Reason> {
-        let (_, mut world) = self.instance.split_mut();
-        save::migration::run(&mut world, record)
     }
 
     /// Gate a player's line with `presence` seated, then queue it. The line is an intent
@@ -304,23 +326,19 @@ impl Session<()> {
         );
         let save = save::load(root, Some(&defs), &save_bytes)
             .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
+        Self::from_parts(root, save, defs)
+    }
+
+    /// A session on a save from memory, for replay and open. Nothing is checked: each journal record's
+    /// hash proves the save it reaches.
+    pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {
         Ok(Self {
-            root: root.to_path_buf(),
+            root: pack.to_path_buf(),
+            pending: records::PendingLine::new(&save)?,
             instance: game::Instance::new(save, defs),
             queue: Vec::new(),
             lock: (),
         })
-    }
-
-    /// A session on a save from memory, for replay. Nothing is checked: each journal record's
-    /// hash proves the save it reaches.
-    pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Self {
-        Self {
-            root: pack.to_path_buf(),
-            instance: game::Instance::new(save, defs),
-            queue: Vec::new(),
-            lock: (),
-        }
     }
 
     /// This session, holding `lock`.
@@ -329,6 +347,7 @@ impl Session<()> {
             root: self.root,
             instance: self.instance,
             queue: self.queue,
+            pending: self.pending,
             lock,
         }
     }

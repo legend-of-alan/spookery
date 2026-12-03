@@ -4,12 +4,12 @@ How `crates/engine` is layered, and the invariants that keep a round the one wri
 
 ## Engine layers
 
-This file holds the only list of the engine's modules by layer. [Layers](DESIGN-PRINCIPLES.md) in the design principles holds the rule. Issue #864's `checker` will change the run chain rows.
+This file holds the only list of the engine's modules by layer. [Layers](DESIGN-PRINCIPLES.md) in the design principles holds the rule.
 
 Each row is a layer. Upward edges and cycles are banned everywhere. A closed layer can't be skipped. An open layer is one a caller above may pass through to reach the layer below it.
 
 - **Entry points:** the host, `migrate.rs` and `check.rs` are clients above the run chain. Ones that write take the `PackGuard`, and read-only ones take a read lock or none.
-- **Run chain (closed):** `startup.rs` → `replay.rs` → `session/` → `round/`. A module in it calls the next one down. Skipping a step is forbidden on the paths that keep a single writer: `round/` is reached only through `session/`, and storage only through its owners.
+- **Run chain (closed):** `startup.rs` → `replay.rs` → `session/` and `checker.rs` → `round/`. A module in it calls the next one down. `checker.rs` sits beside `session/`: `replay.rs` builds a rules check, and the check plays rounds on its own copy of the save, never the live world. Skipping a step is forbidden on the paths that keep a single writer: the live world reaches `round/` only through `session/`, and storage only through its owners.
 - **Storage I/O (owned):** `store/` (journal, writer, lock, tape, recovery, durability) sits beside the run chain, not in a row, so nothing passes through it. It has one owner per job, and a lock goes with the I/O it guards.
 - **Open rows, top to bottom:** the save and journal format (`store/save.rs` parse, emit, check and migration, `store/records.rs` and `store::RULES_REV`), then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/` over `game.rs` over `intent.rs`), then Foundation (`ecs/`, `pack_defs/`, `hash.rs`). An open row never calls up. Open rows do no I/O and take facts as arguments.
 
@@ -19,7 +19,7 @@ A module names a type from any lower layer by its real path. A read-only getter 
 block-beta
   columns 4
   entry["Entry points: host / transport/, migrate, check.rs"]:3 space
-  chain["Run chain (closed): startup → replay → session → round"]:3 store["Storage I/O (owned): journal, writer, lock, tape, recovery"]
+  chain["Run chain (closed): startup → replay → session, checker → round"]:3 store["Storage I/O (owned): journal, writer, lock, tape, recovery"]
   fmt["Save and journal format (open): parse, emit, check, migration, records, RULES_REV"]:4
   load["Pack loading (open): loader/, diagnostic"]:4
   play["Gameplay (open): rules → game → intent"]:4
@@ -30,7 +30,8 @@ block-beta
   style found stroke-dasharray: 5 5
 ```
 
-- `replay` folds the journal and reads the digest.
+- `replay` folds the journal's rows, reads the digest and builds the rules check.
+- `checker` plays recorded rounds again and compares them.
 - `session` commits.
 - Entry points that write take the `PackGuard`.
 
@@ -40,15 +41,15 @@ Some modules still reach storage I/O or do I/O in an open row, and they stay as 
 
 ### One writer
 
-A live `session` opens the pack and holds the world. World state changes only inside `Session::play_or_rollback`, which plays `round::run_stages`, the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes: `record::run` live, `record::take_output` in `Session::replay_round`. `record::take_output` runs `recipient_filter`, and `record::run` takes that output and then commits. Stages write through the round's `ecs::Writer` over the session's `Save`. Nothing reaches disk until `store::commit_round` in `record`. A failed round is rolled back by `Session::play_or_rollback`, clock included, because world time lives on the `Save`. The exceptions are `migrate::pack`, which calls `store::commit_migrate`, and `Session::migrate`, which replays a migrate record. Neither plays a round.
+A live `session` opens the pack and holds the world. World state changes only inside `round::play`, which plays the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes. `Session::commit_round` passes `record::run`, which commits through `store::commit_round`, and the rules check passes its own on its own copy of the save. Stages write through the round's `ecs::Writer` over the `Save`. A failed round is rolled back by `round::play`, clock included, because world time lives on the `Save`. A round's rows wait in the session's pending line until it holds `commit_every` rounds, a checkpoint is due or the session closes. The exception is `migrate::pack`, which runs `save::migration::run` and calls `store::commit_migrate`. It plays no round.
 
-### Live and replay share the path
+### Live and the rules check share the path
 
-`replay.rs` walks the journal and rebuilds state, and `startup.rs` opens a session at the journal tip that way. Each recorded round goes through `Session::replay_round`, which plays the same stages through `Session::play_or_rollback` on a lockless `Session` (no pack lock) and keeps the result in memory. `replay/verification.rs` compares the rebuilt save to the recorded one, byte for byte. A new mechanic has to live on this path, or live play and `spook verify` diverge. Dice come from `round/dice.rs`, seeded from the world's seed and the round index, never from ambient randomness or the model.
+`replay.rs` folds the journal by its rows, and `startup.rs` opens a session at the journal tip that way. Folding runs no rule. `checker.rs` plays each recorded round again through `round::play`, the same stages live play runs, and compares its effects and its line's rows with the journal. A new mechanic has to live on this path, or the rules check fails. Dice come from `round/dice.rs`, seeded from the world's seed and the round index, never from ambient randomness or the model.
 
 ### Versions
 
-`store::RULES_REV` is stamped on every save and every journal round (`store/mod.rs`, `round/stages/record.rs`). `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or round format changes. After pack file edits, loading the save (`store/save.rs`) reports `PACK_REV_MISMATCH` until `migrate::pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and records each despawn.
+`store::RULES_REV` is stamped on every save and every journal line (`store/mod.rs`, `store/records.rs`). `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or journal format changes. After pack file edits, loading the save (`store/save.rs`) reports `PACK_REV_MISMATCH` until `migrate::pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and commits the rows it changed as one line.
 
 ### Visibility
 

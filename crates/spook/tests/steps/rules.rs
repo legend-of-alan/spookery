@@ -74,33 +74,21 @@ fn it_refuses_with_rules_rev_and_says_to_start_a_fresh_save(world: &mut World) {
     }
 }
 
-#[given(expr = "logged effects that differ from the re-run")]
-async fn logged_effects_that_differ_from_the_re_run(world: &mut World) {
+#[given(expr = "recorded effects that differ from the rules check")]
+async fn recorded_effects_that_differ_from_the_rules_check(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "rules-diverge");
     world.pack = Some(pack.clone());
     host::run(world, &["round", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
-    let path = spookery_engine::testing::journal::find_bundle(&pack, "round-0001")
-        .unwrap_or_else(|err| panic!("{}", err.detail));
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read round: {err}"));
-    let line = text
-        .lines()
-        .find(|l| serde_json::from_str::<Value>(l).unwrap()["round_index"] == 1)
-        .unwrap();
-    let mut round: Value = serde_json::from_str(line).unwrap();
-    let effects = round["effects"]
-        .as_array_mut()
-        .unwrap_or_else(|| panic!("no effects\n{text}"));
-    assert!(!effects.is_empty(), "{text}");
-    effects[0]["intent"] = Value::String("not-the-replayed-effect".to_string());
-    let index = round["round_index"]
-        .as_u64()
-        .unwrap_or_else(|| panic!("no round_index\n{text}"));
-    world.scratch = format!("round {index}");
-    let encoded = serde_json::to_string(&round).unwrap_or_else(|err| panic!("encode: {err}"));
-    let rewritten = text.replacen(line, &encoded, 1);
-    assert_ne!(rewritten, text);
-    fs::write(&path, rewritten).unwrap_or_else(|err| panic!("write round: {err}"));
+    spookery_engine::testing::journal::rewrite_live_line(&pack, "round-0001", |entry| {
+        let spookery_engine::testing::journal::Record::Change(line) = entry else {
+            panic!("round-0001 is not a change line");
+        };
+        let effects = &mut line.rounds[0].effects;
+        assert!(!effects.is_empty(), "round 1 showed no effect");
+        effects[0].intent_id = "not-the-replayed-effect".to_string();
+    });
+    world.scratch = "round 1".to_string();
 }
 
 #[then(expr = "spook verify names the round and the first differing effect")]
@@ -119,7 +107,7 @@ async fn spook_verify_names_the_round_and_the_first_differing_effect(world: &mut
         "{}",
         world.stderr
     );
-    assert!(world.stderr.contains("logged "), "{}", world.stderr);
+    assert!(world.stderr.contains("recorded "), "{}", world.stderr);
     assert!(world.stderr.contains("replayed "), "{}", world.stderr);
 }
 

@@ -68,12 +68,31 @@ impl<K: Ord + Clone> Entries for BTreeSet<K> {
     }
 }
 
-/// A store's history of inverses, as a rollback and an accept work through it.
-pub trait History {
+/// A key whose entry belongs to one entity: that entity's id, or the pair of it and an entry id.
+pub trait EntityKey<Id> {
+    fn entity_id(&self) -> &Id;
+}
+
+impl<Id> EntityKey<Id> for Id {
+    fn entity_id(&self) -> &Id {
+        self
+    }
+}
+
+impl<Id> EntityKey<Id> for (Id, String) {
+    fn entity_id(&self) -> &Id {
+        &self.0
+    }
+}
+
+/// A store's history of inverses, as a rollback, an accept and a journal line work through it.
+pub trait History<Id> {
     /// A rollback: undo every change numbered `change_no` or later, newest first.
     fn undo_to(&mut self, change_no: u64);
     /// An accept: drop every inverse, so nothing rolls the value back past here.
     fn clear(&mut self);
+    /// The entity of each entry changed since the last accept, each once.
+    fn list_changed_entity_ids(&self) -> BTreeSet<Id>;
 }
 
 /// One component's value, and beside it the inverse of each change made since the last accept,
@@ -127,7 +146,10 @@ impl<T: Undo> Store<T> {
     }
 }
 
-impl<T: Undo> History for Store<T> {
+impl<Id: Ord + Clone, T: Entries> History<Id> for Store<T>
+where
+    T::Key: EntityKey<Id>,
+{
     fn undo_to(&mut self, change_no: u64) {
         while let Some((_, inverse)) = self.history.pop_if(|(at, _)| *at >= change_no) {
             self.value.undo(inverse);
@@ -136,6 +158,11 @@ impl<T: Undo> History for Store<T> {
 
     fn clear(&mut self) {
         self.history.clear();
+    }
+
+    fn list_changed_entity_ids(&self) -> BTreeSet<Id> {
+        let keys = self.history.iter().map(|(_, inverse)| &inverse.key);
+        keys.map(|key| key.entity_id().clone()).collect()
     }
 }
 

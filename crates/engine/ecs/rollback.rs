@@ -18,6 +18,9 @@ pub trait Rollback: Sized {
     type Progress;
     fn read_progress(&self) -> Self::Progress;
     fn set_progress(&mut self, progress: Self::Progress);
-    /// Every store, as the histories `Writer::rollback` undoes and `Writer::accept` clears.
-    fn history_mut(&mut self) -> impl Iterator<Item = &mut dyn undo::History>;
+    /// Every store, by the id the save spells it, as the histories `Writer::rollback` undoes,
+    /// `Writer::accept` clears and a journal line reads its changed rows from.
+    fn history_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (&'static str, &mut dyn undo::History<Self::EntityId>)>;
 }

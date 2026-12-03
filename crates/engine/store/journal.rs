@@ -19,12 +19,13 @@ use serde::de::DeserializeOwned;
 use crate::hash::compute_blake2s_tagged;
 use crate::store;
 use crate::store::durability::refuse_io;
-use crate::store::records::{self, CheckpointRecord, MigrateRecord, RoundRecord};
+use crate::store::records::{self, ChangeRecord, CheckpointRecord};
 use crate::store::save;
 use crate::Reason;
 
 pub(crate) const BASE: &str = "state/journal/base.yaml";
 pub(crate) const LATEST_CHECKPOINT_REF: &str = "state/journal/latest_checkpoint_ref.json";
+pub(crate) const RULES_CHECKED_REF: &str = "state/journal/rules_checked_ref.json";
 
 /// The snapshot file a checkpoint at `state_rev` writes.
 pub(crate) fn build_checkpoint_path(pack: &Path, state_rev: u64) -> PathBuf {
@@ -72,6 +73,19 @@ pub(crate) fn read_latest_checkpoint_ref(
         return Err(Error::new(&path, reason, "written by older rules"));
     }
     Ok(Some(parse_json(LATEST_CHECKPOINT_REF, &text)?))
+}
+
+/// The last rules check, or `None` when none has passed.
+pub(crate) fn read_rules_checked_ref(
+    pack: &Path,
+) -> Result<Option<records::RulesCheckedRef>, Error> {
+    let path = pack.join(RULES_CHECKED_REF);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(&path)
+        .map_err(|_| Error::new(&path, Reason::StoreIo, "the rules check could not be read"))?;
+    Ok(Some(parse_json(RULES_CHECKED_REF, &text)?))
 }
 
 /// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
@@ -206,7 +220,10 @@ pub(crate) fn read_chain_tip(pack: &Path) -> Result<String, Error> {
 /// cannot be read is an error even when the save answers.
 pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, Error> {
     let checkpoint_ref = read_latest_checkpoint_ref(pack)?;
-    let is_round = |record: &records::Record| matches!(record, records::Record::Round(_));
+    let is_round = |record: &records::Record| match record {
+        records::Record::Change(line) => !line.rounds.is_empty(),
+        records::Record::Checkpoint(_) => false,
+    };
     let has_live_round = read_live_records(pack)?.iter().any(is_round);
     Ok(checkpoint_ref.is_some_and(|latest| latest.round_index > 0)
         || has_live_round
@@ -256,10 +273,18 @@ pub(crate) fn read_bundle_records(
 ) -> Result<Vec<(String, Vec<records::Record>)>, Error> {
     let mut out = Vec::new();
     for (bundle, path) in list_bundles(pack)? {
-        let entries = parse_complete(&bundle, &read_bundle(&bundle, &path)?)?;
+        let entries = read_bundle_entries(&bundle, &path)?;
         out.push((bundle, entries));
     }
     Ok(out)
+}
+
+/// The records of the one bundle `bundle` at `path`, in file order. A torn end is not included.
+pub(crate) fn read_bundle_entries(
+    bundle: &str,
+    path: &Path,
+) -> Result<Vec<records::Record>, Error> {
+    parse_complete(bundle, &read_bundle(bundle, path)?)
 }
 
 /// Uncompressed live bundle, if one is open.
@@ -323,7 +348,7 @@ fn hash_record(entry: &records::Record) -> String {
     hash_chain(entry.prev(), body.trim_end())
 }
 
-fn parse_line(bundle: &str, line: &str) -> Result<records::Record, Error> {
+pub(crate) fn parse_line(bundle: &str, line: &str) -> Result<records::Record, Error> {
     parse_json(bundle, line).map_err(|error| {
         let value: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
         let rules_rev = value.get("rules_rev").and_then(|rev| rev.as_u64());
@@ -345,8 +370,7 @@ fn name_the_field(bundle: &str, line: &str, value: &serde_json::Value) -> Option
         line.strip_prefix(&tag)?
     );
     match kind {
-        "round" => parse_json::<RoundRecord>(bundle, &body).err(),
-        "migrate" => parse_json::<MigrateRecord>(bundle, &body).err(),
+        "change" => parse_json::<ChangeRecord>(bundle, &body).err(),
         "checkpoint" => parse_json::<CheckpointRecord>(bundle, &body).err(),
         _ => None,
     }
@@ -531,7 +555,7 @@ mod tests {
         let refused = parse_line("bundle-0000.jsonl", broken).unwrap_err();
         assert_eq!(refused.reason, Reason::JournalDiverged);
         assert!(refused.detail.contains("round_index"), "{}", refused.detail);
-        for torn in ["garbage", r#"{"kind":"round","round_ind"#] {
+        for torn in ["garbage", r#"{"kind":"change","state_re"#] {
             let refused = parse_line("bundle-0000.jsonl", torn).unwrap_err();
             assert_eq!(refused.reason, Reason::JournalDiverged, "{torn}");
         }
@@ -553,12 +577,12 @@ mod tests {
     #[test]
     fn golden_round_and_migrate_round_trip() {
         let round = include_str!("../fixtures/round.jsonl");
-        let records::Record::Round(parsed) = parse_line("round.jsonl", round.trim_end()).unwrap()
-        else {
-            panic!("not a round record");
+        let parsed = parse_line("round.jsonl", round.trim_end()).unwrap();
+        assert_eq!(emit_record(&parsed), round);
+        let records::Record::Change(line) = parsed else {
+            panic!("not a change line");
         };
-        assert_eq!(emit_record(&records::Record::Round(parsed.clone())), round);
-        assert!(parsed.effects.iter().any(|effect| {
+        assert!(line.rounds[0].effects.iter().any(|effect| {
             matches!(
                 effect.kind,
                 crate::rules::effect::Kind::Move {

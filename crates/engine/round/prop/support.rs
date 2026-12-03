@@ -1,8 +1,9 @@
 //! Shared parts of the property tests: the runner config, a temporary pack, a world parsed
-//! from save text, random legal verbs played against the pack, and the replay check.
+//! from save text, random legal verbs played against the pack, and the rules check.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::ecs;
 use crate::entity;
@@ -17,7 +18,9 @@ use crate::testing::edit_save;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
-use crate::replay;
+use crate::checker;
+use crate::loader;
+use crate::replay::{self, verification};
 
 pub(crate) const CASES: u32 = 64;
 pub(crate) const SEED: u64 = 0x0018_0018;
@@ -179,23 +182,18 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
     ids
 }
 
-/// Replay the journal and compare it with the state hash on the last record.
-pub(crate) fn assert_replay_matches(pack: &Path) -> Result<(), TestCaseError> {
+/// Put the rows of each line in the pack's journal in from the base, checking each save hash,
+/// then play every round again from the base under the pack's defs through the rules check.
+pub(crate) fn assert_rules_check_passes(pack: &Path) -> Result<(), TestCaseError> {
+    let fail = |detail: String| TestCaseError::fail(detail);
     let entries = journal::read_records(pack)
-        .map_err(|error| TestCaseError::fail(format!("{}: {}", error.file, error.detail)))?;
-    let report = replay::apply_journal(pack, &entries, None, None)
-        .map_err(|err| TestCaseError::fail(err.to_string()))?;
-    let Some(last) = entries.iter().rev().find(|entry| entry.changes_state()) else {
-        return Err(TestCaseError::fail(
-            "the rounds wrote no record".to_string(),
-        ));
-    };
-    let replayed = crate::hash::compute_blake2s_tagged(&report.now_yaml);
-    let recorded = crate::testing::journal::read_state_hash(last);
-    if replayed == recorded {
-        return Ok(());
+        .map_err(|error| fail(format!("{}: {}", error.file, error.detail)))?;
+    if !entries.iter().any(|entry| entry.changes_state()) {
+        return Err(fail("the rounds wrote no record".to_string()));
     }
-    Err(TestCaseError::fail(format!(
-        "state hash differed: record {recorded} replayed {replayed}"
-    )))
+    replay::apply_journal(pack, &entries, None, None).map_err(|err| fail(err.to_string()))?;
+    let base = verification::read_base(pack).map_err(|err| fail(err.to_string()))?;
+    let base = save::parse_bytes(&base).map_err(|err| fail(err.to_string()))?;
+    let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
+    checker::run(&entries, base, Arc::new(defs)).map_err(|failure| fail(failure.to_string()))
 }

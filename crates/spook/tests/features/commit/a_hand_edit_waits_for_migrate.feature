@@ -137,7 +137,7 @@ Feature: A hand edit waits for migrate
     And the operator runs migrate
     Then the command exits 0
     And the shop has 2 lamp oil
-    And verify trusts the operator edit at state_rev 3
+    And spook verify passes
     When the operator runs quick verify
     Then the command exits 0
     When the table is opened again
@@ -217,7 +217,6 @@ Feature: A hand edit waits for migrate
     And the pack drops the path from mill_lane to gate_yard
     And the operator runs migrate
     Then the command exits 0
-    And the migrate record lists path mill_lane.gate_yard under despawned
     And path:mill_lane.gate_yard is gone, with every row
     And spook verify passes
 

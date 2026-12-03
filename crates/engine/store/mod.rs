@@ -12,12 +12,15 @@ pub mod tape;
 mod writer;
 
 pub use lock::PackGuard;
-pub(crate) use writer::{commit_migrate, commit_round, write_latest_checkpoint, Outcome};
+pub(crate) use writer::{
+    commit_migrate, commit_pending, commit_round, store_rules_checked_ref, write_latest_checkpoint,
+    Outcome,
+};
 
 /// Rules version stamped on every save and every round.
 /// A different version is refused.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub const RULES_REV: u64 = 37;
+pub const RULES_REV: u64 = 38;
 
 pub(crate) fn check_rules_rev(rev: u64) -> Result<(), Reason> {
     if rev == RULES_REV {

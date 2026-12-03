@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::checker;
 use crate::game;
 use crate::hash;
 use crate::replay;
@@ -15,7 +16,7 @@ use crate::Reason;
 /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
 /// Records after that checkpoint are in the live bundle, so closed bundles stay unread.
 pub fn resume(root: &Path, guard: PackGuard) -> Result<Session, Reason> {
-    let session = load_tip(root, &guard)?;
+    let session = replay::with_lock(load_tip(root, &guard)?, guard);
     let world = session.world();
     tracing::info!(
         pack_rev = world.pack_rev.as_str(),
@@ -24,7 +25,38 @@ pub fn resume(root: &Path, guard: PackGuard) -> Result<Session, Reason> {
         world_time = world.world_time,
         "pack opened"
     );
-    Ok(replay::with_lock(session, guard))
+    if let Err(code) = check_rules(&session) {
+        tracing::warn!(code = %code, "rules check not recorded at open");
+    }
+    Ok(session)
+}
+
+/// Close `session`: commit its pending line, then run the rules check of the lines past the last
+/// one, if the pack files still hash to the tip's `pack_rev`. A failed check is given back, and
+/// the session stays usable.
+pub fn close(session: &mut Session) -> Result<Option<checker::Failure>, Reason> {
+    session.commit_pending()?;
+    check_rules(session)
+}
+
+/// The rules check of `session`'s committed lines past the last one, to run on any thread and
+/// give back to `Session::record_rules_check`. `None` when there is nothing to check, or the pack
+/// files no longer hash to the tip's `pack_rev`.
+pub fn build_rules_check(session: &Session) -> Result<Option<checker::RulesCheck>, Reason> {
+    Ok(replay::build_rules_check(session)?)
+}
+
+/// Run the rules check of `session`'s committed lines past the last one on this thread, and
+/// record it. A check that cannot be built is a warning, and nothing is checked.
+fn check_rules(session: &Session) -> Result<Option<checker::Failure>, Reason> {
+    match build_rules_check(session) {
+        Ok(Some(check)) => session.record_rules_check(check.run()),
+        Ok(None) => Ok(None),
+        Err(code) => {
+            tracing::warn!(code = %code, "rules check not built");
+            Ok(None)
+        }
+    }
 }
 
 /// Open the pack at the journal tip and write nothing, so the pack lock is not needed.
@@ -83,41 +115,28 @@ pub(crate) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::
 
 /// The journal tip in memory. Writes nothing.
 fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
-    let mut session = replay::open(pack)?;
-    if apply_live_records(&mut session)? {
+    let (session, applied) = replay::apply_live_records(replay::open(pack)?)?;
+    if applied {
         let has_round = journal::has_round(pack, session.world().round_index)?;
         save::check::run(session.defs(), session.world(), has_round)?;
     }
     Ok(session)
 }
 
-/// The journal tip's instance in memory and unchecked. Migrate checks it after its changes.
+/// The journal tip's instance in memory and unchecked, built from the latest checkpoint and the
+/// live records past it. Migrate checks it after its changes.
 pub(crate) fn load_tip_unchecked(
     pack: &Path,
     guard: &PackGuard,
 ) -> Result<game::Instance, replay::Error> {
     rebuild_save(pack, guard)?;
     let bytes = journal::read_save(&pack.join(save::FILE))?;
-    let mut session = replay::open_at(pack, &bytes)?;
-    apply_live_records(&mut session)?;
+    let defs = std::sync::Arc::new(crate::loader::run(pack)?);
+    let session = Session::from_parts(pack, save::parse_bytes(&bytes)?, defs)?;
+    let (session, _) = replay::apply_live_records(session)?;
     let write_guard = lock::take_write(pack, guard)?;
     crate::store::write_latest_checkpoint(pack, session.world(), &write_guard)?;
     Ok(replay::into_instance(session))
-}
-
-/// Replay the live records past the save. `true` when any record was replayed.
-fn apply_live_records(session: &mut Session<()>) -> Result<bool, replay::Error> {
-    let entries = journal::read_live_records(session.root())?;
-    let base_rev = session.world().state_rev;
-    let mut replayed = false;
-    for record in &entries {
-        if record.state_rev_after() <= base_rev {
-            continue;
-        }
-        replay::apply_record(session, record)?;
-        replayed = true;
-    }
-    Ok(replayed)
 }
 
 fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {

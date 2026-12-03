@@ -1,6 +1,7 @@
 //! The Spookery table engine: load a pack, run its rules, and commit or verify the journal.
 
 pub mod check;
+pub mod checker;
 pub mod diagnostic;
 pub mod ecs;
 pub(crate) mod game;
@@ -36,7 +37,7 @@ pub use game::component::modifier::Modifier;
 pub use game::component::Note;
 pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
-pub use migrate::pack as migrate_pack;
+pub use migrate::{pack as migrate_pack, Report as MigrateReport};
 pub use pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 pub use replay::verification;
 pub use rules::gate::Refusal;

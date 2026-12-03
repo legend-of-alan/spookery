@@ -44,7 +44,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | fault: a failure underneath the engine, such as a disk or fsync failing. injected fault: a test-only fault armed on purpose, as in `durability::injected_fault::arm`. error: the value code returns for a fault or a bad input, a Rust Err or `Reason`. A fault causes an error. Neither is a refusal. | |
 | Reason: why something was refused or flagged. code: a number or an enum, never a string. | code as a string |
 | Severity: error or warning | error (as a severity) |
-| check: compare fixed data, such as a pack, save, journal or input, against a fixed rule, at load or at runtime. attempt: a pack's dice test, as in the pack's `attempt:` key and `pack_defs::rule::Attempt`, with a `Roll` result. eval: resolve live values, then compute or judge a pack's expression or condition, such as `eval::roll_number` and `cond::eval_all`. lint: a pack rule. verify: replay the journal against the save and its checkpoints, as in `spook verify`. verification: that replay. | validate, evaluate, check (for a dice test) |
+| check: compare fixed data, such as a pack, save, journal or input, against a fixed rule, at load or at runtime. attempt: a pack's dice test, as in the pack's `attempt:` key and `pack_defs::rule::Attempt`, with a `Roll` result. eval: resolve live values, then compute or judge a pack's expression or condition, such as `eval::roll_number` and `cond::eval_all`. lint: a pack rule. verify: replay the journal against the save and its checkpoints, as in `spook verify`. verification: that replay. rules check: play recorded rounds again under the pack files and compare them with the journal, as in `checker.rs`. | validate, evaluate, check (for a dice test), re-run (for the rules check) |
 | audience: who a speaker addresses, as in `to: Audience`: the session, a place or one actor. recipient: who actually gets a message, as in `recipient_ids` and `host::notify_recipients`. | listener, hearer, audience (for who got it), table (for the session) |
 | stage | phase, beat |
 | message: one wire text. payload: what it carries. | packet, body, frame (as a message) |
@@ -52,7 +52,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | claim: a hold on a role. connection: a hold on a network resource. Role: Pc(ActorId) or Gm. | seat, table |
 | Rules: the list of rules | Table |
 | notify | deliver, delivery |
-| save: the live world file, `state/save.yaml`. checkpoint: a journal record that stamps a durable snapshot of that world, and the snapshot file under `state/checkpoints/`. latest checkpoint ref: the newest checkpoint's `state_rev`, hash and chain, kept in `state/journal/latest_checkpoint_ref.json` so startup can skip older bundles. | snapshot, mark |
+| save: the live world file, `state/save.yaml`. checkpoint: a journal record that stamps a durable snapshot of that world, and the snapshot file under `state/checkpoints/`. latest checkpoint ref: the newest checkpoint's `state_rev`, hash and chain, kept in `state/journal/latest_checkpoint_ref.json` so startup can skip older bundles. rules checked ref: the last line a rules check passed, kept in `state/journal/rules_checked_ref.json`. | snapshot, mark |
 | uncompressed: a journal bundle not gzipped yet. plain: unstyled output only, as in `spook play --plain`. | plain (for compression) |
 | tick | clock |
 | source: where an intent came from | origin |
@@ -61,6 +61,7 @@ The map is exactly as big as it needs to be to tell terms apart and give each a 
 | run: executing our own code, including a check or a verification. | invoke |
 | start, end: the two ends of a span, such as a bundle, a round, a file, or a timed action. init: setting up a singleton, or a value after it is created. | finish, begin, initialize |
 | poll: one non-blocking check for a ready value, as in std and tokio Poll. wait: loop until a condition holds, as in `wait_until`. | |
+| line: one record of the journal. A change line holds the rows its rounds or its migrate changed. row: one key of the save, such as `meters.briar` or `round_index`, and its value. pending line: the rounds a session has played and not yet committed. | delta (for a row) |
 | tip: the newest record of the hash-chained journal. base: the save the replay starts from, `state/journal/base.yaml`. Meter base is a different concept. | head (for the journal) |
 | commit | seal, settle |
 | read: bytes, records or state as stored, with no compile step, such as `journal::read_save` or `read_meter`. load: read if needed, then parse and compile into the engine's loaded form, such as `map::load`. | |

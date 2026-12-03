@@ -87,8 +87,10 @@ pub async fn serve(
             session.budget().round_every_real_seconds,
         ));
     }
-    let mut host_task =
-        tokio::task::spawn_blocking(move || Host::new(session, restart_tx, config.out).run(rx));
+    let requests = tx.clone();
+    let mut host_task = tokio::task::spawn_blocking(move || {
+        Host::new(session, restart_tx, requests, config.out).run(rx)
+    });
     let done = tokio::select! {
         done = &mut host_task => done,
         () = shutdown => {

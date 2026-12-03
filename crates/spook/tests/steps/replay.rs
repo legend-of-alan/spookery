@@ -97,27 +97,16 @@ async fn a_seated_players_host_is_killed_and_restarted(world: &mut World) {
     host::stop(world);
 }
 
-#[when(expr = "a queued intent the round never had is written into its record")]
-fn a_queued_intent_is_written_into_a_round_record(world: &mut World) {
+#[when(expr = "a row in round 1's line is changed")]
+fn a_row_in_round_1s_line_is_changed(world: &mut World) {
     let mut scratch = String::new();
-    edit_round(world, |round| {
-        let intents = round["intents"]
-            .as_array_mut()
-            .unwrap_or_else(|| panic!("no intents"));
-        assert!(intents.is_empty(), "a plain round queued {intents:?}");
-        intents.push(serde_json::json!({
-            "id": "written-in",
-            "round_index": 1,
-            "actor": "rowan",
-            "source": "player",
-            "verb": "take",
-            "target": { "item": "lamp_oil" },
-            "args": {},
-            "rationale_code": "",
-        }));
-        let rev = round["state_rev_after"].as_u64().unwrap();
-        let index = round["round_index"].as_u64().unwrap();
-        scratch = format!("state_rev {rev} round {index}");
+    edit_round_1_line(world, |line| {
+        let world_time = line["rows"]["world_time"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("{line}"));
+        line["rows"]["world_time"] = Value::from(world_time + 1);
+        let rev = line["state_rev_after"].as_u64().unwrap();
+        scratch = format!("state_rev {rev} round 1: state_hash differed");
     });
     world.scratch = scratch;
 }
@@ -164,15 +153,15 @@ fn stderr_names_the_first_differing_save_line(world: &mut World) {
 
 #[when(expr = "the round record's round_index is a string")]
 fn the_round_index_is_a_string(world: &mut World) {
-    edit_round(world, |round| {
-        round["round_index"] = Value::String("no".to_string());
+    edit_round_1_line(world, |line| {
+        line["rounds"][0]["round_index"] = Value::String("no".to_string());
     });
 }
 
 #[when(expr = "the round record gains an unknown key")]
 fn the_round_record_gains_an_unknown_key(world: &mut World) {
-    edit_round(world, |round| {
-        round["surplus"] = Value::Bool(true);
+    edit_round_1_line(world, |line| {
+        line["rounds"][0]["surplus"] = Value::Bool(true);
     });
     world.scratch = "surplus".to_string();
 }
@@ -180,7 +169,9 @@ fn the_round_record_gains_an_unknown_key(world: &mut World) {
 #[when(expr = "one effect kind is need")]
 fn one_effect_kind_is_need(world: &mut World) {
     let mut scratch = String::new();
-    edit_round(world, |round| {
+    edit_round_1_line(world, |line| {
+        let rev = line["state_rev_after"].as_u64().unwrap();
+        let round = &mut line["rounds"][0];
         let effects = round["effects"]
             .as_array_mut()
             .unwrap_or_else(|| panic!("no effects"));
@@ -193,7 +184,6 @@ fn one_effect_kind_is_need(world: &mut World) {
         } else {
             effects[0]["kind"] = Value::String("need".to_string());
         }
-        let rev = round["state_rev_after"].as_u64().unwrap();
         let index = round["round_index"].as_u64().unwrap();
         scratch = format!("state_rev {rev} round {index}");
     });
@@ -234,33 +224,28 @@ fn stderr_names_the_record_and_unknown_effect(world: &mut World) {
     );
 }
 
-pub(super) fn edit_round(world: &mut World, edit: impl FnOnce(&mut Value)) {
+/// Edit the journal line that holds round 1. `edit` gets the line as JSON.
+pub(super) fn edit_round_1_line(world: &mut World, edit: impl FnOnce(&mut Value)) {
     let path = spookery_engine::testing::journal::find_bundle(host::find_pack(world), "round-0001")
         .unwrap_or_else(|err| panic!("{}", err.detail));
     let text = fs::read_to_string(&path).unwrap();
-    let line = text
+    let written = text
         .lines()
-        .find(|l| serde_json::from_str::<Value>(l).unwrap()["round_index"] == 1)
+        .find(|written| {
+            serde_json::from_str::<Value>(written).unwrap()["rounds"][0]["round_index"] == 1
+        })
         .unwrap();
-    let mut round: Value = serde_json::from_str(line).unwrap();
-    edit(&mut round);
-    let next = serde_json::to_string(&round).unwrap();
-    let rewritten = text.replacen(line, &next, 1);
+    let mut line: Value = serde_json::from_str(written).unwrap();
+    edit(&mut line);
+    let next = serde_json::to_string(&line).unwrap();
+    let rewritten = text.replacen(written, &next, 1);
     assert_ne!(rewritten, text);
     fs::write(&path, rewritten).unwrap();
 }
 
 #[given(expr = "checkpoints are taken every {int} rounds")]
 fn checkpoints_are_taken_every_n_rounds(world: &mut World, every: u64) {
-    let pack = host::find_pack(world);
-    let path = pack.join("pack.yaml");
-    let mut text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read pack.yaml: {err}"));
-    if !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text.push_str(&format!("checkpoint_every: {every}\n"));
-    fs::write(&path, text).unwrap();
-    spookery_engine::testing::match_save_to_pack(pack);
+    crate::support::set_pack_rounds(host::find_pack(world), "checkpoint_every", every);
 }
 
 #[when(expr = "the live bundle gains a torn end")]
