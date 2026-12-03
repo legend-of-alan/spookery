@@ -3,9 +3,9 @@
 use std::path::Path;
 
 use crate::intent::Intent;
+use crate::store;
 use crate::store::lock::WriteGuard;
-use crate::store::records::RoundRecord;
-use crate::store::{self, RULES_REV};
+use crate::store::records::{PendingLine, RoundRecord};
 use crate::Reason;
 
 use crate::round;
@@ -27,22 +27,40 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
 }
 
 /// Write the record of `round`, which played `queue`, and commit it to the pack at `root`
-/// under `write_guard`.
+/// under `write_guard`, through `pending`.
 pub(crate) fn run(
     round: &mut round::Round<'_>,
     root: &Path,
     time: round::Time,
     queue: &[Intent],
     fast_forward: bool,
+    pending: &mut PendingLine,
     write_guard: &WriteGuard,
 ) -> Result<round::Output, Reason> {
     let mut output = take_output(round);
+    let record = take_round(round, time, queue, fast_forward);
+    output.commit = Some(store::commit_round(
+        root,
+        round.defs,
+        &mut round.world,
+        record,
+        pending,
+        write_guard,
+    )?);
+    Ok(output)
+}
+
+/// The record of `round`, which played `queue`, its ledger taken. Its memory lines are read when
+/// it joins a line.
+pub(crate) fn take_round(
+    round: &mut round::Round<'_>,
+    time: round::Time,
+    queue: &[Intent],
+    fast_forward: bool,
+) -> RoundRecord {
     let ledger = std::mem::take(&mut round.ledger);
-    let record = RoundRecord {
+    RoundRecord {
         round_index: time.round_index,
-        rules_rev: RULES_REV,
-        state_rev_before: 0,
-        state_rev_after: 0,
         world_time_before: time.world_time_before,
         world_time_after: time.world_time_after,
         presence_players: round.presence.players,
@@ -55,16 +73,5 @@ pub(crate) fn run(
         dice: ledger.dice,
         extra_steps: ledger.extra_steps,
         memories: Vec::new(),
-        state_hash: String::new(),
-        prev: String::new(),
-        chain: String::new(),
-    };
-    output.commit = Some(store::commit_round(
-        root,
-        round.defs,
-        &mut round.world,
-        record,
-        write_guard,
-    )?);
-    Ok(output)
+    }
 }

@@ -1,21 +1,22 @@
-//! Walk the journal and rebuild the state it records, and verify the journal.
+//! Walk the journal and rebuild the state it records from its rows, verify the journal, and find
+//! the lines a rules check plays again.
 
+pub(crate) mod rules_check;
 pub mod verification;
 
-use std::fs;
 use std::path::Path;
-use std::sync::Arc;
 
+use crate::checker;
 use crate::diagnostic::{self, Diagnostic};
-use crate::game::{self, Presence};
+use crate::game::{self, Save};
 use crate::hash::compute_blake2s_tagged;
-use crate::loader;
-use crate::rules::effect::Effect;
+
 use crate::session;
 use crate::store;
 use crate::store::journal;
 use crate::store::lock::PackGuard;
-use crate::store::records::{self, MigrateRecord, RoundRecord};
+use crate::store::records::{self, ChangeRecord};
+use crate::store::rows;
 use crate::store::save;
 use crate::Reason;
 
@@ -29,8 +30,8 @@ pub struct Report {
 
 #[derive(Debug, Clone, Copy)]
 pub enum DivergenceKind {
+    Change,
     Round,
-    Migrate,
     Checkpoint,
     Save,
     Journal,
@@ -40,8 +41,8 @@ pub enum DivergenceKind {
 impl DivergenceKind {
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::Change => "change",
             Self::Round => "round",
-            Self::Migrate => "migrate",
             Self::Checkpoint => "checkpoint",
             Self::Save => "save",
             Self::Journal => "journal",
@@ -53,8 +54,7 @@ impl DivergenceKind {
 impl From<&records::Record> for DivergenceKind {
     fn from(entry: &records::Record) -> Self {
         match entry {
-            records::Record::Round(_) => Self::Round,
-            records::Record::Migrate(_) => Self::Migrate,
+            records::Record::Change(_) => Self::Change,
             records::Record::Checkpoint(_) => Self::Checkpoint,
         }
     }
@@ -112,6 +112,12 @@ impl std::fmt::Display for Divergence {
 
 impl std::error::Error for Divergence {}
 
+impl From<checker::Failure> for Divergence {
+    fn from(failure: checker::Failure) -> Self {
+        build_line_divergence(failure.state_rev, failure.round_index, failure.detail)
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     Reason(Reason),
@@ -156,14 +162,23 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// A round record that did not replay as written.
-fn build_round_divergence(record: &RoundRecord, detail: impl Into<String>) -> Divergence {
-    Divergence::new(
-        DivergenceKind::Round,
-        record.state_rev_after,
-        Some(record.round_index),
-        detail,
-    )
+/// A change line that did not replay as written.
+fn build_change_divergence(record: &ChangeRecord, detail: impl Into<String>) -> Divergence {
+    let round_index = record.rounds.last().map(|round| round.round_index);
+    build_line_divergence(record.state_rev_after, round_index, detail)
+}
+
+/// A line at `state_rev` that did not replay as written: named by its round, when it has one.
+fn build_line_divergence(
+    state_rev: u64,
+    round_index: Option<u64>,
+    detail: impl Into<String>,
+) -> Divergence {
+    let kind = match round_index {
+        Some(_) => DivergenceKind::Round,
+        None => DivergenceKind::Change,
+    };
+    Divergence::new(kind, state_rev, round_index, detail)
 }
 
 /// A checkpoint whose hash no longer matches.
@@ -180,9 +195,9 @@ pub(crate) fn build_checkpoint_divergence(
     )
 }
 
-/// Replay the journal's `entries`. `from` is a directory whose `state/save.yaml` replaces
-/// the base. `until` ignores entries with a later `state_rev`, so a live host cannot race
-/// a verify.
+/// Replay the journal's `entries` from the base by their rows. `from` is a directory whose
+/// `state/save.yaml` replaces the base. `until` ignores entries with a later `state_rev`, so a
+/// live host cannot race a verify.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn apply_journal(
     pack: &Path,
@@ -199,17 +214,10 @@ pub fn apply_journal(
     } else if base_path.exists() {
         journal::read_save(&base_path)?
     } else {
-        let now_yaml = journal::read_save(&pack.join(save::FILE))?;
-        if entries.is_empty() {
-            return Ok(Report {
-                state_rev: parse_state_rev(&now_yaml)?,
-                applied: 0,
-                now_yaml,
-            });
-        }
-        now_yaml
+        journal::read_save(&pack.join(save::FILE))?
     };
-    let base_rev = parse_state_rev(&base_bytes)?;
+    let base = save::parse_bytes(&base_bytes)?;
+    let base_rev = base.state_rev;
     let until_state_rev = until.unwrap_or_else(|| {
         entries
             .iter()
@@ -217,40 +225,28 @@ pub fn apply_journal(
             .max()
             .unwrap_or(base_rev)
     });
-    check_sequence(
-        entries,
-        until_state_rev,
-        base_rev,
-        from.is_none(),
-        &base_bytes,
-    )?;
+    check_sequence(entries, until_state_rev, &base_bytes)?;
     let mut applied = 0u64;
-    let needs_apply = entries.iter().any(|entry| {
-        let rev = entry.state_rev_after();
-        entry.changes_state() && rev > base_rev && rev <= until_state_rev
-    });
-    if !needs_apply {
-        return Ok(Report {
-            state_rev: base_rev,
-            applied: 0,
-            now_yaml: base_bytes,
-        });
-    }
-    let mut session = open_at(pack, &base_bytes)?;
-    for entry in entries.iter() {
+    let mut now = base;
+    for entry in entries {
         let rev = entry.state_rev_after();
         if rev <= base_rev || rev > until_state_rev {
             continue;
         }
-        apply_record(&mut session, entry)?;
+        now = apply_record(now, entry)?;
         if entry.changes_state() {
             applied += 1;
         }
     }
+    let now_yaml = if applied == 0 {
+        base_bytes
+    } else {
+        save::emit(&now)?.into_bytes()
+    };
     Ok(Report {
-        state_rev: session.world().state_rev,
+        state_rev: now.state_rev,
         applied,
-        now_yaml: emit_save_bytes(&session)?,
+        now_yaml,
     })
 }
 
@@ -271,26 +267,44 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
         journal::read_checked_records(session.root()).map_err(|error| error.reason)?;
     let mut effects = Vec::new();
     for record in &journal_records {
-        let records::Record::Round(round) = record else {
+        let records::Record::Change(line) = record else {
             continue;
         };
-        for effect in &round.effects {
-            effects.push((round.round_index, effect));
+        for round in &line.rounds {
+            effects.extend(
+                round
+                    .effects
+                    .iter()
+                    .map(|effect| (round.round_index, effect)),
+            );
         }
     }
     Ok(session.render_effects_and_meters(&effects))
 }
 
+/// `session` with the rows of each live record past its save put in. The second value is
+/// whether any record was.
+pub(crate) fn apply_live_records(
+    session: session::Session<()>,
+) -> Result<(session::Session<()>, bool), Error> {
+    let entries = journal::read_live_records(session.root())?;
+    let root = session.root().to_path_buf();
+    let (mut now, defs) = session.into_instance().into_parts();
+    let base_rev = now.state_rev;
+    let mut applied = false;
+    for record in &entries {
+        if record.state_rev_after() <= base_rev {
+            continue;
+        }
+        now = apply_record(now, record)?;
+        applied = true;
+    }
+    Ok((session::Session::from_parts(&root, now, defs)?, applied))
+}
+
 /// `session`'s instance, for migrate to change and commit.
 pub(crate) fn into_instance(session: session::Session<()>) -> game::Instance {
     session.into_instance()
-}
-
-/// A replay session at `base` with the pack's defs.
-pub(crate) fn open_at(pack: &Path, base: &[u8]) -> Result<session::Session<()>, Error> {
-    let save = save::parse_bytes(base)?;
-    let defs = loader::run(pack)?;
-    Ok(session::Session::from_parts(pack, save, Arc::new(defs)))
 }
 
 impl From<crate::store::journal::Error> for Error {
@@ -308,36 +322,28 @@ impl From<crate::store::journal::Error> for Error {
     }
 }
 
-fn check_sequence(
-    entries: &[records::Record],
-    cap: u64,
-    base_rev: u64,
-    engine_base: bool,
-    base_bytes: &[u8],
-) -> Result<(), Error> {
-    let mut changes: Vec<(u64, u64, usize)> = Vec::new();
-    for (index, entry) in entries.iter().enumerate() {
-        if !entry.changes_state() {
-            continue;
-        }
+/// Each line that moves `state_rev` up to `cap` follows the one before it, with no gap.
+fn check_sequence(entries: &[records::Record], cap: u64, base_bytes: &[u8]) -> Result<(), Error> {
+    let mut changes: Vec<&records::Record> = (entries.iter())
+        .filter(|entry| entry.changes_state() && entry.state_rev_after() <= cap)
+        .collect();
+    changes.sort_by_key(|entry| entry.state_rev_after());
+    let mut expected = None;
+    for entry in changes {
         let rev = entry.state_rev_after();
-        if rev > cap {
-            continue;
-        }
-        changes.push((rev, entry.state_rev_before(), index));
-    }
-    changes.sort_by_key(|change| change.0);
-    let missing = |expected| {
-        Divergence::new(DivergenceKind::Missing, expected, None, "no journal record")
+        let before = entry.state_rev_before();
+        if expected.is_some_and(|expected| before != expected) {
+            let missing = expected.unwrap_or_default() + 1;
+            return Err(Divergence::new(
+                DivergenceKind::Missing,
+                missing,
+                None,
+                "no journal record",
+            )
             .with_replayed_bytes(base_bytes.to_vec())
-    };
-    let mut expected = 1u64;
-    for (rev, before, index) in changes {
-        if rev != expected {
-            return Err(missing(expected).into());
+            .into());
         }
-        let entry = &entries[index];
-        if before.saturating_add(1) != rev {
+        if before >= rev {
             return Err(Divergence::new(
                 entry.into(),
                 rev,
@@ -347,56 +353,37 @@ fn check_sequence(
             .with_replayed_bytes(base_bytes.to_vec())
             .into());
         }
-        if engine_base && rev == base_rev {
-            check_base_migrate(entry, base_bytes)?;
-        }
-        expected += 1;
-    }
-    if cap > 0 && expected.saturating_sub(1) != cap {
-        return Err(missing(expected).into());
+        expected = Some(rev);
     }
     Ok(())
 }
 
-fn check_base_migrate(entry: &records::Record, base_bytes: &[u8]) -> Result<(), Error> {
-    let records::Record::Migrate(record) = entry else {
-        return Err(Divergence::new(
-            entry.into(),
-            entry.state_rev_after(),
-            entry.round_index(),
-            "base record is not a migrate",
-        )
-        .with_replayed_bytes(base_bytes.to_vec())
-        .into());
-    };
-    let migrate_diverged = |detail| {
-        Divergence::new(
-            DivergenceKind::Migrate,
-            record.state_rev_after,
-            None,
-            detail,
-        )
-        .with_replayed_bytes(base_bytes.to_vec())
-    };
-    if record.state_hash != compute_blake2s_tagged(base_bytes) {
-        return Err(migrate_diverged("state_hash differed").into());
-    }
-    let base_state = save::parse_bytes(base_bytes)?;
-    if record.pack_rev_after != base_state.pack_rev {
-        return Err(migrate_diverged("pack_rev differed").into());
-    }
-    Ok(())
-}
-
-pub(crate) fn apply_record(
-    session: &mut session::Session<()>,
-    entry: &records::Record,
-) -> Result<(), Error> {
+/// `save` with `entry` replayed: a change line's rows put in, its `state_rev` and save hash
+/// checked, or a checkpoint's hash checked. No rule runs.
+pub(crate) fn apply_record(save: Save, entry: &records::Record) -> Result<Save, Error> {
     match entry {
-        records::Record::Round(record) => apply_recorded_round(session, record),
-        records::Record::Migrate(record) => apply_migrate(session, record),
+        records::Record::Change(record) => {
+            store::check_rules_rev(record.rules_rev)?;
+            if save.state_rev != record.state_rev_before {
+                let bytes = save::emit(&save)?.into_bytes();
+                return Err(build_change_divergence(record, "state_rev differed")
+                    .with_replayed_bytes(bytes)
+                    .into());
+            }
+            let now = rows::apply(save, &record.rows)
+                .map_err(|_| build_change_divergence(record, "the rows do not fit the save"))?;
+            let written = save::emit(&now)?.into_bytes();
+            if now.state_rev != record.state_rev_after
+                || compute_blake2s_tagged(&written) != record.state_hash
+            {
+                return Err(build_change_divergence(record, "state_hash differed")
+                    .with_replayed_bytes(written)
+                    .into());
+            }
+            Ok(now)
+        }
         records::Record::Checkpoint(record) => {
-            let written = emit_save_bytes(session)?;
+            let written = save::emit(&save)?.into_bytes();
             if compute_blake2s_tagged(&written) != record.state_hash {
                 return Err(build_checkpoint_divergence(
                     record.state_rev,
@@ -406,133 +393,11 @@ pub(crate) fn apply_record(
                 .with_replayed_bytes(written)
                 .into());
             }
-            Ok(())
+            Ok(save)
         }
     }
 }
 
-fn apply_recorded_round(
-    session: &mut session::Session<()>,
-    record: &RoundRecord,
-) -> Result<(), Error> {
-    store::check_rules_rev(record.rules_rev)?;
-    if session.world().round_index + 1 != record.round_index {
-        return Err(build_round_divergence(record, "round_index differed").into());
-    }
-    let presence = Presence {
-        players: record.presence_players,
-        actors_present: record.actors_present.clone(),
-    };
-    let replayed_effects =
-        (session.replay_round(&presence, &record.last_round_at, &record.intents))
-            .map(|output| output.effects)
-            .map_err(|code| Divergence {
-                replayed_bytes: emit_save_bytes(session).ok(),
-                ..build_round_divergence(record, code.as_str())
-            })?;
-    let effect_diff = find_effect_diff(&record.effects, &replayed_effects);
-    if session.world().state_rev != record.state_rev_after {
-        return Err(Divergence {
-            replayed_bytes: emit_save_bytes(session).ok(),
-            ..build_round_divergence(record, "state_rev differed")
-        }
-        .into());
-    }
-    let written = emit_save_bytes(session)?;
-    if compute_blake2s_tagged(&written) != record.state_hash {
-        let detail = effect_diff.unwrap_or_else(|| "state_hash differed".to_string());
-        return Err(build_round_divergence(record, detail)
-            .with_replayed_bytes(written)
-            .into());
-    }
-    if let Some(detail) = effect_diff {
-        return Err(build_round_divergence(record, detail).into());
-    }
-    Ok(())
-}
-
-pub(crate) fn find_effect_diff(logged: &[Effect], replayed: &[Effect]) -> Option<String> {
-    let count = logged.len().max(replayed.len());
-    for index in 0..count {
-        let left = logged.get(index);
-        let right = replayed.get(index);
-        if left == right {
-            continue;
-        }
-        return Some(format!(
-            "effect {index} differed: logged {} replayed {}",
-            left.map(ToString::to_string)
-                .unwrap_or_else(|| "none".into()),
-            right
-                .map(ToString::to_string)
-                .unwrap_or_else(|| "none".into()),
-        ));
-    }
-    None
-}
-
-fn apply_migrate(session: &mut session::Session<()>, record: &MigrateRecord) -> Result<(), Error> {
-    let diverged = |detail| {
-        Divergence::new(
-            DivergenceKind::Migrate,
-            record.state_rev_after,
-            None,
-            detail,
-        )
-    };
-    if session.world().pack_rev != record.pack_rev_before {
-        return Err(diverged("pack_rev differed").into());
-    }
-    if record.restarts_replay {
-        let path = journal::build_checkpoint_path(session.root(), record.state_rev_after);
-        let bytes = fs::read(path).map_err(|_| diverged("missing snapshot"))?;
-        if compute_blake2s_tagged(&bytes) != record.state_hash {
-            return Err(diverged("state_hash differed")
-                .with_replayed_bytes(bytes)
-                .into());
-        }
-        let (root, defs) = (session.root().to_path_buf(), Arc::clone(session.defs()));
-        *session = session::Session::from_parts(&root, save::parse_bytes(&bytes)?, defs);
-        return Ok(());
-    }
-    session.migrate(record)?;
-    let bytes = save::emit(session.world())?.into_bytes();
-    if compute_blake2s_tagged(&bytes) != record.state_hash {
-        return Err(diverged("state_hash differed")
-            .with_replayed_bytes(bytes)
-            .into());
-    }
-    Ok(())
-}
-
-fn parse_state_rev(bytes: &[u8]) -> Result<u64, Error> {
+pub(crate) fn parse_state_rev(bytes: &[u8]) -> Result<u64, Error> {
     Ok(save::parse_bytes(bytes)?.state_rev)
-}
-
-fn emit_save_bytes<Lock>(session: &session::Session<Lock>) -> Result<Vec<u8>, Error> {
-    Ok(save::emit(session.world())?.into_bytes())
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use super::apply_journal;
-    use crate::store::journal;
-    use crate::testing::copy_pack;
-    use crate::testing::play_empty_round;
-
-    #[test]
-    fn two_replays_in_one_process_do_not_collide() {
-        let pack = copy_pack("docks", "replay-collide");
-        play_empty_round(&pack);
-        let entries = journal::read_records(&pack).unwrap();
-        let left = apply_journal(&pack, &entries, None, None).unwrap();
-        let right = apply_journal(&pack, &entries, None, None).unwrap();
-        assert_eq!(left.now_yaml, right.now_yaml);
-        assert_eq!(left.applied, 1);
-        assert_eq!(right.applied, 1);
-        assert_eq!(left.state_rev, 1);
-        let _ = fs::remove_dir_all(&pack);
-    }
 }

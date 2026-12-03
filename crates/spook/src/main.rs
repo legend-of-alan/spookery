@@ -137,6 +137,16 @@ async fn wait_for_interrupt() -> std::io::Result<()> {
     tokio::signal::ctrl_c().await
 }
 
+/// The first and last round of a stretch, said as `round 4 was` or `rounds 11-15 were`.
+#[cfg(feature = "host")]
+fn render_rounds((first, last): (u64, u64)) -> String {
+    if first == last {
+        format!("round {first} was")
+    } else {
+        format!("rounds {first}-{last} were")
+    }
+}
+
 async fn dispatch(cli: Cli) -> Result<(), String> {
     let addr = parse_loopback(&cli.addr)?;
     #[cfg_attr(not(feature = "host"), expect(unused_variables))]
@@ -146,8 +156,11 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Run { pack, mcp_addr } => {
             let mcp_addr = parse_mcp_addr(mcp_addr)?;
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let session =
+            let (session, failure) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
+            if let Some(failure) = failure {
+                println!("{failure}");
+            }
             if let Some(path) = &log_path {
                 eprintln!("logging to {}", path.display());
             }
@@ -202,14 +215,21 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         #[cfg(feature = "host")]
         Command::Round { pack } => {
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let mut session =
+            let (mut session, open_failure) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
-            let wall = session.world().last_round_at.clone();
+            if let Some(failure) = &open_failure {
+                println!("{failure}");
+            }
+            let last_round_at = session.world().last_round_at.clone();
             let presence = spookery_engine::Presence::default();
-            session
-                .play(&presence, &wall)
-                .map(drop)
-                .map_err(|e| e.to_string())
+            (session.play(&presence, &last_round_at)).map_err(|e| e.to_string())?;
+            let failure =
+                spookery_engine::startup::close(&mut session).map_err(|e| e.to_string())?;
+            if let Some(failure) = failure.filter(|failure| Some(failure) != open_failure.as_ref())
+            {
+                println!("{failure}");
+            }
+            Ok(())
         }
         #[cfg(feature = "host")]
         Command::Status { pack } => {
@@ -219,7 +239,11 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         }
         #[cfg(feature = "host")]
         Command::Migrate { pack } => {
-            spookery_engine::migrate_pack(&pack).map_err(|e| e.to_string())
+            let report = spookery_engine::migrate_pack(&pack).map_err(|e| e.to_string())?;
+            if let Some(rounds) = report.unchecked_rounds {
+                println!("{} not rules-checked", render_rounds(rounds));
+            }
+            Ok(())
         }
         #[cfg(feature = "host")]
         Command::Verify { pack, from, quick } => {
@@ -236,8 +260,14 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 "verified {} records, state_rev {}",
                 report.applied, report.state_rev
             );
-            for rev in report.trusted_edits {
-                println!("operator edit trusted at state_rev {rev}");
+            if let Some(rounds) = report.unplayed_rounds {
+                println!(
+                    "{} not played again: the pack changed after them",
+                    render_rounds(rounds)
+                );
+            }
+            if let Some(rounds) = report.unchecked_rounds {
+                println!("{} not rules-checked", render_rounds(rounds));
             }
             Ok(())
         }

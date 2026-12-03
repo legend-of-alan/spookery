@@ -81,7 +81,65 @@ async fn a_docks_table_with_one_pc_and_no_gm(world: &mut World, actor: String) {
     world.pack = Some(pack);
 }
 
+#[given(expr = "a docks table with {word} set to {int} and {string} seated")]
+async fn a_docks_table_with_a_pack_key_and_one_pc(
+    world: &mut World,
+    key: String,
+    rounds: u64,
+    actor: String,
+) {
+    let pack = crate::support::copy_pack("docks", "host-check");
+    support::set_pack_rounds(&pack, &key, rounds);
+    host::listen(world, &pack).await;
+    let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
+    host::seat_actor(world, &pack, &actor).await;
+    host::wait_until(world, "the seat's printout", |text| {
+        text.matches(PRINTOUT_END).count() > printed
+    })
+    .await;
+    world.pack = Some(pack);
+}
+
+#[when(expr = "round 1's intents are taken out of its line")]
+fn round_1s_intents_are_taken_out(world: &mut World) {
+    let pack = host::find_pack(world);
+    spookery_engine::testing::journal::rewrite_live_line(pack, "round-0001", |entry| {
+        let spookery_engine::testing::journal::Record::Change(line) = entry else {
+            panic!("round-0001 is not a change line");
+        };
+        assert!(!line.rounds[0].intents.is_empty(), "round 1 had no intent");
+        line.rounds[0].intents.clear();
+    });
+}
+
+#[then(expr = "the host says the rules check failed at round {int}")]
+async fn the_host_says_the_rules_check_failed(world: &mut World, round_index: u64) {
+    let want = format!("rules check failed: state_rev {round_index} round {round_index}: ");
+    host::wait_until(world, &want, |text| text.contains(&want)).await;
+}
+
+#[when(expr = "{string} waits {int} times, each round printed")]
+async fn waits_each_round_printed(world: &mut World, actor: String, count: usize) {
+    for _ in 0..count {
+        has_waited_once(world, actor.clone()).await;
+    }
+}
+
+#[when(expr = "spook run stops and starts again")]
+async fn spook_run_stops_and_starts_again(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::stop(world);
+    host::listen(world, &pack).await;
+}
+
+#[when(expr = "the operator stops spook run")]
+fn the_operator_stops_spook_run(world: &mut World) {
+    host::stop(world);
+}
+
 #[given(expr = "{string} has waited once")]
+#[when(expr = "{string} has waited once")]
+#[then(expr = "{string} has waited once")]
 async fn has_waited_once(world: &mut World, actor: String) {
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
     host::send_actor_line(world, &actor, "wait", "\"kind\":").await;

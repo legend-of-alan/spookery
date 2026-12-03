@@ -1,12 +1,14 @@
 //! The host, the one owner of the session and its seats: connections, commands, say and rounds.
 //! Every message it sends but a hello takes the next `seq` from its one counter.
 
+mod rules_check;
+
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::mpsc::{Receiver, Sender};
 
 use serde_json::{Map, Value};
-use spookery_engine::{tape, ActorId, Presence, Reason, RecipientLine};
+use spookery_engine::{checker, startup, tape, ActorId, Presence, Reason, RecipientLine};
 use tokio::sync::{oneshot, watch};
 
 use super::gm::{self, Reply};
@@ -60,6 +62,8 @@ pub(super) enum Request {
         reply: oneshot::Sender<Vec<ServerMessage>>,
     },
     Wake,
+    /// A rules check the host started has run on its own thread.
+    RecordRulesCheck(checker::Verdict),
     Stop,
 }
 
@@ -90,6 +94,10 @@ pub(crate) struct Host {
     idle: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<ServerMessage>)>,
+    /// Where a rules check thread sends its result.
+    requests: Sender<Request>,
+    /// The rules check thread, while one runs. The host starts at most one.
+    check_thread: Option<std::thread::JoinHandle<()>>,
     out: Box<dyn Write>,
 }
 
@@ -97,6 +105,7 @@ impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
         idle: watch::Sender<u64>,
+        requests: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
         let verb_ids = session.list_verb_ids();
@@ -107,11 +116,13 @@ impl Host {
             verb_ids,
             idle,
             tool_call: None,
+            requests,
+            check_thread: None,
             out,
         }
     }
 
-    /// Answer requests until `Stop`. A store error ends the host.
+    /// Answer requests until `Stop`, then close the session. A store error ends the host.
     pub(crate) fn run(mut self, rx: Receiver<Request>) -> Result<(), Error> {
         loop {
             let request = rx.recv().map_err(|_| Error::Reason(Reason::NotInSpec))?;
@@ -157,13 +168,24 @@ impl Host {
                     let _ = reply.send(messages.unwrap_or_default());
                 }
                 Request::Wake => handled = self.wake(),
+                Request::RecordRulesCheck(verdict) => self.record_rules_check(verdict),
                 Request::Stop => {
                     self.seats = Seats::default();
-                    return Ok(());
+                    return self.close(&rx);
                 }
             }
             handled.map_err(Error::Reason)?;
         }
+    }
+
+    /// Wait for the rules check that runs, if one does, then close the session: commit its
+    /// pending line and check the lines past the last check. Other requests are dropped.
+    fn close(mut self, rx: &Receiver<Request>) -> Result<(), Error> {
+        self.wait_for_rules_check(rx);
+        if let Some(failure) = startup::close(&mut self.session).map_err(Error::Reason)? {
+            self.report_rules_check_failure(&failure);
+        }
+        Ok(())
     }
 
     /// Opens the connection and sends its hello. A GM connection while the seat is held, or a
@@ -560,6 +582,11 @@ impl Host {
         }
         self.write_digest(outputs);
         self.restart_idle_timer();
+        if outputs.iter().any(|output| {
+            (output.commit.as_ref()).is_some_and(|commit| commit.checkpoint_committed)
+        }) {
+            self.start_rules_check();
+        }
     }
 
     fn restart_idle_timer(&self) {

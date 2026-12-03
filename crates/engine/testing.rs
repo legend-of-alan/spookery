@@ -81,6 +81,7 @@ pub fn clone_lock_file(session: &crate::session::Session) -> std::fs::File {
 }
 
 pub mod journal {
+    use std::fs;
     use std::path::{Path, PathBuf};
 
     use crate::store::journal::{emit_record, read_bundle_records, Error};
@@ -100,7 +101,7 @@ pub mod journal {
         };
         let mut keys: Vec<String> = entries
             .iter()
-            .filter(|entry| matches!(entry, Record::Round(_)))
+            .filter(|entry| matches!(entry, Record::Change(line) if !line.rounds.is_empty()))
             .map(format_record_key)
             .collect();
         keys.sort();
@@ -137,20 +138,45 @@ pub mod journal {
         ))
     }
 
-    /// The key that identifies one record in the bundles: `round-0001`, `migrate-0002` or
-    /// `checkpoint-0003`.
+    /// The key that identifies one record in the bundles: `round-0001` for the line that ends
+    /// with round 1, `migrate-0002` for a migrate's line or `checkpoint-0003`.
     fn format_record_key(record: &Record) -> String {
         match record {
-            Record::Round(round) => format!("round-{:04}", round.round_index),
-            Record::Migrate(migrate) => format!("migrate-{:04}", migrate.state_rev_after),
+            Record::Change(line) => match line.rounds.last() {
+                Some(round) => format!("round-{:04}", round.round_index),
+                None => format!("migrate-{:04}", line.state_rev_after),
+            },
             Record::Checkpoint(checkpoint) => format!("checkpoint-{:04}", checkpoint.round_index),
         }
     }
 
+    /// Edit the line `key` names in the live bundle, then commit it and every line after it
+    /// again, so the chain holds and only the edit differs.
+    pub fn rewrite_live_line(pack: &Path, key: &str, edit: impl FnOnce(&mut Record)) {
+        let path = find_bundle(pack, key).unwrap_or_else(|err| panic!("{}", err.detail));
+        let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read bundle: {err}"));
+        let mut lines = text.lines().map(|line| {
+            crate::store::journal::parse_line("bundle", line)
+                .unwrap_or_else(|err| panic!("{}", err.detail))
+        });
+        let mut edit = Some(edit);
+        let first = lines.next().expect("the bundle has a line");
+        let mut prev = first.prev().to_string();
+        let mut rewritten = String::new();
+        for mut entry in std::iter::once(first).chain(lines) {
+            if format_record_key(&entry) == key {
+                (edit.take().expect("one line has the key"))(&mut entry);
+            }
+            let line = crate::store::journal::commit(&entry, &prev);
+            prev = crate::store::journal::read_chain(&line).expect("the line has a chain");
+            rewritten.push_str(&line);
+        }
+        fs::write(&path, rewritten).unwrap_or_else(|err| panic!("write bundle: {err}"));
+    }
+
     pub fn read_state_hash(entry: &Record) -> &str {
         match entry {
-            Record::Round(record) => &record.state_hash,
-            Record::Migrate(record) => &record.state_hash,
+            Record::Change(record) => &record.state_hash,
             Record::Checkpoint(record) => &record.state_hash,
         }
     }
@@ -219,6 +245,7 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .unwrap_or_else(|err| panic!("lock::take {}: {err}", pack.display()));
     crate::startup::resume(pack, lock)
         .unwrap_or_else(|err| panic!("startup::resume {}: {err}", pack.display()))
+        .0
 }
 
 /// Play one round with no player seated, timed at the save's last round.
@@ -279,10 +306,7 @@ pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_,
     let new_ids = &defs.list_entity_def_ids() - world.reader().entity_ids();
     crate::rules::spawn::run(&defs, world, &new_ids).expect("the new entities spawn");
     let pack_rev = crate::loader::hash(pack).expect("the pack files hash");
-    let record = crate::store::save::migration::build_record(&defs, world, pack_rev);
-    let mut record = record.expect("the record builds");
-    record.state_rev_after = world.state_rev;
-    crate::store::save::migration::run(world, &record).expect("the save migrates");
+    crate::store::save::migration::run(&defs, world, pack_rev).expect("the save migrates");
 }
 
 /// Edit the pack's save through the writers, with no round open, and write it back stamped with

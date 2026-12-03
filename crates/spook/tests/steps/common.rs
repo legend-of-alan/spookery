@@ -146,6 +146,9 @@ fn declare_ending_meter(pack: &Path, meter: &str) {
 
 fn break_pack(pack: &Path, breakage: &str) {
     match breakage {
+        "zero commit_every" | "zero checkpoint_every" => {
+            support::add_pack_key(pack, breakage.trim_start_matches("zero "), 0);
+        }
         "missing when" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "  - id: exert\n    when:\n      verb: exert\n",
@@ -748,9 +751,20 @@ fn the_check_exits(world: &mut World, code: i32) {
     assert_eq!(world.code, Some(code), "{}\n{}", world.stdout, world.stderr);
 }
 
+#[then(expr = "round index is {int}")]
+fn round_index_is(world: &mut World, index: u64) {
+    assert_eq!(replay_world(host::find_pack(world)).round_index, index);
+}
+
 #[then(expr = "stdout says {string}")]
 fn stdout_says(world: &mut World, text: String) {
     assert_eq!(world.stdout.trim(), text, "{}", world.stdout);
+}
+
+#[then(expr = "a line of stdout says {string}")]
+fn a_line_of_stdout_says(world: &mut World, line: String) {
+    let printed = world.stdout.lines().any(|printed| printed == line);
+    assert!(printed, "{}", world.stdout);
 }
 
 #[then(expr = "the report says {string}")]

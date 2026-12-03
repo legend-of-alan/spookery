@@ -30,7 +30,7 @@ fn the_wait_lands_with_nothing_refused(world: &mut World) {
 fn play(world: &mut World, actor: &str, line: &str) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
-    let mut opened =
+    let (mut opened, _) =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("resume: {err}"));
     let seated = Presence {
         players: 1,

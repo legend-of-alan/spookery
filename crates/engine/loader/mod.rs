@@ -37,7 +37,7 @@ use refusal::{Diagnostics, FileText, Locator};
 /// `rules/meters.yaml`, then each cast and place file's own meters; the optional
 /// `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or `rules/budget.yaml`; verbs; `story/` and
 /// each story's own meters; rule ids across files; the budget; lints across files, start fields
-/// among them; and `checkpoint_every`.
+/// among them; and `checkpoint_every` and `commit_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
@@ -184,6 +184,9 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let checkpoint_every = pack
         .as_ref()
         .and_then(|pack| diagnostics.keep(pack.read_checkpoint_every()));
+    let commit_every = pack
+        .as_ref()
+        .and_then(|pack| diagnostics.keep(pack.read_commit_every()));
     diagnostics.into_result(())?;
     let (
         Some(pack),
@@ -194,6 +197,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         Some(modifiers),
         Some(budget),
         Some(checkpoint_every),
+        Some(commit_every),
     ) = (
         pack,
         world_and_note_indexes,
@@ -203,6 +207,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         modifiers,
         budget,
         checkpoint_every,
+        commit_every,
     )
     else {
         unreachable!("a part that did not load reported why");
@@ -220,6 +225,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         items,
         budget,
         checkpoint_every,
+        commit_every,
         gm_notes: pack.gm_notes,
     })
 }

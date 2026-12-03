@@ -14,7 +14,7 @@ use crate::{World, Writer};
 
 fn hold(world: &mut World, pack: PathBuf) {
     let lock = lock::take(&pack).unwrap_or_else(|err| panic!("lock {}: {err}", pack.display()));
-    let opened = spookery_engine::startup::resume(&pack, lock)
+    let (opened, _) = spookery_engine::startup::resume(&pack, lock)
         .unwrap_or_else(|err| panic!("resume {}: {err}", pack.display()));
     world.writer = Some(Writer { session: opened });
     world.pack = Some(pack);

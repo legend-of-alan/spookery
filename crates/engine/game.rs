@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, undo, EntityRemoval as _};
+use crate::ecs::{self, undo, Component as _, EntityRemoval as _, Rollback as _};
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::PackDefs;
 use crate::Reason;
@@ -35,6 +35,11 @@ impl Instance {
 
     pub(crate) fn defs(&self) -> &Arc<PackDefs> {
         &self.defs
+    }
+
+    /// The save and the defs, given back when the instance is done with them.
+    pub(crate) fn into_parts(self) -> (Save, Arc<PackDefs>) {
+        (self.world.into_inner(), self.defs)
     }
 
     /// The defs, and the world to write against them.
@@ -127,6 +132,9 @@ impl Save {
     }
 }
 
+/// The key of a row a round changed: the store's id, as the save spells it, and the entity.
+pub(crate) type RowKey = (&'static str, entity::Id);
+
 /// How far the save has come: its round, its time and its revision, as a savepoint keeps them.
 pub struct Progress {
     round_index: u64,
@@ -158,7 +166,9 @@ impl ecs::Rollback for Save {
         self.last_round_at = progress.last_round_at;
     }
 
-    fn history_mut(&mut self) -> impl Iterator<Item = &mut dyn undo::History> {
+    fn history_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (&'static str, &mut dyn undo::History<entity::Id>)> {
         let Save {
             schema: _,
             world_id: _,
@@ -181,18 +191,18 @@ impl ecs::Rollback for Save {
             flags,
             notes,
         } = self;
-        let histories: [&mut dyn undo::History; 11] = [
-            entity_ids,
-            control_types,
-            positions,
-            wielded_item_ids,
-            visits,
-            acts,
-            items,
-            meters,
-            modifiers,
-            flags,
-            notes,
+        let histories: [(&'static str, &mut dyn undo::History<entity::Id>); 11] = [
+            ("entity_ids", entity_ids),
+            (component::ControlType::STORE_ID, control_types),
+            (component::Position::STORE_ID, positions),
+            (component::WieldedItem::STORE_ID, wielded_item_ids),
+            (component::Visit::STORE_ID, visits),
+            (component::Act::STORE_ID, acts),
+            (component::Item::STORE_ID, items),
+            (component::Meter::STORE_ID, meters),
+            (component::Modifier::STORE_ID, modifiers),
+            (component::Flag::STORE_ID, flags),
+            (component::Note::STORE_ID, notes),
         ];
         histories.into_iter()
     }
@@ -253,6 +263,18 @@ impl ecs::World<Save> {
 }
 
 impl ecs::Writer<'_, Save> {
+    /// Each row the open round changed, from every store's history. It reads the history, so call
+    /// it before `accept`.
+    pub(crate) fn list_changed_row_keys(&mut self) -> BTreeSet<RowKey> {
+        let (save, _) = self.split_mut(WORLD_ACCESS);
+        let mut changed = BTreeSet::new();
+        for (store_id, history) in save.history_mut() {
+            let entity_ids = history.list_changed_entity_ids().into_iter();
+            changed.extend(entity_ids.map(|entity_id| (store_id, entity_id)));
+        }
+        changed
+    }
+
     /// Make `entity_id` exist, with no component on it. It reports nothing.
     pub fn spawn_empty(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
         let (save, transaction) = self.split_mut(WORLD_ACCESS);

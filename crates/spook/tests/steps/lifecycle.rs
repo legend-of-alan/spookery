@@ -315,6 +315,16 @@ fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
     assert_eq!(refused.as_str(), code);
 }
 
+#[when(expr = "the pack drops the rule {string}")]
+fn the_pack_drops_the_rule(world: &mut World, rule_id: String) {
+    let path = world.pack.as_ref().unwrap().join("rules/verbs.yaml");
+    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read verbs: {err}"));
+    let at = text
+        .find(&format!("\n  - id: {rule_id}\n"))
+        .unwrap_or_else(|| panic!("no rule {rule_id}\n{text}"));
+    fs::write(&path, &text[..=at]).unwrap_or_else(|err| panic!("write verbs: {err}"));
+}
+
 #[then(expr = "Rowan's {string} lands")]
 fn rowans_line_lands(world: &mut World, line: String) {
     let mut session = open(world.pack.as_ref().unwrap());

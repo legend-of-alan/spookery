@@ -46,16 +46,38 @@ pub struct Output {
     pub commit: Option<store::Outcome>,
 }
 
+/// Open a round on `world`, play its stages on `queue` with the PCs in `presence` present at
+/// `last_round_at`, and pass the round, its time and the queue to `record_stage`. `Err` rolls the world
+/// back to where the round opened, clock included. Either way the round closes.
+pub(crate) fn play<T>(
+    defs: &PackDefs,
+    world: &mut ecs::Writer<'_, Save>,
+    presence: &Presence,
+    last_round_at: &str,
+    queue: &[Intent],
+    record_stage: impl FnOnce(&mut Round<'_>, Time, &[Intent]) -> Result<T, Reason>,
+) -> Result<T, Reason> {
+    world.open_round(defs.budget.max_state_keys_mutated);
+    let savepoint = world.build_savepoint();
+    let played = run_stages(defs, world, presence, last_round_at, queue)
+        .and_then(|(mut round, time)| record_stage(&mut round, time, queue));
+    if played.is_err() {
+        world.rollback(savepoint);
+    }
+    world.accept();
+    played
+}
+
 /// Run the stages before `record`, in order, on `world`, which has a round open on it. Returns
 /// the round to record and its time.
-pub(crate) fn run_stages<'r>(
+fn run_stages<'r>(
     defs: &'r PackDefs,
     world: &'r mut ecs::Writer<'_, Save>,
     presence: &'r Presence,
-    wall: &str,
+    last_round_at: &str,
     queue: &[Intent],
 ) -> Result<(Round<'r>, Time), Reason> {
-    let time = advance::run(defs, world, presence, wall)?;
+    let time = advance::run(defs, world, presence, last_round_at)?;
     let dice = Dice::new(world.seed.clone(), time.round_index);
     let mut round = Round {
         world: world.reborrow(),

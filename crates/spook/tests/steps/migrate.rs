@@ -218,15 +218,6 @@ fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
     assert_eq!(stock.get("lamp_oil").copied(), Some(count));
 }
 
-#[then(expr = "verify trusts the operator edit at state_rev {int}")]
-async fn verify_trusts_the_operator_edit(world: &mut World, rev: u64) {
-    let pack = host::find_pack(world).to_path_buf();
-    host::run(world, &["verify", pack.to_str().unwrap()]).await;
-    assert_eq!(world.code, Some(0), "{}", world.stderr);
-    let line = format!("operator edit trusted at state_rev {rev}");
-    assert!(world.stdout.contains(&line), "{}", world.stdout);
-}
-
 #[when(regex = r"^the operator migrates a copy of (\S+)$")]
 async fn the_operator_migrates_a_copy(world: &mut World, pack: String) {
     let copy = support::create_fresh_dir("shipped-save");
@@ -358,18 +349,6 @@ fn harbormouses_map_and_help_answer(world: &mut World, place_id: String) {
     assert!(!place_ids.contains(&place_id.as_str()), "{place_ids:?}");
     let help = session.build_help(&Presence::default(), &harbormouse);
     help.expect("help answers");
-}
-
-#[then(expr = "the migrate record lists path {word} under despawned")]
-fn the_migrate_record_lists_a_despawned_path(world: &mut World, path_id: String) {
-    let pack = host::find_pack(world);
-    let line = spookery_engine::testing::journal::read_record_line(pack, "migrate-0002").unwrap();
-    let record: serde_json::Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(
-        record["despawned"],
-        serde_json::json!([{ "path": path_id }]),
-        "{line}"
-    );
 }
 
 #[then(expr = "{word} is gone, with every row")]

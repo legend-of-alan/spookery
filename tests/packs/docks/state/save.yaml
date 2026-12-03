@@ -1,7 +1,7 @@
 schema: save
 world: docks-001
 pack_rev: blake2s:327b1ea61794fb89fcc253c856acf2e1f59e204db9bbe8c105336ba0b8d30987
-rules_rev: 37
+rules_rev: 38
 state_rev: 0
 round_index: 0
 world_time: 1080

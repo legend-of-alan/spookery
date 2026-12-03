@@ -188,7 +188,10 @@ fn rowan_is_still_in_the_shop_with_no_note(world: &mut World) {
 fn no_round_refused_an_open_of_the_chute(world: &mut World) {
     let records = journal::read_records(host::find_pack(world)).unwrap();
     for record in records {
-        if let Record::Round(round) = record {
+        let Record::Change(line) = record else {
+            continue;
+        };
+        for round in &line.rounds {
             let ids: Vec<&str> = (round.refused.iter())
                 .map(|refusal| refusal.id.as_str())
                 .collect();

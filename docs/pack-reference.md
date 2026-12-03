@@ -38,7 +38,7 @@ A def field is a start value or a shared value, never both. A start value is cop
 
 | Entry | Start | Shared |
 |---|---|---|
-| `pack.yaml` | none | `title`, `system`, `gm_notes`, `checkpoint_every` |
+| `pack.yaml` | none | `title`, `system`, `gm_notes`, `checkpoint_every`, `commit_every` |
 | A place | `items`, `flags`, `meter_bases` | `name`, `meters`, `rules`, the body |
 | A path in `world/map.yaml` | `flags`, `meter_bases` | the `path` line, `name`, `cost`, `if`, `locked_text`, `revealed_by` |
 | An item | none | `name`, `tags`, `rules`, the body |
@@ -52,7 +52,7 @@ A def field is a start value or a shared value, never both. A start value is cop
 `entity_ids` in the save lists every entity that exists: actors, places, paths and stories by id, and `world`. `spook new` writes a save with every def spawned. Opening a pack spawns nothing.
 
 - **Before round 1**, `spook migrate` builds the starting save again from the pack. It keeps only `schema`, `world`, `seed`, `rules_rev`, `world_time`, `last_round_at` and `state_rev`, stores the new `pack_rev`, and discards any other hand edit. To change where an actor starts, change its cast file and migrate. Check refuses a def that is not in `entity_ids`, a story file included.
-- **After round 1**, migrate spawns nothing. A place, path, story or cast member added to the pack does not exist in that save: travel does not offer it, and its rules do not fire. One removed from the pack is despawned, with every component on it, and the migrate record lists it under `despawned`. An entity that newly carries a meter gets a row at its `base`, listed under `added_meters`. While an actor still stands in a removed place or on a removed path, migrate refuses and writes nothing.
+- **After round 1**, migrate spawns nothing. A place, path, story or cast member added to the pack does not exist in that save: travel does not offer it, and its rules do not fire. One removed from the pack is despawned, with every component on it. An entity that newly carries a meter gets a row at its `base`, and an action whose rule the pack dropped ends. The migrate's journal line lists every row it changed. While an actor still stands in a removed place or on a removed path, migrate refuses and writes nothing.
 
 The start fields read the same wherever they sit, and check refuses a bad one at its file and key:
 
@@ -64,6 +64,8 @@ The start fields read the same wherever they sit, and check refuses a bad one at
 ## Pack
 
 `checkpoint_every` is optional. It is the number of rounds between journal checkpoints. The default is 100. Zero is rejected.
+
+`commit_every` is optional. It is the number of rounds one journal line holds. The default is 1. Zero is rejected. A session also commits its line at a checkpoint and when it closes, so a crash loses at most the rounds of the line it had not committed.
 
 `gm_notes` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM seat in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the seat rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_notes` still gets a working GM.
 
