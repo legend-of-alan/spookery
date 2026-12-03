@@ -4,7 +4,7 @@ How `crates/engine` is layered, and the invariants that keep a round the one wri
 
 ## Engine layers
 
-This file holds the only list of the engine's modules by layer. [Layers](DESIGN-PRINCIPLES.md) in the design principles holds the rule.
+This file holds the only list of the engine's modules by layer. [Layers](DESIGN-PRINCIPLES.md) in the design principles holds the rule. Issue #864's `checker` will change the run chain rows.
 
 Each row is a layer. Upward edges and cycles are banned everywhere. A closed layer can't be skipped. An open layer is one a caller above may pass through to reach the layer below it.
 
