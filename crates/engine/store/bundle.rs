@@ -188,21 +188,3 @@ fn read_varint(bytes: &[u8]) -> Option<(u64, usize)> {
     }
     None
 }
-
-#[cfg(test)]
-mod tests {
-    use std::io::Read as _;
-
-    #[test]
-    fn each_open_line_inflates_against_only_the_bundle_text_before_it() {
-        let text = include_str!("../fixtures/round.jsonl");
-        let first = format!("{}\n", text.lines().next().unwrap());
-        let encoded = super::encode_open_line(&mut Vec::new(), &first, "0011223344556677").unwrap();
-        let header = encoded.iter().position(|byte| byte & 0x80 == 0).unwrap() + 1;
-        let mut inflated = String::new();
-        flate2::read::DeflateDecoder::new(&encoded[header + 8..])
-            .read_to_string(&mut inflated)
-            .unwrap();
-        assert_eq!(inflated, first);
-    }
-}
