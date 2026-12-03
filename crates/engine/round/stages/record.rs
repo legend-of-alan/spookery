@@ -61,8 +61,6 @@ pub(crate) fn take_round(
     let ledger = std::mem::take(&mut round.ledger);
     RoundRecord {
         round_index: time.round_index,
-        world_time_before: time.world_time_before,
-        world_time_after: time.world_time_after,
         presence_players: round.presence.players,
         actors_present: round.presence.actors_present.clone(),
         last_round_at: round.world.last_round_at.clone(),
@@ -72,6 +70,6 @@ pub(crate) fn take_round(
         fast_forward,
         dice: ledger.dice,
         extra_steps: ledger.extra_steps,
-        memories: Vec::new(),
+        shown_hash: String::new(),
     }
 }

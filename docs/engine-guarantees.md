@@ -23,7 +23,7 @@ process writes a pack at a time.
 `spook run`, `spook round` and `spook migrate` each hold `state/.pack.lock` for
 as long as they have the pack open, and a second one is refused with
 `COMMIT_CONFLICT` and writes nothing. Crash recovery runs when a writer takes
-that lock: a torn last line in the live bundle is cut off, and a stray temp file
+that lock: a torn last line in the open bundle is cut off, and a stray temp file
 is removed.
 The save on disk stays. A write also holds `state/.pack.rw.lock` while it
 writes. `spook status` only reads. It holds a shared lock on that file
@@ -52,13 +52,20 @@ Tested in `features/seats/one_gm_and_three_players.feature`,
 
 ## Replay
 
-The journal is a hash chain of bundle files. Each record's hash covers its own
-bytes and the previous record's hash. Closed bundles stay, gzip-compressed. An
-uncompressed bundle whose checkpoint matches `save.yaml` is closed on the next open
+The journal is a hash chain of bundle files. Each line's hash covers its own
+bytes and the previous line's hash, and is worked out on read, not stored. The
+first line of a bundle states the chain, `state_rev` and `round_index` it starts
+at. The open bundle (`.frames`) stores each line deflated against the bundle so
+far and nothing else, so the format holds no built-in dictionary, with a
+16-hex state check of its chain and the save hash it reaches. A line that does not
+read is named by its number and the `state_rev` and round before it. Closed
+bundles (`.jsonl.gz`) stay as gzip-compressed JSONL with no checks: the checkpoint that ends
+each one, and the next bundle's starting chain, prove them. An open bundle whose
+checkpoint matches `save.yaml` is closed on the next open
 or the next commit, and the next round starts a new bundle. If `save.yaml` or
 the gzip does not land, the round stays committed and the engine logs a
 warning. The next commit writes that checkpoint and then starts a new
-bundle. An uncompressed copy beside a complete gzip is removed. `save.yaml` is the latest
+bundle. An open copy beside a complete gzip is removed. `save.yaml` is the latest
 checkpoint, taken every `checkpoint_every` rounds (100 when the pack omits it;
 the scenario "A pack that does not set checkpoint_every checkpoints every 100
 rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` pins it). Between
@@ -66,44 +73,49 @@ checkpoints the current state is the journal replayed from that snapshot. A
 missing snapshot is rebuilt from the bundles. History is not deleted.
 
 Each journal line records the save rows its rounds changed, such as
-`meters.briar` or `round_index`, with `null` for a row they removed, and each
-round's intents, effects, refusals, dice and memories. A line holds
+`meters.briar`, with `null` for a row they removed, or for a store of nested
+entries only the entries that changed, and each round's intents and a 16-hex
+hash of what it showed (its effects, refusals, dice and memories). A row or a
+presence value the reader can work out from the line before is left out. A line holds
 `commit_every` rounds (1 when the pack omits it), and a session also commits
-its line when it closes. Replay puts each line's rows in and checks the save
-hash it records. It runs no rule, so a journal replays under any pack files.
+its line when it closes. Replay puts each line's rows in and checks the state
+check of each line in the open bundle. It runs no rule, so a journal replays under any pack files.
 Full verification (`spook verify`) replays the journal once from round 0 and
 checks every closed bundle's checkpoint snapshot against its checkpoint record. Quick
 verification (`spook verify --quick`)
 checks the chain and replays only the latest bundle from the snapshot it starts
-at. Startup uses that same snapshot and the live bundle, and does not open a
+at. Startup uses that same snapshot and the open bundle, and does not open a
 closed bundle. Verify names the line and the first save line that
 differs when a line's rows do not reach its hash. An edit in a closed bundle fails
-verification and names that bundle. A journal nobody
+verification and names that bundle. An edit in the open bundle names the
+`state_rev` and round whose check it breaks, and the bundle. A journal nobody
 edited passes verify. Verify leaves the pack
 unchanged.
 
-The rules check plays the rounds again under the pack files and compares
-each round's effects and each line's rows with the journal. It covers the
+Verification also plays the rounds again under the pack files and compares
+the hash of what each round showed and each line's rows with the journal. That covers the
 rounds since the last line that moved `pack_rev`, and runs only while the pack
 files hash to the tip's `pack_rev`. A session runs it when it closes, `spook run`
 also starts one in the background at each checkpoint, and opening a pack runs
-one a crash missed. A check that passes records the line it reached in
-`state/journal/rules_checked_ref.json`, and the next check starts after it. A
-check that fails is reported on the host console, or by `spook round`, with
-the round and the first effect or row that differs, and play goes on. One that
+one a crash missed. A verification that passes records the line it reached in
+`state/journal/verified_ref.json`, and the next one starts after it. One that
+fails prints `verification failed: state_rev S round N` on the host console, or
+from `spook round`, with the row that differs, or that what the round showed
+differed, and play goes on. One the host cannot run prints
+`verification not run` and the reason on the host console. One that
 fails on open is reported when the pack opens. Full
-verification runs the rules check from the last line that moved `pack_rev`
+verification plays the rounds again from the last line that moved `pack_rev`
 and refuses a difference with `JOURNAL_DIVERGED`. It says
 `rounds A-B were not played again: the pack changed after them` for the rounds before
-that line, and `rounds A-B were not rules-checked` for rounds past the last check
+that line, and `rounds A-B were not verified` for rounds past the last verification
 that ran under pack files that have since changed. Each roll keeps its own dice. An
-unrelated roll in the same round does not move them, and the rules check reproduces
+unrelated roll in the same round does not move them, and verification reproduces
 them. Two verbs that target each other in one round each roll once, against
 their own rule's `success_at`. A number in a rule can roll dice, an attempt's `total` and an NPC habit's effect among them. Those faces derive from the world's
-seed and the round, are written on the journal line, and are shown to the GM. A
+seed and the round, go into the hash of what the round showed, and are shown to the GM. A
 save with no seed gets a fresh one the first time the world opens for play, so
 each copy of a shipped pack rolls its own dice; writing `seed:` into
-`state/save.yaml` pins them. The base save keeps the seed, and the rules check
+`state/save.yaml` pins them. The base save keeps the seed, and verification
 rolls the dice again from it. A
 rule's dice roll in the order it reads: its `let:` ids top to bottom, then
 its attempt's `total`, `success_at` and `partial_at`, then each effect as it
@@ -113,9 +125,12 @@ A pack author can edit any pack file while a save exists, and migrate fits that
 save to the new pack files. Migrate commits one line with the rows it changed
 and no rounds: the new `pack_rev`, each entity it despawns, each meter it adds
 or drops, each modifier it drops and each pending action whose rule is gone.
-It prints `rounds A-B were not rules-checked` for the rounds no check can play
+It prints `rounds A-B were not verified` for the rounds no verification can play
 again. Migrate may carry a hand edit of the latest checkpoint in `save.yaml`:
 the edit goes in the line as rows, and `save.yaml` goes back to the checkpoint.
+If the engine stops after the line lands and before `save.yaml` goes back, the
+next open sees that the hand edit is the one the line carries and builds
+`save.yaml` again from the journal.
 A hand edit made while the journal has rounds past `save.yaml` is refused with
 `HAND_EDIT`, and migrate writes nothing. Before round 1, migrate builds the
 starting save again from the pack and commits it the same way. Opening a pack
@@ -123,6 +138,8 @@ whose journal does not replay to its recorded hash is refused with
 `JOURNAL_DIVERGED`.
 
 Tested in `features/replay/the_journal_verifies.feature`,
+`features/replay/verification_plays_rounds_again.feature`,
+`features/digest/the_host_runs_verification.feature`,
 `features/commit/a_hand_edit_waits_for_migrate.feature`,
 `features/meters/modifiers_stack_and_expire.feature`,
 `features/replay/verify_names_a_malformed_record.feature`,
@@ -138,7 +155,10 @@ A player reads a note only when it is left to that character or lies where
 they stand, and never sees a flag. Saying a note's words does not leave the
 note to anyone else. Dice faces,
 an attempt's among them, go to the GM. The player hears success, partial, or miss, and does not see those faces. An NPC's roll sends
-the player no roll line. Host status shows the host-only trace. The player's
+the player no roll line. Host status shows the host-only trace. The journal
+keeps a hash of each round's effects, not the effects, so status plays the
+rounds since the last line that moved `pack_rev` again to list them, and lists
+none while the pack files differ from the tip's `pack_rev`. The player's
 resume leaves that trace out. The resume digest shows only notes the view shows. A place lists only its own stock.
 
 Tested in `features/seats/one_gm_and_three_players.feature`,
@@ -351,9 +371,11 @@ Tested in `features/rules/windows_read_the_tick.feature`,
 
 ## Rules version
 
-The save carries the engine's rules version. `spook run` and `spook verify`
-refuse a different version. The refusal prints `RULES_REV_MISMATCH` and says to start a
-fresh save. Saves and journals from older rules are refused, not migrated.
+The save carries the engine's rules version, and so does the first line of each
+journal bundle. `spook run` and `spook verify` refuse a different version. The
+refusal prints `RULES_REV_MISMATCH`, and for a save says to start a fresh save. A
+journal in an older line format is refused with `JOURNAL_DIVERGED`. Saves and
+journals from older rules are refused, not migrated.
 
 Tested in `features/rules/rule_versions.feature`.
 

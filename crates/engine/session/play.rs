@@ -182,7 +182,7 @@ mod tests {
             .queue_player_verb(&presence, &"rowan".into(), "travel", Some("docks_street"))
             .unwrap();
 
-        durability::injected_fault::arm("bundle-0001.jsonl");
+        durability::injected_fault::arm("bundle-0001.frames");
         let outputs = session.commit_then_fast_forward(&presence, &wall).unwrap();
         assert_eq!(outputs.len(), 1);
         assert_eq!(session.world().round_index, 1);

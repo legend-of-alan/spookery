@@ -98,7 +98,7 @@ Feature: A hand edit waits for migrate
     And stderr names PACK_REV_MISMATCH
     And the round writes nothing
 
-  Scenario: A second pack file edit in one live bundle migrates
+  Scenario: A second pack file edit in one open bundle migrates
     Given a docks table
     And one round has committed
     When a pack file gains a byte
@@ -143,6 +143,18 @@ Feature: A hand edit waits for migrate
     When the table is opened again
     Then the shop has 2 lamp oil
     When the operator tries a round
+    Then the command exits 0
+    And the shop has 2 lamp oil
+    And spook verify passes
+
+  Scenario: A crash before migrate restores the save heals on the next start
+    Given a docks table
+    And checkpoints are taken every 2 rounds
+    When the operator plays 2 rounds
+    And the shop's lamp oil is hand edited to 2
+    And the operator runs migrate
+    And a crash left the hand edited save in place of the checkpoint
+    And the operator tries a round
     Then the command exits 0
     And the shop has 2 lamp oil
     And spook verify passes

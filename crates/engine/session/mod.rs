@@ -1,6 +1,6 @@
 //! An open pack: its root, world and defs, the verbs its clients queue and the journal line it has
 //! not committed yet. Playing rounds, speech and the digest are in its child modules, and opening
-//! one at the journal tip is in `replay`.
+//! one at the journal tip is in `startup`.
 
 mod digest;
 mod play;
@@ -11,7 +11,6 @@ use std::sync::Arc;
 
 use spookery_protocol::{CommandView, PlaceView};
 
-use crate::checker;
 use crate::diagnostic;
 use crate::ecs;
 use crate::entity;
@@ -30,6 +29,7 @@ use crate::store::journal;
 use crate::store::records;
 use crate::store::save;
 use crate::store::tape;
+use crate::verifier;
 use crate::Reason;
 use spookery_protocol::QueuedVerb;
 
@@ -56,21 +56,21 @@ impl Session {
         store::commit_pending(&self.root, world, &mut self.pending, &write_guard)
     }
 
-    /// Record a rules check that has run. One that passed writes `rules_checked_ref.json`, and
+    /// Record a verification that has run. One that passed writes `verified_ref.json`, and
     /// one that failed leaves it and gives back what it did not reproduce.
-    pub fn record_rules_check(
+    pub fn record_verification(
         &self,
-        verdict: checker::Verdict,
-    ) -> Result<Option<checker::Failure>, Reason> {
+        verdict: verifier::Verdict,
+    ) -> Result<Option<verifier::Failure>, Reason> {
         if verdict.failure.is_some() {
             return Ok(verdict.failure);
         }
         let write_guard = store::lock::take_write(&self.root, &self.lock)?;
-        store::store_rules_checked_ref(&self.root, &verdict.reached_ref, &write_guard)?;
+        store::write_verified_ref(&self.root, &verdict.reached_ref, &write_guard)?;
         tracing::info!(
             round_index = verdict.reached_ref.round_index,
             state_rev = verdict.reached_ref.state_rev,
-            "rules checked"
+            "verified"
         );
         Ok(None)
     }

@@ -17,6 +17,14 @@ Feature: Status is the host view
     And the shop lists the oil and the rooms do not
     And the pack bytes are unchanged
 
+  Scenario: Status lists only the meters when a past round plays differently
+    Given a docks table
+    When thirteen rounds pass
+    And what round 2 showed is changed in its line
+    And the operator runs status
+    Then status exits 0
+    And the host text lists the meters
+
   Scenario: The host prints each round's effects once
     Given a docks table with "rowan" seated and no GM
     When "rowan" waits three times

@@ -1,24 +1,26 @@
-//! Open a pack at the journal tip: repair a crash, replay the live records, and check the tip.
+//! Open a pack at the journal tip: repair a crash, replay the open bundle, and check the tip.
 
 use std::path::Path;
 
-use crate::checker;
 use crate::game;
 use crate::hash;
 use crate::replay;
 use crate::session::Session;
 use crate::store::durability;
-use crate::store::journal;
+use crate::store::journal::{self, refs};
 use crate::store::lock::{self, PackGuard};
+use crate::store::records;
+use crate::store::rows;
 use crate::store::save;
+use crate::verifier;
 use crate::Reason;
 
-/// Open the pack at the journal tip, then run the rules check a crash missed, if one did. A failed
-/// check is given back with the session. `save.yaml` stays the last checkpoint.
+/// Open the pack at the journal tip, then run the verification a crash missed, if one did. A failed
+/// verification is given back with the session. `save.yaml` stays the last checkpoint.
 pub fn resume(
     root: &Path,
     guard: PackGuard,
-) -> Result<(Session, Option<checker::Failure>), Reason> {
+) -> Result<(Session, Option<verifier::Failure>), Reason> {
     let session = replay::with_lock(load_tip(root, &guard)?, guard);
     let world = session.world();
     tracing::info!(
@@ -28,30 +30,30 @@ pub fn resume(
         world_time = world.world_time,
         "pack opened"
     );
-    let failure = check_rules(&session)?;
+    let failure = run_verification(&session)?;
     Ok((session, failure))
 }
 
-/// Close `session`: commit its pending line, then run the rules check of the lines past the last
-/// one, if the pack files still hash to the tip's `pack_rev`. A failed check is given back, and
-/// the session stays usable.
-pub fn close(session: &mut Session) -> Result<Option<checker::Failure>, Reason> {
+/// Close `session`: commit its pending line, then run the verification of the lines past the last
+/// verified one, if the pack files still hash to the tip's `pack_rev`. A failed verification is
+/// given back, and the session stays usable.
+pub fn close(session: &mut Session) -> Result<Option<verifier::Failure>, Reason> {
     session.commit_pending()?;
-    check_rules(session)
+    run_verification(session)
 }
 
-/// The rules check of `session`'s committed lines past the last one, to run on any thread and
-/// give back to `Session::record_rules_check`. `None` when there is nothing to check, or the pack
-/// files no longer hash to the tip's `pack_rev`.
-pub fn build_rules_check(session: &Session) -> Result<Option<checker::RulesCheck>, Reason> {
-    Ok(replay::rules_check::build(session)?)
+/// The verification of `session`'s committed lines past the last verified one, to run on any
+/// thread and give back to `Session::record_verification`. `None` when there is nothing to verify,
+/// or the pack files no longer hash to the tip's `pack_rev`.
+pub fn build_verification(session: &Session) -> Result<Option<verifier::Verification>, Reason> {
+    Ok(replay::stretch::build_verification(session)?)
 }
 
-/// Run the rules check of `session`'s committed lines past the last one on this thread, and
-/// record it.
-fn check_rules(session: &Session) -> Result<Option<checker::Failure>, Reason> {
-    match build_rules_check(session)? {
-        Some(check) => session.record_rules_check(check.run()),
+/// Run the verification of `session`'s committed lines past the last verified one on this thread,
+/// and record it.
+fn run_verification(session: &Session) -> Result<Option<verifier::Failure>, Reason> {
+    match build_verification(session)? {
+        Some(verification) => session.record_verification(verification.run()),
         None => Ok(None),
     }
 }
@@ -80,7 +82,7 @@ pub fn peek_digest(root: &Path) -> Result<String, Reason> {
 }
 
 /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
-/// Records after that checkpoint are in the live bundle, so closed bundles stay unread.
+/// Records after that checkpoint are in the open bundle, so closed bundles stay unread.
 /// The caller holds the pack lock, so a crash is repaired and the checkpoint committed.
 fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
     choose_seed(pack, guard)?;
@@ -94,9 +96,7 @@ fn load_tip(pack: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
 /// Write a fresh dice seed into `save.yaml` when it has none and the journal is still empty,
 /// so the first round, and replay from the base save, roll from it. A seed already there stays.
 pub(crate) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    if journal::read_latest_checkpoint_ref(pack)?.is_some()
-        || journal::find_live_bundle(pack).is_some()
-    {
+    if refs::read_latest_checkpoint(pack)?.is_some() || journal::find_open_bundle(pack).is_some() {
         return Ok(());
     }
     let save_path = pack.join(save::FILE);
@@ -112,7 +112,7 @@ pub(crate) fn choose_seed(pack: &Path, guard: &PackGuard) -> Result<(), replay::
 
 /// The journal tip in memory. Writes nothing.
 fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
-    let (session, applied) = replay::apply_live_records(replay::open(pack)?)?;
+    let (session, applied) = replay::apply_open_records(replay::open(pack)?)?;
     if applied {
         let has_round = journal::has_round(pack, session.world().round_index)?;
         save::check::run(session.defs(), session.world(), has_round)?;
@@ -121,7 +121,7 @@ fn peek_tip(pack: &Path) -> Result<Session<()>, replay::Error> {
 }
 
 /// The journal tip's instance in memory and unchecked, built from the latest checkpoint and the
-/// live records past it. Migrate checks it after its changes.
+/// open bundle's records past it. Migrate checks it after its changes.
 pub(crate) fn load_tip_unchecked(
     pack: &Path,
     guard: &PackGuard,
@@ -130,14 +130,44 @@ pub(crate) fn load_tip_unchecked(
     let bytes = journal::read_save(&pack.join(save::FILE))?;
     let defs = std::sync::Arc::new(crate::loader::run(pack)?);
     let session = Session::from_parts(pack, save::parse_bytes(&bytes)?, defs)?;
-    let (session, _) = replay::apply_live_records(session)?;
+    let (session, _) = replay::apply_open_records(session)?;
     let write_guard = lock::take_write(pack, guard)?;
     crate::store::write_latest_checkpoint(pack, session.world(), &write_guard)?;
     Ok(replay::into_instance(session))
 }
 
+/// Whether `text`, a save at the checkpoint `state_rev` that differs from it, is a hand edit
+/// that the migrate line after the checkpoint already holds: migrate wrote its line, then a crash
+/// came before it put the checkpoint back. Putting that line's rows in gives the same save from
+/// `text` as from the checkpoint.
+fn is_left_by_migrate(pack: &Path, text: &str, state_rev: u64) -> Result<bool, replay::Error> {
+    let records = journal::read_records(pack)?;
+    let migrate = records.iter().find_map(|record| match record {
+        records::Record::Change(line)
+            if line.state_rev_before == state_rev && line.rounds.is_empty() =>
+        {
+            Some(line)
+        }
+        _ => None,
+    });
+    let Some(migrate) = migrate else {
+        return Ok(false);
+    };
+    let Ok(bytes) = journal::read_save(&journal::build_checkpoint_path(pack, state_rev)) else {
+        return Ok(false);
+    };
+    let checkpoint = save::parse_bytes(&bytes)?;
+    let put_in = |save: crate::game::Save| {
+        let save = rows::apply(save, &migrate.rows, &migrate.entries).ok()?;
+        save::emit(&save).ok()
+    };
+    Ok(put_in(checkpoint).is_some_and(|from_checkpoint| {
+        save::parse(text).ok().and_then(put_in) == Some(from_checkpoint)
+    }))
+}
+
 fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
-    let Some(latest_checkpoint_ref) = journal::read_latest_checkpoint_ref(pack)? else {
+    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint(pack)? else {
         return Ok(());
     };
     let save_path = pack.join(save::FILE);
@@ -148,12 +178,16 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
             }
             if let Ok(text) = std::str::from_utf8(&bytes) {
                 if let Ok(file_save) = save::parse(text) {
-                    if file_save.state_rev == latest_checkpoint_ref.state_rev
+                    let at_checkpoint = file_save.state_rev == latest_checkpoint_ref.state_rev;
+                    let is_hand_edit = at_checkpoint
                         || save::emit(&file_save)
                             .map(|emitted| emitted.into_bytes())
                             .ok()
                             .as_deref()
-                            != Some(bytes.as_slice())
+                            != Some(bytes.as_slice());
+                    let state_rev = latest_checkpoint_ref.state_rev;
+                    if is_hand_edit
+                        && !(at_checkpoint && is_left_by_migrate(pack, text, state_rev)?)
                     {
                         return Ok(());
                     }
@@ -163,9 +197,9 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
         Err(Reason::NotInSpec) => {}
         Err(reason) => return Err(reason.into()),
     }
-    let entries = journal::read_records(pack)?;
+    let records = journal::read_records(pack)?;
     let report =
-        replay::apply_journal(pack, &entries, None, Some(latest_checkpoint_ref.state_rev))?;
+        replay::apply_journal(pack, &records, None, Some(latest_checkpoint_ref.state_rev))?;
     if hash::compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
         return Err(replay::build_checkpoint_divergence(
             latest_checkpoint_ref.state_rev,

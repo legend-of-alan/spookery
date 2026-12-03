@@ -7,34 +7,33 @@
 //!     Given the docks pack
 //!     And random change rules, including rules that set each other's watched values
 //!     When random legal player verbs and habit rounds are played
-//!     Then every action is followed by at most max_trigger_depth trigger passes
-//!     And a round that hit the cap logs trigger_depth
-//!     And replaying the journal yields the state hash stored on the last record
+//!     Then verification plays every round again
+//!     And each round it plays shows at most max_trigger_depth trigger passes after each action
+//!     And a round that hit the cap shows trigger_depth
 //! ```
 //!
 //! The chain lives on rowan. It starts after each of that PC's actions that
 //! leaves its lamp oil count higher than before the action, and runs to the cap
 //! before the next action. Its first rule reads `assassination_debt`, a meter
-//! only rowan carries, so a fire for another PC is refused and the round record
-//! has one subject.
+//! only rowan carries, so a fire for another PC is refused. A journal line keeps only the hash
+//! of what a round showed, so the rounds checked are the ones verification plays again, whose
+//! hashes match the journal's.
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::entity;
 use crate::rules::effect;
 use crate::session;
-use crate::store::journal;
-use crate::store::records::{self, RoundRecord, Step};
+use crate::store::records::{RoundRecord, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
-use super::support::{
-    arb_rounds, assert_rules_check_passes, build_runner_config, play_rounds, TempPack,
-};
+use super::support::{arb_rounds, build_runner_config, play_rounds, verify_every_round, TempPack};
 use crate::testing::copy_pack;
 
 #[derive(Clone, Debug)]
@@ -56,14 +55,21 @@ fn random_play_stops_trigger_chains_at_the_cap() {
     let mut runner = TestRunner::new(build_runner_config());
     let rounds = arb_rounds();
     let chain = pick_chain();
+    let chains_started = AtomicUsize::new(0);
     runner
         .run(&(rounds, chain), |(rounds, chain)| {
             let pack = TempPack(copy_pack("docks", "prop-triggers"));
             let rules = install(&pack.0, &chain).map_err(TestCaseError::fail)?;
             play_rounds(&pack.0, &rounds).map_err(TestCaseError::fail)?;
-            assert_triggers_stop(&pack.0, &rules, rounds.len())
+            let started = assert_triggers_stop(&pack.0, &rules, rounds.len())?;
+            chains_started.fetch_add(started, Ordering::Relaxed);
+            Ok(())
         })
         .unwrap_or_else(|err| panic!("triggers property failed: {err}"));
+    assert!(
+        chains_started.into_inner() > 0,
+        "no case started a trigger chain"
+    );
 }
 
 fn pick_chain() -> impl Strategy<Value = Chain> {
@@ -72,36 +78,24 @@ fn pick_chain() -> impl Strategy<Value = Chain> {
     })
 }
 
+/// Check each round verification plays again against the chains `rules` start, and give back
+/// how many chains started.
 fn assert_triggers_stop(
     pack: &Path,
     rules: &[RuleSpec],
     rounds: usize,
-) -> Result<(), TestCaseError> {
+) -> Result<usize, TestCaseError> {
     let max = session::Session::open(pack)
         .map_err(|err| TestCaseError::fail(err.to_string()))?
         .budget()
         .max_trigger_depth;
-    let entries = journal::read_records(pack)
-        .map_err(|error| TestCaseError::fail(format!("{}: {}", error.file, error.detail)))?;
-    let round_records: Vec<&RoundRecord> = entries
-        .iter()
-        .filter_map(|entry| match entry {
-            records::Record::Change(line) => Some(&line.rounds),
-            records::Record::Checkpoint(_) => None,
-        })
-        .flatten()
-        .collect();
-    if round_records.len() != rounds {
-        return Err(TestCaseError::fail(format!(
-            "played {rounds} rounds but the journal has {} round records",
-            round_records.len()
-        )));
+    let (mut flags, mut started) = (BTreeSet::new(), 0);
+    for round in verify_every_round(pack, rounds)? {
+        let starts = count_rowan_oil_gains(&round);
+        flags = check_round(&round, rules, max, flags, starts)?;
+        started += starts;
     }
-    let mut flags = BTreeSet::new();
-    for record in round_records {
-        flags = check_round(record, rules, max, flags, count_rowan_oil_gains(record))?;
-    }
-    assert_rules_check_passes(pack)
+    Ok(started)
 }
 
 /// How many of the round's actions left rowan with more lamp oil, in order. A trigger pass
@@ -173,7 +167,7 @@ fn check_round(
 }
 
 /// One chain, from the oil gain that lights it, read off `logged` from `index`. Returns the
-/// the flags after it and whether it hit the cap.
+/// flags after it and whether it hit the cap.
 fn check_chain(
     record: &RoundRecord,
     rules: &[RuleSpec],

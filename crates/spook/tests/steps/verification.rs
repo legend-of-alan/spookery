@@ -1,4 +1,4 @@
-//! Steps for the rules check: journal lines that hold several rounds, and sessions that close or
+//! Steps for verification: journal lines that hold several rounds, and sessions that close or
 //! are killed.
 
 use cucumber::{given, when};
@@ -19,7 +19,7 @@ fn mira_restocks_lamp_oil_all_day(world: &mut World) {
     replace_in_file(&path, day, "          from: 0\n          to: 1439\n");
 }
 
-#[when(expr = "a session plays {int} rounds and is killed")]
+#[when(expr = "a session plays {int} round(s) and is killed")]
 fn a_session_plays_rounds_and_is_killed(world: &mut World, count: usize) {
     let session = play_rounds(world, count);
     drop(session);

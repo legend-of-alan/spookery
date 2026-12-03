@@ -15,7 +15,7 @@ These are the host options and the commands that touch a save.
 | `spook migrate <pack>` | Brings the save to the current pack files and stores their hash. Before round 1, it builds the starting save again. After round 1, it gives a row to each entity that newly carries a meter and despawns each entity the pack dropped, and the journal records both. |
 | `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, take the lock, or bind a port. |
 
-Each commit that changes the save appends one journal record under `state/journal`, and the first commit stores a replay base there. `verify` prints `verified <n> records, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `verified 0 records, state_rev 0`. A later commit from a running host is ignored, because verify reads the save once and stops at that counter.
+Each commit that changes the save appends one journal record under `state/journal`, and the first commit stores a replay base there. `verify` prints `replayed <n> records, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `replayed 0 records, state_rev 0`. A later commit from a running host is ignored, because verify reads the save once and stops at that counter.
 
 ```sh
 cp -r tests/packs/docks /tmp/docks

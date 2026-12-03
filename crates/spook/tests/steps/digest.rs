@@ -103,7 +103,7 @@ async fn a_docks_table_with_a_pack_key_and_one_pc(
 #[when(expr = "round 1's intents are taken out of its line")]
 fn round_1s_intents_are_taken_out(world: &mut World) {
     let pack = host::find_pack(world);
-    spookery_engine::testing::journal::rewrite_live_line(pack, "round-0001", |entry| {
+    spookery_engine::testing::journal::rewrite_open_line(pack, "round-0001", |entry| {
         let spookery_engine::testing::journal::Record::Change(line) = entry else {
             panic!("round-0001 is not a change line");
         };
@@ -112,9 +112,9 @@ fn round_1s_intents_are_taken_out(world: &mut World) {
     });
 }
 
-#[then(expr = "the host says the rules check failed at round {int}")]
-async fn the_host_says_the_rules_check_failed(world: &mut World, round_index: u64) {
-    let want = format!("rules check failed: state_rev {round_index} round {round_index}: ");
+#[then(expr = "the host says verification failed at round {int}")]
+async fn the_host_says_verification_failed(world: &mut World, round_index: u64) {
+    let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
     host::wait_until(world, &want, |text| text.contains(&want)).await;
 }
 

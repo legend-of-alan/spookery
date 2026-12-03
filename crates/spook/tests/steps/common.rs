@@ -997,3 +997,11 @@ async fn rowan_travels_via_stairs(world: &mut World, tick: u64) {
     world.mark = mark;
     world.player_added = added;
 }
+
+#[when(expr = "what round {int} showed is changed in its line")]
+fn what_round_n_showed_is_changed(world: &mut World, round_index: u64) {
+    spookery_engine::testing::journal::change_what_round_showed(
+        host::find_pack(world),
+        round_index,
+    );
+}

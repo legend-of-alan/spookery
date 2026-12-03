@@ -74,57 +74,27 @@ fn it_refuses_with_rules_rev_and_says_to_start_a_fresh_save(world: &mut World) {
     }
 }
 
-#[given(expr = "recorded effects that differ from the rules check")]
-async fn recorded_effects_that_differ_from_the_rules_check(world: &mut World) {
+#[given(expr = "a recorded round that verification plays differently")]
+async fn a_recorded_round_that_verification_plays_differently(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "rules-diverge");
     world.pack = Some(pack.clone());
     host::run(world, &["round", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(0), "{}", world.stderr);
-    change_round_1s_first_effect(&pack);
+    spookery_engine::testing::journal::change_what_round_showed(&pack, 1);
     world.scratch = "round 1".to_string();
 }
 
-#[when(expr = "round 1's first recorded effect is changed")]
-fn round_1s_first_recorded_effect_is_changed(world: &mut World) {
-    change_round_1s_first_effect(host::find_pack(world));
-}
-
-/// Change the first effect round 1 recorded, in the journal line that holds round 1.
-fn change_round_1s_first_effect(pack: &Path) {
-    use spookery_engine::testing::journal::{read_records, rewrite_live_line, Record};
-    let records = read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
-    let last_round = records.iter().find_map(|record| match record {
-        Record::Change(line)
-            if line
-                .rounds
-                .first()
-                .is_some_and(|round| round.round_index == 1) =>
-        {
-            line.rounds.last().map(|round| round.round_index)
-        }
-        _ => None,
+#[then(expr = "spook round says once that verification failed at round {int}")]
+fn spook_round_says_verification_failed(world: &mut World, round_index: u64) {
+    let round = format!(" round {round_index}: what it showed differed");
+    let said = (world.stdout.lines()).filter(|line| {
+        line.starts_with("verification failed: state_rev ") && line.contains(&round)
     });
-    let last_round = last_round.unwrap_or_else(|| panic!("no line holds round 1"));
-    rewrite_live_line(pack, &format!("round-{last_round:04}"), |entry| {
-        let Record::Change(line) = entry else {
-            panic!("the line that holds round 1 is not a change line");
-        };
-        let effects = &mut line.rounds[0].effects;
-        assert!(!effects.is_empty(), "round 1 showed no effect");
-        effects[0].intent_id = "not-the-replayed-effect".to_string();
-    });
-}
-
-#[then(expr = "spook round says once that the rules check failed at round {int}")]
-fn spook_round_says_the_rules_check_failed(world: &mut World, round_index: u64) {
-    let round = format!(" round {round_index}: effect 0 differed");
-    let said = (world.stdout.lines())
-        .filter(|line| line.starts_with("rules check failed: state_rev ") && line.contains(&round));
     assert_eq!(said.count(), 1, "{}", world.stdout);
 }
 
-#[then(expr = "spook verify names the round and the first differing effect")]
-async fn spook_verify_names_the_round_and_the_first_differing_effect(world: &mut World) {
+#[then(expr = "spook verify names the round and that what it showed differed")]
+async fn spook_verify_names_the_round_and_what_it_showed(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &["verify", pack.to_str().unwrap()]).await;
     assert_eq!(world.code, Some(1), "{}", world.stderr);
@@ -135,7 +105,7 @@ async fn spook_verify_names_the_round_and_the_first_differing_effect(world: &mut
         world.stderr
     );
     assert!(
-        world.stderr.contains("effect 0 differed"),
+        world.stderr.contains("what it showed differed"),
         "{}",
         world.stderr
     );
