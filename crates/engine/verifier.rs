@@ -160,7 +160,7 @@ fn verify_round(
 }
 
 /// The first of `keys` whose recorded and replayed values, as `get` gives them, differ, said as
-/// the detail of a failure.
+/// the detail of a divergence.
 fn find_first_diff<K: std::fmt::Display, V: PartialEq + ToString>(
     label: &str,
     keys: impl IntoIterator<Item = K>,
