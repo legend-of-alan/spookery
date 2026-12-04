@@ -5,12 +5,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use super::{apply_record, Error};
+use crate::format::records::{self, ChangeRecord, VerifiedRef};
+use crate::format::save;
 use crate::game::Save;
 use crate::loader;
 use crate::session;
 use crate::store::journal::{self, refs};
-use crate::store::records::{self, ChangeRecord, VerifiedRef};
-use crate::store::save;
 use crate::verifier;
 
 /// The lines verification plays again, oldest first, and the save they start from.

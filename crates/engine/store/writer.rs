@@ -5,16 +5,16 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
 use crate::ecs;
+use crate::format::bundle;
+use crate::format::records::{self, ChangeRecord, PendingLine, RoundRecord};
+use crate::format::save;
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::pack_defs::PackDefs;
-use crate::store::bundle;
 use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
 use crate::store::journal::{self, refs, tip};
 use crate::store::lock::WriteGuard;
-use crate::store::records::{self, ChangeRecord, PendingLine, RoundRecord};
 use crate::store::recovery::close_checkpointed;
-use crate::store::save;
 use crate::Reason;
 
 pub struct Outcome {
@@ -164,7 +164,7 @@ pub(crate) fn write_verified_ref(
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let json = serde_json::to_string(verified_ref).map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(refs::VERIFIED_REF), json.as_bytes())
+    write_atomic(&root.join(records::VERIFIED_REF), json.as_bytes())
 }
 
 fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
@@ -220,14 +220,14 @@ fn store_checkpoint(
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
     let json = serde_json::to_string(&refs::LatestCheckpoint {
-        rules_rev: crate::store::RULES_REV,
+        rules_rev: crate::format::RULES_REV,
         state_rev,
         round_index: checkpoint.round_index,
         state_hash: checkpoint.state_hash.clone(),
         chain: checkpoint.chain.clone(),
     })
     .map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(refs::LATEST_CHECKPOINT_REF), json.as_bytes())?;
+    write_atomic(&root.join(records::LATEST_CHECKPOINT_REF), json.as_bytes())?;
     let save_path = root.join(save::FILE);
     let base_path = root.join(journal::BASE);
     if !base_path.is_file() {
@@ -301,10 +301,10 @@ mod tests {
         play_round(&mut session, 1);
         let open_records = crate::store::journal::read_open_records(&root).unwrap();
         let round_rev = open_records.iter().rev().find_map(|record| match record {
-            crate::store::records::Record::Change(record) => Some(record.state_rev_after),
-            crate::store::records::Record::Checkpoint(_) => None,
+            crate::format::records::Record::Change(record) => Some(record.state_rev_after),
+            crate::format::records::Record::Checkpoint(_) => None,
         });
-        let checkpoint = crate::store::records::find_latest_checkpoint(&open_records).unwrap();
+        let checkpoint = crate::format::records::find_latest_checkpoint(&open_records).unwrap();
         assert_eq!(session.world().state_rev, round_rev.unwrap());
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
         assert!(root.join("state/journal/bundle-0000.frames").is_file());
@@ -316,7 +316,7 @@ mod tests {
         for (bundle, records) in &bundles {
             let checkpoints = records
                 .iter()
-                .filter(|record| matches!(record, crate::store::records::Record::Checkpoint(_)))
+                .filter(|record| matches!(record, crate::format::records::Record::Checkpoint(_)))
                 .count();
             assert_eq!(checkpoints, 1, "{bundle}");
         }
@@ -337,7 +337,7 @@ mod tests {
         durability::injected_fault::arm("save.yaml.tmp");
         play_round(&mut session, 2);
         let open_records = crate::store::journal::read_open_records(&root).unwrap();
-        let checkpoint = crate::store::records::find_latest_checkpoint(&open_records).unwrap();
+        let checkpoint = crate::format::records::find_latest_checkpoint(&open_records).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         play_round(&mut session, 3);
@@ -351,7 +351,7 @@ mod tests {
             .iter()
             .any(|record| { record.round_index() == Some(3) && record.changes_state() }));
         let saved = fs::read(root.join("state/save.yaml")).unwrap();
-        let kept = crate::store::records::find_latest_checkpoint(first_entries).unwrap();
+        let kept = crate::format::records::find_latest_checkpoint(first_entries).unwrap();
         assert_eq!(crate::hash::compute_blake2s_tagged(&saved), kept.state_hash);
         let snap = crate::store::journal::build_checkpoint_path(&root, kept.state_rev);
         assert_eq!(fs::read(snap).unwrap(), saved);
@@ -383,10 +383,10 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    fn count_checkpoints(records: &[crate::store::records::Record]) -> usize {
+    fn count_checkpoints(records: &[crate::format::records::Record]) -> usize {
         records
             .iter()
-            .filter(|record| matches!(record, crate::store::records::Record::Checkpoint(_)))
+            .filter(|record| matches!(record, crate::format::records::Record::Checkpoint(_)))
             .count()
     }
 

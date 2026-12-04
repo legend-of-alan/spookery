@@ -1,6 +1,7 @@
 //! Start each action: gate it again, pay for it, and end it now or leave it pending.
 
 use crate::entity;
+use crate::format::records::Step;
 use crate::game::component::{self, PendingAction};
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
@@ -13,7 +14,6 @@ use crate::rules::expand::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
 use crate::rules::travel;
-use crate::store::records::Step;
 use crate::Reason;
 
 use crate::round;

@@ -14,12 +14,12 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use crate::format::line::{self, Cursor, DecodeError};
+use crate::format::records::{self, CheckpointRecord};
+use crate::format::save;
+use crate::format::{bundle, JournalError};
 use crate::hash::compute_blake2s_tagged;
-use crate::store::bundle;
 use crate::store::durability::refuse_io;
-use crate::store::line::{self, Cursor, DecodeError};
-use crate::store::records::{self, CheckpointRecord};
-use crate::store::save;
 use crate::Reason;
 
 /// The suffix of the open bundle's file, and of a closed one's.
@@ -57,26 +57,9 @@ fn find_base(pack: &Path) -> &'static str {
     }
 }
 
-#[derive(Debug)]
-pub struct Error {
-    pub file: String,
-    pub detail: String,
-    pub reason: Reason,
-}
-
-impl Error {
-    pub(crate) fn new(file: &Path, reason: Reason, detail: &str) -> Self {
-        Self {
-            file: file.to_string_lossy().replace('\\', "/"),
-            detail: detail.to_string(),
-            reason,
-        }
-    }
-}
-
 /// Parse every complete record. A torn last line is left unread. The chain is not checked.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
+pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, JournalError> {
     Ok(flatten_bundles(read_bundle_records(pack)?))
 }
 
@@ -85,7 +68,7 @@ pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
 pub(crate) fn read_checked_records(
     pack: &Path,
     base: &[u8],
-) -> Result<Vec<records::Record>, Error> {
+) -> Result<Vec<records::Record>, JournalError> {
     let bundles = read_bundle_records(pack)?;
     check_chain(base, &bundles)?;
     Ok(flatten_bundles(bundles))
@@ -106,7 +89,7 @@ pub(crate) fn flatten_bundles(
 pub(crate) fn check_chain(
     base: &[u8],
     bundles: &[(String, Vec<records::Record>)],
-) -> Result<(), Error> {
+) -> Result<(), JournalError> {
     let mut prev = (String::new(), compute_blake2s_tagged(base));
     for (bundle, records) in bundles {
         let Some(first) = records.first() else {
@@ -114,7 +97,7 @@ pub(crate) fn check_chain(
         };
         if first.prev() != prev.1 {
             let named = if prev.0.is_empty() { bundle } else { &prev.0 };
-            return Err(Error::new(
+            return Err(JournalError::new(
                 Path::new(named),
                 Reason::JournalDiverged,
                 "the record does not follow the previous hash",
@@ -129,7 +112,7 @@ pub(crate) fn check_chain(
 /// Whether the pack has played a round, by the latest checkpoint, the open bundle's records after
 /// it and the save's `round_index`. The save alone answers when the journal was deleted. A journal
 /// that cannot be read is an error even when the save answers.
-pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, Error> {
+pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, JournalError> {
     let checkpoint_ref = refs::read_latest_checkpoint(pack)?;
     let is_round = |record: &records::Record| match record {
         records::Record::Change(line) => !line.rounds.is_empty(),
@@ -142,7 +125,7 @@ pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, Error> {
 }
 
 /// Records in the open bundle. Closed bundles stay unread.
-pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
+pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<records::Record>, JournalError> {
     let Some(path) = find_open_bundle(pack) else {
         return Ok(Vec::new());
     };
@@ -151,17 +134,18 @@ pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<records::Record>, Err
 }
 
 /// The hash of the base, which the first bundle starts its chain at.
-fn hash_base(pack: &Path) -> Result<String, Error> {
+fn hash_base(pack: &Path) -> Result<String, JournalError> {
     let base = find_base(pack);
-    let bytes = read_save(&pack.join(base))
-        .map_err(|reason| Error::new(Path::new(base), reason, "the base could not be read"))?;
+    let bytes = read_save(&pack.join(base)).map_err(|reason| {
+        JournalError::new(Path::new(base), reason, "the base could not be read")
+    })?;
     Ok(compute_blake2s_tagged(&bytes))
 }
 
 /// Records in each bundle, in file order. A torn end is not included.
 pub(crate) fn read_bundle_records(
     pack: &Path,
-) -> Result<Vec<(String, Vec<records::Record>)>, Error> {
+) -> Result<Vec<(String, Vec<records::Record>)>, JournalError> {
     let mut out = Vec::new();
     for (bundle, path) in list_bundles(pack)? {
         let records = read_one_bundle(&bundle, &path)?;
@@ -172,7 +156,10 @@ pub(crate) fn read_bundle_records(
 
 /// The records of the one bundle `bundle` at `path`, in file order, each change line of an open
 /// bundle with its state check. A torn end is not included.
-pub(crate) fn read_one_bundle(bundle: &str, path: &Path) -> Result<Vec<records::Record>, Error> {
+pub(crate) fn read_one_bundle(
+    bundle: &str,
+    path: &Path,
+) -> Result<Vec<records::Record>, JournalError> {
     let mut cursor = Cursor::default();
     let mut records = Vec::new();
     for (at, (stored, check)) in read_bundle_lines(bundle, path)?.into_iter().enumerate() {
@@ -187,13 +174,16 @@ pub(crate) fn read_one_bundle(bundle: &str, path: &Path) -> Result<Vec<records::
 
 /// The stored lines of the bundle `bundle` at `path`, each with its newline and its state check,
 /// which is empty in a closed bundle. A torn end is not included.
-pub(crate) fn read_bundle_lines(bundle: &str, path: &Path) -> Result<Vec<(String, String)>, Error> {
+pub(crate) fn read_bundle_lines(
+    bundle: &str,
+    path: &Path,
+) -> Result<Vec<(String, String)>, JournalError> {
     if bundle.ends_with(OPEN) {
         return Ok(read_open_lines(bundle, path)?.0);
     }
     let bytes = read_file(path)?;
     let undecoded = || {
-        Error::new(
+        JournalError::new(
             path,
             Reason::JournalDiverged,
             "the journal bundle could not be decoded",
@@ -213,15 +203,15 @@ pub(crate) fn read_bundle_lines(bundle: &str, path: &Path) -> Result<Vec<(String
 pub(crate) fn read_open_lines(
     bundle: &str,
     path: &Path,
-) -> Result<(Vec<(String, String)>, usize), Error> {
+) -> Result<(Vec<(String, String)>, usize), JournalError> {
     let bytes = read_file(path)?;
     bundle::decode_open_lines(&bytes)
-        .map_err(|detail| Error::new(Path::new(bundle), Reason::JournalDiverged, &detail))
+        .map_err(|detail| JournalError::new(Path::new(bundle), Reason::JournalDiverged, &detail))
 }
 
-fn read_file(path: &Path) -> Result<Vec<u8>, Error> {
+fn read_file(path: &Path) -> Result<Vec<u8>, JournalError> {
     fs::read(path).map_err(|_| {
-        Error::new(
+        JournalError::new(
             path,
             Reason::StoreIo,
             "the journal bundle could not be read",
@@ -234,20 +224,20 @@ fn decode_line(
     at: usize,
     stored: &str,
     cursor: &mut Cursor,
-) -> Result<records::Record, Error> {
+) -> Result<records::Record, JournalError> {
     line::decode(stored, cursor).map_err(|error| name_line_error(bundle, cursor, at, error))
 }
 
 /// The journal error of the line at 0-based `at` of `bundle`, which follows `cursor` and does not
 /// read.
-fn name_line_error(bundle: &str, cursor: &Cursor, at: usize, error: DecodeError) -> Error {
+fn name_line_error(bundle: &str, cursor: &Cursor, at: usize, error: DecodeError) -> JournalError {
     match error {
-        DecodeError::RulesRev => Error::new(
+        DecodeError::RulesRev => JournalError::new(
             Path::new(bundle),
             Reason::RulesRevMismatch,
             "written by older rules",
         ),
-        DecodeError::Diverged(detail) => Error::new(
+        DecodeError::Diverged(detail) => JournalError::new(
             Path::new(bundle),
             Reason::JournalDiverged,
             &format!("{}: {detail}", cursor.name_line(at)),
@@ -308,13 +298,13 @@ pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
 
 /// The bundles under `state/journal`, in index order, a closed one over an open one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, Error> {
+pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, JournalError> {
     let dir = pack.join("state/journal");
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
     let unreadable = || {
-        Error::new(
+        JournalError::new(
             &dir,
             Reason::StoreIo,
             "the journal directory could not be read",

@@ -8,11 +8,11 @@ use serde_saphyr::SerializerOptions;
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Code, Diagnostic};
 use crate::ecs;
 use crate::entity;
+use crate::format;
+use crate::format::records;
 use crate::game::component::Meter;
 use crate::game::{component, Save};
 use crate::pack_defs::PackDefs;
-use crate::store;
-use crate::store::journal::{self, refs};
 use crate::Reason;
 
 pub(crate) mod check;
@@ -46,7 +46,7 @@ pub fn parse(text: &str) -> Result<Save, Vec<Diagnostic>> {
         rules_rev: u64,
     }
     if let Ok(probe) = serde_saphyr::from_str::<RulesProbe>(text) {
-        if store::check_rules_rev(probe.rules_rev).is_err() {
+        if format::check_rules_rev(probe.rules_rev).is_err() {
             return Err(vec![build_rules_rev_diagnostic(text)]);
         }
     }
@@ -105,11 +105,11 @@ pub(crate) struct JournalFacts {
     /// A migrate line past the save follows it, so the migrate accepted any hand edit.
     pub(crate) has_later_migrate: bool,
     /// A line past the save follows it, so the save is a checkpoint and not the tip.
-    pub(crate) has_later_line: Result<bool, journal::Error>,
+    pub(crate) has_later_line: Result<bool, format::JournalError>,
     /// The save claims the latest checkpoint's `state_rev` but not its bytes.
-    pub(crate) is_edit_of_latest_checkpoint: Result<bool, journal::Error>,
+    pub(crate) is_edit_of_latest_checkpoint: Result<bool, format::JournalError>,
     /// The pack has played a round.
-    pub(crate) has_round: Result<bool, journal::Error>,
+    pub(crate) has_round: Result<bool, format::JournalError>,
 }
 
 /// `Some` when the pack files are not the journal tip's hash.
@@ -185,10 +185,10 @@ pub(crate) fn check_file(
             ),
             Err(err) => diagnostics.push(
                 Diagnostic::error(
-                    refs::LATEST_CHECKPOINT_REF,
+                    records::LATEST_CHECKPOINT_REF,
                     err.reason,
                     "the latest checkpoint could not be read",
-                    &format!("check that {} is readable", refs::LATEST_CHECKPOINT_REF),
+                    &format!("check that {} is readable", records::LATEST_CHECKPOINT_REF),
                 )
                 .at_key_path("schema"),
             ),

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use crate::diagnostic::Diagnostic;
 use crate::ecs;
+use crate::format::save;
 use crate::loader;
-use crate::store::save;
 use crate::store::save_file;
 
 /// Read the pack and report every loader and lint diagnostic. Writes nothing.

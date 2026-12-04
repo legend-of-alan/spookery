@@ -3,12 +3,12 @@
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 
-use crate::store::bundle;
+use crate::format::bundle;
+use crate::format::records::CheckpointRecord;
+use crate::format::save;
 use crate::store::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
 use crate::store::journal;
 use crate::store::lock::WriteGuard;
-use crate::store::records::CheckpointRecord;
-use crate::store::save;
 use crate::Reason;
 
 /// Run by `lock::take` before the writer reads a pack that a crash may have left mid-commit.

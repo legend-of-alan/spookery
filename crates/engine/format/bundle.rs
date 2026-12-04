@@ -8,7 +8,7 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
 
-use crate::store::line;
+use crate::format::line;
 use crate::Reason;
 
 /// The state check a line of the open bundle stores: the first 8 bytes of the Blake2s of its

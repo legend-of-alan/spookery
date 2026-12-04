@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::format::records::{self, PendingLine, RoundRecord, VerifiedRef};
+use crate::format::rows;
 use crate::game::{self, Presence, Save};
 use crate::pack_defs::PackDefs;
 use crate::round;
 use crate::round::stages::record;
-use crate::store::records::{self, PendingLine, RoundRecord, VerifiedRef};
-use crate::store::rows;
 use crate::Reason;
 
 /// A verification to run: the lines past the last verified one, the save they start from, the defs

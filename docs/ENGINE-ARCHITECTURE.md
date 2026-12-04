@@ -10,8 +10,8 @@ Each row is a layer. Upward edges and cycles are banned everywhere. A closed lay
 
 - **Entry points:** the host, `migrate.rs` and `check.rs` are clients above the run chain. Ones that write take the `PackGuard`, and read-only ones take a read lock or none.
 - **Run chain (closed):** `startup.rs` → `replay.rs` → `session/` and `verifier.rs` → `round/`. A module in it calls the next one down. `verifier.rs` sits beside `session/`: `replay.rs` builds a verification, and it plays rounds on its own copy of the save, never the live world. Skipping a step is forbidden on the paths that keep a single writer: the live world reaches `round/` only through `session/`, and storage only through its owners.
-- **Storage I/O (owned):** `store/` (journal with its refs and tip, save file, writer, lock, tape, recovery, durability) sits beside the run chain, not in a row, so nothing passes through it. It has one owner per job, and a lock goes with the I/O it guards.
-- **Open rows, top to bottom:** the save and journal format (`store/save.rs` parse, emit, check and migration, `store/records.rs`, `store/rows.rs`, `store/line.rs`, `store/bundle.rs` and `store::RULES_REV`), then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/` over `game.rs` over `intent.rs`), then Foundation (`ecs/`, `pack_defs/`, `hash.rs`). An open row never calls up. Open rows do no I/O and take facts as arguments.
+- **Storage I/O (owned):** `store/` (journal I/O with its refs and tip, save file, writer, lock, tape, recovery, durability) sits beside the run chain, not in a row, so nothing passes through it. It has one owner per job, and a lock goes with the I/O it guards.
+- **Open rows, top to bottom:** the save and journal format (`format/`: `save` parse, emit, check and migration, `records`, `rows`, `line`, `bundle`, the journal error and `format::RULES_REV`), then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/` over `game.rs` over `intent.rs`), then Foundation (`ecs/`, `pack_defs/`, `hash.rs`). An open row never calls up. Open rows do no I/O and take facts as arguments.
 
 A module names a type from any lower layer by its real path. A read-only getter on a lower type counts as naming it, and a method that changes state or does I/O is a call. A module never re-exports a type up. Only `lib.rs` re-exports, for the public API. `testing.rs` and test modules such as `round/prop/` are exempt.
 
@@ -20,7 +20,7 @@ block-beta
   columns 4
   entry["Entry points: host / transport/, migrate, check.rs"]:3 space
   chain["Run chain (closed): startup → replay → session, verifier → round"]:3 store["Storage I/O (owned): journal, save file, writer, lock, tape, recovery"]
-  fmt["Save and journal format (open): parse, emit, check, migration, records, rows, line, bundle, RULES_REV"]:4
+  fmt["Save and journal format (open): format/ parse, emit, check, migration, records, rows, line, bundle, RULES_REV"]:4
   load["Pack loading (open): loader/, diagnostic"]:4
   play["Gameplay (open): rules → game → intent"]:4
   found["Foundation (open): ecs/, pack_defs/, hash"]:4
@@ -50,7 +50,7 @@ A live `session` opens the pack and holds the world. World state changes only in
 
 ### Versions
 
-Every save carries `store::RULES_REV` (`store/mod.rs`), and `line::encode` (`store/line.rs`) stamps it at the start of every journal bundle. `store::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. A journal in an older line format is refused as `JOURNAL_DIVERGED`, because its lines hold fields the format does not know. Bump the constant only when the save or journal format changes. After pack file edits, loading the save (`store/save.rs`) reports `PACK_REV_MISMATCH` until `migrate::pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and commits the rows it changed as one line.
+Every save carries `format::RULES_REV` (`format.rs`), and `line::encode` (`format/line.rs`) stamps it at the start of every journal bundle. `format::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. A journal in an older line format is refused as `JOURNAL_DIVERGED`, because its lines hold fields the format does not know. Bump the constant only when the save or journal format changes. After pack file edits, loading the save (`format/save.rs`) reports `PACK_REV_MISMATCH` until `migrate::pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and commits the rows it changed as one line.
 
 ### Visibility
 

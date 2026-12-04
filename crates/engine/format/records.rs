@@ -1,18 +1,18 @@
 //! Journal record shapes, the checkpoint among them, and the line a session has not committed yet.
-//! A line's stored format is in `line`, committing is in `writer`, and the bundle files are in
-//! `journal`.
+//! A line's stored format is in `line`, committing is in `store::writer`, and the bundle files
+//! are in `store::journal`. The two ref files sit beside the bundles.
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use crate::ecs;
+use crate::format::rows::{self, Rows};
 use crate::game::{change, RowKey, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
-use crate::store::rows::{self, Rows};
 use crate::Reason;
 
 /// The line a session has not committed yet: the rounds played since the last line, the rows they
@@ -109,6 +109,11 @@ impl PendingLine {
         self.header = header;
     }
 }
+
+/// The ref file that names the latest checkpoint, beside the bundles.
+pub(crate) const LATEST_CHECKPOINT_REF: &str = "state/journal/latest_checkpoint_ref.json";
+/// The ref file that holds the last line a verification reached.
+pub(crate) const VERIFIED_REF: &str = "state/journal/verified_ref.json";
 
 /// The last line a verification reached: its round, its `state_rev`, the `pack_rev` its rounds ran
 /// under, and its chain hash.

@@ -9,10 +9,10 @@
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 
+use crate::format::records::{ChangeRecord, CheckpointRecord, Record, RoundRecord};
+use crate::format::rows::{self, Rows};
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
-use crate::store::records::{ChangeRecord, CheckpointRecord, Record, RoundRecord};
-use crate::store::rows::{self, Rows};
 use crate::Reason;
 
 /// Where a bundle has come to: the line after it starts at this `state_rev`, `round_index` and
@@ -194,7 +194,7 @@ struct DecodedRecord<D: Depth> {
 /// moves `cursor` past it. A record that does not follow `cursor` is `SCHEMA`.
 pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Reason> {
     let start = (!cursor.has_line).then(|| Start {
-        rules_rev: crate::store::RULES_REV,
+        rules_rev: crate::format::RULES_REV,
         state_rev: cursor.state_rev,
         round_index: cursor.round_index,
         chain: cursor.chain.clone(),
@@ -376,7 +376,7 @@ fn is_other_rules_rev(text: &str) -> bool {
         rules_rev: u64,
     }
     serde_json::from_str::<Probe>(text)
-        .is_ok_and(|probe| crate::store::check_rules_rev(probe.start.rules_rev).is_err())
+        .is_ok_and(|probe| crate::format::check_rules_rev(probe.start.rules_rev).is_err())
 }
 
 /// Start `cursor` at `start` when it has read no line, which only a bundle's first line states.
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn a_line_from_other_rules_or_out_of_place_in_its_bundle_is_refused() {
-        let rev = crate::store::RULES_REV;
+        let rev = crate::format::RULES_REV;
         let older = format!(
             r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0,"chain":""}}}}"#,
             rev - 1

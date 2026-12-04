@@ -14,6 +14,7 @@ use spookery_protocol::{CommandView, PlaceView};
 
 use crate::ecs;
 use crate::entity;
+use crate::format::{self, records};
 use crate::game;
 use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
@@ -25,7 +26,6 @@ use crate::rules::context::Context;
 use crate::rules::gate;
 use crate::store;
 use crate::store::lock::PackGuard;
-use crate::store::records;
 use crate::store::tape;
 use crate::verifier;
 use crate::Reason;
@@ -351,7 +351,7 @@ impl Session<()> {
 /// Write `bytes` as `save.yaml`, under the pack lock `guard` holds.
 pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> Result<(), Reason> {
     let _write = store::lock::take_write(root, guard)?;
-    store::durability::write_atomic(&root.join(store::save::FILE), bytes)
+    store::durability::write_atomic(&root.join(format::save::FILE), bytes)
 }
 
 /// Commit a migrate's `record` for `world` as one change line, then put `restored_save` back in

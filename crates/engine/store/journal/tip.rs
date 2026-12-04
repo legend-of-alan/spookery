@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::store::bundle;
-use crate::store::journal::{self, Error};
-use crate::store::line::{self, Cursor};
-use crate::store::records;
+use crate::format::bundle;
+use crate::format::line::{self, Cursor};
+use crate::format::records;
+use crate::format::JournalError;
+use crate::store::journal;
 use crate::Reason;
 
 /// Where the next line goes: the bundle text so far, and the cursor its lines have come to.
@@ -40,7 +41,7 @@ impl Tip {
 
 /// The tip the next line goes to: the open bundle's end, or a new bundle that starts at
 /// `state_rev` and `round_index`, after the chain the last bundle ends at.
-pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip, Error> {
+pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip, JournalError> {
     let path = journal::build_next_bundle_path(pack);
     if path.is_file() {
         let bundle = path
@@ -107,7 +108,7 @@ pub(crate) fn encode_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::records::Record;
+    use crate::format::records::Record;
 
     #[test]
     fn a_committed_line_reads_back_with_its_chain_and_check_and_a_torn_one_is_left_out() {

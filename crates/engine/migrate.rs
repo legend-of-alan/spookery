@@ -5,6 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::diagnostic;
+use crate::format::records::ChangeRecord;
+use crate::format::{rows, save};
 use crate::game::{self, Save};
 use crate::loader;
 use crate::replay::{self, verification};
@@ -13,8 +15,7 @@ use crate::session;
 use crate::startup;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
-use crate::store::records::ChangeRecord;
-use crate::store::{rows, save, save_file};
+use crate::store::save_file;
 use crate::Reason;
 
 /// What a migrate reports: the rounds no verification can play again.

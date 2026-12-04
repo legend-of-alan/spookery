@@ -4,12 +4,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::format::records;
+use crate::format::save;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::replay::{self, stretch};
 use crate::store::journal::{self, refs};
-use crate::store::records;
-use crate::store::save;
 use crate::verifier;
 use crate::Reason;
 

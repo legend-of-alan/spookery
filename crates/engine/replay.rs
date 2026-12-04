@@ -14,13 +14,13 @@ use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::verifier;
 
+use crate::format::bundle;
+use crate::format::records::{self, ChangeRecord};
+use crate::format::rows;
+use crate::format::save;
 use crate::session;
-use crate::store::bundle;
 use crate::store::journal::{self, refs};
 use crate::store::lock;
-use crate::store::records::{self, ChangeRecord};
-use crate::store::rows;
-use crate::store::save;
 use crate::store::save_file;
 use crate::Reason;
 
@@ -166,8 +166,8 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<crate::store::journal::Error> for Error {
-    fn from(error: crate::store::journal::Error) -> Self {
+impl From<crate::format::JournalError> for Error {
+    fn from(error: crate::format::JournalError) -> Self {
         if error.reason != Reason::JournalDiverged {
             return Error::Reason(error.reason);
         }

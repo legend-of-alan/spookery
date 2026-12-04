@@ -3,11 +3,11 @@
 use std::path::Path;
 
 use crate::diagnostic::Diagnostic;
+use crate::format::records::{self, ChangeRecord};
+use crate::format::save;
 use crate::game::Save;
 use crate::loader;
 use crate::store::journal::{self, refs};
-use crate::store::records::{self, ChangeRecord};
-use crate::store::save;
 use crate::Reason;
 
 /// The pack's `save.yaml`: its bytes, the save they hold, and what the journal and the pack files

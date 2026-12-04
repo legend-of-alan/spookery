@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 use crate::ecs::{self, Component as _};
 use crate::entity;
+use crate::format::save;
 use crate::game::change::{self, Change, ChangeValue};
 use crate::game::component::{self, Meter, Position, WindowCount};
 use crate::game::{Presence, Save};
@@ -28,7 +29,6 @@ use crate::pack_defs::PackDefs;
 use crate::replay;
 use crate::rules::effect::{self, Effect};
 use crate::rules::{meter, net_change};
-use crate::store::save;
 use crate::testing::copy_pack;
 
 use super::support::{build_runner_config, parse_world, TempPack};

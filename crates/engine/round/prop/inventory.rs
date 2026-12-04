@@ -16,12 +16,12 @@
 
 use crate::ecs;
 use crate::entity;
+use crate::format::save;
 use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::replay;
 use crate::rules::effect::{self, Effect};
 use crate::session;
-use crate::store::save;
 use crate::testing::copy_pack;
 
 use super::support::{build_runner_config, parse_world, TempPack};
