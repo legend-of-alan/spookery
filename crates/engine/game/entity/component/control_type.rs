@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs;
+use crate::game::ecs;
 use crate::game::{component, entity};
 use crate::Reason;
 

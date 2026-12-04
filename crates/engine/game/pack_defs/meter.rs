@@ -1,6 +1,6 @@
 //! One meter: its bounds, and the entity it is on.
 
-use crate::pack_defs::entity;
+use super::entity;
 
 #[derive(Debug)]
 pub struct Def {

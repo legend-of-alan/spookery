@@ -4,16 +4,16 @@
 use std::collections::BTreeMap;
 
 use crate::diagnostic::Diagnostic;
-use crate::ecs::Component as _;
 use crate::entity;
 use crate::game::component::{Flag, Item, Meter};
+use crate::game::ecs::Component as _;
+use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
+use crate::game::pack_defs::entity::{ActorId, PlaceId, StoryId};
+use crate::game::pack_defs::expr::Expr;
+use crate::game::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
 use crate::loader::map;
 use crate::loader::refusal::{FileText, Locator};
-use crate::pack_defs;
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::entity::{ActorId, PlaceId, StoryId};
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
 use crate::rules::exit;
 
 pub(in crate::loader) fn find_unknown_meters(

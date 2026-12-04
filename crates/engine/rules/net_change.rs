@@ -3,11 +3,11 @@
 use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 
-use crate::ecs;
 use crate::game::change::{self, Change, ChangeValue};
 use crate::game::component::Meter;
+use crate::game::ecs;
+use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
-use crate::pack_defs::PackDefs;
 use crate::rules::{meter, modifier};
 use crate::Reason;
 
@@ -73,8 +73,8 @@ mod tests {
     use super::*;
     use crate::entity;
     use crate::game::component::Modifier;
-    use crate::pack_defs;
-    use crate::pack_defs::entity::ActorId;
+    use crate::game::pack_defs;
+    use crate::game::pack_defs::entity::ActorId;
     use crate::testing;
 
     #[test]

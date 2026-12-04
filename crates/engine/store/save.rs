@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
 
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Diagnostic};
-use crate::ecs;
+use crate::game::ecs;
 use crate::game::{component, Save};
 use crate::Reason;
 

@@ -5,10 +5,10 @@
 use serde_saphyr::Spanned;
 
 use crate::diagnostic::Diagnostic;
+use crate::game::pack_defs;
+use crate::game::pack_defs::expr::Expr;
+use crate::game::pack_defs::rule::{EffectTemplate, Rule};
 use crate::loader::refusal::FileText;
-use crate::pack_defs;
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::rule::{EffectTemplate, Rule};
 
 /// A change rule with action fields (it sets a cost, start, end, cooldown_ticks or
 /// cancellable), refused on the line of `rule_id`, the id of rule `rule_index`.

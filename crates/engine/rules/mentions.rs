@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use crate::pack_defs;
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::cost::Cost;
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::rule::{EffectTemplate, MoveDestination, Rule, TargetKind};
+use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
+use crate::game::pack_defs::cost::Cost;
+use crate::game::pack_defs::expr::Expr;
+use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, Rule, TargetKind};
 
 /// What a rule's or exit's lines name, borrowed from those lines (`'l`) and sorted into entities,
 /// item ids and `target` keys. The word `target` stands for whatever the verb targets, so it is

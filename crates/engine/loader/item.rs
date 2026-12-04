@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::diagnostic::parse_tagged;
+use crate::game::pack_defs;
+use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::pack_files::Page;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, parse::RuleYaml};
-use crate::pack_defs;
-use crate::pack_defs::rule::{Rule, Scope};
 
 const SCHEMA: &str = "item";
 

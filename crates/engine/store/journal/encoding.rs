@@ -9,8 +9,8 @@
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 
+use crate::game::pack_defs::entity::ActorId;
 use crate::intent::Intent;
-use crate::pack_defs::entity::ActorId;
 use crate::store::journal::line;
 use crate::store::save::diff::{self, Rows};
 use crate::Reason;

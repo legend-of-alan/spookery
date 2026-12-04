@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
+use crate::game::pack_defs::budget::Budget;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
-use crate::pack_defs::budget::Budget;
 
 const SCHEMA: &str = "budget";
 

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ecs::{self, nested_map, undo};
+use crate::game::ecs::{self, nested_map, undo};
 
 /// One component. The type that implements it is the component in code, and `Value` is what an
 /// entity holds, or holds under each entry id.

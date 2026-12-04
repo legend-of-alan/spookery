@@ -3,7 +3,7 @@
 
 use std::marker::PhantomData;
 
-use crate::ecs::{self, EntityStore as _};
+use crate::game::ecs::{self, EntityStore as _};
 
 /// Entity ids, in id order, as a query walks them.
 type Ids<'w, T> = Box<dyn Iterator<Item = &'w <T as ecs::Rollback>::EntityId> + 'w>;

@@ -2,13 +2,13 @@
 
 use spookery_protocol::{CommandView, PlaceView, Seat, COMMANDS};
 
-use crate::ecs;
 use crate::entity;
+use crate::game::ecs;
+use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::rule::{Scope, TargetKind};
+use crate::game::pack_defs::PackDefs;
 use crate::game::{component, Presence, Save};
 use crate::intent::Target;
-use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::rule::{Scope, TargetKind};
-use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::exit;
 use crate::rules::gate;

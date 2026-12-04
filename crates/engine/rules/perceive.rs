@@ -1,11 +1,11 @@
 //! What one viewer is shown.
 
-use crate::ecs;
 use crate::entity;
 use crate::game::component::{Meter, Note};
+use crate::game::ecs;
+use crate::game::pack_defs::entity::{ActorId, PlaceId};
+use crate::game::pack_defs::PackDefs;
 use crate::game::{component, Presence, Save};
-use crate::pack_defs::entity::{ActorId, PlaceId};
-use crate::pack_defs::PackDefs;
 use crate::rules::habits;
 use crate::rules::meter;
 use crate::Reason;

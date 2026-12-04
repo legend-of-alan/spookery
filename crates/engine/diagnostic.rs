@@ -8,8 +8,8 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 use serde_saphyr::Error as YamlError;
 
-use crate::pack_defs::entity;
-use crate::pack_defs::expr::FileLocation;
+use crate::game::pack_defs::entity;
+use crate::game::pack_defs::expr::FileLocation;
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

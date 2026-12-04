@@ -11,12 +11,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use spookery_protocol::ControlType;
 
 use crate::diagnostic::Diagnostic;
+use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
+use crate::game::pack_defs::entity::PlaceId;
+use crate::game::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
+use crate::game::pack_defs::PackDefs;
 use crate::loader::map;
-use crate::pack_defs;
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::entity::PlaceId;
-use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
-use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::exit;
 

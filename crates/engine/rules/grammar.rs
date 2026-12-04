@@ -1,9 +1,9 @@
 //! Parsing the words a pack line names an entity with, and resolving each for an intent.
 
 use crate::entity;
+use crate::game::pack_defs;
+use crate::game::pack_defs::entity::ActorId;
 use crate::intent::Target;
-use crate::pack_defs;
-use crate::pack_defs::entity::ActorId;
 use crate::rules::context::Context;
 use crate::Reason;
 

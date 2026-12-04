@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::cost::Cost;
-use crate::pack_defs::entity::{PathId, PlaceId};
+use super::cond::Cond;
+use super::cost::Cost;
+use super::entity::{PathId, PlaceId};
 
 /// What the pack says about one path.
 #[derive(Clone)]

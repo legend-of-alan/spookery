@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs;
 use crate::game::change::{Change, ChangeValue};
+use crate::game::ecs;
+use crate::game::pack_defs::entity::{ActorId, PlaceId};
 use crate::game::{component, entity};
-use crate::pack_defs::entity::{ActorId, PlaceId};
 use crate::Reason;
 
 /// A note: who it is for, where it lies, and what it says. The world holds it under its id.

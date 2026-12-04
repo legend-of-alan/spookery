@@ -1,6 +1,6 @@
 //! What an action or a walk costs.
 
-use crate::pack_defs::expr::Expr;
+use super::expr::Expr;
 
 #[derive(Clone)]
 pub struct Cost {
