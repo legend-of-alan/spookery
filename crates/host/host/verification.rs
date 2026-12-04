@@ -40,7 +40,7 @@ impl Host {
             return false;
         };
         match self.session.record_verification(verdict) {
-            Ok(Some(divergence)) => self.report_verification_failure(&divergence),
+            Ok(Some(divergence)) => self.report_divergence(&divergence),
             Ok(None) => return true,
             Err(code) => self.report_verification_not_run(code.as_str()),
         }
@@ -59,7 +59,7 @@ impl Host {
         }
     }
 
-    pub(super) fn report_verification_failure(&mut self, divergence: &Divergence) {
+    pub(super) fn report_divergence(&mut self, divergence: &Divergence) {
         let _ = writeln!(self.out, "{}", divergence.render_live_report());
         let _ = self.out.flush();
     }

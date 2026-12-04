@@ -60,30 +60,30 @@ pub(crate) fn run_with(
         let line::Line::Change(change) = line else {
             continue;
         };
-        let fail = |round_index, detail: String| {
+        let build_divergence = |round_index, detail: String| {
             divergence::build_for_line(change.state_rev_after, round_index, detail)
         };
         if change.rounds.is_empty() {
             let (save, defs) = instance.into_parts();
-            let save =
-                diff::apply(save, &change.diff).map_err(|code| fail(None, code.to_string()))?;
+            let save = diff::apply(save, &change.diff)
+                .map_err(|code| build_divergence(None, code.to_string()))?;
             instance = game::Instance::new(save, defs);
             continue;
         }
-        let mut pending =
-            line::Pending::new(instance.world()).map_err(|code| fail(None, code.to_string()))?;
+        let mut pending = line::Pending::new(instance.world())
+            .map_err(|code| build_divergence(None, code.to_string()))?;
         for recorded in &change.rounds {
             let round_index = Some(recorded.round_index);
             verify_round(&mut instance, &mut pending, recorded, on_round)
-                .map_err(|detail| fail(round_index, detail))?;
+                .map_err(|detail| build_divergence(round_index, detail))?;
         }
         let built = pending.build_change(instance.world());
-        let (replayed, _) = built.map_err(|code| fail(None, code.to_string()))?;
+        let (replayed, _) = built.map_err(|code| build_divergence(None, code.to_string()))?;
         let keys = change.diff.rows.keys().chain(replayed.diff.rows.keys());
         let get = |key: &&String| (change.diff.rows.get(*key), replayed.diff.rows.get(*key));
         let last_round = change.rounds.last().map(|round| round.round_index);
         if let Some(detail) = find_first_diff("row", keys, get) {
-            return Err(fail(last_round, detail));
+            return Err(build_divergence(last_round, detail));
         }
         let keys = change
             .diff
@@ -100,7 +100,7 @@ pub(crate) fn run_with(
             )
         };
         if let Some(detail) = find_first_diff("entries of", keys, get) {
-            return Err(fail(last_round, detail));
+            return Err(build_divergence(last_round, detail));
         }
     }
     Ok(())

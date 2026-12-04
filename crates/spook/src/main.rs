@@ -223,10 +223,9 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let last_round_at = session.world().last_round_at.clone();
             let presence = spookery_engine::Presence::default();
             (session.play(&presence, &last_round_at)).map_err(|e| e.to_string())?;
-            let divergence =
-                spookery_engine::startup::close(&mut session).map_err(|e| e.to_string())?;
-            let close_divergence =
-                divergence.filter(|divergence| Some(divergence) != open_divergence.as_ref());
+            let close_divergence = spookery_engine::startup::close(&mut session)
+                .map_err(|e| e.to_string())?
+                .filter(|found| Some(found) != open_divergence.as_ref());
             if let Some(divergence) = close_divergence {
                 println!("{}", divergence.render_live_report());
             }

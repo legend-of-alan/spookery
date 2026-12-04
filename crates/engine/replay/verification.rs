@@ -168,7 +168,7 @@ fn check_bundle_starts<'j>(
             )
             .into());
         };
-        let diverged = |detail: &str| {
+        let build_divergence = |detail: &str| {
             divergence::build_for_checkpoint(
                 checkpoint.state_rev,
                 checkpoint.round_index,
@@ -177,9 +177,9 @@ fn check_bundle_starts<'j>(
         };
         current =
             save::file::read_bytes(&bundle::build_checkpoint_path(pack, checkpoint.state_rev))
-                .map_err(|_| diverged("missing snapshot"))?;
+                .map_err(|_| build_divergence("missing snapshot"))?;
         if compute_blake2s_tagged(&current) != checkpoint.state_hash {
-            return Err(diverged("state hash differed")
+            return Err(build_divergence("state hash differed")
                 .with_replayed_bytes(current)
                 .into());
         }
@@ -212,9 +212,9 @@ fn check_bundle_end(
 /// `err`, with a divergence's detail naming `bundle` after the line it names.
 fn name_bundle(err: replay::Error, bundle: &str) -> replay::Error {
     match err {
-        replay::Error::Diverged(mut diverged) => {
-            diverged.detail = format!("{} in {bundle}", diverged.detail);
-            diverged.into()
+        replay::Error::Diverged(mut divergence) => {
+            divergence.detail = format!("{} in {bundle}", divergence.detail);
+            divergence.into()
         }
         err => err,
     }
@@ -226,14 +226,14 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
     if lines.is_empty() {
         let canonical = save::emit(&save)?.into_bytes();
         if live != canonical {
-            let diverged = Divergence::new(
+            let divergence = Divergence::new(
                 divergence::Kind::Save,
                 save.state_rev,
                 None,
                 Reason::HandEdit.as_str(),
             );
             return Err(set_first_diverged_line(
-                diverged.with_replayed_bytes(canonical),
+                divergence.with_replayed_bytes(canonical),
                 &live,
             ));
         }
@@ -243,7 +243,7 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
             let checkpoint_bytes =
                 save::file::read_bytes(&bundle::build_checkpoint_path(pack, checkpoint.state_rev))
                     .ok();
-            let diverged = Divergence {
+            let divergence = Divergence {
                 replayed_bytes: checkpoint_bytes,
                 ..Divergence::new(
                     divergence::Kind::Save,
@@ -252,17 +252,17 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
                     "state hash differed",
                 )
             };
-            return Err(set_first_diverged_line(diverged, &live));
+            return Err(set_first_diverged_line(divergence, &live));
         }
     } else if live != base {
-        let diverged = Divergence::new(
+        let divergence = Divergence::new(
             divergence::Kind::Save,
             save.state_rev,
             None,
             "state hash differed",
         );
         return Err(set_first_diverged_line(
-            diverged.with_replayed_bytes(base.to_vec()),
+            divergence.with_replayed_bytes(base.to_vec()),
             &live,
         ));
     }
@@ -270,24 +270,24 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
 }
 
 /// Name the first line of `live` that differs from the replayed bytes.
-fn set_first_diverged_line(mut diverged: Divergence, live: &[u8]) -> replay::Error {
-    diverged.save_line = diverged.replayed_bytes.as_deref().and_then(|replayed| {
+fn set_first_diverged_line(mut divergence: Divergence, live: &[u8]) -> replay::Error {
+    divergence.save_yaml_line = divergence.replayed_bytes.as_deref().and_then(|replayed| {
         let live_text = std::str::from_utf8(live).ok()?;
         let replayed_text = std::str::from_utf8(replayed).ok()?;
         save::find_first_diverged_line(live_text, replayed_text)
     });
-    diverged.into()
+    divergence.into()
 }
 
 /// A replay divergence names the first differing line of the save, or of the base without one.
 fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
-    let replay::Error::Diverged(diverged) = err else {
+    let replay::Error::Diverged(divergence) = err else {
         return err;
     };
     let live = save::file::read_bytes(&pack.join(save::FILE))
         .or_else(|_| save::file::read_bytes(&pack.join(bundle::BASE_FILE)))
         .unwrap_or_default();
-    set_first_diverged_line(diverged, &live)
+    set_first_diverged_line(divergence, &live)
 }
 
 fn replay_bundle(start: &[u8], lines: &[line::Line]) -> Result<Vec<u8>, replay::Error> {

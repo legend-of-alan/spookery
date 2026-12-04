@@ -1,6 +1,7 @@
 //! The journal's types: its lines, the bytes of a bundle, the two refs beside the bundles, the
-//! error a journal file is refused with, and what a verification did not play the same way again. It does no I/O. `store::bundle` reads the files, and
-//! `store::writer` and `store::recovery` write them.
+//! error a journal file is refused with, and what a verification did not play the same way again.
+//! It does no I/O. `store::bundle` reads the files, and `store::writer` and `store::recovery`
+//! write them.
 
 use std::path::Path;
 

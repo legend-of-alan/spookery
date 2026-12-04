@@ -26,15 +26,6 @@ impl Kind {
     }
 }
 
-impl From<&line::Line> for Kind {
-    fn from(line: &line::Line) -> Self {
-        match line {
-            line::Line::Change(_) => Self::Change,
-            line::Line::Checkpoint(_) => Self::Checkpoint,
-        }
-    }
-}
-
 /// What did not play the same way again: the line's `state_rev`, the round, and what differed.
 /// It displays as the line `spook verify` prints.
 #[derive(Debug, PartialEq, Eq)]
@@ -45,7 +36,7 @@ pub struct Divergence {
     pub detail: String,
     pub replayed_bytes: Option<Vec<u8>>,
     /// The first `save.yaml` line that differs from the replayed bytes.
-    pub save_line: Option<(u32, String)>,
+    pub save_yaml_line: Option<(u32, String)>,
 }
 
 impl Divergence {
@@ -61,7 +52,7 @@ impl Divergence {
             round_index,
             detail: detail.into(),
             replayed_bytes: None,
-            save_line: None,
+            save_yaml_line: None,
         }
     }
 
@@ -72,16 +63,10 @@ impl Divergence {
         }
     }
 
-    /// The line the host and `spook round` print when the live verification finds this.
+    /// The line the host, `spook run` and `spook round` print when the verification a session
+    /// runs finds this.
     pub fn render_live_report(&self) -> String {
-        let at = match self.round_index {
-            Some(round_index) => format!("round {round_index}"),
-            None => "change".to_string(),
-        };
-        format!(
-            "verification failed: state_rev {} {at}: {}",
-            self.state_rev, self.detail
-        )
+        format!("verification failed: {self}")
     }
 }
 
@@ -92,8 +77,8 @@ impl std::fmt::Display for Divergence {
             write!(f, " {round}")?;
         }
         write!(f, ": {}", self.detail)?;
-        if let Some((line_no, line)) = &self.save_line {
-            write!(f, "\nsave.yaml:{line_no}: {line}")?;
+        if let Some((line_no, text)) = &self.save_yaml_line {
+            write!(f, "\nsave.yaml:{line_no}: {text}")?;
         }
         Ok(())
     }

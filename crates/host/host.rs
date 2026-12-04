@@ -189,7 +189,7 @@ impl Host {
     fn close(mut self, rx: &Receiver<Request>) -> Result<(), Error> {
         self.wait_for_verification(rx);
         if let Some(divergence) = startup::close(&mut self.session).map_err(Error::Reason)? {
-            self.report_verification_failure(&divergence);
+            self.report_divergence(&divergence);
         }
         Ok(())
     }
