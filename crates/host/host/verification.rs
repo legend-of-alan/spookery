@@ -54,7 +54,7 @@ impl Host {
         self.join_verification_thread(verification_thread);
         while let Ok(request) = rx.try_recv() {
             if let Request::RecordVerification(verdict) = request {
-                let _ = self.record_verification(verdict);
+                self.record_verification(verdict);
             }
         }
     }

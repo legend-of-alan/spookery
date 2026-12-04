@@ -103,7 +103,8 @@ the hash of what each round showed and each line's rows with the journal. That c
 rounds since the last line that moved `pack_rev`, and runs only while the pack
 files hash to the tip's `pack_rev`. A session runs it when it closes, `spook run`
 also starts one in the background at each checkpoint, and again when one passes
-while later lines are committed, and opening a pack runs one a crash missed. A verification that passes records the line it reached in
+and lines were committed while it ran, and opening a pack runs one a crash
+missed. A verification that passes records the line it reached in
 `state/journal/verified_ref.json`, and the next one starts after it. One that
 fails prints `verification failed: state_rev S round N` on the host console, or
 from `spook round`, with the row that differs, or that what the round showed
