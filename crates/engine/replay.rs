@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::diagnostic::{self, Diagnostic};
-use crate::game::{self, Save};
+use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::verifier;
@@ -16,7 +16,6 @@ use crate::verifier;
 use crate::session;
 use crate::store::bundle;
 use crate::store::journal;
-use crate::store::lock::PackGuard;
 use crate::store::records::{self, ChangeRecord};
 use crate::store::rows;
 use crate::store::save;
@@ -265,11 +264,6 @@ pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, Error> {
     Ok(session::Session::from_parts(pack, save, defs)?)
 }
 
-/// `session`, holding the pack lock `guard`.
-pub(crate) fn with_lock(session: session::Session<()>, guard: PackGuard) -> session::Session {
-    session.with_lock(guard)
-}
-
 /// The host's digest text for `session`: the effect rows of every round since the last line that
 /// moved `pack_rev`, which the rules play again because a line keeps only the hash of what its
 /// rounds showed, then its meter rows. When the pack files no longer hash to the tip's
@@ -321,11 +315,6 @@ pub(crate) fn apply_open_records(
         applied = true;
     }
     Ok((session::Session::from_parts(&root, now, defs)?, applied))
-}
-
-/// `session`'s instance, for migrate to change and commit.
-pub(crate) fn into_instance(session: session::Session<()>) -> game::Instance {
-    session.into_instance()
 }
 
 impl From<crate::store::journal::Error> for Error {

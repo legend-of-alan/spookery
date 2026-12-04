@@ -21,7 +21,7 @@ pub fn resume(
     root: &Path,
     guard: PackGuard,
 ) -> Result<(Session, Option<verifier::Failure>), Reason> {
-    let session = replay::with_lock(load_tip(root, &guard)?, guard);
+    let session = load_tip(root, &guard)?.with_lock(guard);
     let world = session.world();
     tracing::info!(
         pack_rev = world.pack_rev.as_str(),
@@ -133,7 +133,7 @@ pub(crate) fn load_tip_unchecked(
     let (session, _) = replay::apply_open_records(session)?;
     let write_guard = lock::take_write(pack, guard)?;
     crate::store::write_latest_checkpoint(pack, session.world(), &write_guard)?;
-    Ok(replay::into_instance(session))
+    Ok(session.into_instance())
 }
 
 /// Whether `text`, a save at the checkpoint `state_rev` that differs from it, is a hand edit
