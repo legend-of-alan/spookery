@@ -7,7 +7,7 @@ use crate::ecs;
 use crate::entity;
 use crate::game::component::Position;
 use crate::game::{Presence, Save};
-use crate::store::lock::WriteGuard;
+use crate::store::file_lock::WriteGuard;
 
 pub use crate::game::component::{Act, PendingAction};
 pub use crate::pack_defs::PackDefs;

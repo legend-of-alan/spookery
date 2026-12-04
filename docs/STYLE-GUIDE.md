@@ -24,7 +24,7 @@ A **log** is everything else: a `tracing` event that records what the program di
 | Level | When | For example |
 | --- | --- | --- |
 | `error` | A fault stopped part of the program, and no output says so. | The game port stopped serving. |
-| `warn` | The program worked around a fault or runs degraded, and no output says so. A healthy run logs none. | A journal bundle left open, a torn journal record cut at startup, a model call retried. |
+| `warn` | The program worked around a fault or runs degraded, and no output says so. A healthy run logs none. | A journal bundle left open, a torn journal line cut at startup, a model call retried. |
 | `info` | One event per thing on an operator's timeline: a claim opened or released, a round committed, a model call. | `round committed round_index=4 state_rev=9 elapsed_ms=3` |
 | `debug` | One event per command or reply, for a developer. Never one per message, tick or loop pass. | A command received, a refusal sent, the cause behind an output code. |
 | `trace` | Spookery logs nothing here. Dependencies do. | |
