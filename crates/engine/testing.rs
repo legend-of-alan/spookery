@@ -355,7 +355,8 @@ pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
 /// Read the pack's journal and replay all of it.
 pub fn replay_pack(pack: &Path) -> Result<crate::replay::Report, crate::replay::Error> {
     let records = crate::store::journal::read_records(pack)?;
-    crate::replay::apply_journal(pack, &records, None, None)
+    let base = crate::store::journal::read_base(pack)?;
+    crate::replay::apply_journal(pack, &records, &base, None)
 }
 
 /// The pack's defs.

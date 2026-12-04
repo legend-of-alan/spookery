@@ -35,7 +35,8 @@ pub(crate) fn build_verification<Lock>(
     if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
         return Ok(None);
     }
-    let Some(stretch) = find(root, verified_ref.as_ref(), None)? else {
+    let base = journal::read_base(root)?;
+    let Some(stretch) = find(root, verified_ref.as_ref(), &base)? else {
         return Ok(None);
     };
     let Some(records::Record::Change(tip)) = stretch.lines.last() else {
@@ -69,13 +70,12 @@ fn is_boundary(line: &ChangeRecord, verified_ref: Option<&VerifiedRef>) -> bool 
 }
 
 /// The lines past the last one `is_boundary` names, and the save they start from, rebuilt by
-/// rows from the checkpoint before them, or, when there is none, from the base `read_base` gives
-/// for `from`. `None` when no line is past it. It reads the journal backward and stops at that
-/// checkpoint.
+/// rows from the checkpoint before them, or, when there is none, from `base`. `None` when no line
+/// is past it. It reads the journal backward and stops at that checkpoint.
 pub(crate) fn find(
     root: &Path,
     verified_ref: Option<&VerifiedRef>,
-    from: Option<&Path>,
+    base: &[u8],
 ) -> Result<Option<Stretch>, Error> {
     let mut lines: Vec<records::Record> = Vec::new();
     let mut lines_before: Vec<records::Record> = Vec::new();
@@ -119,11 +119,7 @@ pub(crate) fn find(
     if lines.is_empty() {
         return Ok(None);
     }
-    let start_bytes = match start_bytes {
-        Some(bytes) => bytes,
-        None => super::read_base(root, from)?,
-    };
-    let mut save = save::parse_bytes(&start_bytes)?;
+    let mut save = save::parse_bytes(start_bytes.as_deref().unwrap_or(base))?;
     for record in lines_before.iter().rev() {
         if record.state_rev_after() > save.state_rev {
             save = apply_record(save, record)?;

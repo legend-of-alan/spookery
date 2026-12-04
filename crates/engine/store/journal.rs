@@ -80,10 +80,14 @@ pub fn read_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
     Ok(flatten_bundles(read_bundle_records(pack)?))
 }
 
-/// Read the bundles and check that each one starts at the chain the one before it ends at.
-pub(crate) fn read_checked_records(pack: &Path) -> Result<Vec<records::Record>, Error> {
+/// Read the bundles and check that each one starts at the chain the one before it ends at, the
+/// first at the hash of `base`.
+pub(crate) fn read_checked_records(
+    pack: &Path,
+    base: &[u8],
+) -> Result<Vec<records::Record>, Error> {
     let bundles = read_bundle_records(pack)?;
-    check_chain(pack, &bundles)?;
+    check_chain(base, &bundles)?;
     Ok(flatten_bundles(bundles))
 }
 
@@ -97,13 +101,13 @@ pub(crate) fn flatten_bundles(
         .collect()
 }
 
-/// Each bundle starts at the chain the one before it ends at, the first at the base's hash. A
+/// Each bundle starts at the chain the one before it ends at, the first at the hash of `base`. A
 /// bundle that ends elsewhere is named.
 pub(crate) fn check_chain(
-    pack: &Path,
+    base: &[u8],
     bundles: &[(String, Vec<records::Record>)],
 ) -> Result<(), Error> {
-    let mut prev = (String::new(), hash_base(pack)?);
+    let mut prev = (String::new(), compute_blake2s_tagged(base));
     for (bundle, records) in bundles {
         let Some(first) = records.first() else {
             continue;

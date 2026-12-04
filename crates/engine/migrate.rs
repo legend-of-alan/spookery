@@ -60,7 +60,8 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     };
     store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
     let records = journal::read_records(pack).map_err(|error| error.reason)?;
-    let unverified_rounds = verification::read_unverified_rounds(pack, &records)?;
+    let base = journal::read_base(pack)?;
+    let unverified_rounds = verification::read_unverified_rounds(pack, &records, &base)?;
     Ok(Report { unverified_rounds })
 }
 
