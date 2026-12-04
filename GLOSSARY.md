@@ -266,11 +266,12 @@ The value code returns for a **fault** or a bad input, a Rust `Err` or a **Reaso
 The live world file.
 
 **Commit**:
-Make a round, a record, a **save** or a wire write final.
+Make a round, a **line**, a **save** or a wire write final.
 _Avoid_: seal, settle
 
 **Line**:
-One record of the journal.
+One entry of the journal.
+_Avoid_: record
 
 **Change line**:
 A **line** that holds the **rows** its rounds or its migrate changed.
@@ -283,7 +284,7 @@ _Avoid_: delta
 The rounds a **session** has played and not yet **committed**.
 
 **Checkpoint**:
-A journal record that stamps a durable copy of the world, and the file that holds that copy.
+A journal **line** that stamps a durable copy of the world, and the file that holds that copy.
 _Avoid_: snapshot, mark
 
 **Latest checkpoint ref**:
@@ -303,7 +304,7 @@ The 16-hex hash an **open bundle**'s line stores of its chain and the **save** h
 A bundle that ends in a **checkpoint**, gzipped.
 
 **Tip**:
-The newest record of the hash-chained journal.
+The newest **line** of the hash-chained journal.
 _Avoid_: head
 
 **Base**:
@@ -346,7 +347,7 @@ One non-blocking try for a ready value, as in std and tokio `Poll`.
 Loop until a condition holds, as in `wait_until`.
 
 **Read**:
-Take bytes, records or state as stored, with no **compile** step, as in `read_save` or `read_meter`.
+Take bytes, **lines** or state as stored, with no **compile** step, as in `save::file::read_bytes` or `read_meter`.
 
 **Load**:
 **Read** if needed, then **parse** and **compile** into the engine's loaded form.
