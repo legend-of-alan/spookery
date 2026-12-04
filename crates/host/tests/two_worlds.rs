@@ -61,14 +61,14 @@ async fn serve_on_port_zero_and_stop_independently() {
     send_until_perceive(&mut c2, "claim", rowan);
     send_until_perceive(&mut c2, "wait", none.clone());
     assert_eq!(
-        spookery_engine::startup::peek(&first_dir)
+        spookery_engine::peek(&first_dir)
             .unwrap()
             .world()
             .round_index,
         1
     );
     assert_eq!(
-        spookery_engine::startup::peek(&second_dir)
+        spookery_engine::peek(&second_dir)
             .unwrap()
             .world()
             .round_index,
@@ -78,7 +78,7 @@ async fn serve_on_port_zero_and_stop_independently() {
     first.await.unwrap().unwrap();
     send_until_perceive(&mut c2, "wait", none);
     assert_eq!(
-        spookery_engine::startup::peek(&second_dir)
+        spookery_engine::peek(&second_dir)
             .unwrap()
             .world()
             .round_index,

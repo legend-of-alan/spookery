@@ -11,7 +11,7 @@ use crate::pack_defs::PackDefs;
 use crate::store::bundle;
 use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
 use crate::store::journal::{self, refs, tip};
-use crate::store::lock::{self, PackGuard, WriteGuard};
+use crate::store::lock::WriteGuard;
 use crate::store::records::{self, ChangeRecord, PendingLine, RoundRecord};
 use crate::store::recovery::close_checkpointed;
 use crate::store::save;
@@ -130,23 +130,22 @@ fn commit_line(
 
 /// Commit a migrate's `record` for `world`, the save it migrates to, as one change line. A hand
 /// edit of the latest checkpoint is in the line as rows, so `restored_save` puts that
-/// checkpoint's bytes back in `save.yaml` after it. The caller holds the pack lock.
+/// checkpoint's bytes back in `save.yaml` after it, under `write_guard`.
 pub(crate) fn commit_migrate(
     root: &Path,
     world: &ecs::World<Save>,
     record: ChangeRecord,
     restored_save: Option<&[u8]>,
-    pack_guard: &PackGuard,
+    write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let save_bytes = save::emit(world)?.into_bytes();
     let state_hash = compute_blake2s_tagged(&save_bytes);
-    let write_guard = lock::take_write(root, pack_guard)?;
-    warn_if_left_open(close_checkpointed(root, &write_guard));
+    warn_if_left_open(close_checkpointed(root, write_guard));
     let mut tip = tip::read(root, record.state_rev_before, world.round_index)
         .map_err(|error| error.reason)?;
     let mut records = [records::Record::Change(record)];
     let payload = tip::encode_lines(&mut records, &state_hash, &mut tip)?;
-    append_to_bundle(root, &tip.path, &payload, &write_guard)?;
+    append_to_bundle(root, &tip.path, &payload, write_guard)?;
     if let Some(bytes) = restored_save {
         write_atomic(&root.join(save::FILE), bytes)?;
     }

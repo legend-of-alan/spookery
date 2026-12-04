@@ -249,7 +249,7 @@ fn the_pack_adds_a_chute_and_shop_verbs(world: &mut World) {
 
 #[then(expr = "rowan is still in docks_shop and no note was left")]
 fn rowan_is_still_in_the_shop_with_no_note(world: &mut World) {
-    let session = spookery_engine::startup::peek(host::find_pack(world)).unwrap();
+    let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     let now = session.world();
     assert_eq!(read_position_text(now, "rowan"), "docks_shop");
     let notes = now.reader().get::<component::Note>(&entity::Id::World);
@@ -258,7 +258,7 @@ fn rowan_is_still_in_the_shop_with_no_note(world: &mut World) {
 
 #[then(expr = "none of what the pack added exists")]
 fn none_of_what_the_pack_added_exists(world: &mut World) {
-    let session = spookery_engine::startup::peek(host::find_pack(world)).unwrap();
+    let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     for text in [
         "cellarer",
         "place:cellar",
@@ -273,7 +273,7 @@ fn none_of_what_the_pack_added_exists(world: &mut World) {
 
 #[then(expr = "rowan's only exit is docks_street")]
 fn rowans_only_exit_is_docks_street(world: &mut World) {
-    let session = spookery_engine::startup::peek(host::find_pack(world)).unwrap();
+    let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     let view = session.perceive(&Presence::default(), "rowan").unwrap();
     let place_ids: Vec<_> = (view.place.exits.iter())
         .map(|exit| &exit.place_id)
@@ -307,7 +307,7 @@ fn rowan_tries_the_new_path_and_walks(world: &mut World) {
 )]
 fn the_try_is_refused(world: &mut World, code: String) {
     assert_eq!(world.refusals, code);
-    let session = spookery_engine::startup::peek(host::find_pack(world)).unwrap();
+    let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     let now = session.world();
     assert_eq!(read_position_text(now, "rowan"), "docks_street");
     let flags = now.reader().get::<component::Flag>(&entity::Id::World);
@@ -628,7 +628,7 @@ async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
 #[then(expr = "Harbormouse reaches the lane at the exit's cost in ticks and hears the ending")]
 async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    let session = spookery_engine::startup::peek(&pack).unwrap();
+    let session = spookery_engine::peek(&pack).unwrap();
     let map = session.build_map(&ActorId::from("harbormouse")).unwrap();
     let lane = (map.iter().flat_map(|place| &place.exits))
         .find(|exit| exit.path_id == "gate_yard.mill_lane");

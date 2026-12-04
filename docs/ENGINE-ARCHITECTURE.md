@@ -30,23 +30,23 @@ block-beta
   style found stroke-dasharray: 5 5
 ```
 
-- `replay` folds the journal's rows, reads the digest, builds the verification and opens a session on the checked save.
+- `replay` folds the journal's rows, opens a session on the checked save or at the journal tip, reads the digest and builds the verification. It holds the public read-only entry points `peek` and `peek_digest`, which take the read lock. `startup` pairs each of its reads with the `session` write that repairs `state/`.
 - `store::save_file` reads the save with the journal facts and the pack hash.
 - `verifier` plays recorded rounds again and compares them.
-- `session` commits.
+- `session` commits, and writes `save.yaml` and the latest checkpoint for `startup`.
 - Entry points that write take the `PackGuard`.
 
-Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: modules in the run chain above `round/`. `save::check_file` does no I/O: `store::save_file::read` reads the save, the journal facts and the pack hash it checks against. Issue #888 audits these leaks, issue #889 the re-exports and issue #890 the lock and recovery cycle, all out of scope here.
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: `migrate.rs` reads the journal and the save file itself. `save::check_file` does no I/O: `store::save_file::read` reads the save, the journal facts and the pack hash it checks against. Issue #888 audits these leaks, issue #889 the re-exports and issue #890 the lock and recovery cycle, all out of scope here.
 
 ## Invariants
 
 ### One writer
 
-A live `session` opens the pack and holds the world. World state changes only inside `round::play`, which plays the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes. `Session::commit_round` passes a stage that takes the output and the record from `record::run` and commits the record through `store::commit_round`, and verification passes its own on its own copy of the save. Stages write through the round's `ecs::Writer` over the `Save`. A failed round is rolled back by `round::play`, clock included, because world time lives on the `Save`. A round's rows wait in the session's pending line until it holds `commit_every` rounds, a checkpoint is due or the session closes. The exception is `migrate::pack`, which runs `save::migration::run` and calls `store::commit_migrate`. It plays no round.
+A live `session` opens the pack and holds the world. World state changes only inside `round::play`, which plays the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes. `Session::commit_round` passes a stage that takes the output and the record from `record::run` and commits the record through `store::commit_round`, and verification passes its own on its own copy of the save. Stages write through the round's `ecs::Writer` over the `Save`. A failed round is rolled back by `round::play`, clock included, because world time lives on the `Save`. A round's rows wait in the session's pending line until it holds `commit_every` rounds, a checkpoint is due or the session closes. The exception is `migrate::pack`, which runs `save::migration::run` and commits through `session::commit_migrate`. It plays no round.
 
 ### Live play and verification share the path
 
-`replay.rs` folds the journal by its rows, and `startup.rs` opens a session at the journal tip that way. Folding runs no rule. `verifier.rs` plays each recorded round again through `round::play`, the same stages live play runs, and compares the hash of what it showed and its line's rows with the journal. A new mechanic has to live on this path, or verification fails. Dice come from `round/dice.rs`, seeded from the world's seed and the round index, never from ambient randomness or the model.
+`replay.rs` folds the journal by its rows, and `startup.rs` opens a session at the journal tip that way, through `replay::open_tip`. Folding runs no rule. `verifier.rs` plays each recorded round again through `round::play`, the same stages live play runs, and compares the hash of what it showed and its line's rows with the journal. A new mechanic has to live on this path, or verification fails. Dice come from `round/dice.rs`, seeded from the world's seed and the round index, never from ambient randomness or the model.
 
 ### Versions
 

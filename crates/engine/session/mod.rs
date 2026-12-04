@@ -1,6 +1,7 @@
 //! An open pack: its root, world and defs, the verbs its clients queue and the journal line it has
 //! not committed yet. Playing rounds, speech and the digest are in its child modules, and opening
-//! one at the journal tip is in `startup`.
+//! one at the journal tip is in `startup` and `replay`. It also writes `save.yaml`, the latest
+//! checkpoint and a migrate's line under the pack lock.
 
 mod digest;
 mod play;
@@ -23,6 +24,7 @@ use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::gate;
 use crate::store;
+use crate::store::lock::PackGuard;
 use crate::store::records;
 use crate::store::tape;
 use crate::verifier;
@@ -333,10 +335,36 @@ impl Session<()> {
         }
     }
 
+    /// Write `save.yaml` and the checkpoint file for this session's world when the open bundle
+    /// ends in its checkpoint, then close that bundle, under the pack lock `guard` holds.
+    pub(crate) fn write_latest_checkpoint(&self, guard: &PackGuard) -> Result<(), Reason> {
+        let write_guard = store::lock::take_write(&self.root, guard)?;
+        store::write_latest_checkpoint(&self.root, self.world(), &write_guard)
+    }
+
     /// This session's instance, for migrate to change and commit.
     pub(crate) fn into_instance(self) -> game::Instance {
         self.instance
     }
+}
+
+/// Write `bytes` as `save.yaml`, under the pack lock `guard` holds.
+pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> Result<(), Reason> {
+    let _write = store::lock::take_write(root, guard)?;
+    store::durability::write_atomic(&root.join(store::save::FILE), bytes)
+}
+
+/// Commit a migrate's `record` for `world` as one change line, then put `restored_save` back in
+/// `save.yaml` when there is one, under the pack lock `guard` holds.
+pub(crate) fn commit_migrate(
+    root: &Path,
+    world: &ecs::World<Save>,
+    record: records::ChangeRecord,
+    restored_save: Option<&[u8]>,
+    guard: &PackGuard,
+) -> Result<(), Reason> {
+    let write_guard = store::lock::take_write(root, guard)?;
+    store::commit_migrate(root, world, record, restored_save, &write_guard)
 }
 
 /// The target a typed token is for `rule`: none for a habit or a verb that takes none, else

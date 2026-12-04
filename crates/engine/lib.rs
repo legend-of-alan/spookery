@@ -39,7 +39,7 @@ pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
 pub use migrate::{pack as migrate_pack, Report as MigrateReport};
 pub use pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
-pub use replay::verification;
+pub use replay::{peek, peek_digest, verification};
 pub use rules::gate::Refusal;
 pub use rules::perceive::View;
 pub use rules::visibility::RecipientLine;

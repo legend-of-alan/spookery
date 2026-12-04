@@ -9,11 +9,12 @@ use crate::game::{self, Save};
 use crate::loader;
 use crate::replay::{self, verification};
 use crate::rules::spawn;
+use crate::session;
 use crate::startup;
 use crate::store::journal;
 use crate::store::lock::{self, PackGuard};
 use crate::store::records::ChangeRecord;
-use crate::store::{self, rows, save, save_file};
+use crate::store::{rows, save, save_file};
 use crate::Reason;
 
 /// What a migrate reports: the rounds no verification can play again.
@@ -58,7 +59,7 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
         entries,
         ..ChangeRecord::default()
     };
-    store::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
+    session::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
     let records = journal::read_records(pack).map_err(|error| error.reason)?;
     let base = journal::read_base(pack)?;
     let unverified_rounds = verification::read_unverified_rounds(pack, &records, &base)?;

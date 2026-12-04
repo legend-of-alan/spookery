@@ -400,7 +400,7 @@ fn nell_uncovers_the_trapdoor(world: &mut World) {
 #[then(regex = r"^(nell|wren) (can|cannot) see the trapdoor$")]
 fn the_viewer_sees_the_trapdoor(world: &mut World, viewer: String, can_or_cannot: String) {
     let pack = world.pack.as_ref().unwrap();
-    let world_now = spookery_engine::startup::peek(pack).unwrap();
+    let world_now = spookery_engine::peek(pack).unwrap();
     let exits = world_now
         .perceive(&Presence::default(), &viewer)
         .unwrap()

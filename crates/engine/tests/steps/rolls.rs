@@ -169,7 +169,7 @@ fn find_strike<'a>(
 
 /// The total of `actor_id`'s first strike key this round: the docks strike's `1d20 + self.might`.
 fn derive_first_strike_total(pack: &Path, actor_id: &str) -> i64 {
-    let session = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
+    let session = spookery_engine::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let def = session.defs().meters.get("might").unwrap();
     let entity_id = entity::Id::Actor(actor_id.into());
     let meter = session

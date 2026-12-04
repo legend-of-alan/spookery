@@ -352,7 +352,7 @@ fn some_npcs_acted_in_the_round(
 #[given(expr = "the docks pack, where Mira's door-note habit is due")]
 fn the_docks_pack_where_miras_door_note_is_due(world: &mut World) {
     let pack = support::copy_pack("docks", "habit-ineligible");
-    let session = spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("open: {err}"));
+    let session = spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("open: {err}"));
     let view = session
         .perceive(&spookery_engine::Presence::default(), "mira")
         .unwrap_or_else(|err| panic!("perceive: {err}"));
@@ -416,8 +416,7 @@ fn one_hour_of_catch_up(world: &mut World) {
 
 #[then(expr = "the save is at round {int} and state_rev {int}, with world_time {int}")]
 fn the_save_is_at_round(world: &mut World, round_index: u64, state_rev: u64, world_time: u64) {
-    let session =
-        spookery_engine::startup::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
+    let session = spookery_engine::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
     let ecs_world = session.world();
     assert_eq!(ecs_world.round_index, round_index);
     assert_eq!(ecs_world.state_rev, state_rev);
@@ -426,8 +425,7 @@ fn the_save_is_at_round(world: &mut World, round_index: u64, state_rev: u64, wor
 
 #[then(expr = "last_round_at is still {string}")]
 fn last_round_at_is_still(world: &mut World, last_round_at: String) {
-    let session =
-        spookery_engine::startup::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
+    let session = spookery_engine::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
     assert_eq!(session.world().last_round_at, last_round_at);
 }
 
