@@ -1,6 +1,6 @@
-//! Journal record shapes, the checkpoint among them, and the line a session has not committed yet.
-//! A line's stored format is in `line`, committing is in `writer`, and the bundle files are in
-//! `journal`.
+//! Journal line shapes, the checkpoint among them, and the line a session has not committed yet.
+//! A line's stored format is in `bundle::encoding`, committing is in `store::writer`, and the
+//! bundle files are in `store::bundle`.
 
 use std::collections::BTreeSet;
 
@@ -82,14 +82,14 @@ impl Pending {
     pub(crate) fn build_line(&self, save: &Save) -> Result<(Change, Rows), Reason> {
         let (diff, header) = diff::build(save, &self.changed_row_keys, &self.header)?;
         let rounds = self.rounds.clone();
-        let record = Change {
+        let change = Change {
             state_rev_before: self.state_rev_before,
             state_rev_after: save.state_rev,
             rounds,
             diff,
             ..Change::default()
         };
-        Ok((record, header))
+        Ok((change, header))
     }
 
     /// The save hash this session's last committed line was checked with.
@@ -215,15 +215,15 @@ pub enum Line {
 impl Line {
     pub fn state_rev_after(&self) -> u64 {
         match self {
-            Self::Change(record) => record.state_rev_after,
-            Self::Checkpoint(record) => record.state_rev,
+            Self::Change(change) => change.state_rev_after,
+            Self::Checkpoint(checkpoint) => checkpoint.state_rev,
         }
     }
 
     pub fn state_rev_before(&self) -> u64 {
         match self {
-            Self::Change(record) => record.state_rev_before,
-            Self::Checkpoint(record) => record.state_rev,
+            Self::Change(change) => change.state_rev_before,
+            Self::Checkpoint(checkpoint) => checkpoint.state_rev,
         }
     }
 
@@ -243,22 +243,22 @@ impl Line {
 
     pub(crate) fn set_prev(&mut self, prev: String) {
         match self {
-            Self::Change(record) => record.prev = prev,
-            Self::Checkpoint(record) => record.prev = prev,
+            Self::Change(change) => change.prev = prev,
+            Self::Checkpoint(checkpoint) => checkpoint.prev = prev,
         }
     }
 
     pub(crate) fn set_chain(&mut self, chain: String) {
         match self {
-            Self::Change(record) => record.chain = chain,
-            Self::Checkpoint(record) => record.chain = chain,
+            Self::Change(change) => change.chain = chain,
+            Self::Checkpoint(checkpoint) => checkpoint.chain = chain,
         }
     }
 
-    /// The last round the record plays or stamps. `None` for a line with no rounds.
+    /// The last round the line plays or stamps. `None` for a line with no rounds.
     pub fn round_index(&self) -> Option<u64> {
         match self {
-            Self::Change(record) => record.rounds.last().map(|round| round.round_index),
+            Self::Change(change) => change.rounds.last().map(|round| round.round_index),
             Self::Checkpoint(record) => Some(record.round_index),
         }
     }
@@ -283,7 +283,7 @@ pub(crate) fn build_checkpoint(round_index: u64, state_rev: u64, state_hash: &st
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn find_latest_checkpoint(entries: &[Line]) -> Option<&Checkpoint> {
     entries.iter().rev().find_map(|entry| match entry {
-        Line::Checkpoint(record) => Some(record),
+        Line::Checkpoint(checkpoint) => Some(checkpoint),
         _ => None,
     })
 }

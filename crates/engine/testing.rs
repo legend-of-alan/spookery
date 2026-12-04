@@ -92,27 +92,27 @@ pub mod journal {
     pub use crate::store::journal::bundle::{gunzip_bytes, gzip_bytes};
     pub use crate::store::journal::line::{find_latest_checkpoint, Line};
 
-    /// Keys of every round record, such as `round-0001`, in order.
+    /// Keys of every round line, such as `round-0001`, in order.
     pub fn list_round_keys(pack: &Path) -> Vec<String> {
-        let Ok(records) = read_lines(pack) else {
+        let Ok(lines) = read_lines(pack) else {
             return Vec::new();
         };
-        let mut keys: Vec<String> = records
+        let mut keys: Vec<String> = lines
             .iter()
-            .filter(|record| matches!(record, line::Line::Change(line) if !line.rounds.is_empty()))
+            .filter(|line| matches!(line, line::Line::Change(change) if !change.rounds.is_empty()))
             .map(format_line_key)
             .collect();
         keys.sort();
         keys
     }
 
-    /// The stored line for a record key such as `round-0001` or `migrate-0002`, without a newline.
+    /// The stored line for a line key such as `round-0001` or `migrate-0002`, without a newline.
     pub fn read_line_text(pack: &Path, key: &str) -> Result<String, journal::Error> {
         for (bundle, path) in list_bundles(pack)? {
-            let records = crate::store::bundle::read_one(&bundle, &path)?;
-            let lines = read_bundle_texts(&bundle, &path)?;
-            for (record, (stored, _)) in records.iter().zip(lines) {
-                if format_line_key(record) == key {
+            let lines = crate::store::bundle::read_one(&bundle, &path)?;
+            let texts = read_bundle_texts(&bundle, &path)?;
+            for (line, (stored, _)) in lines.iter().zip(texts) {
+                if format_line_key(line) == key {
                     return Ok(stored.trim_end().to_string());
                 }
             }
@@ -124,12 +124,12 @@ pub mod journal {
         ))
     }
 
-    /// The bundle a logical record lives in, so a test can edit that line.
+    /// The bundle a logical line lives in, so a test can edit that line.
     pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, journal::Error> {
-        for (bundle, records) in read_bundle_lines(pack)? {
-            if records
+        for (bundle, lines) in read_bundle_lines(pack)? {
+            if lines
                 .iter()
-                .any(|record| format_line_key(record) == key)
+                .any(|line| format_line_key(line) == key)
             {
                 return Ok(pack.join("state/journal").join(bundle));
             }
@@ -141,13 +141,13 @@ pub mod journal {
         ))
     }
 
-    /// The key that identifies one record in the bundles: `round-0001` for the line that ends
+    /// The key that identifies one line in the bundles: `round-0001` for the line that ends
     /// with round 1, `migrate-0002` for a migrate's line or `checkpoint-0003`.
-    fn format_line_key(record: &line::Line) -> String {
-        match record {
-            line::Line::Change(line) => match line.rounds.last() {
+    fn format_line_key(line: &line::Line) -> String {
+        match line {
+            line::Line::Change(change) => match change.rounds.last() {
                 Some(round) => format!("round-{:04}", round.round_index),
-                None => format!("migrate-{:04}", line.state_rev_after),
+                None => format!("migrate-{:04}", change.state_rev_after),
             },
             line::Line::Checkpoint(checkpoint) => {
                 format!("checkpoint-{:04}", checkpoint.round_index)
@@ -157,20 +157,20 @@ pub mod journal {
 
     /// Change the hash of what round `round_index` showed, in the journal line that holds it.
     pub fn change_what_round_showed(pack: &Path, round_index: u64) {
-        let records = read_lines(pack).unwrap_or_else(|err| panic!("{}", err.detail));
-        let line = records.iter().find_map(|record| match record {
-            line::Line::Change(line) => {
-                let at = (line.rounds.iter()).position(|round| round.round_index == round_index)?;
-                Some((line.rounds.last()?.round_index, at))
+        let lines = read_lines(pack).unwrap_or_else(|err| panic!("{}", err.detail));
+        let found = lines.iter().find_map(|line| match line {
+            line::Line::Change(change) => {
+                let at = (change.rounds.iter()).position(|round| round.round_index == round_index)?;
+                Some((change.rounds.last()?.round_index, at))
             }
             line::Line::Checkpoint(_) => None,
         });
-        let (last_round, at) = line.unwrap_or_else(|| panic!("no line holds round {round_index}"));
-        rewrite_open_line(pack, &format!("round-{last_round:04}"), |record| {
-            let line::Line::Change(line) = record else {
+        let (last_round, at) = found.unwrap_or_else(|| panic!("no line holds round {round_index}"));
+        rewrite_open_line(pack, &format!("round-{last_round:04}"), |line| {
+            let line::Line::Change(change) = line else {
                 panic!("the line that holds round {round_index} is not a change line");
             };
-            let shown_hash = &mut line.rounds[at].shown_hash;
+            let shown_hash = &mut change.rounds[at].shown_hash;
             assert_ne!(shown_hash, "0000000000000000");
             *shown_hash = "0000000000000000".to_string();
         });
@@ -182,9 +182,9 @@ pub mod journal {
     pub fn rewrite_open_line(pack: &Path, key: &str, edit: impl FnOnce(&mut line::Line)) {
         let path = find_bundle(pack, key).unwrap_or_else(|err| panic!("{}", err.detail));
         let mut edit = Some(edit);
-        let encoded = commit_bundle_again(pack, &path, |record| {
-            if format_line_key(record) == key {
-                (edit.take().expect("one line has the key"))(record);
+        let encoded = commit_bundle_again(pack, &path, |line| {
+            if format_line_key(line) == key {
+                (edit.take().expect("one line has the key"))(line);
             }
         });
         fs::write(&path, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
@@ -225,23 +225,23 @@ pub mod journal {
         mut edit: impl FnMut(&mut line::Line),
     ) -> Vec<u8> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        let records = crate::store::bundle::read_one(&bundle, path)
+        let lines = crate::store::bundle::read_one(&bundle, path)
             .unwrap_or_else(|err| panic!("{}", err.detail));
-        let state_hashes = list_state_hashes(pack, &records);
+        let state_hashes = list_state_hashes(pack, &lines);
         let (first, _) = &read_bundle_texts(&bundle, path).unwrap()[0];
         let start =
             crate::store::journal::bundle::encoding::read_start(first.trim_end()).expect("a start");
         let mut tip = Tip::new(path.to_path_buf(), start);
         let mut encoded = Vec::new();
-        for (mut record, state_hash) in records.into_iter().zip(state_hashes) {
-            edit(&mut record);
-            let record = std::slice::from_mut(&mut record);
-            encoded.extend(tip::encode_lines(record, &state_hash, &mut tip).expect("encode"));
+        for (mut line, state_hash) in lines.into_iter().zip(state_hashes) {
+            edit(&mut line);
+            let line = std::slice::from_mut(&mut line);
+            encoded.extend(tip::encode_lines(line, &state_hash, &mut tip).expect("encode"));
         }
         encoded
     }
 
-    /// The records of the bundle at `path`, in file order.
+    /// The lines of the bundle at `path`, in file order.
     pub fn read_bundle(path: &Path) -> Vec<line::Line> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
         crate::store::bundle::read_one(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail))
@@ -254,26 +254,26 @@ pub mod journal {
         lines.into_iter().map(|(stored, _)| stored).collect()
     }
 
-    /// The save hash each of `records` was committed with, by replaying the journal's rows from
+    /// The save hash each of `lines` was committed with, by replaying the journal's rows from
     /// the base.
-    fn list_state_hashes(pack: &Path, records: &[line::Line]) -> Vec<String> {
+    fn list_state_hashes(pack: &Path, lines: &[line::Line]) -> Vec<String> {
         let mut save = crate::store::save::parse_bytes(&read_base(pack).unwrap()).unwrap();
         let mut by_chain = std::collections::BTreeMap::new();
-        for record in read_lines(pack).unwrap() {
-            if let line::Line::Change(line) = &record {
-                if line.state_rev_after > save.state_rev {
-                    save = crate::store::save::diff::apply(save, &line.diff).unwrap();
+        for line in read_lines(pack).unwrap() {
+            if let line::Line::Change(change) = &line {
+                if change.state_rev_after > save.state_rev {
+                    save = crate::store::save::diff::apply(save, &change.diff).unwrap();
                 }
             }
             let yaml = crate::store::save::emit(&save).unwrap();
             by_chain.insert(
-                record.chain().to_string(),
+                line.chain().to_string(),
                 compute_blake2s_tagged(yaml.as_bytes()),
             );
         }
-        records
+        lines
             .iter()
-            .map(|record| by_chain[record.chain()].clone())
+            .map(|line| by_chain[line.chain()].clone())
             .collect()
     }
 }

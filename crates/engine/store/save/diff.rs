@@ -19,17 +19,16 @@ pub(crate) type Entries = BTreeMap<String, BTreeMap<String, serde_json::Value>>;
 /// The change between two saves: the rows a journal line records whole, and the entries of each
 /// row that changed only in some of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub struct Diff {
     pub rows: Rows,
     pub entries: Entries,
 }
 
-/// The diff of `save`'s value of each of `changed_row_keys`, and of each key it writes whole that is not a
-/// store, such as `round_index`, where it differs from `header`. A row that is an object and whose
-/// changed keys all name an entry is recorded by those entries. A list row, or a row taken off, is
-/// recorded whole. The second value is the save's own header, for the next line to compare
-/// with.
+/// The diff of `save`'s value of each of `changed_row_keys`, and of each key it writes whole that
+/// is not a store, such as `round_index`, where it differs from `header`. A row that is an object
+/// and whose changed keys all name an entry is recorded by those entries. A list row, or a row
+/// taken off, is recorded whole. The second value is the save's own header, for the next line to
+/// compare with.
 pub(crate) fn build(
     save: &Save,
     changed_row_keys: &BTreeSet<RowKey>,

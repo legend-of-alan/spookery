@@ -1,5 +1,5 @@
-//! Append-only journal bundles. Each record's chain hash is the Blake2s of the previous record's
-//! chain and this record's stored text, derived as the bundle is read from the chain it states at
+//! Append-only journal bundles. Each line's chain hash is the Blake2s of the previous line's
+//! chain and this line's stored text, derived as the bundle is read from the chain it states at
 //! its start. A bundle is one file per checkpoint interval, its bytes as `bundle` stores them. A
 //! closed bundle is never appended to again.
 //!
@@ -47,7 +47,7 @@ fn find_base(pack: &Path) -> &'static str {
     }
 }
 
-/// Parse every complete record. A torn last line is left unread. The chain is not checked.
+/// Parse every complete line. A torn last line is left unread. The chain is not checked.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_lines(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
     Ok(flatten_bundles(read_bundle_lines(pack)?))
@@ -64,11 +64,11 @@ pub(crate) fn read_checked_lines(
     Ok(flatten_bundles(bundles))
 }
 
-/// Every record of `bundles`, in file order.
+/// Every line of `bundles`, in file order.
 pub(crate) fn flatten_bundles(bundles: Vec<(String, Vec<line::Line>)>) -> Vec<line::Line> {
     bundles
         .into_iter()
-        .flat_map(|(_, records)| records)
+        .flat_map(|(_, lines)| lines)
         .collect()
 }
 
@@ -79,8 +79,8 @@ pub(crate) fn check_chain(
     bundles: &[(String, Vec<line::Line>)],
 ) -> Result<(), journal::Error> {
     let mut prev = (String::new(), compute_blake2s_tagged(base));
-    for (bundle, records) in bundles {
-        let Some(first) = records.first() else {
+    for (bundle, lines) in bundles {
+        let Some(first) = lines.first() else {
             continue;
         };
         if first.prev() != prev.1 {
@@ -91,19 +91,19 @@ pub(crate) fn check_chain(
                 "the record does not follow the previous hash",
             ));
         }
-        let last = records.last().expect("a bundle with a first record");
+        let last = lines.last().expect("a bundle with a first line");
         prev = (bundle.clone(), last.chain().to_string());
     }
     Ok(())
 }
 
-/// Whether the pack has played a round, by the latest checkpoint, the open bundle's records after
+/// Whether the pack has played a round, by the latest checkpoint, the open bundle's lines after
 /// it and the save's `round_index`. The save alone answers when the journal was deleted. A journal
 /// that cannot be read is an error even when the save answers.
 pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, journal::Error> {
     let checkpoint_ref = refs::read_latest_checkpoint(pack)?;
-    let is_round = |record: &line::Line| match record {
-        line::Line::Change(line) => !line.rounds.is_empty(),
+    let is_round = |line: &line::Line| match line {
+        line::Line::Change(change) => !change.rounds.is_empty(),
         line::Line::Checkpoint(_) => false,
     };
     let has_open_round = read_open_lines(pack)?.iter().any(is_round);
@@ -112,7 +112,7 @@ pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, journal::
         || round_index > 0)
 }
 
-/// Records in the open bundle. Closed bundles stay unread.
+/// Lines in the open bundle. Closed bundles stay unread.
 pub(crate) fn read_open_lines(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
     let Some(path) = find_open(pack) else {
         return Ok(Vec::new());
@@ -130,31 +130,31 @@ fn hash_base(pack: &Path) -> Result<String, journal::Error> {
     Ok(compute_blake2s_tagged(&bytes))
 }
 
-/// Records in each bundle, in file order. A torn end is not included.
+/// Lines in each bundle, in file order. A torn end is not included.
 pub(crate) fn read_bundle_lines(
     pack: &Path,
 ) -> Result<Vec<(String, Vec<line::Line>)>, journal::Error> {
     let mut out = Vec::new();
     for (bundle, path) in list_bundles(pack)? {
-        let records = read_one(&bundle, &path)?;
-        out.push((bundle, records));
+        let lines = read_one(&bundle, &path)?;
+        out.push((bundle, lines));
     }
     Ok(out)
 }
 
-/// The records of the one bundle `bundle` at `path`, in file order, each change line of an open
+/// The lines of the one bundle `bundle` at `path`, in file order, each change line of an open
 /// bundle with its state check. A torn end is not included.
 pub(crate) fn read_one(bundle: &str, path: &Path) -> Result<Vec<line::Line>, journal::Error> {
     let mut cursor = Cursor::default();
-    let mut records = Vec::new();
+    let mut lines = Vec::new();
     for (at, (stored, check)) in read_bundle_texts(bundle, path)?.into_iter().enumerate() {
-        let mut record = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
-        if let line::Line::Change(line) = &mut record {
-            line.check = check;
+        let mut line = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
+        if let line::Line::Change(change) = &mut line {
+            change.check = check;
         }
-        records.push(record);
+        lines.push(line);
     }
-    Ok(records)
+    Ok(lines)
 }
 
 /// The stored lines of the bundle `bundle` at `path`, each with its newline and its state check,
@@ -242,14 +242,14 @@ pub fn find_open(pack: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Checkpoint record at the end of an open bundle, if that is the last line.
+/// The checkpoint line at the end of an open bundle, if that is the last line.
 pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<line::Checkpoint> {
     let bundle = path.file_name()?.to_string_lossy().to_string();
     if bundle.ends_with(OPEN) && !journal::bundle::ends_with_checkpoint(&fs::read(path).ok()?) {
         return None;
     }
     match read_one(&bundle, path).ok()?.pop()? {
-        line::Line::Checkpoint(record) => Some(record),
+        line::Line::Checkpoint(checkpoint) => Some(checkpoint),
         line::Line::Change(_) => None,
     }
 }
