@@ -211,9 +211,6 @@ pub(crate) fn verify_every_round(
     round_count: usize,
 ) -> Result<Vec<line::Round>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
-    if !pack.join("pack.yaml").is_file() {
-        return Err(fail(format!("{} has no pack.yaml", pack.display())));
-    }
     let lines = bundle::read_lines(pack)
         .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
     let base = bundle::read_base(pack).map_err(|err| fail(err.to_string()))?;

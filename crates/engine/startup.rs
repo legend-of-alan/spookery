@@ -43,19 +43,6 @@ pub fn close(session: &mut Session) -> Result<Option<Divergence>, Reason> {
     run_verification(session)
 }
 
-/// The verification of `session`'s committed lines past the last verified one, to run on any
-/// thread and give back to `Session::record_verification`. `None` when there is nothing to verify,
-/// or the pack files no longer hash to the tip's `pack_rev`.
-pub fn build_verification(session: &Session) -> Result<Option<rounds::Verification>, Reason> {
-    let world = session.world();
-    Ok(stretch::build_verification(
-        session.root(),
-        &world.pack_rev,
-        world.state_rev,
-        session.defs(),
-    )?)
-}
-
 /// Open the pack at the journal tip and write nothing, so the pack lock is not needed.
 /// A read guard waits out a write in progress and drops once the session is built.
 /// A crash the writer has not recovered is read as it stands.
@@ -77,6 +64,19 @@ pub fn peek(root: &Path) -> Result<Session<()>, Reason> {
 pub fn peek_digest(root: &Path) -> Result<String, Reason> {
     let _read = lock::take_read(root)?;
     build_digest(&open_tip(root)?)
+}
+
+/// The verification of `session`'s committed lines past the last verified one, to run on any
+/// thread and give back to `Session::record_verification`. `None` when there is nothing to verify,
+/// or the pack files no longer hash to the tip's `pack_rev`.
+pub fn build_verification(session: &Session) -> Result<Option<rounds::Verification>, Reason> {
+    let world = session.world();
+    Ok(stretch::build_verification(
+        session.root(),
+        &world.pack_rev,
+        world.state_rev,
+        session.defs(),
+    )?)
 }
 
 /// Run the verification of `session`'s committed lines past the last verified one on this thread,

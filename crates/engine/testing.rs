@@ -383,9 +383,6 @@ pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
 pub fn replay_pack(
     pack: &Path,
 ) -> Result<crate::store::journal::line::Report, crate::store::journal::divergence::Error> {
-    if !pack.join("pack.yaml").is_file() {
-        return Err(crate::Reason::NotInSpec.into());
-    }
     let lines = crate::store::bundle::read_lines(pack)?;
     let base = crate::store::bundle::read_base(pack)?;
     crate::store::journal::line::apply_journal(&lines, &base, None)
