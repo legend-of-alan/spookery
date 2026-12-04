@@ -14,9 +14,9 @@ use crate::rules::spawn;
 use crate::session;
 use crate::startup;
 use crate::store::bundle;
-use crate::store::file_lock::PackGuard;
 use crate::store::journal::line;
 use crate::store::lock;
+use crate::store::lock_guard::PackGuard;
 use crate::store::save::{self, diff};
 use crate::Reason;
 

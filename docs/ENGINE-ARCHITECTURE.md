@@ -10,7 +10,7 @@ Each row is a layer. Upward edges and cycles are banned everywhere. A closed lay
 
 - **Entry points:** the host, `migrate.rs` and `check.rs` are clients above the run chain. Ones that write take the `PackGuard`, and read-only ones take a read lock or none.
 - **Run chain (closed):** `startup.rs` → `replay.rs` → `session/` and `verifier.rs` → `round/`. A module in it calls the next one down. `verifier.rs` sits beside `session/`: `replay.rs` builds a verification, and it plays rounds on its own copy of the save, never the live world. Skipping a step is forbidden on the paths that keep a single writer: the live world reaches `round/` only through `session/`, and storage only through its owners.
-- **Storage I/O (owned):** the I/O modules of `store/` (`store::bundle` with its refs and tip, `store::save::file`, writer, lock, file_lock, tape, recovery, durability) sit beside the run chain, not in a row, so nothing passes through them. Each job has one owner, and a lock goes with the I/O it guards.
+- **Storage I/O (owned):** the I/O modules of `store/` (`store::bundle` with its refs and tip, `store::save::file`, writer, lock, lock_guard, tape, recovery, durability) sit beside the run chain, not in a row, so nothing passes through them. Each job has one owner, and a lock goes with the I/O it guards.
 - **Open rows, top to bottom:** the save and journal types, which do no I/O: `store::journal` (`line`, the bundle bytes and their `encoding`, the ref files and shapes, `journal::Error`, and `store::journal::divergence`, what a verification did not play the same way again) over `store::save` (parse, emit, `diff`, `reconciliation` and `save::RULES_REV`), so `journal` imports `save` and never the reverse. Then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/` over `game.rs` over `intent.rs`), then Foundation (`ecs/`, `pack_defs/`, `hash.rs`). An open row never calls up. Open rows do no I/O and take facts as arguments.
 
 A module names a type from any lower layer by its real path. A read-only getter on a lower type counts as naming it, and a method that changes state or does I/O is a call. A module never re-exports a type up. Only `lib.rs` re-exports, for the public API. `testing.rs` and test modules such as `round/prop/` are exempt.
@@ -19,7 +19,7 @@ A module names a type from any lower layer by its real path. A read-only getter 
 block-beta
   columns 4
   entry["Entry points: host / transport/, migrate, check.rs"]:3 space
-  chain["Run chain (closed): startup → replay → session, verifier → round"]:3 store["Storage I/O (owned): store::bundle, save::file, writer, lock, file_lock, tape, recovery"]
+  chain["Run chain (closed): startup → replay → session, verifier → round"]:3 store["Storage I/O (owned): store::bundle, save::file, writer, lock, lock_guard, tape, recovery"]
   fmt["Save and journal types (open): store::journal over store::save"]:4
   load["Pack loading (open): loader/, diagnostic"]:4
   play["Gameplay (open): rules → game → intent"]:4

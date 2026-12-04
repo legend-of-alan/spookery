@@ -1,9 +1,10 @@
-//! Lock the pack for one writer, and keep readers out while it writes.
+//! Lock the pack for one writer, and keep readers out while it writes. The guards these return
+//! are in `lock_guard`.
 
 use std::fs::{File, OpenOptions};
 use std::path::Path;
 
-use crate::store::file_lock::{LockedFile, PackGuard, ReadGuard, WriteGuard};
+use crate::store::lock_guard::{LockedFile, PackGuard, ReadGuard, WriteGuard};
 use crate::store::recovery::recover;
 use crate::Reason;
 

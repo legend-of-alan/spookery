@@ -1,5 +1,6 @@
-//! The writer's `PackGuard`, the `WriteGuard` and `ReadGuard` over the read-write lock file, and
-//! the locked file each one holds.
+//! The guards that `lock::take`, `take_write` and `take_read` return: the writer's `PackGuard`,
+//! and the `WriteGuard` and `ReadGuard` over the read-write lock file.
+//! `LockedFile` owns the OS file lock and releases it on drop, and it is what each guard holds.
 
 use std::fs::{File, TryLockError};
 
@@ -53,6 +54,7 @@ impl Drop for LockedFile {
 /// Held for as long as a process has the pack open for writing.
 /// Dropping it unlocks the file, which releases the lock.
 pub struct PackGuard {
+    // repeats module: std guard naming (MutexGuard, RwLockWriteGuard)
     pub(super) _file: LockedFile,
 }
 
@@ -67,10 +69,12 @@ impl PackGuard {
 /// The inner write helpers take `&WriteGuard`, so a write without one does not compile.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub struct WriteGuard {
+    // repeats module: std guard naming (MutexGuard, RwLockWriteGuard)
     pub(super) _file: LockedFile,
 }
 
 /// Held while a reader builds a session from the files on disk.
 pub(crate) struct ReadGuard {
+    // repeats module: std guard naming (MutexGuard, RwLockWriteGuard)
     pub(super) _file: LockedFile,
 }
