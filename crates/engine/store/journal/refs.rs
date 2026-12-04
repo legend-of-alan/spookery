@@ -11,7 +11,7 @@ use crate::Reason;
 
 pub(crate) fn read_latest_checkpoint(
     pack: &Path,
-) -> Result<Option<format::refs::LatestCheckpoint>, format::JournalError> {
+) -> Result<Option<format::refs::LatestCheckpointRef>, format::JournalError> {
     let path = pack.join(format::refs::LATEST_CHECKPOINT_REF_FILE);
     if !path.is_file() {
         return Ok(None);
@@ -23,7 +23,7 @@ pub(crate) fn read_latest_checkpoint(
             "the latest checkpoint could not be read",
         )
     })?;
-    let latest: format::refs::LatestCheckpoint =
+    let latest: format::refs::LatestCheckpointRef =
         parse_json(format::refs::LATEST_CHECKPOINT_REF_FILE, &text)?;
     if let Err(reason) = format::check_rules_rev(latest.rules_rev) {
         return Err(format::JournalError::new(
@@ -36,7 +36,7 @@ pub(crate) fn read_latest_checkpoint(
 }
 
 /// The last line a verification passed, or `None` when none has.
-pub(crate) fn read_verified(
+pub(crate) fn read_verified_ref(
     pack: &Path,
 ) -> Result<Option<format::refs::VerifiedRef>, format::JournalError> {
     let path = pack.join(format::refs::VERIFIED_REF_FILE);
@@ -61,10 +61,14 @@ pub(crate) fn is_edit_of_latest_checkpoint(
     }))
 }
 
-fn parse_json<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, format::JournalError> {
+fn parse_json<T: DeserializeOwned>(ref_file: &str, text: &str) -> Result<T, format::JournalError> {
     let mut de = serde_json::Deserializer::from_str(text.trim_end());
     serde_path_to_error::deserialize(&mut de).map_err(|err| {
-        format::JournalError::new(Path::new(file), Reason::JournalDiverged, &err.to_string())
+        format::JournalError::new(
+            Path::new(ref_file),
+            Reason::JournalDiverged,
+            &err.to_string(),
+        )
     })
 }
 
@@ -77,7 +81,7 @@ mod tests {
         let pack = crate::testing::copy_pack("docks", "other-rules-checkpoint-ref");
         let path = pack.join(format::refs::LATEST_CHECKPOINT_REF_FILE);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let older = format::refs::LatestCheckpoint {
+        let older = format::refs::LatestCheckpointRef {
             rules_rev: format::RULES_REV - 1,
             state_rev: 1,
             round_index: 1,

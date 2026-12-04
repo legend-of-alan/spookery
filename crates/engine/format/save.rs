@@ -182,15 +182,13 @@ pub(crate) fn check_file(
                 )
                 .at_key_path("save"),
             ),
-            Err(err) => diagnostics.push(
-                Diagnostic::error(
-                    format::refs::LATEST_CHECKPOINT_REF_FILE,
-                    err.reason,
-                    "the latest checkpoint could not be read",
-                    &format!("check that {} is readable", format::refs::LATEST_CHECKPOINT_REF_FILE),
-                )
-                .at_key_path("schema"),
-            ),
+            Err(err) => {
+                let ref_file = format::refs::LATEST_CHECKPOINT_REF_FILE;
+                let hint = format!("check that {ref_file} is readable");
+                let detail = "the latest checkpoint could not be read";
+                let diagnostic = Diagnostic::error(ref_file, err.reason, detail, &hint);
+                diagnostics.push(diagnostic.at_key_path("schema"));
+            }
         }
     }
     if let Some(defs) = defs.filter(|_| !matches!(facts.has_later_line, Ok(true))) {

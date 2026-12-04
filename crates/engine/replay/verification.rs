@@ -33,7 +33,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     if !pack.join("pack.yaml").is_file() {
         return Err(replay::Error::Reason(Reason::NotInSpec));
     }
-    if !pack.join(save::FILE).exists() && !pack.join(journal::BASE).exists() {
+    if !pack.join(save::FILE).exists() && !pack.join(journal::BASE_FILE).exists() {
         return Err(replay::Error::Reason(Reason::NotInSpec));
     }
     let base = journal::read_base(pack)?;
@@ -133,7 +133,7 @@ pub(crate) fn read_unverified_rounds(
     records: &[records::Record],
     base: &[u8],
 ) -> Result<Option<(u64, u64)>, replay::Error> {
-    let verified_ref = refs::read_verified(pack)?;
+    let verified_ref = refs::read_verified_ref(pack)?;
     let base = save::parse_bytes(base)?;
     let pack_rev = loader::hash(pack)?;
     Ok(stretch::find_unverified_rounds(
@@ -283,7 +283,7 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
         return err;
     };
     let live = journal::read_save(&pack.join(save::FILE))
-        .or_else(|_| journal::read_save(&pack.join(journal::BASE)))
+        .or_else(|_| journal::read_save(&pack.join(journal::BASE_FILE)))
         .unwrap_or_default();
     set_first_diverged_line(diverged, &live)
 }

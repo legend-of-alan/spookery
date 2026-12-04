@@ -31,7 +31,7 @@ pub(crate) fn build_verification<Lock>(
     if loader::hash(root)? != *pack_rev {
         return Ok(None);
     }
-    let verified_ref = refs::read_verified(root)?;
+    let verified_ref = refs::read_verified_ref(root)?;
     let state_rev = session.world().state_rev;
     if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
         return Ok(None);

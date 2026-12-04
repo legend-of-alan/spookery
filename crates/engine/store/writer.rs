@@ -219,7 +219,7 @@ fn store_checkpoint(
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
-    let json = serde_json::to_string(&format::refs::LatestCheckpoint {
+    let json = serde_json::to_string(&format::refs::LatestCheckpointRef {
         rules_rev: crate::format::RULES_REV,
         state_rev,
         round_index: checkpoint.round_index,
@@ -232,7 +232,7 @@ fn store_checkpoint(
         json.as_bytes(),
     )?;
     let save_path = root.join(save::FILE);
-    let base_path = root.join(journal::BASE);
+    let base_path = root.join(journal::BASE_FILE);
     if !base_path.is_file() {
         fs::copy(&save_path, &base_path).map_err(refuse_io)?;
         fsync_file(&base_path)?;

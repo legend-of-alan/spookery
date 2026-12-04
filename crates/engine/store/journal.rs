@@ -26,7 +26,7 @@ use crate::Reason;
 pub(crate) const OPEN: &str = ".frames";
 pub(crate) const CLOSED: &str = ".jsonl.gz";
 
-pub(crate) const BASE: &str = "state/journal/base.yaml";
+pub(crate) const BASE_FILE: &str = "state/journal/base.yaml";
 
 /// The snapshot file a checkpoint at `state_rev` writes.
 pub(crate) fn build_checkpoint_path(pack: &Path, state_rev: u64) -> PathBuf {
@@ -50,8 +50,8 @@ pub(crate) fn read_base(pack: &Path) -> Result<Vec<u8>, Reason> {
 /// The file the journal starts from, relative to `pack`: `journal/base.yaml`, or `save.yaml`
 /// before the first checkpoint writes it.
 fn find_base(pack: &Path) -> &'static str {
-    if pack.join(BASE).exists() {
-        BASE
+    if pack.join(BASE_FILE).exists() {
+        BASE_FILE
     } else {
         save::FILE
     }

@@ -18,8 +18,8 @@ pub(crate) mod save;
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub const RULES_REV: u64 = 39;
 
-pub(crate) fn check_rules_rev(rev: u64) -> Result<(), Reason> {
-    if rev == RULES_REV {
+pub(crate) fn check_rules_rev(rules_rev: u64) -> Result<(), Reason> {
+    if rules_rev == RULES_REV {
         Ok(())
     } else {
         Err(Reason::RulesRevMismatch)
