@@ -38,7 +38,7 @@ pub struct Session<Lock = crate::PackGuard> {
     root: PathBuf,
     instance: game::Instance,
     queue: Vec<Intent>,
-    pending: line::PendingLine,
+    pending: line::Pending,
     lock: Lock,
 }
 
@@ -55,7 +55,7 @@ impl Session {
         store::commit_pending(&self.root, world, &mut self.pending, &write_guard)
     }
 
-    /// Record a verification that has run. One that passed writes `verified_ref.json`, and
+    /// line::Line a verification that has run. One that passed writes `verified_ref.json`, and
     /// one that failed leaves it and gives back what it did not reproduce.
     pub fn record_verification(
         &self,
@@ -318,7 +318,7 @@ impl Session<()> {
     pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {
         Ok(Self {
             root: pack.to_path_buf(),
-            pending: line::PendingLine::new(&save)?,
+            pending: line::Pending::new(&save)?,
             instance: game::Instance::new(save, defs),
             queue: Vec::new(),
             lock: (),
@@ -360,7 +360,7 @@ pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> R
 pub(crate) fn commit_migrate(
     root: &Path,
     world: &ecs::World<Save>,
-    record: line::ChangeRecord,
+    record: line::Change,
     restored_save: Option<&[u8]>,
     guard: &PackGuard,
 ) -> Result<(), Reason> {

@@ -207,7 +207,7 @@ fn stderr_names_that_unknown_key(world: &mut World) {
 /// the line as JSON and the record it reads back as.
 pub(super) fn edit_round_1_line(
     world: &mut World,
-    edit: impl FnOnce(&mut Value, &spookery_engine::testing::journal::Record),
+    edit: impl FnOnce(&mut Value, &spookery_engine::testing::journal::Line),
 ) {
     use spookery_engine::testing::journal;
     let pack = host::find_pack(world);
@@ -216,7 +216,7 @@ pub(super) fn edit_round_1_line(
     let records = journal::read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
     let record = records
         .iter()
-        .find(|record| matches!(record, journal::Record::Change(line) if line.rounds.first().is_some_and(|round| round.round_index == 1)))
+        .find(|record| matches!(record, journal::Line::Change(line) if line.rounds.first().is_some_and(|round| round.round_index == 1)))
         .unwrap_or_else(|| panic!("no line holds round 1"));
     let mut edit = Some(edit);
     journal::edit_open_text(&path, |text| {
@@ -307,7 +307,7 @@ fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
         String::from_utf8(changed).unwrap()
     });
     let at = at.unwrap_or_else(|| panic!("no line holds world_time"));
-    let spookery_engine::testing::journal::Record::Change(line) = &records[at] else {
+    let spookery_engine::testing::journal::Line::Change(line) = &records[at] else {
         panic!("{bundle} line {at} is not a change line");
     };
     let round = line.rounds.last().map(|round| round.round_index);

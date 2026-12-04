@@ -12,7 +12,7 @@ use crate::store;
 use crate::store::bundle::tip;
 use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
 use crate::store::journal;
-use crate::store::journal::line::{self, ChangeRecord, PendingLine, RoundRecord};
+use crate::store::journal::line;
 use crate::store::lock::WriteGuard;
 use crate::store::recovery::close_checkpointed;
 use crate::store::save;
@@ -39,8 +39,8 @@ pub(crate) fn commit_round(
     root: &Path,
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
-    record: RoundRecord,
-    pending: &mut PendingLine,
+    record: line::Round,
+    pending: &mut line::Pending,
     write_guard: &WriteGuard,
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
@@ -75,7 +75,7 @@ pub(crate) fn commit_round(
 pub(crate) fn commit_pending(
     root: &Path,
     world: &ecs::World<Save>,
-    pending: &mut PendingLine,
+    pending: &mut line::Pending,
     write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     if pending.rounds().is_empty() {
@@ -92,7 +92,7 @@ pub(crate) fn commit_pending(
 fn commit_line(
     root: &Path,
     world: &ecs::World<Save>,
-    pending: &mut PendingLine,
+    pending: &mut line::Pending,
     checkpoint: bool,
     write_guard: &WriteGuard,
 ) -> Result<String, Reason> {
@@ -108,7 +108,7 @@ fn commit_line(
             return Err(Reason::JournalDiverged);
         }
     }
-    let mut records = vec![line::Record::Change(record)];
+    let mut records = vec![line::Line::Change(record)];
     if checkpoint {
         records.push(line::build_checkpoint(
             world.round_index,
@@ -119,7 +119,7 @@ fn commit_line(
     let payload = tip::encode_lines(&mut records, &state_hash, &mut tip)?;
     let mut journal_path = append_to_bundle(root, &tip.path, &payload, write_guard)?;
     pending.restart_after(world.state_rev, header, &state_hash);
-    if let [_, line::Record::Checkpoint(committed)] = records.as_slice() {
+    if let [_, line::Line::Checkpoint(committed)] = records.as_slice() {
         let end_result = store_checkpoint(root, &save_bytes, committed, write_guard)
             .and_then(|()| close_checkpointed(root, write_guard));
         if warn_if_left_open(end_result) {
@@ -135,7 +135,7 @@ fn commit_line(
 pub(crate) fn commit_migrate(
     root: &Path,
     world: &ecs::World<Save>,
-    record: ChangeRecord,
+    record: line::Change,
     restored_save: Option<&[u8]>,
     write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
@@ -144,7 +144,7 @@ pub(crate) fn commit_migrate(
     warn_if_left_open(close_checkpointed(root, write_guard));
     let mut tip = tip::read(root, record.state_rev_before, world.round_index)
         .map_err(|error| error.reason)?;
-    let mut records = [line::Record::Change(record)];
+    let mut records = [line::Line::Change(record)];
     let payload = tip::encode_lines(&mut records, &state_hash, &mut tip)?;
     append_to_bundle(root, &tip.path, &payload, write_guard)?;
     if let Some(bytes) = restored_save {
@@ -158,7 +158,7 @@ pub(crate) fn commit_migrate(
     Ok(())
 }
 
-/// Record that a verification passed through the line `verified_ref` names, under `write_guard`.
+/// line::Line that a verification passed through the line `verified_ref` names, under `write_guard`.
 pub(crate) fn write_verified_ref(
     root: &Path,
     verified_ref: &journal::refs::Verified,
@@ -216,7 +216,7 @@ fn append_to_bundle(
 fn store_checkpoint(
     root: &Path,
     save_bytes: &[u8],
-    checkpoint: &line::CheckpointRecord,
+    checkpoint: &line::Checkpoint,
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
@@ -305,8 +305,8 @@ mod tests {
         play_round(&mut session, 1);
         let open_records = crate::store::bundle::read_open_records(&root).unwrap();
         let round_rev = open_records.iter().rev().find_map(|record| match record {
-            crate::store::journal::line::Record::Change(record) => Some(record.state_rev_after),
-            crate::store::journal::line::Record::Checkpoint(_) => None,
+            crate::store::journal::line::Line::Change(record) => Some(record.state_rev_after),
+            crate::store::journal::line::Line::Checkpoint(_) => None,
         });
         let checkpoint =
             crate::store::journal::line::find_latest_checkpoint(&open_records).unwrap();
@@ -322,7 +322,7 @@ mod tests {
             let checkpoints = records
                 .iter()
                 .filter(|record| {
-                    matches!(record, crate::store::journal::line::Record::Checkpoint(_))
+                    matches!(record, crate::store::journal::line::Line::Checkpoint(_))
                 })
                 .count();
             assert_eq!(checkpoints, 1, "{bundle}");
@@ -391,10 +391,10 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    fn count_checkpoints(records: &[crate::store::journal::line::Record]) -> usize {
+    fn count_checkpoints(records: &[crate::store::journal::line::Line]) -> usize {
         records
             .iter()
-            .filter(|record| matches!(record, crate::store::journal::line::Record::Checkpoint(_)))
+            .filter(|record| matches!(record, crate::store::journal::line::Line::Checkpoint(_)))
             .count()
     }
 

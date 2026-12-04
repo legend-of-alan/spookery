@@ -85,7 +85,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
 /// `state_hash` and each checkpoint with its own, and `tip` moved past them. The first chain of
 /// each is filled in its record.
 pub(crate) fn encode_lines(
-    records: &mut [line::Record],
+    records: &mut [line::Line],
     state_hash: &str,
     tip: &mut Tip,
 ) -> Result<Vec<u8>, Reason> {
@@ -101,7 +101,7 @@ pub(crate) fn encode_lines(
         )?);
         record.set_prev(prev);
         record.set_chain(tip.cursor.chain.clone());
-        if let line::Record::Change(line) = record {
+        if let line::Line::Change(line) = record {
             line.check = check;
         }
     }
@@ -111,13 +111,13 @@ pub(crate) fn encode_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::journal::line::Record;
+    use crate::store::journal::line;
 
     #[test]
     fn a_committed_line_reads_back_with_its_chain_and_check_and_a_torn_one_is_left_out() {
         let text = include_str!("../../fixtures/round.jsonl");
         let mut cursor = Cursor::default();
-        let mut records: Vec<Record> = (text.lines())
+        let mut records: Vec<line::Line> = (text.lines())
             .map(|stored| encoding::decode(stored, &mut cursor).unwrap())
             .collect();
         let start = encoding::read_start(text.lines().next().unwrap()).unwrap();
@@ -132,7 +132,7 @@ mod tests {
         unmarked[0] ^= 1;
         let refused = journal::bundle::decode_open_lines(&unmarked).unwrap_err();
         assert!(refused.contains("checkpoint mark"), "{refused}");
-        let Record::Change(first) = &records[0] else {
+        let line::Line::Change(first) = &records[0] else {
             panic!("not a change line");
         };
         assert_eq!(

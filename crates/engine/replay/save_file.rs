@@ -45,11 +45,11 @@ pub(crate) fn read(pack: &Path) -> Result<Option<SaveFile>, Vec<Diagnostic>> {
         return Ok(None);
     };
     let open_lines = bundle::read_open_records(pack);
-    let later_lines: Vec<&line::ChangeRecord> = (open_lines.as_deref().unwrap_or_default().iter())
+    let later_lines: Vec<&line::Change> = (open_lines.as_deref().unwrap_or_default().iter())
         .filter(|line| line.state_rev_after() > save.state_rev)
         .filter_map(|line| match line {
-            line::Record::Change(change) => Some(change),
-            line::Record::Checkpoint(_) => None,
+            line::Line::Change(change) => Some(change),
+            line::Line::Checkpoint(_) => None,
         })
         .collect();
     let tip_pack_rev = (later_lines.iter().rev())

@@ -19,7 +19,7 @@ use crate::session;
 use crate::store;
 use crate::store::bundle::refs;
 use crate::store::journal;
-use crate::store::journal::line::{self, ChangeRecord};
+use crate::store::journal::line;
 use crate::store::lock;
 use crate::store::save;
 use crate::store::save::diff;
@@ -56,11 +56,11 @@ impl DivergenceKind {
     }
 }
 
-impl From<&line::Record> for DivergenceKind {
-    fn from(record: &line::Record) -> Self {
+impl From<&line::Line> for DivergenceKind {
+    fn from(record: &line::Line) -> Self {
         match record {
-            line::Record::Change(_) => Self::Change,
-            line::Record::Checkpoint(_) => Self::Checkpoint,
+            line::Line::Change(_) => Self::Change,
+            line::Line::Checkpoint(_) => Self::Checkpoint,
         }
     }
 }
@@ -183,7 +183,7 @@ impl From<crate::store::journal::Error> for Error {
 }
 
 /// A change line that did not replay as written.
-fn build_change_divergence(record: &ChangeRecord, detail: impl Into<String>) -> Divergence {
+fn build_change_divergence(record: &line::Change, detail: impl Into<String>) -> Divergence {
     let round_index = record.rounds.last().map(|round| round.round_index);
     build_line_divergence(record.state_rev_after, round_index, detail)
 }
@@ -242,7 +242,7 @@ pub fn peek_digest(root: &Path) -> Result<String, Reason> {
 /// later `state_rev`, so a live host cannot race a verify.
 pub(crate) fn apply_journal(
     pack: &Path,
-    records: &[line::Record],
+    records: &[line::Line],
     base: &[u8],
     until: Option<u64>,
 ) -> Result<Report, Error> {
@@ -254,7 +254,7 @@ pub(crate) fn apply_journal(
     let until_state_rev = until.unwrap_or_else(|| {
         records
             .iter()
-            .map(line::Record::state_rev_after)
+            .map(line::Line::state_rev_after)
             .max()
             .unwrap_or(base_rev)
     });
@@ -307,13 +307,13 @@ fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
         let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
-        let has_round = |lines: &[line::Record]| {
+        let has_round = |lines: &[line::Line]| {
             (lines.iter())
-                .any(|line| matches!(line, line::Record::Change(line) if !line.rounds.is_empty()))
+                .any(|line| matches!(line, line::Line::Change(line) if !line.rounds.is_empty()))
         };
         if let Some(stretch) = stretch.filter(|stretch| has_round(&stretch.lines)) {
             let defs = Arc::clone(session.defs());
-            let mut keep = |round: &line::RoundRecord| {
+            let mut keep = |round: &line::Round| {
                 let effects = round.effects.iter().cloned();
                 played.extend(effects.map(|effect| (round.round_index, effect)));
             };
@@ -416,7 +416,7 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
 fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, Error> {
     let records = store::bundle::read_records(root)?;
     let migrate_line = records.iter().find_map(|record| match record {
-        line::Record::Change(line)
+        line::Line::Change(line)
             if line.state_rev_before == state_rev && line.rounds.is_empty() =>
         {
             Some(line)
@@ -461,8 +461,8 @@ fn apply_open_records(
 }
 
 /// Each line that moves `state_rev` up to `cap` follows the one before it, with no gap.
-fn check_sequence(records: &[line::Record], cap: u64, base_bytes: &[u8]) -> Result<(), Error> {
-    let mut changes: Vec<&line::Record> = (records.iter())
+fn check_sequence(records: &[line::Line], cap: u64, base_bytes: &[u8]) -> Result<(), Error> {
+    let mut changes: Vec<&line::Line> = (records.iter())
         .filter(|record| record.changes_state() && record.state_rev_after() <= cap)
         .collect();
     changes.sort_by_key(|record| record.state_rev_after());
@@ -498,9 +498,9 @@ fn check_sequence(records: &[line::Record], cap: u64, base_bytes: &[u8]) -> Resu
 
 /// `save` with `record` replayed: a change line's rows put in and its `state_rev` checked, and on a
 /// line of the open bundle its state check, or a checkpoint's hash checked. No rule runs.
-pub(crate) fn apply_record(save: Save, record: &line::Record) -> Result<Save, Error> {
+pub(crate) fn apply_record(save: Save, record: &line::Line) -> Result<Save, Error> {
     match record {
-        line::Record::Change(record) => {
+        line::Line::Change(record) => {
             if save.state_rev != record.state_rev_before {
                 let bytes = save::emit(&save)?.into_bytes();
                 return Err(build_change_divergence(record, "state_rev differed")
@@ -526,7 +526,7 @@ pub(crate) fn apply_record(save: Save, record: &line::Record) -> Result<Save, Er
             }
             Ok(now)
         }
-        line::Record::Checkpoint(record) => {
+        line::Line::Checkpoint(record) => {
             let written = save::emit(&save)?.into_bytes();
             if compute_blake2s_tagged(&written) != record.state_hash {
                 return Err(build_checkpoint_divergence(

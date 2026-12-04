@@ -14,7 +14,7 @@ use crate::pack_defs::entity::ActorId;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
 use crate::store::bundle;
-use crate::store::journal::line::RoundRecord;
+use crate::store::journal::line;
 use crate::store::save;
 use crate::testing::edit_save;
 use proptest::prelude::*;
@@ -209,7 +209,7 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
 pub(crate) fn verify_every_round(
     pack: &Path,
     rounds: usize,
-) -> Result<Vec<RoundRecord>, TestCaseError> {
+) -> Result<Vec<line::Round>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
     let entries = bundle::read_records(pack)
         .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
@@ -219,7 +219,7 @@ pub(crate) fn verify_every_round(
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
     let mut played = Vec::new();
-    let mut keep = |round: &RoundRecord| played.push(round.clone());
+    let mut keep = |round: &line::Round| played.push(round.clone());
     verifier::run_with(&entries, base, Arc::new(defs), &mut keep)
         .map_err(|failure| fail(failure.to_string()))?;
     if played.len() != rounds {

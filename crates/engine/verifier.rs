@@ -9,7 +9,7 @@ use crate::pack_defs::PackDefs;
 use crate::round;
 use crate::round::stages::record;
 use crate::store::journal;
-use crate::store::journal::line::{self, PendingLine, RoundRecord};
+use crate::store::journal::line;
 use crate::store::save::diff;
 use crate::Reason;
 
@@ -17,7 +17,7 @@ use crate::Reason;
 /// to play them under, and the line it reaches. Building one reads the journal. Running it does no
 /// I/O, so it may run on any thread.
 pub struct Verification {
-    pub(crate) lines: Vec<line::Record>,
+    pub(crate) lines: Vec<line::Line>,
     pub(crate) save: Save,
     pub(crate) defs: Arc<PackDefs>,
     pub(crate) reached_ref: journal::refs::Verified,
@@ -69,21 +69,21 @@ impl std::fmt::Display for Failure {
 /// Play each round of `lines`, which start at `save`, again under `defs`. Each round must show
 /// what its line records the hash of, and each line's rounds must change its rows. A line with no
 /// rounds, a migrate's, only has its rows put in. It starts no thread and does no I/O.
-pub(crate) fn run(lines: &[line::Record], save: Save, defs: Arc<PackDefs>) -> Result<(), Failure> {
+pub(crate) fn run(lines: &[line::Line], save: Save, defs: Arc<PackDefs>) -> Result<(), Failure> {
     run_with(lines, save, defs, &mut |_| {})
 }
 
 /// `run`, handing each round it plays again to `on_round` with what it showed, before the line
 /// keeps only the hash of it.
 pub(crate) fn run_with(
-    lines: &[line::Record],
+    lines: &[line::Line],
     save: Save,
     defs: Arc<PackDefs>,
-    on_round: &mut dyn FnMut(&RoundRecord),
+    on_round: &mut dyn FnMut(&line::Round),
 ) -> Result<(), Failure> {
     let mut instance = game::Instance::new(save, defs);
     for line in lines {
-        let line::Record::Change(line) = line else {
+        let line::Line::Change(line) = line else {
             continue;
         };
         let fail = |round_index, detail: String| Failure {
@@ -99,7 +99,7 @@ pub(crate) fn run_with(
             continue;
         }
         let mut pending =
-            PendingLine::new(instance.world()).map_err(|code| fail(None, code.to_string()))?;
+            line::Pending::new(instance.world()).map_err(|code| fail(None, code.to_string()))?;
         for recorded in &line.rounds {
             let round_index = Some(recorded.round_index);
             verify_round(&mut instance, &mut pending, recorded, on_round)
@@ -134,9 +134,9 @@ pub(crate) fn run_with(
 /// showed. `Err` says what differed.
 fn verify_round(
     instance: &mut game::Instance,
-    pending: &mut PendingLine,
-    recorded: &RoundRecord,
-    on_round: &mut dyn FnMut(&RoundRecord),
+    pending: &mut line::Pending,
+    recorded: &line::Round,
+    on_round: &mut dyn FnMut(&line::Round),
 ) -> Result<(), String> {
     let (defs, mut world) = instance.split_mut();
     if world.round_index + 1 != recorded.round_index {

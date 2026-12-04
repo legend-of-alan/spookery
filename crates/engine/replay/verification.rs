@@ -130,7 +130,7 @@ fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, replay::Error> {
 /// `base` gives the `pack_rev` the journal started under.
 pub(crate) fn read_unverified_rounds(
     pack: &Path,
-    records: &[line::Record],
+    records: &[line::Line],
     base: &[u8],
 ) -> Result<Option<(u64, u64)>, replay::Error> {
     let verified_ref = refs::read_verified(pack)?;
@@ -144,12 +144,12 @@ pub(crate) fn read_unverified_rounds(
     ))
 }
 
-type BundleStart<'j> = (Vec<u8>, &'j [line::Record]);
+type BundleStart<'j> = (Vec<u8>, &'j [line::Line]);
 
 fn check_bundle_starts<'j>(
     pack: &Path,
     base: &[u8],
-    bundles: &'j [(String, Vec<line::Record>)],
+    bundles: &'j [(String, Vec<line::Line>)],
 ) -> Result<Vec<BundleStart<'j>>, replay::Error> {
     let mut starts = Vec::with_capacity(bundles.len());
     let mut current = base.to_vec();
@@ -189,7 +189,7 @@ fn check_bundle_starts<'j>(
 fn check_bundle_end(
     pack: &Path,
     bundle: &str,
-    records: &[line::Record],
+    records: &[line::Line],
     end: Result<Vec<u8>, replay::Error>,
 ) -> Result<Vec<u8>, replay::Error> {
     let end = end.map_err(|err| read_first_diverged_line(pack, err))?;
@@ -219,7 +219,7 @@ fn name_bundle(err: replay::Error, bundle: &str) -> replay::Error {
     }
 }
 
-fn check_save(pack: &Path, records: &[line::Record], base: &[u8]) -> Result<(), replay::Error> {
+fn check_save(pack: &Path, records: &[line::Line], base: &[u8]) -> Result<(), replay::Error> {
     let live = save::file::read_bytes(&pack.join(save::FILE))?;
     let save = save::parse_bytes(&live)?;
     if records.is_empty() {
@@ -289,7 +289,7 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
     set_first_diverged_line(diverged, &live)
 }
 
-fn replay_bundle(start: &[u8], records: &[line::Record]) -> Result<Vec<u8>, replay::Error> {
+fn replay_bundle(start: &[u8], records: &[line::Line]) -> Result<Vec<u8>, replay::Error> {
     let mut now = save::parse_bytes(start)?;
     let mut changed = false;
     for record in records {

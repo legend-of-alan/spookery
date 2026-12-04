@@ -104,7 +104,7 @@ async fn a_docks_table_with_a_pack_key_and_one_pc(
 fn round_1s_intents_are_taken_out(world: &mut World) {
     let pack = host::find_pack(world);
     spookery_engine::testing::journal::rewrite_open_line(pack, "round-0001", |entry| {
-        let spookery_engine::testing::journal::Record::Change(line) = entry else {
+        let spookery_engine::testing::journal::Line::Change(line) = entry else {
             panic!("round-0001 is not a change line");
         };
         assert!(!line.rounds[0].intents.is_empty(), "round 1 had no intent");

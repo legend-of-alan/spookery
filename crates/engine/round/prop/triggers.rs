@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::entity;
 use crate::replay;
 use crate::rules::effect;
-use crate::store::journal::line::{RoundRecord, Step};
+use crate::store::journal::line::{self, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
@@ -100,7 +100,7 @@ fn assert_triggers_stop(
 
 /// How many of the round's actions left rowan with more lamp oil, in order. A trigger pass
 /// runs after each action and sees that action's net write.
-fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
+fn count_rowan_oil_gains(record: &line::Round) -> usize {
     let mut nets: Vec<(&str, i64)> = Vec::new();
     for effect in &record.effects {
         let effect::Kind::Item {
@@ -127,7 +127,7 @@ fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
 }
 
 fn check_round(
-    record: &RoundRecord,
+    record: &line::Round,
     rules: &[RuleSpec],
     max: u64,
     mut flags: BTreeSet<String>,
@@ -169,7 +169,7 @@ fn check_round(
 /// One chain, from the oil gain that lights it, read off `logged` from `index`. Returns the
 /// flags after it and whether it hit the cap.
 fn check_chain(
-    record: &RoundRecord,
+    record: &line::Round,
     rules: &[RuleSpec],
     max: u64,
     mut flags: BTreeSet<String>,

@@ -10,13 +10,13 @@ use crate::loader;
 use crate::session;
 use crate::store::bundle::{self, refs};
 use crate::store::journal;
-use crate::store::journal::line::{self, ChangeRecord};
+use crate::store::journal::line;
 use crate::store::save;
 use crate::verifier;
 
 /// The lines verification plays again, oldest first, and the save they start from.
 pub(crate) struct Stretch {
-    pub(crate) lines: Vec<line::Record>,
+    pub(crate) lines: Vec<line::Line>,
     pub(crate) save: Save,
 }
 
@@ -39,12 +39,12 @@ pub(crate) fn build_verification<Lock>(
     let Some(stretch) = find(root, verified_ref.as_ref(), None)? else {
         return Ok(None);
     };
-    let Some(line::Record::Change(tip)) = stretch.lines.last() else {
+    let Some(line::Line::Change(tip)) = stretch.lines.last() else {
         return Ok(None);
     };
     let last_round = stretch.lines.iter().rev().find_map(|record| match record {
-        line::Record::Change(line) => line.rounds.last(),
-        line::Record::Checkpoint(_) => None,
+        line::Line::Change(line) => line.rounds.last(),
+        line::Line::Checkpoint(_) => None,
     });
     let reached_ref = journal::refs::Verified {
         round_index: last_round.map_or(stretch.save.round_index, |round| round.round_index),
@@ -62,7 +62,7 @@ pub(crate) fn build_verification<Lock>(
 
 /// Whether a stretch starts after `line`: it moved `pack_rev`, or it is the line
 /// `verified_ref` names.
-fn is_boundary(line: &ChangeRecord, verified_ref: Option<&journal::refs::Verified>) -> bool {
+fn is_boundary(line: &line::Change, verified_ref: Option<&journal::refs::Verified>) -> bool {
     line.get_pack_rev().is_some()
         || verified_ref.is_some_and(|verified_ref| {
             verified_ref.state_rev == line.state_rev_after && verified_ref.chain == line.chain
@@ -78,20 +78,20 @@ pub(crate) fn find(
     verified_ref: Option<&journal::refs::Verified>,
     base: Option<&[u8]>,
 ) -> Result<Option<Stretch>, Error> {
-    let mut lines: Vec<line::Record> = Vec::new();
-    let mut lines_before: Vec<line::Record> = Vec::new();
+    let mut lines: Vec<line::Line> = Vec::new();
+    let mut lines_before: Vec<line::Line> = Vec::new();
     let mut start_bytes: Option<Vec<u8>> = None;
     let mut is_past_start = true;
     let mut next_checkpoint_rev = None;
     'bundles: for (bundle, path) in bundle::list_bundles(root)?.into_iter().rev() {
         for record in bundle::read_one_bundle(&bundle, &path)?.into_iter().rev() {
             let line = match &record {
-                line::Record::Change(line) => line,
-                line::Record::Checkpoint(checkpoint) if is_past_start => {
+                line::Line::Change(line) => line,
+                line::Line::Checkpoint(checkpoint) if is_past_start => {
                     next_checkpoint_rev = Some(checkpoint.state_rev);
                     continue;
                 }
-                line::Record::Checkpoint(checkpoint) => {
+                line::Line::Checkpoint(checkpoint) => {
                     let checkpoint_path = bundle::build_checkpoint_path(root, checkpoint.state_rev);
                     start_bytes = Some(save::file::read_bytes(&checkpoint_path)?);
                     break 'bundles;
@@ -135,7 +135,7 @@ pub(crate) fn find(
 /// `pack_rev`, so no verification can play them again. With none, every round counts as past
 /// it.
 pub(crate) fn find_unverified_rounds(
-    records: &[line::Record],
+    records: &[line::Line],
     base_pack_rev: &str,
     verified_ref: Option<&journal::refs::Verified>,
     pack_rev: &str,
@@ -153,11 +153,11 @@ pub(crate) fn find_unverified_rounds(
 
 /// The first and last round of the change lines `is_counted` keeps, in journal order.
 pub(crate) fn find_round_span<'j>(
-    records: &'j [line::Record],
-    mut is_counted: impl FnMut(&'j ChangeRecord) -> bool,
+    records: &'j [line::Line],
+    mut is_counted: impl FnMut(&'j line::Change) -> bool,
 ) -> Option<(u64, u64)> {
     let lines = records.iter().filter_map(|record| match record {
-        line::Record::Change(line) if is_counted(line) => Some(line),
+        line::Line::Change(line) if is_counted(line) => Some(line),
         _ => None,
     });
     let mut rounds = lines.flat_map(|line| line.rounds.iter().map(|round| round.round_index));

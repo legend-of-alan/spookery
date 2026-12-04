@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::store;
 use crate::store::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
 use crate::store::journal;
-use crate::store::journal::line::CheckpointRecord;
+use crate::store::journal::line;
 use crate::store::lock::WriteGuard;
 use crate::store::save;
 use crate::Reason;
@@ -38,7 +38,7 @@ pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(),
 
 /// Close `bundle`, which ends in `checkpoint`, once the save and the checkpoint file both hold
 /// the save it stamps.
-fn close_one(root: &Path, bundle: &Path, checkpoint: &CheckpointRecord) -> Result<(), Reason> {
+fn close_one(root: &Path, bundle: &Path, checkpoint: &line::Checkpoint) -> Result<(), Reason> {
     let name = bundle.file_name().unwrap_or_default().to_string_lossy();
     let lines = store::bundle::read_bundle_lines(&name, bundle).map_err(|error| error.reason)?;
     let bytes: Vec<u8> = (lines.into_iter())

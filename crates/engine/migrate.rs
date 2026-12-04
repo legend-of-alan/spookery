@@ -14,7 +14,7 @@ use crate::rules::spawn;
 use crate::session;
 use crate::startup;
 use crate::store::bundle;
-use crate::store::journal::line::ChangeRecord;
+use crate::store::journal::line;
 use crate::store::lock::{self, PackGuard};
 use crate::store::save::{self, diff};
 use crate::Reason;
@@ -54,12 +54,12 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     save::reconciliation::run(defs, &world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let (rows, entries) = diff::diff(&save_before, &world)?;
-    let record = ChangeRecord {
+    let record = line::Change {
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
         rows,
         entries,
-        ..ChangeRecord::default()
+        ..line::Change::default()
     };
     session::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
     let records = bundle::read_records(pack).map_err(|error| error.reason)?;

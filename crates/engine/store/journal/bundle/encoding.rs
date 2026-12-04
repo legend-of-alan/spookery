@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
-use crate::store::journal::line::{ChangeRecord, CheckpointRecord, Record, RoundRecord};
+use crate::store::journal::line;
 use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
@@ -192,7 +192,7 @@ struct DecodedRecord<D: Depth> {
 
 /// The stored text of `record`, without a newline, after the line `cursor` has come to. It
 /// moves `cursor` past it. A record that does not follow `cursor` is `SCHEMA`.
-pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Reason> {
+pub(crate) fn encode(record: &line::Line, cursor: &mut Cursor) -> Result<String, Reason> {
     let start = (!cursor.has_line).then(|| Start {
         rules_rev: crate::store::save::RULES_REV,
         state_rev: cursor.state_rev,
@@ -204,7 +204,7 @@ pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Rea
         ..EncodedRecord::default()
     };
     match record {
-        Record::Checkpoint(checkpoint) => {
+        line::Line::Checkpoint(checkpoint) => {
             if checkpoint.state_rev != cursor.state_rev
                 || checkpoint.round_index != cursor.round_index
             {
@@ -216,7 +216,7 @@ pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Rea
                 state_hash: checkpoint.state_hash.clone(),
             });
         }
-        Record::Change(line) => {
+        line::Line::Change(line) => {
             if line.state_rev_before != cursor.state_rev {
                 return Err(Reason::Schema);
             }
@@ -271,7 +271,7 @@ impl From<&str> for DecodeError {
 /// The record `text` stores, after the line `cursor` has come to, with its chain hashes filled.
 /// It moves `cursor` past it. On `Err`, `cursor` still names the line, as `Cursor::name_line`
 /// does.
-pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
+pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
     read::<FullDepth>(text, cursor)
 }
 
@@ -293,7 +293,7 @@ pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
 
 /// The record `text` stores to depth `D`, after the line `cursor` has come to. It moves `cursor`
 /// past it.
-fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError> {
+fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
     if !cursor.has_line && is_other_rules_rev(text) {
         return Err(DecodeError::RulesRev);
     }
@@ -316,7 +316,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError
             {
                 return Err("checkpoint: it does not stamp the line before it".into());
             }
-            Record::Checkpoint(CheckpointRecord {
+            line::Line::Checkpoint(line::Checkpoint {
                 round_index: checkpoint.round_index,
                 state_rev: checkpoint.state_rev,
                 state_hash: checkpoint.state_hash,
@@ -342,7 +342,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError
                     .as_u64()
                     .ok_or("rows.round_index: not a number")?;
             }
-            let line = ChangeRecord {
+            let line = line::Change {
                 state_rev_before: cursor.state_rev,
                 state_rev_after,
                 rounds,
@@ -350,13 +350,13 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<Record, DecodeError
                 entries: D::into_entries(stored.entries),
                 prev: prev.clone(),
                 chain: chain.clone(),
-                ..ChangeRecord::default()
+                ..line::Change::default()
             };
             *cursor = Cursor {
                 state_rev: state_rev_after,
                 ..next
             };
-            Record::Change(line)
+            line::Line::Change(line)
         }
     };
     cursor.has_line = true;
@@ -413,7 +413,7 @@ fn derive_header(cursor: &Cursor, rounds: usize) -> Vec<(&'static str, u64)> {
     derived
 }
 
-fn encode_round(round: &RoundRecord, cursor: &mut Cursor) -> EncodedRound {
+fn encode_round(round: &line::Round, cursor: &mut Cursor) -> EncodedRound {
     let mut stored = EncodedRound {
         intents: round.intents.clone(),
         fast_forward: round.fast_forward,
@@ -435,7 +435,7 @@ fn encode_round(round: &RoundRecord, cursor: &mut Cursor) -> EncodedRound {
     stored
 }
 
-fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> RoundRecord {
+fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> line::Round {
     if let Some(players) = stored.presence_players {
         cursor.presence_players = players;
     }
@@ -445,7 +445,7 @@ fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> Round
     if let Some(at) = stored.last_round_at {
         cursor.last_round_at = at;
     }
-    RoundRecord {
+    line::Round {
         round_index: cursor.round_index,
         presence_players: cursor.presence_players,
         actors_present: cursor.actors_present.clone(),
@@ -453,7 +453,7 @@ fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> Round
         intents: D::into_intents(stored.intents),
         fast_forward: stored.fast_forward,
         shown_hash: stored.shown_hash,
-        ..RoundRecord::default()
+        ..line::Round::default()
     }
 }
 

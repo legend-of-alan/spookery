@@ -85,12 +85,13 @@ pub mod journal {
         read_base, read_bundle_lines, read_bundle_records, read_one_bundle,
     };
     use crate::store::journal;
+    use crate::store::journal::line;
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
     pub use crate::store::bundle::{find_open_bundle, list_bundles, read_records};
     pub use crate::store::journal::bundle::{gunzip_bytes, gzip_bytes};
-    pub use crate::store::journal::line::{find_latest_checkpoint, Record};
+    pub use crate::store::journal::line::{find_latest_checkpoint, Line};
 
     /// Keys of every round record, such as `round-0001`, in order.
     pub fn list_round_keys(pack: &Path) -> Vec<String> {
@@ -99,7 +100,7 @@ pub mod journal {
         };
         let mut keys: Vec<String> = records
             .iter()
-            .filter(|record| matches!(record, Record::Change(line) if !line.rounds.is_empty()))
+            .filter(|record| matches!(record, line::Line::Change(line) if !line.rounds.is_empty()))
             .map(format_record_key)
             .collect();
         keys.sort();
@@ -143,13 +144,15 @@ pub mod journal {
 
     /// The key that identifies one record in the bundles: `round-0001` for the line that ends
     /// with round 1, `migrate-0002` for a migrate's line or `checkpoint-0003`.
-    fn format_record_key(record: &Record) -> String {
+    fn format_record_key(record: &line::Line) -> String {
         match record {
-            Record::Change(line) => match line.rounds.last() {
+            line::Line::Change(line) => match line.rounds.last() {
                 Some(round) => format!("round-{:04}", round.round_index),
                 None => format!("migrate-{:04}", line.state_rev_after),
             },
-            Record::Checkpoint(checkpoint) => format!("checkpoint-{:04}", checkpoint.round_index),
+            line::Line::Checkpoint(checkpoint) => {
+                format!("checkpoint-{:04}", checkpoint.round_index)
+            }
         }
     }
 
@@ -157,15 +160,15 @@ pub mod journal {
     pub fn change_what_round_showed(pack: &Path, round_index: u64) {
         let records = read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
         let line = records.iter().find_map(|record| match record {
-            Record::Change(line) => {
+            line::Line::Change(line) => {
                 let at = (line.rounds.iter()).position(|round| round.round_index == round_index)?;
                 Some((line.rounds.last()?.round_index, at))
             }
-            Record::Checkpoint(_) => None,
+            line::Line::Checkpoint(_) => None,
         });
         let (last_round, at) = line.unwrap_or_else(|| panic!("no line holds round {round_index}"));
         rewrite_open_line(pack, &format!("round-{last_round:04}"), |record| {
-            let Record::Change(line) = record else {
+            let line::Line::Change(line) = record else {
                 panic!("the line that holds round {round_index} is not a change line");
             };
             let shown_hash = &mut line.rounds[at].shown_hash;
@@ -177,7 +180,7 @@ pub mod journal {
     /// Edit the line `key` names in the open bundle, then commit it and every line after it
     /// again with the save hashes the lines were committed with, so the chain holds and only the
     /// edit differs.
-    pub fn rewrite_open_line(pack: &Path, key: &str, edit: impl FnOnce(&mut Record)) {
+    pub fn rewrite_open_line(pack: &Path, key: &str, edit: impl FnOnce(&mut line::Line)) {
         let path = find_bundle(pack, key).unwrap_or_else(|err| panic!("{}", err.detail));
         let mut edit = Some(edit);
         let encoded = commit_bundle_again(pack, &path, |record| {
@@ -217,7 +220,11 @@ pub mod journal {
 
     /// The lines of the bundle at `path`, each after `edit`, committed again as the open bundle
     /// holds them, with the save hash each was committed with.
-    fn commit_bundle_again(pack: &Path, path: &Path, mut edit: impl FnMut(&mut Record)) -> Vec<u8> {
+    fn commit_bundle_again(
+        pack: &Path,
+        path: &Path,
+        mut edit: impl FnMut(&mut line::Line),
+    ) -> Vec<u8> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
         let records = read_one_bundle(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
         let state_hashes = list_state_hashes(pack, &records);
@@ -235,7 +242,7 @@ pub mod journal {
     }
 
     /// The records of the bundle at `path`, in file order.
-    pub fn read_bundle(path: &Path) -> Vec<Record> {
+    pub fn read_bundle(path: &Path) -> Vec<line::Line> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
         read_one_bundle(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail))
     }
@@ -249,11 +256,11 @@ pub mod journal {
 
     /// The save hash each of `records` was committed with, by replaying the journal's rows from
     /// the base.
-    fn list_state_hashes(pack: &Path, records: &[Record]) -> Vec<String> {
+    fn list_state_hashes(pack: &Path, records: &[line::Line]) -> Vec<String> {
         let mut save = crate::store::save::parse_bytes(&read_base(pack).unwrap()).unwrap();
         let mut by_chain = std::collections::BTreeMap::new();
         for record in read_records(pack).unwrap() {
-            if let Record::Change(line) = &record {
+            if let line::Line::Change(line) = &record {
                 if line.state_rev_after > save.state_rev {
                     save =
                         crate::store::save::diff::apply(save, &line.rows, &line.entries).unwrap();
