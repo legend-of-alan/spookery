@@ -170,7 +170,10 @@ impl Host {
                     let _ = reply.send(messages.unwrap_or_default());
                 }
                 Request::Wake => handled = self.wake(),
-                Request::RecordVerification(verdict) => self.record_verification(verdict),
+                Request::RecordVerification(verdict) => {
+                    self.record_verification(verdict);
+                    self.start_verification();
+                }
                 Request::Stop => {
                     self.seats = Seats::default();
                     return self.close(&rx);
