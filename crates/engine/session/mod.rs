@@ -24,6 +24,7 @@ use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::gate;
 use crate::store;
+use crate::store::journal::divergence::Divergence;
 use crate::store::journal::line;
 use crate::store::lock::PackGuard;
 use crate::store::save;
@@ -60,9 +61,9 @@ impl Session {
     pub fn record_verification(
         &self,
         verdict: verifier::Verdict,
-    ) -> Result<Option<verifier::Failure>, Reason> {
-        if verdict.failure.is_some() {
-            return Ok(verdict.failure);
+    ) -> Result<Option<Divergence>, Reason> {
+        if verdict.divergence.is_some() {
+            return Ok(verdict.divergence);
         }
         let write_guard = store::lock::take_write(&self.root, &self.lock)?;
         store::write_verified_ref(&self.root, &verdict.reached_ref, &write_guard)?;

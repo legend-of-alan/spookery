@@ -233,6 +233,10 @@ _Avoid_: evaluate
 Replaying the journal against the **save** and its **checkpoints**, and playing its recorded rounds again under the pack files to compare them with the journal. Its verb is verify, as in `spook verify`.
 _Avoid_: rules check, re-run
 
+**Divergence**:
+A journal line or round that did not play the same way again in a **verification**, named by its `state_rev` and round, with what differed.
+_Avoid_: failure, mismatch
+
 **Diagnostic**:
 One finding that a **check** or **lint** reports, with its **severity**.
 _Avoid_: problem, diag, diags
@@ -247,6 +251,9 @@ _Avoid_: reject, deny, fail, detail
 
 **Reason**:
 Why something was refused or flagged.
+
+**Kind**:
+What category something is, as in `divergence::Kind`, where a **reason** says why something was refused or flagged. [Module-scoped names](docs/STYLE-GUIDE.md#module-scoped-names) says how to write it.
 
 **Code**:
 The number or enum that names a **reason**, never a string.

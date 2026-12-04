@@ -5,6 +5,7 @@ use std::path::Path;
 use crate::game;
 use crate::replay;
 use crate::session::{self, Session};
+use crate::store::journal::divergence::Divergence;
 use crate::store::lock::PackGuard;
 use crate::store::save;
 use crate::verifier;
@@ -12,10 +13,7 @@ use crate::Reason;
 
 /// Open the pack at the journal tip, then run the verification a crash missed, if one did. A failed
 /// verification is given back with the session. `save.yaml` stays the last checkpoint.
-pub fn resume(
-    root: &Path,
-    guard: PackGuard,
-) -> Result<(Session, Option<verifier::Failure>), Reason> {
+pub fn resume(root: &Path, guard: PackGuard) -> Result<(Session, Option<Divergence>), Reason> {
     let session = load_tip(root, &guard)?.with_lock(guard);
     let world = session.world();
     tracing::info!(
@@ -25,14 +23,14 @@ pub fn resume(
         world_time = world.world_time,
         "pack opened"
     );
-    let failure = run_verification(&session)?;
-    Ok((session, failure))
+    let divergence = run_verification(&session)?;
+    Ok((session, divergence))
 }
 
 /// Close `session`: commit its pending line, then run the verification of the lines past the last
 /// verified one, if the pack files still hash to the tip's `pack_rev`. A failed verification is
 /// given back, and the session stays usable.
-pub fn close(session: &mut Session) -> Result<Option<verifier::Failure>, Reason> {
+pub fn close(session: &mut Session) -> Result<Option<Divergence>, Reason> {
     session.commit_pending()?;
     run_verification(session)
 }
@@ -46,7 +44,7 @@ pub fn build_verification(session: &Session) -> Result<Option<verifier::Verifica
 
 /// Run the verification of `session`'s committed lines past the last verified one on this thread,
 /// and record it.
-fn run_verification(session: &Session) -> Result<Option<verifier::Failure>, Reason> {
+fn run_verification(session: &Session) -> Result<Option<Divergence>, Reason> {
     match build_verification(session)? {
         Some(verification) => session.record_verification(verification.run()),
         None => Ok(None),

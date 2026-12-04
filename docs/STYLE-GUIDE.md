@@ -44,8 +44,6 @@ A `RUST_LOG` that names only targets turns every other target off, so start it w
 
 Default to the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html) (casing, `as_`/`to_`/`into_` conversions, getters, constructors, typed units and the rest), with these exceptions and additions:
 
-The default at a use site is one module level. Two or more is acceptable if there's a good reason to use more. Fewer than one requires strong justification. That stops a use site from leaving a bare name like `Args` where `intent::Args` belongs.
-
 1. Choose names that let a human newcomer follow a file top to bottom from its names and types alone, and easily trace the code without already knowing its implementation.
    A short name is useful only when its meaning is clear where it appears. Review names from the caller's perspective, not the author's.
 2. Modules are nouns, including a module that is re-exported. Types are nouns and functions are verbs. A word that can be either a noun or a verb is a noun in modules, types and fields, and a verb in function names. There are no special cases. If a module name only reads as a verb, rename the module to a noun. Function names carry a verb first, then its object or modifier, the way std writes `sort_unstable`. Type names end in a noun. `run` is always a verb. It is never a module, a type, or a field. When the module noun already names the job, its main entry point is `run`. Free functions, and anything that does work, use a real verb. Methods that only return a field stay a plain noun, for example `session.world()`. A method that only returns a field never takes `get_` (C-GETTER). A keyed lookup into loaded data is `get_<thing>`, a bare `get` when the receiver or module already says what's fetched, or a typed `get::<T>()` as the ECS stores do (the [glossary](../GLOSSARY.md)'s Get, Find and Resolve entries).
@@ -72,3 +70,9 @@ The default at a use site is one module level. Two or more is acceptable if ther
 21. A bare `path` is a map link, and a file on disk ends in `_path`, `_file` or `_dir`. A key path inside a pack file, such as `rules[0].when`, is `key_path`. The MCP session is `mcp_session`. A token says which, such as `claim_token`.
 
 Items in the guidelines that only matter for a published library, such as stability and future-proofing, don't apply yet.
+
+### Module-scoped names
+
+The default at a use site is one module level. Two or more is acceptable if there's a good reason to use more. Fewer than one requires strong justification.
+
+`Kind`, `Args` and `Error` are type names written only with their module, as in `divergence::Kind`, `intent::Args` and `journal::Error`. Call sites write the module path, and a `use` brings in the module.
