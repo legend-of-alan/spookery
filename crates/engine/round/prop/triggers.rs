@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::entity;
 use crate::replay;
 use crate::rules::effect;
-use crate::store::records::{RoundRecord, Step};
+use crate::store::journal::line::{self, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
@@ -100,9 +100,9 @@ fn assert_triggers_stop(
 
 /// How many of the round's actions left rowan with more lamp oil, in order. A trigger pass
 /// runs after each action and sees that action's net write.
-fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
+fn count_rowan_oil_gains(round: &line::Round) -> usize {
     let mut nets: Vec<(&str, i64)> = Vec::new();
-    for effect in &record.effects {
+    for effect in &round.effects {
         let effect::Kind::Item {
             entity_id,
             id,
@@ -127,13 +127,13 @@ fn count_rowan_oil_gains(record: &RoundRecord) -> usize {
 }
 
 fn check_round(
-    record: &RoundRecord,
+    round: &line::Round,
     rules: &[RuleSpec],
     max: u64,
     mut flags: BTreeSet<String>,
     starts: usize,
 ) -> Result<BTreeSet<String>, TestCaseError> {
-    let logged: Vec<&str> = record
+    let logged: Vec<&str> = round
         .extra_steps
         .iter()
         .filter_map(|step| match step {
@@ -144,23 +144,23 @@ fn check_round(
     let mut index = 0usize;
     let mut capped = false;
     for _ in 0..starts {
-        let (next_flags, hit) = check_chain(record, rules, max, flags, &logged, &mut index)?;
+        let (next_flags, hit) = check_chain(round, rules, max, flags, &logged, &mut index)?;
         flags = next_flags;
         capped |= hit;
     }
     if index != logged.len() {
         return Err(TestCaseError::fail(format!(
             "round {} logged trigger rules after the chains stopped: {}",
-            record.round_index,
+            round.round_index,
             logged.join(",")
         )));
     }
-    let hit_cap = record.extra_steps.contains(&Step::TriggerDepth);
+    let hit_cap = round.extra_steps.contains(&Step::TriggerDepth);
     if hit_cap != capped {
         return Err(TestCaseError::fail(format!(
             "round {} logged trigger_depth: {hit_cap}, a chain hit the cap {max}: {capped}
 {:?}",
-            record.round_index, record.extra_steps
+            round.round_index, round.extra_steps
         )));
     }
     Ok(flags)
@@ -169,7 +169,7 @@ fn check_round(
 /// One chain, from the oil gain that lights it, read off `logged` from `index`. Returns the
 /// flags after it and whether it hit the cap.
 fn check_chain(
-    record: &RoundRecord,
+    round: &line::Round,
     rules: &[RuleSpec],
     max: u64,
     mut flags: BTreeSet<String>,
@@ -194,7 +194,7 @@ fn check_chain(
             let Some(got) = logged.get(*index) else {
                 return Err(TestCaseError::fail(format!(
                     "round {} stopped during pass {} before {}",
-                    record.round_index,
+                    round.round_index,
                     passes + 1,
                     rule.id
                 )));
@@ -202,7 +202,7 @@ fn check_chain(
             if *got != rule.id {
                 return Err(TestCaseError::fail(format!(
                     "round {} pass {} expected {} but logged {got}",
-                    record.round_index,
+                    round.round_index,
                     passes + 1,
                     rule.id
                 )));

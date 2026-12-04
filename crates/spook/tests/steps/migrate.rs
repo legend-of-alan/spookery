@@ -243,20 +243,20 @@ fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
 /// Reads the shop's lamp oil from the last change line of the journal.
 #[then(expr = "the last change line records the shop's lamp oil at {int}")]
 fn the_last_change_line_records_lamp_oil(world: &mut World, count: u32) {
-    let records = journal::read_records(host::find_pack(world))
-        .unwrap_or_else(|err| panic!("{}", err.detail));
-    let line = (records.iter().rev())
-        .find_map(|record| match record {
-            journal::Record::Change(line) => Some(line),
-            journal::Record::Checkpoint(_) => None,
+    let lines =
+        journal::read_lines(host::find_pack(world)).unwrap_or_else(|err| panic!("{}", err.detail));
+    let change = (lines.iter().rev())
+        .find_map(|line| match line {
+            journal::Line::Change(change) => Some(change),
+            journal::Line::Checkpoint(_) => None,
         })
         .expect("the journal has no change line");
-    let shop = (line.entries.get("items.place:docks_shop"))
-        .unwrap_or_else(|| panic!("the line lists no shop item\n{line:?}"));
+    let shop = (change.diff.entries.get("items.place:docks_shop"))
+        .unwrap_or_else(|| panic!("the line lists no shop item\n{change:?}"));
     assert_eq!(
         shop.get("lamp_oil"),
         Some(&serde_json::json!(count)),
-        "{line:?}"
+        "{change:?}"
     );
 }
 

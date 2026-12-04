@@ -1,4 +1,5 @@
-//! The rows of a journal line: read from the save, diffed between two saves, and put back in.
+//! The rows and entries that differ between two saves, as a journal line stores them: read from
+//! the save, compared between two saves, and put back in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,16 +16,24 @@ pub(crate) type Rows = BTreeMap<String, serde_json::Value>;
 /// off. A row left with no entry is taken off.
 pub(crate) type Entries = BTreeMap<String, BTreeMap<String, serde_json::Value>>;
 
-/// `save`'s value of each of `changed_row_keys`, and of each key it writes whole that is not a
-/// store, such as `round_index`, where it differs from `header`. A row that is an object and whose
-/// changed keys all name an entry is recorded by those entries. A list row, or a row taken off, is
-/// recorded whole. The third value is the save's own header, for the
-/// next line to compare with.
+/// The rows and entries that differ between two saves: the rows a journal line stores whole, and
+/// the entries of each row that differs only in some of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Diff {
+    pub rows: Rows,
+    pub entries: Entries,
+}
+
+/// The diff of `save`'s value of each of `changed_row_keys`, and of each key it writes whole that
+/// is not a store, such as `round_index`, where it differs from `header`. A row that is an object
+/// and whose changed keys all name an entry is recorded by those entries. A list row, or a row
+/// taken off, is recorded whole. The second value is the save's own header, for the next line to
+/// compare with.
 pub(crate) fn build(
     save: &Save,
     changed_row_keys: &BTreeSet<RowKey>,
     header: &Rows,
-) -> Result<(Rows, Entries, Rows), Reason> {
+) -> Result<(Diff, Rows), Reason> {
     let save = to_json_map(save)?;
     let mut by_row: BTreeMap<(&str, String), Option<BTreeSet<&str>>> = BTreeMap::new();
     for (store_id, entity_id, entry_id) in changed_row_keys {
@@ -66,15 +75,15 @@ pub(crate) fn build(
     let header_now: Rows = (save.into_iter())
         .filter(|(_, value)| !value.is_object() && !value.is_array())
         .collect();
-    rows.extend(diff_entries(header, &header_now));
-    Ok((rows, entries, header_now))
+    rows.extend(compare_entries(header, &header_now));
+    Ok((Diff { rows, entries }, header_now))
 }
 
-/// The rows and entries that take `from` to `to`: each other key whose value differs, each entry
+/// The diff that takes `from` to `to`: each other key whose value differs, each entry
 /// of a row of objects that differs, and each other row that differs whole.
-pub(crate) fn diff(from: &Save, to: &Save) -> Result<(Rows, Entries), Reason> {
+pub(crate) fn compare(from: &Save, to: &Save) -> Result<Diff, Reason> {
     let (from, to) = (to_json_map(from)?, to_json_map(to)?);
-    let mut rows = diff_entries(
+    let mut rows = compare_entries(
         &from
             .iter()
             .filter(|(_, value)| !value.is_object())
@@ -87,14 +96,14 @@ pub(crate) fn diff(from: &Save, to: &Save) -> Result<(Rows, Entries), Reason> {
     for store_id in from_stores.keys().chain(to_stores.keys()) {
         let from_rows = from_stores.get(store_id).copied().unwrap_or(&empty);
         let to_rows = to_stores.get(store_id).copied().unwrap_or(&empty);
-        let changed = diff_entries(&from_rows.iter().collect(), &to_rows.iter().collect());
+        let changed = compare_entries(&from_rows.iter().collect(), &to_rows.iter().collect());
         for (row_key, value) in changed {
             let key = format!("{store_id}.{row_key}");
             let (from_row, to_row) = (from_rows.get(&row_key), to_rows.get(&row_key));
             match (as_entries(from_row, &empty), as_entries(to_row, &empty)) {
                 (Some(from_row), Some(to_row)) => {
                     let from_row = from_row.iter().collect();
-                    entries.insert(key, diff_entries(&from_row, &to_row.iter().collect()));
+                    entries.insert(key, compare_entries(&from_row, &to_row.iter().collect()));
                 }
                 _ => {
                     rows.insert(key, value);
@@ -102,7 +111,7 @@ pub(crate) fn diff(from: &Save, to: &Save) -> Result<(Rows, Entries), Reason> {
             }
         }
     }
-    Ok((rows, entries))
+    Ok(Diff { rows, entries })
 }
 
 /// A row as its entries: `empty` for no row, `None` for a row that is not an object.
@@ -113,12 +122,12 @@ fn as_entries<'r>(row: Option<&'r serde_json::Value>, empty: &'r JsonMap) -> Opt
     }
 }
 
-/// `save` with `rows` and `entries` put in: a store row set in its store, or taken off with
+/// `save` with `diff` put in: a store row set in its store, or taken off with
 /// `null`, an entry set in its row or taken off, and any other key set or taken off whole. A key
 /// the save does not have is `SCHEMA`.
-pub(crate) fn apply(save: Save, rows: &Rows, entries: &Entries) -> Result<Save, Reason> {
+pub(crate) fn apply(save: Save, diff: &Diff) -> Result<Save, Reason> {
     let mut save = to_json_map(&save)?;
-    for (key, value) in rows {
+    for (key, value) in &diff.rows {
         let (map, row_key) = match key.split_once('.') {
             Some((store_id, row_key)) => match save.get_mut(store_id) {
                 Some(serde_json::Value::Object(store)) => (store, row_key),
@@ -132,7 +141,7 @@ pub(crate) fn apply(save: Save, rows: &Rows, entries: &Entries) -> Result<Save, 
             map.insert(row_key.to_string(), value.clone());
         }
     }
-    for (key, values) in entries {
+    for (key, values) in &diff.entries {
         let Some((store_id, row_key)) = key.split_once('.') else {
             return Err(Reason::Schema);
         };
@@ -179,7 +188,7 @@ fn list_stores(save: &JsonMap) -> BTreeMap<&String, &JsonMap> {
 
 /// Each key of `from` or `to` whose value differs, with its value in `to`, `null` when `to` has
 /// none.
-fn diff_entries<K: ToString + Ord, V: std::borrow::Borrow<serde_json::Value>>(
+fn compare_entries<K: ToString + Ord, V: std::borrow::Borrow<serde_json::Value>>(
     from: &BTreeMap<K, V>,
     to: &BTreeMap<K, V>,
 ) -> Rows {

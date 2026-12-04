@@ -1,7 +1,7 @@
 //! Take a round's output and its record off its ledger.
 
 use crate::intent::Intent;
-use crate::store::records::RoundRecord;
+use crate::store::journal::line;
 
 use crate::round;
 use crate::round::stages::recipient_filter;
@@ -21,28 +21,28 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
     output
 }
 
-/// What `round` showed after playing `queue`, and its record for the caller to commit.
+/// What `round` showed after playing `queue`, and its `line::Round` for the caller to commit.
 pub(crate) fn run(
     round: &mut round::Round<'_>,
     time: round::Time,
     queue: &[Intent],
     fast_forward: bool,
-) -> (round::Output, RoundRecord) {
+) -> (round::Output, line::Round) {
     let output = take_output(round);
-    let record = take(round, time, queue, fast_forward);
-    (output, record)
+    let line_round = take(round, time, queue, fast_forward);
+    (output, line_round)
 }
 
-/// The record of `round`, which played `queue`, its ledger taken. Its memory lines are read when
-/// it joins a line.
+/// The `line::Round` of `round`, which played `queue`, its ledger taken. Its memory lines are
+/// read when it joins a line.
 pub(crate) fn take(
     round: &mut round::Round<'_>,
     time: round::Time,
     queue: &[Intent],
     fast_forward: bool,
-) -> RoundRecord {
+) -> line::Round {
     let ledger = std::mem::take(&mut round.ledger);
-    RoundRecord {
+    line::Round {
         round_index: time.round_index,
         presence_players: round.presence.players,
         actors_present: round.presence.actors_present.clone(),

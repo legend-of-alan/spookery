@@ -13,8 +13,8 @@ use crate::intent::Target;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
-use crate::store::journal;
-use crate::store::records::RoundRecord;
+use crate::store::bundle;
+use crate::store::journal::line;
 use crate::store::save;
 use crate::testing::edit_save;
 use proptest::prelude::*;
@@ -209,18 +209,18 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
 pub(crate) fn verify_every_round(
     pack: &Path,
     rounds: usize,
-) -> Result<Vec<RoundRecord>, TestCaseError> {
+) -> Result<Vec<line::Round>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
-    let entries = journal::read_records(pack)
-        .map_err(|error| fail(format!("{}: {}", error.file, error.detail)))?;
-    let base = journal::read_base(pack).map_err(|err| fail(err.to_string()))?;
-    replay::apply_journal(pack, &entries, &base, None).map_err(|err| fail(err.to_string()))?;
+    let lines = bundle::read_lines(pack)
+        .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
+    let base = bundle::read_base(pack).map_err(|err| fail(err.to_string()))?;
+    replay::apply_journal(pack, &lines, &base, None).map_err(|err| fail(err.to_string()))?;
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
     let mut played = Vec::new();
-    let mut keep = |round: &RoundRecord| played.push(round.clone());
-    verifier::run_with(&entries, base, Arc::new(defs), &mut keep)
+    let mut keep = |round: &line::Round| played.push(round.clone());
+    verifier::run_with(&lines, base, Arc::new(defs), &mut keep)
         .map_err(|failure| fail(failure.to_string()))?;
     if played.len() != rounds {
         return Err(fail(format!(

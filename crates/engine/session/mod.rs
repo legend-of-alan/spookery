@@ -24,8 +24,9 @@ use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::gate;
 use crate::store;
+use crate::store::journal::line;
 use crate::store::lock::PackGuard;
-use crate::store::records;
+use crate::store::save;
 use crate::store::tape;
 use crate::verifier;
 use crate::Reason;
@@ -37,7 +38,7 @@ pub struct Session<Lock = crate::PackGuard> {
     root: PathBuf,
     instance: game::Instance,
     queue: Vec<Intent>,
-    pending: records::PendingLine,
+    pending: line::Pending,
     lock: Lock,
 }
 
@@ -312,12 +313,12 @@ impl<Lock> Session<Lock> {
 }
 
 impl Session<()> {
-    /// A session on a save from memory, for replay and open. Nothing is checked: each journal record's
-    /// hash proves the save it reaches.
+    /// A session on a save from memory, for replay and open. Nothing is checked: each journal
+    /// line's hash proves the save it reaches.
     pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {
         Ok(Self {
             root: pack.to_path_buf(),
-            pending: records::PendingLine::new(&save)?,
+            pending: line::Pending::new(&save)?,
             instance: game::Instance::new(save, defs),
             queue: Vec::new(),
             lock: (),
@@ -351,20 +352,20 @@ impl Session<()> {
 /// Write `bytes` as `save.yaml`, under the pack lock `guard` holds.
 pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> Result<(), Reason> {
     let _write = store::lock::take_write(root, guard)?;
-    store::durability::write_atomic(&root.join(store::save::FILE), bytes)
+    save::file::write(root, bytes)
 }
 
-/// Commit a migrate's `record` for `world` as one change line, then put `restored_save` back in
+/// Commit a migrate's `change` for `world` as one change line, then put `restored_save` back in
 /// `save.yaml` when there is one, under the pack lock `guard` holds.
 pub(crate) fn commit_migrate(
     root: &Path,
     world: &ecs::World<Save>,
-    record: records::ChangeRecord,
+    change: line::Change,
     restored_save: Option<&[u8]>,
     guard: &PackGuard,
 ) -> Result<(), Reason> {
     let write_guard = store::lock::take_write(root, guard)?;
-    store::commit_migrate(root, world, record, restored_save, &write_guard)
+    store::commit_migrate(root, world, change, restored_save, &write_guard)
 }
 
 /// The target a typed token is for `rule`: none for a habit or a verb that takes none, else

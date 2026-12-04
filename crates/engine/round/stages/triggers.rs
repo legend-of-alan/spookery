@@ -15,7 +15,7 @@ use crate::rules::context::Context;
 use crate::rules::expand::{self, Cause};
 use crate::rules::gate;
 use crate::rules::net_change;
-use crate::store::records::Step;
+use crate::store::journal::line::Step;
 
 use crate::round;
 use crate::round::stages::apply;

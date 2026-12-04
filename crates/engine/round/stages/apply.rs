@@ -13,7 +13,7 @@ use crate::rules::expand::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
 use crate::rules::travel;
-use crate::store::records::Step;
+use crate::store::journal::line::Step;
 use crate::Reason;
 
 use crate::round;

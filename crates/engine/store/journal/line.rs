@@ -1,10 +1,10 @@
-//! Journal record shapes, the checkpoint among them, and the line a session has not committed yet.
-//! A line's stored format is in `line`, committing is in `writer`, and the bundle files are in
-//! `journal`.
+//! Journal line shapes, the checkpoint among them, and the line a session has not committed yet.
+//! A line's stored format is in `bundle::encoding`, committing is in `store::writer`, and the
+//! bundle files are in `store::bundle`.
 
 use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::ecs;
 use crate::game::{change, RowKey, Save};
@@ -12,14 +12,14 @@ use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
-use crate::store::rows::{self, Rows};
+use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
 /// The line a session has not committed yet: the rounds played since the last line, the rows they
 /// changed, and the save's header and `state_rev` where the line starts.
-pub(crate) struct PendingLine {
+pub(crate) struct Pending {
     state_rev_before: u64,
-    rounds: Vec<RoundRecord>,
+    rounds: Vec<Round>,
     changed_row_keys: BTreeSet<RowKey>,
     last_added_row_keys: BTreeSet<RowKey>,
     header: Rows,
@@ -28,10 +28,10 @@ pub(crate) struct PendingLine {
     state_hash: Option<String>,
 }
 
-impl PendingLine {
+impl Pending {
     /// An empty line that starts at `save`.
     pub(crate) fn new(save: &Save) -> Result<Self, Reason> {
-        let (_, _, header) = rows::build(save, &BTreeSet::new(), &Rows::new())?;
+        let (_, header) = diff::build(save, &BTreeSet::new(), &Rows::new())?;
         Ok(Self {
             state_rev_before: save.state_rev,
             rounds: Vec::new(),
@@ -42,7 +42,7 @@ impl PendingLine {
         })
     }
 
-    pub(crate) fn rounds(&self) -> &[RoundRecord] {
+    pub(crate) fn rounds(&self) -> &[Round] {
         &self.rounds
     }
 
@@ -52,7 +52,7 @@ impl PendingLine {
     pub(crate) fn push(
         &mut self,
         world: &mut ecs::Writer<'_, Save>,
-        mut round: RoundRecord,
+        mut round: Round,
     ) -> Result<(), Reason> {
         world.bump_state_rev()?;
         let memories: Vec<_> = world.list_memories().cloned().collect();
@@ -79,18 +79,17 @@ impl PendingLine {
 
     /// The line for `save`, which has played every round of it, and the header the next line
     /// starts from. The line is not stamped with a hash or a chain.
-    pub(crate) fn build_line(&self, save: &Save) -> Result<(ChangeRecord, Rows), Reason> {
-        let (rows, entries, header) = rows::build(save, &self.changed_row_keys, &self.header)?;
+    pub(crate) fn build_change(&self, save: &Save) -> Result<(Change, Rows), Reason> {
+        let (diff, header) = diff::build(save, &self.changed_row_keys, &self.header)?;
         let rounds = self.rounds.clone();
-        let record = ChangeRecord {
+        let change = Change {
             state_rev_before: self.state_rev_before,
             state_rev_after: save.state_rev,
             rounds,
-            rows,
-            entries,
-            ..ChangeRecord::default()
+            diff,
+            ..Change::default()
         };
-        Ok((record, header))
+        Ok((change, header))
     }
 
     /// The save hash this session's last committed line was checked with.
@@ -110,22 +109,11 @@ impl PendingLine {
     }
 }
 
-/// The last line a verification reached: its round, its `state_rev`, the `pack_rev` its rounds ran
-/// under, and its chain hash.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct VerifiedRef {
-    pub(crate) round_index: u64,
-    pub(crate) state_rev: u64,
-    pub(crate) pack_rev: String,
-    pub(crate) chain: String,
-}
-
 /// Written at a checkpoint. `state_hash` is the Blake2s of `save.yaml` after that round.
 /// `prev` and `chain` are the chain hashes before and after it, filled when it is read or
 /// committed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CheckpointRecord {
+pub struct Checkpoint {
     pub round_index: u64,
     pub state_rev: u64,
     pub state_hash: String,
@@ -146,7 +134,7 @@ pub enum Step {
 /// showed. A round read back from the journal holds its inputs and `shown_hash`, the hash of what
 /// it showed, and not the effects, refusals, dice and steps themselves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RoundRecord {
+pub struct Round {
     pub round_index: u64,
     pub presence_players: u32,
     /// Seated actor ids when the round ran.
@@ -166,7 +154,7 @@ pub struct RoundRecord {
     pub shown_hash: String,
 }
 
-impl RoundRecord {
+impl Round {
     /// The first 16 hex digits of the Blake2s of the round's effects, refusals, `memories` (its
     /// memory lines), dice and steps. Empty when the round has none of them.
     pub(crate) fn hash_shown(&self, memories: &[change::MemoryLine]) -> String {
@@ -196,21 +184,21 @@ impl RoundRecord {
 /// line has no rounds. `check` is the line's stored state check, empty on a line of a closed
 /// bundle. `prev` and `chain` are the chain hashes before and after it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ChangeRecord {
+pub struct Change {
     pub state_rev_before: u64,
     pub state_rev_after: u64,
-    pub rounds: Vec<RoundRecord>,
-    pub rows: Rows,
-    pub entries: rows::Entries,
+    pub rounds: Vec<Round>,
+    pub diff: diff::Diff,
     pub check: String,
     pub prev: String,
     pub chain: String,
 }
 
-impl ChangeRecord {
+impl Change {
     /// The `pack_rev` this line moves the save to, when it moves it.
     pub fn get_pack_rev(&self) -> Option<&str> {
-        self.rows
+        self.diff
+            .rows
             .get("pack_rev")
             .and_then(serde_json::Value::as_str)
     }
@@ -219,59 +207,59 @@ impl ChangeRecord {
 /// One journal line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(clippy::large_enum_variant)]
-pub enum Record {
-    Change(ChangeRecord),
-    Checkpoint(CheckpointRecord),
+pub enum Line {
+    Change(Change),
+    Checkpoint(Checkpoint),
 }
 
-impl Record {
+impl Line {
     pub fn state_rev_after(&self) -> u64 {
         match self {
-            Self::Change(record) => record.state_rev_after,
-            Self::Checkpoint(record) => record.state_rev,
+            Self::Change(change) => change.state_rev_after,
+            Self::Checkpoint(checkpoint) => checkpoint.state_rev,
         }
     }
 
     pub fn state_rev_before(&self) -> u64 {
         match self {
-            Self::Change(record) => record.state_rev_before,
-            Self::Checkpoint(record) => record.state_rev,
+            Self::Change(change) => change.state_rev_before,
+            Self::Checkpoint(checkpoint) => checkpoint.state_rev,
         }
     }
 
     pub fn prev(&self) -> &str {
         match self {
-            Self::Change(record) => &record.prev,
-            Self::Checkpoint(record) => &record.prev,
+            Self::Change(change) => &change.prev,
+            Self::Checkpoint(checkpoint) => &checkpoint.prev,
         }
     }
 
     pub fn chain(&self) -> &str {
         match self {
-            Self::Change(record) => &record.chain,
-            Self::Checkpoint(record) => &record.chain,
+            Self::Change(change) => &change.chain,
+            Self::Checkpoint(checkpoint) => &checkpoint.chain,
         }
     }
 
     pub(crate) fn set_prev(&mut self, prev: String) {
         match self {
-            Self::Change(record) => record.prev = prev,
-            Self::Checkpoint(record) => record.prev = prev,
+            Self::Change(change) => change.prev = prev,
+            Self::Checkpoint(checkpoint) => checkpoint.prev = prev,
         }
     }
 
     pub(crate) fn set_chain(&mut self, chain: String) {
         match self {
-            Self::Change(record) => record.chain = chain,
-            Self::Checkpoint(record) => record.chain = chain,
+            Self::Change(change) => change.chain = chain,
+            Self::Checkpoint(checkpoint) => checkpoint.chain = chain,
         }
     }
 
-    /// The last round the record plays or stamps. `None` for a line with no rounds.
+    /// The last round the line plays or stamps. `None` for a line with no rounds.
     pub fn round_index(&self) -> Option<u64> {
         match self {
-            Self::Change(record) => record.rounds.last().map(|round| round.round_index),
-            Self::Checkpoint(record) => Some(record.round_index),
+            Self::Change(change) => change.rounds.last().map(|round| round.round_index),
+            Self::Checkpoint(checkpoint) => Some(checkpoint.round_index),
         }
     }
 
@@ -283,19 +271,19 @@ impl Record {
 
 /// A checkpoint of the save at `state_rev`, after round `round_index`, whose bytes hash to
 /// `state_hash`. Its chain hashes are filled when it is committed.
-pub(crate) fn build_checkpoint(round_index: u64, state_rev: u64, state_hash: &str) -> Record {
-    Record::Checkpoint(CheckpointRecord {
+pub(crate) fn build_checkpoint(round_index: u64, state_rev: u64, state_hash: &str) -> Line {
+    Line::Checkpoint(Checkpoint {
         round_index,
         state_rev,
         state_hash: state_hash.to_string(),
-        ..CheckpointRecord::default()
+        ..Checkpoint::default()
     })
 }
 
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn find_latest_checkpoint(entries: &[Record]) -> Option<&CheckpointRecord> {
-    entries.iter().rev().find_map(|entry| match entry {
-        Record::Checkpoint(record) => Some(record),
+pub fn find_latest_checkpoint(lines: &[Line]) -> Option<&Checkpoint> {
+    lines.iter().rev().find_map(|line| match line {
+        Line::Checkpoint(checkpoint) => Some(checkpoint),
         _ => None,
     })
 }

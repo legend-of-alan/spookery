@@ -117,12 +117,12 @@ impl Session {
             wall,
             &self.queue,
             |round, time, queue| {
-                let (mut output, round_record) = record::run(round, time, queue, is_fast_forward);
+                let (mut output, line_round) = record::run(round, time, queue, is_fast_forward);
                 output.commit = Some(store::commit_round(
                     &root,
                     round.defs,
                     &mut round.world,
-                    round_record,
+                    line_round,
                     pending,
                     &write_guard,
                 )?);

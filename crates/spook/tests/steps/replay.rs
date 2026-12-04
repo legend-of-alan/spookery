@@ -109,12 +109,12 @@ async fn a_seated_players_host_is_killed_and_restarted(world: &mut World) {
 #[when(expr = "a row in round 1's line is changed")]
 fn a_row_in_round_1s_line_is_changed(world: &mut World) {
     let mut expected_stderr = String::new();
-    edit_round_1_line(world, |line, record| {
-        let world_time = line["rows"]["world_time"]
+    edit_round_1_line(world, |text, line| {
+        let world_time = text["rows"]["world_time"]
             .as_u64()
-            .unwrap_or_else(|| panic!("{line}"));
-        line["rows"]["world_time"] = Value::from(world_time + 1);
-        let rev = record.state_rev_after();
+            .unwrap_or_else(|| panic!("{text}"));
+        text["rows"]["world_time"] = Value::from(world_time + 1);
+        let rev = line.state_rev_after();
         expected_stderr = format!("state_rev {rev} round 1: state_hash differed");
     });
     world.expected_stderr = expected_stderr;
@@ -204,19 +204,19 @@ fn stderr_names_that_unknown_key(world: &mut World) {
 }
 
 /// Edit the stored journal line that holds round 1, and keep each line's check. `edit` gets
-/// the line as JSON and the record it reads back as.
+/// the line as JSON and the line it reads back as.
 pub(super) fn edit_round_1_line(
     world: &mut World,
-    edit: impl FnOnce(&mut Value, &spookery_engine::testing::journal::Record),
+    edit: impl FnOnce(&mut Value, &spookery_engine::testing::journal::Line),
 ) {
     use spookery_engine::testing::journal;
     let pack = host::find_pack(world);
     let path =
         journal::find_bundle(pack, "round-0001").unwrap_or_else(|err| panic!("{}", err.detail));
-    let records = journal::read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
-    let record = records
+    let journal_lines = journal::read_lines(pack).unwrap_or_else(|err| panic!("{}", err.detail));
+    let round_1_line = journal_lines
         .iter()
-        .find(|record| matches!(record, journal::Record::Change(line) if line.rounds.first().is_some_and(|round| round.round_index == 1)))
+        .find(|line| matches!(line, journal::Line::Change(change) if change.rounds.first().is_some_and(|round| round.round_index == 1)))
         .unwrap_or_else(|| panic!("no line holds round 1"));
     let mut edit = Some(edit);
     journal::edit_open_text(&path, |text| {
@@ -226,7 +226,7 @@ pub(super) fn edit_round_1_line(
             .position(|stored| stored.contains("\"start\""))
             .unwrap_or_else(|| panic!("no first line\n{text}"));
         let mut line: Value = serde_json::from_str(&lines[at]).unwrap();
-        (edit.take().unwrap())(&mut line, record);
+        (edit.take().unwrap())(&mut line, round_1_line);
         let next = serde_json::to_string(&line).unwrap();
         assert_ne!(next, lines[at]);
         lines[at] = next;
@@ -297,7 +297,7 @@ fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
         .and_then(|file| file.to_str())
         .unwrap_or("bundle")
         .to_string();
-    let records = spookery_engine::testing::journal::read_bundle(&path);
+    let lines = spookery_engine::testing::journal::read_bundle(&path);
     let mut at = None;
     spookery_engine::testing::journal::edit_open_text(&path, |text| {
         let changed = change_payload(&text);
@@ -307,12 +307,12 @@ fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
         String::from_utf8(changed).unwrap()
     });
     let at = at.unwrap_or_else(|| panic!("no line holds world_time"));
-    let spookery_engine::testing::journal::Record::Change(line) = &records[at] else {
+    let spookery_engine::testing::journal::Line::Change(change) = &lines[at] else {
         panic!("{bundle} line {at} is not a change line");
     };
-    let round = line.rounds.last().map(|round| round.round_index);
+    let round = change.rounds.last().map(|round| round.round_index);
     let round = round.unwrap_or_else(|| panic!("{bundle} line {at} holds no round"));
-    let state_rev = line.state_rev_after;
+    let state_rev = change.state_rev_after;
     world.expected_stderr = format!("state_rev {state_rev} round {round}: state_hash differed");
 }
 
@@ -393,9 +393,9 @@ fn the_operator_rebuilds_the_save(world: &mut World) {
 #[then(expr = "the save hash matches the latest checkpoint")]
 fn the_save_hash_matches_the_latest_checkpoint(world: &mut World) {
     let pack = host::find_pack(world);
-    let entries = spookery_engine::testing::journal::read_records(pack)
+    let lines = spookery_engine::testing::journal::read_lines(pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
-    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
+    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&lines)
         .unwrap_or_else(|| panic!("no checkpoint"));
     let save = fs::read(pack.join("state/save.yaml")).unwrap();
     assert_eq!(
@@ -433,9 +433,9 @@ fn the_save_is_kept(world: &mut World) {
 #[when(expr = "the checkpoint's save and snapshot are rolled back")]
 fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    let entries = spookery_engine::testing::journal::read_records(&pack)
+    let lines = spookery_engine::testing::journal::read_lines(&pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
-    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
+    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&lines)
         .unwrap_or_else(|| panic!("no checkpoint"));
     let snap = pack
         .join("state/checkpoints")
