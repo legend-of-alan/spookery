@@ -89,7 +89,7 @@ pub mod journal {
     pub use crate::hash::compute_blake2s_tagged;
     pub use crate::store::bundle::find_open as find_open_bundle;
     pub use crate::store::bundle::{list as list_bundles, read_lines};
-    pub use crate::store::journal::bundle::{gunzip_bytes, gzip_bytes};
+    pub use crate::store::journal::compression::{gunzip_bytes, gzip_bytes};
     pub use crate::store::journal::line::{find_latest_checkpoint, Line};
 
     /// Keys of every round line, such as `round-0001`, in order.
@@ -202,8 +202,9 @@ pub mod journal {
         let edited = edit(text.concat());
         let (mut text, mut encoded) = (Vec::new(), Vec::new());
         for (stored, check) in edited.split_inclusive('\n').zip(checks) {
-            let line = crate::store::journal::bundle::encode_open_line(&mut text, stored, &check);
-            encoded.extend(line.unwrap());
+            let encoded_line =
+                crate::store::journal::compression::encode_open_line(&mut text, stored, &check);
+            encoded.extend(encoded_line.unwrap());
         }
         fs::write(bundle_path, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
     }
@@ -234,8 +235,7 @@ pub mod journal {
             .unwrap_or_else(|err| panic!("{}", err.detail));
         let state_hashes = list_state_hashes(pack, &lines);
         let (first, _) = &bundle::read_texts(&bundle_file, bundle_path).unwrap()[0];
-        let start =
-            crate::store::journal::bundle::encoding::read_start(first.trim_end()).expect("a start");
+        let start = crate::store::journal::encoding::read_start(first.trim_end()).expect("a start");
         let mut tip = Tip::new(bundle_path.to_path_buf(), start);
         let mut encoded = Vec::new();
         for (mut line, state_hash) in lines.into_iter().zip(state_hashes) {
@@ -391,7 +391,7 @@ pub fn load_defs(pack: &Path) -> PackDefs {
 pub fn replay_world(pack: &Path) -> ecs::World<Save> {
     let report =
         replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
-    let yaml = std::str::from_utf8(&report.now_yaml)
+    let yaml = std::str::from_utf8(&report.replayed_yaml)
         .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
     let save = crate::store::save::parse(yaml)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));

@@ -178,11 +178,11 @@ async fn a_session_with_no_claims_and_a_checkpoint_every_round_wakes(world: &mut
     host::serve_in_process(world, &pack).await;
     advance_and_settle(world, INTERVAL).await;
     host::poll_until("the save to reach round 12", async || {
-        let now = replay_world(&pack).round_index;
-        if now == 12 {
+        let round_index = replay_world(&pack).round_index;
+        if round_index == 12 {
             Ok(())
         } else {
-            Err(now)
+            Err(round_index)
         }
     })
     .await;

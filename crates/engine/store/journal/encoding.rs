@@ -16,10 +16,10 @@ use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
 /// Where a bundle has come to: the line after it starts at this `state_rev`, `round_index` and
-/// chain, and its first round compares its presence and time with these. The default cursor is
+/// chain, and its first round compares its presence and time with these. The default position is
 /// before a bundle whose first line has not been read yet: that line states where it starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Cursor {
+pub(crate) struct Position {
     pub(crate) state_rev: u64,
     pub(crate) round_index: u64,
     pub(crate) chain: String,
@@ -29,7 +29,7 @@ pub(crate) struct Cursor {
     has_line: bool,
 }
 
-impl Cursor {
+impl Position {
     /// A bundle with no line yet, which starts at `state_rev`, `round_index` and `chain`.
     pub(crate) fn new(state_rev: u64, round_index: u64, chain: &str) -> Self {
         Self {
@@ -40,7 +40,7 @@ impl Cursor {
         }
     }
 
-    /// The line at 0-based `at` of a bundle, which follows this cursor, as a reader names it:
+    /// The line at 0-based `at` of a bundle, which follows this position, as a reader names it:
     /// its number, and the `state_rev` and round the bundle had come to before it.
     pub(crate) fn name_line(&self, at: usize) -> String {
         if self.has_line {
@@ -102,9 +102,9 @@ struct EncodedLine {
     entries: diff::Entries,
 }
 
-/// How much of a stored line a read builds. Each depth reads the same fields and moves the cursor
-/// the same way. `FullDepth` builds the rows, entries and intents too, and `HeaderDepth` only the
-/// header rows the cursor needs.
+/// How much of a stored line a read builds. Each depth reads the same fields and moves the
+/// position the same way. `FullDepth` builds the rows, entries and intents too, and `HeaderDepth`
+/// only the header rows the position needs.
 trait Depth {
     type Rows: DeserializeOwned + Default;
     type Entries: DeserializeOwned + Default;
@@ -132,7 +132,7 @@ impl Depth for FullDepth {
     }
 }
 
-/// Only what the cursor keeps, for the writer that appends to the open bundle.
+/// Only what the position keeps, for the writer that appends to the open bundle.
 struct HeaderDepth;
 
 /// The header rows of a line's rows, the others left unread.
@@ -192,7 +192,7 @@ struct DecodedLine<D: Depth> {
 
 /// The stored text of `line`, without a newline, after the one `cursor` has come to. It moves
 /// `cursor` past it. A line that does not follow `cursor` is `SCHEMA`.
-pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, Reason> {
+pub(crate) fn encode(line: &line::Line, cursor: &mut Position) -> Result<String, Reason> {
     let start = (!cursor.has_line).then(|| Start {
         rules_rev: crate::store::save::RULES_REV,
         state_rev: cursor.state_rev,
@@ -235,7 +235,7 @@ pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, R
                 }
             }
             stored.entries = change.diff.entries.clone();
-            *cursor = Cursor {
+            *cursor = Position {
                 state_rev: change.state_rev_after,
                 ..next
             };
@@ -269,9 +269,9 @@ impl From<&str> for DecodeError {
 }
 
 /// The line `text` stores, after the one `cursor` has come to, with its chain hashes filled.
-/// It moves `cursor` past it. On `Err`, `cursor` still names the line, as `Cursor::name_line`
+/// It moves `cursor` past it. On `Err`, `cursor` still names the line, as `Position::name_line`
 /// does.
-pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
+pub(crate) fn decode(text: &str, cursor: &mut Position) -> Result<line::Line, DecodeError> {
     read::<FullDepth>(text, cursor)
 }
 
@@ -287,13 +287,13 @@ fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
 
 /// Move `cursor` past the stored line `text` as `decode` does, building only the header rows of
 /// its line.
-pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
+pub(crate) fn advance(text: &str, cursor: &mut Position) -> Result<(), DecodeError> {
     read::<HeaderDepth>(text, cursor).map(drop)
 }
 
 /// The line `text` stores to depth `D`, after the one `cursor` has come to. It moves `cursor`
 /// past it.
-fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
+fn read<D: Depth>(text: &str, cursor: &mut Position) -> Result<line::Line, DecodeError> {
     if !cursor.has_line && is_other_rules_rev(text) {
         return Err(DecodeError::RulesRev);
     }
@@ -354,7 +354,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
                 chain: chain.clone(),
                 ..line::Change::default()
             };
-            *cursor = Cursor {
+            *cursor = Position {
                 state_rev: state_rev_after,
                 ..next
             };
@@ -382,10 +382,10 @@ fn is_other_rules_rev(text: &str) -> bool {
 }
 
 /// Start `cursor` at `start` when it has read no line, which only a bundle's first line states.
-fn start_bundle(start: Option<Start>, cursor: &mut Cursor) -> Result<(), DecodeError> {
+fn start_bundle(start: Option<Start>, cursor: &mut Position) -> Result<(), DecodeError> {
     match (start, cursor.has_line) {
         (Some(start), false) => {
-            *cursor = Cursor::new(start.state_rev, start.round_index, &start.chain);
+            *cursor = Position::new(start.state_rev, start.round_index, &start.chain);
             Ok(())
         }
         (None, true) => Ok(()),
@@ -406,7 +406,7 @@ pub(crate) fn is_checkpoint(text: &str) -> bool {
 /// The header rows a line with `rounds` rounds after `cursor` writes, which its text leaves out
 /// when it holds them: `state_rev` one past the line before per round, or one for a migrate, and
 /// `round_index` past each round.
-fn derive_header(cursor: &Cursor, rounds: usize) -> Vec<(&'static str, u64)> {
+fn derive_header(cursor: &Position, rounds: usize) -> Vec<(&'static str, u64)> {
     let rounds = rounds as u64;
     let mut derived = vec![("state_rev", cursor.state_rev + rounds.max(1))];
     if rounds > 0 {
@@ -415,7 +415,7 @@ fn derive_header(cursor: &Cursor, rounds: usize) -> Vec<(&'static str, u64)> {
     derived
 }
 
-fn encode_round(round: &line::Round, cursor: &mut Cursor) -> EncodedRound {
+fn encode_round(round: &line::Round, cursor: &mut Position) -> EncodedRound {
     let mut stored = EncodedRound {
         intents: round.intents.clone(),
         fast_forward: round.fast_forward,
@@ -437,7 +437,7 @@ fn encode_round(round: &line::Round, cursor: &mut Cursor) -> EncodedRound {
     stored
 }
 
-fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> line::Round {
+fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Position) -> line::Round {
     if let Some(players) = stored.presence_players {
         cursor.presence_players = players;
     }
@@ -459,13 +459,13 @@ fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> line:
     }
 }
 
-/// The cursor before the line `text`, which starts a bundle.
+/// The position before the line `text`, which starts a bundle.
 #[cfg(feature = "testing")]
-pub(crate) fn read_start(text: &str) -> Option<Cursor> {
+pub(crate) fn read_start(text: &str) -> Option<Position> {
     let start = serde_json::from_str::<DecodedLine<HeaderDepth>>(text)
         .ok()?
         .start?;
-    Some(Cursor::new(
+    Some(Position::new(
         start.state_rev,
         start.round_index,
         &start.chain,
@@ -486,20 +486,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_golden_line_encodes_back_to_its_text_and_skims_to_where_decode_reaches() {
+    fn each_golden_line_encodes_back_to_its_text_and_advances_to_where_decode_reaches() {
         for text in [
-            include_str!("../../../fixtures/round.jsonl"),
-            include_str!("../../../fixtures/migrate.json"),
+            include_str!("../../fixtures/round.jsonl"),
+            include_str!("../../fixtures/migrate.json"),
         ] {
-            let (mut read, mut skimmed) = (Cursor::default(), Cursor::default());
-            let mut write = read_start(text.lines().next().unwrap()).unwrap();
+            let (mut decoded, mut header_only) = (Position::default(), Position::default());
+            let mut encoded = read_start(text.lines().next().unwrap()).unwrap();
             for stored in text.lines() {
-                let line = decode(stored, &mut read).unwrap();
-                skim(stored, &mut skimmed).unwrap();
-                assert_eq!(skimmed, read);
-                assert_eq!(encode(&line, &mut write).unwrap(), stored);
+                let line = decode(stored, &mut decoded).unwrap();
+                advance(stored, &mut header_only).unwrap();
+                assert_eq!(header_only, decoded);
+                assert_eq!(encode(&line, &mut encoded).unwrap(), stored);
             }
-            assert_eq!(read, write);
+            assert_eq!(decoded, encoded);
         }
     }
 
@@ -510,7 +510,7 @@ mod tests {
             r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0,"chain":""}}}}"#,
             rev - 1
         );
-        let refused = decode(&older, &mut Cursor::default()).unwrap_err();
+        let refused = decode(&older, &mut Position::default()).unwrap_err();
         assert!(matches!(refused, DecodeError::RulesRev), "{older}");
         let start =
             format!(r#""start":{{"rules_rev":{rev},"state_rev":0,"round_index":0,"chain":""}}"#);
@@ -519,7 +519,8 @@ mod tests {
             (r#"{"rounds":[{}]}"#.to_string(), "start"),
             (format!("{{{start},{stamp}}}"), "checkpoint"),
         ] {
-            let Err(DecodeError::Diverged(detail)) = decode(&stored, &mut Cursor::default()) else {
+            let Err(DecodeError::Diverged(detail)) = decode(&stored, &mut Position::default())
+            else {
                 panic!("{stored} read");
             };
             assert!(detail.starts_with(field), "{detail}");

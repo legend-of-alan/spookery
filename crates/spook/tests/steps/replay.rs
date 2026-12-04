@@ -129,7 +129,7 @@ fn the_pack_bytes_are_remembered(world: &mut World) {
 fn stdout_names_the_rebuilt_save(world: &mut World) {
     let rev = replay_world(host::find_pack(world)).state_rev;
     assert!(
-        world.stdout.contains("replayed ") && world.stdout.contains("records, state_rev "),
+        world.stdout.contains("replayed ") && world.stdout.contains("lines, state_rev "),
         "{}",
         world.stdout
     );

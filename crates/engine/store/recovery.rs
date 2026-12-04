@@ -59,7 +59,7 @@ fn close_one(root: &Path, bundle_path: &Path, checkpoint: &line::Checkpoint) -> 
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");
-    let gz_bytes = journal::bundle::gzip_bytes(&bytes).map_err(refuse_io)?;
+    let gz_bytes = journal::compression::gzip_bytes(&bytes).map_err(refuse_io)?;
     fs::write(&tmp, gz_bytes).map_err(refuse_io)?;
     fsync_file(&tmp)?;
     rename(&tmp, &gz)?;
@@ -73,7 +73,7 @@ fn matches_gz(gz: &Path, text: &[u8]) -> bool {
     let Ok(bytes) = fs::read(gz) else {
         return false;
     };
-    journal::bundle::gunzip_bytes(&bytes).ok().as_deref() == Some(text)
+    journal::compression::gunzip_bytes(&bytes).ok().as_deref() == Some(text)
 }
 
 fn remove_open_bundle(bundle: &Path) -> Result<(), Reason> {
@@ -127,7 +127,7 @@ fn cut_torn_end(root: &Path) -> Result<(), Reason> {
     tracing::warn!(
         bundle_path = %bundle_path.display(),
         cut_bytes = len - end,
-        "cut a torn journal record a crash left"
+        "cut a torn journal line a crash left"
     );
     Ok(())
 }

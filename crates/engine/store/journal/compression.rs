@@ -2,14 +2,13 @@
 //! then the line deflated against the bundle text before it. A closed bundle is the gzip of its
 //! lines, without their checks, as the checkpoint that ends it proves them.
 
-pub(crate) mod encoding;
-
 use std::io::{Read, Write};
 
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
 
+use crate::store::journal::encoding;
 use crate::Reason;
 
 /// The state check a line of the open bundle stores: the first 8 bytes of the Blake2s of its

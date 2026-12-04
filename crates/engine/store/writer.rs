@@ -104,7 +104,7 @@ fn commit_line(
     let mut tip = tip::read(root, change.state_rev_before, round_index_before)
         .map_err(|error| error.reason)?;
     if let (Some(state_hash), Some(check)) = (pending.state_hash(), tip.last_check()) {
-        if journal::bundle::compute_check(tip.chain(), state_hash) != check {
+        if journal::compression::compute_check(tip.chain(), state_hash) != check {
             return Err(Reason::JournalDiverged);
         }
     }

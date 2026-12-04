@@ -29,8 +29,8 @@ use crate::Reason;
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub struct Report {
     pub state_rev: u64,
-    pub applied: u64,
-    pub now_yaml: Vec<u8>,
+    pub change_line_count: u64,
+    pub replayed_yaml: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -136,27 +136,27 @@ pub(crate) fn apply_journal(
             .unwrap_or(base_rev)
     });
     check_sequence(lines, until_state_rev, base)?;
-    let mut applied = 0u64;
-    let mut now = base_save;
+    let mut change_line_count = 0u64;
+    let mut replayed_save = base_save;
     for line in lines {
         let rev = line.state_rev_after();
         if rev <= base_rev || rev > until_state_rev {
             continue;
         }
-        now = apply_line(now, line)?;
+        replayed_save = apply_line(replayed_save, line)?;
         if line.changes_state() {
-            applied += 1;
+            change_line_count += 1;
         }
     }
-    let now_yaml = if applied == 0 {
+    let replayed_yaml = if change_line_count == 0 {
         base.to_vec()
     } else {
-        save::emit(&now)?.into_bytes()
+        save::emit(&replayed_save)?.into_bytes()
     };
     Ok(Report {
-        state_rev: now.state_rev,
-        applied,
-        now_yaml,
+        state_rev: replayed_save.state_rev,
+        change_line_count,
+        replayed_yaml,
     })
 }
 
@@ -274,16 +274,16 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
     let lines = store::bundle::read_lines(root)?;
     let base = store::bundle::read_base(root)?;
     let report = apply_journal(root, &lines, &base, Some(latest_checkpoint_ref.state_rev))?;
-    if compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
+    if compute_blake2s_tagged(&report.replayed_yaml) != latest_checkpoint_ref.state_hash {
         return Err(divergence::build_for_checkpoint(
             latest_checkpoint_ref.state_rev,
             latest_checkpoint_ref.round_index,
             "state hash differed",
         )
-        .with_replayed_bytes(report.now_yaml)
+        .with_replayed_bytes(report.replayed_yaml)
         .into());
     }
-    Ok(Some(report.now_yaml))
+    Ok(Some(report.replayed_yaml))
 }
 
 /// Whether `text`, a save at the checkpoint `state_rev` that differs from it, is a hand edit
@@ -322,17 +322,20 @@ fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, E
 fn apply_open_lines(session: session::Session<()>) -> Result<(session::Session<()>, bool), Error> {
     let lines = store::bundle::read_open_lines(session.root())?;
     let root = session.root().to_path_buf();
-    let (mut now, defs) = session.into_instance().into_parts();
-    let base_rev = now.state_rev;
+    let (mut replayed_save, defs) = session.into_instance().into_parts();
+    let base_rev = replayed_save.state_rev;
     let mut applied = false;
     for line in &lines {
         if line.state_rev_after() <= base_rev {
             continue;
         }
-        now = apply_line(now, line)?;
+        replayed_save = apply_line(replayed_save, line)?;
         applied = true;
     }
-    Ok((session::Session::from_parts(&root, now, defs)?, applied))
+    Ok((
+        session::Session::from_parts(&root, replayed_save, defs)?,
+        applied,
+    ))
 }
 
 /// Each line that moves `state_rev` up to `cap` follows the one before it, with no gap.
@@ -351,7 +354,7 @@ fn check_sequence(lines: &[line::Line], cap: u64, base_bytes: &[u8]) -> Result<(
                 divergence::Kind::Missing,
                 missing,
                 None,
-                "no journal record",
+                "no journal line",
             )
             .with_replayed_bytes(base_bytes.to_vec())
             .into());
@@ -382,25 +385,25 @@ pub(crate) fn apply_line(save: Save, line: &line::Line) -> Result<Save, Error> {
                     .with_replayed_bytes(bytes)
                     .into());
             }
-            let now = diff::apply(save, &change.diff).map_err(|_| {
+            let next_save = diff::apply(save, &change.diff).map_err(|_| {
                 divergence::build_for_change(change, "the rows do not fit the save")
             })?;
-            if now.state_rev != change.state_rev_after {
-                let written = save::emit(&now)?.into_bytes();
+            if next_save.state_rev != change.state_rev_after {
+                let written = save::emit(&next_save)?.into_bytes();
                 return Err(divergence::build_for_change(change, "state_rev differed")
                     .with_replayed_bytes(written)
                     .into());
             }
             if !change.check.is_empty() {
-                let written = save::emit(&now)?.into_bytes();
+                let written = save::emit(&next_save)?.into_bytes();
                 let state_hash = compute_blake2s_tagged(&written);
-                if journal::bundle::compute_check(&change.chain, &state_hash) != change.check {
+                if journal::compression::compute_check(&change.chain, &state_hash) != change.check {
                     return Err(divergence::build_for_change(change, "state_hash differed")
                         .with_replayed_bytes(written)
                         .into());
                 }
             }
-            Ok(now)
+            Ok(next_save)
         }
         line::Line::Checkpoint(checkpoint) => {
             let written = save::emit(&save)?.into_bytes();

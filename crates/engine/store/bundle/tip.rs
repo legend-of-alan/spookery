@@ -4,21 +4,21 @@ use std::path::{Path, PathBuf};
 
 use crate::store;
 use crate::store::journal;
-use crate::store::journal::bundle::encoding::{self, Cursor};
+use crate::store::journal::encoding;
 use crate::store::journal::line;
 use crate::Reason;
 
-/// Where the next line goes: the bundle text so far, and the cursor its lines have come to.
+/// Where the next line goes: the bundle text so far, and the position its lines have come to.
 pub(crate) struct Tip {
     pub(crate) bundle_path: PathBuf,
     text: Vec<u8>,
-    cursor: Cursor,
+    cursor: encoding::Position,
     last_check: Option<String>,
 }
 
 impl Tip {
     /// The tip of a new bundle at `bundle_path`, whose first line starts at `cursor`.
-    pub(crate) fn new(bundle_path: PathBuf, cursor: Cursor) -> Self {
+    pub(crate) fn new(bundle_path: PathBuf, cursor: encoding::Position) -> Self {
         Self {
             bundle_path,
             text: Vec::new(),
@@ -49,10 +49,10 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
             .to_string_lossy()
             .to_string();
         let (lines, _) = store::bundle::read_open_texts(&bundle, &bundle_path)?;
-        let mut cursor = Cursor::default();
+        let mut cursor = encoding::Position::default();
         let mut text = Vec::new();
         for (at, (stored, _)) in lines.iter().enumerate() {
-            encoding::skim(stored.trim_end(), &mut cursor)
+            encoding::advance(stored.trim_end(), &mut cursor)
                 .map_err(|err| store::bundle::name_line_error(&bundle, &cursor, at, err))?;
             text.extend(stored.as_bytes());
         }
@@ -77,7 +77,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
         Some(chain) => chain,
         None => store::bundle::hash_base(pack)?,
     };
-    let cursor = Cursor::new(state_rev, round_index, &chain);
+    let cursor = encoding::Position::new(state_rev, round_index, &chain);
     Ok(Tip::new(bundle_path, cursor))
 }
 
@@ -93,8 +93,8 @@ pub(crate) fn encode_lines(
     for line in lines {
         let prev = tip.cursor.chain.clone();
         let stored = encoding::encode(line, &mut tip.cursor)? + "\n";
-        let check = journal::bundle::compute_check(&tip.cursor.chain, state_hash);
-        encoded.extend(journal::bundle::encode_open_line(
+        let check = journal::compression::compute_check(&tip.cursor.chain, state_hash);
+        encoded.extend(journal::compression::encode_open_line(
             &mut tip.text,
             &stored,
             &check,
@@ -116,28 +116,28 @@ mod tests {
     #[test]
     fn a_committed_line_reads_back_with_its_chain_and_check_and_a_torn_one_is_left_out() {
         let text = include_str!("../../fixtures/round.jsonl");
-        let mut cursor = Cursor::default();
+        let mut cursor = encoding::Position::default();
         let mut decoded: Vec<line::Line> = (text.lines())
             .map(|stored| encoding::decode(stored, &mut cursor).unwrap())
             .collect();
         let start = encoding::read_start(text.lines().next().unwrap()).unwrap();
         let mut tip = Tip::new(PathBuf::new(), start);
         let mut encoded = encode_lines(&mut decoded, "blake2s:dd", &mut tip).unwrap();
-        let (lines, end) = journal::bundle::decode_open_lines(&encoded).unwrap();
+        let (lines, end) = journal::compression::decode_open_lines(&encoded).unwrap();
         assert_eq!(end, encoded.len());
         let stored: String = lines.iter().map(|(stored, _)| stored.as_str()).collect();
         assert_eq!(stored, text);
-        assert!(journal::bundle::ends_with_checkpoint(&encoded));
+        assert!(journal::compression::ends_with_checkpoint(&encoded));
         let mut unmarked = encoded.clone();
         unmarked[0] ^= 1;
-        let refused = journal::bundle::decode_open_lines(&unmarked).unwrap_err();
+        let refused = journal::compression::decode_open_lines(&unmarked).unwrap_err();
         assert!(refused.contains("checkpoint mark"), "{refused}");
         let line::Line::Change(first) = &decoded[0] else {
             panic!("not a change line");
         };
         assert_eq!(
             lines[0].1,
-            journal::bundle::compute_check(&first.chain, "blake2s:dd")
+            journal::compression::compute_check(&first.chain, "blake2s:dd")
         );
         assert!(
             encoded.len() < text.len(),
@@ -146,10 +146,10 @@ mod tests {
             text.len()
         );
         encoded.extend(br#"{"torn":"#);
-        let (torn, end) = journal::bundle::decode_open_lines(&encoded).unwrap();
+        let (torn, end) = journal::compression::decode_open_lines(&encoded).unwrap();
         assert_eq!((torn.len(), end), (3, encoded.len() - 8));
         let last = encoded.len() - 9;
         encoded[last] ^= 0xff;
-        assert!(journal::bundle::decode_open_lines(&encoded[..encoded.len() - 8]).is_err());
+        assert!(journal::compression::decode_open_lines(&encoded[..encoded.len() - 8]).is_err());
     }
 }

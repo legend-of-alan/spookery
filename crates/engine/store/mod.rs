@@ -1,5 +1,6 @@
-//! Save file, journal, session tape, pack lock, recovery, and the writer that commits the save and
-//! journal.
+//! The journal's bundle files, the save file, the session tape, the pack lock, recovery after a
+//! crash, durable writes, the writer that commits the save and journal, and the save and journal
+//! types, including what a verification did not play the same way again.
 
 pub(crate) mod bundle;
 pub(crate) mod durability;

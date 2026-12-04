@@ -17,7 +17,7 @@ use crate::Reason;
 #[derive(Debug)]
 pub struct Report {
     pub state_rev: u64,
-    pub applied: u64,
+    pub change_line_count: u64,
     /// The first and last round that ran under a pack the files no longer hash to, so verify
     /// did not play them again. Full verify fills it.
     pub unplayed_rounds: Option<(u64, u64)>,
@@ -44,7 +44,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         check_save(pack, &lines, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
-            applied: 0,
+            change_line_count: 0,
             unplayed_rounds: None,
             unverified_rounds: None,
         });
@@ -66,7 +66,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         check_bundle_starts(pack, &base, &bundles)?;
         check_save(pack, &lines, &base)?;
     }
-    let tip = save::parse_bytes(&report.now_yaml)?;
+    let tip = save::parse_bytes(&report.replayed_yaml)?;
     let check_from_rev = if loader::hash(pack)? == tip.pack_rev {
         verify_rounds(pack, replay_base)?
     } else {
@@ -74,7 +74,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     };
     Ok(Report {
         state_rev: report.state_rev,
-        applied: report.applied,
+        change_line_count: report.change_line_count,
         unplayed_rounds: stretch::find_round_span(&lines, |change| {
             change.state_rev_after <= check_from_rev
         }),
@@ -92,7 +92,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
         check_save(pack, &lines, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
-            applied: 0,
+            change_line_count: 0,
             unplayed_rounds: None,
             unverified_rounds: None,
         });
@@ -104,7 +104,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let tip = save::parse_bytes(&end)?;
     Ok(Report {
         state_rev: tip.state_rev,
-        applied: last_bundle_lines
+        change_line_count: last_bundle_lines
             .iter()
             .filter(|line| line.changes_state())
             .count() as u64,
@@ -291,14 +291,14 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
 }
 
 fn replay_bundle(start: &[u8], lines: &[line::Line]) -> Result<Vec<u8>, replay::Error> {
-    let mut now = save::parse_bytes(start)?;
+    let mut replayed_save = save::parse_bytes(start)?;
     let mut changed = false;
     for line in lines {
-        now = replay::apply_line(now, line)?;
+        replayed_save = replay::apply_line(replayed_save, line)?;
         changed |= line.changes_state();
     }
     if changed {
-        Ok(save::emit(&now)?.into_bytes())
+        Ok(save::emit(&replayed_save)?.into_bytes())
     } else {
         Ok(start.to_vec())
     }
