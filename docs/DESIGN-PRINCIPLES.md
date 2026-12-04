@@ -10,6 +10,7 @@ How Spookery should be built, for design discussions, refactors and reviews. The
 - **A file reads top-down.** Put the public entry point first and the helpers below it, in the order they're called. Group code by the job it does, with the structs and functions of one job together.
 - **Use the words people already know.** Good code reads the way people expect, like WASD in a game. Names follow [Naming](STYLE-GUIDE.md#naming).
 - **Errors and invariants.** Return a `Result` for anything a pack, save, player or GM can get wrong, and keep `expect` for broken internal invariants, which are bugs.
+- **Fix the cause.** When something fails, find out why and fix that cause.
 
 ## Architecture and state
 
@@ -30,7 +31,6 @@ How Spookery should be built, for design discussions, refactors and reviews. The
 - **Scenario first.** Write the BDD scenario that describes what a player, GM or pack author sees, then the code. Scenarios test behavior, so they stay green through a refactor.
 - **Test it once.** Each behavior gets one test, at the layer where a player, GM or pack author sees it. [Testing](TESTING-PRINCIPLES.md) has the details.
 - **Use the real path.** Tests should use the same code path as the real program. Fix the test or the design when a test wants a shorter path.
-- **Fix the cause.** When something fails, find out why and fix that cause.
 
 ## Performance and builds
 

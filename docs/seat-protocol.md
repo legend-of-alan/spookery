@@ -635,8 +635,8 @@ The MCP endpoint answers with an HTTP status before any seat: 400 for an `MCP-Pr
 ## Compatibility
 
 - A client ignores a body `kind` and a field it does not know.
-- Changes only add. A field never changes meaning, and a new meaning gets a new name.
-- The hello announces `version` and the commands. A command is removed only after one release of being marked as going away. Version 11 has no such command and no marker yet. The marker is added to the hello before the first command needs it.
+- Spookery is pre-release, so the protocol keeps one shape. A breaking change bumps `version`, replaces the recorded session and keeps no alias for the old shape.
+- The hello announces `version` and the commands.
 - Version 2 broke version 1 once, on purpose: clocks left the wire with world clocks. `clocks` left `view` and `resume`, `pause` left `status`, `PAUSED_CLOCK` left the refusal codes, and `view.status` became `view.cant_act`. `view.world_meters` was added. The session recorded against version 1 was replaced by one recorded against version 2.
 - Version 2 dropped one field before any release, on purpose: `CHOOSE_PC` no longer lists the open PCs in `detail`, since the hello's `open` already does, so `detail` is always a string. The version stayed 2 because no build had shipped.
 - Version 2 renamed two things before any release, on purpose, when game time became ticks: an exit's `minutes` became `ticks`, and the changed key `live_acts_this_hour` became `live_acts_this_window`. The recording took the docks pack's new `pack_rev` with them. The version stayed 2 because no build had shipped.
