@@ -8,18 +8,22 @@ use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::rules::gate;
 use crate::Reason;
-use spookery_protocol::{Outcome, Roll};
+use spookery_protocol::Roll;
 
 /// `total` against `success_at`, with an optional lower band.
 /// `total >= success_at` is success. `partial_at <= total < success_at` is partial.
 /// Anything lower, and any binary roll, is a miss.
-pub(crate) fn classify(total: i64, success_at: i64, partial_at: Option<i64>) -> Outcome {
+pub(crate) fn classify(
+    total: i64,
+    success_at: i64,
+    partial_at: Option<i64>,
+) -> spookery_protocol::Outcome {
     if total >= success_at {
-        Outcome::Success
+        spookery_protocol::Outcome::Success
     } else if partial_at.is_some_and(|band| total >= band) {
-        Outcome::Partial
+        spookery_protocol::Outcome::Partial
     } else {
-        Outcome::Miss
+        spookery_protocol::Outcome::Miss
     }
 }
 
@@ -125,7 +129,7 @@ fn build_block_bytes(seed: &[u8; 32], block: usize) -> [u8; 32] {
 
 #[cfg(test)]
 mod tests {
-    use super::{classify, read_face, Outcome};
+    use super::{classify, read_face};
 
     fn build_seed(words: &[u32]) -> [u8; 32] {
         let mut seed = [0u8; 32];
@@ -152,9 +156,9 @@ mod tests {
 
     #[test]
     fn classification_meets_every_bar() {
-        let success = Outcome::Success;
-        let partial = Outcome::Partial;
-        let miss = Outcome::Miss;
+        let success = spookery_protocol::Outcome::Success;
+        let partial = spookery_protocol::Outcome::Partial;
+        let miss = spookery_protocol::Outcome::Miss;
         let cases = [
             (10, 10, None, success),
             (9, 10, None, miss),
