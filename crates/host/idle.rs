@@ -12,16 +12,18 @@ use super::host::Request;
 
 const STAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
 
-/// Wakes the host every `round_every_real_seconds`. Each restart from the
-/// host starts the wait again.
+/// Wakes the host every `period`. The first wait is `timer`.
+/// Each restart from the host starts the wait again.
 pub(super) async fn run(
     tx: Sender<Request>,
     mut restart: watch::Receiver<u64>,
-    round_every_real_seconds: u64,
+    period: Duration,
+    timer: tokio::time::Sleep,
 ) {
+    let mut timer = std::pin::pin!(timer);
     loop {
         tokio::select! {
-            _ = tokio::time::sleep(Duration::from_secs(round_every_real_seconds)) => {
+            _ = &mut timer => {
                 if tx.send(Request::Wake).is_err() {
                     break;
                 }
@@ -32,6 +34,7 @@ pub(super) async fn run(
                 }
             }
         }
+        timer.set(tokio::time::sleep(period));
     }
 }
 
