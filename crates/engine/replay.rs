@@ -266,7 +266,7 @@ pub(crate) fn apply_journal(
         if rev <= base_rev || rev > until_state_rev {
             continue;
         }
-        now = apply_record(now, record)?;
+        now = apply_line(now, record)?;
         if record.changes_state() {
             applied += 1;
         }
@@ -303,7 +303,7 @@ pub(crate) fn open(root: &Path) -> Result<session::Session<()>, Error> {
 fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
     let root = session.root();
     let base = store::bundle::read_base(root)?;
-    store::bundle::read_checked_records(root, &base).map_err(|error| error.reason)?;
+    store::bundle::read_checked_lines(root, &base).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
         let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
@@ -331,7 +331,7 @@ fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
 /// The journal tip in memory: the session on `save.yaml`, checked, with the open bundle's
 /// records past it put in, and the tip checked when any was. Writes nothing.
 pub(crate) fn open_tip(root: &Path) -> Result<session::Session<()>, Error> {
-    let (session, applied) = apply_open_records(open(root)?)?;
+    let (session, applied) = apply_open_lines(open(root)?)?;
     if applied {
         let has_round = store::bundle::has_round(root, session.world().round_index)?;
         save::reconciliation::run(session.defs(), session.world(), has_round)?;
@@ -355,7 +355,7 @@ pub(crate) fn open_tip_unchecked(root: &Path) -> Result<session::Session<()>, Er
     let bytes = save::file::read_bytes(&root.join(save::FILE))?;
     let defs = Arc::new(loader::run(root)?);
     let session = session::Session::from_parts(root, save::parse_bytes(&bytes)?, defs)?;
-    Ok(apply_open_records(session)?.0)
+    Ok(apply_open_lines(session)?.0)
 }
 
 /// The latest checkpoint's save, replayed from the journal, when `save.yaml` should hold it and
@@ -392,7 +392,7 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
         Err(Reason::NotInSpec) => {}
         Err(reason) => return Err(reason.into()),
     }
-    let records = store::bundle::read_records(root)?;
+    let records = store::bundle::read_lines(root)?;
     let base = store::bundle::read_base(root)?;
     let report = apply_journal(root, &records, &base, Some(latest_checkpoint_ref.state_rev))?;
     if compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
@@ -412,7 +412,7 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
 /// came before it put the checkpoint back. Putting that line's rows in gives the same save from
 /// `text` as from the checkpoint.
 fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, Error> {
-    let records = store::bundle::read_records(root)?;
+    let records = store::bundle::read_lines(root)?;
     let migrate_line = records.iter().find_map(|record| match record {
         line::Line::Change(line)
             if line.state_rev_before == state_rev && line.rounds.is_empty() =>
@@ -440,10 +440,10 @@ fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, E
 
 /// `session` with the rows of each record in the open bundle past its save put in. The second
 /// value is whether any record was.
-fn apply_open_records(
+fn apply_open_lines(
     session: session::Session<()>,
 ) -> Result<(session::Session<()>, bool), Error> {
-    let records = store::bundle::read_open_records(session.root())?;
+    let records = store::bundle::read_open_lines(session.root())?;
     let root = session.root().to_path_buf();
     let (mut now, defs) = session.into_instance().into_parts();
     let base_rev = now.state_rev;
@@ -452,7 +452,7 @@ fn apply_open_records(
         if record.state_rev_after() <= base_rev {
             continue;
         }
-        now = apply_record(now, record)?;
+        now = apply_line(now, record)?;
         applied = true;
     }
     Ok((session::Session::from_parts(&root, now, defs)?, applied))
@@ -496,7 +496,7 @@ fn check_sequence(records: &[line::Line], cap: u64, base_bytes: &[u8]) -> Result
 
 /// `save` with `record` replayed: a change line's rows put in and its `state_rev` checked, and on a
 /// line of the open bundle its state check, or a checkpoint's hash checked. No rule runs.
-pub(crate) fn apply_record(save: Save, record: &line::Line) -> Result<Save, Error> {
+pub(crate) fn apply_line(save: Save, record: &line::Line) -> Result<Save, Error> {
     match record {
         line::Line::Change(record) => {
             if save.state_rev != record.state_rev_before {

@@ -49,17 +49,17 @@ fn find_base(pack: &Path) -> &'static str {
 
 /// Parse every complete record. A torn last line is left unread. The chain is not checked.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn read_records(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
-    Ok(flatten_bundles(read_bundle_records(pack)?))
+pub fn read_lines(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
+    Ok(flatten_bundles(read_bundle_lines(pack)?))
 }
 
 /// Read the bundles and check that each one starts at the chain the one before it ends at, the
 /// first at the hash of `base`.
-pub(crate) fn read_checked_records(
+pub(crate) fn read_checked_lines(
     pack: &Path,
     base: &[u8],
 ) -> Result<Vec<line::Line>, journal::Error> {
-    let bundles = read_bundle_records(pack)?;
+    let bundles = read_bundle_lines(pack)?;
     check_chain(base, &bundles)?;
     Ok(flatten_bundles(bundles))
 }
@@ -106,14 +106,14 @@ pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, journal::
         line::Line::Change(line) => !line.rounds.is_empty(),
         line::Line::Checkpoint(_) => false,
     };
-    let has_open_round = read_open_records(pack)?.iter().any(is_round);
+    let has_open_round = read_open_lines(pack)?.iter().any(is_round);
     Ok(checkpoint_ref.is_some_and(|latest| latest.round_index > 0)
         || has_open_round
         || round_index > 0)
 }
 
 /// Records in the open bundle. Closed bundles stay unread.
-pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
+pub(crate) fn read_open_lines(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
     let Some(path) = find_open(pack) else {
         return Ok(Vec::new());
     };
@@ -131,7 +131,7 @@ fn hash_base(pack: &Path) -> Result<String, journal::Error> {
 }
 
 /// Records in each bundle, in file order. A torn end is not included.
-pub(crate) fn read_bundle_records(
+pub(crate) fn read_bundle_lines(
     pack: &Path,
 ) -> Result<Vec<(String, Vec<line::Line>)>, journal::Error> {
     let mut out = Vec::new();
@@ -147,7 +147,7 @@ pub(crate) fn read_bundle_records(
 pub(crate) fn read_one(bundle: &str, path: &Path) -> Result<Vec<line::Line>, journal::Error> {
     let mut cursor = Cursor::default();
     let mut records = Vec::new();
-    for (at, (stored, check)) in read_bundle_lines(bundle, path)?.into_iter().enumerate() {
+    for (at, (stored, check)) in read_bundle_texts(bundle, path)?.into_iter().enumerate() {
         let mut record = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
         if let line::Line::Change(line) = &mut record {
             line.check = check;
@@ -159,12 +159,12 @@ pub(crate) fn read_one(bundle: &str, path: &Path) -> Result<Vec<line::Line>, jou
 
 /// The stored lines of the bundle `bundle` at `path`, each with its newline and its state check,
 /// which is empty in a closed bundle. A torn end is not included.
-pub(crate) fn read_bundle_lines(
+pub(crate) fn read_bundle_texts(
     bundle: &str,
     path: &Path,
 ) -> Result<Vec<(String, String)>, journal::Error> {
     if bundle.ends_with(OPEN) {
-        return Ok(read_open_lines(bundle, path)?.0);
+        return Ok(read_open_texts(bundle, path)?.0);
     }
     let bytes = read_file(path)?;
     let undecoded = || {
@@ -185,7 +185,7 @@ pub(crate) fn read_bundle_lines(
 }
 
 /// The lines of the open bundle at `path`, and the byte length of those that are whole.
-pub(crate) fn read_open_lines(
+pub(crate) fn read_open_texts(
     bundle: &str,
     path: &Path,
 ) -> Result<(Vec<(String, String)>, usize), journal::Error> {

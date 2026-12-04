@@ -48,7 +48,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
             .unwrap_or_default()
             .to_string_lossy()
             .to_string();
-        let (lines, _) = store::bundle::read_open_lines(&bundle, &path)?;
+        let (lines, _) = store::bundle::read_open_texts(&bundle, &path)?;
         let mut cursor = Cursor::default();
         let mut text = Vec::new();
         for (at, (stored, _)) in lines.iter().enumerate() {

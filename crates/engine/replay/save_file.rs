@@ -44,7 +44,7 @@ pub(crate) fn read(pack: &Path) -> Result<Option<SaveFile>, Vec<Diagnostic>> {
     let Some(save::file::Contents { bytes, save }) = save::file::read(pack)? else {
         return Ok(None);
     };
-    let open_lines = bundle::read_open_records(pack);
+    let open_lines = bundle::read_open_lines(pack);
     let later_lines: Vec<&line::Change> = (open_lines.as_deref().unwrap_or_default().iter())
         .filter(|line| line.state_rev_after() > save.state_rev)
         .filter_map(|line| match line {

@@ -61,7 +61,7 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
         ..line::Change::default()
     };
     session::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
-    let records = bundle::read_records(pack).map_err(|error| error.reason)?;
+    let records = bundle::read_lines(pack).map_err(|error| error.reason)?;
     let base = bundle::read_base(pack)?;
     let unverified_rounds = verification::read_unverified_rounds(pack, &records, &base)?;
     Ok(Report { unverified_rounds })

@@ -37,7 +37,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         return Err(replay::Error::Reason(Reason::NotInSpec));
     }
     let base = bundle::read_base(pack)?;
-    let bundles = bundle::read_bundle_records(pack)?;
+    let bundles = bundle::read_bundle_lines(pack)?;
     let journal_entries = bundle::flatten_bundles(bundles.clone());
     if journal_entries.is_empty() && from.is_none() {
         check_save(pack, &journal_entries, &base)?;
@@ -84,7 +84,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
 /// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
 pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let base = bundle::read_base(pack)?;
-    let bundles = bundle::read_bundle_records(pack)?;
+    let bundles = bundle::read_bundle_lines(pack)?;
     bundle::check_chain(&base, &bundles)?;
     let journal_entries = bundle::flatten_bundles(bundles.clone());
     let Some((start, records)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
@@ -293,7 +293,7 @@ fn replay_bundle(start: &[u8], records: &[line::Line]) -> Result<Vec<u8>, replay
     let mut now = save::parse_bytes(start)?;
     let mut changed = false;
     for record in records {
-        now = replay::apply_record(now, record)?;
+        now = replay::apply_line(now, record)?;
         changed |= record.changes_state();
     }
     if changed {

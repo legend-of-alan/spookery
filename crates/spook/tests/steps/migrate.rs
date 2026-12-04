@@ -243,7 +243,7 @@ fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
 /// Reads the shop's lamp oil from the last change line of the journal.
 #[then(expr = "the last change line records the shop's lamp oil at {int}")]
 fn the_last_change_line_records_lamp_oil(world: &mut World, count: u32) {
-    let records = journal::read_records(host::find_pack(world))
+    let records = journal::read_lines(host::find_pack(world))
         .unwrap_or_else(|err| panic!("{}", err.detail));
     let line = (records.iter().rev())
         .find_map(|record| match record {

@@ -213,7 +213,7 @@ pub(super) fn edit_round_1_line(
     let pack = host::find_pack(world);
     let path =
         journal::find_bundle(pack, "round-0001").unwrap_or_else(|err| panic!("{}", err.detail));
-    let records = journal::read_records(pack).unwrap_or_else(|err| panic!("{}", err.detail));
+    let records = journal::read_lines(pack).unwrap_or_else(|err| panic!("{}", err.detail));
     let record = records
         .iter()
         .find(|record| matches!(record, journal::Line::Change(line) if line.rounds.first().is_some_and(|round| round.round_index == 1)))
@@ -393,7 +393,7 @@ fn the_operator_rebuilds_the_save(world: &mut World) {
 #[then(expr = "the save hash matches the latest checkpoint")]
 fn the_save_hash_matches_the_latest_checkpoint(world: &mut World) {
     let pack = host::find_pack(world);
-    let entries = spookery_engine::testing::journal::read_records(pack)
+    let entries = spookery_engine::testing::journal::read_lines(pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
     let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
         .unwrap_or_else(|| panic!("no checkpoint"));
@@ -433,7 +433,7 @@ fn the_save_is_kept(world: &mut World) {
 #[when(expr = "the checkpoint's save and snapshot are rolled back")]
 fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    let entries = spookery_engine::testing::journal::read_records(&pack)
+    let entries = spookery_engine::testing::journal::read_lines(&pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
     let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
         .unwrap_or_else(|| panic!("no checkpoint"));

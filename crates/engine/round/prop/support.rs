@@ -211,7 +211,7 @@ pub(crate) fn verify_every_round(
     rounds: usize,
 ) -> Result<Vec<line::Round>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
-    let entries = bundle::read_records(pack)
+    let entries = bundle::read_lines(pack)
         .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
     let base = bundle::read_base(pack).map_err(|err| fail(err.to_string()))?;
     replay::apply_journal(pack, &entries, &base, None).map_err(|err| fail(err.to_string()))?;

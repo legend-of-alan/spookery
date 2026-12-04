@@ -303,7 +303,7 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         durability::injected_fault::arm(".jsonl.gz.tmp");
         play_round(&mut session, 1);
-        let open_records = crate::store::bundle::read_open_records(&root).unwrap();
+        let open_records = crate::store::bundle::read_open_lines(&root).unwrap();
         let round_rev = open_records.iter().rev().find_map(|record| match record {
             crate::store::journal::line::Line::Change(record) => Some(record.state_rev_after),
             crate::store::journal::line::Line::Checkpoint(_) => None,
@@ -316,7 +316,7 @@ mod tests {
         assert!(!root.join("state/journal/bundle-0000.jsonl.gz").is_file());
 
         play_round(&mut session, 2);
-        let bundles = crate::store::bundle::read_bundle_records(&root).unwrap();
+        let bundles = crate::store::bundle::read_bundle_lines(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         for (bundle, records) in &bundles {
             let checkpoints = records
@@ -341,13 +341,13 @@ mod tests {
 
         durability::injected_fault::arm("save.yaml.tmp");
         play_round(&mut session, 2);
-        let open_records = crate::store::bundle::read_open_records(&root).unwrap();
+        let open_records = crate::store::bundle::read_open_lines(&root).unwrap();
         let checkpoint =
             crate::store::journal::line::find_latest_checkpoint(&open_records).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         play_round(&mut session, 3);
-        let bundles = crate::store::bundle::read_bundle_records(&root).unwrap();
+        let bundles = crate::store::bundle::read_bundle_lines(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         let (first_bundle, first_entries) = &bundles[0];
         let (second_bundle, second_entries) = &bundles[1];

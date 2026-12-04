@@ -342,7 +342,7 @@ pub(crate) fn append_gm_notes(pack: &Path, notes: &str) {
 
 /// The actors whose player `wait` is in that round.
 pub(crate) fn list_player_waits(pack: &Path, key: &str) -> Vec<String> {
-    let text = spookery_engine::testing::journal::read_record_line(pack, key)
+    let text = spookery_engine::testing::journal::read_line_text(pack, key)
         .unwrap_or_else(|err| panic!("read {key}: {}", err.detail));
     let line: Value =
         serde_json::from_str(text.trim_end()).unwrap_or_else(|err| panic!("{key}: {err}"));

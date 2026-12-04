@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{apply_record, Error};
+use super::{apply_line, Error};
 use crate::game::Save;
 use crate::loader;
 use crate::session;
@@ -124,7 +124,7 @@ pub(crate) fn find(
     };
     for record in lines_before.iter().rev() {
         if record.state_rev_after() > save.state_rev {
-            save = apply_record(save, record)?;
+            save = apply_line(save, record)?;
         }
     }
     lines.reverse();
