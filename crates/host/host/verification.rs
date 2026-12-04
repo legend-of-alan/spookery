@@ -11,10 +11,8 @@ use super::{Host, Request};
 
 impl Host {
     /// Start the verification of the lines past the last verified one on its own thread, unless
-    /// one runs.
+    /// one started whose verdict is not yet recorded.
     pub(super) fn start_verification(&mut self) {
-        let finished = (self.verification_thread).take_if(|thread| thread.is_finished());
-        self.join_verification_thread(finished);
         if self.verification_thread.is_some() {
             return;
         }
@@ -32,7 +30,8 @@ impl Host {
     /// Record a verification that has run, and say on the host console when it failed. Play goes
     /// on either way.
     pub(super) fn record_verification(&mut self, verdict: verifier::Verdict) {
-        self.verification_thread = None;
+        let verification_thread = self.verification_thread.take();
+        self.join_verification_thread(verification_thread);
         match self.session.record_verification(verdict) {
             Ok(Some(failure)) => self.report_verification_failure(&failure),
             Ok(None) => {}
@@ -67,5 +66,50 @@ impl Host {
     fn report_verification_not_run(&mut self, reason: &str) {
         let _ = writeln!(self.out, "verification not run: {reason}");
         let _ = self.out.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::mpsc;
+
+    use spookery_engine::{testing, Presence};
+    use tokio::sync::watch;
+
+    use super::{Host, Request};
+
+    #[test]
+    fn a_finished_verification_thread_stays_until_its_verdict_is_recorded() {
+        let pack = testing::copy_pack("docks", "one-verification");
+        testing::append(&pack.join("pack.yaml"), "checkpoint_every: 1\n");
+        testing::match_save_to_pack(&pack);
+        let mut session = testing::resume(&pack);
+        let wall = session.world().last_round_at.clone();
+        session.play(&Presence::default(), &wall).unwrap();
+        let (requests, rx) = mpsc::channel();
+        let (idle, _idle_rx) = watch::channel(0);
+        let mut host = Host::new(session, idle, requests, Box::new(std::io::sink()));
+
+        host.start_verification();
+        let thread = host.verification_thread.as_ref().expect("a thread started");
+        while !thread.is_finished() {
+            std::thread::yield_now();
+        }
+        let thread_id = thread.thread().id();
+        let Ok(Request::RecordVerification(verdict)) = rx.try_recv() else {
+            panic!("the verification sent no verdict");
+        };
+        host.start_verification();
+        let stored_id = host
+            .verification_thread
+            .as_ref()
+            .map(|thread| thread.thread().id());
+        assert_eq!(stored_id, Some(thread_id));
+
+        host.record_verification(verdict);
+        assert!(host.verification_thread.is_none());
+        drop(host);
+        let _ = fs::remove_dir_all(&pack);
     }
 }

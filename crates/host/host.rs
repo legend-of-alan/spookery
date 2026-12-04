@@ -96,7 +96,8 @@ pub(crate) struct Host {
     tool_call: Option<(ConnId, Vec<ServerMessage>)>,
     /// Where a verification thread sends its result.
     requests: Sender<Request>,
-    /// The verification thread, while one runs. The host starts at most one.
+    /// The verification thread, from its start until its verdict is recorded. The host starts
+    /// at most one.
     verification_thread: Option<std::thread::JoinHandle<()>>,
     out: Box<dyn Write>,
 }
@@ -515,14 +516,19 @@ impl Host {
         let _ = self.out.flush();
     }
 
-    /// Plays the idle rounds due while every seat is empty. A claim whose connection dropped still
-    /// seats its player.
+    /// Plays the idle rounds due while every seat is empty, and starts a verification when one of
+    /// them committed a checkpoint. A claim whose connection dropped still seats its player.
     fn wake(&mut self) -> Result<(), Reason> {
         if !self.seats.claims.is_empty() || self.seats.gm.is_some() {
             return Ok(());
         }
-        if idle::play_if_due(&mut self.session)? {
+        let world_time_before = self.session.world().world_time;
+        let checkpoint_committed = idle::play_if_due(&mut self.session)?;
+        if self.session.world().world_time != world_time_before {
             self.restart_idle_timer();
+        }
+        if checkpoint_committed {
+            self.start_verification();
         }
         Ok(())
     }
