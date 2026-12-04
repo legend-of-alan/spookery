@@ -1,5 +1,5 @@
-//! The change between two saves, as a journal line records it: read from the save, compared
-//! between two saves, and put back in.
+//! The rows and entries that differ between two saves, as a journal line stores them: read from
+//! the save, compared between two saves, and put back in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,8 +16,8 @@ pub(crate) type Rows = BTreeMap<String, serde_json::Value>;
 /// off. A row left with no entry is taken off.
 pub(crate) type Entries = BTreeMap<String, BTreeMap<String, serde_json::Value>>;
 
-/// The change between two saves: the rows a journal line records whole, and the entries of each
-/// row that changed only in some of them.
+/// The rows and entries that differ between two saves: the rows a journal line stores whole, and
+/// the entries of each row that differs only in some of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Diff {
     pub rows: Rows,

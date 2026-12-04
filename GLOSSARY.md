@@ -280,6 +280,9 @@ A **line** that holds the **rows** its rounds or its migrate changed.
 One key of the **save**, such as `meters.briar` or `round_index`, and its value.
 _Avoid_: delta
 
+**Diff**:
+The **rows**, and the entries of rows, that differ between two **saves**, as a **change line** stores them.
+
 **Pending line**:
 The rounds a **session** has played and not yet **committed**.
 

@@ -227,7 +227,7 @@ fn render_entity(entity_id: &entity::Id) -> String {
 }
 
 /// One meter an entity lists that the pack no longer gives it.
-pub(crate) struct DroppedMeter {
+pub(crate) struct StaleMeter {
     pub(crate) id: String,
     pub(crate) entity_id: entity::Id,
 }
@@ -240,10 +240,10 @@ pub(crate) struct AddedMeter {
 }
 
 /// Meters an entity lists that the pack no longer gives it.
-pub(crate) fn find_stale_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<DroppedMeter> {
+pub(crate) fn find_stale_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Vec<StaleMeter> {
     list_saved_meters(world)
         .filter(|(entity_id, id, _)| defs.get_meter_def(entity_id, id).is_none())
-        .map(|(entity_id, id, _)| DroppedMeter {
+        .map(|(entity_id, id, _)| StaleMeter {
             id: id.to_string(),
             entity_id: entity_id.clone(),
         })

@@ -21,10 +21,10 @@ pub(crate) fn run(
     pack_rev: String,
 ) -> Result<(), Reason> {
     let stale_modifiers = find_stale_modifiers(defs, world).into_iter();
-    let dropped: Vec<(entity::Id, String)> = stale_modifiers
+    let stale_ids: Vec<(entity::Id, String)> = stale_modifiers
         .map(|(entity_id, id, _)| (entity_id.clone(), id.to_string()))
         .collect();
-    for (entity_id, id) in &dropped {
+    for (entity_id, id) in &stale_ids {
         (world.get_mut::<Modifier>(entity_id)).set(id, None)?;
     }
     for meter in find_stale_meters(defs, world) {
