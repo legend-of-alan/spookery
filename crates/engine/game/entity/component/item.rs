@@ -1,10 +1,11 @@
 //! Item counts, and the rule for shifting one, the same on every entity that holds items.
 
-use crate::game::change::{Change, ChangeValue};
-use crate::game::component::WieldedItem;
+use crate::game::change::Change;
 use crate::game::ecs;
-use crate::game::{component, entity};
+use crate::game::entity::component::{self, WieldedItem};
+use crate::game::pack_defs::entity;
 use crate::Reason;
+use spookery_protocol::ChangeValue;
 
 /// An item: how many of it an entity holds.
 pub struct Item;

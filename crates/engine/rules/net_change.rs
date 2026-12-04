@@ -3,13 +3,14 @@
 use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 
-use crate::game::change::{self, Change, ChangeValue};
-use crate::game::component::Meter;
+use crate::game::change::{self, Change};
 use crate::game::ecs;
+use crate::game::entity::component::Meter;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::rules::{meter, modifier};
 use crate::Reason;
+use spookery_protocol::ChangeValue;
 
 /// The changes since the last take, one per key from its first value to its last, less the
 /// keys that came back to where they were, in key order. A meter reads as rules read it,
@@ -71,10 +72,9 @@ fn build_meter_change(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity;
-    use crate::game::component::Modifier;
+    use crate::game::entity::component::Modifier;
     use crate::game::pack_defs;
-    use crate::game::pack_defs::entity::ActorId;
+    use crate::game::pack_defs::entity::{self, ActorId};
     use crate::testing;
 
     #[test]

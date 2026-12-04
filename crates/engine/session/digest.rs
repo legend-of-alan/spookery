@@ -1,7 +1,7 @@
 //! The host's digest text: rows for the effects of played or journaled rounds, then meter rows.
 
-use crate::entity;
-use crate::game::component;
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::round;
 use crate::rules::effect::{self, Effect};
 use crate::rules::meter;

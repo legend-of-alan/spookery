@@ -4,11 +4,14 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::change::{self, Change, ChangeValue};
+use crate::game::change::{self, Change};
 use crate::game::ecs;
-use crate::game::{component, entity, Save};
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
+use crate::game::Save;
 use crate::intent::Target;
 use crate::Reason;
+use spookery_protocol::ChangeValue;
 
 /// How many times an actor has acted, and the action they are still on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

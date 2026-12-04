@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use crate::game::change::Change;
-use crate::game::component::{self, build_text_value, Item};
 use crate::game::ecs;
-use crate::game::entity;
+use crate::game::entity::component::{self, build_text_value, Item};
+use crate::game::pack_defs::entity;
 use crate::Reason;
 
 /// The item an actor wields, which they must hold.

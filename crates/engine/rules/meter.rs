@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::entity;
-use crate::game::component::Meter;
 use crate::game::ecs;
+use crate::game::entity::component::Meter;
 use crate::game::pack_defs;
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::rules::modifier;

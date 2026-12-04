@@ -1,15 +1,15 @@
 //! Pick the rule a verb runs, then admit it or refuse it with a reason.
 
 use serde::{Deserialize, Serialize};
-use spookery_protocol::is_named;
+use spookery_protocol::{is_named, ItemStack};
 
-use crate::entity;
 use crate::game::ecs;
+use crate::game::entity::component;
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::rule::{Rule, Scope, TargetKind};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{component, Presence, Save};
+use crate::game::{Presence, Save};
 use crate::intent::{Intent, Source, Target};
 use crate::rules::cond;
 use crate::rules::context::Context;
@@ -262,7 +262,7 @@ pub(crate) fn list_ids(
     let Ok(view) = perceive::build_view(defs, world, presence, actor_id) else {
         return Vec::new();
     };
-    let name_item = |item: perceive::ItemStack| NamedId::new(&item.id, item.name);
+    let name_item = |item: ItemStack| NamedId::new(&item.id, item.name);
     let mut ids: Vec<NamedId> = view.items_carried.into_iter().map(name_item).collect();
     ids.push(NamedId::new(&view.place.place_id, view.place.name));
     let actors = view.visible_actor_ids.iter().zip(view.actor_names);

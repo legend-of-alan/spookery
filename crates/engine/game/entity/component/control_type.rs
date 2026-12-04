@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::game::ecs;
-use crate::game::{component, entity};
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::Reason;
 
 /// Who controls an actor: a player, for a PC, or the engine, for an NPC.

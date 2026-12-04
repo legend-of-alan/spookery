@@ -7,10 +7,6 @@ pub(crate) mod stages;
 #[cfg(test)]
 mod prop;
 
-pub(crate) use dice::Dice;
-pub(crate) use ledger::Ledger;
-pub(crate) use stages::advance::Time;
-
 use crate::game::ecs;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
@@ -19,7 +15,7 @@ use crate::rules::effect::Effect;
 use crate::rules::roll;
 use crate::rules::travel;
 use crate::rules::visibility::{RecipientLine, ViewerChanges};
-use crate::store;
+use crate::store::writer;
 use crate::Reason;
 
 use crate::round::stages::{advance, apply, end, pick, triggers};
@@ -29,8 +25,8 @@ pub(crate) struct Round<'r> {
     pub world: ecs::Writer<'r, Save>,
     pub defs: &'r PackDefs,
     pub presence: &'r Presence,
-    pub dice: Dice,
-    pub ledger: Ledger,
+    pub dice: dice::Dice,
+    pub ledger: ledger::Ledger,
 }
 
 /// What one round showed. Returned from the engine's round to the host, which sends it on
@@ -43,7 +39,7 @@ pub struct Output {
     pub seen: Vec<ViewerChanges>,
     pub(crate) effects: Vec<Effect>,
     /// Set when this round wrote the journal.
-    pub commit: Option<store::Outcome>,
+    pub commit: Option<writer::Outcome>,
 }
 
 impl Output {
@@ -62,7 +58,7 @@ pub(crate) fn play<T>(
     presence: &Presence,
     last_round_at: &str,
     queue: &[Intent],
-    record_stage: impl FnOnce(&mut Round<'_>, Time, &[Intent]) -> Result<T, Reason>,
+    record_stage: impl FnOnce(&mut Round<'_>, advance::Time, &[Intent]) -> Result<T, Reason>,
 ) -> Result<T, Reason> {
     world.open_round(defs.budget.max_state_keys_mutated);
     let savepoint = world.build_savepoint();
@@ -83,15 +79,15 @@ fn run_stages<'r>(
     presence: &'r Presence,
     last_round_at: &str,
     queue: &[Intent],
-) -> Result<(Round<'r>, Time), Reason> {
+) -> Result<(Round<'r>, advance::Time), Reason> {
     let time = advance::run(defs, world, presence, last_round_at)?;
-    let dice = Dice::new(world.seed.clone(), time.round_index);
+    let dice = dice::Dice::new(world.seed.clone(), time.round_index);
     let mut round = Round {
         world: world.reborrow(),
         defs,
         presence,
         dice,
-        ledger: Ledger::default(),
+        ledger: ledger::Ledger::default(),
     };
     let candidates = pick::run(&mut round, queue)?;
     apply::run(&mut round, candidates, &time);

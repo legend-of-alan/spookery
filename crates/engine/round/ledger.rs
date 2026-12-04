@@ -4,8 +4,9 @@ use crate::game::change::Change;
 use crate::game::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
-use crate::rules::roll::{self, Roll};
+use crate::rules::roll;
 use crate::store::journal::line::Step;
+use spookery_protocol::Roll;
 
 /// Everything a round writes down, in the order it happened. `record` consumes it.
 #[derive(Default)]

@@ -1,8 +1,7 @@
 //! Start each action: gate it again, pay for it, and end it now or leave it pending.
 
-use crate::entity;
-use crate::game::component::{self, PendingAction};
-use crate::game::pack_defs::entity::ActorId;
+use crate::game::entity::component::{self, PendingAction};
+use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::rule::Rule;
 use crate::intent::Intent;
 use crate::rules::context::Context;
@@ -17,6 +16,7 @@ use crate::store::journal::line::Step;
 use crate::Reason;
 
 use crate::round;
+use crate::round::stages::advance;
 use crate::round::stages::pick::{Candidate, Resolution};
 use crate::round::stages::triggers;
 
@@ -31,7 +31,7 @@ pub(crate) enum Landing {
 pub(crate) fn run(
     round: &mut round::Round<'_>,
     candidates: Vec<Candidate<'_>>,
-    time: &round::Time,
+    time: &advance::Time,
 ) {
     let max_npcs = round.defs.budget.max_npcs_acting;
     let mut slots = 0u64;

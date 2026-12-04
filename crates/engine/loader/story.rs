@@ -7,9 +7,8 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::entity;
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::StoryId;
+use crate::game::pack_defs::entity::{self, StoryId};
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::pack_files;

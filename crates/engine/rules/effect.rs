@@ -6,12 +6,11 @@ use serde::ser::Error as _;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
-use crate::entity;
-use crate::game::component::{Note, Position};
 use crate::game::ecs;
-use crate::game::pack_defs::entity::{ActorId, PlaceId};
+use crate::game::entity::component::{self, Note, Position};
+use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{change, component, Presence, Save};
+use crate::game::{change, Presence, Save};
 use crate::intent::Intent;
 use crate::rules::{meter, modifier};
 use crate::Reason;

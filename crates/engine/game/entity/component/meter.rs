@@ -2,8 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::game::change;
 use crate::game::ecs;
-use crate::game::{change, component, entity};
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::Reason;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,9 +1,11 @@
 //! Flags: an id set on an entity, or not there.
 
-use crate::game::change::{Change, ChangeValue};
+use crate::game::change::Change;
 use crate::game::ecs;
-use crate::game::{component, entity};
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::Reason;
+use spookery_protocol::ChangeValue;
 
 /// A flag: set on an entity under its id, or not there.
 pub struct Flag;

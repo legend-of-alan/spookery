@@ -7,7 +7,8 @@ use serde_saphyr::SerializerOptions;
 
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Diagnostic};
 use crate::game::ecs;
-use crate::game::{component, Save};
+use crate::game::entity::component;
+use crate::game::Save;
 use crate::Reason;
 
 pub(crate) mod diff;

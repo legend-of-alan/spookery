@@ -3,9 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::diagnostic::Diagnostic;
-use crate::entity;
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::PlaceId;
+use crate::game::pack_defs::entity::{self, PlaceId};
 use crate::game::pack_defs::grammar::Object;
 use crate::game::pack_defs::rule::TargetKind;
 use crate::game::pack_defs::start;

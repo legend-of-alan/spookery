@@ -8,8 +8,7 @@ use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::rules::gate;
 use crate::Reason;
-
-pub(crate) use spookery_protocol::Outcome;
+use spookery_protocol::{Outcome, Roll};
 
 /// `total` against `success_at`, with an optional lower band.
 /// `total >= success_at` is success. `partial_at <= total < success_at` is partial.
@@ -23,10 +22,6 @@ pub(crate) fn classify(total: i64, success_at: i64, partial_at: Option<i64>) -> 
         Outcome::Miss
     }
 }
-
-/// One attempt's total, the bar it met or missed, and its band. The save does not store it, and
-/// the journal keeps only the round's dice lines.
-pub(crate) use spookery_protocol::Roll;
 
 impl pack_defs::rule::Attempt {
     /// The total, the success bar, then the partial band.

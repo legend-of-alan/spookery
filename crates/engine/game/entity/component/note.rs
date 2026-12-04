@@ -4,11 +4,13 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::change::{Change, ChangeValue};
+use crate::game::change::Change;
 use crate::game::ecs;
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::entity::{ActorId, PlaceId};
-use crate::game::{component, entity};
 use crate::Reason;
+use spookery_protocol::ChangeValue;
 
 /// A note: who it is for, where it lies, and what it says. The world holds it under its id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

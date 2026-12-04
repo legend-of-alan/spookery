@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 
 use spookery_protocol::{Audience, Refusal, Speaker};
 
-use crate::entity;
 use crate::game::ecs;
-use crate::game::pack_defs::entity::ActorId;
-use crate::game::{component, Presence, Save};
+use crate::game::entity::component;
+use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::{Presence, Save};
 use crate::rules::gate;
 use crate::store::tape;
 use crate::Reason;

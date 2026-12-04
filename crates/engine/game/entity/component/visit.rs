@@ -1,7 +1,8 @@
 //! Visits: the places an actor has stood, and the paths of the exits they saw there.
 
 use crate::game::ecs;
-use crate::game::{component, entity};
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::Reason;
 
 /// A visit: a place an actor has stood at the end of a round, under the place's id, with the

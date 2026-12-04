@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Reason;
 use ecs::{undo, Component as _, EntityRemoval as _, Rollback as _};
-pub use entity::component;
+use entity::component;
 use pack_defs::entity::ActorId;
 use pack_defs::PackDefs;
 
@@ -72,27 +72,27 @@ pub struct Save {
     pub world_time: u64,
     pub last_round_at: String,
     #[serde(default, with = "entity::rows::ids")]
-    entity_ids: undo::Store<BTreeSet<entity::Id>>,
+    entity_ids: undo::Store<BTreeSet<pack_defs::entity::Id>>,
     #[serde(default, with = "entity::rows::values")]
-    control_types: undo::Store<BTreeMap<entity::Id, component::ControlType>>,
+    control_types: undo::Store<BTreeMap<pack_defs::entity::Id, component::ControlType>>,
     #[serde(default, with = "entity::rows::values")]
-    positions: undo::Store<BTreeMap<entity::Id, component::Position>>,
+    positions: undo::Store<BTreeMap<pack_defs::entity::Id, component::Position>>,
     #[serde(default, with = "entity::rows::values")]
-    wielded_item_ids: undo::Store<BTreeMap<entity::Id, String>>,
+    wielded_item_ids: undo::Store<BTreeMap<pack_defs::entity::Id, String>>,
     #[serde(default, with = "entity::rows")]
-    visits: undo::Store<ecs::Map<entity::Id, component::Visit>>,
+    visits: undo::Store<ecs::Map<pack_defs::entity::Id, component::Visit>>,
     #[serde(default, with = "entity::rows::values")]
-    acts: undo::Store<BTreeMap<entity::Id, component::Act>>,
+    acts: undo::Store<BTreeMap<pack_defs::entity::Id, component::Act>>,
     #[serde(default, with = "entity::rows")]
-    items: undo::Store<ecs::Map<entity::Id, component::Item>>,
+    items: undo::Store<ecs::Map<pack_defs::entity::Id, component::Item>>,
     #[serde(default, with = "entity::rows")]
-    meters: undo::Store<ecs::Map<entity::Id, component::Meter>>,
+    meters: undo::Store<ecs::Map<pack_defs::entity::Id, component::Meter>>,
     #[serde(default, with = "entity::rows")]
-    modifiers: undo::Store<ecs::Map<entity::Id, component::Modifier>>,
+    modifiers: undo::Store<ecs::Map<pack_defs::entity::Id, component::Modifier>>,
     #[serde(default, with = "entity::rows::lists")]
-    flags: undo::Store<ecs::Map<entity::Id, component::Flag>>,
+    flags: undo::Store<ecs::Map<pack_defs::entity::Id, component::Flag>>,
     #[serde(default, with = "entity::rows")]
-    notes: undo::Store<ecs::Map<entity::Id, component::Note>>,
+    notes: undo::Store<ecs::Map<pack_defs::entity::Id, component::Note>>,
 }
 
 impl Save {
@@ -136,7 +136,7 @@ impl Save {
 
 /// The key of a row a round changed: the store's id, as the save spells it, the entity, and the
 /// entry within the entity's row when the store keeps entries by id.
-pub(crate) type RowKey = (&'static str, entity::Id, Option<String>);
+pub(crate) type RowKey = (&'static str, pack_defs::entity::Id, Option<String>);
 
 /// How far the save has come: its round, its time and its revision, as a savepoint keeps them.
 pub struct Progress {
@@ -147,8 +147,8 @@ pub struct Progress {
 }
 
 impl ecs::Rollback for Save {
-    type EntityId = entity::Id;
-    type EntityKind = entity::Kind;
+    type EntityId = pack_defs::entity::Id;
+    type EntityKind = pack_defs::entity::Kind;
     type Report = change::Report;
     type WorldAccess = WorldAccess;
     type Progress = Progress;
@@ -171,7 +171,7 @@ impl ecs::Rollback for Save {
 
     fn history_mut(
         &mut self,
-    ) -> impl Iterator<Item = (&'static str, &mut dyn undo::History<entity::Id>)> {
+    ) -> impl Iterator<Item = (&'static str, &mut dyn undo::History<pack_defs::entity::Id>)> {
         let Save {
             schema: _,
             world_id: _,
@@ -194,7 +194,7 @@ impl ecs::Rollback for Save {
             flags,
             notes,
         } = self;
-        let histories: [(&'static str, &mut dyn undo::History<entity::Id>); 11] = [
+        let histories: [(&'static str, &mut dyn undo::History<pack_defs::entity::Id>); 11] = [
             ("entity_ids", entity_ids),
             (component::ControlType::STORE_ID, control_types),
             (component::Position::STORE_ID, positions),
@@ -249,7 +249,7 @@ impl ecs::World<Save> {
             let is_here = position
                 .get()
                 .is_some_and(|position| position.is_at(position_text));
-            if let (entity::Id::Actor(actor_id), true) = (entity_id, is_here) {
+            if let (pack_defs::entity::Id::Actor(actor_id), true) = (entity_id, is_here) {
                 actor_ids.push(actor_id.clone());
             }
         }
@@ -279,13 +279,13 @@ impl ecs::Writer<'_, Save> {
     }
 
     /// Make `entity_id` exist, with no component on it. It reports nothing.
-    pub fn spawn_empty(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
+    pub fn spawn_empty(&mut self, entity_id: &pack_defs::entity::Id) -> Result<(), Reason> {
         let (save, transaction) = self.split_mut(WORLD_ACCESS);
         Ok((save.entity_ids).set(transaction, entity_id.clone(), Some(()), [])?)
     }
 
     /// Take `entity_id` out, with every component on it. It reports nothing.
-    pub fn despawn(&mut self, entity_id: &entity::Id) -> Result<(), Reason> {
+    pub fn despawn(&mut self, entity_id: &pack_defs::entity::Id) -> Result<(), Reason> {
         let (save, transaction) = self.split_mut(WORLD_ACCESS);
         let Save {
             schema: _,
@@ -381,9 +381,9 @@ mod tests {
         world.open_round(defs.budget.max_state_keys_mutated);
         let before = serde_json::to_string::<Save>(world).unwrap();
         let savepoint = world.build_savepoint();
-        let nell = entity::Id::Actor("nell".into());
+        let nell = pack_defs::entity::Id::Actor("nell".into());
         world.spawn_empty(&nell).expect("Nell is spawned");
-        let rowan = entity::Id::Actor("rowan".into());
+        let rowan = pack_defs::entity::Id::Actor("rowan".into());
         world.despawn(&rowan).expect("Rowan is despawned");
         assert!(world.reader().contains(&nell) && !world.reader().contains(&rowan));
         let list_rowan_stores = |text: &str| -> Vec<String> {

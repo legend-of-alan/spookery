@@ -1,11 +1,10 @@
 //! A path as an exit from a place it leaves, where a walker on it stands, the flag that opens it,
 //! and the pack's paths by id, by place and in file order.
 
-use crate::entity;
-use crate::game::component::Position;
 use crate::game::ecs;
+use crate::game::entity::component::Position;
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{PathId, PlaceId};
+use crate::game::pack_defs::entity::{self, PathId, PlaceId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 

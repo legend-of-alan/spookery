@@ -12,14 +12,14 @@ use std::sync::Arc;
 
 use spookery_protocol::{CommandView, PlaceView};
 
-use crate::entity;
 use crate::game;
 use crate::game::ecs;
+use crate::game::entity::component;
 use crate::game::pack_defs::budget::Budget;
-use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::rule::{Rule, TargetKind};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{component, Presence, Save};
+use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::context::Context;
 use crate::rules::gate;
@@ -29,6 +29,7 @@ use crate::store::journal::line;
 use crate::store::lock_guard::PackGuard;
 use crate::store::save;
 use crate::store::tape;
+use crate::store::writer;
 use crate::verification::rounds;
 use crate::Reason;
 use spookery_protocol::QueuedVerb;
@@ -53,7 +54,7 @@ impl Session {
     pub(crate) fn commit_pending(&mut self) -> Result<(), Reason> {
         let write_guard = store::lock::take_write(&self.root, &self.lock)?;
         let world = self.instance.world();
-        store::commit_pending(&self.root, world, &mut self.pending, &write_guard)
+        writer::commit_pending(&self.root, world, &mut self.pending, &write_guard)
     }
 
     /// Record a verification that has run. One that passed writes `verified_ref.json`, and
@@ -66,7 +67,7 @@ impl Session {
             return Ok(verdict.divergence);
         }
         let write_guard = store::lock::take_write(&self.root, &self.lock)?;
-        store::write_verified_ref(&self.root, &verdict.reached_ref, &write_guard)?;
+        writer::write_verified_ref(&self.root, &verdict.reached_ref, &write_guard)?;
         tracing::info!(
             round_index = verdict.reached_ref.round_index,
             state_rev = verdict.reached_ref.state_rev,
@@ -341,7 +342,7 @@ impl Session<()> {
     /// ends in its checkpoint, then close that bundle, under the pack lock `guard` holds.
     pub(crate) fn write_latest_checkpoint(&self, guard: &PackGuard) -> Result<(), Reason> {
         let write_guard = store::lock::take_write(&self.root, guard)?;
-        store::write_latest_checkpoint(&self.root, self.world(), &write_guard)
+        writer::write_latest_checkpoint(&self.root, self.world(), &write_guard)
     }
 
     /// This session's instance, for migrate to change and commit.
@@ -366,7 +367,7 @@ pub(crate) fn commit_migrate(
     guard: &PackGuard,
 ) -> Result<(), Reason> {
     let write_guard = store::lock::take_write(root, guard)?;
-    store::commit_migrate(root, world, change, restored_save, &write_guard)
+    writer::commit_migrate(root, world, change, restored_save, &write_guard)
 }
 
 /// The target a typed token is for `rule`: none for a habit or a verb that takes none, else

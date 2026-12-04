@@ -4,6 +4,7 @@ use crate::intent::Intent;
 use crate::store::journal::line;
 
 use crate::round;
+use crate::round::stages::advance;
 use crate::round::stages::recipient_filter;
 
 /// What the round showed, its reports taken off the ledger. A live round adds its commit outcome.
@@ -24,7 +25,7 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
 /// What `round` showed after playing `queue`, and its `line::Round` for the caller to commit.
 pub(crate) fn run(
     round: &mut round::Round<'_>,
-    time: round::Time,
+    time: advance::Time,
     queue: &[Intent],
     fast_forward: bool,
 ) -> (round::Output, line::Round) {
@@ -37,7 +38,7 @@ pub(crate) fn run(
 /// read when it joins a line.
 pub(crate) fn take(
     round: &mut round::Round<'_>,
-    time: round::Time,
+    time: advance::Time,
     queue: &[Intent],
     fast_forward: bool,
 ) -> line::Round {

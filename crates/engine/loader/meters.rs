@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
-use crate::entity;
 use crate::game::pack_defs;
+use crate::game::pack_defs::entity;
 use crate::loader::refusal::{Diagnostics, DuplicateWords, FileText, Locator};
 
 const SCHEMA: &str = "meters";

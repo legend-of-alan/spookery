@@ -1,8 +1,8 @@
 //! Turn a rule template into effects for one intent.
 
-use crate::entity;
-use crate::game::component::{self, Position};
+use crate::game::entity::component::{self, Position};
 use crate::game::pack_defs;
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::intent::Target;
@@ -10,8 +10,9 @@ use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval;
 use crate::rules::meter;
-use crate::rules::roll::{self, Outcome, Roll};
+use crate::rules::roll;
 use crate::Reason;
+use spookery_protocol::{Outcome, Roll};
 
 /// Why a rule's effects are expanded and applied, which decides what applying them journals.
 #[derive(Clone, Copy)]
