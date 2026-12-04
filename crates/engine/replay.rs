@@ -342,9 +342,7 @@ pub(crate) fn open_tip(root: &Path) -> Result<session::Session<()>, Error> {
 /// The save in `save.yaml` when it has no dice seed and the journal is still empty. `None` when
 /// it has a seed, or the journal has a checkpoint or an open bundle.
 pub(crate) fn read_unseeded_save(root: &Path) -> Result<Option<Save>, Error> {
-    if refs::read_latest_checkpoint(root)?.is_some()
-        || store::bundle::find_open_bundle(root).is_some()
-    {
+    if refs::read_latest_checkpoint(root)?.is_some() || store::bundle::find_open(root).is_some() {
         return Ok(None);
     }
     let file_save = save::parse_bytes(&save::file::read_bytes(&root.join(save::FILE))?)?;

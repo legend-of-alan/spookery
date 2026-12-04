@@ -100,7 +100,7 @@ fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
 }
 
 fn cut_torn_end(root: &Path) -> Result<(), Reason> {
-    let Some(path) = store::bundle::find_open_bundle(root) else {
+    let Some(path) = store::bundle::find_open(root) else {
         return Ok(());
     };
     let name = path.file_name().unwrap_or_default().to_string_lossy();

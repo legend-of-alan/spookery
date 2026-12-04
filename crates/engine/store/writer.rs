@@ -266,7 +266,7 @@ pub(crate) fn write_latest_checkpoint(
     world: &ecs::World<Save>,
     write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
-    let Some(bundle_path) = store::bundle::find_open_bundle(root) else {
+    let Some(bundle_path) = store::bundle::find_open(root) else {
         return Ok(());
     };
     let Some(checkpoint) = store::bundle::read_trailing_checkpoint(&bundle_path) else {

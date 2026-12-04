@@ -68,7 +68,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
     }
     let mut chain = None;
     for (bundle, path) in store::bundle::list_bundles(pack)?.iter().rev() {
-        if let Some(last) = store::bundle::read_one_bundle(bundle, path)?.last() {
+        if let Some(last) = store::bundle::read_one(bundle, path)?.last() {
             chain = Some(last.chain().to_string());
             break;
         }

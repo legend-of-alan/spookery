@@ -76,7 +76,7 @@ pub(crate) fn build(
     let header_now: Rows = (save.into_iter())
         .filter(|(_, value)| !value.is_object() && !value.is_array())
         .collect();
-    rows.extend(diff_entries(header, &header_now));
+    rows.extend(compare_entries(header, &header_now));
     Ok((Diff { rows, entries }, header_now))
 }
 
@@ -84,7 +84,7 @@ pub(crate) fn build(
 /// of a row of objects that differs, and each other row that differs whole.
 pub(crate) fn compare(from: &Save, to: &Save) -> Result<Diff, Reason> {
     let (from, to) = (to_json_map(from)?, to_json_map(to)?);
-    let mut rows = diff_entries(
+    let mut rows = compare_entries(
         &from
             .iter()
             .filter(|(_, value)| !value.is_object())
@@ -97,14 +97,14 @@ pub(crate) fn compare(from: &Save, to: &Save) -> Result<Diff, Reason> {
     for store_id in from_stores.keys().chain(to_stores.keys()) {
         let from_rows = from_stores.get(store_id).copied().unwrap_or(&empty);
         let to_rows = to_stores.get(store_id).copied().unwrap_or(&empty);
-        let changed = diff_entries(&from_rows.iter().collect(), &to_rows.iter().collect());
+        let changed = compare_entries(&from_rows.iter().collect(), &to_rows.iter().collect());
         for (row_key, value) in changed {
             let key = format!("{store_id}.{row_key}");
             let (from_row, to_row) = (from_rows.get(&row_key), to_rows.get(&row_key));
             match (as_entries(from_row, &empty), as_entries(to_row, &empty)) {
                 (Some(from_row), Some(to_row)) => {
                     let from_row = from_row.iter().collect();
-                    entries.insert(key, diff_entries(&from_row, &to_row.iter().collect()));
+                    entries.insert(key, compare_entries(&from_row, &to_row.iter().collect()));
                 }
                 _ => {
                     rows.insert(key, value);
@@ -189,7 +189,7 @@ fn list_stores(save: &JsonMap) -> BTreeMap<&String, &JsonMap> {
 
 /// Each key of `from` or `to` whose value differs, with its value in `to`, `null` when `to` has
 /// none.
-fn diff_entries<K: ToString + Ord, V: std::borrow::Borrow<serde_json::Value>>(
+fn compare_entries<K: ToString + Ord, V: std::borrow::Borrow<serde_json::Value>>(
     from: &BTreeMap<K, V>,
     to: &BTreeMap<K, V>,
 ) -> Rows {

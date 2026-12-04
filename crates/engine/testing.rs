@@ -81,15 +81,14 @@ pub mod journal {
     use std::path::{Path, PathBuf};
 
     use crate::store::bundle::tip::{self, Tip};
-    use crate::store::bundle::{
-        read_base, read_bundle_lines, read_bundle_records, read_one_bundle,
-    };
+    use crate::store::bundle::{read_base, read_bundle_lines, read_bundle_records};
     use crate::store::journal;
     use crate::store::journal::line;
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
-    pub use crate::store::bundle::{find_open_bundle, list_bundles, read_records};
+    pub use crate::store::bundle::find_open as find_open_bundle;
+    pub use crate::store::bundle::{list_bundles, read_records};
     pub use crate::store::journal::bundle::{gunzip_bytes, gzip_bytes};
     pub use crate::store::journal::line::{find_latest_checkpoint, Line};
 
@@ -110,7 +109,7 @@ pub mod journal {
     /// The stored line for a record key such as `round-0001` or `migrate-0002`, without a newline.
     pub fn read_record_line(pack: &Path, key: &str) -> Result<String, journal::Error> {
         for (bundle, path) in list_bundles(pack)? {
-            let records = read_one_bundle(&bundle, &path)?;
+            let records = crate::store::bundle::read_one(&bundle, &path)?;
             let lines = read_bundle_lines(&bundle, &path)?;
             for (record, (stored, _)) in records.iter().zip(lines) {
                 if format_record_key(record) == key {
@@ -226,7 +225,8 @@ pub mod journal {
         mut edit: impl FnMut(&mut line::Line),
     ) -> Vec<u8> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        let records = read_one_bundle(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let records = crate::store::bundle::read_one(&bundle, path)
+            .unwrap_or_else(|err| panic!("{}", err.detail));
         let state_hashes = list_state_hashes(pack, &records);
         let (first, _) = &read_bundle_lines(&bundle, path).unwrap()[0];
         let start =
@@ -244,7 +244,7 @@ pub mod journal {
     /// The records of the bundle at `path`, in file order.
     pub fn read_bundle(path: &Path) -> Vec<line::Line> {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        read_one_bundle(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail))
+        crate::store::bundle::read_one(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail))
     }
 
     /// The stored text of the open bundle at `path`, as JSONL.

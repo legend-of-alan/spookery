@@ -84,7 +84,7 @@ pub(crate) fn find(
     let mut is_past_start = true;
     let mut next_checkpoint_rev = None;
     'bundles: for (bundle, path) in bundle::list_bundles(root)?.into_iter().rev() {
-        for record in bundle::read_one_bundle(&bundle, &path)?.into_iter().rev() {
+        for record in bundle::read_one(&bundle, &path)?.into_iter().rev() {
             let line = match &record {
                 line::Line::Change(line) => line,
                 line::Line::Checkpoint(checkpoint) if is_past_start => {

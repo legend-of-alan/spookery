@@ -114,11 +114,11 @@ pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, journal::
 
 /// Records in the open bundle. Closed bundles stay unread.
 pub(crate) fn read_open_records(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
-    let Some(path) = find_open_bundle(pack) else {
+    let Some(path) = find_open(pack) else {
         return Ok(Vec::new());
     };
     let bundle = path.file_name().unwrap_or_default().to_string_lossy();
-    read_one_bundle(&bundle, &path)
+    read_one(&bundle, &path)
 }
 
 /// The hash of the base, which the first bundle starts its chain at.
@@ -136,7 +136,7 @@ pub(crate) fn read_bundle_records(
 ) -> Result<Vec<(String, Vec<line::Line>)>, journal::Error> {
     let mut out = Vec::new();
     for (bundle, path) in list_bundles(pack)? {
-        let records = read_one_bundle(&bundle, &path)?;
+        let records = read_one(&bundle, &path)?;
         out.push((bundle, records));
     }
     Ok(out)
@@ -144,10 +144,7 @@ pub(crate) fn read_bundle_records(
 
 /// The records of the one bundle `bundle` at `path`, in file order, each change line of an open
 /// bundle with its state check. A torn end is not included.
-pub(crate) fn read_one_bundle(
-    bundle: &str,
-    path: &Path,
-) -> Result<Vec<line::Line>, journal::Error> {
+pub(crate) fn read_one(bundle: &str, path: &Path) -> Result<Vec<line::Line>, journal::Error> {
     let mut cursor = Cursor::default();
     let mut records = Vec::new();
     for (at, (stored, check)) in read_bundle_lines(bundle, path)?.into_iter().enumerate() {
@@ -235,7 +232,7 @@ fn name_line_error(bundle: &str, cursor: &Cursor, at: usize, error: DecodeError)
 
 /// The open bundle, if there is one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn find_open_bundle(pack: &Path) -> Option<PathBuf> {
+pub fn find_open(pack: &Path) -> Option<PathBuf> {
     let files = list_bundles(pack).ok()?;
     let (bundle, path) = files.last()?;
     if bundle.ends_with(OPEN) {
@@ -251,7 +248,7 @@ pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<line::Checkpoint> 
     if bundle.ends_with(OPEN) && !journal::bundle::ends_with_checkpoint(&fs::read(path).ok()?) {
         return None;
     }
-    match read_one_bundle(&bundle, path).ok()?.pop()? {
+    match read_one(&bundle, path).ok()?.pop()? {
         line::Line::Checkpoint(record) => Some(record),
         line::Line::Change(_) => None,
     }
@@ -273,7 +270,7 @@ pub(crate) fn hashes_to(path: &Path, hash: &str) -> bool {
 /// An open bundle that already ends in a checkpoint the save has is skipped, so a gzip that did
 /// not finish cannot take the next round.
 pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
-    if let Some(path) = find_open_bundle(pack).filter(|path| !has_saved_checkpoint(pack, path)) {
+    if let Some(path) = find_open(pack).filter(|path| !has_saved_checkpoint(pack, path)) {
         return path;
     }
     let files = list_bundles(pack).unwrap_or_default();
