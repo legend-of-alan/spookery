@@ -67,8 +67,10 @@ pub async fn serve(
     let mcp_listener = bind(build_mcp_bind_addr(config.addr, config.mcp_addr)?).await?;
     let game = listener.local_addr().map_err(Error::Io)?;
     let mcp_addr = mcp_listener.local_addr().map_err(Error::Io)?;
-    print_addrs(&mut *config.out, game, mcp_addr)?;
     let idle_rounds = session.budget().idle_rounds;
+    let round_every_real_seconds = session.budget().round_every_real_seconds;
+    let idle_timer = idle_rounds.then(|| idle::arm(round_every_real_seconds));
+    print_addrs(&mut *config.out, game, mcp_addr)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let mut tasks = tokio::task::JoinSet::new();
     let next_conn = Arc::new(AtomicU64::new(1));
@@ -80,11 +82,12 @@ pub async fn serve(
     ));
     tasks.spawn(mcp::serve(mcp_listener, tx.clone(), next_conn));
     let (restart_tx, restart_rx) = tokio::sync::watch::channel(0u64);
-    if idle_rounds {
+    if let Some(idle_timer) = idle_timer {
         tasks.spawn(idle::run(
             tx.clone(),
             restart_rx,
-            session.budget().round_every_real_seconds,
+            round_every_real_seconds,
+            idle_timer,
         ));
     }
     let requests = tx.clone();
