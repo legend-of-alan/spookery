@@ -313,8 +313,8 @@ impl<Lock> Session<Lock> {
 }
 
 impl Session<()> {
-    /// A session on a save from memory, for replay and open. Nothing is checked: each journal line's
-    /// hash proves the save it reaches.
+    /// A session on a save from memory, for replay and open. Nothing is checked: each journal
+    /// line's hash proves the save it reaches.
     pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {
         Ok(Self {
             root: pack.to_path_buf(),

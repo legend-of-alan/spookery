@@ -172,40 +172,40 @@ fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
     every > 0 && round_index > 0 && round_index.is_multiple_of(every)
 }
 
-/// Append `payload` to the bundle at `path`. The caller closed every checkpointed bundle before
+/// Append `payload` to the bundle at `bundle_path`. The caller closed every checkpointed bundle before
 /// it read the tip.
 fn append_to_bundle(
     root: &Path,
-    path: &Path,
+    bundle_path: &Path,
     payload: &[u8],
     _write_guard: &WriteGuard,
 ) -> Result<String, Reason> {
-    if let Some(parent) = path.parent() {
+    if let Some(parent) = bundle_path.parent() {
         fs::create_dir_all(parent).map_err(refuse_io)?;
     }
     let mut file = OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(false)
-        .open(path)
+        .open(bundle_path)
         .map_err(refuse_io)?;
     let len_before_bytes = file.seek(SeekFrom::End(0)).map_err(refuse_io)?;
     let append_result = file
         .write_all(payload)
         .map_err(refuse_io)
-        .and_then(|()| fsync_open_file(&file, path))
-        .and_then(|()| match path.parent() {
+        .and_then(|()| fsync_open_file(&file, bundle_path))
+        .and_then(|()| match bundle_path.parent() {
             Some(parent) if len_before_bytes == 0 => fsync_dir(parent),
             _ => Ok(()),
         });
     if let Err(reason) = append_result {
         file.set_len(len_before_bytes).map_err(refuse_io)?;
-        fsync_open_file(&file, path)?;
+        fsync_open_file(&file, bundle_path)?;
         return Err(reason);
     }
-    Ok(path
+    Ok(bundle_path
         .strip_prefix(root)
-        .unwrap_or(path)
+        .unwrap_or(bundle_path)
         .to_string_lossy()
         .replace('\\', "/"))
 }

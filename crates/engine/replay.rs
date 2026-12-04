@@ -308,7 +308,7 @@ fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
         let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
         let has_round = |lines: &[line::Line]| {
             (lines.iter())
-                .any(|line| matches!(line, line::Line::Change(line) if !line.rounds.is_empty()))
+                .any(|line| matches!(line, line::Line::Change(change) if !change.rounds.is_empty()))
         };
         if let Some(stretch) = stretch.filter(|stretch| has_round(&stretch.lines)) {
             let defs = Arc::clone(session.defs());

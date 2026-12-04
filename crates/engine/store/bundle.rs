@@ -1,7 +1,7 @@
-//! Append-only journal bundles. Each line's chain hash is the Blake2s of the previous line's
-//! chain and this line's stored text, derived as the bundle is read from the chain it states at
-//! its start. A bundle is one file per checkpoint interval, its bytes as `journal::bundle` stores them. A
-//! closed bundle is never appended to again.
+//! Append-only journal bundles. Each line's chain hash is the Blake2s of the previous line's chain
+//! and this line's stored text, derived as the bundle is read from the chain it states at its
+//! start. A bundle is one file per checkpoint interval, its bytes as `journal::bundle` stores them.
+//! A closed bundle is never appended to again.
 //!
 //! `journal/base.yaml` is the base, written the first time a
 //! checkpoint replaces `save.yaml`. Before that, `save.yaml` is still the base.
@@ -142,8 +142,8 @@ pub(crate) fn read_lines_by_file(
     Ok(out)
 }
 
-/// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line of an open
-/// bundle with its state check. A torn end is not included.
+/// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line of an
+/// open bundle with its state check. A torn end is not included.
 pub(crate) fn read_one(
     bundle: &str,
     bundle_path: &Path,
@@ -160,8 +160,8 @@ pub(crate) fn read_one(
     Ok(lines)
 }
 
-/// The stored lines of the bundle `bundle` at `bundle_path`, each with its newline and its state check,
-/// which is empty in a closed bundle. A torn end is not included.
+/// The stored lines of the bundle `bundle` at `bundle_path`, each with its newline and its state
+/// check, which is empty in a closed bundle. A torn end is not included.
 pub(crate) fn read_texts(
     bundle: &str,
     bundle_path: &Path,

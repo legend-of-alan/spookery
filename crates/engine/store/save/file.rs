@@ -34,7 +34,8 @@ pub(crate) fn read(pack: &Path) -> Result<Option<Contents>, Vec<Diagnostic>> {
     Ok(Some(Contents { bytes, save }))
 }
 
-/// Read a save, the base or a checkpoint file. A missing one is `NOT_IN_SPEC`; any other error is the disk's.
+/// Read a save, the base or a checkpoint file. A missing one is `NOT_IN_SPEC`; any other error is
+/// the disk's.
 pub(crate) fn read_bytes(file_path: &Path) -> Result<Vec<u8>, Reason> {
     fs::read(file_path).map_err(|err| match err.kind() {
         ErrorKind::NotFound => Reason::NotInSpec,

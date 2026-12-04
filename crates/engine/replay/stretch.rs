@@ -143,11 +143,11 @@ pub(crate) fn find_unverified_rounds(
 ) -> Option<(u64, u64)> {
     let mut line_pack_rev = base_pack_rev;
     let mut is_past_verified = verified_ref.is_none();
-    find_round_span(lines, |line| {
+    find_round_span(lines, |change| {
         let is_unverified = is_past_verified && line_pack_rev != pack_rev;
-        line_pack_rev = line.get_pack_rev().unwrap_or(line_pack_rev);
+        line_pack_rev = change.get_pack_rev().unwrap_or(line_pack_rev);
         is_past_verified |=
-            verified_ref.is_some_and(|verified_ref| verified_ref.chain == line.chain);
+            verified_ref.is_some_and(|verified_ref| verified_ref.chain == change.chain);
         is_unverified
     })
 }
