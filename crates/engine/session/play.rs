@@ -46,8 +46,7 @@ impl Session {
         let mut checkpoint_committed = false;
         for _ in 0..rounds {
             let output = self.commit_round(&empty, wall, false)?;
-            checkpoint_committed |=
-                (output.commit).is_some_and(|commit| commit.checkpoint_committed);
+            checkpoint_committed |= output.has_checkpoint();
         }
         Ok(checkpoint_committed)
     }

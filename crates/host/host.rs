@@ -62,8 +62,9 @@ pub(super) enum Request {
         reply: oneshot::Sender<Vec<ServerMessage>>,
     },
     Wake,
-    /// A verification the host started has run on its own thread.
-    RecordVerification(verifier::Verdict),
+    /// A verification the host started has run on its own thread: its verdict, or `None` when
+    /// the thread panicked.
+    RecordVerification(Option<verifier::Verdict>),
     Stop,
 }
 
@@ -588,9 +589,10 @@ impl Host {
         }
         self.write_digest(outputs);
         self.restart_idle_timer();
-        if outputs.iter().any(|output| {
-            (output.commit.as_ref()).is_some_and(|commit| commit.checkpoint_committed)
-        }) {
+        if outputs
+            .iter()
+            .any(spookery_engine::round::Output::has_checkpoint)
+        {
             self.start_verification();
         }
     }

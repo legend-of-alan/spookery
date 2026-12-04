@@ -2,6 +2,7 @@
 //! said on the host console when one fails or cannot run.
 
 use std::io::Write;
+use std::panic::AssertUnwindSafe;
 use std::sync::mpsc::Receiver;
 use std::thread::JoinHandle;
 
@@ -23,15 +24,19 @@ impl Host {
         };
         let requests = self.requests.clone();
         self.verification_thread = Some(std::thread::spawn(move || {
-            let _ = requests.send(Request::RecordVerification(verification.run()));
+            let verdict = std::panic::catch_unwind(AssertUnwindSafe(|| verification.run()));
+            let _ = requests.send(Request::RecordVerification(verdict.ok()));
         }));
     }
 
-    /// Record a verification that has run, and say on the host console when it failed. Play goes
-    /// on either way.
-    pub(super) fn record_verification(&mut self, verdict: verifier::Verdict) {
+    /// Record a verification that has run, and say on the host console when it failed or its
+    /// thread panicked. Play goes on either way.
+    pub(super) fn record_verification(&mut self, verdict: Option<verifier::Verdict>) {
         let verification_thread = self.verification_thread.take();
         self.join_verification_thread(verification_thread);
+        let Some(verdict) = verdict else {
+            return self.report_verification_not_run("its thread panicked");
+        };
         match self.session.record_verification(verdict) {
             Ok(Some(failure)) => self.report_verification_failure(&failure),
             Ok(None) => {}
