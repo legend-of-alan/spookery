@@ -4,7 +4,7 @@
 use crate::store::journal::line;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
+pub(crate) enum Kind {
     Change,
     Round,
     Checkpoint,
@@ -14,7 +14,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::Change => "change",
             Self::Round => "round",
@@ -40,7 +40,7 @@ impl From<&line::Line> for Kind {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Divergence {
     pub state_rev: u64,
-    pub kind: Kind,
+    pub(crate) kind: Kind,
     pub round_index: Option<u64>,
     pub detail: String,
     pub replayed_bytes: Option<Vec<u8>>,
