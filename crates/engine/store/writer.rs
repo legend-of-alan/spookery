@@ -160,11 +160,11 @@ pub(crate) fn commit_migrate(
 /// Record that a verification passed through the line `verified_ref` names, under `write_guard`.
 pub(crate) fn write_verified_ref(
     root: &Path,
-    verified_ref: &format::refs::VerifiedRef,
+    verified_ref: &format::VerifiedRef,
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let json = serde_json::to_string(verified_ref).map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(format::refs::VERIFIED_REF_FILE), json.as_bytes())
+    write_atomic(&root.join(format::VERIFIED_REF_FILE), json.as_bytes())
 }
 
 fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
@@ -219,7 +219,7 @@ fn store_checkpoint(
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
-    let json = serde_json::to_string(&format::refs::LatestCheckpointRef {
+    let json = serde_json::to_string(&format::LatestCheckpointRef {
         rules_rev: crate::format::RULES_REV,
         state_rev,
         round_index: checkpoint.round_index,
@@ -228,7 +228,7 @@ fn store_checkpoint(
     })
     .map_err(|_| Reason::Schema)?;
     write_atomic(
-        &root.join(format::refs::LATEST_CHECKPOINT_REF_FILE),
+        &root.join(format::LATEST_CHECKPOINT_REF_FILE),
         json.as_bytes(),
     )?;
     let save_path = root.join(save::FILE);

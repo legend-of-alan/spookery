@@ -19,7 +19,7 @@ pub struct Verification {
     pub(crate) lines: Vec<records::Record>,
     pub(crate) save: Save,
     pub(crate) defs: Arc<PackDefs>,
-    pub(crate) reached_ref: format::refs::VerifiedRef,
+    pub(crate) reached_ref: format::VerifiedRef,
 }
 
 impl Verification {
@@ -34,7 +34,7 @@ impl Verification {
 
 /// A verification that has run: the line it reaches, and what it did not reproduce, if anything.
 pub struct Verdict {
-    pub(crate) reached_ref: format::refs::VerifiedRef,
+    pub(crate) reached_ref: format::VerifiedRef,
     pub(crate) failure: Option<Failure>,
 }
 

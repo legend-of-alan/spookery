@@ -46,7 +46,7 @@ pub(crate) fn build_verification<Lock>(
         records::Record::Change(line) => line.rounds.last(),
         records::Record::Checkpoint(_) => None,
     });
-    let reached_ref = format::refs::VerifiedRef {
+    let reached_ref = format::VerifiedRef {
         round_index: last_round.map_or(stretch.save.round_index, |round| round.round_index),
         state_rev: tip.state_rev_after,
         pack_rev: pack_rev.clone(),
@@ -62,7 +62,7 @@ pub(crate) fn build_verification<Lock>(
 
 /// Whether a stretch starts after `line`: it moved `pack_rev`, or it is the line
 /// `verified_ref` names.
-fn is_boundary(line: &ChangeRecord, verified_ref: Option<&format::refs::VerifiedRef>) -> bool {
+fn is_boundary(line: &ChangeRecord, verified_ref: Option<&format::VerifiedRef>) -> bool {
     line.get_pack_rev().is_some()
         || verified_ref.is_some_and(|verified_ref| {
             verified_ref.state_rev == line.state_rev_after && verified_ref.chain == line.chain
@@ -75,7 +75,7 @@ fn is_boundary(line: &ChangeRecord, verified_ref: Option<&format::refs::Verified
 /// at that checkpoint.
 pub(crate) fn find(
     root: &Path,
-    verified_ref: Option<&format::refs::VerifiedRef>,
+    verified_ref: Option<&format::VerifiedRef>,
     base: Option<&[u8]>,
 ) -> Result<Option<Stretch>, Error> {
     let mut lines: Vec<records::Record> = Vec::new();
@@ -139,7 +139,7 @@ pub(crate) fn find(
 pub(crate) fn find_unverified_rounds(
     records: &[records::Record],
     base_pack_rev: &str,
-    verified_ref: Option<&format::refs::VerifiedRef>,
+    verified_ref: Option<&format::VerifiedRef>,
     pack_rev: &str,
 ) -> Option<(u64, u64)> {
     let mut line_pack_rev = base_pack_rev;

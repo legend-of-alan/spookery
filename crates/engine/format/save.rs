@@ -183,7 +183,7 @@ pub(crate) fn check_file(
                 .at_key_path("save"),
             ),
             Err(err) => {
-                let ref_file = format::refs::LATEST_CHECKPOINT_REF_FILE;
+                let ref_file = format::LATEST_CHECKPOINT_REF_FILE;
                 let hint = format!("check that {ref_file} is readable");
                 let message = "the latest checkpoint could not be read";
                 let diagnostic = Diagnostic::error(ref_file, err.reason, message, &hint);
