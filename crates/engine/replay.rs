@@ -375,7 +375,7 @@ fn check_sequence(lines: &[line::Line], cap: u64, base_bytes: &[u8]) -> Result<(
 }
 
 /// `save` with `line` replayed: a change line's rows put in and its `state_rev` checked, and on a
-/// line of the open bundle its state check, or a checkpoint's hash checked. No rule runs.
+/// line of the open bundle its state checksum, or a checkpoint's hash checked. No rule runs.
 pub(crate) fn apply_line(save: Save, line: &line::Line) -> Result<Save, Error> {
     match line {
         line::Line::Change(change) => {
@@ -394,10 +394,12 @@ pub(crate) fn apply_line(save: Save, line: &line::Line) -> Result<Save, Error> {
                     .with_replayed_bytes(written)
                     .into());
             }
-            if !change.check.is_empty() {
+            if !change.state_checksum.is_empty() {
                 let written = save::emit(&next_save)?.into_bytes();
                 let state_hash = compute_blake2s_tagged(&written);
-                if journal::compression::compute_check(&change.chain, &state_hash) != change.check {
+                if journal::line::compute_state_checksum(&change.chain, &state_hash)
+                    != change.state_checksum
+                {
                     return Err(divergence::build_for_change(change, "state_hash differed")
                         .with_replayed_bytes(written)
                         .into());

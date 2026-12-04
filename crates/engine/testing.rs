@@ -189,7 +189,8 @@ pub mod journal {
     }
 
     /// Edit the stored text of the open bundle at `bundle_path`, as JSONL, and encode its lines
-    /// again with the checks they had. A line whose text changes keeps its old check.
+    /// again with the state checksums they had. A line whose text changes keeps its old state
+    /// checksum.
     pub fn edit_open_text(bundle_path: &Path, edit: impl FnOnce(String) -> String) {
         let bundle_file = bundle_path
             .file_name()
@@ -198,19 +199,22 @@ pub mod journal {
             .to_string();
         let lines = bundle::read_texts(&bundle_file, bundle_path)
             .unwrap_or_else(|err| panic!("{}", err.detail));
-        let (text, checks): (Vec<String>, Vec<String>) = lines.into_iter().unzip();
+        let (text, state_checksums): (Vec<String>, Vec<String>) = lines.into_iter().unzip();
         let edited = edit(text.concat());
         let (mut text, mut encoded) = (Vec::new(), Vec::new());
-        for (stored, check) in edited.split_inclusive('\n').zip(checks) {
-            let encoded_line =
-                crate::store::journal::compression::encode_open_line(&mut text, stored, &check);
+        for (stored, state_checksum) in edited.split_inclusive('\n').zip(state_checksums) {
+            let encoded_line = crate::store::journal::compression::encode_open_line(
+                &mut text,
+                stored,
+                &state_checksum,
+            );
             encoded.extend(encoded_line.unwrap());
         }
         fs::write(bundle_path, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
     }
 
     /// Write the closed bundle at `bundle_path` back as the open bundle beside it, each line with
-    /// the check it was committed with, as a crash before the close left it.
+    /// the state checksum it was committed with, as a crash before the close left it.
     pub fn write_closed_as_open(pack: &Path, bundle_path: &Path) -> PathBuf {
         let encoded = commit_bundle_again(pack, bundle_path, |_| {});
         let bundle_file = bundle_path.file_name().unwrap().to_string_lossy();

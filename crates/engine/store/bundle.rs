@@ -143,17 +143,17 @@ pub(crate) fn read_lines_by_file(
 }
 
 /// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line of an
-/// open bundle with its state check. A torn end is not included.
+/// open bundle with its state checksum. A torn end is not included.
 pub(crate) fn read_one(
     bundle: &str,
     bundle_path: &Path,
 ) -> Result<Vec<line::Line>, journal::Error> {
-    let mut cursor = encoding::Position::default();
+    let mut position = encoding::Position::default();
     let mut lines = Vec::new();
-    for (at, (stored, check)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
-        let mut line = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
+    for (at, (stored, state_checksum)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
+        let mut line = decode_line(bundle, at, stored.trim_end(), &mut position)?;
         if let line::Line::Change(change) = &mut line {
-            change.check = check;
+            change.state_checksum = state_checksum;
         }
         lines.push(line);
     }
@@ -161,7 +161,7 @@ pub(crate) fn read_one(
 }
 
 /// The stored lines of the bundle `bundle` at `bundle_path`, each with its newline and its state
-/// check, which is empty in a closed bundle. A torn end is not included.
+/// checksum, which is empty in a closed bundle. A torn end is not included.
 pub(crate) fn read_texts(
     bundle: &str,
     bundle_path: &Path,
@@ -211,16 +211,16 @@ fn decode_line(
     bundle: &str,
     at: usize,
     stored: &str,
-    cursor: &mut encoding::Position,
+    position: &mut encoding::Position,
 ) -> Result<line::Line, journal::Error> {
-    encoding::decode(stored, cursor).map_err(|error| name_line_error(bundle, cursor, at, error))
+    encoding::decode(stored, position).map_err(|error| name_line_error(bundle, position, at, error))
 }
 
-/// The journal error of the line at 0-based `at` of `bundle`, which follows `cursor` and does not
+/// The journal error of the line at 0-based `at` of `bundle`, which follows `position` and does not
 /// read.
 fn name_line_error(
     bundle: &str,
-    cursor: &encoding::Position,
+    position: &encoding::Position,
     at: usize,
     error: DecodeError,
 ) -> journal::Error {
@@ -233,7 +233,7 @@ fn name_line_error(
         DecodeError::Diverged(detail) => journal::Error::new(
             Path::new(bundle),
             Reason::JournalDiverged,
-            &format!("{}: {detail}", cursor.name_line(at)),
+            &format!("{}: {detail}", position.name_line(at)),
         ),
     }
 }
