@@ -30,7 +30,7 @@ block-beta
   style found stroke-dasharray: 5 5
 ```
 
-- `replay` folds the journal's rows, opens a session at the journal tip, reads the digest, builds the verification and opens a session on the checked save. It holds the public read-only entry points `peek` and `peek_digest`, which take the read lock. `startup` pairs each of its reads with the `session` write that repairs `state/`.
+- `replay` folds the journal's rows, opens a session on the checked save or at the journal tip, reads the digest and builds the verification. It holds the public read-only entry points `peek` and `peek_digest`, which take the read lock. `startup` pairs each of its reads with the `session` write that repairs `state/`.
 - `store::save_file` reads the save with the journal facts and the pack hash.
 - `verifier` plays recorded rounds again and compares them.
 - `session` commits, and writes `save.yaml` and the latest checkpoint for `startup`.
