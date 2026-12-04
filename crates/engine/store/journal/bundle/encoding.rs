@@ -275,8 +275,8 @@ pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<line::Line, Deco
     read::<FullDepth>(text, cursor)
 }
 
-/// The error of `text`, a line that does not read as `DecodedLine<D>`, with the path to the field it
-/// stops at. It reads the line again only to find that path, so a line that reads pays nothing.
+/// The error of `text`, a line that does not read as `DecodedLine<D>`, with the path to the field
+/// it stops at. It reads the line again only to find that path, so a line that reads pays nothing.
 fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
     let mut de = serde_json::Deserializer::from_str(text);
     match serde_path_to_error::deserialize::<_, DecodedLine<D>>(&mut de) {
