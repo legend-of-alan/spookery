@@ -44,9 +44,7 @@ A `RUST_LOG` that names only targets turns every other target off, so start it w
 
 Default to the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html) (casing, `as_`/`to_`/`into_` conversions, getters, constructors, typed units and the rest), with these exceptions and additions:
 
-The default at a use site is one module level. Two or more is acceptable if there's a good reason to use more. Fewer than one requires strong justification. That stops a use site from leaving a bare name like `Args` where `intent::Args` belongs.
-
-`Kind` is a type name only with its module, as in `divergence::Kind`. Call sites write the module path, and a `use` brings in the module, so a bare `Kind` never appears. `Reason` says why something happened or failed, and `Kind` says what category something is, so a type takes the one that matches its job.
+The default at a use site is one module level. Two or more is acceptable if there's a good reason to use more. Fewer than one requires strong justification. The glossary's [module-scoped names](../GLOSSARY.md#module-scoped-names) are examples.
 
 1. Choose names that let a human newcomer follow a file top to bottom from its names and types alone, and easily trace the code without already knowing its implementation.
    A short name is useful only when its meaning is clear where it appears. Review names from the caller's perspective, not the author's.

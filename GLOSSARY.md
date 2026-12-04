@@ -397,3 +397,9 @@ _Avoid_: search, locate, scan
 
 **Resolve**:
 Turn a name into an id.
+
+### Module-scoped names
+
+**Module-scoped name**:
+A type name written only with its module: `Kind`, `Args` and `Error`, as in `divergence::Kind`, `intent::Args` and `divergence::Error`. Call sites write the module path, and a `use` brings in the module. `Kind` says what category something is, and **reason** says why something happened or failed, so a type takes the one that matches its job.
+_Avoid_: a bare `Kind`, `Args` or `Error` at a call site
