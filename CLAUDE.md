@@ -8,6 +8,7 @@ Guidance for coding agents.
 - For design and refactors of the engine, also read [docs/ENGINE-ARCHITECTURE.md](docs/ENGINE-ARCHITECTURE.md).
 - [CONTRIBUTING.md](CONTRIBUTING.md) for issue labels, PR titles and CI.
 - State guidance as positive assertions of what we aim for. Use a negative only for a real design constraint, and guard against a past decision only when explicitly instructed.
+- Spookery is pre-release, so saves, packs, the protocol and the journal keep one format path, with no backward-compatibility shims or deprecated aliases. `spook migrate` fits a save to the current pack after the pack files change.
 
 Spookery is a Rust workspace that hosts a "pack" (a folder of YAML rules and Markdown pages) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
 
