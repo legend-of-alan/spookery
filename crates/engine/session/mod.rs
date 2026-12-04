@@ -1,6 +1,6 @@
 //! An open pack: its root, world and defs, the verbs its clients queue and the journal line it has
 //! not committed yet. Playing rounds, speech and the digest are in its child modules, and opening
-//! one at the journal tip is in `startup` and `replay`. It also writes `save.yaml`, the latest
+//! one at the journal tip is in `startup`. It also writes `save.yaml`, the latest
 //! checkpoint and a migrate's line under the pack lock.
 
 mod digest;
@@ -29,7 +29,7 @@ use crate::store::journal::line;
 use crate::store::lock_guard::PackGuard;
 use crate::store::save;
 use crate::store::tape;
-use crate::verifier;
+use crate::verification::rounds;
 use crate::Reason;
 use spookery_protocol::QueuedVerb;
 
@@ -60,7 +60,7 @@ impl Session {
     /// one that failed leaves it and gives back what it did not reproduce.
     pub fn record_verification(
         &self,
-        verdict: verifier::Verdict,
+        verdict: rounds::Verdict,
     ) -> Result<Option<Divergence>, Reason> {
         if verdict.divergence.is_some() {
             return Ok(verdict.divergence);
@@ -314,8 +314,8 @@ impl<Lock> Session<Lock> {
 }
 
 impl Session<()> {
-    /// A session on a save from memory, for replay and open. Nothing is checked: each journal
-    /// line's hash proves the save it reaches.
+    /// A session on a save from memory, for `startup`'s reads of `save.yaml` and the journal tip.
+    /// Nothing is checked: each journal line's hash proves the save it reaches.
     pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {
         Ok(Self {
             root: pack.to_path_buf(),

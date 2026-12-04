@@ -27,8 +27,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::entity;
-use crate::replay;
 use crate::rules::effect;
+use crate::startup;
 use crate::store::journal::line::{self, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -85,7 +85,7 @@ fn assert_triggers_stop(
     rules: &[RuleSpec],
     rounds: usize,
 ) -> Result<usize, TestCaseError> {
-    let max_trigger_depth = replay::open(pack)
+    let max_trigger_depth = startup::open(pack)
         .map_err(|err| TestCaseError::fail(err.to_string()))?
         .budget()
         .max_trigger_depth;

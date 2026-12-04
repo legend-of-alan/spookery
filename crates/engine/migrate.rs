@@ -9,15 +9,16 @@ use std::sync::Arc;
 use crate::diagnostic;
 use crate::game::{self, Save};
 use crate::loader;
-use crate::replay::{self, verification};
 use crate::rules::spawn;
 use crate::session;
-use crate::startup;
+use crate::startup::{self, save_file};
 use crate::store::bundle;
+use crate::store::journal::divergence;
 use crate::store::journal::line;
 use crate::store::lock;
 use crate::store::lock_guard::PackGuard;
 use crate::store::save::{self, diff};
+use crate::verification;
 use crate::Reason;
 
 /// What a migrate reports: the rounds no verification can play again.
@@ -64,19 +65,19 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     session::commit_migrate(pack, &world, change, restored_save.as_deref(), &guard)?;
     let lines = bundle::read_lines(pack).map_err(|error| error.reason)?;
     let base = bundle::read_base(pack)?;
-    let unverified_rounds = verification::read_unverified_rounds(pack, &lines, &base)?;
+    let unverified_rounds = verification::journal::read_unverified_rounds(pack, &lines, &base)?;
     Ok(Report { unverified_rounds })
 }
 
 /// The source to migrate, at the journal tip. A hand edit of the latest checkpoint is migrated from
 /// that checkpoint to the edit, and one with rounds in the open bundle past it is refused, because
 /// the tip does not hold it.
-fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, replay::Error> {
-    let replay::save_file::SaveFile {
+fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, divergence::Error> {
+    let save_file::SaveFile {
         bytes,
         save: file_save,
         facts,
-    } = replay::save_file::read(pack)?.ok_or(Reason::NotInSpec)?;
+    } = save_file::read(pack)?.ok_or(Reason::NotInSpec)?;
     let is_hand_edit = facts.is_edit_of_latest_checkpoint?;
     let has_later_line = facts.has_later_line?;
     let (before_bytes, instance, restored_save) = match (has_later_line, is_hand_edit) {

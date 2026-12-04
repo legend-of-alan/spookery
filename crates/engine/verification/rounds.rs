@@ -1,5 +1,6 @@
-//! Verification: play the recorded rounds of a stretch of the journal again under the pack's
-//! defs, and compare what they showed and changed with what the journal records.
+//! Play the recorded rounds of a stretch of the journal again under the pack's defs, for the
+//! verification a session runs and for `spook verify`, and compare what they showed and changed
+//! with what the journal records.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

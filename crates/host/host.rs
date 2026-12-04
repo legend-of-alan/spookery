@@ -8,7 +8,8 @@ use std::io::Write;
 use std::sync::mpsc::{Receiver, Sender};
 
 use serde_json::{Map, Value};
-use spookery_engine::{startup, tape, verifier, ActorId, Presence, Reason, RecipientLine};
+use spookery_engine::verification::rounds;
+use spookery_engine::{startup, tape, ActorId, Presence, Reason, RecipientLine};
 use tokio::sync::{oneshot, watch};
 
 use super::gm::{self, Reply};
@@ -64,7 +65,7 @@ pub(super) enum Request {
     Wake,
     /// A verification the host started has run on its own thread: its verdict, or `None` when
     /// the thread panicked.
-    RecordVerification(Option<verifier::Verdict>),
+    RecordVerification(Option<rounds::Verdict>),
     Stop,
 }
 

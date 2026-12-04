@@ -1,14 +1,19 @@
-//! Cut a torn journal line, complete a checkpoint a crash left half done, and remove stray temp files.
+//! Cut a torn journal line, complete a checkpoint a crash left half done, remove stray temp files,
+//! and rebuild a lost `save.yaml` from the journal.
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 
+use crate::game::Save;
+use crate::hash::compute_blake2s_tagged;
 use crate::store;
 use crate::store::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
 use crate::store::journal;
+use crate::store::journal::divergence;
 use crate::store::journal::line;
 use crate::store::lock_guard::WriteGuard;
 use crate::store::save;
+use crate::store::save::diff;
 use crate::Reason;
 
 /// Run by `lock::take` before the writer reads a pack that a crash may have left mid-commit.
@@ -155,4 +160,87 @@ fn remove_tmp_files(dir: &Path) {
             let _ = fs::remove_file(entry_path);
         }
     }
+}
+
+/// The latest checkpoint's save, replayed from the journal, when `save.yaml` should hold it and
+/// does not: it is missing or unreadable, a crash left it at a later line, or migrate's hand edit
+/// is in it with the migrate line already written. `None` when the journal has no checkpoint,
+/// `save.yaml` hashes to it, or `save.yaml` is a hand edit, which stays.
+pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, divergence::Error> {
+    let Some(latest_checkpoint_ref) = store::bundle::refs::read_latest_checkpoint(root)? else {
+        return Ok(None);
+    };
+    match save::file::read_bytes(&root.join(save::FILE)) {
+        Ok(bytes) => {
+            if compute_blake2s_tagged(&bytes) == latest_checkpoint_ref.state_hash {
+                return Ok(None);
+            }
+            if let Ok(text) = std::str::from_utf8(&bytes) {
+                if let Ok(file_save) = save::parse(text) {
+                    let at_checkpoint = file_save.state_rev == latest_checkpoint_ref.state_rev;
+                    let is_hand_edit = at_checkpoint
+                        || save::emit(&file_save)
+                            .map(|emitted| emitted.into_bytes())
+                            .ok()
+                            .as_deref()
+                            != Some(bytes.as_slice());
+                    let state_rev = latest_checkpoint_ref.state_rev;
+                    if is_hand_edit
+                        && !(at_checkpoint && is_left_by_migrate(root, text, state_rev)?)
+                    {
+                        return Ok(None);
+                    }
+                }
+            }
+        }
+        Err(Reason::NotInSpec) => {}
+        Err(reason) => return Err(reason.into()),
+    }
+    if !root.join("pack.yaml").is_file() {
+        return Err(Reason::NotInSpec.into());
+    }
+    let lines = store::bundle::read_lines(root)?;
+    let base = store::bundle::read_base(root)?;
+    let report = line::apply_journal(&lines, &base, Some(latest_checkpoint_ref.state_rev))?;
+    if compute_blake2s_tagged(&report.replayed_yaml) != latest_checkpoint_ref.state_hash {
+        return Err(divergence::build_for_checkpoint(
+            latest_checkpoint_ref.state_rev,
+            latest_checkpoint_ref.round_index,
+            "state hash differed",
+        )
+        .with_replayed_bytes(report.replayed_yaml)
+        .into());
+    }
+    Ok(Some(report.replayed_yaml))
+}
+
+/// Whether `text`, a save at the checkpoint `state_rev` that differs from it, is a hand edit
+/// that the migrate line after the checkpoint already holds: migrate wrote its line, then a crash
+/// came before it put the checkpoint back. Putting that line's rows in gives the same save from
+/// `text` as from the checkpoint.
+fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, divergence::Error> {
+    let lines = store::bundle::read_lines(root)?;
+    let migrate_line = lines.iter().find_map(|line| match line {
+        line::Line::Change(change)
+            if change.state_rev_before == state_rev && change.rounds.is_empty() =>
+        {
+            Some(change)
+        }
+        _ => None,
+    });
+    let Some(migrate_line) = migrate_line else {
+        return Ok(false);
+    };
+    let Ok(bytes) = save::file::read_bytes(&store::bundle::build_checkpoint_path(root, state_rev))
+    else {
+        return Ok(false);
+    };
+    let checkpoint = save::parse_bytes(&bytes)?;
+    let put_in = |save: Save| {
+        let save = diff::apply(save, &migrate_line.diff).ok()?;
+        save::emit(&save).ok()
+    };
+    Ok(put_in(checkpoint).is_some_and(|from_checkpoint| {
+        save::parse(text).ok().and_then(put_in) == Some(from_checkpoint)
+    }))
 }

@@ -385,7 +385,7 @@ mod tests {
         let resumed = crate::testing::resume(&root);
         assert_eq!(resumed.world().round_index, 2);
         drop(resumed);
-        crate::verification::run(&root, None).unwrap();
+        crate::verification::journal::run(&root, None).unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 

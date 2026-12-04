@@ -205,7 +205,7 @@ mod tests {
             "docks_street"
         );
         drop(session);
-        crate::verification::run(&root, None).unwrap();
+        crate::verification::journal::run(&root, None).unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 }

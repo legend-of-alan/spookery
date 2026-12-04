@@ -6,44 +6,31 @@ use std::sync::Arc;
 
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
-use crate::replay::{self, stretch};
 use crate::store::bundle;
 use crate::store::journal::divergence::{self, Divergence};
 use crate::store::journal::line;
 use crate::store::save;
-use crate::verifier;
+use crate::verification::{self, rounds, stretch};
 use crate::Reason;
-
-#[derive(Debug)]
-pub struct Report {
-    pub state_rev: u64,
-    pub change_line_count: u64,
-    /// The first and last round that ran under a pack the files no longer hash to, so verify
-    /// did not play them again. Full verify fills it.
-    pub unplayed_rounds: Option<(u64, u64)>,
-    /// The first and last round past the last verification that no verification can play again,
-    /// because the pack changed after them.
-    pub unverified_rounds: Option<(u64, u64)>,
-}
 
 /// Read the journal, put its rows in from the base, and check every line, the checkpoints and
 /// `state/save.yaml`. Then, when the pack files hash to the tip's `pack_rev`, play every round
 /// since the last line that moved it again. A pack with neither a save nor a base is refused
 /// `NOT_IN_SPEC`, with or without `from`.
-pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
+pub fn run(pack: &Path, from: Option<&Path>) -> Result<verification::Report, divergence::Error> {
     if !pack.join("pack.yaml").is_file() {
-        return Err(replay::Error::Reason(Reason::NotInSpec));
+        return Err(divergence::Error::Reason(Reason::NotInSpec));
     }
     if !pack.join(save::FILE).exists() && !pack.join(bundle::BASE_FILE).exists() {
-        return Err(replay::Error::Reason(Reason::NotInSpec));
+        return Err(divergence::Error::Reason(Reason::NotInSpec));
     }
     let base = bundle::read_base(pack)?;
     let bundles = bundle::read_lines_by_file(pack)?;
     let lines = bundle::flatten(bundles.clone());
     if lines.is_empty() && from.is_none() {
         check_save(pack, &lines, &base)?;
-        return Ok(Report {
-            state_rev: replay::parse_state_rev(&base)?,
+        return Ok(verification::Report {
+            state_rev: save::parse_bytes(&base)?.state_rev,
             change_line_count: 0,
             unplayed_rounds: None,
             unverified_rounds: None,
@@ -60,7 +47,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
             &base
         }
     };
-    let report = replay::apply_journal(pack, &lines, replay_base, None)
+    let report = line::apply_journal(&lines, replay_base, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
     if from.is_none() {
         check_bundle_starts(pack, &base, &bundles)?;
@@ -72,7 +59,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     } else {
         u64::MAX
     };
-    Ok(Report {
+    Ok(verification::Report {
         state_rev: report.state_rev,
         change_line_count: report.change_line_count,
         unplayed_rounds: stretch::find_round_span(&lines, |change| {
@@ -83,15 +70,15 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
 }
 
 /// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
-pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
+pub fn run_quick(pack: &Path) -> Result<verification::Report, divergence::Error> {
     let base = bundle::read_base(pack)?;
     let bundles = bundle::read_lines_by_file(pack)?;
     bundle::check_chain(&base, &bundles)?;
     let lines = bundle::flatten(bundles.clone());
     let Some((start, last_bundle_lines)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
         check_save(pack, &lines, &base)?;
-        return Ok(Report {
-            state_rev: replay::parse_state_rev(&base)?,
+        return Ok(verification::Report {
+            state_rev: save::parse_bytes(&base)?.state_rev,
             change_line_count: 0,
             unplayed_rounds: None,
             unverified_rounds: None,
@@ -102,7 +89,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let end = check_bundle_end(pack, bundle, last_bundle_lines, replayed)?;
     check_save(pack, &lines, &base)?;
     let tip = save::parse_bytes(&end)?;
-    Ok(Report {
+    Ok(verification::Report {
         state_rev: tip.state_rev,
         change_line_count: last_bundle_lines
             .iter()
@@ -117,13 +104,13 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
 /// the save the journal reaches there. `base` is the save the replay started from, used when no
 /// checkpoint comes before that line. Gives back the `state_rev` the verification started from, as
 /// the rounds up to it were not played again, or `u64::MAX` when no round is past that line.
-fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, replay::Error> {
+fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, divergence::Error> {
     let Some(stretch) = stretch::find(pack, None, Some(base))? else {
         return Ok(u64::MAX);
     };
     let start_rev = stretch.save.state_rev;
     let defs = Arc::new(loader::run(pack)?);
-    verifier::run(&stretch.lines, stretch.save, defs)?;
+    rounds::run(&stretch.lines, stretch.save, defs)?;
     Ok(start_rev)
 }
 
@@ -133,7 +120,7 @@ pub(crate) fn read_unverified_rounds(
     pack: &Path,
     lines: &[line::Line],
     base: &[u8],
-) -> Result<Option<(u64, u64)>, replay::Error> {
+) -> Result<Option<(u64, u64)>, divergence::Error> {
     let verified_ref = bundle::refs::read_verified(pack)?;
     let base = save::parse_bytes(base)?;
     let pack_rev = loader::hash(pack)?;
@@ -151,7 +138,7 @@ fn check_bundle_starts<'j>(
     pack: &Path,
     base: &[u8],
     bundles: &'j [(String, Vec<line::Line>)],
-) -> Result<Vec<BundleStart<'j>>, replay::Error> {
+) -> Result<Vec<BundleStart<'j>>, divergence::Error> {
     let mut starts = Vec::with_capacity(bundles.len());
     let mut current = base.to_vec();
     for (index, (bundle, lines)) in bundles.iter().enumerate() {
@@ -191,8 +178,8 @@ fn check_bundle_end(
     pack: &Path,
     bundle: &str,
     lines: &[line::Line],
-    end: Result<Vec<u8>, replay::Error>,
-) -> Result<Vec<u8>, replay::Error> {
+    end: Result<Vec<u8>, divergence::Error>,
+) -> Result<Vec<u8>, divergence::Error> {
     let end = end.map_err(|err| read_first_diverged_line(pack, err))?;
     if let Some(checkpoint) = line::find_latest_checkpoint(lines) {
         if compute_blake2s_tagged(&end) != checkpoint.state_hash {
@@ -210,9 +197,9 @@ fn check_bundle_end(
 }
 
 /// `err`, with a divergence's detail naming `bundle` after the line it names.
-fn name_bundle(err: replay::Error, bundle: &str) -> replay::Error {
+fn name_bundle(err: divergence::Error, bundle: &str) -> divergence::Error {
     match err {
-        replay::Error::Diverged(mut divergence) => {
+        divergence::Error::Diverged(mut divergence) => {
             divergence.detail = format!("{} in {bundle}", divergence.detail);
             divergence.into()
         }
@@ -220,7 +207,7 @@ fn name_bundle(err: replay::Error, bundle: &str) -> replay::Error {
     }
 }
 
-fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), replay::Error> {
+fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), divergence::Error> {
     let live = save::file::read_bytes(&pack.join(save::FILE))?;
     let save = save::parse_bytes(&live)?;
     if lines.is_empty() {
@@ -270,7 +257,7 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
 }
 
 /// Name the first line of `live` that differs from the replayed bytes.
-fn set_save_yaml_line(mut divergence: Divergence, live: &[u8]) -> replay::Error {
+fn set_save_yaml_line(mut divergence: Divergence, live: &[u8]) -> divergence::Error {
     divergence.save_yaml_line = divergence.replayed_bytes.as_deref().and_then(|replayed| {
         let live_text = std::str::from_utf8(live).ok()?;
         let replayed_text = std::str::from_utf8(replayed).ok()?;
@@ -280,8 +267,8 @@ fn set_save_yaml_line(mut divergence: Divergence, live: &[u8]) -> replay::Error 
 }
 
 /// A replay divergence names the first differing line of the save, or of the base without one.
-fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
-    let replay::Error::Diverged(divergence) = err else {
+fn read_first_diverged_line(pack: &Path, err: divergence::Error) -> divergence::Error {
+    let divergence::Error::Diverged(divergence) = err else {
         return err;
     };
     let live = save::file::read_bytes(&pack.join(save::FILE))
@@ -290,11 +277,11 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
     set_save_yaml_line(divergence, &live)
 }
 
-fn replay_bundle(start: &[u8], lines: &[line::Line]) -> Result<Vec<u8>, replay::Error> {
+fn replay_bundle(start: &[u8], lines: &[line::Line]) -> Result<Vec<u8>, divergence::Error> {
     let mut replayed_save = save::parse_bytes(start)?;
     let mut changed = false;
     for line in lines {
-        replayed_save = replay::apply_line(replayed_save, line)?;
+        replayed_save = line.apply(replayed_save)?;
         changed |= line.changes_state();
     }
     if changed {
