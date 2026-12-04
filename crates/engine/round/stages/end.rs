@@ -1,8 +1,8 @@
 //! End each timed action whose ticks have passed, a walk's arrival among them, and run the
 //! trigger pass after each.
 
-use crate::entity;
-use crate::game::component::PendingAction;
+use crate::game::entity::component::PendingAction;
+use crate::game::pack_defs::entity;
 use crate::intent::Intent;
 use crate::Reason;
 

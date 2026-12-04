@@ -28,11 +28,9 @@ pub mod roll {
 }
 
 pub use diagnostic::{Code, Diagnostic};
-pub use game::component;
-pub use game::component::meter::Meter;
-pub use game::component::modifier::Modifier;
-pub use game::component::Note;
 pub use game::ecs;
+pub use game::entity::component;
+pub use game::entity::component::{Meter, Modifier, Note};
 pub use game::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};

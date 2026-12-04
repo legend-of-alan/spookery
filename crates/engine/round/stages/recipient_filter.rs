@@ -1,7 +1,7 @@
 //! Decide what the GM and each viewer may see.
 
-use crate::entity;
-use crate::game::component;
+use crate::game::entity::component;
+use crate::game::pack_defs::entity;
 use crate::round;
 use crate::rules::visibility::{self, Recipient, RecipientLine, ViewerChanges};
 

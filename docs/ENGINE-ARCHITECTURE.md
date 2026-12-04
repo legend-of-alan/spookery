@@ -37,13 +37,13 @@ block-beta
 - `session` commits, and writes `save.yaml` and the latest checkpoint for `startup`.
 - Entry points that write take the `PackGuard`.
 
-Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: `migrate.rs` reads the journal and a checkpoint itself. Issue #888 audits these leaks and issue #889 the re-exports, both out of scope here.
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: `migrate.rs` reads the journal and a checkpoint itself. Issue #888 audits these leaks, out of scope here.
 
 ## Invariants
 
 ### One writer
 
-A live `session` opens the pack and holds the world. World state changes only inside `round::play`, which plays the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes. `Session::commit_round` passes a stage that takes the output and the round from `record::run` and commits the round through `store::commit_round`, and verification passes its own on its own copy of the save. Stages write through the round's `ecs::Writer` over the `Save`. A failed round is rolled back by `round::play`, clock included, because world time lives on the `Save`. A round's rows wait in the session's pending line until it holds `commit_every` rounds, a checkpoint is due or the session closes. The exception is `migrate::pack`, which runs `migration::run` (`migrate/migration.rs`) and commits through `session::commit_migrate`. It plays no round.
+A live `session` opens the pack and holds the world. World state changes only inside `round::play`, which plays the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes. `Session::commit_round` passes a stage that takes the output and the round from `record::run` and commits the round through `store::writer::commit_round`, and verification passes its own on its own copy of the save. Stages write through the round's `ecs::Writer` over the `Save`. A failed round is rolled back by `round::play`, clock included, because world time lives on the `Save`. A round's rows wait in the session's pending line until it holds `commit_every` rounds, a checkpoint is due or the session closes. The exception is `migrate::pack`, which runs `migration::run` (`migrate/migration.rs`) and commits through `session::commit_migrate`. It plays no round.
 
 ### Live play and verification share the path
 

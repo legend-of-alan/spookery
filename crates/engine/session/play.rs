@@ -1,11 +1,13 @@
 //! Play rounds on a session: commit them live, fast-forward and idle, or replay a journal round.
 
-use crate::entity;
+use crate::game::entity::component;
 use crate::game::pack_defs::budget::Budget;
-use crate::game::{component, Presence};
+use crate::game::pack_defs::entity;
+use crate::game::Presence;
 use crate::round;
 use crate::round::stages::record;
 use crate::store;
+use crate::store::writer;
 use crate::Reason;
 
 use super::Session;
@@ -107,7 +109,7 @@ impl Session {
     ) -> Result<round::Output, Reason> {
         let root = self.root.clone();
         let write_guard = store::lock::take_write(&root, self.lock())?;
-        store::write_latest_checkpoint(&root, self.world(), &write_guard)?;
+        writer::write_latest_checkpoint(&root, self.world(), &write_guard)?;
         let (defs, mut world) = self.instance.split_mut();
         let pending = &mut self.pending;
         let played = round::play(
@@ -118,7 +120,7 @@ impl Session {
             &self.queue,
             |round, time, queue| {
                 let (mut output, line_round) = record::run(round, time, queue, is_fast_forward);
-                output.commit = Some(store::commit_round(
+                output.commit = Some(writer::commit_round(
                     &root,
                     round.defs,
                     &mut round.world,

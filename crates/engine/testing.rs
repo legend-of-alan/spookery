@@ -3,13 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::entity;
-use crate::game::component::Position;
 use crate::game::ecs;
+use crate::game::entity::component::Position;
+use crate::game::pack_defs::entity;
 use crate::game::{Presence, Save};
 use crate::store::lock_guard::WriteGuard;
 
-pub use crate::game::component::{Act, PendingAction};
+pub use crate::game::entity::component::{Act, PendingAction};
 pub use crate::game::pack_defs::PackDefs;
 
 pub mod roll {
@@ -30,7 +30,7 @@ pub fn read_position_text(world: &ecs::World<Save>, actor_id: &str) -> String {
 pub fn read_meter(
     defs: &PackDefs,
     world: &ecs::World<Save>,
-    entity_id: &crate::entity::Id,
+    entity_id: &crate::game::pack_defs::entity::Id,
     meter_id: &str,
 ) -> Result<crate::Meter, crate::Reason> {
     let def_and_meter = crate::rules::meter::read_with_def(defs, world, entity_id, meter_id);
@@ -41,7 +41,7 @@ pub fn read_meter(
 pub fn read_meter_value(
     defs: &PackDefs,
     world: &ecs::World<Save>,
-    entity_id: &crate::entity::Id,
+    entity_id: &crate::game::pack_defs::entity::Id,
     meter_id: &str,
 ) -> Result<i64, crate::Reason> {
     crate::rules::meter::read_value(defs, world, entity_id, meter_id)

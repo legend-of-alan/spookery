@@ -1,16 +1,14 @@
 //! What one viewer is shown.
 
-use crate::entity;
-use crate::game::component::{Meter, Note};
 use crate::game::ecs;
-use crate::game::pack_defs::entity::{ActorId, PlaceId};
+use crate::game::entity::component::{self, Meter, Note};
+use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{component, Presence, Save};
+use crate::game::{Presence, Save};
 use crate::rules::habits;
 use crate::rules::meter;
 use crate::Reason;
-pub(crate) use spookery_protocol::{ItemStack, MeterView};
-use spookery_protocol::{NoteView, PlaceView};
+use spookery_protocol::{ItemStack, MeterView, NoteView, PlaceView};
 
 /// What one viewer is shown. Returned from the engine to the host, which renders it as
 /// a player or GM view.

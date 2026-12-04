@@ -4,7 +4,7 @@ use serde_saphyr::Spanned;
 use spookery_protocol::{is_built_in, Seat};
 
 use crate::diagnostic::Diagnostic;
-use crate::game::component;
+use crate::game::entity::component;
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;

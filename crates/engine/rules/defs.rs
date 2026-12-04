@@ -4,12 +4,13 @@ use std::collections::BTreeSet;
 
 use spookery_protocol::{MenuRow, PackSummary};
 
-use crate::entity;
 use crate::game::ecs;
+use crate::game::entity::component;
 use crate::game::pack_defs;
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::rule::{Scope, TargetKind};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{component, Save};
+use crate::game::Save;
 
 impl PackDefs {
     /// Every verb some rule names, sorted, once each.

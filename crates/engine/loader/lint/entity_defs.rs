@@ -4,12 +4,11 @@
 use std::collections::BTreeMap;
 
 use crate::diagnostic::Diagnostic;
-use crate::entity;
-use crate::game::component::{Flag, Item, Meter};
 use crate::game::ecs::Component as _;
+use crate::game::entity::component::{Flag, Item, Meter};
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
-use crate::game::pack_defs::entity::{ActorId, PlaceId, StoryId};
+use crate::game::pack_defs::entity::{self, ActorId, PlaceId, StoryId};
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
 use crate::loader::map;

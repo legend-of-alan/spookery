@@ -1,10 +1,10 @@
 //! What a rule is read against.
 
-use crate::entity;
 use crate::game::ecs;
-use crate::game::pack_defs::entity::PlaceId;
+use crate::game::entity::component;
+use crate::game::pack_defs::entity::{self, PlaceId};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{component, Presence, Save};
+use crate::game::{Presence, Save};
 use crate::intent::Intent;
 use crate::rules::expr::eval::LetValue;
 use crate::Reason;

@@ -1,8 +1,8 @@
 //! The writes that migrate a save to the pack.
 
-use crate::entity;
-use crate::game::component::{Act, Meter, Modifier};
 use crate::game::ecs;
+use crate::game::entity::component::{Act, Meter, Modifier};
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::store::save::reconciliation::{

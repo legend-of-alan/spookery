@@ -15,12 +15,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::entity;
-use crate::game::change::{self, Change, ChangeValue};
-use crate::game::component::{self, Meter, Position, WindowCount};
+use crate::game::change::{self, Change};
 use crate::game::ecs::{self, Component as _};
+use crate::game::entity::component::{self, Meter, Position, WindowCount};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
@@ -30,6 +29,7 @@ use crate::rules::{meter, net_change};
 use crate::startup;
 use crate::store::save;
 use crate::testing::copy_pack;
+use spookery_protocol::ChangeValue;
 
 use super::support::{build_runner_config, parse_world, TempPack};
 use proptest::prelude::*;

@@ -1,8 +1,8 @@
 //! Turn a rule template into effects for one intent.
 
-use crate::entity;
-use crate::game::component::{self, Position};
+use crate::game::entity::component::{self, Position};
 use crate::game::pack_defs;
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::intent::Target;
@@ -10,8 +10,9 @@ use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval;
 use crate::rules::meter;
-use crate::rules::roll::{self, Outcome, Roll};
+use crate::rules::roll;
 use crate::Reason;
+use spookery_protocol::Roll;
 
 /// Why a rule's effects are expanded and applied, which decides what applying them journals.
 #[derive(Clone, Copy)]
@@ -76,7 +77,7 @@ pub(crate) fn preview(context: &Context, rule: &Rule) -> Result<Vec<Effect>, Rea
 fn build_effects(
     context: &Context,
     rule: &Rule,
-    outcome: Option<Outcome>,
+    outcome: Option<spookery_protocol::Outcome>,
     dice: &mut dyn eval::Dice,
     reports: &mut Vec<roll::Report>,
 ) -> Result<Vec<Effect>, Reason> {
@@ -91,15 +92,15 @@ fn build_effects(
 
 /// The list `outcome` picks.
 fn select_list<'d>(
-    outcome: Outcome,
+    outcome: spookery_protocol::Outcome,
     success: &'d [EffectTemplate],
     partial: &'d [EffectTemplate],
     miss: &'d [EffectTemplate],
 ) -> &'d [EffectTemplate] {
     match outcome {
-        Outcome::Success => success,
-        Outcome::Partial => partial,
-        Outcome::Miss => miss,
+        spookery_protocol::Outcome::Success => success,
+        spookery_protocol::Outcome::Partial => partial,
+        spookery_protocol::Outcome::Miss => miss,
     }
 }
 

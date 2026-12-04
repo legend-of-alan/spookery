@@ -1,10 +1,9 @@
 //! Exits, admission, and the journeys that follow them.
 
-use crate::entity;
-use crate::game::component::{self, PendingAction};
 use crate::game::ecs;
+use crate::game::entity::component::{self, PendingAction};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{ActorId, PathId, PlaceId};
+use crate::game::pack_defs::entity::{self, ActorId, PathId, PlaceId};
 use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};

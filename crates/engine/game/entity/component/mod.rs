@@ -23,10 +23,11 @@ pub use position::Position;
 pub use visit::Visit;
 pub use wielded_item::WieldedItem;
 
-use crate::game::change::{self, ChangeValue};
+use crate::game::change;
 use crate::game::ecs;
 use crate::game::{Save, WORLD_ACCESS};
 use crate::Reason;
+use spookery_protocol::ChangeValue;
 
 /// Says that the save keeps the component in its field `$store`, a `$type`.
 macro_rules! store {

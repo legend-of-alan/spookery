@@ -26,7 +26,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::entity;
+use crate::game::pack_defs::entity;
 use crate::rules::effect;
 use crate::startup;
 use crate::store::journal::line::{self, Step};

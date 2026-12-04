@@ -10,9 +10,4 @@ pub(crate) mod lock_guard;
 pub(crate) mod recovery;
 pub(crate) mod save;
 pub mod tape;
-mod writer;
-
-pub(crate) use writer::{
-    commit_migrate, commit_pending, commit_round, write_latest_checkpoint, write_verified_ref,
-    Outcome,
-};
+pub(crate) mod writer;

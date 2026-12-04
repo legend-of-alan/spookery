@@ -1,14 +1,13 @@
 //! Change rules, edge-triggered, to a fixpoint, after each start and each end lands.
 
-use crate::entity;
-use crate::game::change::{Change, ChangeValue};
-use crate::game::component::{Flag, Item, Meter, Position};
+use crate::game::change::Change;
 use crate::game::ecs::{self, Component as _};
+use crate::game::entity::component::{self, Flag, Item, Meter, Position};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::rule::{ChangeWatch, Rule};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{component, Save};
+use crate::game::Save;
 use crate::intent::Intent;
 use crate::rules::cond;
 use crate::rules::context::Context;
@@ -16,6 +15,7 @@ use crate::rules::expand::{self, Cause};
 use crate::rules::gate;
 use crate::rules::net_change;
 use crate::store::journal::line::Step;
+use spookery_protocol::ChangeValue;
 
 use crate::round;
 use crate::round::stages::apply;

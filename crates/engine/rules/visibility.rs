@@ -4,15 +4,15 @@ use std::collections::BTreeSet;
 
 use spookery_protocol::ChangeView;
 
-use crate::entity;
-use crate::game::change::{Change, ChangeValue};
-use crate::game::component::{Act, Item, Meter, Modifier, Note, Position, WieldedItem};
+use crate::game::change::Change;
 use crate::game::ecs::{self, Component as _};
+use crate::game::entity::component::{Act, Item, Meter, Modifier, Note, Position, WieldedItem};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{ActorId, PlaceId};
+use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::rules::effect::{self, Effect};
+use spookery_protocol::ChangeValue;
 
 /// Who is asking.
 pub(crate) enum Recipient {

@@ -6,10 +6,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::game::change::Change;
-use crate::game::component::{self, build_text_value};
 use crate::game::ecs;
-use crate::game::entity;
-use crate::game::pack_defs::entity::{PathId, PlaceId};
+use crate::game::entity::component::{self, build_text_value};
+use crate::game::pack_defs::entity::{self, PathId, PlaceId};
 use crate::Reason;
 
 /// An actor's position: in a place, or on a path while they walk it, in neither place. The

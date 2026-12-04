@@ -2,11 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::change::{self, Change, ChangeValue};
-use crate::game::component::Meter;
+use crate::game::change::{self, Change};
 use crate::game::ecs::{self, Component as _};
-use crate::game::{component, entity, Save};
+use crate::game::entity::component::{self, Meter};
+use crate::game::pack_defs::entity;
+use crate::game::Save;
 use crate::Reason;
+use spookery_protocol::ChangeValue;
 
 /// One modifier on one actor: the meter it was applied to, the tick it expires at, the
 /// longest `ticks` applied so far, and each application's magnitude. The meter is kept so migrate

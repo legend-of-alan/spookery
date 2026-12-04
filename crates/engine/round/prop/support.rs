@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::diagnostic;
-use crate::entity;
 use crate::game::ecs;
-use crate::game::pack_defs::entity::ActorId;
-use crate::game::{component, Presence, Save};
+use crate::game::entity::component;
+use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::{Presence, Save};
 use crate::intent::Target;
 use crate::rules::travel::list_visible_exits;
 use crate::session;

@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::diagnostic::Diagnostic;
-use crate::entity;
 use crate::game::pack_defs;
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::hash::compute_blake2s_tagged;
 use crate::Reason;
