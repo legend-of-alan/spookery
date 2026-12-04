@@ -80,7 +80,7 @@ pub mod journal {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use crate::format::JournalError;
+    use crate::format;
     use crate::store::journal::tip::{self, Tip};
     use crate::store::journal::{
         read_base, read_bundle_lines, read_bundle_records, read_one_bundle,
@@ -107,7 +107,7 @@ pub mod journal {
     }
 
     /// The stored line for a record key such as `round-0001` or `migrate-0002`, without a newline.
-    pub fn read_record_line(pack: &Path, key: &str) -> Result<String, JournalError> {
+    pub fn read_record_line(pack: &Path, key: &str) -> Result<String, format::JournalError> {
         for (bundle, path) in list_bundles(pack)? {
             let records = read_one_bundle(&bundle, &path)?;
             let lines = read_bundle_lines(&bundle, &path)?;
@@ -117,7 +117,7 @@ pub mod journal {
                 }
             }
         }
-        Err(JournalError::new(
+        Err(format::JournalError::new(
             Path::new(key),
             Reason::Schema,
             "the journal record is missing",
@@ -125,7 +125,7 @@ pub mod journal {
     }
 
     /// The bundle a logical record lives in, so a test can edit that line.
-    pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, JournalError> {
+    pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, format::JournalError> {
         for (bundle, records) in read_bundle_records(pack)? {
             if records
                 .iter()
@@ -134,7 +134,7 @@ pub mod journal {
                 return Ok(pack.join("state/journal").join(bundle));
             }
         }
-        Err(JournalError::new(
+        Err(format::JournalError::new(
             Path::new(key),
             Reason::Schema,
             "the journal record is missing",

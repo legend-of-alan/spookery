@@ -1,5 +1,6 @@
-//! The save and journal format: the save's text, journal records, lines, rows and bundles, and the
-//! rules version saves and bundles carry. It does no I/O.
+//! The save and journal format: the save's text, journal records, lines, rows, bundles and refs,
+//! the rules version saves and bundles carry, and the error a journal file is refused with. It
+//! does no I/O.
 
 use std::path::Path;
 
@@ -8,6 +9,7 @@ use crate::Reason;
 pub(crate) mod bundle;
 pub(crate) mod line;
 pub(crate) mod records;
+pub(crate) mod refs;
 pub(crate) mod rows;
 pub(crate) mod save;
 
@@ -28,15 +30,15 @@ pub(crate) fn check_rules_rev(rev: u64) -> Result<(), Reason> {
 /// and the reason it is refused with.
 #[derive(Debug)]
 pub struct JournalError {
-    pub file: String,
+    pub file_path: String,
     pub detail: String,
     pub reason: Reason,
 }
 
 impl JournalError {
-    pub(crate) fn new(file: &Path, reason: Reason, detail: &str) -> Self {
+    pub(crate) fn new(file_path: &Path, reason: Reason, detail: &str) -> Self {
         Self {
-            file: file.to_string_lossy().replace('\\', "/"),
+            file_path: file_path.to_string_lossy().replace('\\', "/"),
             detail: detail.to_string(),
             reason,
         }

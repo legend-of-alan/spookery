@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::format::records::{self, PendingLine, RoundRecord, VerifiedRef};
-use crate::format::rows;
+use crate::format::records::{self, PendingLine, RoundRecord};
+use crate::format::{self, rows};
 use crate::game::{self, Presence, Save};
 use crate::pack_defs::PackDefs;
 use crate::round;
@@ -19,7 +19,7 @@ pub struct Verification {
     pub(crate) lines: Vec<records::Record>,
     pub(crate) save: Save,
     pub(crate) defs: Arc<PackDefs>,
-    pub(crate) reached_ref: VerifiedRef,
+    pub(crate) reached_ref: format::refs::VerifiedRef,
 }
 
 impl Verification {
@@ -34,7 +34,7 @@ impl Verification {
 
 /// A verification that has run: the line it reaches, and what it did not reproduce, if anything.
 pub struct Verdict {
-    pub(crate) reached_ref: VerifiedRef,
+    pub(crate) reached_ref: format::refs::VerifiedRef,
     pub(crate) failure: Option<Failure>,
 }
 

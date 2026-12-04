@@ -5,14 +5,14 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
 use crate::ecs;
-use crate::format::bundle;
 use crate::format::records::{self, ChangeRecord, PendingLine, RoundRecord};
 use crate::format::save;
+use crate::format::{self, bundle};
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::pack_defs::PackDefs;
 use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
-use crate::store::journal::{self, refs, tip};
+use crate::store::journal::{self, tip};
 use crate::store::lock::WriteGuard;
 use crate::store::recovery::close_checkpointed;
 use crate::Reason;
@@ -160,11 +160,11 @@ pub(crate) fn commit_migrate(
 /// Record that a verification passed through the line `verified_ref` names, under `write_guard`.
 pub(crate) fn write_verified_ref(
     root: &Path,
-    verified_ref: &records::VerifiedRef,
+    verified_ref: &format::refs::VerifiedRef,
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let json = serde_json::to_string(verified_ref).map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(records::VERIFIED_REF), json.as_bytes())
+    write_atomic(&root.join(format::refs::VERIFIED_REF_FILE), json.as_bytes())
 }
 
 fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
@@ -219,7 +219,7 @@ fn store_checkpoint(
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
-    let json = serde_json::to_string(&refs::LatestCheckpoint {
+    let json = serde_json::to_string(&format::refs::LatestCheckpoint {
         rules_rev: crate::format::RULES_REV,
         state_rev,
         round_index: checkpoint.round_index,
@@ -227,7 +227,10 @@ fn store_checkpoint(
         chain: checkpoint.chain.clone(),
     })
     .map_err(|_| Reason::Schema)?;
-    write_atomic(&root.join(records::LATEST_CHECKPOINT_REF), json.as_bytes())?;
+    write_atomic(
+        &root.join(format::refs::LATEST_CHECKPOINT_REF_FILE),
+        json.as_bytes(),
+    )?;
     let save_path = root.join(save::FILE);
     let base_path = root.join(journal::BASE);
     if !base_path.is_file() {

@@ -212,7 +212,7 @@ pub(crate) fn verify_every_round(
 ) -> Result<Vec<RoundRecord>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
     let entries = journal::read_records(pack)
-        .map_err(|error| fail(format!("{}: {}", error.file, error.detail)))?;
+        .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
     let base = journal::read_base(pack).map_err(|err| fail(err.to_string()))?;
     replay::apply_journal(pack, &entries, &base, None).map_err(|err| fail(err.to_string()))?;
     let base =

@@ -1,57 +1,52 @@
-//! The two refs kept beside the bundles: the latest checkpoint and the last verified line.
+//! Reads the two ref files beside the bundles, the latest checkpoint and the last verified line.
 
 use std::fs;
 use std::path::Path;
 
 use serde::de::DeserializeOwned;
 
-use crate::format::records;
-use crate::format::{self, JournalError};
+use crate::format;
 use crate::hash::compute_blake2s_tagged;
 use crate::Reason;
 
-/// The latest checkpoint, written beside the bundles so startup can skip them.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct LatestCheckpoint {
-    /// A file whose `rules_rev` is not `RULES_REV` is refused as `RULES_REV_MISMATCH`.
-    pub rules_rev: u64,
-    pub state_rev: u64,
-    pub round_index: u64,
-    pub state_hash: String,
-    pub chain: String,
-}
-
 pub(crate) fn read_latest_checkpoint(
     pack: &Path,
-) -> Result<Option<LatestCheckpoint>, JournalError> {
-    let path = pack.join(records::LATEST_CHECKPOINT_REF);
+) -> Result<Option<format::refs::LatestCheckpoint>, format::JournalError> {
+    let path = pack.join(format::refs::LATEST_CHECKPOINT_REF_FILE);
     if !path.is_file() {
         return Ok(None);
     }
     let text = fs::read_to_string(&path).map_err(|_| {
-        JournalError::new(
+        format::JournalError::new(
             &path,
             Reason::StoreIo,
             "the latest checkpoint could not be read",
         )
     })?;
-    let latest: LatestCheckpoint = parse_json(records::LATEST_CHECKPOINT_REF, &text)?;
+    let latest: format::refs::LatestCheckpoint =
+        parse_json(format::refs::LATEST_CHECKPOINT_REF_FILE, &text)?;
     if let Err(reason) = format::check_rules_rev(latest.rules_rev) {
-        return Err(JournalError::new(&path, reason, "written by older rules"));
+        return Err(format::JournalError::new(
+            &path,
+            reason,
+            "written by older rules",
+        ));
     }
     Ok(Some(latest))
 }
 
 /// The last line a verification passed, or `None` when none has.
-pub(crate) fn read_verified(pack: &Path) -> Result<Option<records::VerifiedRef>, JournalError> {
-    let path = pack.join(records::VERIFIED_REF);
+pub(crate) fn read_verified(
+    pack: &Path,
+) -> Result<Option<format::refs::VerifiedRef>, format::JournalError> {
+    let path = pack.join(format::refs::VERIFIED_REF_FILE);
     if !path.is_file() {
         return Ok(None);
     }
     let text = fs::read_to_string(&path).map_err(|_| {
-        JournalError::new(&path, Reason::StoreIo, "the verified ref could not be read")
+        format::JournalError::new(&path, Reason::StoreIo, "the verified ref could not be read")
     })?;
-    Ok(Some(parse_json(records::VERIFIED_REF, &text)?))
+    Ok(Some(parse_json(format::refs::VERIFIED_REF_FILE, &text)?))
 }
 
 /// `true` when a save at `state_rev` claims the latest checkpoint's `state_rev` but not its
@@ -60,16 +55,16 @@ pub(crate) fn is_edit_of_latest_checkpoint(
     pack: &Path,
     state_rev: u64,
     bytes: &[u8],
-) -> Result<bool, JournalError> {
+) -> Result<bool, format::JournalError> {
     Ok(read_latest_checkpoint(pack)?.is_some_and(|latest| {
         latest.state_rev == state_rev && latest.state_hash != compute_blake2s_tagged(bytes)
     }))
 }
 
-fn parse_json<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, JournalError> {
+fn parse_json<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, format::JournalError> {
     let mut de = serde_json::Deserializer::from_str(text.trim_end());
     serde_path_to_error::deserialize(&mut de).map_err(|err| {
-        JournalError::new(Path::new(file), Reason::JournalDiverged, &err.to_string())
+        format::JournalError::new(Path::new(file), Reason::JournalDiverged, &err.to_string())
     })
 }
 
@@ -80,9 +75,9 @@ mod tests {
     #[test]
     fn a_latest_checkpoint_ref_from_other_rules_is_refused() {
         let pack = crate::testing::copy_pack("docks", "other-rules-checkpoint-ref");
-        let path = pack.join(records::LATEST_CHECKPOINT_REF);
+        let path = pack.join(format::refs::LATEST_CHECKPOINT_REF_FILE);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let older = LatestCheckpoint {
+        let older = format::refs::LatestCheckpoint {
             rules_rev: format::RULES_REV - 1,
             state_rev: 1,
             round_index: 1,

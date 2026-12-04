@@ -175,7 +175,7 @@ impl From<crate::format::JournalError> for Error {
             DivergenceKind::Journal,
             0,
             None,
-            format!("{}: {}", error.file, error.detail),
+            format!("{}: {}", error.file_path, error.detail),
         )
         .into()
     }

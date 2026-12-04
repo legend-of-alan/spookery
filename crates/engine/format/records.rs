@@ -1,10 +1,10 @@
 //! Journal record shapes, the checkpoint among them, and the line a session has not committed yet.
-//! A line's stored format is in `line`, committing is in `store::writer`, and the bundle files
-//! are in `store::journal`. The two ref files sit beside the bundles.
+//! A line's stored format is in `line`, committing is in `writer`, and the bundle files are in
+//! `journal`.
 
 use std::collections::BTreeSet;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::ecs;
 use crate::format::rows::{self, Rows};
@@ -108,22 +108,6 @@ impl PendingLine {
         self.last_added_row_keys.clear();
         self.header = header;
     }
-}
-
-/// The ref file that names the latest checkpoint, beside the bundles.
-pub(crate) const LATEST_CHECKPOINT_REF: &str = "state/journal/latest_checkpoint_ref.json";
-/// The ref file that holds the last line a verification reached.
-pub(crate) const VERIFIED_REF: &str = "state/journal/verified_ref.json";
-
-/// The last line a verification reached: its round, its `state_rev`, the `pack_rev` its rounds ran
-/// under, and its chain hash.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct VerifiedRef {
-    pub(crate) round_index: u64,
-    pub(crate) state_rev: u64,
-    pub(crate) pack_rev: String,
-    pub(crate) chain: String,
 }
 
 /// Written at a checkpoint. `state_hash` is the Blake2s of `save.yaml` after that round.

@@ -1,4 +1,5 @@
-//! Save file, journal, session tape, pack lock, recovery, and the writer that commits them.
+//! Save file, journal, session tape, pack lock, recovery, and the writer that commits the save and
+//! journal.
 
 pub(crate) mod durability;
 pub(crate) mod journal;

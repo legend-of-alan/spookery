@@ -9,7 +9,6 @@ use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Code, Diagnostic}
 use crate::ecs;
 use crate::entity;
 use crate::format;
-use crate::format::records;
 use crate::game::component::Meter;
 use crate::game::{component, Save};
 use crate::pack_defs::PackDefs;
@@ -185,10 +184,10 @@ pub(crate) fn check_file(
             ),
             Err(err) => diagnostics.push(
                 Diagnostic::error(
-                    records::LATEST_CHECKPOINT_REF,
+                    format::refs::LATEST_CHECKPOINT_REF_FILE,
                     err.reason,
                     "the latest checkpoint could not be read",
-                    &format!("check that {} is readable", records::LATEST_CHECKPOINT_REF),
+                    &format!("check that {} is readable", format::refs::LATEST_CHECKPOINT_REF_FILE),
                 )
                 .at_key_path("schema"),
             ),
@@ -200,7 +199,12 @@ pub(crate) fn check_file(
             let is_reported = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(err.reason);
             if !diagnostics.iter().any(is_reported) {
                 let hint = "run spook verify to find what is damaged";
-                diagnostics.push(Diagnostic::error(&err.file, err.reason, &err.detail, hint));
+                diagnostics.push(Diagnostic::error(
+                    &err.file_path,
+                    err.reason,
+                    &err.detail,
+                    hint,
+                ));
             }
             true
         });
