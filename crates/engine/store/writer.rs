@@ -117,7 +117,7 @@ fn commit_line(
         ));
     }
     let payload = tip::encode_lines(&mut lines, &state_hash, &mut tip)?;
-    let mut journal_path = append_to_bundle(root, &tip.path, &payload, write_guard)?;
+    let mut journal_path = append_to_bundle(root, &tip.bundle_path, &payload, write_guard)?;
     pending.restart_after(world.state_rev, header, &state_hash);
     if let [_, line::Line::Checkpoint(committed)] = lines.as_slice() {
         let end_result = store_checkpoint(root, &save_bytes, committed, write_guard)
@@ -146,7 +146,7 @@ pub(crate) fn commit_migrate(
         .map_err(|error| error.reason)?;
     let mut lines = [line::Line::Change(change)];
     let payload = tip::encode_lines(&mut lines, &state_hash, &mut tip)?;
-    append_to_bundle(root, &tip.path, &payload, write_guard)?;
+    append_to_bundle(root, &tip.bundle_path, &payload, write_guard)?;
     if let Some(bytes) = restored_save {
         save::file::write(root, bytes)?;
     }

@@ -13,13 +13,13 @@ use crate::Reason;
 pub(crate) fn read_latest_checkpoint(
     pack: &Path,
 ) -> Result<Option<journal::refs::LatestCheckpoint>, journal::Error> {
-    let path = pack.join(journal::refs::LATEST_CHECKPOINT_FILE);
-    if !path.is_file() {
+    let ref_path = pack.join(journal::refs::LATEST_CHECKPOINT_FILE);
+    if !ref_path.is_file() {
         return Ok(None);
     }
-    let text = fs::read_to_string(&path).map_err(|_| {
+    let text = fs::read_to_string(&ref_path).map_err(|_| {
         journal::Error::new(
-            &path,
+            &ref_path,
             Reason::StoreIo,
             "the latest checkpoint could not be read",
         )
@@ -27,7 +27,11 @@ pub(crate) fn read_latest_checkpoint(
     let latest_checkpoint_ref: journal::refs::LatestCheckpoint =
         parse_json(journal::refs::LATEST_CHECKPOINT_FILE, &text)?;
     if let Err(reason) = save::check_rules_rev(latest_checkpoint_ref.rules_rev) {
-        return Err(journal::Error::new(&path, reason, "written by older rules"));
+        return Err(journal::Error::new(
+            &ref_path,
+            reason,
+            "written by older rules",
+        ));
     }
     Ok(Some(latest_checkpoint_ref))
 }
@@ -36,12 +40,16 @@ pub(crate) fn read_latest_checkpoint(
 pub(crate) fn read_verified(
     pack: &Path,
 ) -> Result<Option<journal::refs::Verified>, journal::Error> {
-    let path = pack.join(journal::refs::VERIFIED_FILE);
-    if !path.is_file() {
+    let ref_path = pack.join(journal::refs::VERIFIED_FILE);
+    if !ref_path.is_file() {
         return Ok(None);
     }
-    let text = fs::read_to_string(&path).map_err(|_| {
-        journal::Error::new(&path, Reason::StoreIo, "the verified ref could not be read")
+    let text = fs::read_to_string(&ref_path).map_err(|_| {
+        journal::Error::new(
+            &ref_path,
+            Reason::StoreIo,
+            "the verified ref could not be read",
+        )
     })?;
     Ok(Some(parse_json(journal::refs::VERIFIED_FILE, &text)?))
 }
@@ -79,8 +87,8 @@ mod tests {
     #[test]
     fn a_latest_checkpoint_ref_from_other_rules_is_refused() {
         let pack = crate::testing::copy_pack("docks", "other-rules-checkpoint-ref");
-        let path = pack.join(journal::refs::LATEST_CHECKPOINT_FILE);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let ref_path = pack.join(journal::refs::LATEST_CHECKPOINT_FILE);
+        fs::create_dir_all(ref_path.parent().unwrap()).unwrap();
         let older = journal::refs::LatestCheckpoint {
             rules_rev: save::RULES_REV - 1,
             state_rev: 1,
@@ -88,7 +96,7 @@ mod tests {
             state_hash: String::new(),
             chain: String::new(),
         };
-        fs::write(&path, serde_json::to_string(&older).unwrap()).unwrap();
+        fs::write(&ref_path, serde_json::to_string(&older).unwrap()).unwrap();
         let refused = read_latest_checkpoint(&pack).unwrap_err();
         assert_eq!(refused.reason, Reason::RulesRevMismatch);
         let _ = fs::remove_dir_all(&pack);

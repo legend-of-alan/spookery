@@ -10,17 +10,17 @@ use crate::Reason;
 
 /// Where the next line goes: the bundle text so far, and the cursor its lines have come to.
 pub(crate) struct Tip {
-    pub(crate) path: PathBuf,
+    pub(crate) bundle_path: PathBuf,
     text: Vec<u8>,
     cursor: Cursor,
     last_check: Option<String>,
 }
 
 impl Tip {
-    /// The tip of a new bundle at `path`, whose first line starts at `cursor`.
-    pub(crate) fn new(path: PathBuf, cursor: Cursor) -> Self {
+    /// The tip of a new bundle at `bundle_path`, whose first line starts at `cursor`.
+    pub(crate) fn new(bundle_path: PathBuf, cursor: Cursor) -> Self {
         Self {
-            path,
+            bundle_path,
             text: Vec::new(),
             cursor,
             last_check: None,
@@ -41,14 +41,14 @@ impl Tip {
 /// The tip the next line goes to: the open bundle's end, or a new bundle that starts at
 /// `state_rev` and `round_index`, after the chain the last bundle ends at.
 pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip, journal::Error> {
-    let path = store::bundle::build_next_path(pack);
-    if path.is_file() {
-        let bundle = path
+    let bundle_path = store::bundle::build_next_path(pack);
+    if bundle_path.is_file() {
+        let bundle = bundle_path
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .to_string();
-        let (lines, _) = store::bundle::read_open_texts(&bundle, &path)?;
+        let (lines, _) = store::bundle::read_open_texts(&bundle, &bundle_path)?;
         let mut cursor = Cursor::default();
         let mut text = Vec::new();
         for (at, (stored, _)) in lines.iter().enumerate() {
@@ -59,7 +59,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
         if let Some((_, check)) = lines.last() {
             let last_check = Some(check.clone());
             return Ok(Tip {
-                path,
+                bundle_path,
                 text,
                 cursor,
                 last_check,
@@ -67,8 +67,8 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
         }
     }
     let mut chain = None;
-    for (bundle, path) in store::bundle::list(pack)?.iter().rev() {
-        if let Some(last) = store::bundle::read_one(bundle, path)?.last() {
+    for (bundle, bundle_path) in store::bundle::list(pack)?.iter().rev() {
+        if let Some(last) = store::bundle::read_one(bundle, bundle_path)?.last() {
             chain = Some(last.chain().to_string());
             break;
         }
@@ -78,7 +78,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
         None => store::bundle::hash_base(pack)?,
     };
     let cursor = Cursor::new(state_rev, round_index, &chain);
-    Ok(Tip::new(path, cursor))
+    Ok(Tip::new(bundle_path, cursor))
 }
 
 /// The encoded lines of `lines` after `tip`, each change line checked with the save hash

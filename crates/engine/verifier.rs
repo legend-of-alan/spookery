@@ -113,7 +113,11 @@ pub(crate) fn run_with(
         if let Some(detail) = find_first_diff("row", keys, get) {
             return Err(fail(last_round, detail));
         }
-        let keys = change.diff.entries.keys().chain(replayed.diff.entries.keys());
+        let keys = change
+            .diff
+            .entries
+            .keys()
+            .chain(replayed.diff.entries.keys());
         let get = |key: &&String| {
             let render = |entries: Option<&BTreeMap<String, serde_json::Value>>| {
                 entries.map(|entries| serde_json::Value::from_iter(entries.clone()))

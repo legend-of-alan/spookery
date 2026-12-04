@@ -87,7 +87,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let bundles = bundle::read_lines_by_file(pack)?;
     bundle::check_chain(&base, &bundles)?;
     let lines = bundle::flatten(bundles.clone());
-    let Some((start, lines)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
+    let Some((start, last_lines)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
         check_save(pack, &lines, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
@@ -97,13 +97,16 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
         });
     };
     let (bundle, _) = bundles.last().expect("bundle");
-    let replayed = replay_bundle(&start, lines).map_err(|err| name_bundle(err, bundle));
-    let end = check_bundle_end(pack, bundle, lines, replayed)?;
+    let replayed = replay_bundle(&start, last_lines).map_err(|err| name_bundle(err, bundle));
+    let end = check_bundle_end(pack, bundle, last_lines, replayed)?;
     check_save(pack, &lines, &base)?;
     let tip = save::parse_bytes(&end)?;
     Ok(Report {
         state_rev: tip.state_rev,
-        applied: lines.iter().filter(|line| line.changes_state()).count() as u64,
+        applied: last_lines
+            .iter()
+            .filter(|line| line.changes_state())
+            .count() as u64,
         unplayed_rounds: None,
         unverified_rounds: read_unverified_rounds(pack, &lines, &base)?,
     })

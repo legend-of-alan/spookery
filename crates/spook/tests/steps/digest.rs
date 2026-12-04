@@ -107,7 +107,10 @@ fn round_1s_intents_are_taken_out(world: &mut World) {
         let spookery_engine::testing::journal::Line::Change(change) = line else {
             panic!("round-0001 is not a change line");
         };
-        assert!(!change.rounds[0].intents.is_empty(), "round 1 had no intent");
+        assert!(
+            !change.rounds[0].intents.is_empty(),
+            "round 1 had no intent"
+        );
         change.rounds[0].intents.clear();
     });
 }
