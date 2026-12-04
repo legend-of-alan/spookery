@@ -1,5 +1,5 @@
-//! Steps that start a host on a docks copy and play it as the player and GM, run `spook` as
-//! the operator, and check the player's replies, the save and world time.
+//! Steps that start a host on a docks copy and play it as the player and GM, and check the
+//! player's replies, the save and world time.
 
 use std::fs;
 
@@ -10,40 +10,6 @@ use crate::support;
 use crate::World;
 
 use super::host;
-
-#[when(expr = "the operator runs spook round")]
-async fn the_operator_runs_spook_round(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    host::run(world, &["round", pack.to_str().unwrap()]).await;
-}
-
-#[when(expr = "the operator runs status")]
-async fn the_operator_runs_status(world: &mut World) {
-    let pack = support::build_pack_arg(host::find_pack(world));
-    host::run(world, &["status", &pack]).await;
-}
-
-#[when(expr = "the operator passes {string} as --addr {word} {word}")]
-async fn the_operator_passes_an_address_before_or_after_a_command(
-    world: &mut World,
-    addr: String,
-    placement: String,
-    command: String,
-) {
-    let pack = host::find_pack(world).to_path_buf();
-    let addr_args = ["--addr", addr.as_str()];
-    let command_args = [command.as_str()];
-    let (leading_args, trailing_args): (&[&str], &[&str]) = match placement.as_str() {
-        "after" => (&command_args, &addr_args),
-        "before" => (&addr_args, &command_args),
-        other => panic!("unknown placement {other}"),
-    };
-    host::run(world, &[leading_args, trailing_args].concat()).await;
-    if world.exit_code == Some(2) {
-        let pack_args = [pack.to_str().unwrap()];
-        host::run(world, &[leading_args, trailing_args, &pack_args].concat()).await;
-    }
-}
 
 #[when(expr = "the player waits")]
 async fn the_player_waits(world: &mut World) {

@@ -139,6 +139,12 @@ async fn spook_run_stops_and_starts_again(world: &mut World) {
     host::listen(world, &pack).await;
 }
 
+#[when(expr = "the operator runs status")]
+async fn the_operator_runs_status(world: &mut World) {
+    let pack = support::build_pack_arg(host::find_pack(world));
+    host::run(world, &["status", &pack]).await;
+}
+
 #[when(expr = "the operator stops spook run")]
 fn the_operator_stops_spook_run(world: &mut World) {
     host::stop(world);
