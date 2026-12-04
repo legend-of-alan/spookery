@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use crate::diagnostic::Diagnostic;
-use crate::ecs;
+use crate::game::ecs;
 use crate::loader;
 use crate::replay;
 use crate::store::save;

@@ -3,12 +3,11 @@
 pub mod component;
 pub(in crate::game) mod rows;
 
-pub(crate) use crate::pack_defs::entity::{Id, Kind};
+pub(crate) use super::pack_defs::entity::{Id, Kind};
 
 use std::collections::BTreeSet;
 
-use crate::ecs;
-use crate::game::{Save, WORLD_ACCESS};
+use super::{ecs, Save, WORLD_ACCESS};
 
 impl<'w> ecs::Reader<'w, Save> {
     /// The ids of the entities that exist.

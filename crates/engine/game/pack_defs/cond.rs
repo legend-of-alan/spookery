@@ -1,7 +1,7 @@
 //! The conditions on a rule or a path, and the comparison a condition or a `crosses:` makes.
 
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::grammar;
+use super::expr::Expr;
+use super::grammar;
 
 #[derive(Clone)]
 pub enum Cond {

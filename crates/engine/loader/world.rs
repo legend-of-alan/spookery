@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
+use crate::game::pack_defs;
 use crate::loader::refusal::{Diagnostics, FileText};
 use crate::loader::rule_list::compile;
 use crate::loader::rule_list::parse::NoteYaml;
-use crate::pack_defs;
 
 pub(super) const FILE: &str = "world/world.yaml";
 const SCHEMA: &str = "world";

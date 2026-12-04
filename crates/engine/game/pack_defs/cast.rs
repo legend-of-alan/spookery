@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::pack_defs::entity::PlaceId;
+use super::entity::PlaceId;
 
 pub struct Def {
     pub control_type: spookery_protocol::ControlType,

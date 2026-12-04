@@ -1,6 +1,6 @@
 //! A number in a rule: its syntax tree, and the file location it was read from.
 
-use crate::pack_defs::grammar;
+use super::grammar;
 
 /// A number in a rule. Parsed once, when the pack loads.
 #[derive(Clone, PartialEq)]

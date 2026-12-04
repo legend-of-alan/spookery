@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
+use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
+use crate::game::pack_defs::cost::Cost;
+use crate::game::pack_defs::entity::{PathId, PlaceId};
+use crate::game::pack_defs::expr::Expr;
+use crate::game::pack_defs::rule::TargetKind;
 use crate::loader::refusal::{Diagnostics, FileText};
 use crate::loader::rule_list;
-use crate::pack_defs;
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::cost::Cost;
-use crate::pack_defs::entity::{PathId, PlaceId};
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::rule::TargetKind;
 use crate::rules::mentions;
 
 /// The one pack file that lists the paths.

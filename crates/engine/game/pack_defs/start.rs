@@ -2,9 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pack_defs;
-use crate::pack_defs::entity::{self, PlaceId};
-use crate::pack_defs::PackDefs;
+use super::entity::{self, PlaceId};
+use super::{cast, path, place, story, world, PackDefs};
 
 /// The start values kinds share. A cast member's `control_type` and the world's notes are on
 /// their own defs.
@@ -39,11 +38,11 @@ impl PackDefs {
 
 /// The start values of every cast member, place, path and story given, and of the world.
 pub(crate) fn list_values<'d>(
-    cast: &'d BTreeMap<entity::ActorId, pack_defs::cast::Def>,
-    places: &'d BTreeMap<PlaceId, pack_defs::place::Def>,
-    paths: &'d pack_defs::path::Paths,
-    stories: &'d BTreeMap<entity::StoryId, pack_defs::story::Def>,
-    world: &'d pack_defs::world::Def,
+    cast: &'d BTreeMap<entity::ActorId, cast::Def>,
+    places: &'d BTreeMap<PlaceId, place::Def>,
+    paths: &'d path::Paths,
+    stories: &'d BTreeMap<entity::StoryId, story::Def>,
+    world: &'d world::Def,
 ) -> impl Iterator<Item = Values<'d>> {
     let cast_values = cast.iter().map(|(id, def)| Values {
         entity_id: entity::Id::Actor(id.clone()),

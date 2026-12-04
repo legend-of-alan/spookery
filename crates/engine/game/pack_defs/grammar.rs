@@ -1,6 +1,6 @@
 //! The words a pack line names an entity with, such as `self`, `target` or `place:<id>`.
 
-use crate::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
+use super::entity::{ActorId, PathId, PlaceId, StoryId};
 
 /// The actor an arrive or leave watch names with `subject:`. Omitted, it is `any`.
 pub(crate) enum Subject {

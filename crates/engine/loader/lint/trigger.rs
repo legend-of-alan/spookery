@@ -1,9 +1,11 @@
 //! Which change rules set each other's watched values, and who their narrates and notes address.
 
 use crate::diagnostic::Diagnostic;
-use crate::pack_defs;
-use crate::pack_defs::rule::{ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule};
-use crate::pack_defs::PackDefs;
+use crate::game::pack_defs;
+use crate::game::pack_defs::rule::{
+    ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule,
+};
+use crate::game::pack_defs::PackDefs;
 use crate::rules::exit;
 use crate::Reason;
 

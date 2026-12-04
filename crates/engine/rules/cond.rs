@@ -1,14 +1,14 @@
 //! Whether conditions hold, and the comparison they and `crosses:` make.
 
-use crate::ecs;
 use crate::entity;
 use crate::game::component::Note;
+use crate::game::ecs;
+use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
+use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::PackDefs;
 use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Source, Target};
-use crate::pack_defs;
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
 use crate::rules::meter;

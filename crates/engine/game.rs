@@ -2,18 +2,20 @@
 //! world's components, and who is seated.
 
 pub(crate) mod change;
+pub mod ecs;
 pub(crate) mod entity;
+pub(crate) mod pack_defs;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs::{self, undo, Component as _, EntityRemoval as _, Rollback as _};
-use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::PackDefs;
 use crate::Reason;
+use ecs::{undo, Component as _, EntityRemoval as _, Rollback as _};
 pub use entity::component;
+use pack_defs::entity::ActorId;
+use pack_defs::PackDefs;
 
 /// The ECS world of an open pack, which holds its save, and the pack's defs the world is read
 /// against.

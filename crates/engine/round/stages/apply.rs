@@ -2,9 +2,9 @@
 
 use crate::entity;
 use crate::game::component::{self, PendingAction};
+use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::rule::Rule;
 use crate::intent::Intent;
-use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::rule::Rule;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};

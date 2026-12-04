@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::pack_defs::entity;
+use crate::game::pack_defs::entity;
 
 pub(in crate::game) fn serialize<S: Serializer, V: Serialize>(
     map: &BTreeMap<(entity::Id, String), V>,

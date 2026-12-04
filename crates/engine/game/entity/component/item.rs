@@ -1,8 +1,8 @@
 //! Item counts, and the rule for shifting one, the same on every entity that holds items.
 
-use crate::ecs;
 use crate::game::change::{Change, ChangeValue};
 use crate::game::component::WieldedItem;
+use crate::game::ecs;
 use crate::game::{component, entity};
 use crate::Reason;
 

@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 
-use crate::ecs;
+use crate::game::ecs;
+use crate::game::pack_defs::entity::ActorId;
 use crate::game::{change, RowKey, Save};
 use crate::intent::Intent;
-use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
 use crate::store::save::diff::{self, Rows};

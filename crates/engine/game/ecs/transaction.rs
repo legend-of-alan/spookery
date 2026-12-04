@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::ecs;
+use crate::game::ecs;
 
 /// One report the round keeps, such as a store's write.
 pub trait Report: Clone {

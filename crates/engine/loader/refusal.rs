@@ -3,7 +3,7 @@
 use serde_saphyr::Spanned;
 
 use crate::diagnostic::{self, Code, Diagnostic};
-use crate::pack_defs::expr::FileLocation;
+use crate::game::pack_defs::expr::FileLocation;
 use crate::Reason;
 
 /// One pack file as the loader sees it: its pack-relative name and its YAML text, which

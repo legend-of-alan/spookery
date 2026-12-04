@@ -14,8 +14,8 @@
 //!
 //! Deterministic in CI: 64 cases, seed `0x0018_0018`, no failure file.
 
-use crate::ecs;
 use crate::entity;
+use crate::game::ecs;
 use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::replay;

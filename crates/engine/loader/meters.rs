@@ -7,8 +7,8 @@ use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::entity;
+use crate::game::pack_defs;
 use crate::loader::refusal::{Diagnostics, DuplicateWords, FileText, Locator};
-use crate::pack_defs;
 
 const SCHEMA: &str = "meters";
 

@@ -2,12 +2,12 @@
 //! pack no longer gives or newly adds.
 
 use crate::diagnostic::Diagnostic;
-use crate::ecs::{self, Component as _};
 use crate::entity;
 use crate::game::component::{Meter, Modifier};
+use crate::game::ecs::{self, Component as _};
+use crate::game::pack_defs::PackDefs;
 use crate::game::{component, Save};
 use crate::loader::lint::refuse_unknown_item;
-use crate::pack_defs::PackDefs;
 use crate::rules::{meter, modifier};
 
 use super::FILE;
