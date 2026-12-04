@@ -177,7 +177,15 @@ async fn a_session_with_no_claims_and_a_checkpoint_every_round_wakes(world: &mut
     world.pack = Some(pack.clone());
     host::serve_in_process(world, &pack).await;
     advance_and_settle(world, INTERVAL).await;
-    assert_eq!(replay_world(&pack).round_index, 12);
+    host::poll_until("the save to reach round 12", async || {
+        let now = replay_world(&pack).round_index;
+        if now == 12 {
+            Ok(())
+        } else {
+            Err(now)
+        }
+    })
+    .await;
 }
 
 /// `verified_ref.json` comes to name the save's round and `state_rev` while the host still runs.
