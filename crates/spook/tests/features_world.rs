@@ -16,6 +16,9 @@ mod scripted_gm;
 #[allow(dead_code)]
 mod host;
 
+#[path = "steps/live_session.rs"]
+mod live_session;
+
 #[path = "steps/pack_copy.rs"]
 mod pack_copy;
 
