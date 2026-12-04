@@ -99,7 +99,7 @@ pub(crate) struct Host {
     /// The pack's verbs, which are player commands too.
     verb_ids: Vec<String>,
     /// Each send restarts the wake timer.
-    wake_timer_restart: watch::Sender<u64>,
+    wake_timer_restart_tx: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<ServerMessage>)>,
     /// Where a verification thread sends its result.
@@ -113,7 +113,7 @@ pub(crate) struct Host {
 impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
-        wake_timer_restart: watch::Sender<u64>,
+        wake_timer_restart_tx: watch::Sender<u64>,
         requests: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
@@ -123,7 +123,7 @@ impl Host {
             seats: Seats::default(),
             seq: 0,
             verb_ids,
-            wake_timer_restart,
+            wake_timer_restart_tx,
             tool_call: None,
             requests,
             verification_thread: None,
@@ -611,7 +611,7 @@ impl Host {
     }
 
     fn restart_wake_timer(&self) {
-        self.wake_timer_restart
+        self.wake_timer_restart_tx
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 

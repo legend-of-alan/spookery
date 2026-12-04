@@ -66,7 +66,7 @@ fn build_http_config() -> StreamableHttpServerConfig {
 
 /// rmcp's local sessions. A session's `GET /mcp` event stream takes the GM seat, and
 /// closing the session answers only after the host has freed it. A session ends on
-/// DELETE or when the GM's event stream hangs up, never on the wake timer.
+/// DELETE or when the GM's event stream hangs up, never on rmcp's keep-alive timeout.
 struct SeatSessions {
     inner: LocalSessionManager,
     tx: Sender<Request>,

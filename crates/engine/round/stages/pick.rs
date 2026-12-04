@@ -30,7 +30,7 @@ pub(crate) struct Candidate<'d> {
 
 /// How pick left an intent for start.
 pub(crate) enum Resolution<'d> {
-    /// Picked against the state. Apply admits `rule` again against the round's world when it
+    /// Picked against the state. Start admits `rule` again against the round's world when it
     /// starts, then pays for and expands it, so a verb pays the cost of the rule it picked.
     Ready { rule: &'d Rule },
     /// A player's `cancel`, which runs no rule.

@@ -16,7 +16,6 @@ use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::rules::expr;
 
-use super::compiler;
 use super::rule_yaml::{
     ChangeYaml, CondYaml, CostYaml, CountsYaml, EffectYaml, ExprYaml, IfYaml, NoteYaml, RuleYaml,
     WhenYaml,
@@ -32,7 +31,7 @@ pub(in crate::loader) fn compile_rules(
     let mut rules: Vec<Rule> = Vec::new();
     let mut verb_ids = Vec::new();
     for (index, entry) in entries.into_iter().enumerate() {
-        let Some(rule) = diagnostics.keep(compiler::compile_rule(file, index, entry, scope)) else {
+        let Some(rule) = diagnostics.keep(compile_rule(file, index, entry, scope)) else {
             continue;
         };
         if let pack_defs::rule::Kind::Verb { verb_id, .. } = &rule.kind {
@@ -71,7 +70,7 @@ fn compile_rule(
             "set id to a short rule id; say is speech",
         ));
     }
-    let kind = match compiler::compile_kind(&entry.when.value, scope) {
+    let kind = match compile_kind(&entry.when.value, scope) {
         Ok(kind) => Some(kind),
         Err(message) => {
             diagnostics.push(file_text.refuse_at(
@@ -83,14 +82,14 @@ fn compile_rule(
             None
         }
     };
-    let if_ = match entry.if_.as_ref().map(compiler::compile_conds).transpose() {
+    let if_ = match entry.if_.as_ref().map(compile_conds).transpose() {
         Ok(list) => list.unwrap_or_default(),
         Err(error) => {
             diagnostics.push(file_text.refuse_error("", error));
             Vec::new()
         }
     };
-    let start_cost = match entry.cost.as_ref().map(compiler::compile_cost).transpose() {
+    let start_cost = match entry.cost.as_ref().map(compile_cost).transpose() {
         Ok(cost) => cost,
         Err(error) => {
             diagnostics.push(file_text.refuse_error("", error));
@@ -98,7 +97,7 @@ fn compile_rule(
         }
     };
     let end_cost_yaml = entry.end.as_ref().and_then(|end| end.cost.as_ref());
-    let end_cost = match end_cost_yaml.map(compiler::compile_cost).transpose() {
+    let end_cost = match end_cost_yaml.map(compile_cost).transpose() {
         Ok(Some(_)) if end_cost_yaml.is_some_and(|cost| cost.ticks.is_some()) => {
             diagnostics.push(Diagnostic::schema_error(
                 file,
@@ -116,7 +115,7 @@ fn compile_rule(
     let mut lets: Vec<_> = entry.lets.iter().collect();
     lets.sort_by_key(|(_, number)| (number.referenced.line(), number.referenced.column()));
     let lets = (lets.into_iter())
-        .map(|(id, number)| compiler::compile_let(id, number))
+        .map(|(id, number)| compile_let(id, number))
         .collect::<Result<Vec<_>, CompileError>>();
     let lets = match lets {
         Ok(lets) => lets,
@@ -126,9 +125,7 @@ fn compile_rule(
         }
     };
     let attempt = match (entry.attempt.as_ref())
-        .map(|yaml| {
-            compiler::compile_attempt(&yaml.total, &yaml.success_at, yaml.partial_at.as_ref())
-        })
+        .map(|yaml| compile_attempt(&yaml.total, &yaml.success_at, yaml.partial_at.as_ref()))
         .transpose()
     {
         Ok(attempt) => attempt,
@@ -137,10 +134,10 @@ fn compile_rule(
             None
         }
     };
-    let do_ = compiler::compile_effect_templates(file, &entry.do_)?;
-    let success = compiler::compile_effect_templates(file, &entry.success)?;
-    let partial = compiler::compile_effect_templates(file, &entry.partial)?;
-    let miss = compiler::compile_effect_templates(file, &entry.miss)?;
+    let do_ = compile_effect_templates(file, &entry.do_)?;
+    let success = compile_effect_templates(file, &entry.success)?;
+    let partial = compile_effect_templates(file, &entry.partial)?;
+    let miss = compile_effect_templates(file, &entry.miss)?;
     if let Some(kind) = &kind {
         let has_action_fields = start_cost.is_some()
             || entry.start.is_some()
@@ -244,7 +241,7 @@ fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind,
                 })
             }
             (None, Some(change)) => {
-                compiler::compile_change_watch(change, scope).map(pack_defs::rule::Kind::Change)
+                compile_change_watch(change, scope).map(pack_defs::rule::Kind::Change)
             }
             _ => Err("when needs one of verb or change".to_string()),
         },
@@ -282,7 +279,7 @@ fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch,
             .crosses
             .as_deref()
             .ok_or_else(|| "a meter change needs crosses".to_string())?;
-        let (op, bound) = compiler::parse_crosses(crosses)?;
+        let (op, bound) = parse_crosses(crosses)?;
         return Ok(ChangeWatch::Meter {
             id: id.clone(),
             op,
@@ -314,37 +311,36 @@ fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch,
 
 fn compile_conds(yaml: &IfYaml) -> Result<Vec<Cond>, CompileError> {
     match yaml {
-        IfYaml::List(list) => list.iter().map(compiler::compile_cond).collect(),
-        IfYaml::One(one) => Ok(vec![compiler::compile_cond(one)?]),
+        IfYaml::List(list) => list.iter().map(compile_cond).collect(),
+        IfYaml::One(one) => Ok(vec![compile_cond(one)?]),
     }
 }
 
 pub(in crate::loader) fn compile_cond(yaml: &CondYaml) -> Result<Cond, CompileError> {
     Ok(match yaml {
         CondYaml::HasItem(item) => Cond::HasItem {
-            subject: compiler::parse_actor(&item.subject)?,
+            subject: parse_actor(&item.subject)?,
             id: item.id.clone(),
-            count: (item.count.as_ref())
-                .map_or(Ok(Expr::Num(1)), compiler::compile_expr_without_dice)?,
+            count: (item.count.as_ref()).map_or(Ok(Expr::Num(1)), compile_expr_without_dice)?,
         },
         CondYaml::Meter(meter) => Cond::Meter {
-            of: compiler::parse_object(&meter.of)?,
+            of: parse_object(&meter.of)?,
             id: meter.id.clone(),
-            op: compiler::parse_op(&meter.op)?,
-            value: compiler::compile_expr_without_dice(&meter.value)?,
+            op: parse_op(&meter.op)?,
+            value: compile_expr_without_dice(&meter.value)?,
         },
         CondYaml::Flag(flag) => Cond::Flag {
-            of: compiler::parse_object(&flag.of)?,
+            of: parse_object(&flag.of)?,
             id: flag.id.clone(),
             is: flag.is_,
         },
         CondYaml::At(at) => Cond::At {
-            subject: compiler::parse_actor(&at.subject)?,
+            subject: parse_actor(&at.subject)?,
             place_id: at.place_id.clone(),
         },
         CondYaml::Cycle(cycle) => {
-            let from = compiler::compile_expr_without_dice(&cycle.from)?;
-            let to = compiler::compile_expr_without_dice(&cycle.to)?;
+            let from = compile_expr_without_dice(&cycle.from)?;
+            let to = compile_expr_without_dice(&cycle.to)?;
             if from.eval_constant().is_some() && from.eval_constant() == to.eval_constant() {
                 return Err("cycle needs from and to that differ".into());
             }
@@ -355,40 +351,31 @@ pub(in crate::loader) fn compile_cond(yaml: &CondYaml) -> Result<Cond, CompileEr
             }
         }
         CondYaml::Players(players) => Cond::Players {
-            op: compiler::parse_op(&players.op)?,
-            value: compiler::compile_expr_without_dice(&players.value)?,
+            op: parse_op(&players.op)?,
+            value: compile_expr_without_dice(&players.value)?,
         },
         CondYaml::NoteExists(id) => Cond::NoteExists(id.clone()),
         CondYaml::Wielding(wielding) => Cond::Wielding {
-            subject: compiler::parse_actor(&wielding.subject)?,
+            subject: parse_actor(&wielding.subject)?,
             id: wielding.id.clone(),
         },
-        CondYaml::All(all) => Cond::All(
-            all.iter()
-                .map(compiler::compile_cond)
-                .collect::<Result<_, _>>()?,
-        ),
-        CondYaml::Any(any) => Cond::Any(
-            any.iter()
-                .map(compiler::compile_cond)
-                .collect::<Result<_, _>>()?,
-        ),
-        CondYaml::Not(not) => Cond::Not(Box::new(compiler::compile_cond(not)?)),
+        CondYaml::All(all) => Cond::All(all.iter().map(compile_cond).collect::<Result<_, _>>()?),
+        CondYaml::Any(any) => Cond::Any(any.iter().map(compile_cond).collect::<Result<_, _>>()?),
+        CondYaml::Not(not) => Cond::Not(Box::new(compile_cond(not)?)),
     })
 }
 
 pub(in crate::loader) fn compile_cost(yaml: &CostYaml) -> Result<Cost, CompileError> {
     Ok(Cost {
-        ticks: (yaml.ticks.as_ref())
-            .map_or(Ok(Expr::Num(0)), compiler::compile_expr_without_dice)?,
-        meters: compiler::compile_counts(&yaml.meters)?,
-        items: compiler::compile_counts(&yaml.items)?,
+        ticks: (yaml.ticks.as_ref()).map_or(Ok(Expr::Num(0)), compile_expr_without_dice)?,
+        meters: compile_counts(&yaml.meters)?,
+        items: compile_counts(&yaml.items)?,
     })
 }
 
 fn compile_counts(yaml: &CountsYaml) -> Result<Vec<(String, Expr)>, CompileError> {
     (yaml.iter())
-        .map(|(key, n)| Ok((key.clone(), compiler::compile_expr_without_dice(n)?)))
+        .map(|(key, n)| Ok((key.clone(), compile_expr_without_dice(n)?)))
         .collect()
 }
 
@@ -398,15 +385,15 @@ fn compile_attempt(
     partial_at: Option<&Spanned<ExprYaml>>,
 ) -> Result<pack_defs::rule::Attempt, CompileError> {
     Ok(pack_defs::rule::Attempt {
-        total: compiler::compile_expr(total)?,
-        success_at: compiler::compile_expr(success_at)?,
-        partial_at: partial_at.map(compiler::compile_expr).transpose()?,
+        total: compile_expr(total)?,
+        success_at: compile_expr(success_at)?,
+        partial_at: partial_at.map(compile_expr).transpose()?,
     })
 }
 
 /// A number in a cond or a cost, refused on its line when it rolls dice.
 fn compile_expr_without_dice(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
-    let expr = compiler::compile_expr(yaml)?;
+    let expr = compile_expr(yaml)?;
     if expr.needs_dice() {
         return Err(CompileError {
             message: "a condition or a cost cannot roll dice".into(),
@@ -427,7 +414,7 @@ fn compile_let(id: &str, number: &Spanned<ExprYaml>) -> Result<(String, Expr), C
             file_location: build_file_location(number),
         });
     }
-    Ok((id.to_string(), compiler::compile_expr(number)?))
+    Ok((id.to_string(), compile_expr(number)?))
 }
 
 fn compile_expr(yaml: &Spanned<ExprYaml>) -> Result<Expr, CompileError> {
@@ -453,7 +440,7 @@ fn compile_effect_templates(
 ) -> Result<Vec<EffectTemplate>, Vec<Diagnostic>> {
     let mut out = Vec::new();
     for effect in list {
-        match compiler::compile_effect_template(effect) {
+        match compile_effect_template(effect) {
             Ok(effect) => out.push(effect),
             Err(error) => {
                 return Err(vec![FileText::without_text(file).refuse_error("", error)]);
@@ -469,30 +456,30 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
             return Err("a meter effect needs add or set, not both".into());
         }
         EffectYaml::Meter(meter) => EffectTemplate::Meter {
-            of: compiler::parse_object(&meter.of)?,
+            of: parse_object(&meter.of)?,
             id: meter.id.clone(),
-            add: meter.add.as_ref().map(compiler::compile_expr).transpose()?,
-            set: meter.set.as_ref().map(compiler::compile_expr).transpose()?,
+            add: meter.add.as_ref().map(compile_expr).transpose()?,
+            set: meter.set.as_ref().map(compile_expr).transpose()?,
         },
         EffectYaml::Flag(flag) => {
-            compiler::check_flag_id(&flag.id)?;
+            check_flag_id(&flag.id)?;
             EffectTemplate::Flag {
-                of: compiler::parse_object(&flag.of)?,
+                of: parse_object(&flag.of)?,
                 id: flag.id.clone(),
                 value: flag.value,
             }
         }
         EffectYaml::Modifier(modifier) => {
-            let ticks = compiler::compile_expr(&modifier.ticks)?;
+            let ticks = compile_expr(&modifier.ticks)?;
             if ticks.eval_constant().is_some_and(|ticks| ticks < 1) {
                 return Err(
                     "a modifier effect has ticks below 1, so set ticks to 1 or more".into(),
                 );
             }
             EffectTemplate::Modifier {
-                to: compiler::parse_actor(&modifier.to)?,
+                to: parse_actor(&modifier.to)?,
                 id: modifier.id.clone(),
-                add: compiler::compile_expr(&modifier.add)?,
+                add: compile_expr(&modifier.add)?,
                 ticks,
             }
         }
@@ -506,7 +493,7 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
             teleport: location.teleport,
         },
         EffectYaml::Note(note) => {
-            compiler::check_note(note)?;
+            check_note(note)?;
             EffectTemplate::Note {
                 id: note.id.clone(),
                 to_ids: note.to_ids.clone(),
@@ -524,34 +511,34 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
             text: narrate.text.clone(),
         },
         EffectYaml::Memory(memory) => EffectTemplate::Memory {
-            to: compiler::parse_actor(&memory.to)?,
+            to: parse_actor(&memory.to)?,
             text: memory.text.clone(),
         },
         EffectYaml::Item(item) => EffectTemplate::Item {
-            of: compiler::parse_object(&item.of)?,
+            of: parse_object(&item.of)?,
             id: item.id.clone(),
-            add: compiler::compile_expr(&item.add)?,
-            max: item.max.as_ref().map(compiler::compile_expr).transpose()?,
+            add: compile_expr(&item.add)?,
+            max: item.max.as_ref().map(compile_expr).transpose()?,
         },
         EffectYaml::Wield(wield) => EffectTemplate::Wield {
-            subject: compiler::parse_actor(&wield.subject)?,
+            subject: parse_actor(&wield.subject)?,
             id: wield.id.clone(),
         },
         EffectYaml::Unwield(unwield) => EffectTemplate::Unwield {
-            subject: compiler::parse_actor(&unwield.subject)?,
+            subject: parse_actor(&unwield.subject)?,
         },
         EffectYaml::Attempt(nested) => {
             let collect_templates = |list: &[EffectYaml]| {
                 list.iter()
-                    .map(compiler::compile_effect_template)
+                    .map(compile_effect_template)
                     .collect::<Result<Vec<_>, _>>()
             };
             EffectTemplate::Attempt {
                 by: match &nested.by {
-                    Some(by) => compiler::parse_actor(by)?,
+                    Some(by) => parse_actor(by)?,
                     None => pack_defs::grammar::Actor::Self_,
                 },
-                attempt: compiler::compile_attempt(
+                attempt: compile_attempt(
                     &nested.total,
                     &nested.success_at,
                     nested.partial_at.as_ref(),
