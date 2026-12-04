@@ -27,7 +27,7 @@ Feature: Triggers
   Scenario: A private change narrated to the subject does not leak
     Given a rule on an arrival narrates to the subject
     When the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And stdout says "no problems"
 
   Scenario: Entering the bog rolls stamina

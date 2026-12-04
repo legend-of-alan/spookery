@@ -15,13 +15,13 @@ use super::host;
 
 #[when(expr = "a second player connects")]
 async fn a_second_player_connects(world: &mut World) {
-    world.scratch = host::claim(world, "rowan").await;
+    world.last_reply = host::claim(world, "rowan").await;
 }
 
 #[when(expr = "a second GM connects on the game port")]
 async fn a_second_gm_connects_on_the_game_port(world: &mut World) {
     let seat = host::Seat::open(host::find_live_mut(world).game_port, "gm").await;
-    world.scratch = host::wait_suffix(&seat.text, 0, "\"kind\":\"refused\"").await;
+    world.last_reply = host::wait_suffix(&seat.text, 0, "\"kind\":\"refused\"").await;
     seat.wait_closed().await;
 }
 
@@ -32,23 +32,23 @@ async fn an_unclaimed_player_waits(world: &mut World) {
     }
     let seat = host::Seat::open(host::find_live_mut(world).game_port, "player").await;
     let id = seat.send("wait", serde_json::json!({}));
-    world.scratch = seat.wait_reply(&id).await;
+    world.last_reply = seat.wait_reply(&id).await;
 }
 
 #[when(expr = "a player claims an empty id")]
 async fn a_player_claims_an_empty_id(world: &mut World) {
-    world.scratch = host::claim(world, "").await;
+    world.last_reply = host::claim(world, "").await;
 }
 
 #[when(expr = "a player claims {word}")]
 async fn a_player_claims(world: &mut World, actor: String) {
     listen_pack(world).await;
-    world.scratch = host::claim(world, &actor).await;
+    world.last_reply = host::claim(world, &actor).await;
 }
 
 #[then(expr = "the hello reply does not contain {string}")]
 fn the_hello_reply_does_not_contain(world: &mut World, needle: String) {
-    assert!(!world.scratch.contains(&needle), "{}", world.scratch);
+    assert!(!world.last_reply.contains(&needle), "{}", world.last_reply);
 }
 
 #[when(expr = "the operator runs play on that table")]
@@ -82,14 +82,14 @@ fn state_rev_is_0(world: &mut World) {
 
 #[when(expr = "the state directory is remembered")]
 fn the_state_directory_is_remembered(world: &mut World) {
-    world.before = host::read_files(&host::find_pack(world).join("state"));
+    world.pack_files_before = host::read_files(&host::find_pack(world).join("state"));
 }
 
 #[then(expr = "the state directory is unchanged")]
 fn the_state_directory_is_unchanged(world: &mut World) {
     assert_eq!(
         host::read_files(&host::find_pack(world).join("state")),
-        world.before
+        world.pack_files_before
     );
 }
 
@@ -165,9 +165,9 @@ fn the_hello_is_refused_with(world: &mut World, code: String) {
     let tcp = format!("\"code\":\"{code}\"");
     let http = format!("[{code}]");
     assert!(
-        world.scratch.contains(&tcp) || world.scratch.contains(&http),
+        world.last_reply.contains(&tcp) || world.last_reply.contains(&http),
         "hello reply:\n{}",
-        world.scratch
+        world.last_reply
     );
 }
 
@@ -247,12 +247,12 @@ fn only_that_pcs_perceive_shows_the_private_note(world: &mut World) {
 
 #[when(expr = "that PC says the note's words and another PC waits")]
 async fn that_pc_says_the_notes_words(world: &mut World) {
-    let marks = ["rowan", "harbormouse"].map(|id| (id, host::read_actor_text(world, id).len()));
+    let offsets = ["rowan", "harbormouse"].map(|id| (id, host::read_actor_text(world, id).len()));
     let say = format!("say {PRIVATE_NOTE_TEXT}");
     host::send_actor_line(world, "wren", &say, "\"kind\":\"say\"").await;
     host::send_actor_line(world, "rowan", "wait", "\"kind\":\"view\"").await;
-    for (id, mark) in marks {
-        let heard = host::wait_actor_from(world, id, mark, "\"kind\":\"view\"").await;
+    for (id, offset) in offsets {
+        let heard = host::wait_actor_from(world, id, offset, "\"kind\":\"view\"").await;
         assert!(
             heard.contains(PRIVATE_NOTE_TEXT),
             "{id} did not hear it\n{heard}"
@@ -278,7 +278,8 @@ async fn both_players_wait(world: &mut World) {
         .collect();
     assert_eq!(ids.len(), 2, "{ids:?}");
     for id in ids {
-        world.player_added = host::send_actor_line(world, &id, "wait", "\"kind\":").await;
+        world.player_text_since_offset =
+            host::send_actor_line(world, &id, "wait", "\"kind\":").await;
     }
 }
 
@@ -460,12 +461,12 @@ async fn the_gm_says_a_line_to_the_session(world: &mut World) {
         host::seat_gm(world).await;
     }
     let args = format!(r#"{{"to":"session","text":"{SESSION_LINE}"}}"#);
-    world.scratch = host::send_gm_tool_call(world, 3, "say", &args).await;
+    world.last_reply = host::send_gm_tool_call(world, 3, "say", &args).await;
 }
 
 #[then(expr = "{string} hears it and {string} does not")]
 async fn hears_it_and_does_not(world: &mut World, seated: String, free: String) {
-    let speech = host::read_reply(&world.scratch);
+    let speech = host::read_reply(&world.last_reply);
     assert_eq!(
         speech["recipients"],
         serde_json::json!([seated]),

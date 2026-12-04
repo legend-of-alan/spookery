@@ -54,13 +54,13 @@ async fn ci_replays_it(world: &mut World) {
         seats[at].1.send_raw(Message::text(message.to_string()));
         own_recording.push_str(&format!("{}\n", json!({"seat": seat_id, "send": message})));
         seats[at].1.wait_reply(id).await;
-        for ((seat_id, seat), mark) in seats.iter().zip(&mut read) {
+        for ((seat_id, seat), offset) in seats.iter().zip(&mut read) {
             let text = support::read_text(&seat.text);
-            for got in parse_lines(&text[*mark..]) {
+            for got in parse_lines(&text[*offset..]) {
                 let got = scrub_tokens(got);
                 own_recording.push_str(&format!("{}\n", json!({"seat": seat_id, "get": got})));
             }
-            *mark = text.len();
+            *offset = text.len();
         }
     }
     world.own_recording_path =

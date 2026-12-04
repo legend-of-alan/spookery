@@ -37,4 +37,4 @@ Feature: An NPC rolls its own attempt
     Given a docks table with a seated player
     When the player sends a line with a player prefix
     Then world_time is 1080
-    And no round was played
+    And round index is 0

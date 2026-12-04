@@ -4,7 +4,7 @@ Feature: A crash leaves nothing half written
     Given a docks table
     When a player queues take lamp_oil and the host stops before a round
     Then the save bytes are unchanged
-    And the next host opens at the same state_rev with the same lamp oil
+    And the next session opens at the same state_rev with the same lamp oil
 
   Scenario: Stray temp files are removed when the pack is opened
     Given a docks table

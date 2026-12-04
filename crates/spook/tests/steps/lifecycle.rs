@@ -5,8 +5,10 @@ use std::fs;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
-use super::common::{give_key, resolve_id};
-use super::rules::{open, split_line};
+use super::rules::split_line;
+use super::save::open;
+use super::save::resolve_id;
+use super::travel::give_key_and_open_stairs;
 use super::triggers::read_world_flags;
 use crate::support::{
     append, copy_pack, edit_save, load_defs, match_save_to_pack, read_act, replay_world,
@@ -59,18 +61,18 @@ fn rowan_and_wren_in_the_shop(world: &mut World) {
 #[given(expr = "the stairs take {int} ticks and Rowan holds the brass key")]
 fn the_stairs_take(world: &mut World, ticks: u64) {
     let pack = world.pack.clone().unwrap();
-    super::common::replace_in_file(
+    super::pack_copy::replace_in_file(
         &pack.join("world/map.yaml"),
         "    name: stairs\n    cost:\n      ticks: 2\n",
         &format!("    name: stairs\n    cost:\n      ticks: {ticks}\n"),
     );
-    edit_save(&pack, give_key);
+    edit_save(&pack, give_key_and_open_stairs);
 }
 
 #[given(expr = "the two-way path between the shop and the street takes {int} ticks")]
 fn the_shop_street_path_takes(world: &mut World, ticks: u64) {
     let pack = world.pack.clone().unwrap();
-    super::common::replace_in_file(
+    super::pack_copy::replace_in_file(
         &pack.join("world/map.yaml"),
         "  - path: docks_shop <-> docks_street\n",
         &format!("  - path: docks_shop <-> docks_street\n    cost:\n      ticks: {ticks}\n"),

@@ -6,7 +6,7 @@ Feature: Travel follows an exit
     Then world_time is 1080
     And Rowan is in docks_shop
     When the player travels to "<words>"
-    Then world_time is 1085
+    Then world_time reaches 1085
     And Rowan is in docks_street
 
     Examples:

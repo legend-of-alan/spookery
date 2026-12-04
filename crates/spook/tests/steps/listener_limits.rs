@@ -36,10 +36,11 @@ const WINDOW_BYTES: usize = 8 * 1024;
 #[when(expr = "the player sends a message over the cap")]
 async fn the_player_sends_a_message_over_the_cap(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
-    let mark = player.seat.mark();
+    let offset = player.seat.text_offset();
     let long = json!({ "id": "long", "body": { "kind": "wait" }, "pad": "a".repeat(CLIENT_MESSAGE_CAP_BYTES) });
     player.seat.send_raw(Message::text(long.to_string()));
-    world.player_added = host::wait_player_from(world, mark, "\"code\":\"LINE_TOO_LONG\"").await;
+    world.player_text_since_offset =
+        host::wait_player_from(world, offset, "\"code\":\"LINE_TOO_LONG\"").await;
 }
 
 #[when(expr = "a socket sends a 1 MiB message")]
@@ -49,69 +50,15 @@ async fn a_socket_sends_a_mebibyte_message(world: &mut World) {
     let seat = host::Seat::open(host::find_live_mut(world).game_port, "player").await;
     let _ = seat.try_send_raw(Message::text("a".repeat(MIB)));
     seat.wait_closed().await;
-    world.player_added = support::read_text(&seat.text);
+    world.player_text_since_offset = support::read_text(&seat.text);
 }
 
 #[then(expr = "the socket was closed without a reply")]
 fn the_socket_was_closed_without_a_reply(world: &mut World) {
     assert!(
-        !world.player_added.contains("\"reply_to\""),
+        !world.player_text_since_offset.contains("\"reply_to\""),
         "{}",
-        world.player_added
-    );
-}
-
-#[then(expr = "a player can claim and wait")]
-async fn a_player_can_claim_and_wait(world: &mut World) {
-    host::release_probe_gm(world).await;
-    let pack = host::find_pack(world).to_path_buf();
-    host::seat_actor(world, &pack, "harbormouse").await;
-    host::send_actor_line(world, "harbormouse", "wait", r#""kind":"round""#).await;
-}
-
-#[when(expr = "the GM releases its claim")]
-async fn the_gm_releases_its_claim(world: &mut World) {
-    world.scratch = host::release_gm(world).await;
-}
-
-#[then(expr = "the host confirms the GM claim is released")]
-fn the_host_confirms_the_gm_claim_is_released(world: &mut World) {
-    assert!(
-        world.scratch.contains("{\"kind\":\"released\"}"),
-        "{}",
-        world.scratch
-    );
-}
-
-#[when(expr = "the GM releases its claim and keeps the session")]
-async fn the_gm_releases_its_claim_and_keeps_the_session(world: &mut World) {
-    world.scratch = host::release_gm_keep_session(world).await;
-}
-
-#[when(expr = "another GM connects")]
-async fn another_gm_connects(world: &mut World) {
-    host::seat_gm(world).await;
-}
-
-#[when(expr = "the closed session calls say")]
-async fn the_closed_session_calls_say(world: &mut World) {
-    world.before = host::read_files(host::find_pack(world));
-    world.scratch =
-        host::send_closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#)
-            .await;
-}
-
-#[then(expr = "that call is refused and nothing was written")]
-fn that_call_is_refused_and_nothing_was_written(world: &mut World) {
-    assert!(
-        world.scratch.contains("\"code\":\"NOT_IN_SPEC\""),
-        "{}",
-        world.scratch
-    );
-    assert_eq!(
-        host::read_files(host::find_pack(world)),
-        world.before,
-        "the closed session wrote the pack"
+        world.player_text_since_offset
     );
 }
 
@@ -137,7 +84,7 @@ async fn an_http_body_over_a_mebibyte(world: &mut World) {
         .unwrap_or_else(|err| panic!("write body: {err}"));
     let mut buf = String::new();
     let _ = stream.read_to_string(&mut buf);
-    world.scratch = buf;
+    world.http_response = buf;
     world.pack = Some(pack);
 }
 
@@ -150,35 +97,10 @@ async fn a_new_gm_can_connect(world: &mut World) {
 #[when(expr = "the player sends a binary message")]
 async fn the_player_sends_a_binary_message(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
-    let mark = player.seat.mark();
+    let offset = player.seat.text_offset();
     player.seat.send_raw(Message::binary(vec![0xff]));
-    world.player_added = host::wait_player_from(world, mark, "\"code\":\"SCHEMA\"").await;
-}
-
-#[when(expr = "the GM calls release with a key")]
-async fn the_gm_calls_release_with_a_key(world: &mut World) {
-    world.scratch = host::send_gm_tool_call(world, 91, "release", r#"{"now":true}"#).await;
-}
-
-#[then(expr = "that call is refused with {string}")]
-fn that_call_is_refused_with(world: &mut World, code: String) {
-    assert!(
-        world.scratch.contains(&format!("\"code\":\"{code}\"")),
-        "{}",
-        world.scratch
-    );
-    assert!(
-        !world.scratch.contains("{\"kind\":\"released\"}"),
-        "{}",
-        world.scratch
-    );
-}
-
-#[then(expr = "the GM can still say")]
-async fn the_gm_can_still_say(world: &mut World) {
-    let text =
-        host::send_gm_tool_call(world, 93, "say", r#"{"to":"session","text":"still here"}"#).await;
-    assert!(text.contains("\"seq\":"), "the GM lost the seat\n{text}");
+    world.player_text_since_offset =
+        host::wait_player_from(world, offset, "\"code\":\"SCHEMA\"").await;
 }
 
 #[then(expr = "the player can wait")]
@@ -314,7 +236,8 @@ async fn one_player_stops_reading(world: &mut World) {
         let _ = host::send_gm_tool_call(world, 2, "say", &args).await;
         sent_bytes = sent_bytes.saturating_add(message_bytes);
     }
-    world.player_added = host::wait_actor_from(world, "harbormouse", 0, "\"kind\":\"say\"").await;
+    world.player_text_since_offset =
+        host::wait_actor_from(world, "harbormouse", 0, "\"kind\":\"say\"").await;
 }
 
 /// A pong the host ignores, so writing it only tests the connection.
@@ -340,9 +263,9 @@ async fn that_player_is_disconnected(world: &mut World) {
 #[then(expr = "the other player keeps receiving messages")]
 fn the_other_player_keeps_receiving_messages(world: &mut World) {
     assert!(
-        world.player_added.contains("\"kind\":\"say\""),
+        world.player_text_since_offset.contains("\"kind\":\"say\""),
         "{}",
-        world.player_added
+        world.player_text_since_offset
     );
 }
 

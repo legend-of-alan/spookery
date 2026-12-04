@@ -17,7 +17,7 @@ async fn the_table_listens_on_port_0(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let dir = support::create_fresh_dir("host-start");
     host::run_with_flags(world, &dir, &pack, &["--addr", "127.0.0.1:0"]).await;
-    world.scratch = dir.to_string_lossy().into_owned();
+    world.host_dir = dir;
 }
 
 #[then(
@@ -27,7 +27,7 @@ async fn the_host_names_its_log_file(world: &mut World) {
     let host = host::find_live(world).process.as_ref();
     let host = host.unwrap_or_else(|| panic!("no host"));
     let file = wait_for_log_file(&host.stderr).await;
-    let logs = fs::canonicalize(Path::new(&world.scratch).join("logs"))
+    let logs = fs::canonicalize(world.host_dir.join("logs"))
         .unwrap_or_else(|err| panic!("no logs/ where the host started: {err}"));
     assert_eq!(file.parent(), Some(logs.as_path()), "{}", file.display());
     let file_name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -97,7 +97,7 @@ fn the_host_reports_the_game_port_and_the_mcp_addr(world: &mut World) {
 async fn two_tables_listen_on_port_0_at_the_same_time(world: &mut World) {
     let first = host::find_pack(world).to_path_buf();
     let second = copy_pack("docks", "ports-other");
-    world.scratch = second.to_string_lossy().into_owned();
+    world.second_pack_dir = second.clone();
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let flags = ["--addr", "127.0.0.1:0"];
     let started_first = host::spawn(dir, &first, &flags);
@@ -140,5 +140,5 @@ async fn the_tables_name_different_log_files(world: &mut World) {
         assert_eq!(text.matches("pack opened").count(), 1, "{text}");
     }
     world.plays.clear();
-    let _ = fs::remove_dir_all(&world.scratch);
+    let _ = fs::remove_dir_all(&world.second_pack_dir);
 }

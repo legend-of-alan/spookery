@@ -15,16 +15,16 @@ async fn a_player_connects_to_the_game_port(world: &mut World) {
     host::listen(world, &pack).await;
     let seat = Seat::open(host::find_live_mut(world).game_port, "player").await;
     host::wait_suffix(&seat.text, 0, "\"kind\":\"hello\"").await;
-    world.scratch = support::read_text(&seat.text);
+    world.last_reply = support::read_text(&seat.text);
     host::find_live_mut(world).unclaimed = Some(seat);
 }
 
 #[then(regex = r"^the hello lists the version and the commands (.+)$")]
 fn the_hello_lists_the_version_and_the_commands(world: &mut World, commands: String) {
-    let hello = parse_messages(&world.scratch)
+    let hello = parse_messages(&world.last_reply)
         .into_iter()
         .next()
-        .unwrap_or_else(|| panic!("no hello\n{}", world.scratch));
+        .unwrap_or_else(|| panic!("no hello\n{}", world.last_reply));
     let body = &hello["body"];
     assert_eq!(body["kind"], "hello", "{hello}");
     assert_eq!(body["version"], spookery::protocol::VERSION, "{hello}");
@@ -42,16 +42,16 @@ fn the_hello_lists_the_version_and_the_commands(world: &mut World, commands: Str
 
 #[when(regex = r"^it sends (\{.+\})$")]
 fn it_sends(world: &mut World, text: String) {
-    let mark = find_unclaimed_seat(world).mark();
+    let offset = find_unclaimed_seat(world).text_offset();
     find_unclaimed_seat(world).send_raw(Message::text(text));
-    world.mark = mark;
+    world.player_text_offset = offset;
 }
 
 #[then(regex = r"^it gets (\{.+\})$")]
 async fn it_gets(world: &mut World, text: String) {
     let want: Value = serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}: {text}"));
     let seat = find_unclaimed_seat(world);
-    let got = host::wait_suffix(&seat.text, world.mark, "\n").await;
+    let got = host::wait_suffix(&seat.text, world.player_text_offset, "\n").await;
     let got: Value = serde_json::from_str(got.lines().next().unwrap_or_default())
         .unwrap_or_else(|err| panic!("{err}: {got}"));
     assert_eq!(got, want);
@@ -84,12 +84,12 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
 
 #[when(expr = "the WebSocket GM commits")]
 async fn the_gm_commits_on_the_game_port(world: &mut World) {
-    world.scratch = send_gm_command(world, "commit", json!({ "include_round": true })).await;
+    world.last_reply = send_gm_command(world, "commit", json!({ "include_round": true })).await;
 }
 
 #[then(expr = "the WebSocket GM gets the round and then the commit reply")]
 fn the_gm_gets_the_round_then_the_reply(world: &mut World) {
-    let reply: Value = serde_json::from_str(&world.scratch).unwrap();
+    let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
     assert_eq!(reply["body"]["kind"], "committed", "{reply}");
     let round = parse_messages(&support::read_text(&find_gm_seat(world).text))
         .into_iter()
@@ -99,13 +99,13 @@ fn the_gm_gets_the_round_then_the_reply(world: &mut World) {
         round["seq"].as_u64() < reply["seq"].as_u64(),
         "{round}\n{reply}"
     );
-    world.player_added = round.to_string();
+    world.player_text_since_offset = round.to_string();
 }
 
 #[then(expr = "the player hears that round under the same seq")]
 async fn the_player_hears_that_round(world: &mut World) {
-    let round: Value = serde_json::from_str(&world.player_added).unwrap();
-    let heard = host::wait_player_from(world, world.mark, "\"kind\":\"round\"").await;
+    let round: Value = serde_json::from_str(&world.player_text_since_offset).unwrap();
+    let heard = host::wait_player_from(world, world.player_text_offset, "\"kind\":\"round\"").await;
     let heard = parse_messages(&heard)
         .into_iter()
         .find(|message| message["body"]["kind"] == "round")
@@ -115,12 +115,13 @@ async fn the_player_hears_that_round(world: &mut World) {
 
 #[when(expr = "the WebSocket GM says {string}")]
 async fn the_gm_says_on_the_game_port(world: &mut World, text: String) {
-    world.scratch = send_gm_command(world, "say", json!({ "to": "session", "text": text })).await;
+    world.last_reply =
+        send_gm_command(world, "say", json!({ "to": "session", "text": text })).await;
 }
 
 #[then(expr = "the WebSocket GM's reply is its own speech")]
 fn the_gm_reply_is_its_own_speech(world: &mut World) {
-    let reply: Value = serde_json::from_str(&world.scratch).unwrap();
+    let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
     assert_eq!(reply["body"]["kind"], "say", "{reply}");
     assert_eq!(reply["body"]["from"], "gm", "{reply}");
     assert_eq!(reply["body"]["recipients"], json!(["rowan"]), "{reply}");
@@ -128,7 +129,12 @@ fn the_gm_reply_is_its_own_speech(world: &mut World) {
 
 #[then(expr = "the player hears the GM say {string}")]
 async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
-    let heard = host::wait_player_from(world, world.mark, &format!("\"text\":\"{text}\"")).await;
+    let heard = host::wait_player_from(
+        world,
+        world.player_text_offset,
+        &format!("\"text\":\"{text}\""),
+    )
+    .await;
     let said = parse_messages(&heard).into_iter().any(|message| {
         let body = &message["body"];
         body["kind"] == "say" && body["from"] == "gm" && body["text"] == text
@@ -138,12 +144,12 @@ async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
 
 #[when(expr = "the WebSocket GM releases the seat")]
 async fn the_gm_releases_the_seat(world: &mut World) {
-    world.scratch = send_gm_command(world, "release", json!({})).await;
+    world.last_reply = send_gm_command(world, "release", json!({})).await;
 }
 
 #[then(expr = "the WebSocket GM is told the seat is free")]
 async fn the_gm_is_told_the_seat_is_free(world: &mut World) {
-    let reply: Value = serde_json::from_str(&world.scratch).unwrap();
+    let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
     assert_eq!(reply["body"]["kind"], "released", "{reply}");
     let refused = send_gm_command(world, "status", json!({})).await;
     assert!(refused.contains("\"code\":\"NOT_IN_SPEC\""), "{refused}");

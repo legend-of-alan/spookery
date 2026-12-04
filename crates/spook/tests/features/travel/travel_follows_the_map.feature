@@ -2,12 +2,12 @@ Feature: Travel follows the map
 
   Scenario: No exit, no travel
     Given docks_street has no exit to mira_rooms
-    When rowan travels to mira_rooms from docks_street
+    When rowan goes to mira_rooms from docks_street
     Then the intent is refused with NO_EXIT and rowan stays in docks_street
 
   Scenario Outline: A locked exit is refused NO_EXIT with its text from either end and changes nothing
     Given rowan stands in <place>, the stairs exit needs brass_key, rowan has none, and travel walks <walk>
-    When rowan travels via stairs
+    When rowan goes via stairs
     Then the player is refused with "NO_EXIT: The stair door is locked."
     And rowan changed no state
 
@@ -20,7 +20,7 @@ Feature: Travel follows the map
   Scenario: Hidden exit
     Given the trapdoor is hidden and rowan does not carry found_trapdoor
     Then rowan's view does not list the trapdoor
-    When rowan travels via the trapdoor
+    When rowan goes via the trapdoor
     Then the intent is refused with NO_EXIT and rowan stays in docks_shop
 
   Scenario: After a round, travel, rules and the GM's summary leave out a path the pack drops and what it adds
@@ -46,13 +46,13 @@ Feature: Travel follows the map
 
   Scenario: With no GM, a lone traveller arrives on the travel line
     Given the stairs exit costs 10 ticks
-    When rowan travels via stairs at tick 1290
+    When rowan goes via stairs at tick 1290
     Then the world is at tick 1300 and rowan is in mira_rooms
     And rowan's line shows "mira_rooms"
 
   Scenario: Arrival is stamped at its exact tick and the actor acts next round
     Given rounds are 5 ticks while seated and the stairs exit costs 2 ticks
-    When rowan travels via stairs in the round starting at tick 1290
+    When rowan goes via stairs in the round starting at tick 1290
     Then the round still ends at tick 1295
     And Rowan is in mira_rooms
     And a verb from rowan is accepted from the round starting at tick 1295
@@ -78,9 +78,9 @@ Feature: Travel follows the map
     Given rowan visited the shop and mira_rooms in an earlier session
     When play joins the table again
     Then play's map lists the shop and mira_rooms and not the trapdoor
-    And no round was played
+    And round index is 0
 
   Scenario: After a move, the view carries the places past its exits that the map knows
     Given rowan visited the shop and mira_rooms in an earlier session
-    When rowan is seated and travels to Docks Street
+    When rowan is seated and goes to Docks Street
     Then the Docks Street view carries the shop nearby, with its stairs, and not Gate Yard

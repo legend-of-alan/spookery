@@ -9,8 +9,8 @@ use serde_json::Value;
 use spookery_engine::testing::replay_world;
 use spookery_engine::{component, entity, loader, Meter, Note, Presence};
 
-use super::common::{add_verb, replace_in_file};
 use super::host;
+use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{
     build_intent, edit_table, list_seen, play_round, set_position, set_present, PlayedRound,
 };
@@ -96,7 +96,13 @@ pub(crate) async fn run_check(world: &mut World) {
 }
 
 pub(crate) fn assert_refused(world: &World, needles: &[&str]) {
-    assert_eq!(world.code, Some(1), "{}\n{}", world.stdout, world.stderr);
+    assert_eq!(
+        world.exit_code,
+        Some(1),
+        "{}\n{}",
+        world.stdout,
+        world.stderr
+    );
     for needle in needles {
         assert!(
             world.stderr.contains(needle),

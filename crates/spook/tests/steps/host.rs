@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::mcp_client::{build_event_line, GmClient};
+use cucumber::{given, then, when};
 use serde_json::{json, Value};
 use spookery::protocol::{self, ClientMessage};
 use spookery_engine::testing::journal::list_round_keys;
@@ -127,7 +128,7 @@ impl Seat {
         .await;
     }
 
-    pub fn mark(&self) -> usize {
+    pub fn text_offset(&self) -> usize {
         support::read_text(&self.text).len()
     }
 
@@ -643,8 +644,8 @@ fn find_first_player(world: &World) -> &PlayerClient {
         .unwrap_or_else(|| panic!("no seated player"))
 }
 
-pub(crate) fn read_player_mark(world: &World) -> usize {
-    find_first_player(world).seat.mark()
+pub(crate) fn read_player_text_offset(world: &World) -> usize {
+    find_first_player(world).seat.text_offset()
 }
 
 pub(crate) fn read_player_text(world: &World) -> String {
@@ -652,30 +653,33 @@ pub(crate) fn read_player_text(world: &World) -> String {
 }
 
 /// Sends one typed line from the first seated player and waits for its reply. Returns the
-/// text mark before the line and the text added through `needle`.
+/// text offset before the line and the text added through `needle`.
 pub(crate) async fn send_player_line(
     world: &mut World,
     line: &str,
     needle: &str,
 ) -> (usize, String) {
     let actor_id = find_first_player(world).actor_id.clone();
-    let mark = read_player_mark(world);
-    (mark, send_actor_line(world, &actor_id, line, needle).await)
+    let offset = read_player_text_offset(world);
+    (
+        offset,
+        send_actor_line(world, &actor_id, line, needle).await,
+    )
 }
 
-/// Sends one typed line from the first seated player and returns the text mark before it.
+/// Sends one typed line from the first seated player and returns the text offset before it.
 pub(crate) fn write_player_line(world: &mut World, line: &str) -> usize {
     let actor_id = find_first_player(world).actor_id.clone();
     write_actor_line(world, &actor_id, line)
 }
 
-/// The world times of the rounds the first player hears after `mark`, read once a view
+/// The world times of the rounds the first player hears after `offset`, read once a view
 /// follows them. One commit sends all its rounds before any player's view.
-pub(crate) async fn wait_rounds_to_view(world: &World, mark: usize) -> Vec<u64> {
+pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64> {
     let text = find_first_player(world).text();
     poll_until("a round and the view after it", async || {
         let added = support::read_text(text)
-            .get(mark..)
+            .get(offset..)
             .unwrap_or_default()
             .to_string();
         let mut rounds = Vec::new();
@@ -694,17 +698,17 @@ pub(crate) async fn wait_rounds_to_view(world: &World, mark: usize) -> Vec<u64> 
     .await
 }
 
-pub(crate) async fn wait_player_from(world: &World, mark: usize, needle: &str) -> String {
-    wait_suffix(find_first_player(world).text(), mark, needle).await
+pub(crate) async fn wait_player_from(world: &World, offset: usize, needle: &str) -> String {
+    wait_suffix(find_first_player(world).text(), offset, needle).await
 }
 
 pub(crate) async fn wait_actor_from(
     world: &World,
     actor_id: &str,
-    mark: usize,
+    offset: usize,
     needle: &str,
 ) -> String {
-    wait_suffix(find_player_client(world, actor_id).text(), mark, needle).await
+    wait_suffix(find_player_client(world, actor_id).text(), offset, needle).await
 }
 
 /// The seated player for `actor_id`.
@@ -882,7 +886,7 @@ pub(crate) fn read_actor_text(world: &World, actor_id: &str) -> String {
 }
 
 /// Sends one typed line from `actor_id`, waits for its reply, then for `needle` after the
-/// mark. Returns the text added since the mark.
+/// offset. Returns the text added since the offset.
 pub(crate) async fn send_actor_line(
     world: &mut World,
     actor_id: &str,
@@ -890,20 +894,20 @@ pub(crate) async fn send_actor_line(
     needle: &str,
 ) -> String {
     let player = find_player_client(world, actor_id);
-    let mark = player.seat.mark();
+    let offset = player.seat.text_offset();
     let (command, args) = parse_command(line);
     let id = player.seat.send(command, args);
     player.seat.wait_reply(&id).await;
-    wait_actor_from(world, actor_id, mark, needle).await
+    wait_actor_from(world, actor_id, offset, needle).await
 }
 
-/// Sends one typed line from `actor_id` and returns the text mark before it.
+/// Sends one typed line from `actor_id` and returns the text offset before it.
 pub(crate) fn write_actor_line(world: &mut World, actor_id: &str, line: &str) -> usize {
     let player = find_player_client(world, actor_id);
-    let mark = player.seat.mark();
+    let offset = player.seat.text_offset();
     let (command, args) = parse_command(line);
     player.seat.send(command, args);
-    mark
+    offset
 }
 
 pub(crate) fn stop(world: &mut World) {
@@ -1080,10 +1084,10 @@ async fn connect_actor(port: u16, actor_id: &str) -> Seat {
     seat
 }
 
-pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, mark: usize, needle: &str) -> String {
+pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, offset: usize, needle: &str) -> String {
     poll_until(needle, async || {
         let text = support::read_text(slot);
-        let added = text.get(mark..).unwrap_or("").to_string();
+        let added = text.get(offset..).unwrap_or("").to_string();
         if added.contains(needle) {
             Ok(added)
         } else {
@@ -1095,7 +1099,144 @@ pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, mark: usize, needle: 
 
 pub(crate) async fn run(world: &mut World, args: &[&str]) {
     let (status, stdout, stderr) = support::run_spook(args).await;
-    world.code = status.code();
+    world.exit_code = status.code();
     world.stdout = stdout;
     world.stderr = stderr;
+}
+
+#[when(expr = "the operator runs spook round")]
+async fn the_operator_runs_spook_round(world: &mut World) {
+    let pack = find_pack(world).to_path_buf();
+    run(world, &["round", pack.to_str().unwrap()]).await;
+}
+
+#[when(expr = "the operator runs status")]
+async fn the_operator_runs_status(world: &mut World) {
+    let pack = support::build_pack_arg(find_pack(world));
+    run(world, &["status", &pack]).await;
+}
+
+#[when(expr = "the operator passes {string} as --addr {word} {word}")]
+async fn the_operator_passes_an_address_before_or_after_a_command(
+    world: &mut World,
+    addr: String,
+    placement: String,
+    command: String,
+) {
+    let pack = find_pack(world).to_path_buf();
+    let addr_args = ["--addr", addr.as_str()];
+    let command_args = [command.as_str()];
+    let (leading_args, trailing_args): (&[&str], &[&str]) = match placement.as_str() {
+        "after" => (&command_args, &addr_args),
+        "before" => (&addr_args, &command_args),
+        other => panic!("unknown placement {other}"),
+    };
+    run(world, &[leading_args, trailing_args].concat()).await;
+    if world.exit_code == Some(2) {
+        let pack_args = [pack.to_str().unwrap()];
+        run(world, &[leading_args, trailing_args, &pack_args].concat()).await;
+    }
+}
+
+#[when(expr = "the player waits")]
+async fn the_player_waits(world: &mut World) {
+    let (offset, text_since_offset) = send_player_line(world, "wait", "\"kind\":").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
+}
+
+#[when(expr = "the player travels to {string}")]
+async fn the_player_travels_to(world: &mut World, place: String) {
+    let (offset, text_since_offset) =
+        send_player_line(world, &format!("travel {place}"), "\"kind\":").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
+}
+
+#[when(expr = "rowan goes via stairs at tick {int}")]
+async fn rowan_goes_via_stairs_at_tick(world: &mut World, world_time_ticks: u64) {
+    assert_eq!(replay_world(find_pack(world)).world_time, world_time_ticks);
+    let (offset, text_since_offset) = send_player_line(world, "travel stairs", "\"kind\":").await;
+    world.player_text_offset = offset;
+    world.player_text_since_offset = text_since_offset;
+}
+
+#[when(expr = "the GM commits the round")]
+async fn the_gm_commits_the_round(world: &mut World) {
+    world.last_reply = send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+}
+
+#[then(expr = "the player line is queued")]
+fn the_player_line_is_queued(world: &mut World) {
+    assert!(
+        world
+            .player_text_since_offset
+            .contains("\"kind\":\"queued\""),
+        "{}",
+        world.player_text_since_offset
+    );
+    assert!(
+        !world
+            .player_text_since_offset
+            .contains("\"kind\":\"attempt_outcome\""),
+        "{}",
+        world.player_text_since_offset
+    );
+    world.player_text_offset = read_player_text_offset(world);
+}
+
+/// The player's line was refused with `refusal`: its code, or `CODE: detail` for a refusal
+/// that carries a detail.
+#[then(expr = "the player is refused with {string}")]
+fn the_player_is_refused_with(world: &mut World, refusal: String) {
+    let wire = match refusal.split_once(": ") {
+        Some((code, detail)) => format!("\"code\":\"{code}\",\"detail\":\"{detail}\""),
+        None => format!("\"code\":\"{refusal}\""),
+    };
+    assert!(
+        world.player_text_since_offset.contains(&wire),
+        "{}",
+        world.player_text_since_offset
+    );
+}
+
+#[then(expr = "save.yaml is unchanged since the seat")]
+fn save_is_unchanged_since_the_seat(world: &mut World) {
+    let claimed_save = &find_live(world).seated_save;
+    let now = fs::read(find_pack(world).join("state/save.yaml"))
+        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
+    assert_eq!(&now, claimed_save);
+}
+
+#[then(expr = "world_time reaches 1085")]
+async fn world_time_reaches_1085(world: &mut World) {
+    wait_round(world, 1085).await;
+}
+
+#[given(expr = "a docks table with a seated GM")]
+async fn a_docks_table_with_a_seated_gm(world: &mut World) {
+    let pack = support::copy_pack("docks", "gm-seat");
+    let save_bytes = fs::read(pack.join("state/save.yaml"))
+        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
+    listen(world, &pack).await;
+    seat_gm(world).await;
+    find_live_mut(world).opened_save = save_bytes;
+    world.pack = Some(pack);
+}
+
+#[given(expr = "a docks table with a seated player")]
+async fn a_docks_table_with_a_seated_player(world: &mut World) {
+    let pack = support::copy_pack("docks", "speech");
+    listen(world, &pack).await;
+    seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
+}
+
+#[given(expr = "a docks table with a GM and a seated player")]
+async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
+    let pack = support::copy_pack("docks", "round");
+    listen(world, &pack).await;
+    seat_gm(world).await;
+    seat_rowan(world, &pack).await;
+    world.pack = Some(pack);
 }

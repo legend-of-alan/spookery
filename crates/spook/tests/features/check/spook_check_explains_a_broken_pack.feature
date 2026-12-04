@@ -3,7 +3,7 @@ Feature: spook check explains a broken pack
   Scenario Outline: A copy of the docks pack passes in either output form
     Given a docks table
     When the operator runs <command>
-    Then the check exits 0
+    Then the command exits 0
     And stdout says "<stdout>"
     And stderr is empty
     And the pack bytes are unchanged
@@ -17,10 +17,10 @@ Feature: spook check explains a broken pack
     Given a docks table
     When the copy is broken by "<breakage>"
     And the operator runs spook check
-    Then the check exits 1
+    Then the command exits 1
     And the report names "<file>"
     And the report names "<code>"
-    And the report says "<phrase>"
+    And the report names "<phrase>"
     And the report has a location for "<file>"
     And stdout is empty
     And the pack bytes are unchanged
@@ -140,7 +140,7 @@ Feature: spook check explains a broken pack
     When the copy is broken by "<first break>"
     And the copy is broken by "<second break>"
     And the operator runs spook check
-    Then the check exits 1
+    Then the command exits 1
     And the report names "<first file>"
     And the report names "<second file>"
     And stdout is empty
@@ -155,7 +155,7 @@ Feature: spook check explains a broken pack
     Given a docks table
     When the copy is broken by "missing meters"
     And the operator runs spook check --json
-    Then the check exits 1
+    Then the command exits 1
     And stdout is a JSON array of diagnostics
     And a JSON diagnostic has code "NOT_IN_SPEC" file "rules/meters.yaml" path "schema" and null line and column
     And stderr is empty
@@ -165,7 +165,7 @@ Feature: spook check explains a broken pack
     Given a docks table
     When the save gives flag lit to <entity>
     And the operator runs spook check --json
-    Then the check exits 1
+    Then the command exits 1
     And the JSON array is one diagnostic code "SCHEMA" file "state/save.yaml" path "flags.<entity>"
 
     Examples:
@@ -180,7 +180,7 @@ Feature: spook check explains a broken pack
     When the copy is broken by "missing when"
     And the copy is broken by "exit to an unknown place"
     And the operator runs spook check --json
-    Then the check exits 1
+    Then the command exits 1
     And stdout is a JSON array of diagnostics
     And the JSON diagnostics are ordered by file, line, and path
     When the operator runs spook check --json again
@@ -193,12 +193,12 @@ Feature: spook check explains a broken pack
     When the wheel shed's exit is removed
     And the save is matched to the pack
     And the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And the report names "WARNING"
-    And the report says "world/places: wheel_shed: place 'wheel_shed' has no path"
+    And the report names "world/places: wheel_shed: place 'wheel_shed' has no path"
     And stdout is empty
     When the operator runs spook check --json
-    Then the check exits 0
+    Then the command exits 0
     And stdout is a JSON array of diagnostics
     And a JSON diagnostic has code "WARNING" file "world/places" path "wheel_shed" and null line and column
     And stderr is empty
@@ -208,12 +208,12 @@ Feature: spook check explains a broken pack
     When travel in verbs.yaml teleports <walk>
     And the save is matched to the pack
     And the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And the report names "WARNING"
-    And the report says "teleports"
+    And the report names "teleports"
     And stdout is empty
     When the operator runs spook check --json
-    Then the check exits 0
+    Then the command exits 0
     And stdout is a JSON array of diagnostics
     And a JSON diagnostic has code "WARNING" file "rules/verbs.yaml" path "rules[1]" and null line and column
     And stderr is empty
@@ -228,15 +228,15 @@ Feature: spook check explains a broken pack
     When <reader> names flag "sealed", which no rule sets
     And the save is matched to the pack
     And the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And the report names "WARNING"
-    And the report says "flag 'sealed', which no rule or flags list sets and no save holds"
+    And the report names "flag 'sealed', which no rule or flags list sets and no save holds"
     When the operator runs spook check --json
     Then the JSON array is one diagnostic code "WARNING" file "<file>" path "<path>"
     When <setter> gives rowan the flag "sealed"
     And the save is matched to the pack
     And the operator runs spook check --json
-    Then the check exits 0
+    Then the command exits 0
     And stdout says "[]"
 
     Examples:
@@ -251,20 +251,20 @@ Feature: spook check explains a broken pack
     When a change rule's when names flag "open", which no rule sets
     And the save is matched to the pack
     And the operator runs spook check --json
-    Then the check exits 0
+    Then the command exits 0
     And stdout says "[]"
 
   Scenario: Long gm_notes are a warning and the check still exits 0
     Given a docks table
     When the pack's gm_notes run to 1001 characters
     And the operator runs spook check
-    Then the check exits 0
+    Then the command exits 0
     And the report names "WARNING"
     And the report names "gm_notes"
-    And the report says "1000 characters"
-    And the report says "tone"
+    And the report names "1000 characters"
+    And the report names "tone"
     And stdout is empty
     When the operator runs spook check --json
-    Then the check exits 0
+    Then the command exits 0
     And the JSON array is one diagnostic code "WARNING" file "pack.yaml" path "gm_notes"
     And stderr is empty

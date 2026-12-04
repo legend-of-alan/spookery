@@ -1,15 +1,21 @@
 #[path = "steps/changes.rs"]
 mod changes;
-#[path = "steps/docks.rs"]
-mod docks;
+#[path = "steps/commit.rs"]
+mod commit;
 #[path = "steps/doors.rs"]
 mod doors;
+#[path = "steps/habits.rs"]
+mod habits;
 #[path = "steps/map.rs"]
 mod map;
+#[path = "steps/pack_copy.rs"]
+mod pack_copy;
 #[path = "steps/pc_verbs.rs"]
 mod pc_verbs;
 #[path = "steps/read_lock.rs"]
 mod read_lock;
+#[path = "steps/rolls.rs"]
+mod rolls;
 #[path = "steps/round_play.rs"]
 mod round_play;
 
@@ -23,11 +29,32 @@ pub struct World {
     pub pack: Option<PathBuf>,
     /// Packs a scenario copies besides `pack`, removed with it.
     pub copies: Vec<PathBuf>,
-    pub scratch: String,
-    pub seen: String,
-    pub count: usize,
-    pub intent_id: String,
-    pub oil: Vec<u8>,
+    /// Each verb the scenario's rounds refused, as `actor CODE` joined by commas.
+    pub refusals: String,
+    /// The save text as it stood before the scenario's When steps.
+    pub save_before: String,
+    /// What status printed.
+    pub status_text: String,
+    /// Harbormouse's exert roll in each play of the same round: its dice line and total.
+    pub exert_rolls: Vec<(String, i64)>,
+    /// Each strike roll the round reported, with the id of the actor who struck.
+    pub strike_rolls: Vec<(String, spookery_protocol::Roll)>,
+    /// The error of the round that failed to play, if one did.
+    pub round_error: Option<String>,
+    /// The meters an actor's view showed, one `id: value` line each.
+    pub perceived_meters: String,
+    /// The success_at of each roll Rowan made in the round.
+    pub rowan_success_ats: Vec<i64>,
+    /// How many rolls Rowan made in the round.
+    pub rowan_roll_count: usize,
+    /// How many flags Rowan holds after the round.
+    pub rowan_flag_count: usize,
+    /// Each file in the pack, by its path from the pack, with its bytes, before the When steps.
+    pub pack_files_before: Vec<(PathBuf, Vec<u8>)>,
+    /// Why the engine refused the scenario's perceive, if it did.
+    pub perceive_refusal: Option<spookery_engine::Reason>,
+    /// Each mark Rowan played at Mira and what its round left.
+    pub mark_rounds: Vec<rolls::MarkRound>,
     pub summary_lines: Vec<String>,
     pub writer: Option<Writer>,
     pub lock_clone: Option<std::fs::File>,
@@ -52,10 +79,12 @@ impl World {
     }
 }
 
-/// The first word of `line`, and the rest of it when there is any.
-pub fn split_line(line: &str) -> (&str, Option<&str>) {
-    line.split_once(' ')
-        .map_or((line, None), |(head, rest)| (head, Some(rest)))
+/// Rowan is the one present player.
+pub fn build_rowan_presence() -> spookery_engine::Presence {
+    spookery_engine::Presence {
+        players: 1,
+        actors_present: vec!["rowan".into()],
+    }
 }
 
 /// The id of the cast member or place in `defs` whose name is `text`; any other text, such as

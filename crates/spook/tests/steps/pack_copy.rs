@@ -1,0 +1,105 @@
+//! Steps that copy the docks pack and edit the copy.
+
+use std::fs;
+use std::path::Path;
+
+use cucumber::{given, then};
+use spookery_engine::{component, entity};
+
+use super::host;
+use crate::support::{copy_pack, edit_save};
+use crate::World;
+
+/// Appends `yaml`, one or more verb rules, to the pack's `rules/verbs.yaml`.
+pub(crate) fn add_verb(pack: &Path, yaml: &str) {
+    let verbs_path = pack.join("rules/verbs.yaml");
+    let mut text = fs::read_to_string(&verbs_path).unwrap();
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(yaml);
+    fs::write(verbs_path, text).unwrap();
+}
+
+/// Replaces the first `from` in the file at `file_path` with `to`. Panics if the file has no `from`.
+pub(crate) fn replace_in_file(file_path: &Path, from: &str, to: &str) {
+    let text = fs::read_to_string(file_path).unwrap();
+    assert!(
+        text.contains(from),
+        "missing {from} in {}",
+        file_path.display()
+    );
+    fs::write(file_path, text.replacen(from, to, 1)).unwrap();
+}
+
+/// Writes `text` to the pack file at `file`, making its folder when the pack has none.
+pub(crate) fn write_file(pack: &Path, file: &str, text: &str) {
+    let file_path = pack.join(file);
+    fs::create_dir_all(file_path.parent().unwrap()).unwrap();
+    fs::write(file_path, text).unwrap();
+}
+
+/// Writes `story/tide.yaml`: one rule, `mark`, that watches the world's tide turn, with
+/// `fields` written after its `when`.
+pub(crate) fn write_tide_story(pack: &Path, fields: &str) {
+    let when = "when:\n      change:\n        flag: tide_turned\n        becomes: true";
+    let text = format!("schema: story\nid: tide\nrules:\n  - id: mark\n    {when}\n{fields}");
+    write_file(pack, "story/tide.yaml", &text);
+}
+
+/// A meters list entry for meter `id`, from 0 to 6 at base 0, with its `hidden` key when it
+/// has one.
+pub(crate) fn format_meter_entry(id: &str, hidden: Option<bool>) -> String {
+    let hidden = hidden.map_or(String::new(), |hidden| format!("    hidden: {hidden}\n"));
+    format!("  - id: {id}\n    min: 0\n    base_cap: 6\n    max: 6\n    base: 0\n{hidden}")
+}
+
+#[given(expr = "a docks table")]
+pub(crate) fn a_docks_table(world: &mut World) {
+    let pack = copy_pack("docks", "status");
+    world.pack_files_before = host::read_files(&pack);
+    world.pack = Some(pack);
+}
+
+#[given(expr = "a docks table where Bram is called {string} and stands in the Gate Yard")]
+fn a_docks_table_where_bram_is_called(world: &mut World, name: String) {
+    let pack = copy_pack("docks", "bram-renamed");
+    let bram = pack.join("cast/bram.md");
+    let text = fs::read_to_string(&bram).unwrap_or_else(|err| panic!("bram: {err}"));
+    let renamed = text.replace("name: Bram", &format!("name: {name}"));
+    fs::write(&bram, renamed).unwrap_or_else(|err| panic!("bram: {err}"));
+    edit_save(&pack, |now| {
+        let bram = entity::Id::Actor("bram".into());
+        now.get_mut::<component::Position>(&bram)
+            .set("gate_yard")
+            .unwrap();
+    });
+    world.pack = Some(pack);
+}
+
+#[given(expr = "a docks table where the shop, Aldric and the lamp oil have no name")]
+fn a_docks_table_where_three_have_no_name(world: &mut World) {
+    let pack = copy_pack("docks", "no-names");
+    for (file, line) in [
+        ("world/places/docks_shop.md", "name: Docks Shop\n"),
+        ("cast/aldric.md", "name: Aldric\n"),
+        ("world/items/lamp_oil.md", "name: Lamp oil\n"),
+    ] {
+        let file_path = pack.join(file);
+        let text = fs::read_to_string(&file_path).unwrap_or_else(|err| panic!("{file}: {err}"));
+        assert!(text.contains(line), "{file} has no {line}");
+        fs::write(&file_path, text.replace(line, "")).unwrap_or_else(|err| panic!("{file}: {err}"));
+    }
+    spookery_engine::testing::match_save_to_pack(&pack);
+    world.pack = Some(pack);
+}
+
+#[then(expr = "the pack bytes are unchanged")]
+fn the_pack_bytes_are_unchanged(world: &mut World) {
+    let pack = world.pack.as_ref().unwrap_or_else(|| panic!("no pack"));
+    assert_eq!(
+        host::read_files(pack),
+        world.pack_files_before,
+        "the command wrote the pack"
+    );
+}

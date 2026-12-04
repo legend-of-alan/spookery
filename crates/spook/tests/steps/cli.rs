@@ -8,11 +8,10 @@ use spookery_engine::{entity, testing::match_save_to_pack};
 use crate::support;
 use crate::World;
 
-use super::common::{
-    a_docks_table, add_verb, capture_play_stdout, edit_save, play_as_pc, replace_in_file,
-    spawn_play, wait_play, wait_play_until,
-};
 use super::host;
+use super::pack_copy::{a_docks_table, add_verb, replace_in_file};
+use super::process::{capture_play_stdout, play_as_pc, spawn_play, wait_play, wait_play_until};
+use crate::support::edit_save;
 
 /// The blank-line separated blocks of a step's docstring.
 pub(crate) fn split_blocks(step: &Step) -> Vec<&str> {
@@ -83,7 +82,7 @@ async fn another_play_picks_on_that_table(world: &mut World, pc: String) {
 pub(crate) async fn run_play_picking(world: &mut World, addr: &str, pc: &str) {
     let mut play = spawn_play(addr, pc, &[]);
     let (status, stdout, stderr) = play.wait_with_output().await;
-    world.code = status.code();
+    world.exit_code = status.code();
     world.stdout = stdout;
     world.stderr = stderr;
 }
