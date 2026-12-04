@@ -1,5 +1,5 @@
-//! A recorded line or round that did not play the same way again, as the live verification and
-//! `spook verify` both report it. It does no I/O.
+//! A recorded line or round that did not play the same way again, as the verification a session
+//! runs and `spook verify` both report it. It does no I/O.
 
 use crate::store::journal::line;
 
@@ -22,6 +22,15 @@ impl Kind {
             Self::Save => "save",
             Self::Journal => "journal",
             Self::Missing => "missing",
+        }
+    }
+}
+
+impl From<&line::Line> for Kind {
+    fn from(line: &line::Line) -> Self {
+        match line {
+            line::Line::Change(_) => Self::Change,
+            line::Line::Checkpoint(_) => Self::Checkpoint,
         }
     }
 }

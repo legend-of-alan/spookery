@@ -232,7 +232,7 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
                 None,
                 Reason::HandEdit.as_str(),
             );
-            return Err(set_first_diverged_line(
+            return Err(set_save_yaml_line(
                 divergence.with_replayed_bytes(canonical),
                 &live,
             ));
@@ -252,7 +252,7 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
                     "state hash differed",
                 )
             };
-            return Err(set_first_diverged_line(divergence, &live));
+            return Err(set_save_yaml_line(divergence, &live));
         }
     } else if live != base {
         let divergence = Divergence::new(
@@ -261,7 +261,7 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
             None,
             "state hash differed",
         );
-        return Err(set_first_diverged_line(
+        return Err(set_save_yaml_line(
             divergence.with_replayed_bytes(base.to_vec()),
             &live,
         ));
@@ -270,7 +270,7 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
 }
 
 /// Name the first line of `live` that differs from the replayed bytes.
-fn set_first_diverged_line(mut divergence: Divergence, live: &[u8]) -> replay::Error {
+fn set_save_yaml_line(mut divergence: Divergence, live: &[u8]) -> replay::Error {
     divergence.save_yaml_line = divergence.replayed_bytes.as_deref().and_then(|replayed| {
         let live_text = std::str::from_utf8(live).ok()?;
         let replayed_text = std::str::from_utf8(replayed).ok()?;
@@ -287,7 +287,7 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
     let live = save::file::read_bytes(&pack.join(save::FILE))
         .or_else(|_| save::file::read_bytes(&pack.join(bundle::BASE_FILE)))
         .unwrap_or_default();
-    set_first_diverged_line(divergence, &live)
+    set_save_yaml_line(divergence, &live)
 }
 
 fn replay_bundle(start: &[u8], lines: &[line::Line]) -> Result<Vec<u8>, replay::Error> {
