@@ -256,7 +256,7 @@ fn the_last_change_line_records_lamp_oil(world: &mut World, count: u32) {
     assert_eq!(
         shop.get("lamp_oil"),
         Some(&serde_json::json!(count)),
-        "{line:?}"
+        "{change:?}"
     );
 }
 
