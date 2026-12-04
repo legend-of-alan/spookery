@@ -308,8 +308,7 @@ mod tests {
             crate::store::journal::line::Line::Change(change) => Some(change.state_rev_after),
             crate::store::journal::line::Line::Checkpoint(_) => None,
         });
-        let checkpoint =
-            crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
+        let checkpoint = crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
         assert_eq!(session.world().state_rev, round_rev.unwrap());
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
         assert!(root.join("state/journal/bundle-0000.frames").is_file());
@@ -342,8 +341,7 @@ mod tests {
         durability::injected_fault::arm("save.yaml.tmp");
         play_round(&mut session, 2);
         let open_lines = crate::store::bundle::read_open_lines(&root).unwrap();
-        let checkpoint =
-            crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
+        let checkpoint = crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         play_round(&mut session, 3);

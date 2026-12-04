@@ -87,7 +87,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let bundles = bundle::read_bundle_lines(pack)?;
     bundle::check_chain(&base, &bundles)?;
     let journal_entries = bundle::flatten_bundles(bundles.clone());
-    let Some((start, records)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
+    let Some((start, lines)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
         check_save(pack, &journal_entries, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
@@ -97,16 +97,13 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
         });
     };
     let (bundle, _) = bundles.last().expect("bundle");
-    let replayed = replay_bundle(&start, records).map_err(|err| name_bundle(err, bundle));
-    let end = check_bundle_end(pack, bundle, records, replayed)?;
+    let replayed = replay_bundle(&start, lines).map_err(|err| name_bundle(err, bundle));
+    let end = check_bundle_end(pack, bundle, lines, replayed)?;
     check_save(pack, &journal_entries, &base)?;
     let tip = save::parse_bytes(&end)?;
     Ok(Report {
         state_rev: tip.state_rev,
-        applied: records
-            .iter()
-            .filter(|record| record.changes_state())
-            .count() as u64,
+        applied: lines.iter().filter(|line| line.changes_state()).count() as u64,
         unplayed_rounds: None,
         unverified_rounds: read_unverified_rounds(pack, &journal_entries, &base)?,
     })
@@ -130,14 +127,14 @@ fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, replay::Error> {
 /// `base` gives the `pack_rev` the journal started under.
 pub(crate) fn read_unverified_rounds(
     pack: &Path,
-    records: &[line::Line],
+    lines: &[line::Line],
     base: &[u8],
 ) -> Result<Option<(u64, u64)>, replay::Error> {
     let verified_ref = refs::read_verified(pack)?;
     let base = save::parse_bytes(base)?;
     let pack_rev = loader::hash(pack)?;
     Ok(stretch::find_unverified_rounds(
-        records,
+        lines,
         &base.pack_rev,
         verified_ref.as_ref(),
         &pack_rev,
@@ -153,12 +150,12 @@ fn check_bundle_starts<'j>(
 ) -> Result<Vec<BundleStart<'j>>, replay::Error> {
     let mut starts = Vec::with_capacity(bundles.len());
     let mut current = base.to_vec();
-    for (index, (bundle, records)) in bundles.iter().enumerate() {
-        starts.push((current, records.as_slice()));
+    for (index, (bundle, lines)) in bundles.iter().enumerate() {
+        starts.push((current, lines.as_slice()));
         if index + 1 == bundles.len() {
             break;
         }
-        let Some(checkpoint) = line::find_latest_checkpoint(records) else {
+        let Some(checkpoint) = line::find_latest_checkpoint(lines) else {
             return Err(replay::Divergence::new(
                 replay::DivergenceKind::Checkpoint,
                 0,
@@ -189,11 +186,11 @@ fn check_bundle_starts<'j>(
 fn check_bundle_end(
     pack: &Path,
     bundle: &str,
-    records: &[line::Line],
+    lines: &[line::Line],
     end: Result<Vec<u8>, replay::Error>,
 ) -> Result<Vec<u8>, replay::Error> {
     let end = end.map_err(|err| read_first_diverged_line(pack, err))?;
-    if let Some(checkpoint) = line::find_latest_checkpoint(records) {
+    if let Some(checkpoint) = line::find_latest_checkpoint(lines) {
         if compute_blake2s_tagged(&end) != checkpoint.state_hash {
             let detail = format!("{bundle}: state hash differed");
             return Err(replay::build_checkpoint_divergence(
@@ -219,10 +216,10 @@ fn name_bundle(err: replay::Error, bundle: &str) -> replay::Error {
     }
 }
 
-fn check_save(pack: &Path, records: &[line::Line], base: &[u8]) -> Result<(), replay::Error> {
+fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), replay::Error> {
     let live = save::file::read_bytes(&pack.join(save::FILE))?;
     let save = save::parse_bytes(&live)?;
-    if records.is_empty() {
+    if lines.is_empty() {
         let canonical = save::emit(&save)?.into_bytes();
         if live != canonical {
             let diverged = replay::Divergence::new(
@@ -237,7 +234,7 @@ fn check_save(pack: &Path, records: &[line::Line], base: &[u8]) -> Result<(), re
             ));
         }
     }
-    if let Some(checkpoint) = line::find_latest_checkpoint(records) {
+    if let Some(checkpoint) = line::find_latest_checkpoint(lines) {
         if compute_blake2s_tagged(&live) != checkpoint.state_hash {
             let checkpoint_bytes =
                 save::file::read_bytes(&bundle::build_checkpoint_path(pack, checkpoint.state_rev))
@@ -289,12 +286,12 @@ fn read_first_diverged_line(pack: &Path, err: replay::Error) -> replay::Error {
     set_first_diverged_line(diverged, &live)
 }
 
-fn replay_bundle(start: &[u8], records: &[line::Line]) -> Result<Vec<u8>, replay::Error> {
+fn replay_bundle(start: &[u8], lines: &[line::Line]) -> Result<Vec<u8>, replay::Error> {
     let mut now = save::parse_bytes(start)?;
     let mut changed = false;
-    for record in records {
-        now = replay::apply_line(now, record)?;
-        changed |= record.changes_state();
+    for line in lines {
+        now = replay::apply_line(now, line)?;
+        changed |= line.changes_state();
     }
     if changed {
         Ok(save::emit(&now)?.into_bytes())

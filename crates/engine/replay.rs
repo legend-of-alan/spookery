@@ -440,9 +440,7 @@ fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, E
 
 /// `session` with the rows of each line in the open bundle past its save put in. The second
 /// value is whether any line was.
-fn apply_open_lines(
-    session: session::Session<()>,
-) -> Result<(session::Session<()>, bool), Error> {
+fn apply_open_lines(session: session::Session<()>) -> Result<(session::Session<()>, bool), Error> {
     let lines = store::bundle::read_open_lines(session.root())?;
     let root = session.root().to_path_buf();
     let (mut now, defs) = session.into_instance().into_parts();

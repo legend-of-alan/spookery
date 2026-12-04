@@ -42,8 +42,8 @@ pub(crate) fn build_verification<Lock>(
     let Some(line::Line::Change(tip)) = stretch.lines.last() else {
         return Ok(None);
     };
-    let last_round = stretch.lines.iter().rev().find_map(|record| match record {
-        line::Line::Change(line) => line.rounds.last(),
+    let last_round = stretch.lines.iter().rev().find_map(|line| match line {
+        line::Line::Change(change) => change.rounds.last(),
         line::Line::Checkpoint(_) => None,
     });
     let reached_ref = journal::refs::Verified {
@@ -84,9 +84,9 @@ pub(crate) fn find(
     let mut is_past_start = true;
     let mut next_checkpoint_rev = None;
     'bundles: for (bundle, path) in bundle::list_bundles(root)?.into_iter().rev() {
-        for record in bundle::read_one(&bundle, &path)?.into_iter().rev() {
-            let line = match &record {
-                line::Line::Change(line) => line,
+        for line in bundle::read_one(&bundle, &path)?.into_iter().rev() {
+            let change = match &line {
+                line::Line::Change(change) => change,
                 line::Line::Checkpoint(checkpoint) if is_past_start => {
                     next_checkpoint_rev = Some(checkpoint.state_rev);
                     continue;
@@ -97,21 +97,22 @@ pub(crate) fn find(
                     break 'bundles;
                 }
             };
-            if is_past_start && is_boundary(line, verified_ref) {
+            if is_past_start && is_boundary(change, verified_ref) {
                 if lines.is_empty() {
                     return Ok(None);
                 }
                 is_past_start = false;
-                if next_checkpoint_rev == Some(line.state_rev_after) {
-                    let checkpoint_path = bundle::build_checkpoint_path(root, line.state_rev_after);
+                if next_checkpoint_rev == Some(change.state_rev_after) {
+                    let checkpoint_path =
+                        bundle::build_checkpoint_path(root, change.state_rev_after);
                     start_bytes = Some(save::file::read_bytes(&checkpoint_path)?);
                     break 'bundles;
                 }
             }
             if is_past_start {
-                lines.push(record);
+                lines.push(line);
             } else {
-                lines_before.push(record);
+                lines_before.push(line);
             }
         }
     }
@@ -122,9 +123,9 @@ pub(crate) fn find(
         Some(bytes) => save::parse_bytes(bytes)?,
         None => save::parse_bytes(&bundle::read_base(root)?)?,
     };
-    for record in lines_before.iter().rev() {
-        if record.state_rev_after() > save.state_rev {
-            save = apply_line(save, record)?;
+    for line in lines_before.iter().rev() {
+        if line.state_rev_after() > save.state_rev {
+            save = apply_line(save, line)?;
         }
     }
     lines.reverse();
@@ -135,14 +136,14 @@ pub(crate) fn find(
 /// `pack_rev`, so no verification can play them again. With none, every round counts as past
 /// it.
 pub(crate) fn find_unverified_rounds(
-    records: &[line::Line],
+    lines: &[line::Line],
     base_pack_rev: &str,
     verified_ref: Option<&journal::refs::Verified>,
     pack_rev: &str,
 ) -> Option<(u64, u64)> {
     let mut line_pack_rev = base_pack_rev;
     let mut is_past_verified = verified_ref.is_none();
-    find_round_span(records, |line| {
+    find_round_span(lines, |line| {
         let is_unverified = is_past_verified && line_pack_rev != pack_rev;
         line_pack_rev = line.get_pack_rev().unwrap_or(line_pack_rev);
         is_past_verified |=
@@ -153,14 +154,14 @@ pub(crate) fn find_unverified_rounds(
 
 /// The first and last round of the change lines `is_counted` keeps, in journal order.
 pub(crate) fn find_round_span<'j>(
-    records: &'j [line::Line],
+    lines: &'j [line::Line],
     mut is_counted: impl FnMut(&'j line::Change) -> bool,
 ) -> Option<(u64, u64)> {
-    let lines = records.iter().filter_map(|record| match record {
-        line::Line::Change(line) if is_counted(line) => Some(line),
+    let changes = lines.iter().filter_map(|line| match line {
+        line::Line::Change(change) if is_counted(change) => Some(change),
         _ => None,
     });
-    let mut rounds = lines.flat_map(|line| line.rounds.iter().map(|round| round.round_index));
+    let mut rounds = changes.flat_map(|change| change.rounds.iter().map(|round| round.round_index));
     let first = rounds.next()?;
     Some((first, rounds.last().unwrap_or(first)))
 }

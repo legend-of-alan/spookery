@@ -81,28 +81,28 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
     Ok(Tip::new(path, cursor))
 }
 
-/// The encoded lines of `records` after `tip`, each change line checked with the save hash
+/// The encoded lines of `lines` after `tip`, each change line checked with the save hash
 /// `state_hash` and each checkpoint with its own, and `tip` moved past them. The first chain of
-/// each is filled in its record.
+/// each is filled in its line.
 pub(crate) fn encode_lines(
-    records: &mut [line::Line],
+    lines: &mut [line::Line],
     state_hash: &str,
     tip: &mut Tip,
 ) -> Result<Vec<u8>, Reason> {
     let mut encoded = Vec::new();
-    for record in records {
+    for line in lines {
         let prev = tip.cursor.chain.clone();
-        let stored = encoding::encode(record, &mut tip.cursor)? + "\n";
+        let stored = encoding::encode(line, &mut tip.cursor)? + "\n";
         let check = journal::bundle::compute_check(&tip.cursor.chain, state_hash);
         encoded.extend(journal::bundle::encode_open_line(
             &mut tip.text,
             &stored,
             &check,
         )?);
-        record.set_prev(prev);
-        record.set_chain(tip.cursor.chain.clone());
-        if let line::Line::Change(line) = record {
-            line.check = check;
+        line.set_prev(prev);
+        line.set_chain(tip.cursor.chain.clone());
+        if let line::Line::Change(change) = line {
+            change.check = check;
         }
     }
     Ok(encoded)
@@ -117,12 +117,12 @@ mod tests {
     fn a_committed_line_reads_back_with_its_chain_and_check_and_a_torn_one_is_left_out() {
         let text = include_str!("../../fixtures/round.jsonl");
         let mut cursor = Cursor::default();
-        let mut records: Vec<line::Line> = (text.lines())
+        let mut decoded: Vec<line::Line> = (text.lines())
             .map(|stored| encoding::decode(stored, &mut cursor).unwrap())
             .collect();
         let start = encoding::read_start(text.lines().next().unwrap()).unwrap();
         let mut tip = Tip::new(PathBuf::new(), start);
-        let mut encoded = encode_lines(&mut records, "blake2s:dd", &mut tip).unwrap();
+        let mut encoded = encode_lines(&mut decoded, "blake2s:dd", &mut tip).unwrap();
         let (lines, end) = journal::bundle::decode_open_lines(&encoded).unwrap();
         assert_eq!(end, encoded.len());
         let stored: String = lines.iter().map(|(stored, _)| stored.as_str()).collect();
@@ -132,7 +132,7 @@ mod tests {
         unmarked[0] ^= 1;
         let refused = journal::bundle::decode_open_lines(&unmarked).unwrap_err();
         assert!(refused.contains("checkpoint mark"), "{refused}");
-        let line::Line::Change(first) = &records[0] else {
+        let line::Line::Change(first) = &decoded[0] else {
             panic!("not a change line");
         };
         assert_eq!(

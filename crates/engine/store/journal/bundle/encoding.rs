@@ -190,9 +190,9 @@ struct DecodedLine<D: Depth> {
     entries: D::Entries,
 }
 
-/// The stored text of `record`, without a newline, after the line `cursor` has come to. It
-/// moves `cursor` past it. A record that does not follow `cursor` is `SCHEMA`.
-pub(crate) fn encode(record: &line::Line, cursor: &mut Cursor) -> Result<String, Reason> {
+/// The stored text of `line`, without a newline, after the one `cursor` has come to. It moves
+/// `cursor` past it. A line that does not follow `cursor` is `SCHEMA`.
+pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, Reason> {
     let start = (!cursor.has_line).then(|| Start {
         rules_rev: crate::store::save::RULES_REV,
         state_rev: cursor.state_rev,
@@ -203,7 +203,7 @@ pub(crate) fn encode(record: &line::Line, cursor: &mut Cursor) -> Result<String,
         start,
         ..EncodedLine::default()
     };
-    match record {
+    match line {
         line::Line::Checkpoint(checkpoint) => {
             if checkpoint.state_rev != cursor.state_rev
                 || checkpoint.round_index != cursor.round_index
@@ -268,7 +268,7 @@ impl From<&str> for DecodeError {
     }
 }
 
-/// The record `text` stores, after the line `cursor` has come to, with its chain hashes filled.
+/// The line `text` stores, after the one `cursor` has come to, with its chain hashes filled.
 /// It moves `cursor` past it. On `Err`, `cursor` still names the line, as `Cursor::name_line`
 /// does.
 pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
@@ -286,12 +286,12 @@ fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
 }
 
 /// Move `cursor` past the stored line `text` as `decode` does, building only the header rows of
-/// its record.
+/// its line.
 pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
     read::<HeaderDepth>(text, cursor).map(drop)
 }
 
-/// The record `text` stores to depth `D`, after the line `cursor` has come to. It moves `cursor`
+/// The line `text` stores to depth `D`, after the one `cursor` has come to. It moves `cursor`
 /// past it.
 fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
     if !cursor.has_line && is_other_rules_rev(text) {
@@ -304,7 +304,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
     start_bundle(stored.start, cursor)?;
     let prev = cursor.chain.clone();
     let chain = hash_chain(&prev, text);
-    let record = match stored.checkpoint {
+    let line = match stored.checkpoint {
         Some(checkpoint) => {
             let (rows, entries) = (D::into_rows(stored.rows), D::into_entries(stored.entries));
             let is_empty = stored.rounds.is_empty() && rows.is_empty();
@@ -363,7 +363,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
     };
     cursor.has_line = true;
     cursor.chain = chain;
-    Ok(record)
+    Ok(line)
 }
 
 /// Whether `text` is a bundle's first line that other engine rules wrote, which starts at a

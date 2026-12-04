@@ -313,7 +313,7 @@ impl<Lock> Session<Lock> {
 }
 
 impl Session<()> {
-    /// A session on a save from memory, for replay and open. Nothing is checked: each journal record's
+    /// A session on a save from memory, for replay and open. Nothing is checked: each journal line's
     /// hash proves the save it reaches.
     pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {
         Ok(Self {
@@ -355,17 +355,17 @@ pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> R
     save::file::write(root, bytes)
 }
 
-/// Commit a migrate's `record` for `world` as one change line, then put `restored_save` back in
+/// Commit a migrate's `change` for `world` as one change line, then put `restored_save` back in
 /// `save.yaml` when there is one, under the pack lock `guard` holds.
 pub(crate) fn commit_migrate(
     root: &Path,
     world: &ecs::World<Save>,
-    record: line::Change,
+    change: line::Change,
     restored_save: Option<&[u8]>,
     guard: &PackGuard,
 ) -> Result<(), Reason> {
     let write_guard = store::lock::take_write(root, guard)?;
-    store::commit_migrate(root, world, record, restored_save, &write_guard)
+    store::commit_migrate(root, world, change, restored_save, &write_guard)
 }
 
 /// The target a typed token is for `rule`: none for a habit or a verb that takes none, else

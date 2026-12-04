@@ -229,15 +229,15 @@ impl Line {
 
     pub fn prev(&self) -> &str {
         match self {
-            Self::Change(record) => &record.prev,
-            Self::Checkpoint(record) => &record.prev,
+            Self::Change(change) => &change.prev,
+            Self::Checkpoint(checkpoint) => &checkpoint.prev,
         }
     }
 
     pub fn chain(&self) -> &str {
         match self {
-            Self::Change(record) => &record.chain,
-            Self::Checkpoint(record) => &record.chain,
+            Self::Change(change) => &change.chain,
+            Self::Checkpoint(checkpoint) => &checkpoint.chain,
         }
     }
 
@@ -259,7 +259,7 @@ impl Line {
     pub fn round_index(&self) -> Option<u64> {
         match self {
             Self::Change(change) => change.rounds.last().map(|round| round.round_index),
-            Self::Checkpoint(record) => Some(record.round_index),
+            Self::Checkpoint(checkpoint) => Some(checkpoint.round_index),
         }
     }
 

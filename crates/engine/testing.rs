@@ -81,7 +81,7 @@ pub mod journal {
     use std::path::{Path, PathBuf};
 
     use crate::store::bundle::tip::{self, Tip};
-    use crate::store::bundle::{read_base, read_bundle_texts, read_bundle_lines};
+    use crate::store::bundle::{read_base, read_bundle_lines, read_bundle_texts};
     use crate::store::journal;
     use crate::store::journal::line;
     use crate::Reason;
@@ -127,10 +127,7 @@ pub mod journal {
     /// The bundle a logical line lives in, so a test can edit that line.
     pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, journal::Error> {
         for (bundle, lines) in read_bundle_lines(pack)? {
-            if lines
-                .iter()
-                .any(|line| format_line_key(line) == key)
-            {
+            if lines.iter().any(|line| format_line_key(line) == key) {
                 return Ok(pack.join("state/journal").join(bundle));
             }
         }
@@ -160,7 +157,8 @@ pub mod journal {
         let lines = read_lines(pack).unwrap_or_else(|err| panic!("{}", err.detail));
         let found = lines.iter().find_map(|line| match line {
             line::Line::Change(change) => {
-                let at = (change.rounds.iter()).position(|round| round.round_index == round_index)?;
+                let at =
+                    (change.rounds.iter()).position(|round| round.round_index == round_index)?;
                 Some((change.rounds.last()?.round_index, at))
             }
             line::Line::Checkpoint(_) => None,
@@ -363,9 +361,9 @@ pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
 
 /// Read the pack's journal and replay all of it.
 pub fn replay_pack(pack: &Path) -> Result<crate::replay::Report, crate::replay::Error> {
-    let records = crate::store::bundle::read_lines(pack)?;
+    let lines = crate::store::bundle::read_lines(pack)?;
     let base = crate::store::bundle::read_base(pack)?;
-    crate::replay::apply_journal(pack, &records, &base, None)
+    crate::replay::apply_journal(pack, &lines, &base, None)
 }
 
 /// The pack's defs.

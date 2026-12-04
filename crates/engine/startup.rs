@@ -54,7 +54,7 @@ fn run_verification(session: &Session) -> Result<Option<verifier::Failure>, Reas
 }
 
 /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
-/// Records after that checkpoint are in the open bundle, so closed bundles stay unread.
+/// Lines after that checkpoint are in the open bundle, so closed bundles stay unread.
 /// The caller holds the pack lock, so a crash is repaired and the latest checkpoint written.
 fn load_tip(root: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
     choose_seed(root, guard)?;
@@ -76,7 +76,7 @@ pub(crate) fn choose_seed(root: &Path, guard: &PackGuard) -> Result<(), replay::
 }
 
 /// The journal tip's instance in memory and unchecked, built from the latest checkpoint and the
-/// open bundle's records past it. Migrate checks it after its changes. The caller holds the pack
+/// open bundle's lines past it. Migrate checks it after its changes. The caller holds the pack
 /// lock, so a crash is repaired first and the latest checkpoint written after.
 pub(crate) fn load_tip_unchecked(
     root: &Path,

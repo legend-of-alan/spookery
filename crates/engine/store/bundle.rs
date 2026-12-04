@@ -66,10 +66,7 @@ pub(crate) fn read_checked_lines(
 
 /// Every line of `bundles`, in file order.
 pub(crate) fn flatten_bundles(bundles: Vec<(String, Vec<line::Line>)>) -> Vec<line::Line> {
-    bundles
-        .into_iter()
-        .flat_map(|(_, lines)| lines)
-        .collect()
+    bundles.into_iter().flat_map(|(_, lines)| lines).collect()
 }
 
 /// Each bundle starts at the chain the one before it ends at, the first at the hash of `base`. A

@@ -109,12 +109,12 @@ async fn a_seated_players_host_is_killed_and_restarted(world: &mut World) {
 #[when(expr = "a row in round 1's line is changed")]
 fn a_row_in_round_1s_line_is_changed(world: &mut World) {
     let mut expected_stderr = String::new();
-    edit_round_1_line(world, |line, record| {
-        let world_time = line["rows"]["world_time"]
+    edit_round_1_line(world, |text, line| {
+        let world_time = text["rows"]["world_time"]
             .as_u64()
-            .unwrap_or_else(|| panic!("{line}"));
-        line["rows"]["world_time"] = Value::from(world_time + 1);
-        let rev = record.state_rev_after();
+            .unwrap_or_else(|| panic!("{text}"));
+        text["rows"]["world_time"] = Value::from(world_time + 1);
+        let rev = line.state_rev_after();
         expected_stderr = format!("state_rev {rev} round 1: state_hash differed");
     });
     world.expected_stderr = expected_stderr;
@@ -204,7 +204,7 @@ fn stderr_names_that_unknown_key(world: &mut World) {
 }
 
 /// Edit the stored journal line that holds round 1, and keep each line's check. `edit` gets
-/// the line as JSON and the record it reads back as.
+/// the line as JSON and the line it reads back as.
 pub(super) fn edit_round_1_line(
     world: &mut World,
     edit: impl FnOnce(&mut Value, &spookery_engine::testing::journal::Line),
@@ -213,10 +213,10 @@ pub(super) fn edit_round_1_line(
     let pack = host::find_pack(world);
     let path =
         journal::find_bundle(pack, "round-0001").unwrap_or_else(|err| panic!("{}", err.detail));
-    let records = journal::read_lines(pack).unwrap_or_else(|err| panic!("{}", err.detail));
-    let record = records
+    let journal_lines = journal::read_lines(pack).unwrap_or_else(|err| panic!("{}", err.detail));
+    let round_1_line = journal_lines
         .iter()
-        .find(|record| matches!(record, journal::Line::Change(line) if line.rounds.first().is_some_and(|round| round.round_index == 1)))
+        .find(|line| matches!(line, journal::Line::Change(change) if change.rounds.first().is_some_and(|round| round.round_index == 1)))
         .unwrap_or_else(|| panic!("no line holds round 1"));
     let mut edit = Some(edit);
     journal::edit_open_text(&path, |text| {
@@ -226,7 +226,7 @@ pub(super) fn edit_round_1_line(
             .position(|stored| stored.contains("\"start\""))
             .unwrap_or_else(|| panic!("no first line\n{text}"));
         let mut line: Value = serde_json::from_str(&lines[at]).unwrap();
-        (edit.take().unwrap())(&mut line, record);
+        (edit.take().unwrap())(&mut line, round_1_line);
         let next = serde_json::to_string(&line).unwrap();
         assert_ne!(next, lines[at]);
         lines[at] = next;

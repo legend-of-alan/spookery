@@ -54,16 +54,16 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     save::reconciliation::run(defs, &world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let diff = diff::compare(&save_before, &world)?;
-    let record = line::Change {
+    let change = line::Change {
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
         diff,
         ..line::Change::default()
     };
-    session::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
-    let records = bundle::read_lines(pack).map_err(|error| error.reason)?;
+    session::commit_migrate(pack, &world, change, restored_save.as_deref(), &guard)?;
+    let lines = bundle::read_lines(pack).map_err(|error| error.reason)?;
     let base = bundle::read_base(pack)?;
-    let unverified_rounds = verification::read_unverified_rounds(pack, &records, &base)?;
+    let unverified_rounds = verification::read_unverified_rounds(pack, &lines, &base)?;
     Ok(Report { unverified_rounds })
 }
 
