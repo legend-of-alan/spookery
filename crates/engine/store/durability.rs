@@ -12,19 +12,19 @@ pub(crate) fn refuse_io(error: std::io::Error) -> Reason {
     Reason::StoreIo
 }
 
-/// Write `bytes` to a temp file, flush it, and rename it over `target`.
-pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), Reason> {
-    if let Some(parent) = target.parent() {
+/// Write `bytes` to a temp file, flush it, and rename it over `target_path`.
+pub(crate) fn write_atomic(target_path: &Path, bytes: &[u8]) -> Result<(), Reason> {
+    if let Some(parent) = target_path.parent() {
         fs::create_dir_all(parent).map_err(refuse_io)?;
     }
-    let tmp = add_suffix(target, ".tmp");
+    let temp_path = add_suffix(target_path, ".tmp");
     {
-        let mut file = File::create(&tmp).map_err(refuse_io)?;
+        let mut file = File::create(&temp_path).map_err(refuse_io)?;
         file.write_all(bytes).map_err(refuse_io)?;
     }
-    fsync_file(&tmp)?;
-    rename(&tmp, target)?;
-    if let Some(parent) = target.parent() {
+    fsync_file(&temp_path)?;
+    rename(&temp_path, target_path)?;
+    if let Some(parent) = target_path.parent() {
         fsync_dir(parent)?;
     }
     Ok(())

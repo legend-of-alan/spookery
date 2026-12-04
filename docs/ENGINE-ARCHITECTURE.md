@@ -43,7 +43,7 @@ Some modules still reach storage I/O or do I/O in an open row, and they stay as 
 
 ### One writer
 
-A live `session` opens the pack and holds the world. World state changes only inside `round::play`, which plays the stages in `round/stages/` in this order: advance, pick, apply, end, triggers, then the record stage its caller passes. `Session::commit_round` passes a stage that takes the output and the round from `record::run` and commits the round through `store::writer::commit_round`, and verification passes its own on its own copy of the save. Stages write through the round's `ecs::Writer` over the `Save`. A failed round is rolled back by `round::play`, clock included, because world time lives on the `Save`. A round's rows wait in the session's pending line until it holds `commit_every` rounds, a checkpoint is due or the session closes. The exception is `migrate::pack`, which runs `migration::run` (`migrate/migration.rs`) and commits through `session::commit_migrate`. It plays no round.
+A live `session` opens the pack and holds the world. World state changes only inside `round::play`, which plays the stages in `round/stages/` in this order: advance, pick, start, end, triggers, then the record stage its caller passes. `Session::commit_round` passes a stage that takes the output and the round from `record::run` and commits the round through `store::writer::commit_round`, and verification passes its own on its own copy of the save. Stages write through the round's `ecs::Writer` over the `Save`. A failed round is rolled back by `round::play`, clock included, because world time lives on the `Save`. A round's rows wait in the session's pending line until it holds `commit_every` rounds, a checkpoint is due or the session closes. The exception is `migrate::pack`, which runs `migration::run` (`migrate/migration.rs`) and commits through `session::commit_migrate`. It plays no round.
 
 ### Live play and verification share the path
 
@@ -55,4 +55,4 @@ Every save carries `save::RULES_REV` (`store/save.rs`), and `encoding::encode` (
 
 ### Visibility
 
-`rules/perceive.rs` builds the view one actor is shown. A note is included only when `Note::is_read_by` says the viewer may read it: it was left to that actor, or it lies in the place they stand. Hidden meters are left out of the view. `rules/visibility.rs` and `recipient_filter` decide which round lines and changes each seat receives. A change in these modules is a privacy change.
+`rules/view.rs` builds the view one actor is shown. A note is included only when `Note::is_read_by` says the viewer may read it: it was left to that actor, or it lies in the place they stand. Hidden meters are left out of the view. `rules/visibility.rs` and `recipient_filter` decide which round lines and changes each seat receives. A change in these modules is a privacy change.

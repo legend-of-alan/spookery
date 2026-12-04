@@ -16,7 +16,7 @@ const MAX_BYTES: u64 = 1024 * 1024;
 /// How many lines of speech a new claim's scrollback carries.
 const SCROLLBACK_LINES: usize = 256;
 
-/// One tape line, written by the engine and relayed by the host table to players and the GM.
+/// One tape line, written by the engine and relayed by the host to players and the GM.
 /// Field order is the order of the bytes on disk.
 /// `from` is stored as the `Speaker`'s text, and `to` as the `Audience` is on the wire.
 /// `from_name` is the speaking actor's name, left out when the GM speaks as itself. Any other

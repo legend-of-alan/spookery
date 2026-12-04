@@ -2,7 +2,7 @@
 
 use crate::game::change::Change;
 use crate::game::ecs;
-use crate::game::entity::component::{self, WieldedItem};
+use crate::game::entity::component::{self, WieldedItemId};
 use crate::game::pack_defs::entity;
 use crate::Reason;
 use spookery_protocol::ChangeValue;
@@ -35,9 +35,9 @@ impl ecs::Mut<'_, Item> {
         let next = (next > 0).then_some(next);
         store.set(transaction, entry, next, [change.into()])?;
         let reader = self.writer.reader();
-        let wielded_item_id = reader.get::<WieldedItem>(self.id).get();
+        let wielded_item_id = reader.get::<WieldedItemId>(self.id).get();
         if wielded_item_id.is_some_and(|item_id| !reader.get::<Item>(self.id).contains(item_id)) {
-            (self.writer.get_mut::<WieldedItem>(self.id)).set(None)?;
+            (self.writer.get_mut::<WieldedItemId>(self.id)).set(None)?;
         }
         Ok(())
     }

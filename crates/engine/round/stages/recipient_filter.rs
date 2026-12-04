@@ -24,13 +24,13 @@ pub(crate) fn run(round: &round::Round<'_>, output: &mut round::Output) {
             visibility::show_to(defs, world, &Recipient::Actor(id.clone()), changes, effects);
         for text in for_actor.narrations {
             output.lines.push(RecipientLine {
-                to: id.clone(),
+                actor_id: id.clone(),
                 text,
             });
         }
         if !for_actor.changed_keys.is_empty() {
             output.seen.push(ViewerChanges {
-                viewer: id,
+                viewer_id: id,
                 changed_keys: for_actor.changed_keys,
                 changes: for_actor.changes,
             });

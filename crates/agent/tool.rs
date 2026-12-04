@@ -86,18 +86,18 @@ fn render_result(pack: &PackSummary, body: ServerBody) -> String {
         return serde_json::to_string(&body).expect("host reply");
     };
     let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
-    let cast = std::iter::once(&view.viewer)
+    let cast = std::iter::once(&view.viewer_id)
         .chain(&view.visible_actors)
         .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
         .collect();
-    let npc = pack.control_types.get(&view.viewer) != Some(&protocol::ControlType::PcTemplate);
+    let npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::PcTemplate);
     let result = PerceiveResult {
         place_body: pack
             .places
             .get(&view.place.place_id)
             .map(cut)
             .unwrap_or_default(),
-        viewer: view.viewer,
+        viewer_id: view.viewer_id,
         place_id: view.place.place_id,
         visible_actors: view.visible_actors,
         notes: npc.then_some(view.notes),
@@ -114,7 +114,8 @@ fn render_result(pack: &PackSummary, body: ServerBody) -> String {
 /// each cut at the perceive budget.
 #[derive(Serialize)]
 struct PerceiveResult {
-    viewer: String,
+    #[serde(rename = "viewer")]
+    viewer_id: String,
     #[serde(rename = "place")]
     place_id: String,
     visible_actors: Vec<String>,

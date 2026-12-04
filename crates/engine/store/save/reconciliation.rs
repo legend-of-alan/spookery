@@ -36,7 +36,7 @@ pub(crate) fn check(
     let mut diagnostics = diagnose_entity_ids(defs, world, has_round);
     diagnostics.extend(diagnose_store::<component::ControlType>(reader));
     diagnostics.extend(diagnose_store::<component::Position>(reader));
-    diagnostics.extend(diagnose_store::<component::WieldedItem>(reader));
+    diagnostics.extend(diagnose_store::<component::WieldedItemId>(reader));
     diagnostics.extend(diagnose_store::<component::Visit>(reader));
     diagnostics.extend(diagnose_store::<component::Act>(reader));
     diagnostics.extend(diagnose_store::<component::Item>(reader));
@@ -133,7 +133,7 @@ pub(crate) fn check(
             diagnostics.push(refuse_unknown_item(FILE, item_id, &key_path));
         }
     }
-    for (entity_id, wielded_item) in reader.query::<&component::WieldedItem>().iter() {
+    for (entity_id, wielded_item) in reader.query::<&component::WieldedItemId>().iter() {
         let Some(item_id) = wielded_item.get() else {
             continue;
         };

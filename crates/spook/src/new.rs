@@ -116,13 +116,13 @@ fn stop_for_test(index: usize) -> Result<(), Error> {
 }
 
 fn write_files(dir: &Path) -> Result<(), Error> {
-    for (index, (rel, text)) in FILES.iter().enumerate() {
+    for (index, (relative_path, text)) in FILES.iter().enumerate() {
         stop_for_test(index)?;
-        let path = dir.join(rel);
-        if let Some(parent) = path.parent() {
+        let file_path = dir.join(relative_path);
+        if let Some(parent) = file_path.parent() {
             fs::create_dir_all(parent).map_err(Error::Io)?;
         }
-        fs::write(&path, text.as_bytes()).map_err(Error::Io)?;
+        fs::write(&file_path, text.as_bytes()).map_err(Error::Io)?;
     }
     Ok(())
 }
@@ -132,20 +132,20 @@ fn undo_write(dir: &Path, created: bool) {
         let _ = fs::remove_dir_all(dir);
         return;
     }
-    for (rel, _) in FILES.iter().rev() {
-        let _ = fs::remove_file(dir.join(rel));
+    for (relative_path, _) in FILES.iter().rev() {
+        let _ = fs::remove_file(dir.join(relative_path));
     }
     let mut dirs = list_parent_dirs();
     dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
-    for rel in dirs {
-        let _ = fs::remove_dir(dir.join(rel));
+    for relative_path in dirs {
+        let _ = fs::remove_dir(dir.join(relative_path));
     }
 }
 
 fn list_parent_dirs() -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
-    for (rel, _) in FILES {
-        let mut path = Path::new(rel);
+    for (relative_path, _) in FILES {
+        let mut path = Path::new(relative_path);
         while let Some(parent) = path.parent() {
             if parent.as_os_str().is_empty() {
                 break;

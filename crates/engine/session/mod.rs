@@ -90,7 +90,7 @@ impl<Lock> Session<Lock> {
         self.defs().build_summary(self.world())
     }
 
-    /// Every verb the pack's rules name: the commands a player seat may send as verbs.
+    /// Every verb the pack's rules name: the commands a player may send as verbs.
     pub fn list_verb_ids(&self) -> Vec<String> {
         self.defs().list_verb_ids()
     }
@@ -120,7 +120,7 @@ impl<Lock> Session<Lock> {
         self.instance.world()
     }
 
-    /// Gate a player's line with `presence` seated, then queue it. The line is an intent
+    /// Gate a player's line with `presence` in the session, then queue it. The line is an intent
     /// from the start, so each refusal names its id. A typed name stands for the one id in
     /// sight that has it, and a name two of them share is `AMBIGUOUS_NAME`, its detail the
     /// name and those ids, as `Briar: bram, briar`. Only a save at
@@ -210,7 +210,7 @@ impl<Lock> Session<Lock> {
         Ok((rule, target))
     }
 
-    /// Pick the GM's intent's rule, admit it with `presence` seated, then queue it. A refusal
+    /// Pick the GM's intent's rule, admit it with `presence` in the session, then queue it. A refusal
     /// is its code.
     pub fn queue_gm_intent(
         &mut self,
@@ -295,8 +295,8 @@ impl<Lock> Session<Lock> {
         &self,
         presence: &Presence,
         viewer_id: &str,
-    ) -> Result<crate::rules::perceive::View, Reason> {
-        crate::rules::perceive::build_view_by_id(self.defs(), self.world(), presence, viewer_id)
+    ) -> Result<crate::rules::view::View, Reason> {
+        crate::rules::view::build_by_id(self.defs(), self.world(), presence, viewer_id)
     }
 
     /// The `help` commands for `actor_id`: what they can do now, and what they can name.

@@ -1,4 +1,4 @@
-//! The `ask_model` node.
+//! The `model_call` node.
 
 use std::sync::Arc;
 
@@ -6,16 +6,16 @@ use async_trait::async_trait;
 use graph_flow::{NextAction, Task, TaskResult};
 
 use crate::model;
-use crate::turn::{ASK_MODEL, DONE, MAX_MODEL_CALLS, MODEL_CALL_COUNT};
+use crate::turn::{DONE, MAX_MODEL_CALLS, MODEL_CALL, MODEL_CALL_COUNT};
 use crate::{Agent, Connection, Model};
 
 /// Asks the model for its next tool calls, or ends the turn at `MAX_MODEL_CALLS`.
-pub(crate) struct AskModel<M, Conn>(pub(crate) Arc<Agent<M, Conn>>);
+pub(crate) struct ModelCall<M, Conn>(pub(crate) Arc<Agent<M, Conn>>);
 
 #[async_trait]
-impl<M: Model, Conn: Connection> Task for AskModel<M, Conn> {
+impl<M: Model, Conn: Connection> Task for ModelCall<M, Conn> {
     fn id(&self) -> &str {
-        ASK_MODEL
+        MODEL_CALL
     }
 
     async fn run(&self, context: graph_flow::Context) -> graph_flow::Result<TaskResult> {

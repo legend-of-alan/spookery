@@ -17,7 +17,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use spookery_engine::Reason;
 
-use super::host::{report_close, Rejection, Request};
+use super::host::{report_close, MessageRefusal, Request};
 use super::limits::{
     wait_for_token, TokenBucket, BURST, CLIENT_MESSAGE_CAP_BYTES, KEEPALIVE, MESSAGE_CAP_BYTES,
     RATE_PER_SEC, REQUESTED_SEND_BUFFER_BYTES,
@@ -28,7 +28,7 @@ use crate::protocol::{ClientMessage, Seat};
 #[derive(Clone)]
 struct Acceptor {
     tx: Sender<Request>,
-    next_conn: Arc<AtomicU64>,
+    next_conn_id: Arc<AtomicU64>,
     first_message_timeout: Duration,
 }
 
@@ -36,12 +36,12 @@ struct Acceptor {
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
     tx: Sender<Request>,
-    next_conn: Arc<AtomicU64>,
+    next_conn_id: Arc<AtomicU64>,
     first_message_timeout: Duration,
 ) {
     let acceptor = Acceptor {
         tx,
-        next_conn,
+        next_conn_id,
         first_message_timeout,
     };
     let app = axum::Router::new()
@@ -105,11 +105,11 @@ fn is_loopback(headers: &HeaderMap) -> bool {
 }
 
 async fn run(socket: WebSocket, acceptor: Acceptor, seat: Seat) {
-    let conn = ConnId::new(&acceptor.next_conn);
+    let conn_id = ConnId::new(&acceptor.next_conn_id);
     let (messages_tx, messages_rx) = seat::open_queue();
     let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
     let open = Request::Open {
-        conn,
+        conn_id,
         seat,
         messages_tx,
         reply: reply_tx,
@@ -151,20 +151,20 @@ async fn run(socket: WebSocket, acceptor: Acceptor, seat: Seat) {
             _ = cancel_rx.changed() => break,
             received = stream.next() => received,
             () = first_message_deadline => {
-                tracing::debug!(conn_id = %conn, "closed a connection that sent nothing");
-                report_close(&acceptor.tx, conn).await;
+                tracing::debug!(conn_id = %conn_id, "closed a connection that sent nothing");
+                report_close(&acceptor.tx, conn_id).await;
                 break;
             }
         };
         let message = match received {
             Some(Ok(Message::Text(text))) => read_message(&text),
-            Some(Ok(Message::Binary(_))) => Err(Rejection {
+            Some(Ok(Message::Binary(_))) => Err(MessageRefusal {
                 id: None,
                 code: Reason::Schema,
             }),
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
             Some(Ok(Message::Close(_)) | Err(_)) | None => {
-                report_close(&acceptor.tx, conn).await;
+                report_close(&acceptor.tx, conn_id).await;
                 break;
             }
         };
@@ -172,7 +172,7 @@ async fn run(socket: WebSocket, acceptor: Acceptor, seat: Seat) {
         let _ = bucket.try_take(tokio::time::Instant::now());
         let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
         let request = Request::Message {
-            conn,
+            conn_id,
             message,
             reply: reply_tx,
         };
@@ -185,18 +185,18 @@ async fn run(socket: WebSocket, acceptor: Acceptor, seat: Seat) {
 
 /// One client message, read by serde_json. One over `CLIENT_MESSAGE_CAP_BYTES` is `LINE_TOO_LONG`,
 /// and one that does not parse is `SCHEMA`, with the `id` it named when it named one.
-fn read_message(text: &str) -> Result<ClientMessage, Rejection> {
+fn read_message(text: &str) -> Result<ClientMessage, MessageRefusal> {
     let id = || {
         let value: Value = serde_json::from_str(text).ok()?;
         Some(value.get("id")?.as_str()?.to_string())
     };
     if text.len() > CLIENT_MESSAGE_CAP_BYTES {
-        return Err(Rejection {
+        return Err(MessageRefusal {
             id: None,
             code: Reason::LineTooLong,
         });
     }
-    serde_json::from_str(text).map_err(|_| Rejection {
+    serde_json::from_str(text).map_err(|_| MessageRefusal {
         id: id(),
         code: Reason::Schema,
     })

@@ -703,7 +703,7 @@ fn the_empty_table_narrates_and_then_rowan_narrates(world: &mut World) {
         .lines
         .into_iter()
         .chain(back.lines)
-        .map(|line| (line.to.into(), line.text))
+        .map(|line| (line.actor_id.into(), line.text))
         .collect();
     world.pack = Some(pack);
 }
@@ -921,17 +921,27 @@ pub(crate) fn play_round(
     let told = output
         .lines
         .into_iter()
-        .map(|line| (line.to.into(), line.text))
+        .map(|line| (line.actor_id.into(), line.text))
         .collect();
     let seen = output
         .seen
         .iter()
-        .map(|item| (item.viewer.to_string(), item.changed_keys.clone()))
+        .map(|viewer_changes| {
+            (
+                viewer_changes.viewer_id.to_string(),
+                viewer_changes.changed_keys.clone(),
+            )
+        })
         .collect();
     let changes = output
         .seen
         .iter()
-        .map(|item| (item.viewer.to_string(), item.changes.clone()))
+        .map(|viewer_changes| {
+            (
+                viewer_changes.viewer_id.to_string(),
+                viewer_changes.changes.clone(),
+            )
+        })
         .collect();
     PlayedRound {
         now: replay_world(pack),

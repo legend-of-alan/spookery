@@ -18,7 +18,7 @@ use crate::Reason;
 pub(crate) struct Context<'d, 'a> {
     pub defs: &'d PackDefs,
     pub world: &'a ecs::World<Save>,
-    /// Who is seated, for the `players:` condition and NPC habits.
+    /// Who is in the session, for the `players:` condition and NPC habits.
     pub presence: &'a Presence,
     pub intent: &'a Intent,
     /// The rule's `let:` values rolled so far, which its numbers read by id.

@@ -1,7 +1,7 @@
-//! Property tests for play, replay, rollback, triggers, and inventory. Compiled only for
+//! Property tests for play, replay, rollback, triggers, and items. Compiled only for
 //! `cargo test`.
 
-mod inventory;
+mod items;
 mod rollback;
 mod support;
 mod triggers;

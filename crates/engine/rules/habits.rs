@@ -8,7 +8,7 @@ use crate::game::{Presence, Save};
 use crate::intent::{Intent, Target};
 use crate::rules::cond;
 use crate::rules::context::Context;
-use crate::rules::expand;
+use crate::rules::expansion;
 use crate::rules::gate;
 
 /// One habit intent per NPC whose habit the gate admits, its target not yet stamped.
@@ -41,7 +41,7 @@ fn find_intent(
         let intent = Intent::habit(&world.world_id, world.round_index, actor_id, &rule.local_id);
         let context = Context::new(defs, world, presence, &intent);
         let runs =
-            gate::admit(&context, rule, None).is_ok() && expand::preview(&context, rule).is_ok();
+            gate::admit(&context, rule, None).is_ok() && expansion::preview(&context, rule).is_ok();
         runs.then_some(intent)
     })
 }
@@ -64,7 +64,7 @@ pub(crate) fn list_whose_if_holds(
 }
 
 /// Whether the engine may run one of this NPC's habits on its own this round: its idle
-/// profile allows it, it is free, no seated player is with it, and its act window has room.
+/// profile allows it, it is free, no player in the session is with it, and its act window has room.
 fn is_eligible(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -98,7 +98,7 @@ fn is_eligible(
     }
 }
 
-/// A seated player's PC is in `place_id`.
+/// A claimed PC is in `place_id`.
 pub(crate) fn is_player_at(world: &ecs::World<Save>, presence: &Presence, place_id: &str) -> bool {
     world.list_actor_ids_at(place_id).iter().any(|id| {
         let entity_id = entity::Id::Actor(id.clone());

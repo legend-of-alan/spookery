@@ -111,7 +111,7 @@ Where an **intent** came from.
 _Avoid_: origin
 
 **Stage**:
-One step of a round, such as pick or apply.
+One step of a round, such as pick or start.
 _Avoid_: phase, beat
 
 **Claim**:

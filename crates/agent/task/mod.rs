@@ -1,9 +1,9 @@
 //! The turn graph's tasks, one per node.
 
-mod ask_model;
-mod end_turn;
-mod run_tool_call;
+mod model_call;
+mod tool_result;
+mod turn_end;
 
-pub(crate) use ask_model::AskModel;
-pub(crate) use end_turn::EndTurn;
-pub(crate) use run_tool_call::RunToolCall;
+pub(crate) use model_call::ModelCall;
+pub(crate) use tool_result::ToolResult;
+pub(crate) use turn_end::TurnEnd;

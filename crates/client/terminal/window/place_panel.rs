@@ -37,7 +37,7 @@ pub(super) fn draw(
         if index > 0 {
             here_spans.push(palette.span(", ", PARCHMENT));
         }
-        here_spans.push(if *id == view.viewer {
+        here_spans.push(if *id == view.viewer_id {
             palette.span("You", AMBER)
         } else {
             palette.span(name.clone(), TANGERINE)

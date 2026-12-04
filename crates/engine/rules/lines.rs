@@ -191,7 +191,7 @@ pub(crate) fn build_busy_line(
     let until = act_state.busy_until?;
     let doing = match (&act_state.pending, position.get_walked_exit(defs)) {
         (Some(_), Some(exit)) => format!("on the {}", exit.get_name(defs)),
-        (Some(pending), None) => build_gerund(&pending.verb),
+        (Some(pending), None) => build_gerund(&pending.verb_id),
         (None, _) => "recovering".to_string(),
     };
     Some(format!("{doing} until tick {until}"))

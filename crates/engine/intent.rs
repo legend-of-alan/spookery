@@ -98,27 +98,27 @@ impl Intent {
         }
     }
 
-    /// `actor_id`'s line `verb token` for the round after `round_index`, the save's current
+    /// `actor_id`'s line `verb_id token` for the round after `round_index`, the save's current
     /// round. The id is the line's, so the queue can refuse it by id before the rule it picks
     /// shapes the target, which starts empty. A `round_index` of `u64::MAX` is `SCHEMA`.
     pub(crate) fn player(
         world_id: &str,
         round_index: u64,
         actor_id: &ActorId,
-        verb: &str,
+        verb_id: &str,
         token: Option<&str>,
     ) -> Result<Self, Reason> {
         let next_round_index = round_index.checked_add(1).ok_or(Reason::Schema)?;
         let line = match token {
-            Some(token) => format!("{verb} {token}"),
-            None => verb.to_string(),
+            Some(token) => format!("{verb_id} {token}"),
+            None => verb_id.to_string(),
         };
         Ok(Self::new(
             hash(world_id, next_round_index, actor_id.as_str(), &line),
             next_round_index,
             Some(actor_id.clone()),
             Source::Player,
-            verb,
+            verb_id,
             Target::Empty,
         ))
     }
@@ -163,7 +163,7 @@ impl Intent {
         round_index: u64,
         actor_id: &ActorId,
         source: Source,
-        verb: &str,
+        verb_id: &str,
         target: Target,
     ) -> Self {
         Self::new(
@@ -171,7 +171,7 @@ impl Intent {
             round_index,
             Some(actor_id.clone()),
             source,
-            verb,
+            verb_id,
             target,
         )
     }
@@ -181,13 +181,17 @@ impl Intent {
 #[serde(deny_unknown_fields)]
 struct TargetWire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    place: Option<PlaceId>,
+    #[serde(rename = "place")]
+    place_id: Option<PlaceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    path: Option<PathId>,
+    #[serde(rename = "path")]
+    path_id: Option<PathId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    actor: Option<ActorId>,
+    #[serde(rename = "actor")]
+    actor_id: Option<ActorId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    item: Option<String>,
+    #[serde(rename = "item")]
+    item_id: Option<String>,
 }
 
 impl From<Target> for TargetWire {
@@ -195,10 +199,10 @@ impl From<Target> for TargetWire {
         let mut wire = Self::default();
         match target {
             Target::Empty => {}
-            Target::Place(id) => wire.place = Some(id),
-            Target::Path(id) => wire.path = Some(id),
-            Target::Actor(id) => wire.actor = Some(id),
-            Target::Item(id) => wire.item = Some(id),
+            Target::Place(id) => wire.place_id = Some(id),
+            Target::Path(id) => wire.path_id = Some(id),
+            Target::Actor(id) => wire.actor_id = Some(id),
+            Target::Item(id) => wire.item_id = Some(id),
         }
         wire
     }
@@ -210,10 +214,10 @@ impl TryFrom<TargetWire> for Target {
     /// At most one key is set.
     fn try_from(wire: TargetWire) -> Result<Self, Self::Error> {
         let mut set = [
-            wire.place.map(Target::Place),
-            wire.path.map(Target::Path),
-            wire.actor.map(Target::Actor),
-            wire.item.map(Target::Item),
+            wire.place_id.map(Target::Place),
+            wire.path_id.map(Target::Path),
+            wire.actor_id.map(Target::Actor),
+            wire.item_id.map(Target::Item),
         ]
         .into_iter()
         .flatten();

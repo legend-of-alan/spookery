@@ -142,7 +142,8 @@ pub enum ServerBody {
     },
     /// The changes one round showed `viewer`, in the order they happened.
     Changes {
-        viewer: String,
+        #[serde(rename = "viewer")]
+        viewer_id: String,
         changes: Vec<ChangeView>,
     },
     /// The reply to `help`: the commands this player can use now.

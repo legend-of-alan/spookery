@@ -362,7 +362,7 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .0
 }
 
-/// Play one round with no player seated, timed at the save's last round.
+/// Play one round with no player in the session, timed at the save's last round.
 pub fn play_empty_round(pack: &Path) {
     let mut session = resume(pack);
     let wall = session.world().last_round_at.clone();
@@ -370,7 +370,7 @@ pub fn play_empty_round(pack: &Path) {
     played.unwrap_or_else(|err| panic!("round {}: {err}", pack.display()));
 }
 
-/// Play one round on `session`, with nobody seated, which must commit as round `round_index`.
+/// Play one round on `session`, with no player in the session, which must commit as round `round_index`.
 pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
     let played = session.play(&Presence::default(), "").unwrap();
     assert_eq!(

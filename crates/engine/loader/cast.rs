@@ -11,7 +11,7 @@ use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::pack_files::Page;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
-use crate::loader::rule_list::{self, parse::RuleYaml};
+use crate::loader::rule_list::{self, rule_yaml::RuleYaml};
 
 const SCHEMA: &str = "cast";
 
@@ -63,7 +63,7 @@ pub(super) fn add(
             idle: yaml.idle,
         },
     );
-    diagnostics.keep(rule_list::compile::rules(
+    diagnostics.keep(rule_list::compiler::compile_rules(
         &page.file,
         yaml.rules,
         &Scope::Cast(id.into()),

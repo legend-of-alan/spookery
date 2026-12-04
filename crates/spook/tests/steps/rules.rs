@@ -915,7 +915,9 @@ fn play_harbormouse_line(world: &mut World, line: &str) {
         .play(&presence, &last_round_at)
         .unwrap_or_else(|err| panic!("{line}: {err}"));
     let lines = output.lines.into_iter();
-    world.told = lines.map(|line| (line.to.into(), line.text)).collect();
+    world.told = lines
+        .map(|line| (line.actor_id.into(), line.text))
+        .collect();
 }
 
 fn build_harbormouse_presence() -> Presence {

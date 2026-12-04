@@ -6,8 +6,11 @@ use crate::game::pack_defs::expr::{BinOp, Expr, Func, Keep};
 impl Expr {
     /// Parse one expression. A literal zero divisor, a dice group with no dice or faces, more than
     /// `MAX_DICE` dice and a literal past `i64::MAX` fail here.
-    pub(crate) fn parse(src: &str) -> Result<Expr, String> {
-        let mut parser = Parser { src, pos: 0 };
+    pub(crate) fn parse(text: &str) -> Result<Expr, String> {
+        let mut parser = Parser {
+            text,
+            byte_index: 0,
+        };
         parser.skip_whitespace();
         if parser.is_at_end() {
             return Err(parser.build_not_a_number_message());
@@ -18,7 +21,7 @@ impl Expr {
             return Err(parser.build_not_a_number_message());
         }
         if divides_by_zero(&expr) {
-            return Err(format!("expression '{src}' divides by zero"));
+            return Err(format!("expression '{text}' divides by zero"));
         }
         Ok(expr)
     }
@@ -42,9 +45,9 @@ fn divides_by_zero(expr: &Expr) -> bool {
 /// Most dice one group may roll. A larger count is almost always a typo.
 const MAX_DICE: u32 = 1000;
 
-struct Parser<'src> {
-    src: &'src str,
-    pos: usize,
+struct Parser<'t> {
+    text: &'t str,
+    byte_index: usize,
 }
 
 impl Parser<'_> {
@@ -119,12 +122,12 @@ impl Parser<'_> {
             let sides = self.read_digits()?;
             let keep = self.read_keep()?;
             if n == 0 || sides == 0 || sides > u64::from(u32::MAX) {
-                return Err(format!("expression '{}' rolls no dice", self.src));
+                return Err(format!("expression '{}' rolls no dice", self.text));
             }
             if n > u64::from(MAX_DICE) {
                 return Err(format!(
                     "expression '{}' rolls more than {MAX_DICE} dice",
-                    self.src
+                    self.text
                 ));
             }
             return Ok(Expr::Dice {
@@ -141,10 +144,10 @@ impl Parser<'_> {
 
     fn read_keep(&mut self) -> Result<Option<Keep>, String> {
         if self.starts_with("kh1") {
-            self.pos += 3;
+            self.byte_index += 3;
             Ok(Some(Keep::High))
         } else if self.starts_with("kl1") {
-            self.pos += 3;
+            self.byte_index += 3;
             Ok(Some(Keep::Low))
         } else if self.peek() == 'k' {
             Err(self.build_not_a_number_message())
@@ -154,7 +157,7 @@ impl Parser<'_> {
     }
 
     fn read_call_or_id(&mut self) -> Result<Expr, String> {
-        let start = self.pos;
+        let start = self.byte_index;
         let word = self.read_ident()?;
         self.skip_whitespace();
         if (word == "min" || word == "max") && self.eat('(') {
@@ -182,11 +185,11 @@ impl Parser<'_> {
                 keep: Some(keep),
             });
         }
-        self.pos = start;
+        self.byte_index = start;
         while self.peek().is_ascii_alphanumeric() || matches!(self.peek(), '_' | ':' | '.') {
-            self.pos += 1;
+            self.byte_index += 1;
         }
-        let entity_and_meter_id = &self.src[start..self.pos];
+        let entity_and_meter_id = &self.text[start..self.byte_index];
         if entity_and_meter_id == word {
             return Ok(Expr::Let {
                 id: word,
@@ -215,35 +218,35 @@ impl Parser<'_> {
     }
 
     fn read_digits(&mut self) -> Result<u64, String> {
-        let start = self.pos;
+        let start = self.byte_index;
         if !self.peek().is_ascii_digit() {
             return Err(self.build_not_a_number_message());
         }
         while self.peek().is_ascii_digit() {
-            self.pos += 1;
+            self.byte_index += 1;
         }
-        self.src[start..self.pos]
+        self.text[start..self.byte_index]
             .parse::<u64>()
             .map_err(|_| self.build_not_a_number_message())
     }
 
     fn read_ident(&mut self) -> Result<String, String> {
-        let start = self.pos;
+        let start = self.byte_index;
         let ch = self.peek();
         if !(ch.is_ascii_alphabetic() || ch == '_') {
             return Err(self.build_not_a_number_message());
         }
-        self.pos += 1;
+        self.byte_index += 1;
         while self.peek().is_ascii_alphanumeric() || self.peek() == '_' {
-            self.pos += 1;
+            self.byte_index += 1;
         }
-        Ok(self.src[start..self.pos].to_string())
+        Ok(self.text[start..self.byte_index].to_string())
     }
 
     fn skip_whitespace(&mut self) {
         while self.peek().is_whitespace() {
             let ch = self.peek();
-            self.pos += ch.len_utf8();
+            self.byte_index += ch.len_utf8();
         }
     }
 
@@ -259,7 +262,7 @@ impl Parser<'_> {
 
     fn eat(&mut self, want: char) -> bool {
         if self.peek() == want {
-            self.pos += want.len_utf8();
+            self.byte_index += want.len_utf8();
             true
         } else {
             false
@@ -267,18 +270,18 @@ impl Parser<'_> {
     }
 
     fn starts_with(&self, prefix: &str) -> bool {
-        self.src[self.pos..].starts_with(prefix)
+        self.text[self.byte_index..].starts_with(prefix)
     }
 
     fn peek(&self) -> char {
-        self.src[self.pos..].chars().next().unwrap_or('\0')
+        self.text[self.byte_index..].chars().next().unwrap_or('\0')
     }
 
     fn is_at_end(&self) -> bool {
-        self.pos >= self.src.len()
+        self.byte_index >= self.text.len()
     }
 
     fn build_not_a_number_message(&self) -> String {
-        format!("expression '{}' is not a number", self.src)
+        format!("expression '{}' is not a number", self.text)
     }
 }

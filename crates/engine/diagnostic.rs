@@ -168,13 +168,13 @@ pub(crate) fn find_nth(text: &str, needle: &str, nth: usize) -> Option<FileLocat
     }
     let mut seen = 0usize;
     for (index, line) in text.lines().enumerate() {
-        let Some(col) = line.find(needle) else {
+        let Some(column_index) = line.find(needle) else {
             continue;
         };
         if seen == nth {
             return Some(FileLocation {
                 line: index as u32 + 1,
-                column: col as u32 + 1,
+                column: column_index as u32 + 1,
             });
         }
         seen += 1;
@@ -208,12 +208,12 @@ pub(crate) fn diagnose_schema_tag(text: &str, expected: &str, file: &str) -> Opt
 /// or a single value where a list or map belongs is told to write `[]` or `{}` for an empty one.
 pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool) -> Diagnostic {
     let err = err.without_snippet();
-    let file_location = err.location().and_then(|loc| {
-        let line = u32::try_from(loc.line()).ok()?;
+    let file_location = err.location().and_then(|yaml_location| {
+        let line = u32::try_from(yaml_location.line()).ok()?;
         if line == 0 {
             return None;
         }
-        let column = u32::try_from(loc.column())
+        let column = u32::try_from(yaml_location.column())
             .ok()
             .filter(|column| *column > 0);
         Some((line, column))

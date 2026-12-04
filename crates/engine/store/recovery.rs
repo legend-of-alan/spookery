@@ -67,11 +67,11 @@ fn close_bundle(
     if !is_stored(&root.join(save::FILE)) || !is_stored(&checkpoint_path) {
         return Ok(());
     }
-    let tmp_path = add_suffix(&closed_path, ".tmp");
+    let temp_path = add_suffix(&closed_path, ".tmp");
     let gz_bytes = journal::compression::gzip_bytes(&bytes).map_err(refuse_io)?;
-    fs::write(&tmp_path, gz_bytes).map_err(refuse_io)?;
-    fsync_file(&tmp_path)?;
-    rename(&tmp_path, &closed_path)?;
+    fs::write(&temp_path, gz_bytes).map_err(refuse_io)?;
+    fsync_file(&temp_path)?;
+    rename(&temp_path, &closed_path)?;
     remove_open_bundle(bundle_path)
 }
 

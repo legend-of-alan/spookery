@@ -66,7 +66,7 @@ fn find_stale_pending_actions<'w>(
     (acts.iter())
         .filter(|(_, act)| {
             let pending = act.get().pending.as_ref();
-            pending.is_some_and(|pending| defs.rules.get(&pending.rule).is_none())
+            pending.is_some_and(|pending| defs.rules.get(&pending.rule_id).is_none())
         })
         .map(|(entity_id, _)| entity_id)
         .collect()

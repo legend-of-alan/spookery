@@ -6,7 +6,7 @@ use spookery_protocol::ChangeView;
 
 use crate::game::change::Change;
 use crate::game::ecs::{self, Component as _};
-use crate::game::entity::component::{Act, Item, Meter, Modifier, Note, Position, WieldedItem};
+use crate::game::entity::component::{Act, Item, Meter, Modifier, Note, Position, WieldedItemId};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::PackDefs;
@@ -21,38 +21,38 @@ pub(crate) enum Recipient {
     Actor(ActorId),
 }
 
-/// The changes and narrate lines for one seat.
-pub(crate) struct Delivery {
+/// The changes and narrate lines for one recipient.
+pub(crate) struct Notification {
     pub changed_keys: Vec<String>,
-    /// The changes this seat may know, as its player is sent them.
+    /// The changes this recipient may know, as its player is sent them.
     pub changes: Vec<ChangeView>,
     pub narrations: Vec<String>,
 }
 
-/// One narrate line addressed to one person. Returned from the engine's round to the host
-/// table, which sends it to that one player.
+/// One narrate line addressed to one person. Returned from the engine's round to the host,
+/// which sends it to that one player.
 pub struct RecipientLine {
-    pub to: ActorId,
+    pub actor_id: ActorId,
     pub text: String,
 }
 
 /// The change keys one actor can see, and the changes they are shown. Returned
-/// from the engine's round to the host table, which sends the changes to that actor's player.
+/// from the engine's round to the host, which sends the changes to that actor's player.
 pub struct ViewerChanges {
-    pub viewer: ActorId,
+    pub viewer_id: ActorId,
     pub changed_keys: Vec<String>,
     pub changes: Vec<ChangeView>,
 }
 
-/// Changes and narrate lines this seat can receive.
+/// Changes and narrate lines this recipient can receive.
 pub(crate) fn show_to(
     defs: &PackDefs,
     world: &ecs::World<Save>,
-    seat: &Recipient,
+    recipient: &Recipient,
     changes: &[Change],
     effects: &[Effect],
-) -> Delivery {
-    let actor_id = match seat {
+) -> Notification {
+    let actor_id = match recipient {
         Recipient::Gm => None,
         Recipient::Actor(id) => Some(id),
     };
@@ -69,7 +69,7 @@ pub(crate) fn show_to(
             views.extend(to_change_view(defs, change));
         }
     }
-    Delivery {
+    Notification {
         changed_keys: keys.into_iter().collect(),
         changes: views,
         narrations: list_narrations(effects, actor_id),
@@ -190,7 +190,7 @@ fn can_see(
                 || is_at(world, viewer_id, change.before.as_ref())
                 || is_at(world, viewer_id, change.after.as_ref())
         }
-        (Act::BUSY | Item::ID | WieldedItem::ID, entity::Id::Actor(actor_id)) => {
+        (Act::BUSY | Item::ID | WieldedItemId::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id || shares_place(world, viewer_id, actor_id)
         }
         _ => false,

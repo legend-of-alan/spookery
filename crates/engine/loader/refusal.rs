@@ -158,7 +158,7 @@ pub(super) enum Locator<'a> {
     FileLocation(Option<FileLocation>),
 }
 
-/// A message and its file location from a `rule_list::compile` function that does not know its
+/// A message and its file location from a `rule_list::compiler` function that does not know its
 /// file yet.
 #[derive(Debug)]
 pub(super) struct CompileError {

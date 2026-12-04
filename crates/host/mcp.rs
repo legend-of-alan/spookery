@@ -34,10 +34,10 @@ use crate::protocol::{ClientBody, ClientMessage, Seat, ToolResult, COMMANDS};
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
     tx: Sender<Request>,
-    next_conn: Arc<AtomicU64>,
+    next_conn_id: Arc<AtomicU64>,
 ) {
     let (close_tx, mut closes) = unbounded_channel();
-    let sessions = Arc::new(SeatSessions::new(tx.clone(), next_conn, close_tx));
+    let sessions = Arc::new(SeatSessions::new(tx.clone(), next_conn_id, close_tx));
     let service = StreamableHttpService::new(
         move || Ok(Handler::new(tx.clone())),
         Arc::clone(&sessions),
@@ -66,19 +66,19 @@ fn build_http_config() -> StreamableHttpServerConfig {
 
 /// rmcp's local sessions. A session's `GET /mcp` event stream takes the GM seat, and
 /// closing the session answers only after the host has freed it. A session ends on
-/// DELETE or when the GM's event stream hangs up, never on an idle timer.
+/// DELETE or when the GM's event stream hangs up, never on the wake timer.
 struct SeatSessions {
     inner: LocalSessionManager,
     tx: Sender<Request>,
-    next_conn: Arc<AtomicU64>,
-    conns: Mutex<HashMap<SessionId, ConnId>>,
+    next_conn_id: Arc<AtomicU64>,
+    conn_ids: Mutex<HashMap<SessionId, ConnId>>,
     close_tx: UnboundedSender<SessionId>,
 }
 
 impl SeatSessions {
     fn new(
         tx: Sender<Request>,
-        next_conn: Arc<AtomicU64>,
+        next_conn_id: Arc<AtomicU64>,
         close_tx: UnboundedSender<SessionId>,
     ) -> Self {
         let mut inner = LocalSessionManager::default();
@@ -86,8 +86,8 @@ impl SeatSessions {
         Self {
             inner,
             tx,
-            next_conn,
-            conns: Mutex::new(HashMap::new()),
+            next_conn_id,
+            conn_ids: Mutex::new(HashMap::new()),
             close_tx,
         }
     }
@@ -139,12 +139,12 @@ impl SessionManager for SeatSessions {
         mut message: ClientJsonRpcMessage,
     ) -> Result<ServerJsonRpcMessage, Self::Error> {
         if let ClientJsonRpcMessage::Request(request) = &mut message {
-            let conn = ConnId::new(&self.next_conn);
-            self.conns
+            let conn_id = ConnId::new(&self.next_conn_id);
+            self.conn_ids
                 .lock()
                 .unwrap_or_else(|err| err.into_inner())
-                .insert(id.clone(), conn);
-            request.request.extensions_mut().insert(conn);
+                .insert(id.clone(), conn_id);
+            request.request.extensions_mut().insert(conn_id);
         }
         self.inner.initialize_session(id, message).await
     }
@@ -155,14 +155,14 @@ impl SessionManager for SeatSessions {
 
     /// Frees the session's seat. A second call for the same id frees nothing.
     async fn close_session(&self, id: &SessionId) -> Result<(), Self::Error> {
-        let conn = self
-            .conns
+        let conn_id = self
+            .conn_ids
             .lock()
             .unwrap_or_else(|err| err.into_inner())
             .remove(id);
         let closed = self.inner.close_session(id).await;
-        if let Some(conn) = conn {
-            report_close(&self.tx, conn).await;
+        if let Some(conn_id) = conn_id {
+            report_close(&self.tx, conn_id).await;
         }
         closed
     }
@@ -192,14 +192,14 @@ impl SessionManager for SeatSessions {
         let (messages_tx, messages_rx) = seat::open_queue();
         let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
         {
-            let conns = self.conns.lock().unwrap_or_else(|err| err.into_inner());
-            let conn = conns
+            let conn_ids = self.conn_ids.lock().unwrap_or_else(|err| err.into_inner());
+            let conn_id = conn_ids
                 .get(id)
                 .copied()
                 .ok_or_else(|| LocalSessionManagerError::SessionNotFound(id.clone()))?;
             self.tx
                 .send(Request::Open {
-                    conn,
+                    conn_id,
                     seat: Seat::Gm,
                     messages_tx,
                     reply: reply_tx,
@@ -239,14 +239,14 @@ const HOST_CLOSED: &str = "host closed";
 
 struct Handler {
     tx: Sender<Request>,
-    conn: OnceLock<ConnId>,
+    conn_id: OnceLock<ConnId>,
 }
 
 impl Handler {
     fn new(tx: Sender<Request>) -> Self {
         Self {
             tx,
-            conn: OnceLock::new(),
+            conn_id: OnceLock::new(),
         }
     }
 }
@@ -271,12 +271,12 @@ impl ServerHandler for Handler {
         request: InitializeRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<InitializeResult, McpError> {
-        let conn = context
+        let conn_id = context
             .extensions
             .get::<ConnId>()
             .copied()
             .ok_or_else(|| McpError::internal_error("no seat", None))?;
-        let _ = self.conn.set(conn);
+        let _ = self.conn_id.set(conn_id);
         context.peer.set_peer_info(request.clone());
         self.negotiate_initialize(&request)
     }
@@ -288,7 +288,7 @@ impl ServerHandler for Handler {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
-        let Some(&conn) = self.conn.get() else {
+        let Some(&conn_id) = self.conn_id.get() else {
             return Err(McpError::internal_error("no seat", None));
         };
         let message = ClientMessage {
@@ -303,7 +303,7 @@ impl ServerHandler for Handler {
         let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
         self.tx
             .send(Request::ToolCall {
-                conn,
+                conn_id,
                 message,
                 reply: reply_tx,
             })
@@ -360,10 +360,10 @@ mod tests {
         std::thread::spawn(move || {
             let mut seat: Option<ConnId> = None;
             let mut kept = Vec::new();
-            for msg in rx {
-                match msg {
+            for message in rx {
+                match message {
                     Request::Open {
-                        conn,
+                        conn_id,
                         messages_tx: out,
                         reply,
                         ..
@@ -379,18 +379,18 @@ mod tests {
                             };
                             let _ = reply.send(Err(Box::new(refused)));
                         } else {
-                            seat = Some(conn);
+                            seat = Some(conn_id);
                             out.send(br#"{"body":{"kind":"hello"}}"#.to_vec());
                             kept.push(out);
                             let _ = reply.send(Ok(()));
                         }
                     }
-                    Request::Close { conn, ack, .. } => {
+                    Request::Close { conn_id, ack, .. } => {
                         let _ = closed_seen.send(());
                         if let_go.recv().is_err() {
                             return;
                         }
-                        if seat == Some(conn) {
+                        if seat == Some(conn_id) {
                             seat = None;
                         }
                         let _ = ack.send(());
@@ -489,13 +489,13 @@ mod tests {
             .await
             .unwrap_or_else(|err| panic!("write: {err}"));
         let mut raw = Vec::new();
-        let mut buf = [0u8; 512];
+        let mut buffer = [0u8; 512];
         loop {
             let read = stream
-                .read(&mut buf)
+                .read(&mut buffer)
                 .await
                 .unwrap_or_else(|err| panic!("read: {err}"));
-            raw.extend_from_slice(&buf[..read]);
+            raw.extend_from_slice(&buffer[..read]);
             let text = String::from_utf8_lossy(&raw);
             let has_event = text
                 .split_once("spook/event")

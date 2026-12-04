@@ -1,4 +1,4 @@
-//! The `run_tool_call` node.
+//! The `tool_result` node.
 
 use std::sync::Arc;
 
@@ -7,17 +7,17 @@ use graph_flow::{NextAction, Task, TaskResult};
 
 use crate::model;
 use crate::tool;
-use crate::turn::RUN_TOOL_CALL;
+use crate::turn::TOOL_RESULT;
 use crate::{Agent, Connection, Model};
 
 /// Runs the first waiting tool call, through the host or locally, and adds its one
 /// tool result to the conversation.
-pub(crate) struct RunToolCall<M, Conn>(pub(crate) Arc<Agent<M, Conn>>);
+pub(crate) struct ToolResult<M, Conn>(pub(crate) Arc<Agent<M, Conn>>);
 
 #[async_trait]
-impl<M: Model, Conn: Connection> Task for RunToolCall<M, Conn> {
+impl<M: Model, Conn: Connection> Task for ToolResult<M, Conn> {
     fn id(&self) -> &str {
-        RUN_TOOL_CALL
+        TOOL_RESULT
     }
 
     async fn run(&self, _context: graph_flow::Context) -> graph_flow::Result<TaskResult> {

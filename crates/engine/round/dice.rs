@@ -30,18 +30,18 @@ impl Dice {
     }
 
     /// The one allocator: the next key for this rule and subject.
-    fn next_key(&mut self, rule: &str, subject: Option<&ActorId>) -> roll::Key {
+    fn next_key(&mut self, rule_id: &str, subject_id: Option<&ActorId>) -> roll::Key {
         let index = self
             .counts
-            .entry((rule.to_string(), subject.cloned()))
+            .entry((rule_id.to_string(), subject_id.cloned()))
             .or_insert(0);
         let roll_index = *index;
         *index += 1;
         roll::Key {
             seed: self.seed.clone(),
             round_index: self.round_index,
-            rule_id: rule.to_string(),
-            subject_id: subject.cloned(),
+            rule_id: rule_id.to_string(),
+            subject_id: subject_id.cloned(),
             index: roll_index,
         }
     }
@@ -49,14 +49,14 @@ impl Dice {
     pub(crate) fn build_roller<'r>(
         &'r mut self,
         ledger: &'r mut Ledger,
-        rule: &'r str,
-        subject: Option<&'r ActorId>,
+        rule_id: &'r str,
+        subject_id: Option<&'r ActorId>,
     ) -> Roller<'r> {
         Roller {
             dice: self,
             ledger,
-            rule,
-            subject,
+            rule_id,
+            subject_id,
             key: None,
             drawn: 0,
         }
@@ -67,8 +67,8 @@ impl Dice {
 pub(crate) struct Roller<'r> {
     dice: &'r mut Dice,
     ledger: &'r mut Ledger,
-    rule: &'r str,
-    subject: Option<&'r ActorId>,
+    rule_id: &'r str,
+    subject_id: Option<&'r ActorId>,
     key: Option<roll::Key>,
     drawn: usize,
 }
@@ -82,7 +82,7 @@ impl eval::Dice for Roller<'_> {
     fn draw(&mut self, count: u32, sides: u32) -> Result<Vec<u32>, Reason> {
         let key = self
             .key
-            .get_or_insert_with(|| self.dice.next_key(self.rule, self.subject));
+            .get_or_insert_with(|| self.dice.next_key(self.rule_id, self.subject_id));
         let faces = read_faces(key, self.drawn, count, sides)?;
         self.drawn += count as usize;
         Ok(faces)

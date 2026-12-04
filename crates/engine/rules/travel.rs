@@ -168,7 +168,7 @@ pub(crate) fn list_visible_exits_at(
 
 /// `exit` as `actor_id` sees it now: where it goes, its ticks read for their walk (0 when they
 /// cannot be read), and whether it is locked. The ticks are read against a travel intent with no
-/// id, with no one seated, since a number reads no presence.
+/// id, with no player in the session, since a number reads no presence.
 pub(crate) fn build_exit_view(
     defs: &PackDefs,
     world: &ecs::World<Save>,
