@@ -69,7 +69,8 @@ pub async fn serve(
     let mcp_addr = mcp_listener.local_addr().map_err(Error::Io)?;
     let idle_rounds = session.budget().idle_rounds;
     let round_every_real_seconds = session.budget().round_every_real_seconds;
-    let idle_timer = idle_rounds.then(|| idle::arm(round_every_real_seconds));
+    let idle_timer = idle_rounds
+        .then(|| tokio::time::sleep(std::time::Duration::from_secs(round_every_real_seconds)));
     print_addrs(&mut *config.out, game, mcp_addr)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let mut tasks = tokio::task::JoinSet::new();

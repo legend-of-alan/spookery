@@ -12,11 +12,6 @@ use super::host::Request;
 
 const STAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
 
-/// The idle timer's next wait, armed from now.
-pub(super) fn arm(round_every_real_seconds: u64) -> tokio::time::Sleep {
-    tokio::time::sleep(Duration::from_secs(round_every_real_seconds))
-}
-
 /// Wakes the host every `round_every_real_seconds`. The first wait is `timer`.
 /// Each restart from the host starts the wait again.
 pub(super) async fn run(
