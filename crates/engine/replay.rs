@@ -197,21 +197,19 @@ pub(crate) fn build_checkpoint_divergence(
     )
 }
 
-/// Replay the journal's `records` from the base by their rows. `from` is a directory whose
-/// `state/save.yaml` replaces the base. `until` ignores records with a later `state_rev`, so a
-/// live host cannot race a verify.
+/// Replay the journal's `records` from `base` by their rows. `until` ignores records with a
+/// later `state_rev`, so a live host cannot race a verify.
 pub(crate) fn apply_journal(
     pack: &Path,
     records: &[records::Record],
-    from: Option<&Path>,
+    base: &[u8],
     until: Option<u64>,
 ) -> Result<Report, Error> {
     if !pack.join("pack.yaml").is_file() {
         return Err(Error::Reason(Reason::NotInSpec));
     }
-    let base_bytes = read_base(pack, from)?;
-    let base = save::parse_bytes(&base_bytes)?;
-    let base_rev = base.state_rev;
+    let base_save = save::parse_bytes(base)?;
+    let base_rev = base_save.state_rev;
     let until_state_rev = until.unwrap_or_else(|| {
         records
             .iter()
@@ -219,9 +217,9 @@ pub(crate) fn apply_journal(
             .max()
             .unwrap_or(base_rev)
     });
-    check_sequence(records, until_state_rev, &base_bytes)?;
+    check_sequence(records, until_state_rev, base)?;
     let mut applied = 0u64;
-    let mut now = base;
+    let mut now = base_save;
     for record in records {
         let rev = record.state_rev_after();
         if rev <= base_rev || rev > until_state_rev {
@@ -233,7 +231,7 @@ pub(crate) fn apply_journal(
         }
     }
     let now_yaml = if applied == 0 {
-        base_bytes
+        base.to_vec()
     } else {
         save::emit(&now)?.into_bytes()
     };
@@ -242,14 +240,6 @@ pub(crate) fn apply_journal(
         applied,
         now_yaml,
     })
-}
-
-/// The base a replay of `pack` starts from: the `state/save.yaml` of `from` when it is given.
-pub(crate) fn read_base(pack: &Path, from: Option<&Path>) -> Result<Vec<u8>, Reason> {
-    match from {
-        Some(from) => journal::read_save(&from.join(save::FILE)),
-        None => journal::read_base(pack),
-    }
 }
 
 /// The session on the pack's `save.yaml`, checked against the pack. A save that later journal
@@ -271,10 +261,11 @@ pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, Error> {
 /// a round plays differently from its line, it lists the meter rows only.
 pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
     let root = session.root();
-    journal::read_checked_records(root).map_err(|error| error.reason)?;
+    let base = journal::read_base(root)?;
+    journal::read_checked_records(root, &base).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
-        let stretch = stretch::find(root, None, None).map_err(Reason::from)?;
+        let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
         let has_round = |lines: &[records::Record]| {
             (lines.iter()).any(
                 |line| matches!(line, records::Record::Change(line) if !line.rounds.is_empty()),

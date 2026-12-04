@@ -69,13 +69,13 @@ fn is_boundary(line: &ChangeRecord, verified_ref: Option<&VerifiedRef>) -> bool 
 }
 
 /// The lines past the last one `is_boundary` names, and the save they start from, rebuilt by
-/// rows from the checkpoint before them, or, when there is none, from the base `read_base` gives
-/// for `from`. `None` when no line is past it. It reads the journal backward and stops at that
-/// checkpoint.
+/// rows from the checkpoint before them, or, when there is none, from `base`, or the pack's base
+/// when `base` is `None`. `None` when no line is past it. It reads the journal backward and stops
+/// at that checkpoint.
 pub(crate) fn find(
     root: &Path,
     verified_ref: Option<&VerifiedRef>,
-    from: Option<&Path>,
+    base: Option<&[u8]>,
 ) -> Result<Option<Stretch>, Error> {
     let mut lines: Vec<records::Record> = Vec::new();
     let mut lines_before: Vec<records::Record> = Vec::new();
@@ -119,11 +119,10 @@ pub(crate) fn find(
     if lines.is_empty() {
         return Ok(None);
     }
-    let start_bytes = match start_bytes {
-        Some(bytes) => bytes,
-        None => super::read_base(root, from)?,
+    let mut save = match start_bytes.as_deref().or(base) {
+        Some(bytes) => save::parse_bytes(bytes)?,
+        None => save::parse_bytes(&journal::read_base(root)?)?,
     };
-    let mut save = save::parse_bytes(&start_bytes)?;
     for record in lines_before.iter().rev() {
         if record.state_rev_after() > save.state_rev {
             save = apply_record(save, record)?;

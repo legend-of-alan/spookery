@@ -36,10 +36,10 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     if !pack.join(save::FILE).exists() && !pack.join(journal::BASE).exists() {
         return Err(replay::Error::Reason(Reason::NotInSpec));
     }
+    let base = journal::read_base(pack)?;
     let bundles = journal::read_bundle_records(pack)?;
     let journal_entries = journal::flatten_bundles(bundles.clone());
     if journal_entries.is_empty() && from.is_none() {
-        let base = journal::read_base(pack)?;
         check_save(pack, &journal_entries, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
@@ -48,19 +48,26 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
             unverified_rounds: None,
         });
     }
-    if from.is_none() {
-        journal::check_chain(pack, &bundles)?;
-    }
-    let report = replay::apply_journal(pack, &journal_entries, from, None)
+    let from_save;
+    let replay_base: &[u8] = match from {
+        Some(from) => {
+            from_save = journal::read_save(&from.join(save::FILE))?;
+            &from_save
+        }
+        None => {
+            journal::check_chain(&base, &bundles)?;
+            &base
+        }
+    };
+    let report = replay::apply_journal(pack, &journal_entries, replay_base, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
     if from.is_none() {
-        let base = journal::read_base(pack)?;
         check_bundle_starts(pack, &base, &bundles)?;
         check_save(pack, &journal_entries, &base)?;
     }
     let tip = save::parse_bytes(&report.now_yaml)?;
     let check_from_rev = if loader::hash(pack)? == tip.pack_rev {
-        verify_rounds(pack, from)?
+        verify_rounds(pack, replay_base)?
     } else {
         u64::MAX
     };
@@ -70,16 +77,16 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         unplayed_rounds: stretch::find_round_span(&journal_entries, |line| {
             line.state_rev_after <= check_from_rev
         }),
-        unverified_rounds: read_unverified_rounds(pack, &journal_entries)?,
+        unverified_rounds: read_unverified_rounds(pack, &journal_entries, &base)?,
     })
 }
 
 /// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
 pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
-    let bundles = journal::read_bundle_records(pack)?;
-    journal::check_chain(pack, &bundles)?;
-    let journal_entries = journal::flatten_bundles(bundles.clone());
     let base = journal::read_base(pack)?;
+    let bundles = journal::read_bundle_records(pack)?;
+    journal::check_chain(&base, &bundles)?;
+    let journal_entries = journal::flatten_bundles(bundles.clone());
     let Some((start, records)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
         check_save(pack, &journal_entries, &base)?;
         return Ok(Report {
@@ -101,16 +108,16 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
             .filter(|record| record.changes_state())
             .count() as u64,
         unplayed_rounds: None,
-        unverified_rounds: read_unverified_rounds(pack, &journal_entries)?,
+        unverified_rounds: read_unverified_rounds(pack, &journal_entries, &base)?,
     })
 }
 
 /// Play every round since the last line that moved `pack_rev` again under the pack's defs, from
-/// the save the journal reaches there. `from` is the base when no checkpoint comes before it.
-/// Gives back the `state_rev` the verification started from, as the rounds up to it were not played
-/// again, or `u64::MAX` when no round is past that line.
-fn verify_rounds(pack: &Path, from: Option<&Path>) -> Result<u64, replay::Error> {
-    let Some(stretch) = stretch::find(pack, None, from)? else {
+/// the save the journal reaches there. `base` is the save the replay started from, used when no
+/// checkpoint comes before that line. Gives back the `state_rev` the verification started from, as
+/// the rounds up to it were not played again, or `u64::MAX` when no round is past that line.
+fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, replay::Error> {
+    let Some(stretch) = stretch::find(pack, None, Some(base))? else {
         return Ok(u64::MAX);
     };
     let start_rev = stretch.save.state_rev;
@@ -120,12 +127,14 @@ fn verify_rounds(pack: &Path, from: Option<&Path>) -> Result<u64, replay::Error>
 }
 
 /// The rounds past the last verification that ran under a `pack_rev` other than the files' hash.
+/// `base` gives the `pack_rev` the journal started under.
 pub(crate) fn read_unverified_rounds(
     pack: &Path,
     records: &[records::Record],
+    base: &[u8],
 ) -> Result<Option<(u64, u64)>, replay::Error> {
     let verified_ref = refs::read_verified(pack)?;
-    let base = save::parse_bytes(&journal::read_base(pack)?)?;
+    let base = save::parse_bytes(base)?;
     let pack_rev = loader::hash(pack)?;
     Ok(stretch::find_unverified_rounds(
         records,

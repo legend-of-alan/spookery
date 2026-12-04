@@ -213,8 +213,8 @@ pub(crate) fn verify_every_round(
     let fail = |detail: String| TestCaseError::fail(detail);
     let entries = journal::read_records(pack)
         .map_err(|error| fail(format!("{}: {}", error.file, error.detail)))?;
-    replay::apply_journal(pack, &entries, None, None).map_err(|err| fail(err.to_string()))?;
     let base = journal::read_base(pack).map_err(|err| fail(err.to_string()))?;
+    replay::apply_journal(pack, &entries, &base, None).map_err(|err| fail(err.to_string()))?;
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;

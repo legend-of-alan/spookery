@@ -198,8 +198,9 @@ fn rebuild_save(pack: &Path, guard: &PackGuard) -> Result<(), replay::Error> {
         Err(reason) => return Err(reason.into()),
     }
     let records = journal::read_records(pack)?;
+    let base = journal::read_base(pack)?;
     let report =
-        replay::apply_journal(pack, &records, None, Some(latest_checkpoint_ref.state_rev))?;
+        replay::apply_journal(pack, &records, &base, Some(latest_checkpoint_ref.state_rev))?;
     if hash::compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
         return Err(replay::build_checkpoint_divergence(
             latest_checkpoint_ref.state_rev,
