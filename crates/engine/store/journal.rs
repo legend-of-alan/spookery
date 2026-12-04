@@ -113,7 +113,7 @@ pub(crate) fn check_chain(
 /// it and the save's `round_index`. The save alone answers when the journal was deleted. A journal
 /// that cannot be read is an error even when the save answers.
 pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, format::JournalError> {
-    let checkpoint_ref = refs::read_latest_checkpoint(pack)?;
+    let checkpoint_ref = refs::read_latest_checkpoint_ref(pack)?;
     let is_round = |record: &records::Record| match record {
         records::Record::Change(line) => !line.rounds.is_empty(),
         records::Record::Checkpoint(_) => false,

@@ -8,7 +8,8 @@ pub(crate) const LATEST_CHECKPOINT_REF_FILE: &str = "state/journal/latest_checkp
 /// The ref file that holds the last line a verification passed.
 pub(crate) const VERIFIED_REF_FILE: &str = "state/journal/verified_ref.json";
 
-/// The latest checkpoint, written beside the bundles so startup can skip them.
+/// The latest checkpoint's `state_rev`, hash and chain, written beside the bundles so startup
+/// can skip them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct LatestCheckpointRef {
     /// A file whose `rules_rev` is not `RULES_REV` is refused as `RULES_REV_MISMATCH`.

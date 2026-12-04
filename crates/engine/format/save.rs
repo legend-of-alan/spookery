@@ -185,8 +185,8 @@ pub(crate) fn check_file(
             Err(err) => {
                 let ref_file = format::refs::LATEST_CHECKPOINT_REF_FILE;
                 let hint = format!("check that {ref_file} is readable");
-                let detail = "the latest checkpoint could not be read";
-                let diagnostic = Diagnostic::error(ref_file, err.reason, detail, &hint);
+                let message = "the latest checkpoint could not be read";
+                let diagnostic = Diagnostic::error(ref_file, err.reason, message, &hint);
                 diagnostics.push(diagnostic.at_key_path("schema"));
             }
         }

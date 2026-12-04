@@ -342,7 +342,9 @@ pub(crate) fn open_tip(root: &Path) -> Result<session::Session<()>, Error> {
 /// The save in `save.yaml` when it has no dice seed and the journal is still empty. `None` when
 /// it has a seed, or the journal has a checkpoint or an open bundle.
 pub(crate) fn read_unseeded_save(root: &Path) -> Result<Option<Save>, Error> {
-    if refs::read_latest_checkpoint(root)?.is_some() || journal::find_open_bundle(root).is_some() {
+    if refs::read_latest_checkpoint_ref(root)?.is_some()
+        || journal::find_open_bundle(root).is_some()
+    {
         return Ok(None);
     }
     let file_save = save::parse_bytes(&journal::read_save(&root.join(save::FILE))?)?;
@@ -363,7 +365,7 @@ pub(crate) fn open_tip_unchecked(root: &Path) -> Result<session::Session<()>, Er
 /// is in it with the migrate line already written. `None` when the journal has no checkpoint,
 /// `save.yaml` hashes to it, or `save.yaml` is a hand edit, which stays.
 pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
-    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint(root)? else {
+    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint_ref(root)? else {
         return Ok(None);
     };
     match journal::read_save(&root.join(save::FILE)) {
