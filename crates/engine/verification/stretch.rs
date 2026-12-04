@@ -4,15 +4,15 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{apply_line, Error};
+use super::rounds;
+use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::loader;
-use crate::session;
 use crate::store::bundle;
 use crate::store::journal;
+use crate::store::journal::divergence;
 use crate::store::journal::line;
 use crate::store::save;
-use crate::verifier;
 
 /// The lines verification plays again, oldest first, and the save they start from.
 pub(crate) struct Stretch {
@@ -20,19 +20,20 @@ pub(crate) struct Stretch {
     pub(crate) save: Save,
 }
 
-/// The verification of `session`'s committed lines past the last verified one, or past the last
-/// line that moved `pack_rev`, whichever is later. `None` when no line is past both, or when the
-/// pack files no longer hash to the tip's `pack_rev`.
-pub(crate) fn build_verification<Lock>(
-    session: &session::Session<Lock>,
-) -> Result<Option<verifier::Verification>, Error> {
-    let root = session.root();
-    let pack_rev = &session.world().pack_rev;
-    if loader::hash(root)? != *pack_rev {
+/// The verification of the committed lines of the pack at `root` past the last verified one, or
+/// past the last line that moved `pack_rev`, whichever is later. The tip is at `pack_rev` and
+/// `state_rev`, and the rounds play under `defs`. `None` when no line is past both, or when the
+/// pack files no longer hash to `pack_rev`.
+pub(crate) fn build_verification(
+    root: &Path,
+    pack_rev: &str,
+    state_rev: u64,
+    defs: &Arc<PackDefs>,
+) -> Result<Option<rounds::Verification>, divergence::Error> {
+    if loader::hash(root)? != pack_rev {
         return Ok(None);
     }
     let verified_ref = bundle::refs::read_verified(root)?;
-    let state_rev = session.world().state_rev;
     if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
         return Ok(None);
     }
@@ -49,13 +50,13 @@ pub(crate) fn build_verification<Lock>(
     let reached_ref = journal::refs::Verified {
         round_index: last_round.map_or(stretch.save.round_index, |round| round.round_index),
         state_rev: tip.state_rev_after,
-        pack_rev: pack_rev.clone(),
+        pack_rev: pack_rev.to_string(),
         chain: tip.chain.clone(),
     };
-    Ok(Some(verifier::Verification {
+    Ok(Some(rounds::Verification {
         lines: stretch.lines,
         save: stretch.save,
-        defs: Arc::clone(session.defs()),
+        defs: Arc::clone(defs),
         reached_ref,
     }))
 }
@@ -77,7 +78,7 @@ pub(crate) fn find(
     root: &Path,
     verified_ref: Option<&journal::refs::Verified>,
     base: Option<&[u8]>,
-) -> Result<Option<Stretch>, Error> {
+) -> Result<Option<Stretch>, divergence::Error> {
     let mut lines: Vec<line::Line> = Vec::new();
     let mut lines_before: Vec<line::Line> = Vec::new();
     let mut start_bytes: Option<Vec<u8>> = None;
@@ -128,7 +129,7 @@ pub(crate) fn find(
     };
     for line in lines_before.iter().rev() {
         if line.state_rev_after() > save.state_rev {
-            save = apply_line(save, line)?;
+            save = line.apply(save)?;
         }
     }
     lines.reverse();

@@ -5,4 +5,4 @@ mod inventory;
 mod rollback;
 mod support;
 mod triggers;
-mod verifier;
+mod verification;

@@ -18,9 +18,9 @@ use crate::entity;
 use crate::game::ecs;
 use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
-use crate::replay;
 use crate::rules::effect::{self, Effect};
 use crate::session;
+use crate::startup;
 use crate::store::save;
 use crate::testing::copy_pack;
 
@@ -40,7 +40,7 @@ struct ItemChange {
 #[test]
 fn random_item_changes_never_leave_a_negative_count() {
     let pack = TempPack(copy_pack("docks", "inventory"));
-    let session = replay::open(&pack.0).expect("docks pack opens");
+    let session = startup::open(&pack.0).expect("docks pack opens");
     let actors = session.world().reader().query::<&component::ControlType>();
     let actor_ids: Vec<entity::Id> = actors.iter().map(|(id, _)| id.clone()).collect();
     let place_ids = session.defs().places.keys().cloned();

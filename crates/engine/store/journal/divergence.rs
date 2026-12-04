@@ -1,7 +1,10 @@
 //! A recorded line or round that did not play the same way again, as the verification a session
-//! runs and `spook verify` both report it. It does no I/O.
+//! runs and `spook verify` both report it, and the error of putting the journal's lines in again.
+//! It does no I/O.
 
-use crate::store::journal::line;
+use crate::diagnostic::{self, Diagnostic};
+use crate::store::journal;
+use crate::Reason;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -22,15 +25,6 @@ impl Kind {
             Self::Save => "save",
             Self::Journal => "journal",
             Self::Missing => "missing",
-        }
-    }
-}
-
-impl From<&line::Line> for Kind {
-    fn from(line: &line::Line) -> Self {
-        match line {
-            line::Line::Change(_) => Self::Change,
-            line::Line::Checkpoint(_) => Self::Checkpoint,
         }
     }
 }
@@ -95,12 +89,6 @@ impl std::fmt::Display for Divergence {
 
 impl std::error::Error for Divergence {}
 
-/// A change line that did not play the same way again.
-pub(crate) fn build_for_change(change: &line::Change, detail: impl Into<String>) -> Divergence {
-    let round_index = change.rounds.last().map(|round| round.round_index);
-    build_for_line(change.state_rev_after, round_index, detail)
-}
-
 /// A line at `state_rev` that did not play the same way again: named by its round, when it has one.
 pub(crate) fn build_for_line(
     state_rev: u64,
@@ -121,4 +109,65 @@ pub(crate) fn build_for_checkpoint(
     detail: impl Into<String>,
 ) -> Divergence {
     Divergence::new(Kind::Checkpoint, state_rev, Some(round_index), detail)
+}
+
+/// Why putting the journal's lines in again, opening the pack at its tip, or verifying it stopped:
+/// a reason it was refused with, or a line that did not play the same way again.
+#[derive(Debug)]
+pub enum Error {
+    Reason(Reason),
+    Diverged(Divergence),
+}
+
+impl From<Divergence> for Error {
+    fn from(diverged: Divergence) -> Self {
+        Self::Diverged(diverged)
+    }
+}
+
+impl From<Reason> for Error {
+    fn from(reason: Reason) -> Self {
+        Self::Reason(reason)
+    }
+}
+
+impl From<Vec<Diagnostic>> for Error {
+    fn from(diagnostics: Vec<Diagnostic>) -> Self {
+        Self::Reason(diagnostic::find_reason(&diagnostics))
+    }
+}
+
+impl From<Error> for Reason {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Reason(reason) => reason,
+            Error::Diverged(_) => Reason::JournalDiverged,
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Reason(reason) => write!(f, "{reason}"),
+            Self::Diverged(diverged) => write!(f, "{diverged}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<journal::Error> for Error {
+    fn from(error: journal::Error) -> Self {
+        if error.reason != Reason::JournalDiverged {
+            return Self::Reason(error.reason);
+        }
+        Divergence::new(
+            Kind::Journal,
+            0,
+            None,
+            format!("{}: {}", error.file_path, error.detail),
+        )
+        .into()
+    }
 }

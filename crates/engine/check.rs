@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::diagnostic::Diagnostic;
 use crate::game::ecs;
 use crate::loader;
-use crate::replay;
+use crate::startup::save_file;
 use crate::store::save;
 
 /// Read the pack and report every loader and lint diagnostic. Writes nothing.
@@ -19,8 +19,8 @@ pub fn run(root: &Path) -> Vec<Diagnostic> {
         }
     };
     let mut save = None;
-    match replay::save_file::read(root) {
-        Ok(Some(file)) => match replay::save_file::check(file, defs.as_ref()) {
+    match save_file::read(root) {
+        Ok(Some(file)) => match save_file::check(file, defs.as_ref()) {
             Ok(loaded) => save = Some(loaded),
             Err(more) => diagnostics.extend(more),
         },

@@ -21,8 +21,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
 
 use crate::loader;
-use crate::replay;
-use crate::verifier;
+use crate::verification::rounds;
 
 pub(crate) const CASES: u32 = 64;
 pub(crate) const SEED: u64 = 0x0018_0018;
@@ -205,26 +204,30 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
 
 /// Put the rows of each line in the pack's journal in from the base, checking each save hash,
 /// then play every round again from the base under the pack's defs through verification. Gives
-/// back each round verification played, with what it showed, which must be all `rounds` played.
+/// back each round verification played, with what it showed, which must be all `round_count`
+/// rounds played.
 pub(crate) fn verify_every_round(
     pack: &Path,
-    rounds: usize,
+    round_count: usize,
 ) -> Result<Vec<line::Round>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
+    if !pack.join("pack.yaml").is_file() {
+        return Err(fail(format!("{} has no pack.yaml", pack.display())));
+    }
     let lines = bundle::read_lines(pack)
         .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
     let base = bundle::read_base(pack).map_err(|err| fail(err.to_string()))?;
-    replay::apply_journal(pack, &lines, &base, None).map_err(|err| fail(err.to_string()))?;
+    line::apply_journal(&lines, &base, None).map_err(|err| fail(err.to_string()))?;
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
     let mut played = Vec::new();
     let mut keep = |round: &line::Round| played.push(round.clone());
-    verifier::run_with(&lines, base, Arc::new(defs), &mut keep)
+    rounds::run_with(&lines, base, Arc::new(defs), &mut keep)
         .map_err(|divergence| fail(divergence.to_string()))?;
-    if played.len() != rounds {
+    if played.len() != round_count {
         return Err(fail(format!(
-            "played {rounds} rounds but verification played {} again",
+            "played {round_count} rounds but verification played {} again",
             played.len()
         )));
     }

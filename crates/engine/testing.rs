@@ -380,10 +380,15 @@ pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
 }
 
 /// Read the pack's journal and replay all of it.
-pub fn replay_pack(pack: &Path) -> Result<crate::replay::Report, crate::replay::Error> {
+pub fn replay_pack(
+    pack: &Path,
+) -> Result<crate::store::journal::line::Report, crate::store::journal::divergence::Error> {
+    if !pack.join("pack.yaml").is_file() {
+        return Err(crate::Reason::NotInSpec.into());
+    }
     let lines = crate::store::bundle::read_lines(pack)?;
     let base = crate::store::bundle::read_base(pack)?;
-    crate::replay::apply_journal(pack, &lines, &base, None)
+    crate::store::journal::line::apply_journal(&lines, &base, None)
 }
 
 /// The pack's defs.

@@ -221,7 +221,8 @@ fn the_refused_end_commits(world: &mut World, reason: String) {
     let session = spookery_engine::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let ecs_world = session.world();
     assert!(!support::is_busy(ecs_world, "rowan"));
-    spookery_engine::verification::run(pack, None).unwrap_or_else(|err| panic!("verify: {err}"));
+    spookery_engine::verification::journal::run(pack, None)
+        .unwrap_or_else(|err| panic!("verify: {err}"));
 }
 
 #[given(expr = "a docks pack whose \"pick\" rule has a success_at that divides by zero")]
@@ -274,7 +275,8 @@ fn the_next_round_plays_and_verify_passes(world: &mut World) {
         .unwrap_or_else(|err| panic!("play: {err}"));
     assert_eq!(session.world().round_index, 2);
     drop(session);
-    spookery_engine::verification::run(pack, None).unwrap_or_else(|err| panic!("verify: {err}"));
+    spookery_engine::verification::journal::run(pack, None)
+        .unwrap_or_else(|err| panic!("verify: {err}"));
 }
 
 #[given(

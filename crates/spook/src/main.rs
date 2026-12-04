@@ -251,9 +251,9 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 return Err("verify --quick does not take --from".into());
             }
             let report = if quick {
-                spookery_engine::verification::run_quick(&pack)
+                spookery_engine::verification::journal::run_quick(&pack)
             } else {
-                spookery_engine::verification::run(&pack, from.as_deref())
+                spookery_engine::verification::journal::run(&pack, from.as_deref())
             }
             .map_err(|e| e.to_string())?;
             println!(

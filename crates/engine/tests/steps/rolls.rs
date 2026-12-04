@@ -69,7 +69,7 @@ fn a_played_d20_strike(world: &mut World) {
 #[then(expr = "spook verify passes and re-derives every roll")]
 fn spook_verify_re_derives_the_dice(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
-    spookery_engine::verification::run(pack, None).expect("verify");
+    spookery_engine::verification::journal::run(pack, None).expect("verify");
 }
 
 #[given(expr = "two fresh copies of the docks pack as shipped")]
@@ -107,7 +107,7 @@ fn the_two_saves_hold_different_seeds(world: &mut World) {
 #[then(expr = "spook verify passes on each")]
 fn spook_verify_passes_on_each(world: &mut World) {
     for pack in &world.copies {
-        spookery_engine::verification::run(pack, None)
+        spookery_engine::verification::journal::run(pack, None)
             .unwrap_or_else(|err| panic!("verify {}: {err:?}", pack.display()));
     }
 }

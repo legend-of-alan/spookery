@@ -1,6 +1,6 @@
-//! Journal line shapes, the checkpoint among them, and the line a session has not committed yet.
-//! A line's stored format is in `encoding`, committing is in `store::writer`, and the bundle
-//! files are in `store::bundle`.
+//! Journal line shapes, the checkpoint among them, the line a session has not committed yet, and
+//! putting lines in again by their rows. A line's stored format is in `encoding`, committing is in
+//! `store::writer`, and the bundle files are in `store::bundle`.
 
 use std::collections::BTreeSet;
 
@@ -9,9 +9,12 @@ use serde::Serialize;
 use crate::game::ecs;
 use crate::game::pack_defs::entity::ActorId;
 use crate::game::{change, RowKey, Save};
+use crate::hash::compute_blake2s_tagged;
 use crate::intent::Intent;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
+use crate::store::journal::divergence::{self, Divergence};
+use crate::store::save;
 use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
@@ -202,6 +205,12 @@ impl Change {
             .get("pack_rev")
             .and_then(serde_json::Value::as_str)
     }
+
+    /// What did not play the same way again on this line: `detail`, named by its last round.
+    pub(crate) fn build_divergence(&self, detail: impl Into<String>) -> Divergence {
+        let round_index = self.rounds.last().map(|round| round.round_index);
+        divergence::build_for_line(self.state_rev_after, round_index, detail)
+    }
 }
 
 /// One journal line.
@@ -267,6 +276,56 @@ impl Line {
     pub fn changes_state(&self) -> bool {
         !matches!(self, Self::Checkpoint(_))
     }
+
+    /// `save` with this line put in: a change line's rows put in and its `state_rev` checked, and
+    /// on a line of the open bundle its state checksum, or a checkpoint's hash checked. No rule
+    /// runs.
+    pub(crate) fn apply(&self, save: Save) -> Result<Save, divergence::Error> {
+        match self {
+            Self::Change(change) => {
+                if save.state_rev != change.state_rev_before {
+                    let bytes = save::emit(&save)?.into_bytes();
+                    return Err(change
+                        .build_divergence("state_rev differed")
+                        .with_replayed_bytes(bytes)
+                        .into());
+                }
+                let next_save = diff::apply(save, &change.diff)
+                    .map_err(|_| change.build_divergence("the rows do not fit the save"))?;
+                if next_save.state_rev != change.state_rev_after {
+                    let written = save::emit(&next_save)?.into_bytes();
+                    return Err(change
+                        .build_divergence("state_rev differed")
+                        .with_replayed_bytes(written)
+                        .into());
+                }
+                if !change.state_checksum.is_empty() {
+                    let written = save::emit(&next_save)?.into_bytes();
+                    let state_hash = compute_blake2s_tagged(&written);
+                    if compute_state_checksum(&change.chain, &state_hash) != change.state_checksum {
+                        return Err(change
+                            .build_divergence("state_hash differed")
+                            .with_replayed_bytes(written)
+                            .into());
+                    }
+                }
+                Ok(next_save)
+            }
+            Self::Checkpoint(checkpoint) => {
+                let written = save::emit(&save)?.into_bytes();
+                if compute_blake2s_tagged(&written) != checkpoint.state_hash {
+                    return Err(divergence::build_for_checkpoint(
+                        checkpoint.state_rev,
+                        checkpoint.round_index,
+                        "state hash differed",
+                    )
+                    .with_replayed_bytes(written)
+                    .into());
+                }
+                Ok(save)
+            }
+        }
+    }
 }
 
 /// The state checksum a line of the open bundle stores: the first 8 bytes of the Blake2s of its
@@ -293,4 +352,104 @@ pub fn find_latest_checkpoint(lines: &[Line]) -> Option<&Checkpoint> {
         Line::Checkpoint(checkpoint) => Some(checkpoint),
         _ => None,
     })
+}
+
+impl From<&Line> for divergence::Kind {
+    fn from(line: &Line) -> Self {
+        match line {
+            Line::Change(_) => Self::Change,
+            Line::Checkpoint(_) => Self::Checkpoint,
+        }
+    }
+}
+
+/// What putting the journal's lines in from a base save reached: its `state_rev`, how many change
+/// lines it put in, and the save's bytes.
+#[derive(Debug)]
+#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
+pub struct Report {
+    pub state_rev: u64,
+    pub change_line_count: u64,
+    pub replayed_yaml: Vec<u8>,
+}
+
+/// Put the journal's `lines` in from `base` by their rows. `until_state_rev` ignores lines with a
+/// later `state_rev`, so a live host cannot race a verify.
+pub(crate) fn apply_journal(
+    lines: &[Line],
+    base: &[u8],
+    until_state_rev: Option<u64>,
+) -> Result<Report, divergence::Error> {
+    let base_save = save::parse_bytes(base)?;
+    let base_rev = base_save.state_rev;
+    let last_state_rev = until_state_rev.unwrap_or_else(|| {
+        lines
+            .iter()
+            .map(Line::state_rev_after)
+            .max()
+            .unwrap_or(base_rev)
+    });
+    check_sequence(lines, last_state_rev, base)?;
+    let mut change_line_count = 0u64;
+    let mut replayed_save = base_save;
+    for line in lines {
+        let rev = line.state_rev_after();
+        if rev <= base_rev || rev > last_state_rev {
+            continue;
+        }
+        replayed_save = line.apply(replayed_save)?;
+        if line.changes_state() {
+            change_line_count += 1;
+        }
+    }
+    let replayed_yaml = if change_line_count == 0 {
+        base.to_vec()
+    } else {
+        save::emit(&replayed_save)?.into_bytes()
+    };
+    Ok(Report {
+        state_rev: replayed_save.state_rev,
+        change_line_count,
+        replayed_yaml,
+    })
+}
+
+/// Each line that moves `state_rev` up to `last_state_rev` follows the one before it, with no gap.
+fn check_sequence(
+    lines: &[Line],
+    last_state_rev: u64,
+    base_bytes: &[u8],
+) -> Result<(), divergence::Error> {
+    let mut changes: Vec<&Line> = (lines.iter())
+        .filter(|line| line.changes_state() && line.state_rev_after() <= last_state_rev)
+        .collect();
+    changes.sort_by_key(|line| line.state_rev_after());
+    let mut expected = None;
+    for line in changes {
+        let rev = line.state_rev_after();
+        let before = line.state_rev_before();
+        if expected.is_some_and(|expected| before != expected) {
+            let missing = expected.unwrap_or_default() + 1;
+            return Err(Divergence::new(
+                divergence::Kind::Missing,
+                missing,
+                None,
+                "no journal line",
+            )
+            .with_replayed_bytes(base_bytes.to_vec())
+            .into());
+        }
+        if before >= rev {
+            return Err(Divergence::new(
+                line.into(),
+                rev,
+                line.round_index(),
+                "state_rev differed",
+            )
+            .with_replayed_bytes(base_bytes.to_vec())
+            .into());
+        }
+        expected = Some(rev);
+    }
+    Ok(())
 }

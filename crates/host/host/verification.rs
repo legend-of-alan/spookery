@@ -6,7 +6,8 @@ use std::panic::AssertUnwindSafe;
 use std::sync::mpsc::Receiver;
 use std::thread::JoinHandle;
 
-use spookery_engine::{startup, verifier, Divergence};
+use spookery_engine::verification::rounds;
+use spookery_engine::{startup, Divergence};
 
 use super::{Host, Request};
 
@@ -32,7 +33,7 @@ impl Host {
 
     /// Record a verification that has run, and say on the host console when it failed or its
     /// thread panicked. Play goes on either way. Returns whether it passed.
-    pub(super) fn record_verification(&mut self, verdict: Option<verifier::Verdict>) -> bool {
+    pub(super) fn record_verification(&mut self, verdict: Option<rounds::Verdict>) -> bool {
         let verification_thread = self.verification_thread.take();
         self.join_verification_thread(verification_thread);
         let Some(verdict) = verdict else {

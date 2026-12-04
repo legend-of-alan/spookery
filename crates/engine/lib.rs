@@ -7,7 +7,6 @@ pub(crate) mod hash;
 pub mod intent;
 pub mod loader;
 pub(crate) mod migrate;
-pub(crate) mod replay;
 pub mod round;
 pub(crate) mod rules;
 pub(crate) mod session;
@@ -15,7 +14,7 @@ pub mod startup;
 pub(crate) mod store;
 #[cfg(feature = "testing")]
 pub mod testing;
-pub mod verifier;
+pub mod verification;
 
 /// Any entity's id, and queries over entities.
 pub mod entity {
@@ -38,12 +37,12 @@ pub use game::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
 pub use migrate::{pack as migrate_pack, Report as MigrateReport};
-pub use replay::{peek, peek_digest, verification};
 pub use rules::gate::Refusal;
 pub use rules::perceive::View;
 pub use rules::visibility::RecipientLine;
 pub use session::Session;
 pub use spookery_protocol::Reason;
+pub use startup::{peek, peek_digest};
 pub use store::journal::divergence::Divergence;
 pub use store::lock_guard::PackGuard;
 pub use store::save::{emit as emit_save, parse as parse_save};
