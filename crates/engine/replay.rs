@@ -5,10 +5,12 @@ pub(crate) mod stretch;
 pub mod verification;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::diagnostic::{self, Diagnostic};
 use crate::game::{self, Save};
 use crate::hash::compute_blake2s_tagged;
+use crate::loader;
 use crate::verifier;
 
 use crate::session;
@@ -18,6 +20,7 @@ use crate::store::lock::PackGuard;
 use crate::store::records::{self, ChangeRecord};
 use crate::store::rows;
 use crate::store::save;
+use crate::store::save_file;
 use crate::Reason;
 
 #[derive(Debug)]
@@ -250,9 +253,16 @@ pub(crate) fn read_base(pack: &Path, from: Option<&Path>) -> Result<Vec<u8>, Rea
     }
 }
 
-/// The session on the pack's `save.yaml`, checked against the pack.
+/// The session on the pack's `save.yaml`, checked against the pack. A save that later journal
+/// records continue is a checkpoint, and resume checks the tip instead.
 pub(crate) fn open(pack: &Path) -> Result<session::Session<()>, Error> {
-    Ok(session::Session::open(pack)?)
+    if !pack.join("pack.yaml").is_file() {
+        return Err(Reason::NotInSpec.into());
+    }
+    let file = save_file::read(pack)?.ok_or(Reason::NotInSpec)?;
+    let defs = Arc::new(loader::run(pack)?);
+    let save = save::check_file(file.save, &file.bytes, Some(&defs), file.facts)?;
+    Ok(session::Session::from_parts(pack, save, defs)?)
 }
 
 /// `session`, holding the pack lock `guard`.
@@ -269,7 +279,7 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
     let root = session.root();
     journal::read_checked_records(root).map_err(|error| error.reason)?;
     let mut played = Vec::new();
-    if crate::loader::hash(root)? == session.world().pack_rev {
+    if loader::hash(root)? == session.world().pack_rev {
         let stretch = stretch::find(root, None, None).map_err(Reason::from)?;
         let has_round = |lines: &[records::Record]| {
             (lines.iter()).any(
@@ -277,7 +287,7 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
             )
         };
         if let Some(stretch) = stretch.filter(|stretch| has_round(&stretch.lines)) {
-            let defs = std::sync::Arc::clone(session.defs());
+            let defs = Arc::clone(session.defs());
             let mut keep = |round: &records::RoundRecord| {
                 let effects = round.effects.iter().cloned();
                 played.extend(effects.map(|effect| (round.round_index, effect)));

@@ -11,6 +11,7 @@ pub(crate) mod records;
 pub(crate) mod recovery;
 pub(crate) mod rows;
 pub(crate) mod save;
+pub(crate) mod save_file;
 pub mod tape;
 mod writer;
 

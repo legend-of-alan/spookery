@@ -11,13 +11,11 @@ use std::sync::Arc;
 
 use spookery_protocol::{CommandView, PlaceView};
 
-use crate::diagnostic;
 use crate::ecs;
 use crate::entity;
 use crate::game;
 use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
-use crate::loader;
 use crate::pack_defs::budget::Budget;
 use crate::pack_defs::entity::ActorId;
 use crate::pack_defs::rule::{Rule, TargetKind};
@@ -25,9 +23,7 @@ use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::gate;
 use crate::store;
-use crate::store::journal;
 use crate::store::records;
-use crate::store::save;
 use crate::store::tape;
 use crate::verifier;
 use crate::Reason;
@@ -314,21 +310,6 @@ impl<Lock> Session<Lock> {
 }
 
 impl Session<()> {
-    /// Open the pack. A save that later journal records continue is a checkpoint,
-    /// and resume checks the tip instead.
-    pub fn open(root: &Path) -> Result<Self, Reason> {
-        if !root.join("pack.yaml").is_file() {
-            return Err(Reason::NotInSpec);
-        }
-        let save_bytes = journal::read_save(&root.join(save::FILE))?;
-        let defs = Arc::new(
-            loader::run(root).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?,
-        );
-        let save = save::load(root, Some(&defs), &save_bytes)
-            .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
-        Self::from_parts(root, save, defs)
-    }
-
     /// A session on a save from memory, for replay and open. Nothing is checked: each journal record's
     /// hash proves the save it reaches.
     pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {

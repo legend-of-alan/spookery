@@ -30,7 +30,10 @@ pub(crate) fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, root, out);
-            } else {
+            } else if path
+                .file_name()
+                .is_none_or(|file_name| file_name != ".pack.lock" && file_name != ".pack.rw.lock")
+            {
                 let relative_path = path.strip_prefix(root).unwrap().to_path_buf();
                 out.push((relative_path, fs::read(&path).unwrap()));
             }

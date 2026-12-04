@@ -1,7 +1,6 @@
-//! Load, read and write the save.
+//! Parse, emit and check the save.
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use serde::Deserialize;
 use serde_saphyr::SerializerOptions;
@@ -11,11 +10,9 @@ use crate::ecs;
 use crate::entity;
 use crate::game::component::Meter;
 use crate::game::{component, Save};
-use crate::loader;
 use crate::pack_defs::PackDefs;
 use crate::store;
 use crate::store::journal::{self, refs};
-use crate::store::records;
 use crate::Reason;
 
 pub(crate) mod check;
@@ -54,12 +51,6 @@ pub fn parse(text: &str) -> Result<Save, Vec<Diagnostic>> {
         }
     }
     parse_file(FILE, text, false)
-}
-
-/// Parses a save from its bytes. Bytes that are not UTF-8 are `SCHEMA`.
-pub(crate) fn parse_bytes(bytes: &[u8]) -> Result<Save, Reason> {
-    let text = std::str::from_utf8(bytes).map_err(|_| Reason::Schema)?;
-    parse(text).map_err(|diagnostics| diagnostic::find_reason(&diagnostics))
 }
 
 pub fn emit(save: &Save) -> Result<String, Reason> {
@@ -103,23 +94,28 @@ pub(crate) fn list_saved_flag_ids(world: &ecs::World<Save>) -> BTreeSet<&str> {
     flag_ids.map(|(flag_id, ())| flag_id).collect()
 }
 
-/// The `pack_rev` of the newest line in `live` past the checkpoint that moved it, or the save's
-/// own.
-fn find_tip_pack_rev<'rec>(live: &'rec [records::Record], save: &'rec Save) -> &'rec str {
-    live.iter()
-        .rev()
-        .filter(|entry| entry.state_rev_after() > save.state_rev)
-        .find_map(|entry| match entry {
-            records::Record::Change(record) => record.get_pack_rev(),
-            records::Record::Checkpoint(_) => None,
-        })
-        .unwrap_or(&save.pack_rev)
+/// What the journal and the pack files say about a save, which `check_file` checks it
+/// against.
+pub(crate) struct JournalFacts {
+    /// The hash of the pack files.
+    pub(crate) pack_hash: Result<String, Reason>,
+    /// The `pack_rev` at the journal tip: the newest line past the save that moved it, or the
+    /// save's own.
+    pub(crate) tip_pack_rev: String,
+    /// A migrate line past the save follows it, so the migrate accepted any hand edit.
+    pub(crate) has_later_migrate: bool,
+    /// A line past the save follows it, so the save is a checkpoint and not the tip.
+    pub(crate) has_later_line: Result<bool, journal::Error>,
+    /// The save claims the latest checkpoint's `state_rev` but not its bytes.
+    pub(crate) is_edit_of_latest_checkpoint: Result<bool, journal::Error>,
+    /// The pack has played a round.
+    pub(crate) has_round: Result<bool, journal::Error>,
 }
 
 /// `Some` when the pack files are not the journal tip's hash.
-fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Diagnostic> {
-    match loader::hash(root) {
-        Ok(rev) if tip_pack_rev != rev => {
+fn find_rev_mismatch(facts: &JournalFacts, bytes: &[u8]) -> Option<Diagnostic> {
+    match &facts.pack_hash {
+        Ok(pack_hash) if facts.tip_pack_rev != *pack_hash => {
             let mut diagnostic = Diagnostic::error(
                 FILE,
                 Reason::PackRevMismatch,
@@ -146,46 +142,37 @@ fn find_rev_mismatch(root: &Path, tip_pack_rev: &str, bytes: &[u8]) -> Option<Di
     }
 }
 
-/// The on-disk save is a checkpoint. Later records in the open bundle still have to be replayed.
-fn has_later_records(live: &[records::Record], save: &Save) -> bool {
-    live.iter().any(|entry| match entry {
-        records::Record::Checkpoint(_) => false,
-        _ => entry.state_rev_after() > save.state_rev,
-    })
-}
-
-/// The save in `bytes`, or every diagnostic for it. A hand edit is refused unless a later
-/// migrate record accepted it. A checkpoint save is not the tip, so only a save that no
-/// record continues is checked against `defs`.
-pub(crate) fn load(
-    root: &Path,
-    defs: Option<&PackDefs>,
-    bytes: &[u8],
-) -> Result<Save, Vec<Diagnostic>> {
+/// Parses a save from its bytes, or gives every diagnostic for them. Bytes that are not UTF-8 are
+/// `SCHEMA`.
+pub(crate) fn parse_bytes(bytes: &[u8]) -> Result<Save, Vec<Diagnostic>> {
     let text = std::str::from_utf8(bytes).map_err(|_| {
         vec![
             Diagnostic::schema_error(FILE, "this file is not UTF-8 text", "save it as UTF-8")
                 .at_key_path("schema"),
         ]
     })?;
-    let mut save = parse(text)?;
-    let live = journal::read_open_records(root).unwrap_or_default();
+    parse(text)
+}
+
+/// Checks `save` against its file `bytes`, `defs` and `facts`, and gives it back, or every
+/// diagnostic for it. A hand edit is refused unless a later migrate line accepted it. A checkpoint
+/// save is not the tip, so only a save that no line continues is checked against `defs`, through
+/// `check::run`. `check::run` checks a world against the pack alone, and this checks the file.
+pub(crate) fn check_file(
+    mut save: Save,
+    bytes: &[u8],
+    defs: Option<&PackDefs>,
+    facts: JournalFacts,
+) -> Result<Save, Vec<Diagnostic>> {
     let mut diagnostics = diagnose_text(&save, bytes);
-    if let Some(diagnostic) = find_rev_mismatch(root, find_tip_pack_rev(&live, &save), bytes) {
+    if let Some(diagnostic) = find_rev_mismatch(&facts, bytes) {
         diagnostics.insert(0, diagnostic);
     }
-    let migrate_follows = live.iter().any(|entry| match entry {
-        records::Record::Change(record) => {
-            record.rounds.is_empty() && record.state_rev_after > save.state_rev
-        }
-        records::Record::Checkpoint(_) => false,
-    });
-    let has_later = has_later_records(&live, &save);
     let is_hand_edit = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(Reason::HandEdit);
-    if migrate_follows {
+    if facts.has_later_migrate {
         diagnostics.retain(|diagnostic| !is_hand_edit(diagnostic));
     } else if !diagnostics.iter().any(is_hand_edit) {
-        match refs::is_edit_of_latest_checkpoint(root, save.state_rev, bytes) {
+        match facts.is_edit_of_latest_checkpoint {
             Ok(false) => {}
             Ok(true) => diagnostics.push(
                 Diagnostic::error(
@@ -207,9 +194,9 @@ pub(crate) fn load(
             ),
         }
     }
-    if let Some(defs) = defs.filter(|_| !has_later) {
+    if let Some(defs) = defs.filter(|_| !matches!(facts.has_later_line, Ok(true))) {
         let world = ecs::World::new(save);
-        let has_round = journal::has_round(root, world.round_index).unwrap_or_else(|err| {
+        let has_round = facts.has_round.unwrap_or_else(|err| {
             let is_reported = |diagnostic: &Diagnostic| diagnostic.code == Code::Error(err.reason);
             if !diagnostics.iter().any(is_reported) {
                 let hint = "run spook verify to find what is damaged";

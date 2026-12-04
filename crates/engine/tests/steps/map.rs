@@ -153,7 +153,7 @@ fn the_map_has_the_trapdoor_after_that_round(world: &mut World) {
 fn the_gms_own_seat_is_perceived(world: &mut World) {
     let pack = support::copy_pack("docks", "scope");
     world.pack_files_before = read_files(&pack);
-    let session = spookery_engine::Session::open(&pack).unwrap();
+    let session = spookery_engine::startup::peek(&pack).unwrap();
     session.perceive(&Presence::default(), "mira").unwrap();
     world.perceive_refusal = session.perceive(&Presence::default(), "gm").err();
     drop(session);
