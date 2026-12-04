@@ -46,5 +46,6 @@ pub use rules::visibility::RecipientLine;
 pub use session::Session;
 pub use spookery_protocol::Reason;
 pub use store::journal::divergence::Divergence;
+pub use store::lock_guard::PackGuard;
 pub use store::save::{emit as emit_save, parse as parse_save};
-pub use store::{lock, tape, PackGuard};
+pub use store::{lock, tape};

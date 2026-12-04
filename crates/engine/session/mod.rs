@@ -26,7 +26,7 @@ use crate::rules::gate;
 use crate::store;
 use crate::store::journal::divergence::Divergence;
 use crate::store::journal::line;
-use crate::store::lock::PackGuard;
+use crate::store::lock_guard::PackGuard;
 use crate::store::save;
 use crate::store::tape;
 use crate::verifier;
@@ -35,7 +35,7 @@ use spookery_protocol::QueuedVerb;
 
 /// An open pack: its root, its `game::Instance`, the queued intents, the journal line it has not
 /// committed yet, and the pack lock `Lock`, which is `()` for a session that only reads.
-pub struct Session<Lock = crate::PackGuard> {
+pub struct Session<Lock = PackGuard> {
     root: PathBuf,
     instance: game::Instance,
     queue: Vec<Intent>,
@@ -45,7 +45,7 @@ pub struct Session<Lock = crate::PackGuard> {
 
 impl Session {
     /// The pack lock this session holds, which every write to `state/` needs.
-    pub(crate) fn lock(&self) -> &crate::PackGuard {
+    pub(crate) fn lock(&self) -> &PackGuard {
         &self.lock
     }
 
@@ -327,7 +327,7 @@ impl Session<()> {
     }
 
     /// This session, holding `lock`.
-    pub(crate) fn with_lock(self, lock: crate::PackGuard) -> Session {
+    pub(crate) fn with_lock(self, lock: PackGuard) -> Session {
         Session {
             root: self.root,
             instance: self.instance,
@@ -352,7 +352,7 @@ impl Session<()> {
 
 /// Write `bytes` as `save.yaml`, under the pack lock `guard` holds.
 pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> Result<(), Reason> {
-    let _write = store::lock::take_write(root, guard)?;
+    let _write_guard = store::lock::take_write(root, guard)?;
     save::file::write(root, bytes)
 }
 

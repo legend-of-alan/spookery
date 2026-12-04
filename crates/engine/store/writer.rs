@@ -13,7 +13,7 @@ use crate::store::bundle::tip;
 use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
 use crate::store::journal;
 use crate::store::journal::line;
-use crate::store::lock::WriteGuard;
+use crate::store::lock_guard::WriteGuard;
 use crate::store::recovery::close_checkpointed;
 use crate::store::save;
 use crate::Reason;
