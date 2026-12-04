@@ -25,6 +25,9 @@ mod pack_copy;
 #[path = "steps/process.rs"]
 mod process;
 
+#[path = "steps/cli.rs"]
+mod cli;
+
 #[path = "steps/save.rs"]
 mod save;
 
