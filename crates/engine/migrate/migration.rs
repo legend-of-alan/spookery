@@ -10,21 +10,6 @@ use crate::store::save::reconciliation::{
 };
 use crate::Reason;
 
-/// Each actor whose pending action names a rule the pack no longer has.
-fn find_stale_pending_actions<'w>(
-    defs: &PackDefs,
-    world: &'w ecs::World<Save>,
-) -> Vec<&'w entity::Id> {
-    let acts = world.reader().query::<&Act>();
-    (acts.iter())
-        .filter(|(_, act)| {
-            let pending = act.get().pending.as_ref();
-            pending.is_some_and(|pending| defs.rules.get(&pending.rule).is_none())
-        })
-        .map(|(entity_id, _)| entity_id)
-        .collect()
-}
-
 /// Migrate `world` to the pack through the writers a round uses: take each stale modifier off
 /// every entity and each stale meter off its entity, despawn each entity the pack no longer
 /// defines, give each added meter to its entity at its def's `base`, end each pending action whose
@@ -70,4 +55,19 @@ pub(crate) fn run(
     world.set_pack_rev(pack_rev);
     world.accept();
     Ok(())
+}
+
+/// Each actor whose pending action names a rule the pack no longer has.
+fn find_stale_pending_actions<'w>(
+    defs: &PackDefs,
+    world: &'w ecs::World<Save>,
+) -> Vec<&'w entity::Id> {
+    let acts = world.reader().query::<&Act>();
+    (acts.iter())
+        .filter(|(_, act)| {
+            let pending = act.get().pending.as_ref();
+            pending.is_some_and(|pending| defs.rules.get(&pending.rule).is_none())
+        })
+        .map(|(entity_id, _)| entity_id)
+        .collect()
 }
