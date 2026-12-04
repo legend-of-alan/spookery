@@ -432,7 +432,7 @@ fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, E
     };
     let checkpoint = save::parse_bytes(&bytes)?;
     let put_in = |save: Save| {
-        let save = diff::apply(save, &migrate_line.rows, &migrate_line.entries).ok()?;
+        let save = diff::apply(save, &migrate_line.diff).ok()?;
         save::emit(&save).ok()
     };
     Ok(put_in(checkpoint).is_some_and(|from_checkpoint| {
@@ -507,7 +507,7 @@ pub(crate) fn apply_record(save: Save, record: &line::Line) -> Result<Save, Erro
                     .with_replayed_bytes(bytes)
                     .into());
             }
-            let now = diff::apply(save, &record.rows, &record.entries)
+            let now = diff::apply(save, &record.diff)
                 .map_err(|_| build_change_divergence(record, "the rows do not fit the save"))?;
             if now.state_rev != record.state_rev_after {
                 let written = save::emit(&now)?.into_bytes();

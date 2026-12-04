@@ -321,9 +321,7 @@ mod tests {
         for (bundle, records) in &bundles {
             let checkpoints = records
                 .iter()
-                .filter(|record| {
-                    matches!(record, crate::store::journal::line::Line::Checkpoint(_))
-                })
+                .filter(|record| matches!(record, crate::store::journal::line::Line::Checkpoint(_)))
                 .count();
             assert_eq!(checkpoints, 1, "{bundle}");
         }

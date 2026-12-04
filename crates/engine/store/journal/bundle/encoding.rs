@@ -228,13 +228,13 @@ pub(crate) fn encode(record: &line::Line, cursor: &mut Cursor) -> Result<String,
                 next.round_index = round.round_index;
                 stored.rounds.push(encode_round(round, &mut next));
             }
-            stored.rows = line.rows.clone();
+            stored.rows = line.diff.rows.clone();
             for (key, derived) in derive_header(cursor, line.rounds.len()) {
                 if stored.rows.get(key) == Some(&serde_json::Value::from(derived)) {
                     stored.rows.remove(key);
                 }
             }
-            stored.entries = line.entries.clone();
+            stored.entries = line.diff.entries.clone();
             *cursor = Cursor {
                 state_rev: line.state_rev_after,
                 ..next
@@ -346,8 +346,10 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
                 state_rev_before: cursor.state_rev,
                 state_rev_after,
                 rounds,
-                rows,
-                entries: D::into_entries(stored.entries),
+                diff: diff::Diff {
+                    rows,
+                    entries: D::into_entries(stored.entries),
+                },
                 prev: prev.clone(),
                 chain: chain.clone(),
                 ..line::Change::default()

@@ -1,4 +1,5 @@
-//! The rows of a journal line: read from the save, diffed between two saves, and put back in.
+//! The change between two saves, as a journal line records it: read from the save, compared
+//! between two saves, and put back in.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,16 +16,25 @@ pub(crate) type Rows = BTreeMap<String, serde_json::Value>;
 /// off. A row left with no entry is taken off.
 pub(crate) type Entries = BTreeMap<String, BTreeMap<String, serde_json::Value>>;
 
-/// `save`'s value of each of `changed_row_keys`, and of each key it writes whole that is not a
+/// The change between two saves: the rows a journal line records whole, and the entries of each
+/// row that changed only in some of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
+pub struct Diff {
+    pub rows: Rows,
+    pub entries: Entries,
+}
+
+/// The diff of `save`'s value of each of `changed_row_keys`, and of each key it writes whole that is not a
 /// store, such as `round_index`, where it differs from `header`. A row that is an object and whose
 /// changed keys all name an entry is recorded by those entries. A list row, or a row taken off, is
-/// recorded whole. The third value is the save's own header, for the
-/// next line to compare with.
+/// recorded whole. The second value is the save's own header, for the next line to compare
+/// with.
 pub(crate) fn build(
     save: &Save,
     changed_row_keys: &BTreeSet<RowKey>,
     header: &Rows,
-) -> Result<(Rows, Entries, Rows), Reason> {
+) -> Result<(Diff, Rows), Reason> {
     let save = to_json_map(save)?;
     let mut by_row: BTreeMap<(&str, String), Option<BTreeSet<&str>>> = BTreeMap::new();
     for (store_id, entity_id, entry_id) in changed_row_keys {
@@ -67,12 +77,12 @@ pub(crate) fn build(
         .filter(|(_, value)| !value.is_object() && !value.is_array())
         .collect();
     rows.extend(diff_entries(header, &header_now));
-    Ok((rows, entries, header_now))
+    Ok((Diff { rows, entries }, header_now))
 }
 
-/// The rows and entries that take `from` to `to`: each other key whose value differs, each entry
+/// The diff that takes `from` to `to`: each other key whose value differs, each entry
 /// of a row of objects that differs, and each other row that differs whole.
-pub(crate) fn diff(from: &Save, to: &Save) -> Result<(Rows, Entries), Reason> {
+pub(crate) fn compare(from: &Save, to: &Save) -> Result<Diff, Reason> {
     let (from, to) = (to_json_map(from)?, to_json_map(to)?);
     let mut rows = diff_entries(
         &from
@@ -102,7 +112,7 @@ pub(crate) fn diff(from: &Save, to: &Save) -> Result<(Rows, Entries), Reason> {
             }
         }
     }
-    Ok((rows, entries))
+    Ok(Diff { rows, entries })
 }
 
 /// A row as its entries: `empty` for no row, `None` for a row that is not an object.
@@ -113,12 +123,12 @@ fn as_entries<'r>(row: Option<&'r serde_json::Value>, empty: &'r JsonMap) -> Opt
     }
 }
 
-/// `save` with `rows` and `entries` put in: a store row set in its store, or taken off with
+/// `save` with `diff` put in: a store row set in its store, or taken off with
 /// `null`, an entry set in its row or taken off, and any other key set or taken off whole. A key
 /// the save does not have is `SCHEMA`.
-pub(crate) fn apply(save: Save, rows: &Rows, entries: &Entries) -> Result<Save, Reason> {
+pub(crate) fn apply(save: Save, diff: &Diff) -> Result<Save, Reason> {
     let mut save = to_json_map(&save)?;
-    for (key, value) in rows {
+    for (key, value) in &diff.rows {
         let (map, row_key) = match key.split_once('.') {
             Some((store_id, row_key)) => match save.get_mut(store_id) {
                 Some(serde_json::Value::Object(store)) => (store, row_key),
@@ -132,7 +142,7 @@ pub(crate) fn apply(save: Save, rows: &Rows, entries: &Entries) -> Result<Save, 
             map.insert(row_key.to_string(), value.clone());
         }
     }
-    for (key, values) in entries {
+    for (key, values) in &diff.entries {
         let Some((store_id, row_key)) = key.split_once('.') else {
             return Err(Reason::Schema);
         };

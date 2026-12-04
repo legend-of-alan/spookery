@@ -31,7 +31,7 @@ pub(crate) struct Pending {
 impl Pending {
     /// An empty line that starts at `save`.
     pub(crate) fn new(save: &Save) -> Result<Self, Reason> {
-        let (_, _, header) = diff::build(save, &BTreeSet::new(), &Rows::new())?;
+        let (_, header) = diff::build(save, &BTreeSet::new(), &Rows::new())?;
         Ok(Self {
             state_rev_before: save.state_rev,
             rounds: Vec::new(),
@@ -80,14 +80,13 @@ impl Pending {
     /// The line for `save`, which has played every round of it, and the header the next line
     /// starts from. The line is not stamped with a hash or a chain.
     pub(crate) fn build_line(&self, save: &Save) -> Result<(Change, Rows), Reason> {
-        let (rows, entries, header) = diff::build(save, &self.changed_row_keys, &self.header)?;
+        let (diff, header) = diff::build(save, &self.changed_row_keys, &self.header)?;
         let rounds = self.rounds.clone();
         let record = Change {
             state_rev_before: self.state_rev_before,
             state_rev_after: save.state_rev,
             rounds,
-            rows,
-            entries,
+            diff,
             ..Change::default()
         };
         Ok((record, header))
@@ -189,8 +188,7 @@ pub struct Change {
     pub state_rev_before: u64,
     pub state_rev_after: u64,
     pub rounds: Vec<Round>,
-    pub rows: Rows,
-    pub entries: diff::Entries,
+    pub diff: diff::Diff,
     pub check: String,
     pub prev: String,
     pub chain: String,
@@ -199,7 +197,8 @@ pub struct Change {
 impl Change {
     /// The `pack_rev` this line moves the save to, when it moves it.
     pub fn get_pack_rev(&self) -> Option<&str> {
-        self.rows
+        self.diff
+            .rows
             .get("pack_rev")
             .and_then(serde_json::Value::as_str)
     }

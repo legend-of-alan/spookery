@@ -251,7 +251,7 @@ fn the_last_change_line_records_lamp_oil(world: &mut World, count: u32) {
             journal::Line::Checkpoint(_) => None,
         })
         .expect("the journal has no change line");
-    let shop = (line.entries.get("items.place:docks_shop"))
+    let shop = (line.diff.entries.get("items.place:docks_shop"))
         .unwrap_or_else(|| panic!("the line lists no shop item\n{line:?}"));
     assert_eq!(
         shop.get("lamp_oil"),

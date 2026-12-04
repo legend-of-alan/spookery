@@ -49,16 +49,15 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     let pack_rev = loader::hash(pack)?;
     let (defs, mut world) = instance.split_mut();
     world.bump_state_rev()?;
-    crate::migrate::migration::run(defs, &mut world, pack_rev.clone())?;
+    migration::run(defs, &mut world, pack_rev.clone())?;
     let has_round = bundle::has_round(pack, world.round_index).map_err(|error| error.reason)?;
     save::reconciliation::run(defs, &world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
-    let (rows, entries) = diff::diff(&save_before, &world)?;
+    let diff = diff::compare(&save_before, &world)?;
     let record = line::Change {
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
-        rows,
-        entries,
+        diff,
         ..line::Change::default()
     };
     session::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;

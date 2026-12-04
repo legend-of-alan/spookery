@@ -262,8 +262,7 @@ pub mod journal {
         for record in read_records(pack).unwrap() {
             if let line::Line::Change(line) = &record {
                 if line.state_rev_after > save.state_rev {
-                    save =
-                        crate::store::save::diff::apply(save, &line.rows, &line.entries).unwrap();
+                    save = crate::store::save::diff::apply(save, &line.diff).unwrap();
                 }
             }
             let yaml = crate::store::save::emit(&save).unwrap();

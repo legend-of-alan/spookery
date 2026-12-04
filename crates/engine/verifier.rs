@@ -93,8 +93,8 @@ pub(crate) fn run_with(
         };
         if line.rounds.is_empty() {
             let (save, defs) = instance.into_parts();
-            let save = diff::apply(save, &line.rows, &line.entries)
-                .map_err(|code| fail(None, code.to_string()))?;
+            let save =
+                diff::apply(save, &line.diff).map_err(|code| fail(None, code.to_string()))?;
             instance = game::Instance::new(save, defs);
             continue;
         }
@@ -107,20 +107,20 @@ pub(crate) fn run_with(
         }
         let built = pending.build_line(instance.world());
         let (replayed, _) = built.map_err(|code| fail(None, code.to_string()))?;
-        let keys = line.rows.keys().chain(replayed.rows.keys());
-        let get = |key: &&String| (line.rows.get(*key), replayed.rows.get(*key));
+        let keys = line.diff.rows.keys().chain(replayed.diff.rows.keys());
+        let get = |key: &&String| (line.diff.rows.get(*key), replayed.diff.rows.get(*key));
         let last_round = line.rounds.last().map(|round| round.round_index);
         if let Some(detail) = find_first_diff("row", keys, get) {
             return Err(fail(last_round, detail));
         }
-        let keys = line.entries.keys().chain(replayed.entries.keys());
+        let keys = line.diff.entries.keys().chain(replayed.diff.entries.keys());
         let get = |key: &&String| {
             let render = |entries: Option<&BTreeMap<String, serde_json::Value>>| {
                 entries.map(|entries| serde_json::Value::from_iter(entries.clone()))
             };
             (
-                render(line.entries.get(*key)),
-                render(replayed.entries.get(*key)),
+                render(line.diff.entries.get(*key)),
+                render(replayed.diff.entries.get(*key)),
             )
         };
         if let Some(detail) = find_first_diff("entries of", keys, get) {
