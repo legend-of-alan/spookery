@@ -6,10 +6,10 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 pub(crate) use spookery_protocol::ChangeValue;
 
-use crate::ecs;
+use super::component::Meter;
+use super::ecs;
+use super::pack_defs::entity::ActorId;
 use crate::entity;
-use crate::game::component::Meter;
-use crate::pack_defs::entity::ActorId;
 use crate::Reason;
 
 /// One budget identity: the component a commit changed, the entity it is on, and the id

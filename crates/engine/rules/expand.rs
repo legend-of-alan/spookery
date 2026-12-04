@@ -2,10 +2,10 @@
 
 use crate::entity;
 use crate::game::component::{self, Position};
+use crate::game::pack_defs;
+use crate::game::pack_defs::expr::Expr;
+use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::intent::Target;
-use crate::pack_defs;
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
 use crate::rules::expr::eval;

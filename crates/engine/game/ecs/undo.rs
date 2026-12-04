@@ -6,7 +6,7 @@ use std::ops::Deref;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs;
+use crate::game::ecs;
 
 /// A value a store holds, and how one change to it is undone.
 pub trait Undo {

@@ -23,8 +23,8 @@ pub use position::Position;
 pub use visit::Visit;
 pub use wielded_item::WieldedItem;
 
-use crate::ecs;
 use crate::game::change::{self, ChangeValue};
+use crate::game::ecs;
 use crate::game::{Save, WORLD_ACCESS};
 use crate::Reason;
 
@@ -32,7 +32,7 @@ use crate::Reason;
 macro_rules! store {
     ($store:ident: $type:ty) => {
         type State = crate::game::Save;
-        type Store = crate::ecs::undo::Store<$type>;
+        type Store = crate::game::ecs::undo::Store<$type>;
         const STORE_ID: &'static str = stringify!($store);
         fn store(save: &crate::game::Save, _: crate::game::WorldAccess) -> &Self::Store {
             &save.$store

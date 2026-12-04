@@ -5,15 +5,15 @@ use spookery_protocol::{is_built_in, Seat};
 
 use crate::diagnostic::Diagnostic;
 use crate::game::component;
-use crate::loader::lint;
-use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
-use crate::pack_defs;
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::cost::Cost;
-use crate::pack_defs::expr::{Expr, FileLocation};
-use crate::pack_defs::rule::{
+use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
+use crate::game::pack_defs::cost::Cost;
+use crate::game::pack_defs::expr::{Expr, FileLocation};
+use crate::game::pack_defs::rule::{
     ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule, Scope, TargetKind,
 };
+use crate::loader::lint;
+use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::rules::expr;
 
 use super::compile;

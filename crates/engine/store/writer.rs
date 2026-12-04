@@ -4,10 +4,10 @@ use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
-use crate::ecs;
+use crate::game::ecs;
+use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
-use crate::pack_defs::PackDefs;
 use crate::store;
 use crate::store::bundle::tip;
 use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};

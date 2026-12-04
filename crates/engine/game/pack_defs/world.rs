@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::pack_defs::entity::{ActorId, PlaceId};
+use super::entity::{ActorId, PlaceId};
 
 #[derive(Default)]
 pub struct Def {

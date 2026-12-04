@@ -1,6 +1,6 @@
 //! Visits: the places an actor has stood, and the paths of the exits they saw there.
 
-use crate::ecs;
+use crate::game::ecs;
 use crate::game::{component, entity};
 use crate::Reason;
 

@@ -4,15 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::diagnostic::Diagnostic;
 use crate::entity;
+use crate::game::pack_defs;
+use crate::game::pack_defs::entity::PlaceId;
+use crate::game::pack_defs::grammar::Object;
+use crate::game::pack_defs::rule::TargetKind;
+use crate::game::pack_defs::start;
 use crate::loader::lint::entity_defs::EntityDefs;
 use crate::loader::lint::refuse_unknown_item;
 use crate::loader::rule_list::compile;
 use crate::loader::{map, world};
-use crate::pack_defs;
-use crate::pack_defs::entity::PlaceId;
-use crate::pack_defs::grammar::Object;
-use crate::pack_defs::rule::TargetKind;
-use crate::pack_defs::start;
 use crate::rules::meter;
 
 /// The refusals of every start field in `entity_defs` and `world_def`, with `items` the pack's

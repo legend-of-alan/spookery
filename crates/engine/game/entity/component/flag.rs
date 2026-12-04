@@ -1,7 +1,7 @@
 //! Flags: an id set on an entity, or not there.
 
-use crate::ecs;
 use crate::game::change::{Change, ChangeValue};
+use crate::game::ecs;
 use crate::game::{component, entity};
 use crate::Reason;
 

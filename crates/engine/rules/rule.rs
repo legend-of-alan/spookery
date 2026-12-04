@@ -1,15 +1,15 @@
 //! The walks over a rule, the id and rank its scope gives it, what its verb targets, and the
 //! lookups in the list of rules.
 
-use crate::ecs;
 use crate::entity;
+use crate::game::ecs;
+use crate::game::pack_defs;
+use crate::game::pack_defs::cond::Cond;
+use crate::game::pack_defs::cost::Cost;
+use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::expr::Expr;
+use crate::game::pack_defs::rule::{EffectTemplate, Rule, Rules, Scope, TargetKind};
 use crate::game::Save;
-use crate::pack_defs;
-use crate::pack_defs::cond::Cond;
-use crate::pack_defs::cost::Cost;
-use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::rule::{EffectTemplate, Rule, Rules, Scope, TargetKind};
 
 impl Rule {
     /// The start cost, then the end cost. `collect_exprs` relies on this order.

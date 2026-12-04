@@ -1,11 +1,11 @@
 //! A rule: what it is attached to, what fires it, its attempt and its effects, and the list of
 //! rules.
 
-use crate::pack_defs::cond::{self, Cond};
-use crate::pack_defs::cost::Cost;
-use crate::pack_defs::entity::{ActorId, PlaceId};
-use crate::pack_defs::expr::Expr;
-use crate::pack_defs::grammar;
+use super::cond::{self, Cond};
+use super::cost::Cost;
+use super::entity::{ActorId, PlaceId};
+use super::expr::Expr;
+use super::grammar;
 
 pub(crate) struct Rule {
     pub id: String,

@@ -1,11 +1,11 @@
 //! Which habits an NPC may run this round.
 
-use crate::ecs;
 use crate::entity;
+use crate::game::ecs;
+use crate::game::pack_defs::entity::ActorId;
+use crate::game::pack_defs::PackDefs;
 use crate::game::{component, Presence, Save};
 use crate::intent::{Intent, Target};
-use crate::pack_defs::entity::ActorId;
-use crate::pack_defs::PackDefs;
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expand;

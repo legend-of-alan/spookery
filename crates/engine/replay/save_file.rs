@@ -4,10 +4,10 @@
 use std::path::Path;
 
 use crate::diagnostic::{self, Code, Diagnostic};
-use crate::ecs;
+use crate::game::ecs;
+use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::loader;
-use crate::pack_defs::PackDefs;
 use crate::store::bundle;
 use crate::store::journal::{self, line};
 use crate::store::save::{self, reconciliation};

@@ -1,6 +1,6 @@
 //! What a `World` needs from its live state to run a round and undo it.
 
-use crate::ecs::{self, undo};
+use crate::game::ecs::{self, undo};
 
 /// What a `World` needs from its live state to run a round and undo it: the entity ids and kinds, the
 /// report type, the `WorldAccess` key, the progress, and the undo histories.

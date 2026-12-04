@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
+use crate::game::pack_defs;
 use crate::loader::refusal::{Diagnostics, FileText};
-use crate::pack_defs;
 
 pub(super) const FILE: &str = "rules/modifiers.yaml";
 const SCHEMA: &str = "modifiers";

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ecs;
+use crate::game::ecs;
 use crate::game::{change, component, entity};
 use crate::Reason;
 

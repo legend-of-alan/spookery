@@ -1,8 +1,8 @@
 //! A number in a rule: its arithmetic and the walks over its syntax tree. `parse` reads text into
 //! the tree and `eval` reads the tree to a value, drawing its dice.
 
-use crate::pack_defs;
-use crate::pack_defs::expr::{BinOp, Expr, FileLocation, Func};
+use crate::game::pack_defs;
+use crate::game::pack_defs::expr::{BinOp, Expr, FileLocation, Func};
 use crate::Reason;
 
 pub(crate) mod eval;

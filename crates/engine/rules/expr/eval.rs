@@ -1,7 +1,7 @@
 //! Reading a number to a value, drawing its dice and writing the dice line.
 
-use crate::pack_defs;
-use crate::pack_defs::expr::{BinOp, Expr, Func, Keep};
+use crate::game::pack_defs;
+use crate::game::pack_defs::expr::{BinOp, Expr, Func, Keep};
 use crate::rules::context::Context;
 use crate::rules::meter;
 use crate::Reason;
