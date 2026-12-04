@@ -257,8 +257,8 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             }
             .map_err(|e| e.to_string())?;
             println!(
-                "replayed {} records, state_rev {}",
-                report.applied, report.state_rev
+                "replayed {} lines, state_rev {}",
+                report.change_line_count, report.state_rev
             );
             if let Some(rounds) = report.unplayed_rounds {
                 println!(

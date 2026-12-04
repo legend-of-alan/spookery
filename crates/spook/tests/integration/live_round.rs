@@ -274,9 +274,9 @@ fn wait_text(proc: &Process, slot: &Arc<Mutex<String>>, needle: &str) {
 
 fn read_world_time(pack: &Path) -> u64 {
     let report = spookery_engine::testing::replay_pack(pack).expect("replay");
-    let text = std::str::from_utf8(&report.now_yaml).expect("save text");
+    let text = std::str::from_utf8(&report.replayed_yaml).expect("save text");
     spookery_engine::parse_save(text)
-        .expect("load now")
+        .expect("parse the replayed save")
         .world_time
 }
 
@@ -284,9 +284,9 @@ fn wait_advance(pack: &Path, start_ticks: u64, host: &mut Process) -> bool {
     let start = Instant::now();
     while start.elapsed() < ROUND_BOUND {
         if let Ok(report) = spookery_engine::testing::replay_pack(pack) {
-            if let Ok(text) = std::str::from_utf8(&report.now_yaml) {
-                if let Ok(now) = spookery_engine::parse_save(text) {
-                    if now.world_time > start_ticks {
+            if let Ok(text) = std::str::from_utf8(&report.replayed_yaml) {
+                if let Ok(replayed_save) = spookery_engine::parse_save(text) {
+                    if replayed_save.world_time > start_ticks {
                         return true;
                     }
                 }

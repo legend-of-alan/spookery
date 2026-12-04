@@ -4,7 +4,7 @@ Feature: The journal verifies
     Given a docks table
     When the operator runs verify
     Then the command exits 0
-    And stdout says "replayed 0 records, state_rev 0"
+    And stdout says "replayed 0 lines, state_rev 0"
     And stderr is empty
 
   Scenario: Twelve rounds verify
@@ -62,7 +62,7 @@ Feature: The journal verifies
     And the replay base is removed
     And the operator runs verify from that copy
     Then the command exits 0
-    And stdout says "replayed 1 records, state_rev 1"
+    And stdout says "replayed 1 lines, state_rev 1"
     And stderr is empty
 
   Scenario: An empty directory is not a pack

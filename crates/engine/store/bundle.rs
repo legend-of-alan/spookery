@@ -1,7 +1,7 @@
 //! Append-only journal bundles. Each line's chain hash is the Blake2s of the previous line's chain
 //! and this line's stored text, derived as the bundle is read from the chain it states at its
-//! start. A bundle is one file per checkpoint interval, its bytes as `journal::bundle` stores them.
-//! A closed bundle is never appended to again.
+//! start. A bundle is one file per checkpoint interval, its bytes as `journal::compression` stores
+//! them. A closed bundle is never appended to again.
 //!
 //! `journal/base.yaml` is the base, written the first time a
 //! checkpoint replaces `save.yaml`. Before that, `save.yaml` is still the base.
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use crate::hash::compute_blake2s_tagged;
 use crate::store::journal;
-use crate::store::journal::bundle::encoding::{self, Cursor, DecodeError};
+use crate::store::journal::encoding::{self, DecodeError};
 use crate::store::journal::line;
 use crate::store::save;
 use crate::Reason;
@@ -85,7 +85,7 @@ pub(crate) fn check_chain(
             return Err(journal::Error::new(
                 Path::new(named),
                 Reason::JournalDiverged,
-                "the record does not follow the previous hash",
+                "the line does not follow the previous hash",
             ));
         }
         let last = lines.last().expect("a bundle with a first line");
@@ -143,17 +143,17 @@ pub(crate) fn read_lines_by_file(
 }
 
 /// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line of an
-/// open bundle with its state check. A torn end is not included.
+/// open bundle with its state checksum. A torn end is not included.
 pub(crate) fn read_one(
     bundle: &str,
     bundle_path: &Path,
 ) -> Result<Vec<line::Line>, journal::Error> {
-    let mut cursor = Cursor::default();
+    let mut position = encoding::Position::default();
     let mut lines = Vec::new();
-    for (at, (stored, check)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
-        let mut line = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
+    for (at, (stored, state_checksum)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
+        let mut line = decode_line(bundle, at, stored.trim_end(), &mut position)?;
         if let line::Line::Change(change) = &mut line {
-            change.check = check;
+            change.state_checksum = state_checksum;
         }
         lines.push(line);
     }
@@ -161,7 +161,7 @@ pub(crate) fn read_one(
 }
 
 /// The stored lines of the bundle `bundle` at `bundle_path`, each with its newline and its state
-/// check, which is empty in a closed bundle. A torn end is not included.
+/// checksum, which is empty in a closed bundle. A torn end is not included.
 pub(crate) fn read_texts(
     bundle: &str,
     bundle_path: &Path,
@@ -177,7 +177,7 @@ pub(crate) fn read_texts(
             "the journal bundle could not be decoded",
         )
     };
-    let bytes = journal::bundle::gunzip_bytes(&bytes).map_err(|_| undecoded())?;
+    let bytes = journal::compression::gunzip_bytes(&bytes).map_err(|_| undecoded())?;
     let text = String::from_utf8(bytes).map_err(|_| undecoded())?;
     let lines = text
         .split_inclusive('\n')
@@ -193,7 +193,7 @@ pub(crate) fn read_open_texts(
     bundle_path: &Path,
 ) -> Result<(Vec<(String, String)>, usize), journal::Error> {
     let bytes = read_file(bundle_path)?;
-    journal::bundle::decode_open_lines(&bytes)
+    journal::compression::decode_open_lines(&bytes)
         .map_err(|detail| journal::Error::new(Path::new(bundle), Reason::JournalDiverged, &detail))
 }
 
@@ -211,14 +211,19 @@ fn decode_line(
     bundle: &str,
     at: usize,
     stored: &str,
-    cursor: &mut Cursor,
+    position: &mut encoding::Position,
 ) -> Result<line::Line, journal::Error> {
-    encoding::decode(stored, cursor).map_err(|error| name_line_error(bundle, cursor, at, error))
+    encoding::decode(stored, position).map_err(|error| name_line_error(bundle, position, at, error))
 }
 
-/// The journal error of the line at 0-based `at` of `bundle`, which follows `cursor` and does not
+/// The journal error of the line at 0-based `at` of `bundle`, which follows `position` and does not
 /// read.
-fn name_line_error(bundle: &str, cursor: &Cursor, at: usize, error: DecodeError) -> journal::Error {
+fn name_line_error(
+    bundle: &str,
+    position: &encoding::Position,
+    at: usize,
+    error: DecodeError,
+) -> journal::Error {
     match error {
         DecodeError::RulesRev => journal::Error::new(
             Path::new(bundle),
@@ -228,7 +233,7 @@ fn name_line_error(bundle: &str, cursor: &Cursor, at: usize, error: DecodeError)
         DecodeError::Diverged(detail) => journal::Error::new(
             Path::new(bundle),
             Reason::JournalDiverged,
-            &format!("{}: {detail}", cursor.name_line(at)),
+            &format!("{}: {detail}", position.name_line(at)),
         ),
     }
 }
@@ -249,7 +254,7 @@ pub fn find_open(pack: &Path) -> Option<PathBuf> {
 pub(crate) fn read_trailing_checkpoint(bundle_path: &Path) -> Option<line::Checkpoint> {
     let bundle = bundle_path.file_name()?.to_string_lossy().to_string();
     if bundle.ends_with(OPEN)
-        && !journal::bundle::ends_with_checkpoint(&fs::read(bundle_path).ok()?)
+        && !journal::compression::ends_with_checkpoint(&fs::read(bundle_path).ok()?)
     {
         return None;
     }

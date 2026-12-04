@@ -58,9 +58,9 @@ bytes and the previous line's hash, and is worked out on read, not stored. The
 first line of a bundle states the chain, `state_rev` and `round_index` it starts
 at. The open bundle (`.frames`) stores each line deflated against the bundle so
 far and nothing else, so the format holds no built-in dictionary, with a
-16-hex state check of its chain and the save hash it reaches. A line that does not
+16-hex state checksum of its chain and the save hash it reaches. A line that does not
 read is named by its number and the `state_rev` and round before it. Closed
-bundles (`.jsonl.gz`) stay as gzip-compressed JSONL with no checks: the checkpoint that ends
+bundles (`.jsonl.gz`) stay as gzip-compressed JSONL with no state checksums: the checkpoint that ends
 each one, and the next bundle's starting chain, prove them. An open bundle whose
 checkpoint matches `save.yaml` is closed on the next open
 or the next commit, and the next round starts a new bundle. If `save.yaml` or
@@ -85,7 +85,7 @@ hash of what it showed (its effects, refusals, dice and memories). A row or a
 presence value the reader can work out from the line before is left out. A line holds
 `commit_every` rounds (1 when the pack omits it), and a session also commits
 its line when it closes. Replay puts each line's rows in and checks the state
-check of each line in the open bundle. It runs no rule, so a journal replays under any pack files.
+checksum of each line in the open bundle. It runs no rule, so a journal replays under any pack files.
 Full verification (`spook verify`) replays the journal once from round 0 and
 checks every closed bundle's checkpoint snapshot against its checkpoint record. Quick
 verification (`spook verify --quick`)

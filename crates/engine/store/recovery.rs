@@ -63,7 +63,7 @@ fn close_bundle(
         return Ok(());
     }
     let tmp_path = add_suffix(&closed_path, ".tmp");
-    let gz_bytes = journal::bundle::gzip_bytes(&bytes).map_err(refuse_io)?;
+    let gz_bytes = journal::compression::gzip_bytes(&bytes).map_err(refuse_io)?;
     fs::write(&tmp_path, gz_bytes).map_err(refuse_io)?;
     fsync_file(&tmp_path)?;
     rename(&tmp_path, &closed_path)?;
@@ -77,7 +77,10 @@ fn matches_closed_bundle(closed_path: &Path, open_bytes: &[u8]) -> bool {
     let Ok(gz_bytes) = fs::read(closed_path) else {
         return false;
     };
-    journal::bundle::gunzip_bytes(&gz_bytes).ok().as_deref() == Some(open_bytes)
+    journal::compression::gunzip_bytes(&gz_bytes)
+        .ok()
+        .as_deref()
+        == Some(open_bytes)
 }
 
 fn remove_open_bundle(bundle_path: &Path) -> Result<(), Reason> {

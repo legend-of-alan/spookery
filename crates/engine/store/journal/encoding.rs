@@ -16,10 +16,10 @@ use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
 /// Where a bundle has come to: the line after it starts at this `state_rev`, `round_index` and
-/// chain, and its first round compares its presence and time with these. The default cursor is
+/// chain, and its first round compares its presence and time with these. The default position is
 /// before a bundle whose first line has not been read yet: that line states where it starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Cursor {
+pub(crate) struct Position {
     pub(crate) state_rev: u64,
     pub(crate) round_index: u64,
     pub(crate) chain: String,
@@ -29,7 +29,7 @@ pub(crate) struct Cursor {
     has_line: bool,
 }
 
-impl Cursor {
+impl Position {
     /// A bundle with no line yet, which starts at `state_rev`, `round_index` and `chain`.
     pub(crate) fn new(state_rev: u64, round_index: u64, chain: &str) -> Self {
         Self {
@@ -40,7 +40,7 @@ impl Cursor {
         }
     }
 
-    /// The line at 0-based `at` of a bundle, which follows this cursor, as a reader names it:
+    /// The line at 0-based `at` of a bundle, which follows this position, as a reader names it:
     /// its number, and the `state_rev` and round the bundle had come to before it.
     pub(crate) fn name_line(&self, at: usize) -> String {
         if self.has_line {
@@ -102,9 +102,9 @@ struct EncodedLine {
     entries: diff::Entries,
 }
 
-/// How much of a stored line a read builds. Each depth reads the same fields and moves the cursor
-/// the same way. `FullDepth` builds the rows, entries and intents too, and `HeaderDepth` only the
-/// header rows the cursor needs.
+/// How much of a stored line a read builds. Each depth reads the same fields and moves the
+/// position the same way. `FullDepth` builds the rows, entries and intents too, and `HeaderDepth`
+/// only the header rows the position needs.
 trait Depth {
     type Rows: DeserializeOwned + Default;
     type Entries: DeserializeOwned + Default;
@@ -132,7 +132,7 @@ impl Depth for FullDepth {
     }
 }
 
-/// Only what the cursor keeps, for the writer that appends to the open bundle.
+/// Only what the position keeps, for the writer that appends to the open bundle.
 struct HeaderDepth;
 
 /// The header rows of a line's rows, the others left unread.
@@ -190,14 +190,14 @@ struct DecodedLine<D: Depth> {
     entries: D::Entries,
 }
 
-/// The stored text of `line`, without a newline, after the one `cursor` has come to. It moves
-/// `cursor` past it. A line that does not follow `cursor` is `SCHEMA`.
-pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, Reason> {
-    let start = (!cursor.has_line).then(|| Start {
+/// The stored text of `line`, without a newline, after the one `position` has come to. It moves
+/// `position` past it. A line that does not follow `position` is `SCHEMA`.
+pub(crate) fn encode(line: &line::Line, position: &mut Position) -> Result<String, Reason> {
+    let start = (!position.has_line).then(|| Start {
         rules_rev: crate::store::save::RULES_REV,
-        state_rev: cursor.state_rev,
-        round_index: cursor.round_index,
-        chain: cursor.chain.clone(),
+        state_rev: position.state_rev,
+        round_index: position.round_index,
+        chain: position.chain.clone(),
     });
     let mut stored = EncodedLine {
         start,
@@ -205,8 +205,8 @@ pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, R
     };
     match line {
         line::Line::Checkpoint(checkpoint) => {
-            if checkpoint.state_rev != cursor.state_rev
-                || checkpoint.round_index != cursor.round_index
+            if checkpoint.state_rev != position.state_rev
+                || checkpoint.round_index != position.round_index
             {
                 return Err(Reason::Schema);
             }
@@ -217,10 +217,10 @@ pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, R
             });
         }
         line::Line::Change(change) => {
-            if change.state_rev_before != cursor.state_rev {
+            if change.state_rev_before != position.state_rev {
                 return Err(Reason::Schema);
             }
-            let mut next = cursor.clone();
+            let mut next = position.clone();
             for round in &change.rounds {
                 if round.round_index != next.round_index + 1 {
                     return Err(Reason::Schema);
@@ -229,21 +229,21 @@ pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, R
                 stored.rounds.push(encode_round(round, &mut next));
             }
             stored.rows = change.diff.rows.clone();
-            for (key, derived) in derive_header(cursor, change.rounds.len()) {
+            for (key, derived) in derive_header(position, change.rounds.len()) {
                 if stored.rows.get(key) == Some(&serde_json::Value::from(derived)) {
                     stored.rows.remove(key);
                 }
             }
             stored.entries = change.diff.entries.clone();
-            *cursor = Cursor {
+            *position = Position {
                 state_rev: change.state_rev_after,
                 ..next
             };
         }
     }
     let text = serde_json::to_string(&stored).map_err(|_| Reason::Schema)?;
-    cursor.has_line = true;
-    cursor.chain = hash_chain(&cursor.chain, &text);
+    position.has_line = true;
+    position.chain = hash_chain(&position.chain, &text);
     Ok(text)
 }
 
@@ -268,11 +268,11 @@ impl From<&str> for DecodeError {
     }
 }
 
-/// The line `text` stores, after the one `cursor` has come to, with its chain hashes filled.
-/// It moves `cursor` past it. On `Err`, `cursor` still names the line, as `Cursor::name_line`
+/// The line `text` stores, after the one `position` has come to, with its chain hashes filled.
+/// It moves `position` past it. On `Err`, `position` still names the line, as `Position::name_line`
 /// does.
-pub(crate) fn decode(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
-    read::<FullDepth>(text, cursor)
+pub(crate) fn decode(text: &str, position: &mut Position) -> Result<line::Line, DecodeError> {
+    read::<FullDepth>(text, position)
 }
 
 /// The error of `text`, a line that does not read as `DecodedLine<D>`, with the path to the field
@@ -285,24 +285,24 @@ fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
     }
 }
 
-/// Move `cursor` past the stored line `text` as `decode` does, building only the header rows of
+/// Move `position` past the stored line `text` as `decode` does, building only the header rows of
 /// its line.
-pub(crate) fn skim(text: &str, cursor: &mut Cursor) -> Result<(), DecodeError> {
-    read::<HeaderDepth>(text, cursor).map(drop)
+pub(crate) fn advance(text: &str, position: &mut Position) -> Result<(), DecodeError> {
+    read::<HeaderDepth>(text, position).map(drop)
 }
 
-/// The line `text` stores to depth `D`, after the one `cursor` has come to. It moves `cursor`
+/// The line `text` stores to depth `D`, after the one `position` has come to. It moves `position`
 /// past it.
-fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeError> {
-    if !cursor.has_line && is_other_rules_rev(text) {
+fn read<D: Depth>(text: &str, position: &mut Position) -> Result<line::Line, DecodeError> {
+    if !position.has_line && is_other_rules_rev(text) {
         return Err(DecodeError::RulesRev);
     }
     let stored: DecodedLine<D> = match serde_json::from_str(text) {
         Ok(stored) => stored,
         Err(err) => return Err(name_field_error::<D>(text, err).into()),
     };
-    start_bundle(stored.start, cursor)?;
-    let prev = cursor.chain.clone();
+    start_bundle(stored.start, position)?;
+    let prev = position.chain.clone();
     let chain = hash_chain(&prev, text);
     let line = match stored.checkpoint {
         Some(checkpoint) => {
@@ -311,8 +311,8 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
             if !is_empty || !entries.is_empty() {
                 return Err("checkpoint: a checkpoint line holds nothing else".into());
             }
-            if checkpoint.state_rev != cursor.state_rev
-                || checkpoint.round_index != cursor.round_index
+            if checkpoint.state_rev != position.state_rev
+                || checkpoint.round_index != position.round_index
             {
                 return Err("checkpoint: it does not stamp the line before it".into());
             }
@@ -325,14 +325,14 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
             })
         }
         None => {
-            let mut next = cursor.clone();
+            let mut next = position.clone();
             let mut rounds = Vec::with_capacity(stored.rounds.len());
             for round in stored.rounds {
                 next.round_index += 1;
                 rounds.push(decode_round(round, &mut next));
             }
             let mut rows = D::into_rows(stored.rows);
-            for (key, derived) in derive_header(cursor, rounds.len()) {
+            for (key, derived) in derive_header(position, rounds.len()) {
                 rows.entry(key.to_string()).or_insert(derived.into());
             }
             let state_rev_after = rows.get("state_rev").and_then(serde_json::Value::as_u64);
@@ -343,7 +343,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
                     .ok_or("rows.round_index: not a number")?;
             }
             let change = line::Change {
-                state_rev_before: cursor.state_rev,
+                state_rev_before: position.state_rev,
                 state_rev_after,
                 rounds,
                 diff: diff::Diff {
@@ -354,15 +354,15 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
                 chain: chain.clone(),
                 ..line::Change::default()
             };
-            *cursor = Cursor {
+            *position = Position {
                 state_rev: state_rev_after,
                 ..next
             };
             line::Line::Change(change)
         }
     };
-    cursor.has_line = true;
-    cursor.chain = chain;
+    position.has_line = true;
+    position.chain = chain;
     Ok(line)
 }
 
@@ -381,11 +381,11 @@ fn is_other_rules_rev(text: &str) -> bool {
         .is_ok_and(|probe| crate::store::save::check_rules_rev(probe.start.rules_rev).is_err())
 }
 
-/// Start `cursor` at `start` when it has read no line, which only a bundle's first line states.
-fn start_bundle(start: Option<Start>, cursor: &mut Cursor) -> Result<(), DecodeError> {
-    match (start, cursor.has_line) {
+/// Start `position` at `start` when it has read no line, which only a bundle's first line states.
+fn start_bundle(start: Option<Start>, position: &mut Position) -> Result<(), DecodeError> {
+    match (start, position.has_line) {
         (Some(start), false) => {
-            *cursor = Cursor::new(start.state_rev, start.round_index, &start.chain);
+            *position = Position::new(start.state_rev, start.round_index, &start.chain);
             Ok(())
         }
         (None, true) => Ok(()),
@@ -403,55 +403,55 @@ pub(crate) fn is_checkpoint(text: &str) -> bool {
     serde_json::from_str::<Probe>(text).is_ok_and(|probe| probe.checkpoint.is_some())
 }
 
-/// The header rows a line with `rounds` rounds after `cursor` writes, which its text leaves out
+/// The header rows a line with `rounds` rounds after `position` writes, which its text leaves out
 /// when it holds them: `state_rev` one past the line before per round, or one for a migrate, and
 /// `round_index` past each round.
-fn derive_header(cursor: &Cursor, rounds: usize) -> Vec<(&'static str, u64)> {
+fn derive_header(position: &Position, rounds: usize) -> Vec<(&'static str, u64)> {
     let rounds = rounds as u64;
-    let mut derived = vec![("state_rev", cursor.state_rev + rounds.max(1))];
+    let mut derived = vec![("state_rev", position.state_rev + rounds.max(1))];
     if rounds > 0 {
-        derived.push(("round_index", cursor.round_index + rounds));
+        derived.push(("round_index", position.round_index + rounds));
     }
     derived
 }
 
-fn encode_round(round: &line::Round, cursor: &mut Cursor) -> EncodedRound {
+fn encode_round(round: &line::Round, position: &mut Position) -> EncodedRound {
     let mut stored = EncodedRound {
         intents: round.intents.clone(),
         fast_forward: round.fast_forward,
         shown_hash: round.shown_hash.clone(),
         ..EncodedRound::default()
     };
-    if round.presence_players != cursor.presence_players {
+    if round.presence_players != position.presence_players {
         stored.presence_players = Some(round.presence_players);
-        cursor.presence_players = round.presence_players;
+        position.presence_players = round.presence_players;
     }
-    if round.actors_present != cursor.actors_present {
+    if round.actors_present != position.actors_present {
         stored.actors_present = Some(round.actors_present.clone());
-        cursor.actors_present.clone_from(&round.actors_present);
+        position.actors_present.clone_from(&round.actors_present);
     }
-    if round.last_round_at != cursor.last_round_at {
+    if round.last_round_at != position.last_round_at {
         stored.last_round_at = Some(round.last_round_at.clone());
-        cursor.last_round_at.clone_from(&round.last_round_at);
+        position.last_round_at.clone_from(&round.last_round_at);
     }
     stored
 }
 
-fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> line::Round {
+fn decode_round<D: Depth>(stored: DecodedRound<D>, position: &mut Position) -> line::Round {
     if let Some(players) = stored.presence_players {
-        cursor.presence_players = players;
+        position.presence_players = players;
     }
     if let Some(actors) = stored.actors_present {
-        cursor.actors_present = actors;
+        position.actors_present = actors;
     }
     if let Some(at) = stored.last_round_at {
-        cursor.last_round_at = at;
+        position.last_round_at = at;
     }
     line::Round {
-        round_index: cursor.round_index,
-        presence_players: cursor.presence_players,
-        actors_present: cursor.actors_present.clone(),
-        last_round_at: cursor.last_round_at.clone(),
+        round_index: position.round_index,
+        presence_players: position.presence_players,
+        actors_present: position.actors_present.clone(),
+        last_round_at: position.last_round_at.clone(),
         intents: D::into_intents(stored.intents),
         fast_forward: stored.fast_forward,
         shown_hash: stored.shown_hash,
@@ -459,13 +459,13 @@ fn decode_round<D: Depth>(stored: DecodedRound<D>, cursor: &mut Cursor) -> line:
     }
 }
 
-/// The cursor before the line `text`, which starts a bundle.
+/// The position before the line `text`, which starts a bundle.
 #[cfg(feature = "testing")]
-pub(crate) fn read_start(text: &str) -> Option<Cursor> {
+pub(crate) fn read_start(text: &str) -> Option<Position> {
     let start = serde_json::from_str::<DecodedLine<HeaderDepth>>(text)
         .ok()?
         .start?;
-    Some(Cursor::new(
+    Some(Position::new(
         start.state_rev,
         start.round_index,
         &start.chain,
@@ -486,20 +486,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_golden_line_encodes_back_to_its_text_and_skims_to_where_decode_reaches() {
+    fn each_golden_line_encodes_back_to_its_text_and_advances_to_where_decode_reaches() {
         for text in [
-            include_str!("../../../fixtures/round.jsonl"),
-            include_str!("../../../fixtures/migrate.json"),
+            include_str!("../../fixtures/round.jsonl"),
+            include_str!("../../fixtures/migrate.json"),
         ] {
-            let (mut read, mut skimmed) = (Cursor::default(), Cursor::default());
-            let mut write = read_start(text.lines().next().unwrap()).unwrap();
+            let (mut decoded, mut header_only) = (Position::default(), Position::default());
+            let mut encoded = read_start(text.lines().next().unwrap()).unwrap();
             for stored in text.lines() {
-                let line = decode(stored, &mut read).unwrap();
-                skim(stored, &mut skimmed).unwrap();
-                assert_eq!(skimmed, read);
-                assert_eq!(encode(&line, &mut write).unwrap(), stored);
+                let line = decode(stored, &mut decoded).unwrap();
+                advance(stored, &mut header_only).unwrap();
+                assert_eq!(header_only, decoded);
+                assert_eq!(encode(&line, &mut encoded).unwrap(), stored);
             }
-            assert_eq!(read, write);
+            assert_eq!(decoded, encoded);
         }
     }
 
@@ -510,7 +510,7 @@ mod tests {
             r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0,"chain":""}}}}"#,
             rev - 1
         );
-        let refused = decode(&older, &mut Cursor::default()).unwrap_err();
+        let refused = decode(&older, &mut Position::default()).unwrap_err();
         assert!(matches!(refused, DecodeError::RulesRev), "{older}");
         let start =
             format!(r#""start":{{"rules_rev":{rev},"state_rev":0,"round_index":0,"chain":""}}"#);
@@ -519,7 +519,8 @@ mod tests {
             (r#"{"rounds":[{}]}"#.to_string(), "start"),
             (format!("{{{start},{stamp}}}"), "checkpoint"),
         ] {
-            let Err(DecodeError::Diverged(detail)) = decode(&stored, &mut Cursor::default()) else {
+            let Err(DecodeError::Diverged(detail)) = decode(&stored, &mut Position::default())
+            else {
                 panic!("{stored} read");
             };
             assert!(detail.starts_with(field), "{detail}");

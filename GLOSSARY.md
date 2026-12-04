@@ -310,7 +310,7 @@ The last **line** a **verification** passed.
 The journal bundle the next **line** goes to, each line deflated against the lines before it.
 _Avoid_: live bundle, uncompressed, plain
 
-**State check**:
+**State checksum**:
 The 16-hex hash an **open bundle**'s line stores of its chain and the **save** hash it reaches.
 
 **Closed bundle**:

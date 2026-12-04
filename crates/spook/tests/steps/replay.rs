@@ -129,7 +129,7 @@ fn the_pack_bytes_are_remembered(world: &mut World) {
 fn stdout_names_the_rebuilt_save(world: &mut World) {
     let rev = replay_world(host::find_pack(world)).state_rev;
     assert!(
-        world.stdout.contains("replayed ") && world.stdout.contains("records, state_rev "),
+        world.stdout.contains("replayed ") && world.stdout.contains("lines, state_rev "),
         "{}",
         world.stdout
     );
@@ -203,8 +203,8 @@ fn stderr_names_that_unknown_key(world: &mut World) {
     assert!(world.stderr.contains("bundle-"), "{}", world.stderr);
 }
 
-/// Edit the stored journal line that holds round 1, and keep each line's check. `edit` gets
-/// the line as JSON and the line it reads back as.
+/// Edit the stored journal line that holds round 1, and keep each line's state checksum. `edit`
+/// gets the line as JSON and the line it reads back as.
 pub(super) fn edit_round_1_line(
     world: &mut World,
     edit: impl FnOnce(&mut Value, &spookery_engine::testing::journal::Line),
