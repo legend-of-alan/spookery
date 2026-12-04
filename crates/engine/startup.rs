@@ -6,7 +6,7 @@ use crate::game;
 use crate::replay;
 use crate::session::{self, Session};
 use crate::store::journal::divergence::Divergence;
-use crate::store::lock::PackGuard;
+use crate::store::lock_guard::PackGuard;
 use crate::store::save;
 use crate::verifier;
 use crate::Reason;

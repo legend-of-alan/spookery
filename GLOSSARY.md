@@ -276,6 +276,9 @@ The live world file.
 Make a round, a **line**, a **save** or a wire write final.
 _Avoid_: seal, settle
 
+**Guard**:
+The value that holds a lock until it is dropped.
+
 **Line**:
 One entry of the journal.
 _Avoid_: record
