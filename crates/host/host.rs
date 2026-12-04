@@ -171,8 +171,9 @@ impl Host {
                 }
                 Request::Wake => handled = self.wake(),
                 Request::RecordVerification(verdict) => {
-                    self.record_verification(verdict);
-                    self.start_verification();
+                    if self.record_verification(verdict) {
+                        self.start_verification();
+                    }
                 }
                 Request::Stop => {
                     self.seats = Seats::default();

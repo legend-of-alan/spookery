@@ -13,7 +13,7 @@ use super::{Host, Request};
 impl Host {
     /// Start the verification of the lines past the last verified one on its own thread, unless
     /// one started whose verdict is not yet recorded. The host starts again once it records that
-    /// verdict, so lines a skipped start would have verified are verified then.
+    /// verdict as passed, so lines a skipped start would have verified are verified then.
     pub(super) fn start_verification(&mut self) {
         if self.verification_thread.is_some() {
             return;
@@ -31,18 +31,20 @@ impl Host {
     }
 
     /// Record a verification that has run, and say on the host console when it failed or its
-    /// thread panicked. Play goes on either way.
-    pub(super) fn record_verification(&mut self, verdict: Option<verifier::Verdict>) {
+    /// thread panicked. Play goes on either way. Returns whether it passed.
+    pub(super) fn record_verification(&mut self, verdict: Option<verifier::Verdict>) -> bool {
         let verification_thread = self.verification_thread.take();
         self.join_verification_thread(verification_thread);
         let Some(verdict) = verdict else {
-            return self.report_verification_not_run("its thread panicked");
+            self.report_verification_not_run("its thread panicked");
+            return false;
         };
         match self.session.record_verification(verdict) {
             Ok(Some(failure)) => self.report_verification_failure(&failure),
-            Ok(None) => {}
+            Ok(None) => return true,
             Err(code) => self.report_verification_not_run(code.as_str()),
         }
+        false
     }
 
     /// Wait for the verification thread, if one runs, and record what it sent. Other requests are
@@ -52,7 +54,7 @@ impl Host {
         self.join_verification_thread(verification_thread);
         while let Ok(request) = rx.try_recv() {
             if let Request::RecordVerification(verdict) = request {
-                self.record_verification(verdict);
+                let _ = self.record_verification(verdict);
             }
         }
     }
@@ -140,7 +142,7 @@ mod tests {
             .map(|thread| thread.thread().id());
         assert_eq!(stored_id, Some(thread_id));
 
-        host.record_verification(verdict);
+        assert!(host.record_verification(verdict));
         assert!(host.verification_thread.is_none());
         drop(host);
         let _ = fs::remove_dir_all(&pack);
