@@ -1,9 +1,9 @@
 //! Append-only journal bundles. Each line's chain hash is the Blake2s of the previous line's
 //! chain and this line's stored text, derived as the bundle is read from the chain it states at
-//! its start. A bundle is one file per checkpoint interval, its bytes as `bundle` stores them. A
+//! its start. A bundle is one file per checkpoint interval, its bytes as `journal::bundle` stores them. A
 //! closed bundle is never appended to again.
 //!
-//! `journal/base.yaml` is the base snapshot, written the first time a
+//! `journal/base.yaml` is the base, written the first time a
 //! checkpoint replaces `save.yaml`. Before that, `save.yaml` is still the base.
 
 pub(crate) mod refs;
@@ -26,7 +26,7 @@ pub(crate) const CLOSED: &str = ".jsonl.gz";
 
 pub(crate) const BASE_FILE: &str = "state/journal/base.yaml";
 
-/// The snapshot file a checkpoint at `state_rev` writes.
+/// The file a checkpoint at `state_rev` writes.
 pub(crate) fn build_checkpoint_path(pack: &Path, state_rev: u64) -> PathBuf {
     pack.join("state/checkpoints")
         .join(format!("{state_rev}.yaml"))
@@ -50,7 +50,7 @@ fn find_base(pack: &Path) -> &'static str {
 /// Parse every complete line. A torn last line is left unread. The chain is not checked.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_lines(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
-    Ok(flatten_bundles(read_bundle_lines(pack)?))
+    Ok(flatten(read_lines_by_file(pack)?))
 }
 
 /// Read the bundles and check that each one starts at the chain the one before it ends at, the
@@ -59,13 +59,13 @@ pub(crate) fn read_checked_lines(
     pack: &Path,
     base: &[u8],
 ) -> Result<Vec<line::Line>, journal::Error> {
-    let bundles = read_bundle_lines(pack)?;
+    let bundles = read_lines_by_file(pack)?;
     check_chain(base, &bundles)?;
-    Ok(flatten_bundles(bundles))
+    Ok(flatten(bundles))
 }
 
 /// Every line of `bundles`, in file order.
-pub(crate) fn flatten_bundles(bundles: Vec<(String, Vec<line::Line>)>) -> Vec<line::Line> {
+pub(crate) fn flatten(bundles: Vec<(String, Vec<line::Line>)>) -> Vec<line::Line> {
     bundles.into_iter().flat_map(|(_, lines)| lines).collect()
 }
 
@@ -128,11 +128,11 @@ fn hash_base(pack: &Path) -> Result<String, journal::Error> {
 }
 
 /// Lines in each bundle, in file order. A torn end is not included.
-pub(crate) fn read_bundle_lines(
+pub(crate) fn read_lines_by_file(
     pack: &Path,
 ) -> Result<Vec<(String, Vec<line::Line>)>, journal::Error> {
     let mut out = Vec::new();
-    for (bundle, path) in list_bundles(pack)? {
+    for (bundle, path) in list(pack)? {
         let lines = read_one(&bundle, &path)?;
         out.push((bundle, lines));
     }
@@ -144,7 +144,7 @@ pub(crate) fn read_bundle_lines(
 pub(crate) fn read_one(bundle: &str, path: &Path) -> Result<Vec<line::Line>, journal::Error> {
     let mut cursor = Cursor::default();
     let mut lines = Vec::new();
-    for (at, (stored, check)) in read_bundle_texts(bundle, path)?.into_iter().enumerate() {
+    for (at, (stored, check)) in read_texts(bundle, path)?.into_iter().enumerate() {
         let mut line = decode_line(bundle, at, stored.trim_end(), &mut cursor)?;
         if let line::Line::Change(change) = &mut line {
             change.check = check;
@@ -156,7 +156,7 @@ pub(crate) fn read_one(bundle: &str, path: &Path) -> Result<Vec<line::Line>, jou
 
 /// The stored lines of the bundle `bundle` at `path`, each with its newline and its state check,
 /// which is empty in a closed bundle. A torn end is not included.
-pub(crate) fn read_bundle_texts(
+pub(crate) fn read_texts(
     bundle: &str,
     path: &Path,
 ) -> Result<Vec<(String, String)>, journal::Error> {
@@ -230,7 +230,7 @@ fn name_line_error(bundle: &str, cursor: &Cursor, at: usize, error: DecodeError)
 /// The open bundle, if there is one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn find_open(pack: &Path) -> Option<PathBuf> {
-    let files = list_bundles(pack).ok()?;
+    let files = list(pack).ok()?;
     let (bundle, path) = files.last()?;
     if bundle.ends_with(OPEN) {
         Some(path.clone())
@@ -253,7 +253,7 @@ pub(crate) fn read_trailing_checkpoint(path: &Path) -> Option<line::Checkpoint> 
 
 /// The checkpoint hash is already in `save.yaml`, so the bundle is complete.
 /// Until then it stays the open bundle and startup can still replay it.
-pub(crate) fn has_saved_checkpoint(pack: &Path, path: &Path) -> bool {
+fn has_saved_checkpoint(pack: &Path, path: &Path) -> bool {
     read_trailing_checkpoint(path)
         .is_some_and(|checkpoint| hashes_to(&pack.join(save::FILE), &checkpoint.state_hash))
 }
@@ -266,13 +266,13 @@ pub(crate) fn hashes_to(path: &Path, hash: &str) -> bool {
 /// Next append lands here. The file may not exist yet.
 /// An open bundle that already ends in a checkpoint the save has is skipped, so a gzip that did
 /// not finish cannot take the next round.
-pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
+pub(crate) fn build_next_path(pack: &Path) -> PathBuf {
     if let Some(path) = find_open(pack).filter(|path| !has_saved_checkpoint(pack, path)) {
         return path;
     }
-    let files = list_bundles(pack).unwrap_or_default();
+    let files = list(pack).unwrap_or_default();
     let index = files.last().map_or(0, |(bundle, _)| {
-        parse_bundle_index(bundle).unwrap_or(0).saturating_add(1)
+        parse_index(bundle).unwrap_or(0).saturating_add(1)
     });
     pack.join("state/journal")
         .join(format!("bundle-{index:04}{OPEN}"))
@@ -280,7 +280,7 @@ pub(crate) fn build_next_bundle_path(pack: &Path) -> PathBuf {
 
 /// The bundles under `state/journal`, in index order, a closed one over an open one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, journal::Error> {
+pub fn list(pack: &Path) -> Result<Vec<(String, PathBuf)>, journal::Error> {
     let dir = pack.join("state/journal");
     if !dir.is_dir() {
         return Ok(Vec::new());
@@ -298,7 +298,7 @@ pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, journal::Erro
         let entry = entry.map_err(|_| unreadable())?;
         let bundle = entry.file_name();
         let bundle = bundle.to_string_lossy().into_owned();
-        let Some(index) = parse_bundle_index(&bundle) else {
+        let Some(index) = parse_index(&bundle) else {
             continue;
         };
         let replace = match by_index.get(&index) {
@@ -312,7 +312,7 @@ pub fn list_bundles(pack: &Path) -> Result<Vec<(String, PathBuf)>, journal::Erro
     Ok(by_index.into_values().collect())
 }
 
-pub(crate) fn parse_bundle_index(bundle: &str) -> Option<u32> {
+pub(crate) fn parse_index(bundle: &str) -> Option<u32> {
     let rest = bundle.strip_prefix("bundle-")?;
     let digits = rest
         .strip_suffix(CLOSED)

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::replay::{self, stretch};
-use crate::store::bundle::{self, refs};
+use crate::store::bundle;
 use crate::store::journal::line;
 use crate::store::save;
 use crate::verifier;
@@ -37,10 +37,10 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
         return Err(replay::Error::Reason(Reason::NotInSpec));
     }
     let base = bundle::read_base(pack)?;
-    let bundles = bundle::read_bundle_lines(pack)?;
-    let journal_entries = bundle::flatten_bundles(bundles.clone());
-    if journal_entries.is_empty() && from.is_none() {
-        check_save(pack, &journal_entries, &base)?;
+    let bundles = bundle::read_lines_by_file(pack)?;
+    let lines = bundle::flatten(bundles.clone());
+    if lines.is_empty() && from.is_none() {
+        check_save(pack, &lines, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
             applied: 0,
@@ -59,11 +59,11 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
             &base
         }
     };
-    let report = replay::apply_journal(pack, &journal_entries, replay_base, None)
+    let report = replay::apply_journal(pack, &lines, replay_base, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
     if from.is_none() {
         check_bundle_starts(pack, &base, &bundles)?;
-        check_save(pack, &journal_entries, &base)?;
+        check_save(pack, &lines, &base)?;
     }
     let tip = save::parse_bytes(&report.now_yaml)?;
     let check_from_rev = if loader::hash(pack)? == tip.pack_rev {
@@ -74,21 +74,21 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     Ok(Report {
         state_rev: report.state_rev,
         applied: report.applied,
-        unplayed_rounds: stretch::find_round_span(&journal_entries, |line| {
+        unplayed_rounds: stretch::find_round_span(&lines, |line| {
             line.state_rev_after <= check_from_rev
         }),
-        unverified_rounds: read_unverified_rounds(pack, &journal_entries, &base)?,
+        unverified_rounds: read_unverified_rounds(pack, &lines, &base)?,
     })
 }
 
 /// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
 pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let base = bundle::read_base(pack)?;
-    let bundles = bundle::read_bundle_lines(pack)?;
+    let bundles = bundle::read_lines_by_file(pack)?;
     bundle::check_chain(&base, &bundles)?;
-    let journal_entries = bundle::flatten_bundles(bundles.clone());
+    let lines = bundle::flatten(bundles.clone());
     let Some((start, lines)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
-        check_save(pack, &journal_entries, &base)?;
+        check_save(pack, &lines, &base)?;
         return Ok(Report {
             state_rev: replay::parse_state_rev(&base)?,
             applied: 0,
@@ -99,13 +99,13 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
     let (bundle, _) = bundles.last().expect("bundle");
     let replayed = replay_bundle(&start, lines).map_err(|err| name_bundle(err, bundle));
     let end = check_bundle_end(pack, bundle, lines, replayed)?;
-    check_save(pack, &journal_entries, &base)?;
+    check_save(pack, &lines, &base)?;
     let tip = save::parse_bytes(&end)?;
     Ok(Report {
         state_rev: tip.state_rev,
         applied: lines.iter().filter(|line| line.changes_state()).count() as u64,
         unplayed_rounds: None,
-        unverified_rounds: read_unverified_rounds(pack, &journal_entries, &base)?,
+        unverified_rounds: read_unverified_rounds(pack, &lines, &base)?,
     })
 }
 
@@ -130,7 +130,7 @@ pub(crate) fn read_unverified_rounds(
     lines: &[line::Line],
     base: &[u8],
 ) -> Result<Option<(u64, u64)>, replay::Error> {
-    let verified_ref = refs::read_verified(pack)?;
+    let verified_ref = bundle::refs::read_verified(pack)?;
     let base = save::parse_bytes(base)?;
     let pack_rev = loader::hash(pack)?;
     Ok(stretch::find_unverified_rounds(

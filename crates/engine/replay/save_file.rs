@@ -8,7 +8,7 @@ use crate::ecs;
 use crate::game::Save;
 use crate::loader;
 use crate::pack_defs::PackDefs;
-use crate::store::bundle::{self, refs};
+use crate::store::bundle;
 use crate::store::journal::{self, line};
 use crate::store::save::{self, reconciliation};
 use crate::Reason;
@@ -63,7 +63,7 @@ pub(crate) fn read(pack: &Path) -> Result<Option<SaveFile>, Vec<Diagnostic>> {
         tip_pack_rev,
         has_later_migrate,
         has_later_line: open_lines.map(|_| has_later_line),
-        is_edit_of_latest_checkpoint: refs::is_edit_of_latest_checkpoint(
+        is_edit_of_latest_checkpoint: bundle::refs::is_edit_of_latest_checkpoint(
             pack,
             save.state_rev,
             &bytes,

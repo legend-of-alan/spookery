@@ -8,7 +8,7 @@ use super::{apply_line, Error};
 use crate::game::Save;
 use crate::loader;
 use crate::session;
-use crate::store::bundle::{self, refs};
+use crate::store::bundle;
 use crate::store::journal;
 use crate::store::journal::line;
 use crate::store::save;
@@ -31,7 +31,7 @@ pub(crate) fn build_verification<Lock>(
     if loader::hash(root)? != *pack_rev {
         return Ok(None);
     }
-    let verified_ref = refs::read_verified(root)?;
+    let verified_ref = bundle::refs::read_verified(root)?;
     let state_rev = session.world().state_rev;
     if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
         return Ok(None);
@@ -60,12 +60,12 @@ pub(crate) fn build_verification<Lock>(
     }))
 }
 
-/// Whether a stretch starts after `line`: it moved `pack_rev`, or it is the line
+/// Whether a stretch starts after `change`: it moved `pack_rev`, or it is the line
 /// `verified_ref` names.
-fn is_boundary(line: &line::Change, verified_ref: Option<&journal::refs::Verified>) -> bool {
-    line.get_pack_rev().is_some()
+fn is_boundary(change: &line::Change, verified_ref: Option<&journal::refs::Verified>) -> bool {
+    change.get_pack_rev().is_some()
         || verified_ref.is_some_and(|verified_ref| {
-            verified_ref.state_rev == line.state_rev_after && verified_ref.chain == line.chain
+            verified_ref.state_rev == change.state_rev_after && verified_ref.chain == change.chain
         })
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn find(
     let mut start_bytes: Option<Vec<u8>> = None;
     let mut is_past_start = true;
     let mut next_checkpoint_rev = None;
-    'bundles: for (bundle, path) in bundle::list_bundles(root)?.into_iter().rev() {
+    'bundles: for (bundle, path) in bundle::list(root)?.into_iter().rev() {
         for line in bundle::read_one(&bundle, &path)?.into_iter().rev() {
             let change = match &line {
                 line::Line::Change(change) => change,

@@ -216,27 +216,27 @@ pub(crate) fn encode(line: &line::Line, cursor: &mut Cursor) -> Result<String, R
                 state_hash: checkpoint.state_hash.clone(),
             });
         }
-        line::Line::Change(line) => {
-            if line.state_rev_before != cursor.state_rev {
+        line::Line::Change(change) => {
+            if change.state_rev_before != cursor.state_rev {
                 return Err(Reason::Schema);
             }
             let mut next = cursor.clone();
-            for round in &line.rounds {
+            for round in &change.rounds {
                 if round.round_index != next.round_index + 1 {
                     return Err(Reason::Schema);
                 }
                 next.round_index = round.round_index;
                 stored.rounds.push(encode_round(round, &mut next));
             }
-            stored.rows = line.diff.rows.clone();
-            for (key, derived) in derive_header(cursor, line.rounds.len()) {
+            stored.rows = change.diff.rows.clone();
+            for (key, derived) in derive_header(cursor, change.rounds.len()) {
                 if stored.rows.get(key) == Some(&serde_json::Value::from(derived)) {
                     stored.rows.remove(key);
                 }
             }
-            stored.entries = line.diff.entries.clone();
+            stored.entries = change.diff.entries.clone();
             *cursor = Cursor {
-                state_rev: line.state_rev_after,
+                state_rev: change.state_rev_after,
                 ..next
             };
         }
@@ -342,7 +342,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
                     .as_u64()
                     .ok_or("rows.round_index: not a number")?;
             }
-            let line = line::Change {
+            let change = line::Change {
                 state_rev_before: cursor.state_rev,
                 state_rev_after,
                 rounds,
@@ -358,7 +358,7 @@ fn read<D: Depth>(text: &str, cursor: &mut Cursor) -> Result<line::Line, DecodeE
                 state_rev: state_rev_after,
                 ..next
             };
-            line::Line::Change(line)
+            line::Line::Change(change)
         }
     };
     cursor.has_line = true;
@@ -494,10 +494,10 @@ mod tests {
             let (mut read, mut skimmed) = (Cursor::default(), Cursor::default());
             let mut write = read_start(text.lines().next().unwrap()).unwrap();
             for stored in text.lines() {
-                let entry = decode(stored, &mut read).unwrap();
+                let line = decode(stored, &mut read).unwrap();
                 skim(stored, &mut skimmed).unwrap();
                 assert_eq!(skimmed, read);
-                assert_eq!(encode(&entry, &mut write).unwrap(), stored);
+                assert_eq!(encode(&line, &mut write).unwrap(), stored);
             }
             assert_eq!(read, write);
         }

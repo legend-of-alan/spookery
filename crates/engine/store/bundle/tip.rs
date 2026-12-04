@@ -41,7 +41,7 @@ impl Tip {
 /// The tip the next line goes to: the open bundle's end, or a new bundle that starts at
 /// `state_rev` and `round_index`, after the chain the last bundle ends at.
 pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip, journal::Error> {
-    let path = store::bundle::build_next_bundle_path(pack);
+    let path = store::bundle::build_next_path(pack);
     if path.is_file() {
         let bundle = path
             .file_name()
@@ -67,7 +67,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
         }
     }
     let mut chain = None;
-    for (bundle, path) in store::bundle::list_bundles(pack)?.iter().rev() {
+    for (bundle, path) in store::bundle::list(pack)?.iter().rev() {
         if let Some(last) = store::bundle::read_one(bundle, path)?.last() {
             chain = Some(last.chain().to_string());
             break;

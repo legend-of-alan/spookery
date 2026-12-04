@@ -211,16 +211,16 @@ pub(crate) fn verify_every_round(
     rounds: usize,
 ) -> Result<Vec<line::Round>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
-    let entries = bundle::read_lines(pack)
+    let lines = bundle::read_lines(pack)
         .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
     let base = bundle::read_base(pack).map_err(|err| fail(err.to_string()))?;
-    replay::apply_journal(pack, &entries, &base, None).map_err(|err| fail(err.to_string()))?;
+    replay::apply_journal(pack, &lines, &base, None).map_err(|err| fail(err.to_string()))?;
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;
     let defs = loader::run(pack).map_err(|err| fail(format!("{err:?}")))?;
     let mut played = Vec::new();
     let mut keep = |round: &line::Round| played.push(round.clone());
-    verifier::run_with(&entries, base, Arc::new(defs), &mut keep)
+    verifier::run_with(&lines, base, Arc::new(defs), &mut keep)
         .map_err(|failure| fail(failure.to_string()))?;
     if played.len() != rounds {
         return Err(fail(format!(

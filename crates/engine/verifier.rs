@@ -83,43 +83,43 @@ pub(crate) fn run_with(
 ) -> Result<(), Failure> {
     let mut instance = game::Instance::new(save, defs);
     for line in lines {
-        let line::Line::Change(line) = line else {
+        let line::Line::Change(change) = line else {
             continue;
         };
         let fail = |round_index, detail: String| Failure {
-            state_rev: line.state_rev_after,
+            state_rev: change.state_rev_after,
             round_index,
             detail,
         };
-        if line.rounds.is_empty() {
+        if change.rounds.is_empty() {
             let (save, defs) = instance.into_parts();
             let save =
-                diff::apply(save, &line.diff).map_err(|code| fail(None, code.to_string()))?;
+                diff::apply(save, &change.diff).map_err(|code| fail(None, code.to_string()))?;
             instance = game::Instance::new(save, defs);
             continue;
         }
         let mut pending =
             line::Pending::new(instance.world()).map_err(|code| fail(None, code.to_string()))?;
-        for recorded in &line.rounds {
+        for recorded in &change.rounds {
             let round_index = Some(recorded.round_index);
             verify_round(&mut instance, &mut pending, recorded, on_round)
                 .map_err(|detail| fail(round_index, detail))?;
         }
         let built = pending.build_line(instance.world());
         let (replayed, _) = built.map_err(|code| fail(None, code.to_string()))?;
-        let keys = line.diff.rows.keys().chain(replayed.diff.rows.keys());
-        let get = |key: &&String| (line.diff.rows.get(*key), replayed.diff.rows.get(*key));
-        let last_round = line.rounds.last().map(|round| round.round_index);
+        let keys = change.diff.rows.keys().chain(replayed.diff.rows.keys());
+        let get = |key: &&String| (change.diff.rows.get(*key), replayed.diff.rows.get(*key));
+        let last_round = change.rounds.last().map(|round| round.round_index);
         if let Some(detail) = find_first_diff("row", keys, get) {
             return Err(fail(last_round, detail));
         }
-        let keys = line.diff.entries.keys().chain(replayed.diff.entries.keys());
+        let keys = change.diff.entries.keys().chain(replayed.diff.entries.keys());
         let get = |key: &&String| {
             let render = |entries: Option<&BTreeMap<String, serde_json::Value>>| {
                 entries.map(|entries| serde_json::Value::from_iter(entries.clone()))
             };
             (
-                render(line.diff.entries.get(*key)),
+                render(change.diff.entries.get(*key)),
                 render(replayed.diff.entries.get(*key)),
             )
         };

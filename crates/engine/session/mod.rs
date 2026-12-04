@@ -55,7 +55,7 @@ impl Session {
         store::commit_pending(&self.root, world, &mut self.pending, &write_guard)
     }
 
-    /// line::Line a verification that has run. One that passed writes `verified_ref.json`, and
+    /// Record a verification that has run. One that passed writes `verified_ref.json`, and
     /// one that failed leaves it and gives back what it did not reproduce.
     pub fn record_verification(
         &self,

@@ -80,15 +80,15 @@ pub mod journal {
     use std::fs;
     use std::path::{Path, PathBuf};
 
+    use crate::store::bundle::read_base;
     use crate::store::bundle::tip::{self, Tip};
-    use crate::store::bundle::{read_base, read_bundle_lines, read_bundle_texts};
     use crate::store::journal;
     use crate::store::journal::line;
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
     pub use crate::store::bundle::find_open as find_open_bundle;
-    pub use crate::store::bundle::{list_bundles, read_lines};
+    pub use crate::store::bundle::{list as list_bundles, read_lines};
     pub use crate::store::journal::bundle::{gunzip_bytes, gzip_bytes};
     pub use crate::store::journal::line::{find_latest_checkpoint, Line};
 
@@ -108,9 +108,9 @@ pub mod journal {
 
     /// The stored line for a line key such as `round-0001` or `migrate-0002`, without a newline.
     pub fn read_line_text(pack: &Path, key: &str) -> Result<String, journal::Error> {
-        for (bundle, path) in list_bundles(pack)? {
+        for (bundle, path) in crate::store::bundle::list(pack)? {
             let lines = crate::store::bundle::read_one(&bundle, &path)?;
-            let texts = read_bundle_texts(&bundle, &path)?;
+            let texts = crate::store::bundle::read_texts(&bundle, &path)?;
             for (line, (stored, _)) in lines.iter().zip(texts) {
                 if format_line_key(line) == key {
                     return Ok(stored.trim_end().to_string());
@@ -120,13 +120,13 @@ pub mod journal {
         Err(journal::Error::new(
             Path::new(key),
             Reason::Schema,
-            "the journal record is missing",
+            "the journal line is missing",
         ))
     }
 
     /// The bundle a logical line lives in, so a test can edit that line.
     pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, journal::Error> {
-        for (bundle, lines) in read_bundle_lines(pack)? {
+        for (bundle, lines) in crate::store::bundle::read_lines_by_file(pack)? {
             if lines.iter().any(|line| format_line_key(line) == key) {
                 return Ok(pack.join("state/journal").join(bundle));
             }
@@ -134,7 +134,7 @@ pub mod journal {
         Err(journal::Error::new(
             Path::new(key),
             Reason::Schema,
-            "the journal record is missing",
+            "the journal line is missing",
         ))
     }
 
@@ -192,7 +192,8 @@ pub mod journal {
     /// with the checks they had. A line whose text changes keeps its old check.
     pub fn edit_open_text(path: &Path, edit: impl FnOnce(String) -> String) {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        let lines = read_bundle_texts(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let lines = crate::store::bundle::read_texts(&bundle, path)
+            .unwrap_or_else(|err| panic!("{}", err.detail));
         let (text, checks): (Vec<String>, Vec<String>) = lines.into_iter().unzip();
         let edited = edit(text.concat());
         let (mut text, mut encoded) = (Vec::new(), Vec::new());
@@ -226,7 +227,7 @@ pub mod journal {
         let lines = crate::store::bundle::read_one(&bundle, path)
             .unwrap_or_else(|err| panic!("{}", err.detail));
         let state_hashes = list_state_hashes(pack, &lines);
-        let (first, _) = &read_bundle_texts(&bundle, path).unwrap()[0];
+        let (first, _) = &crate::store::bundle::read_texts(&bundle, path).unwrap()[0];
         let start =
             crate::store::journal::bundle::encoding::read_start(first.trim_end()).expect("a start");
         let mut tip = Tip::new(path.to_path_buf(), start);
@@ -248,7 +249,8 @@ pub mod journal {
     /// The stored text of the open bundle at `path`, as JSONL.
     pub fn read_open_text(path: &Path) -> String {
         let bundle = path.file_name().unwrap().to_string_lossy().to_string();
-        let lines = read_bundle_texts(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
+        let lines = crate::store::bundle::read_texts(&bundle, path)
+            .unwrap_or_else(|err| panic!("{}", err.detail));
         lines.into_iter().map(|(stored, _)| stored).collect()
     }
 

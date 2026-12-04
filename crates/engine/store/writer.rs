@@ -158,7 +158,7 @@ pub(crate) fn commit_migrate(
     Ok(())
 }
 
-/// line::Line that a verification passed through the line `verified_ref` names, under `write_guard`.
+/// Record that a verification passed through the line `verified_ref` names, under `write_guard`.
 pub(crate) fn write_verified_ref(
     root: &Path,
     verified_ref: &journal::refs::Verified,
@@ -245,7 +245,7 @@ fn store_checkpoint(
     if let Some(parent) = checkpoint_path.parent() {
         fs::create_dir_all(parent).map_err(refuse_io)?;
     }
-    write_atomic(&save_path, save_bytes)?;
+    save::file::write(root, save_bytes)?;
     write_atomic(&checkpoint_path, save_bytes)?;
     Ok(())
 }
@@ -315,7 +315,7 @@ mod tests {
         assert!(!root.join("state/journal/bundle-0000.jsonl.gz").is_file());
 
         play_round(&mut session, 2);
-        let bundles = crate::store::bundle::read_bundle_lines(&root).unwrap();
+        let bundles = crate::store::bundle::read_lines_by_file(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         for (bundle, lines) in &bundles {
             let checkpoints = lines
@@ -345,20 +345,20 @@ mod tests {
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         play_round(&mut session, 3);
-        let bundles = crate::store::bundle::read_bundle_lines(&root).unwrap();
+        let bundles = crate::store::bundle::read_lines_by_file(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
-        let (first_bundle, first_entries) = &bundles[0];
-        let (second_bundle, second_entries) = &bundles[1];
-        assert_eq!(count_checkpoints(first_entries), 1, "{first_bundle}");
-        assert_eq!(count_checkpoints(second_entries), 0, "{second_bundle}");
-        assert!(second_entries
+        let (first_bundle, first_lines) = &bundles[0];
+        let (second_bundle, second_lines) = &bundles[1];
+        assert_eq!(count_checkpoints(first_lines), 1, "{first_bundle}");
+        assert_eq!(count_checkpoints(second_lines), 0, "{second_bundle}");
+        assert!(second_lines
             .iter()
             .any(|line| { line.round_index() == Some(3) && line.changes_state() }));
         let saved = fs::read(root.join("state/save.yaml")).unwrap();
-        let kept = crate::store::journal::line::find_latest_checkpoint(first_entries).unwrap();
+        let kept = crate::store::journal::line::find_latest_checkpoint(first_lines).unwrap();
         assert_eq!(crate::hash::compute_blake2s_tagged(&saved), kept.state_hash);
-        let snap = crate::store::bundle::build_checkpoint_path(&root, kept.state_rev);
-        assert_eq!(fs::read(snap).unwrap(), saved);
+        let checkpoint_path = crate::store::bundle::build_checkpoint_path(&root, kept.state_rev);
+        assert_eq!(fs::read(checkpoint_path).unwrap(), saved);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -369,7 +369,7 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         play_round(&mut session, 1);
         let state_rev = session.world().state_rev;
-        let bundle_path = crate::store::bundle::build_next_bundle_path(&root);
+        let bundle_path = crate::store::bundle::build_next_path(&root);
         let bundle_bytes = fs::read(&bundle_path).unwrap();
 
         durability::injected_fault::arm(".frames");

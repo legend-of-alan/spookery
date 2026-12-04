@@ -297,7 +297,7 @@ fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
         .and_then(|file| file.to_str())
         .unwrap_or("bundle")
         .to_string();
-    let records = spookery_engine::testing::journal::read_bundle(&path);
+    let lines = spookery_engine::testing::journal::read_bundle(&path);
     let mut at = None;
     spookery_engine::testing::journal::edit_open_text(&path, |text| {
         let changed = change_payload(&text);
@@ -307,12 +307,12 @@ fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
         String::from_utf8(changed).unwrap()
     });
     let at = at.unwrap_or_else(|| panic!("no line holds world_time"));
-    let spookery_engine::testing::journal::Line::Change(line) = &records[at] else {
+    let spookery_engine::testing::journal::Line::Change(change) = &lines[at] else {
         panic!("{bundle} line {at} is not a change line");
     };
-    let round = line.rounds.last().map(|round| round.round_index);
+    let round = change.rounds.last().map(|round| round.round_index);
     let round = round.unwrap_or_else(|| panic!("{bundle} line {at} holds no round"));
-    let state_rev = line.state_rev_after;
+    let state_rev = change.state_rev_after;
     world.expected_stderr = format!("state_rev {state_rev} round {round}: state_hash differed");
 }
 
@@ -393,9 +393,9 @@ fn the_operator_rebuilds_the_save(world: &mut World) {
 #[then(expr = "the save hash matches the latest checkpoint")]
 fn the_save_hash_matches_the_latest_checkpoint(world: &mut World) {
     let pack = host::find_pack(world);
-    let entries = spookery_engine::testing::journal::read_lines(pack)
+    let lines = spookery_engine::testing::journal::read_lines(pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
-    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
+    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&lines)
         .unwrap_or_else(|| panic!("no checkpoint"));
     let save = fs::read(pack.join("state/save.yaml")).unwrap();
     assert_eq!(
@@ -433,9 +433,9 @@ fn the_save_is_kept(world: &mut World) {
 #[when(expr = "the checkpoint's save and snapshot are rolled back")]
 fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    let entries = spookery_engine::testing::journal::read_lines(&pack)
+    let lines = spookery_engine::testing::journal::read_lines(&pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
-    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&entries)
+    let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&lines)
         .unwrap_or_else(|| panic!("no checkpoint"));
     let snap = pack
         .join("state/checkpoints")

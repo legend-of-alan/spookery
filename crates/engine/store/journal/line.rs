@@ -281,8 +281,8 @@ pub(crate) fn build_checkpoint(round_index: u64, state_rev: u64, state_hash: &st
 }
 
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
-pub fn find_latest_checkpoint(entries: &[Line]) -> Option<&Checkpoint> {
-    entries.iter().rev().find_map(|entry| match entry {
+pub fn find_latest_checkpoint(lines: &[Line]) -> Option<&Checkpoint> {
+    lines.iter().rev().find_map(|line| match line {
         Line::Checkpoint(checkpoint) => Some(checkpoint),
         _ => None,
     })

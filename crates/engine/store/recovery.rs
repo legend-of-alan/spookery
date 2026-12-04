@@ -40,7 +40,7 @@ pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(),
 /// the save it stamps.
 fn close_one(root: &Path, bundle: &Path, checkpoint: &line::Checkpoint) -> Result<(), Reason> {
     let name = bundle.file_name().unwrap_or_default().to_string_lossy();
-    let lines = store::bundle::read_bundle_texts(&name, bundle).map_err(|error| error.reason)?;
+    let lines = store::bundle::read_texts(&name, bundle).map_err(|error| error.reason)?;
     let bytes: Vec<u8> = (lines.into_iter())
         .flat_map(|(stored, _)| stored.into_bytes())
         .collect();
@@ -90,8 +90,7 @@ fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
         let Some(file) = file.to_str() else {
             continue;
         };
-        if file.ends_with(store::bundle::OPEN) && store::bundle::parse_bundle_index(file).is_some()
-        {
+        if file.ends_with(store::bundle::OPEN) && store::bundle::parse_index(file).is_some() {
             bundles.push(entry.path());
         }
     }
