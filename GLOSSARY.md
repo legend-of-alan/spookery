@@ -252,6 +252,9 @@ _Avoid_: reject, deny, fail, detail
 **Reason**:
 Why something was refused or flagged.
 
+**Kind**:
+What category something is, as in `divergence::Kind`, where a **reason** says why something was refused or flagged. [Module-scoped names](docs/STYLE-GUIDE.md#module-scoped-names) says how to write it.
+
 **Code**:
 The number or enum that names a **reason**, never a string.
 
@@ -397,9 +400,3 @@ _Avoid_: search, locate, scan
 
 **Resolve**:
 Turn a name into an id.
-
-### Module-scoped names
-
-**Module-scoped name**:
-A type name written only with its module: `Kind`, `Args` and `Error`, as in `divergence::Kind`, `intent::Args` and `journal::Error`. Call sites write the module path, and a `use` brings in the module. `Kind` says what category something is, and **reason** says why something happened or failed, so a type takes the one that matches its job.
-_Avoid_: a bare `Kind`, `Args` or `Error` at a call site
