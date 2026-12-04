@@ -105,7 +105,7 @@ pub(crate) fn run_with(
             verify_round(&mut instance, &mut pending, recorded, on_round)
                 .map_err(|detail| fail(round_index, detail))?;
         }
-        let built = pending.build_line(instance.world());
+        let built = pending.build_change(instance.world());
         let (replayed, _) = built.map_err(|code| fail(None, code.to_string()))?;
         let keys = change.diff.rows.keys().chain(replayed.diff.rows.keys());
         let get = |key: &&String| (change.diff.rows.get(*key), replayed.diff.rows.get(*key));

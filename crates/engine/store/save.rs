@@ -7,8 +7,6 @@ use serde_saphyr::SerializerOptions;
 
 use crate::diagnostic::{self, diagnose_schema_tag, parse_file, Diagnostic};
 use crate::ecs;
-use crate::entity;
-use crate::game::component::Meter;
 use crate::game::{component, Save};
 use crate::Reason;
 
@@ -88,14 +86,6 @@ fn ensure_trailing_lf(mut text: String) -> String {
     }
     text.push('\n');
     text
-}
-
-/// Every meter the save lists, with the entity that holds it.
-fn list_saved_meters(
-    world: &ecs::World<Save>,
-) -> impl Iterator<Item = (&entity::Id, &str, &Meter)> {
-    let meters = world.reader().query::<&Meter>();
-    (meters.iter()).flat_map(|(_, meters)| meters.iter_with_id())
 }
 
 /// Every flag id the save lists, on any entity.

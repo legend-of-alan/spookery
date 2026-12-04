@@ -10,7 +10,7 @@ use crate::loader::lint::refuse_unknown_item;
 use crate::pack_defs::PackDefs;
 use crate::rules::{meter, modifier};
 
-use super::{list_saved_meters, FILE};
+use super::FILE;
 
 /// Check the save against the pack without changing it. Refuse a save that does not list the world
 /// in `entity_ids`, every id there the pack lacks and, before round 1, every id the pack defines
@@ -19,7 +19,7 @@ use super::{list_saved_meters, FILE};
 /// actor in a place or on a path that does not exist, every meter, item and wielded item the pack
 /// does not define, every meter outside its rules, every modifier the pack no longer gives that
 /// meter, and every empty id or zero count.
-pub(crate) fn run(
+pub(crate) fn check(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     has_round: bool,
@@ -282,4 +282,12 @@ pub(crate) fn find_added_meters(defs: &PackDefs, world: &ecs::World<Save>) -> Ve
         ));
     }
     added_meters
+}
+
+/// Every meter the save lists, with the entity that holds it.
+fn list_saved_meters(
+    world: &ecs::World<Save>,
+) -> impl Iterator<Item = (&entity::Id, &str, &Meter)> {
+    let meters = world.reader().query::<&Meter>();
+    (meters.iter()).flat_map(|(_, meters)| meters.iter_with_id())
 }

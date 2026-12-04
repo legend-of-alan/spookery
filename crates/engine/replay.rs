@@ -333,7 +333,7 @@ pub(crate) fn open_tip(root: &Path) -> Result<session::Session<()>, Error> {
     let (session, applied) = apply_open_lines(open(root)?)?;
     if applied {
         let has_round = store::bundle::has_round(root, session.world().round_index)?;
-        save::reconciliation::run(session.defs(), session.world(), has_round)?;
+        save::reconciliation::check(session.defs(), session.world(), has_round)?;
     }
     Ok(session)
 }

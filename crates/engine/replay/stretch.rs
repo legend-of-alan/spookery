@@ -83,8 +83,11 @@ pub(crate) fn find(
     let mut start_bytes: Option<Vec<u8>> = None;
     let mut is_past_start = true;
     let mut next_checkpoint_rev = None;
-    'bundles: for (bundle, path) in bundle::list(root)?.into_iter().rev() {
-        for line in bundle::read_one(&bundle, &path)?.into_iter().rev() {
+    'bundles: for (bundle_file, bundle_path) in bundle::list(root)?.into_iter().rev() {
+        for line in bundle::read_one(&bundle_file, &bundle_path)?
+            .into_iter()
+            .rev()
+        {
             let change = match &line {
                 line::Line::Change(change) => change,
                 line::Line::Checkpoint(checkpoint) if is_past_start => {

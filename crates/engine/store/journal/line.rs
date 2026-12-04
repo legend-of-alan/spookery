@@ -79,7 +79,7 @@ impl Pending {
 
     /// The line for `save`, which has played every round of it, and the header the next line
     /// starts from. The line is not stamped with a hash or a chain.
-    pub(crate) fn build_line(&self, save: &Save) -> Result<(Change, Rows), Reason> {
+    pub(crate) fn build_change(&self, save: &Save) -> Result<(Change, Rows), Reason> {
         let (diff, header) = diff::build(save, &self.changed_row_keys, &self.header)?;
         let rounds = self.rounds.clone();
         let change = Change {

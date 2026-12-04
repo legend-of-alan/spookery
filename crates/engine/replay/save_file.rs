@@ -76,7 +76,7 @@ pub(crate) fn read(pack: &Path) -> Result<Option<SaveFile>, Vec<Diagnostic>> {
 /// Checks `file` against `defs` and its facts, and gives its save back, or every diagnostic for
 /// it. A hand edit is refused unless a later migrate line accepted it. A checkpoint save is not
 /// the tip, so only a save that no line continues is checked against `defs`, through
-/// `reconciliation::run`, which checks a world against the pack alone.
+/// `reconciliation::check`, which checks a world against the pack alone.
 pub(crate) fn check(file: SaveFile, defs: Option<&PackDefs>) -> Result<Save, Vec<Diagnostic>> {
     let SaveFile {
         bytes,
@@ -126,7 +126,7 @@ pub(crate) fn check(file: SaveFile, defs: Option<&PackDefs>) -> Result<Save, Vec
             }
             true
         });
-        if let Err(more) = reconciliation::run(defs, &world, has_round) {
+        if let Err(more) = reconciliation::check(defs, &world, has_round) {
             diagnostics.extend(more);
         }
         save = world.into_inner();

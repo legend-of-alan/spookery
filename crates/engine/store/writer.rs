@@ -99,7 +99,7 @@ fn commit_line(
     warn_if_left_open(close_checkpointed(root, write_guard));
     let save_bytes = save::emit(world)?.into_bytes();
     let state_hash = compute_blake2s_tagged(&save_bytes);
-    let (change, header) = pending.build_line(world)?;
+    let (change, header) = pending.build_change(world)?;
     let round_index_before = world.round_index - change.rounds.len() as u64;
     let mut tip = tip::read(root, change.state_rev_before, round_index_before)
         .map_err(|error| error.reason)?;
@@ -172,8 +172,8 @@ fn is_checkpoint_due(every: u64, round_index: u64) -> bool {
     every > 0 && round_index > 0 && round_index.is_multiple_of(every)
 }
 
-/// Append `payload` to the bundle at `bundle_path`. The caller closed every checkpointed bundle before
-/// it read the tip.
+/// Append `payload` to the bundle at `bundle_path`. The caller closed every checkpointed bundle
+/// before it read the tip.
 fn append_to_bundle(
     root: &Path,
     bundle_path: &Path,

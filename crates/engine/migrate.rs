@@ -51,7 +51,7 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     world.bump_state_rev()?;
     migration::run(defs, &mut world, pack_rev.clone())?;
     let has_round = bundle::has_round(pack, world.round_index).map_err(|error| error.reason)?;
-    save::reconciliation::run(defs, &world, has_round)
+    save::reconciliation::check(defs, &world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let diff = diff::compare(&save_before, &world)?;
     let change = line::Change {
