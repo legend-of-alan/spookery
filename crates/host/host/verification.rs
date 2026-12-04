@@ -6,7 +6,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::mpsc::Receiver;
 use std::thread::JoinHandle;
 
-use spookery_engine::{startup, verifier};
+use spookery_engine::{startup, verifier, Divergence};
 
 use super::{Host, Request};
 
@@ -40,7 +40,7 @@ impl Host {
             return false;
         };
         match self.session.record_verification(verdict) {
-            Ok(Some(failure)) => self.report_verification_failure(&failure),
+            Ok(Some(divergence)) => self.report_verification_failure(&divergence),
             Ok(None) => return true,
             Err(code) => self.report_verification_not_run(code.as_str()),
         }
@@ -59,8 +59,8 @@ impl Host {
         }
     }
 
-    pub(super) fn report_verification_failure(&mut self, failure: &verifier::Failure) {
-        let _ = writeln!(self.out, "{failure}");
+    pub(super) fn report_verification_failure(&mut self, divergence: &Divergence) {
+        let _ = writeln!(self.out, "{}", divergence.render_live_report());
         let _ = self.out.flush();
     }
 

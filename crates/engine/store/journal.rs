@@ -1,5 +1,5 @@
-//! The journal's types: its lines, the bytes of a bundle, the two refs beside the bundles, and the
-//! error a journal file is refused with. It does no I/O. `store::bundle` reads the files, and
+//! The journal's types: its lines, the bytes of a bundle, the two refs beside the bundles, the
+//! error a journal file is refused with, and what a verification did not play the same way again. It does no I/O. `store::bundle` reads the files, and
 //! `store::writer` and `store::recovery` write them.
 
 use std::path::Path;
@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::Reason;
 
 pub(crate) mod bundle;
+pub(crate) mod divergence;
 pub(crate) mod line;
 pub(crate) mod refs;
 

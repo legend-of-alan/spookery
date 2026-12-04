@@ -112,7 +112,7 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
     }
     match crate::startup::close(&mut session) {
         Ok(None) => Ok(()),
-        Ok(Some(failure)) => Err(failure.to_string()),
+        Ok(Some(divergence)) => Err(divergence.to_string()),
         Err(err) => Err(err.to_string()),
     }
 }
@@ -221,7 +221,7 @@ pub(crate) fn verify_every_round(
     let mut played = Vec::new();
     let mut keep = |round: &line::Round| played.push(round.clone());
     verifier::run_with(&lines, base, Arc::new(defs), &mut keep)
-        .map_err(|failure| fail(failure.to_string()))?;
+        .map_err(|divergence| fail(divergence.to_string()))?;
     if played.len() != rounds {
         return Err(fail(format!(
             "played {rounds} rounds but verification played {} again",

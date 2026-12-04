@@ -9,6 +9,7 @@ use crate::pack_defs::PackDefs;
 use crate::round;
 use crate::round::stages::record;
 use crate::store::journal;
+use crate::store::journal::divergence::{self, Divergence};
 use crate::store::journal::line;
 use crate::store::save::diff;
 use crate::Reason;
@@ -27,7 +28,7 @@ impl Verification {
     /// Run the verification. It starts no thread and does no I/O.
     pub fn run(self) -> Verdict {
         Verdict {
-            failure: run(&self.lines, self.save, self.defs).err(),
+            divergence: run(&self.lines, self.save, self.defs).err(),
             reached_ref: self.reached_ref,
         }
     }
@@ -36,40 +37,13 @@ impl Verification {
 /// A verification that has run: the line it reaches, and what it did not reproduce, if anything.
 pub struct Verdict {
     pub(crate) reached_ref: journal::refs::Verified,
-    pub(crate) failure: Option<Failure>,
-}
-
-/// A recorded line or round verification did not reproduce: the line's `state_rev`, the
-/// round, and what differed. It displays as the line printed for whoever runs the pack.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Failure {
-    pub state_rev: u64,
-    pub round_index: Option<u64>,
-    pub detail: String,
-}
-
-impl std::fmt::Display for Failure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.round_index {
-            Some(round_index) => write!(
-                f,
-                "verification failed: state_rev {} round {round_index}",
-                self.state_rev
-            )?,
-            None => write!(
-                f,
-                "verification failed: state_rev {} change",
-                self.state_rev
-            )?,
-        }
-        write!(f, ": {}", self.detail)
-    }
+    pub(crate) divergence: Option<Divergence>,
 }
 
 /// Play each round of `lines`, which start at `save`, again under `defs`. Each round must show
 /// what its line records the hash of, and each line's rounds must change its rows. A line with no
 /// rounds, a migrate's, only has its rows put in. It starts no thread and does no I/O.
-pub(crate) fn run(lines: &[line::Line], save: Save, defs: Arc<PackDefs>) -> Result<(), Failure> {
+pub(crate) fn run(lines: &[line::Line], save: Save, defs: Arc<PackDefs>) -> Result<(), Divergence> {
     run_with(lines, save, defs, &mut |_| {})
 }
 
@@ -80,16 +54,14 @@ pub(crate) fn run_with(
     save: Save,
     defs: Arc<PackDefs>,
     on_round: &mut dyn FnMut(&line::Round),
-) -> Result<(), Failure> {
+) -> Result<(), Divergence> {
     let mut instance = game::Instance::new(save, defs);
     for line in lines {
         let line::Line::Change(change) = line else {
             continue;
         };
-        let fail = |round_index, detail: String| Failure {
-            state_rev: change.state_rev_after,
-            round_index,
-            detail,
+        let fail = |round_index, detail: String| {
+            divergence::build_for_line(change.state_rev_after, round_index, detail)
         };
         if change.rounds.is_empty() {
             let (save, defs) = instance.into_parts();

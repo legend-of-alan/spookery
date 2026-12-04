@@ -18,6 +18,7 @@ use crate::verifier;
 use crate::session;
 use crate::store;
 use crate::store::journal;
+use crate::store::journal::divergence::{self, Divergence};
 use crate::store::journal::line;
 use crate::store::lock;
 use crate::store::save;
@@ -30,96 +31,6 @@ pub struct Report {
     pub state_rev: u64,
     pub applied: u64,
     pub now_yaml: Vec<u8>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum DivergenceKind {
-    Change,
-    Round,
-    Checkpoint,
-    Save,
-    Journal,
-    Missing,
-}
-
-impl DivergenceKind {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Change => "change",
-            Self::Round => "round",
-            Self::Checkpoint => "checkpoint",
-            Self::Save => "save",
-            Self::Journal => "journal",
-            Self::Missing => "missing",
-        }
-    }
-}
-
-impl From<&line::Line> for DivergenceKind {
-    fn from(line: &line::Line) -> Self {
-        match line {
-            line::Line::Change(_) => Self::Change,
-            line::Line::Checkpoint(_) => Self::Checkpoint,
-        }
-    }
-}
-
-#[derive(Debug)]
-pub struct Divergence {
-    pub state_rev: u64,
-    pub kind: DivergenceKind,
-    pub round_index: Option<u64>,
-    pub detail: String,
-    pub replayed_bytes: Option<Vec<u8>>,
-    /// The first `save.yaml` line that differs from the replayed bytes.
-    pub save_line: Option<(u32, String)>,
-}
-
-impl Divergence {
-    fn new(
-        kind: DivergenceKind,
-        state_rev: u64,
-        round_index: Option<u64>,
-        detail: impl Into<String>,
-    ) -> Self {
-        Self {
-            state_rev,
-            kind,
-            round_index,
-            detail: detail.into(),
-            replayed_bytes: None,
-            save_line: None,
-        }
-    }
-
-    pub(crate) fn with_replayed_bytes(self, bytes: Vec<u8>) -> Self {
-        Self {
-            replayed_bytes: Some(bytes),
-            ..self
-        }
-    }
-}
-
-impl std::fmt::Display for Divergence {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "state_rev {} {}", self.state_rev, self.kind.as_str())?;
-        if let Some(round) = self.round_index {
-            write!(f, " {round}")?;
-        }
-        write!(f, ": {}", self.detail)?;
-        if let Some((line_no, line)) = &self.save_line {
-            write!(f, "\nsave.yaml:{line_no}: {line}")?;
-        }
-        Ok(())
-    }
-}
-
-impl std::error::Error for Divergence {}
-
-impl From<verifier::Failure> for Divergence {
-    fn from(failure: verifier::Failure) -> Self {
-        build_line_divergence(failure.state_rev, failure.round_index, failure.detail)
-    }
 }
 
 #[derive(Debug)]
@@ -172,46 +83,13 @@ impl From<crate::store::journal::Error> for Error {
             return Error::Reason(error.reason);
         }
         Divergence::new(
-            DivergenceKind::Journal,
+            divergence::Kind::Journal,
             0,
             None,
             format!("{}: {}", error.file_path, error.detail),
         )
         .into()
     }
-}
-
-/// A change line that did not replay as written.
-fn build_change_divergence(change: &line::Change, detail: impl Into<String>) -> Divergence {
-    let round_index = change.rounds.last().map(|round| round.round_index);
-    build_line_divergence(change.state_rev_after, round_index, detail)
-}
-
-/// A line at `state_rev` that did not replay as written: named by its round, when it has one.
-fn build_line_divergence(
-    state_rev: u64,
-    round_index: Option<u64>,
-    detail: impl Into<String>,
-) -> Divergence {
-    let kind = match round_index {
-        Some(_) => DivergenceKind::Round,
-        None => DivergenceKind::Change,
-    };
-    Divergence::new(kind, state_rev, round_index, detail)
-}
-
-/// A checkpoint whose hash no longer matches.
-pub(crate) fn build_checkpoint_divergence(
-    state_rev: u64,
-    round_index: u64,
-    detail: impl Into<String>,
-) -> Divergence {
-    Divergence::new(
-        DivergenceKind::Checkpoint,
-        state_rev,
-        Some(round_index),
-        detail,
-    )
 }
 
 /// Open the pack at the journal tip and write nothing, so the pack lock is not needed.
@@ -397,7 +275,7 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
     let base = store::bundle::read_base(root)?;
     let report = apply_journal(root, &lines, &base, Some(latest_checkpoint_ref.state_rev))?;
     if compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
-        return Err(build_checkpoint_divergence(
+        return Err(divergence::build_for_checkpoint(
             latest_checkpoint_ref.state_rev,
             latest_checkpoint_ref.round_index,
             "state hash differed",
@@ -470,7 +348,7 @@ fn check_sequence(lines: &[line::Line], cap: u64, base_bytes: &[u8]) -> Result<(
         if expected.is_some_and(|expected| before != expected) {
             let missing = expected.unwrap_or_default() + 1;
             return Err(Divergence::new(
-                DivergenceKind::Missing,
+                divergence::Kind::Missing,
                 missing,
                 None,
                 "no journal record",
@@ -500,15 +378,16 @@ pub(crate) fn apply_line(save: Save, line: &line::Line) -> Result<Save, Error> {
         line::Line::Change(change) => {
             if save.state_rev != change.state_rev_before {
                 let bytes = save::emit(&save)?.into_bytes();
-                return Err(build_change_divergence(change, "state_rev differed")
+                return Err(divergence::build_for_change(change, "state_rev differed")
                     .with_replayed_bytes(bytes)
                     .into());
             }
-            let now = diff::apply(save, &change.diff)
-                .map_err(|_| build_change_divergence(change, "the rows do not fit the save"))?;
+            let now = diff::apply(save, &change.diff).map_err(|_| {
+                divergence::build_for_change(change, "the rows do not fit the save")
+            })?;
             if now.state_rev != change.state_rev_after {
                 let written = save::emit(&now)?.into_bytes();
-                return Err(build_change_divergence(change, "state_rev differed")
+                return Err(divergence::build_for_change(change, "state_rev differed")
                     .with_replayed_bytes(written)
                     .into());
             }
@@ -516,7 +395,7 @@ pub(crate) fn apply_line(save: Save, line: &line::Line) -> Result<Save, Error> {
                 let written = save::emit(&now)?.into_bytes();
                 let state_hash = compute_blake2s_tagged(&written);
                 if journal::bundle::compute_check(&change.chain, &state_hash) != change.check {
-                    return Err(build_change_divergence(change, "state_hash differed")
+                    return Err(divergence::build_for_change(change, "state_hash differed")
                         .with_replayed_bytes(written)
                         .into());
                 }
@@ -526,7 +405,7 @@ pub(crate) fn apply_line(save: Save, line: &line::Line) -> Result<Save, Error> {
         line::Line::Checkpoint(checkpoint) => {
             let written = save::emit(&save)?.into_bytes();
             if compute_blake2s_tagged(&written) != checkpoint.state_hash {
-                return Err(build_checkpoint_divergence(
+                return Err(divergence::build_for_checkpoint(
                     checkpoint.state_rev,
                     checkpoint.round_index,
                     "state hash differed",

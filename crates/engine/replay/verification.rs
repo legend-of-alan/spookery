@@ -8,6 +8,7 @@ use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::replay::{self, stretch};
 use crate::store::bundle;
+use crate::store::journal::divergence::{self, Divergence};
 use crate::store::journal::line;
 use crate::store::save;
 use crate::verifier;
@@ -122,7 +123,7 @@ fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, replay::Error> {
     };
     let start_rev = stretch.save.state_rev;
     let defs = Arc::new(loader::run(pack)?);
-    (verifier::run(&stretch.lines, stretch.save, defs)).map_err(replay::Divergence::from)?;
+    verifier::run(&stretch.lines, stretch.save, defs)?;
     Ok(start_rev)
 }
 
@@ -159,8 +160,8 @@ fn check_bundle_starts<'j>(
             break;
         }
         let Some(checkpoint) = line::find_latest_checkpoint(lines) else {
-            return Err(replay::Divergence::new(
-                replay::DivergenceKind::Checkpoint,
+            return Err(Divergence::new(
+                divergence::Kind::Checkpoint,
                 0,
                 None,
                 format!("{bundle}: a closed bundle has no checkpoint"),
@@ -168,7 +169,7 @@ fn check_bundle_starts<'j>(
             .into());
         };
         let diverged = |detail: &str| {
-            replay::build_checkpoint_divergence(
+            divergence::build_for_checkpoint(
                 checkpoint.state_rev,
                 checkpoint.round_index,
                 format!("{bundle}: {detail}"),
@@ -196,7 +197,7 @@ fn check_bundle_end(
     if let Some(checkpoint) = line::find_latest_checkpoint(lines) {
         if compute_blake2s_tagged(&end) != checkpoint.state_hash {
             let detail = format!("{bundle}: state hash differed");
-            return Err(replay::build_checkpoint_divergence(
+            return Err(divergence::build_for_checkpoint(
                 checkpoint.state_rev,
                 checkpoint.round_index,
                 detail,
@@ -225,8 +226,8 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
     if lines.is_empty() {
         let canonical = save::emit(&save)?.into_bytes();
         if live != canonical {
-            let diverged = replay::Divergence::new(
-                replay::DivergenceKind::Save,
+            let diverged = Divergence::new(
+                divergence::Kind::Save,
                 save.state_rev,
                 None,
                 Reason::HandEdit.as_str(),
@@ -242,10 +243,10 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
             let checkpoint_bytes =
                 save::file::read_bytes(&bundle::build_checkpoint_path(pack, checkpoint.state_rev))
                     .ok();
-            let diverged = replay::Divergence {
+            let diverged = Divergence {
                 replayed_bytes: checkpoint_bytes,
-                ..replay::Divergence::new(
-                    replay::DivergenceKind::Save,
+                ..Divergence::new(
+                    divergence::Kind::Save,
                     checkpoint.state_rev,
                     Some(checkpoint.round_index),
                     "state hash differed",
@@ -254,8 +255,8 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
             return Err(set_first_diverged_line(diverged, &live));
         }
     } else if live != base {
-        let diverged = replay::Divergence::new(
-            replay::DivergenceKind::Save,
+        let diverged = Divergence::new(
+            divergence::Kind::Save,
             save.state_rev,
             None,
             "state hash differed",
@@ -269,7 +270,7 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), repl
 }
 
 /// Name the first line of `live` that differs from the replayed bytes.
-fn set_first_diverged_line(mut diverged: replay::Divergence, live: &[u8]) -> replay::Error {
+fn set_first_diverged_line(mut diverged: Divergence, live: &[u8]) -> replay::Error {
     diverged.save_line = diverged.replayed_bytes.as_deref().and_then(|replayed| {
         let live_text = std::str::from_utf8(live).ok()?;
         let replayed_text = std::str::from_utf8(replayed).ok()?;

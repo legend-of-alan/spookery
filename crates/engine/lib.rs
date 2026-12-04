@@ -45,5 +45,6 @@ pub use rules::perceive::View;
 pub use rules::visibility::RecipientLine;
 pub use session::Session;
 pub use spookery_protocol::Reason;
+pub use store::journal::divergence::{Divergence, Kind as DivergenceKind};
 pub use store::save::{emit as emit_save, parse as parse_save};
 pub use store::{lock, tape, PackGuard};

@@ -188,8 +188,8 @@ impl Host {
     /// pending line and verify the lines past the last verified one. Other requests are dropped.
     fn close(mut self, rx: &Receiver<Request>) -> Result<(), Error> {
         self.wait_for_verification(rx);
-        if let Some(failure) = startup::close(&mut self.session).map_err(Error::Reason)? {
-            self.report_verification_failure(&failure);
+        if let Some(divergence) = startup::close(&mut self.session).map_err(Error::Reason)? {
+            self.report_verification_failure(&divergence);
         }
         Ok(())
     }
