@@ -7,6 +7,7 @@ Feature: The host runs verification
     And "rowan" has waited once
     Then the host says verification failed at round 1
     And "rowan" has waited once
+    And the host has said once that verification failed at round 1
     When spook run stops and starts again
     Then the host says verification failed at round 1
 

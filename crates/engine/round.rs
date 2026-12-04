@@ -46,6 +46,13 @@ pub struct Output {
     pub commit: Option<store::Outcome>,
 }
 
+impl Output {
+    /// Whether this round committed a checkpoint.
+    pub fn has_checkpoint(&self) -> bool {
+        (self.commit.as_ref()).is_some_and(|commit| commit.checkpoint_committed)
+    }
+}
+
 /// Open a round on `world`, play its stages on `queue` with the PCs in `presence` present at
 /// `last_round_at`, and pass the round, its time and the queue to `record_stage`. `Err` rolls the world
 /// back to where the round opened, clock included. Either way the round closes.

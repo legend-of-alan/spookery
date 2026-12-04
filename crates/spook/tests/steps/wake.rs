@@ -1,4 +1,4 @@
-use cucumber::when;
+use cucumber::{then, when};
 use spookery_engine::testing::{read_act, replay_world};
 
 use std::fs;
@@ -166,4 +166,42 @@ async fn idle_is_off_and_the_gm_commits(world: &mut World) {
     let now = replay_world(&pack);
     assert_eq!(now.world_time, 1085);
     assert_eq!(now.round_index, 1);
+}
+
+/// A docks session with no claims that commits a checkpoint every round, served in this process,
+/// wakes one interval later and plays its idle rounds.
+#[when(expr = "a session with no claims and a checkpoint every round wakes past its interval")]
+async fn a_session_with_no_claims_and_a_checkpoint_every_round_wakes(world: &mut World) {
+    let pack = support::copy_pack("docks", "idle-checkpoint");
+    support::set_pack_rounds(&pack, "checkpoint_every", 1);
+    world.pack = Some(pack.clone());
+    host::serve_in_process(world, &pack).await;
+    advance_and_settle(world, INTERVAL).await;
+    assert_eq!(replay_world(&pack).round_index, 12);
+}
+
+/// `verified_ref.json` comes to name the save's round and `state_rev` while the host still runs.
+#[then(expr = "the host verifies up to the last idle round")]
+async fn the_host_verifies_up_to_the_last_idle_round(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    let now = replay_world(&pack);
+    let want = (now.round_index, now.state_rev);
+    let verified_ref_file = pack.join("state/journal/verified_ref.json");
+    host::poll_until("a verified ref at the last idle round", async || {
+        let Ok(text) = fs::read_to_string(&verified_ref_file) else {
+            return Err("no verified ref".to_string());
+        };
+        let verified: Value =
+            serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}\n{text}"));
+        let got = (
+            verified["round_index"].as_u64(),
+            verified["state_rev"].as_u64(),
+        );
+        if got == (Some(want.0), Some(want.1)) {
+            Ok(())
+        } else {
+            Err(text)
+        }
+    })
+    .await;
 }

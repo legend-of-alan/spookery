@@ -118,6 +118,13 @@ async fn the_host_says_verification_failed(world: &mut World, round_index: u64) 
     host::wait_until(world, &want, |text| text.contains(&want)).await;
 }
 
+#[then(expr = "the host has said once that verification failed at round {int}")]
+fn the_host_has_said_once_that_verification_failed(world: &mut World, round_index: u64) {
+    let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
+    let stdout = host::read_stdout(world);
+    assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
+}
+
 #[when(expr = "{string} waits {int} times, each round printed")]
 async fn waits_each_round_printed(world: &mut World, actor: String, count: usize) {
     for _ in 0..count {

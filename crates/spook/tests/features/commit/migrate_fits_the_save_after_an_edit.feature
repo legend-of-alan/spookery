@@ -136,6 +136,7 @@ Feature: Migrate fits the save after an edit
     And the operator runs migrate
     Then the command exits 0
     And the shop has 2 lamp oil
+    And the last change line records the shop's lamp oil at 2
     And spook verify passes
     When the operator runs quick verify
     Then the command exits 0

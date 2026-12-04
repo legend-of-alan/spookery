@@ -34,18 +34,21 @@ impl Session {
     }
 
     /// Play the rounds `downtime_hours` of downtime earn, with no player present. A short
-    /// downtime plays one. The first round plays any intents still queued.
-    pub fn play_idle(&mut self, wall: &str, downtime_hours: u64) -> Result<(), Reason> {
+    /// downtime plays one. The first round plays any intents still queued. Returns whether a
+    /// round committed a checkpoint.
+    pub fn play_idle(&mut self, wall: &str, downtime_hours: u64) -> Result<bool, Reason> {
         let rounds = if downtime_hours == 0 {
             1
         } else {
             count_idle_rounds(self.budget(), downtime_hours)?.max(1)
         };
         let empty = Presence::default();
+        let mut checkpoint_committed = false;
         for _ in 0..rounds {
-            self.commit_round(&empty, wall, false)?;
+            let output = self.commit_round(&empty, wall, false)?;
+            checkpoint_committed |= output.has_checkpoint();
         }
-        Ok(())
+        Ok(checkpoint_committed)
     }
 
     /// Keep playing while a present PC is still busy. It starts only when every

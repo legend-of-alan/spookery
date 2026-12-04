@@ -58,16 +58,14 @@ fn format_utc(now: DateTime<Utc>) -> String {
 }
 
 /// Plays the idle rounds when the last round is an interval old.
-/// Returns whether `world_time` advanced.
+/// Returns whether an idle round committed a checkpoint.
 pub(super) fn play_if_due(session: &mut spookery_engine::Session) -> Result<bool, Reason> {
     let now = Utc::now();
     let elapsed = count_elapsed_secs(&session.world().last_round_at, now)?;
     if elapsed < session.budget().round_every_real_seconds {
         return Ok(false);
     }
-    let before = session.world().world_time;
-    session.play_idle(&format_utc(now), elapsed / 3600)?;
-    Ok(session.world().world_time != before)
+    session.play_idle(&format_utc(now), elapsed / 3600)
 }
 
 #[cfg(test)]
