@@ -16,7 +16,7 @@ use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
 use crate::rules::expr;
 
-use super::rule_yaml::{
+use super::source::{
     ChangeYaml, CondYaml, CostYaml, CountsYaml, EffectYaml, ExprYaml, IfYaml, NoteYaml, RuleYaml,
     WhenYaml,
 };

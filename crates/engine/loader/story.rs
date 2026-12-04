@@ -13,7 +13,7 @@ use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::pack_files;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
-use crate::loader::rule_list::{self, rule_yaml::RuleYaml};
+use crate::loader::rule_list::{self, source::RuleYaml};
 
 const SCHEMA: &str = "story";
 

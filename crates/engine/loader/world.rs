@@ -8,7 +8,7 @@ use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::game::pack_defs;
 use crate::loader::refusal::{Diagnostics, FileText};
 use crate::loader::rule_list::compiler;
-use crate::loader::rule_list::rule_yaml::NoteYaml;
+use crate::loader::rule_list::source::NoteYaml;
 
 pub(super) const FILE: &str = "world/world.yaml";
 const SCHEMA: &str = "world";
