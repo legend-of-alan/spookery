@@ -265,7 +265,7 @@ pub(crate) fn read_digest(session: &session::Session<()>) -> Result<String, Reas
     journal::read_checked_records(root, &base).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
-        let stretch = stretch::find(root, None, &base).map_err(Reason::from)?;
+        let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
         let has_round = |lines: &[records::Record]| {
             (lines.iter()).any(
                 |line| matches!(line, records::Record::Change(line) if !line.rounds.is_empty()),

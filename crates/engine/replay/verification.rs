@@ -48,14 +48,18 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
             unverified_rounds: None,
         });
     }
-    let replay_base = match from {
-        Some(from) => journal::read_save(&from.join(save::FILE))?,
+    let from_save;
+    let replay_base: &[u8] = match from {
+        Some(from) => {
+            from_save = journal::read_save(&from.join(save::FILE))?;
+            &from_save
+        }
         None => {
             journal::check_chain(&base, &bundles)?;
-            base.clone()
+            &base
         }
     };
-    let report = replay::apply_journal(pack, &journal_entries, &replay_base, None)
+    let report = replay::apply_journal(pack, &journal_entries, replay_base, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
     if from.is_none() {
         check_bundle_starts(pack, &base, &bundles)?;
@@ -63,7 +67,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<Report, replay::Error> {
     }
     let tip = save::parse_bytes(&report.now_yaml)?;
     let check_from_rev = if loader::hash(pack)? == tip.pack_rev {
-        verify_rounds(pack, &replay_base)?
+        verify_rounds(pack, replay_base)?
     } else {
         u64::MAX
     };
@@ -113,7 +117,7 @@ pub fn run_quick(pack: &Path) -> Result<Report, replay::Error> {
 /// checkpoint comes before that line. Gives back the `state_rev` the verification started from, as
 /// the rounds up to it were not played again, or `u64::MAX` when no round is past that line.
 fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, replay::Error> {
-    let Some(stretch) = stretch::find(pack, None, base)? else {
+    let Some(stretch) = stretch::find(pack, None, Some(base))? else {
         return Ok(u64::MAX);
     };
     let start_rev = stretch.save.state_rev;
