@@ -107,7 +107,7 @@ A queued **verb** or habit.
 _Avoid_: proposal, order
 
 **Source**:
-Where an **intent** came from.
+Where an **intent** came from. The module `rule_list::source` uses the word in its other sense: a rule list's typed source form, its **Yaml** types.
 _Avoid_: origin
 
 **Stage**:
