@@ -4,22 +4,23 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::format::records::{self, PendingLine, RoundRecord};
-use crate::format::{self, rows};
 use crate::game::{self, Presence, Save};
 use crate::pack_defs::PackDefs;
 use crate::round;
 use crate::round::stages::record;
+use crate::store::journal;
+use crate::store::journal::line::{self, PendingLine, RoundRecord};
+use crate::store::save::diff;
 use crate::Reason;
 
 /// A verification to run: the lines past the last verified one, the save they start from, the defs
 /// to play them under, and the line it reaches. Building one reads the journal. Running it does no
 /// I/O, so it may run on any thread.
 pub struct Verification {
-    pub(crate) lines: Vec<records::Record>,
+    pub(crate) lines: Vec<line::Record>,
     pub(crate) save: Save,
     pub(crate) defs: Arc<PackDefs>,
-    pub(crate) reached_ref: format::VerifiedRef,
+    pub(crate) reached_ref: journal::refs::Verified,
 }
 
 impl Verification {
@@ -34,7 +35,7 @@ impl Verification {
 
 /// A verification that has run: the line it reaches, and what it did not reproduce, if anything.
 pub struct Verdict {
-    pub(crate) reached_ref: format::VerifiedRef,
+    pub(crate) reached_ref: journal::refs::Verified,
     pub(crate) failure: Option<Failure>,
 }
 
@@ -68,25 +69,21 @@ impl std::fmt::Display for Failure {
 /// Play each round of `lines`, which start at `save`, again under `defs`. Each round must show
 /// what its line records the hash of, and each line's rounds must change its rows. A line with no
 /// rounds, a migrate's, only has its rows put in. It starts no thread and does no I/O.
-pub(crate) fn run(
-    lines: &[records::Record],
-    save: Save,
-    defs: Arc<PackDefs>,
-) -> Result<(), Failure> {
+pub(crate) fn run(lines: &[line::Record], save: Save, defs: Arc<PackDefs>) -> Result<(), Failure> {
     run_with(lines, save, defs, &mut |_| {})
 }
 
 /// `run`, handing each round it plays again to `on_round` with what it showed, before the line
 /// keeps only the hash of it.
 pub(crate) fn run_with(
-    lines: &[records::Record],
+    lines: &[line::Record],
     save: Save,
     defs: Arc<PackDefs>,
     on_round: &mut dyn FnMut(&RoundRecord),
 ) -> Result<(), Failure> {
     let mut instance = game::Instance::new(save, defs);
     for line in lines {
-        let records::Record::Change(line) = line else {
+        let line::Record::Change(line) = line else {
             continue;
         };
         let fail = |round_index, detail: String| Failure {
@@ -96,7 +93,7 @@ pub(crate) fn run_with(
         };
         if line.rounds.is_empty() {
             let (save, defs) = instance.into_parts();
-            let save = rows::apply(save, &line.rows, &line.entries)
+            let save = diff::apply(save, &line.rows, &line.entries)
                 .map_err(|code| fail(None, code.to_string()))?;
             instance = game::Instance::new(save, defs);
             continue;

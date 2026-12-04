@@ -1,11 +1,11 @@
 //! What a round writes down.
 
-use crate::format::records::Step;
 use crate::game::change::Change;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
 use crate::rules::roll::{self, Roll};
+use crate::store::journal::line::Step;
 
 /// Everything a round writes down, in the order it happened. `record` consumes it.
 #[derive(Default)]

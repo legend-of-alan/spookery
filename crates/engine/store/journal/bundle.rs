@@ -2,13 +2,14 @@
 //! then the line deflated against the bundle text before it. A closed bundle is the gzip of its
 //! lines, without their checks, as the checkpoint that ends it proves them.
 
+pub(crate) mod encoding;
+
 use std::io::{Read, Write};
 
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
 
-use crate::format::line;
 use crate::Reason;
 
 /// The state check a line of the open bundle stores: the first 8 bytes of the Blake2s of its
@@ -52,7 +53,7 @@ pub(crate) fn encode_open_line(
     let len = (check.len() + data.len()) as u64;
     write_varint(
         &mut encoded,
-        len << 1 | u64::from(line::is_checkpoint(line)),
+        len << 1 | u64::from(encoding::is_checkpoint(line)),
     );
     encoded.extend(check);
     encoded.write_all(&data).map_err(|_| Reason::Schema)?;
@@ -78,7 +79,7 @@ pub(crate) fn decode_open_lines(bytes: &[u8]) -> Result<(Vec<(String, String)>, 
             .ok()
             .filter(|_| is_line)
             .ok_or_else(|| format!("line {}: it is not one line", lines.len() + 1))?;
-        if (mark & 1 == 1) != line::is_checkpoint(&line) {
+        if (mark & 1 == 1) != encoding::is_checkpoint(&line) {
             return Err(format!(
                 "line {}: its checkpoint mark is wrong",
                 lines.len() + 1

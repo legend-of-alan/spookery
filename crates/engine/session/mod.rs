@@ -14,7 +14,6 @@ use spookery_protocol::{CommandView, PlaceView};
 
 use crate::ecs;
 use crate::entity;
-use crate::format::{self, records};
 use crate::game;
 use crate::game::{component, Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
@@ -25,7 +24,9 @@ use crate::pack_defs::PackDefs;
 use crate::rules::context::Context;
 use crate::rules::gate;
 use crate::store;
+use crate::store::journal::line;
 use crate::store::lock::PackGuard;
+use crate::store::save;
 use crate::store::tape;
 use crate::verifier;
 use crate::Reason;
@@ -37,7 +38,7 @@ pub struct Session<Lock = crate::PackGuard> {
     root: PathBuf,
     instance: game::Instance,
     queue: Vec<Intent>,
-    pending: records::PendingLine,
+    pending: line::PendingLine,
     lock: Lock,
 }
 
@@ -317,7 +318,7 @@ impl Session<()> {
     pub(crate) fn from_parts(pack: &Path, save: Save, defs: Arc<PackDefs>) -> Result<Self, Reason> {
         Ok(Self {
             root: pack.to_path_buf(),
-            pending: records::PendingLine::new(&save)?,
+            pending: line::PendingLine::new(&save)?,
             instance: game::Instance::new(save, defs),
             queue: Vec::new(),
             lock: (),
@@ -351,7 +352,7 @@ impl Session<()> {
 /// Write `bytes` as `save.yaml`, under the pack lock `guard` holds.
 pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> Result<(), Reason> {
     let _write = store::lock::take_write(root, guard)?;
-    store::durability::write_atomic(&root.join(format::save::FILE), bytes)
+    save::file::write(root, bytes)
 }
 
 /// Commit a migrate's `record` for `world` as one change line, then put `restored_save` back in
@@ -359,7 +360,7 @@ pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> R
 pub(crate) fn commit_migrate(
     root: &Path,
     world: &ecs::World<Save>,
-    record: records::ChangeRecord,
+    record: line::ChangeRecord,
     restored_save: Option<&[u8]>,
     guard: &PackGuard,
 ) -> Result<(), Reason> {

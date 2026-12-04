@@ -1,11 +1,12 @@
 //! Save file, journal, session tape, pack lock, recovery, and the writer that commits the save and
 //! journal.
 
+pub(crate) mod bundle;
 pub(crate) mod durability;
 pub(crate) mod journal;
 pub mod lock;
 pub(crate) mod recovery;
-pub(crate) mod save_file;
+pub(crate) mod save;
 pub mod tape;
 mod writer;
 

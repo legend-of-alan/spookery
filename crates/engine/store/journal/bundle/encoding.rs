@@ -9,10 +9,10 @@
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 
-use crate::format::records::{ChangeRecord, CheckpointRecord, Record, RoundRecord};
-use crate::format::rows::{self, Rows};
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
+use crate::store::journal::line::{ChangeRecord, CheckpointRecord, Record, RoundRecord};
+use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
 /// Where a bundle has come to: the line after it starts at this `state_rev`, `round_index` and
@@ -98,8 +98,8 @@ struct EncodedRecord {
     rounds: Vec<EncodedRound>,
     #[serde(skip_serializing_if = "Rows::is_empty")]
     rows: Rows,
-    #[serde(skip_serializing_if = "rows::Entries::is_empty")]
-    entries: rows::Entries,
+    #[serde(skip_serializing_if = "diff::Entries::is_empty")]
+    entries: diff::Entries,
 }
 
 /// How much of a stored line a read builds. Each depth reads the same fields and moves the cursor
@@ -110,7 +110,7 @@ trait Depth {
     type Entries: DeserializeOwned + Default;
     type Intents: DeserializeOwned + Default;
     fn into_rows(rows: Self::Rows) -> Rows;
-    fn into_entries(entries: Self::Entries) -> rows::Entries;
+    fn into_entries(entries: Self::Entries) -> diff::Entries;
     fn into_intents(intents: Self::Intents) -> Vec<Intent>;
 }
 
@@ -119,12 +119,12 @@ struct FullDepth;
 
 impl Depth for FullDepth {
     type Rows = Rows;
-    type Entries = rows::Entries;
+    type Entries = diff::Entries;
     type Intents = Vec<Intent>;
     fn into_rows(rows: Rows) -> Rows {
         rows
     }
-    fn into_entries(entries: rows::Entries) -> rows::Entries {
+    fn into_entries(entries: diff::Entries) -> diff::Entries {
         entries
     }
     fn into_intents(intents: Vec<Intent>) -> Vec<Intent> {
@@ -155,8 +155,8 @@ impl Depth for HeaderDepth {
             .filter_map(|(key, value)| Some((key.to_string(), value?)))
             .collect()
     }
-    fn into_entries(_: IgnoredAny) -> rows::Entries {
-        rows::Entries::new()
+    fn into_entries(_: IgnoredAny) -> diff::Entries {
+        diff::Entries::new()
     }
     fn into_intents(_: IgnoredAny) -> Vec<Intent> {
         Vec::new()
@@ -194,7 +194,7 @@ struct DecodedRecord<D: Depth> {
 /// moves `cursor` past it. A record that does not follow `cursor` is `SCHEMA`.
 pub(crate) fn encode(record: &Record, cursor: &mut Cursor) -> Result<String, Reason> {
     let start = (!cursor.has_line).then(|| Start {
-        rules_rev: crate::format::RULES_REV,
+        rules_rev: crate::store::save::RULES_REV,
         state_rev: cursor.state_rev,
         round_index: cursor.round_index,
         chain: cursor.chain.clone(),
@@ -376,7 +376,7 @@ fn is_other_rules_rev(text: &str) -> bool {
         rules_rev: u64,
     }
     serde_json::from_str::<Probe>(text)
-        .is_ok_and(|probe| crate::format::check_rules_rev(probe.start.rules_rev).is_err())
+        .is_ok_and(|probe| crate::store::save::check_rules_rev(probe.start.rules_rev).is_err())
 }
 
 /// Start `cursor` at `start` when it has read no line, which only a bundle's first line states.
@@ -486,8 +486,8 @@ mod tests {
     #[test]
     fn each_golden_line_encodes_back_to_its_text_and_skims_to_where_decode_reaches() {
         for text in [
-            include_str!("../fixtures/round.jsonl"),
-            include_str!("../fixtures/migrate.json"),
+            include_str!("../../../fixtures/round.jsonl"),
+            include_str!("../../../fixtures/migrate.json"),
         ] {
             let (mut read, mut skimmed) = (Cursor::default(), Cursor::default());
             let mut write = read_start(text.lines().next().unwrap()).unwrap();
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn a_line_from_other_rules_or_out_of_place_in_its_bundle_is_refused() {
-        let rev = crate::format::RULES_REV;
+        let rev = crate::store::save::RULES_REV;
         let older = format!(
             r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0,"chain":""}}}}"#,
             rev - 1

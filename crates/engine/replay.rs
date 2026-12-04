@@ -2,6 +2,7 @@
 //! tip without writing, read the digest, verify the journal, and find the lines verification plays
 //! again.
 
+pub(crate) mod save_file;
 pub(crate) mod stretch;
 pub mod verification;
 
@@ -14,14 +15,14 @@ use crate::hash::compute_blake2s_tagged;
 use crate::loader;
 use crate::verifier;
 
-use crate::format::bundle;
-use crate::format::records::{self, ChangeRecord};
-use crate::format::rows;
-use crate::format::save;
 use crate::session;
-use crate::store::journal::{self, refs};
+use crate::store;
+use crate::store::bundle::refs;
+use crate::store::journal;
+use crate::store::journal::line::{self, ChangeRecord};
 use crate::store::lock;
-use crate::store::save_file;
+use crate::store::save;
+use crate::store::save::diff;
 use crate::Reason;
 
 #[derive(Debug)]
@@ -55,11 +56,11 @@ impl DivergenceKind {
     }
 }
 
-impl From<&records::Record> for DivergenceKind {
-    fn from(record: &records::Record) -> Self {
+impl From<&line::Record> for DivergenceKind {
+    fn from(record: &line::Record) -> Self {
         match record {
-            records::Record::Change(_) => Self::Change,
-            records::Record::Checkpoint(_) => Self::Checkpoint,
+            line::Record::Change(_) => Self::Change,
+            line::Record::Checkpoint(_) => Self::Checkpoint,
         }
     }
 }
@@ -166,8 +167,8 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<crate::format::JournalError> for Error {
-    fn from(error: crate::format::JournalError) -> Self {
+impl From<crate::store::journal::Error> for Error {
+    fn from(error: crate::store::journal::Error) -> Self {
         if error.reason != Reason::JournalDiverged {
             return Error::Reason(error.reason);
         }
@@ -241,7 +242,7 @@ pub fn peek_digest(root: &Path) -> Result<String, Reason> {
 /// later `state_rev`, so a live host cannot race a verify.
 pub(crate) fn apply_journal(
     pack: &Path,
-    records: &[records::Record],
+    records: &[line::Record],
     base: &[u8],
     until: Option<u64>,
 ) -> Result<Report, Error> {
@@ -253,7 +254,7 @@ pub(crate) fn apply_journal(
     let until_state_rev = until.unwrap_or_else(|| {
         records
             .iter()
-            .map(records::Record::state_rev_after)
+            .map(line::Record::state_rev_after)
             .max()
             .unwrap_or(base_rev)
     });
@@ -290,7 +291,7 @@ pub(crate) fn open(root: &Path) -> Result<session::Session<()>, Error> {
     }
     let file = save_file::read(root)?.ok_or(Reason::NotInSpec)?;
     let defs = Arc::new(loader::run(root)?);
-    let save = save::check_file(file.save, &file.bytes, Some(&defs), file.facts)?;
+    let save = save_file::check(file, Some(&defs))?;
     Ok(session::Session::from_parts(root, save, defs)?)
 }
 
@@ -301,19 +302,18 @@ pub(crate) fn open(root: &Path) -> Result<session::Session<()>, Error> {
 /// a round plays differently from its line, it lists the meter rows only.
 fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
     let root = session.root();
-    let base = journal::read_base(root)?;
-    journal::read_checked_records(root, &base).map_err(|error| error.reason)?;
+    let base = store::bundle::read_base(root)?;
+    store::bundle::read_checked_records(root, &base).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
         let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
-        let has_round = |lines: &[records::Record]| {
-            (lines.iter()).any(
-                |line| matches!(line, records::Record::Change(line) if !line.rounds.is_empty()),
-            )
+        let has_round = |lines: &[line::Record]| {
+            (lines.iter())
+                .any(|line| matches!(line, line::Record::Change(line) if !line.rounds.is_empty()))
         };
         if let Some(stretch) = stretch.filter(|stretch| has_round(&stretch.lines)) {
             let defs = Arc::clone(session.defs());
-            let mut keep = |round: &records::RoundRecord| {
+            let mut keep = |round: &line::RoundRecord| {
                 let effects = round.effects.iter().cloned();
                 played.extend(effects.map(|effect| (round.round_index, effect)));
             };
@@ -333,8 +333,8 @@ fn read_digest(session: &session::Session<()>) -> Result<String, Reason> {
 pub(crate) fn open_tip(root: &Path) -> Result<session::Session<()>, Error> {
     let (session, applied) = apply_open_records(open(root)?)?;
     if applied {
-        let has_round = journal::has_round(root, session.world().round_index)?;
-        save::check::run(session.defs(), session.world(), has_round)?;
+        let has_round = store::bundle::has_round(root, session.world().round_index)?;
+        save::reconciliation::run(session.defs(), session.world(), has_round)?;
     }
     Ok(session)
 }
@@ -342,19 +342,19 @@ pub(crate) fn open_tip(root: &Path) -> Result<session::Session<()>, Error> {
 /// The save in `save.yaml` when it has no dice seed and the journal is still empty. `None` when
 /// it has a seed, or the journal has a checkpoint or an open bundle.
 pub(crate) fn read_unseeded_save(root: &Path) -> Result<Option<Save>, Error> {
-    if refs::read_latest_checkpoint_ref(root)?.is_some()
-        || journal::find_open_bundle(root).is_some()
+    if refs::read_latest_checkpoint(root)?.is_some()
+        || store::bundle::find_open_bundle(root).is_some()
     {
         return Ok(None);
     }
-    let file_save = save::parse_bytes(&journal::read_save(&root.join(save::FILE))?)?;
+    let file_save = save::parse_bytes(&save::file::read_bytes(&root.join(save::FILE))?)?;
     Ok(file_save.seed.is_empty().then_some(file_save))
 }
 
 /// The journal tip in memory and unchecked: the session on `save.yaml`, which holds the latest
 /// checkpoint, with the open bundle's records past it put in.
 pub(crate) fn open_tip_unchecked(root: &Path) -> Result<session::Session<()>, Error> {
-    let bytes = journal::read_save(&root.join(save::FILE))?;
+    let bytes = save::file::read_bytes(&root.join(save::FILE))?;
     let defs = Arc::new(loader::run(root)?);
     let session = session::Session::from_parts(root, save::parse_bytes(&bytes)?, defs)?;
     Ok(apply_open_records(session)?.0)
@@ -365,10 +365,10 @@ pub(crate) fn open_tip_unchecked(root: &Path) -> Result<session::Session<()>, Er
 /// is in it with the migrate line already written. `None` when the journal has no checkpoint,
 /// `save.yaml` hashes to it, or `save.yaml` is a hand edit, which stays.
 pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
-    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint_ref(root)? else {
+    let Some(latest_checkpoint_ref) = refs::read_latest_checkpoint(root)? else {
         return Ok(None);
     };
-    match journal::read_save(&root.join(save::FILE)) {
+    match save::file::read_bytes(&root.join(save::FILE)) {
         Ok(bytes) => {
             if compute_blake2s_tagged(&bytes) == latest_checkpoint_ref.state_hash {
                 return Ok(None);
@@ -394,8 +394,8 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
         Err(Reason::NotInSpec) => {}
         Err(reason) => return Err(reason.into()),
     }
-    let records = journal::read_records(root)?;
-    let base = journal::read_base(root)?;
+    let records = store::bundle::read_records(root)?;
+    let base = store::bundle::read_base(root)?;
     let report = apply_journal(root, &records, &base, Some(latest_checkpoint_ref.state_rev))?;
     if compute_blake2s_tagged(&report.now_yaml) != latest_checkpoint_ref.state_hash {
         return Err(build_checkpoint_divergence(
@@ -414,9 +414,9 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, Error> {
 /// came before it put the checkpoint back. Putting that line's rows in gives the same save from
 /// `text` as from the checkpoint.
 fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, Error> {
-    let records = journal::read_records(root)?;
+    let records = store::bundle::read_records(root)?;
     let migrate_line = records.iter().find_map(|record| match record {
-        records::Record::Change(line)
+        line::Record::Change(line)
             if line.state_rev_before == state_rev && line.rounds.is_empty() =>
         {
             Some(line)
@@ -426,12 +426,13 @@ fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, E
     let Some(migrate_line) = migrate_line else {
         return Ok(false);
     };
-    let Ok(bytes) = journal::read_save(&journal::build_checkpoint_path(root, state_rev)) else {
+    let Ok(bytes) = save::file::read_bytes(&store::bundle::build_checkpoint_path(root, state_rev))
+    else {
         return Ok(false);
     };
     let checkpoint = save::parse_bytes(&bytes)?;
     let put_in = |save: Save| {
-        let save = rows::apply(save, &migrate_line.rows, &migrate_line.entries).ok()?;
+        let save = diff::apply(save, &migrate_line.rows, &migrate_line.entries).ok()?;
         save::emit(&save).ok()
     };
     Ok(put_in(checkpoint).is_some_and(|from_checkpoint| {
@@ -444,7 +445,7 @@ fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, E
 fn apply_open_records(
     session: session::Session<()>,
 ) -> Result<(session::Session<()>, bool), Error> {
-    let records = journal::read_open_records(session.root())?;
+    let records = store::bundle::read_open_records(session.root())?;
     let root = session.root().to_path_buf();
     let (mut now, defs) = session.into_instance().into_parts();
     let base_rev = now.state_rev;
@@ -460,8 +461,8 @@ fn apply_open_records(
 }
 
 /// Each line that moves `state_rev` up to `cap` follows the one before it, with no gap.
-fn check_sequence(records: &[records::Record], cap: u64, base_bytes: &[u8]) -> Result<(), Error> {
-    let mut changes: Vec<&records::Record> = (records.iter())
+fn check_sequence(records: &[line::Record], cap: u64, base_bytes: &[u8]) -> Result<(), Error> {
+    let mut changes: Vec<&line::Record> = (records.iter())
         .filter(|record| record.changes_state() && record.state_rev_after() <= cap)
         .collect();
     changes.sort_by_key(|record| record.state_rev_after());
@@ -497,16 +498,16 @@ fn check_sequence(records: &[records::Record], cap: u64, base_bytes: &[u8]) -> R
 
 /// `save` with `record` replayed: a change line's rows put in and its `state_rev` checked, and on a
 /// line of the open bundle its state check, or a checkpoint's hash checked. No rule runs.
-pub(crate) fn apply_record(save: Save, record: &records::Record) -> Result<Save, Error> {
+pub(crate) fn apply_record(save: Save, record: &line::Record) -> Result<Save, Error> {
     match record {
-        records::Record::Change(record) => {
+        line::Record::Change(record) => {
             if save.state_rev != record.state_rev_before {
                 let bytes = save::emit(&save)?.into_bytes();
                 return Err(build_change_divergence(record, "state_rev differed")
                     .with_replayed_bytes(bytes)
                     .into());
             }
-            let now = rows::apply(save, &record.rows, &record.entries)
+            let now = diff::apply(save, &record.rows, &record.entries)
                 .map_err(|_| build_change_divergence(record, "the rows do not fit the save"))?;
             if now.state_rev != record.state_rev_after {
                 let written = save::emit(&now)?.into_bytes();
@@ -517,7 +518,7 @@ pub(crate) fn apply_record(save: Save, record: &records::Record) -> Result<Save,
             if !record.check.is_empty() {
                 let written = save::emit(&now)?.into_bytes();
                 let state_hash = compute_blake2s_tagged(&written);
-                if bundle::compute_check(&record.chain, &state_hash) != record.check {
+                if journal::bundle::compute_check(&record.chain, &state_hash) != record.check {
                     return Err(build_change_divergence(record, "state_hash differed")
                         .with_replayed_bytes(written)
                         .into());
@@ -525,7 +526,7 @@ pub(crate) fn apply_record(save: Save, record: &records::Record) -> Result<Save,
             }
             Ok(now)
         }
-        records::Record::Checkpoint(record) => {
+        line::Record::Checkpoint(record) => {
             let written = save::emit(&save)?.into_bytes();
             if compute_blake2s_tagged(&written) != record.state_hash {
                 return Err(build_checkpoint_divergence(

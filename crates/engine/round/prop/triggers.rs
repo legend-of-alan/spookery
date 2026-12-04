@@ -27,9 +27,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::entity;
-use crate::format::records::{RoundRecord, Step};
 use crate::replay;
 use crate::rules::effect;
+use crate::store::journal::line::{RoundRecord, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
 

@@ -8,14 +8,14 @@ use std::sync::Arc;
 use crate::diagnostic;
 use crate::ecs;
 use crate::entity;
-use crate::format::records::RoundRecord;
-use crate::format::save;
 use crate::game::{component, Presence, Save};
 use crate::intent::Target;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::travel::list_visible_exits;
 use crate::session;
-use crate::store::journal;
+use crate::store::bundle;
+use crate::store::journal::line::RoundRecord;
+use crate::store::save;
 use crate::testing::edit_save;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed, TestCaseError};
@@ -211,9 +211,9 @@ pub(crate) fn verify_every_round(
     rounds: usize,
 ) -> Result<Vec<RoundRecord>, TestCaseError> {
     let fail = |detail: String| TestCaseError::fail(detail);
-    let entries = journal::read_records(pack)
+    let entries = bundle::read_records(pack)
         .map_err(|error| fail(format!("{}: {}", error.file_path, error.detail)))?;
-    let base = journal::read_base(pack).map_err(|err| fail(err.to_string()))?;
+    let base = bundle::read_base(pack).map_err(|err| fail(err.to_string()))?;
     replay::apply_journal(pack, &entries, &base, None).map_err(|err| fail(err.to_string()))?;
     let base =
         save::parse_bytes(&base).map_err(|err| fail(diagnostic::find_reason(&err).to_string()))?;

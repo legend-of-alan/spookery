@@ -68,8 +68,8 @@ pub fn is_busy(world: &ecs::World<Save>, actor_id: &str) -> bool {
 pub fn lock_write(session: &crate::session::Session) -> Result<WriteGuard, crate::Reason> {
     crate::store::lock::take_write(session.root(), session.lock())
 }
-pub use crate::format::RULES_REV;
 pub use crate::store::lock::set_read_wait_handler;
+pub use crate::store::save::RULES_REV;
 
 /// A second handle on the lock file, like the copy a spawned child holds until it execs.
 pub fn clone_lock_file(session: &crate::session::Session) -> std::fs::File {
@@ -80,17 +80,17 @@ pub mod journal {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use crate::format;
-    use crate::store::journal::tip::{self, Tip};
-    use crate::store::journal::{
+    use crate::store::bundle::tip::{self, Tip};
+    use crate::store::bundle::{
         read_base, read_bundle_lines, read_bundle_records, read_one_bundle,
     };
+    use crate::store::journal;
     use crate::Reason;
 
-    pub use crate::format::bundle::{gunzip_bytes, gzip_bytes};
-    pub use crate::format::records::{find_latest_checkpoint, Record};
     pub use crate::hash::compute_blake2s_tagged;
-    pub use crate::store::journal::{find_open_bundle, list_bundles, read_records};
+    pub use crate::store::bundle::{find_open_bundle, list_bundles, read_records};
+    pub use crate::store::journal::bundle::{gunzip_bytes, gzip_bytes};
+    pub use crate::store::journal::line::{find_latest_checkpoint, Record};
 
     /// Keys of every round record, such as `round-0001`, in order.
     pub fn list_round_keys(pack: &Path) -> Vec<String> {
@@ -107,7 +107,7 @@ pub mod journal {
     }
 
     /// The stored line for a record key such as `round-0001` or `migrate-0002`, without a newline.
-    pub fn read_record_line(pack: &Path, key: &str) -> Result<String, format::JournalError> {
+    pub fn read_record_line(pack: &Path, key: &str) -> Result<String, journal::Error> {
         for (bundle, path) in list_bundles(pack)? {
             let records = read_one_bundle(&bundle, &path)?;
             let lines = read_bundle_lines(&bundle, &path)?;
@@ -117,7 +117,7 @@ pub mod journal {
                 }
             }
         }
-        Err(format::JournalError::new(
+        Err(journal::Error::new(
             Path::new(key),
             Reason::Schema,
             "the journal record is missing",
@@ -125,7 +125,7 @@ pub mod journal {
     }
 
     /// The bundle a logical record lives in, so a test can edit that line.
-    pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, format::JournalError> {
+    pub fn find_bundle(pack: &Path, key: &str) -> Result<PathBuf, journal::Error> {
         for (bundle, records) in read_bundle_records(pack)? {
             if records
                 .iter()
@@ -134,7 +134,7 @@ pub mod journal {
                 return Ok(pack.join("state/journal").join(bundle));
             }
         }
-        Err(format::JournalError::new(
+        Err(journal::Error::new(
             Path::new(key),
             Reason::Schema,
             "the journal record is missing",
@@ -197,7 +197,7 @@ pub mod journal {
         let edited = edit(text.concat());
         let (mut text, mut encoded) = (Vec::new(), Vec::new());
         for (stored, check) in edited.split_inclusive('\n').zip(checks) {
-            let line = crate::format::bundle::encode_open_line(&mut text, stored, &check);
+            let line = crate::store::journal::bundle::encode_open_line(&mut text, stored, &check);
             encoded.extend(line.unwrap());
         }
         fs::write(path, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
@@ -209,7 +209,7 @@ pub mod journal {
         let encoded = commit_bundle_again(pack, path, |_| {});
         let bundle = path.file_name().unwrap().to_string_lossy();
         let open = path.with_file_name(
-            bundle.replace(crate::store::journal::CLOSED, crate::store::journal::OPEN),
+            bundle.replace(crate::store::bundle::CLOSED, crate::store::bundle::OPEN),
         );
         fs::write(&open, encoded).unwrap_or_else(|err| panic!("write bundle: {err}"));
         open
@@ -222,7 +222,8 @@ pub mod journal {
         let records = read_one_bundle(&bundle, path).unwrap_or_else(|err| panic!("{}", err.detail));
         let state_hashes = list_state_hashes(pack, &records);
         let (first, _) = &read_bundle_lines(&bundle, path).unwrap()[0];
-        let start = crate::format::line::read_start(first.trim_end()).expect("a start");
+        let start =
+            crate::store::journal::bundle::encoding::read_start(first.trim_end()).expect("a start");
         let mut tip = Tip::new(path.to_path_buf(), start);
         let mut encoded = Vec::new();
         for (mut record, state_hash) in records.into_iter().zip(state_hashes) {
@@ -249,15 +250,16 @@ pub mod journal {
     /// The save hash each of `records` was committed with, by replaying the journal's rows from
     /// the base.
     fn list_state_hashes(pack: &Path, records: &[Record]) -> Vec<String> {
-        let mut save = crate::format::save::parse_bytes(&read_base(pack).unwrap()).unwrap();
+        let mut save = crate::store::save::parse_bytes(&read_base(pack).unwrap()).unwrap();
         let mut by_chain = std::collections::BTreeMap::new();
         for record in read_records(pack).unwrap() {
             if let Record::Change(line) = &record {
                 if line.state_rev_after > save.state_rev {
-                    save = crate::format::rows::apply(save, &line.rows, &line.entries).unwrap();
+                    save =
+                        crate::store::save::diff::apply(save, &line.rows, &line.entries).unwrap();
                 }
             }
-            let yaml = crate::format::save::emit(&save).unwrap();
+            let yaml = crate::store::save::emit(&save).unwrap();
             by_chain.insert(
                 record.chain().to_string(),
                 compute_blake2s_tagged(yaml.as_bytes()),
@@ -310,10 +312,10 @@ pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let pack = create_fresh_dir(label);
     copy_dir(&manifest.join("../../tests/packs").join(dir), &pack);
-    let text = fs::read_to_string(pack.join(crate::format::save::FILE))
+    let text = fs::read_to_string(pack.join(crate::store::save::FILE))
         .unwrap_or_else(|err| panic!("read {dir} save: {err}"));
     let mut save =
-        crate::format::save::parse(&text).unwrap_or_else(|err| panic!("load {dir} save: {err:?}"));
+        crate::store::save::parse(&text).unwrap_or_else(|err| panic!("load {dir} save: {err:?}"));
     save.seed.clone_from(&save.world_id);
     write_save(&pack, &save);
     pack
@@ -322,8 +324,8 @@ pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
 /// The docks test pack's defs, and its save.
 pub fn load_docks() -> (PackDefs, Save) {
     let docks_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
-    let text = fs::read_to_string(docks_dir.join(crate::format::save::FILE)).expect("the save");
-    let save = crate::format::save::parse(&text).expect("the save reads");
+    let text = fs::read_to_string(docks_dir.join(crate::store::save::FILE)).expect("the save");
+    let save = crate::store::save::parse(&text).expect("the save reads");
     (crate::loader::run(&docks_dir).expect("the defs load"), save)
 }
 
@@ -355,8 +357,8 @@ pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
 
 /// Read the pack's journal and replay all of it.
 pub fn replay_pack(pack: &Path) -> Result<crate::replay::Report, crate::replay::Error> {
-    let records = crate::store::journal::read_records(pack)?;
-    let base = crate::store::journal::read_base(pack)?;
+    let records = crate::store::bundle::read_records(pack)?;
+    let base = crate::store::bundle::read_base(pack)?;
     crate::replay::apply_journal(pack, &records, &base, None)
 }
 
@@ -371,14 +373,14 @@ pub fn replay_world(pack: &Path) -> ecs::World<Save> {
         replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
     let yaml = std::str::from_utf8(&report.now_yaml)
         .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
-    let save = crate::format::save::parse(yaml)
+    let save = crate::store::save::parse(yaml)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));
     ecs::World::new(save)
 }
 
 pub fn write_save(pack: &Path, save: &Save) {
-    let path = pack.join(crate::format::save::FILE);
-    let bytes = crate::format::save::emit(save)
+    let path = pack.join(crate::store::save::FILE);
+    let bytes = crate::store::save::emit(save)
         .unwrap_or_else(|err| panic!("emit {}: {err}", path.display()));
     fs::write(&path, bytes).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
@@ -395,16 +397,16 @@ pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_,
     let new_ids = &defs.list_entity_def_ids() - world.reader().entity_ids();
     crate::rules::spawn::run(&defs, world, &new_ids).expect("the new entities spawn");
     let pack_rev = crate::loader::hash(pack).expect("the pack files hash");
-    crate::format::save::migration::run(&defs, world, pack_rev).expect("the save migrates");
+    crate::migrate::migration::run(&defs, world, pack_rev).expect("the save migrates");
 }
 
 /// Edit the pack's save through the writers, with no round open, and write it back stamped with
 /// the pack's revision. Before round 1 the save is brought to the pack's files first.
 pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
-    let path = pack.join(crate::format::save::FILE);
+    let path = pack.join(crate::store::save::FILE);
     let text =
         fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-    let save = crate::format::save::parse(&text)
+    let save = crate::store::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
     let mut world = ecs::World::new(save);
     spawn_and_migrate_before_round_1(pack, &mut world.writer());

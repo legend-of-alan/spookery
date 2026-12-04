@@ -3,12 +3,12 @@
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 
-use crate::format::bundle;
-use crate::format::records::CheckpointRecord;
-use crate::format::save;
+use crate::store;
 use crate::store::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
 use crate::store::journal;
+use crate::store::journal::line::CheckpointRecord;
 use crate::store::lock::WriteGuard;
+use crate::store::save;
 use crate::Reason;
 
 /// Run by `lock::take` before the writer reads a pack that a crash may have left mid-commit.
@@ -26,7 +26,7 @@ pub(crate) fn recover(root: &Path, write: &WriteGuard) -> Result<(), Reason> {
 pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(), Reason> {
     let mut failed = Ok(());
     for bundle in list_open_bundles(root) {
-        let Some(checkpoint) = journal::read_trailing_checkpoint(&bundle) else {
+        let Some(checkpoint) = store::bundle::read_trailing_checkpoint(&bundle) else {
             continue;
         };
         if let Err(reason) = close_one(root, &bundle, &checkpoint) {
@@ -40,21 +40,21 @@ pub(crate) fn close_checkpointed(root: &Path, _write: &WriteGuard) -> Result<(),
 /// the save it stamps.
 fn close_one(root: &Path, bundle: &Path, checkpoint: &CheckpointRecord) -> Result<(), Reason> {
     let name = bundle.file_name().unwrap_or_default().to_string_lossy();
-    let lines = journal::read_bundle_lines(&name, bundle).map_err(|error| error.reason)?;
+    let lines = store::bundle::read_bundle_lines(&name, bundle).map_err(|error| error.reason)?;
     let bytes: Vec<u8> = (lines.into_iter())
         .flat_map(|(stored, _)| stored.into_bytes())
         .collect();
-    let gz = bundle.with_file_name(name.replace(journal::OPEN, journal::CLOSED));
+    let gz = bundle.with_file_name(name.replace(store::bundle::OPEN, store::bundle::CLOSED));
     if matches_gz(&gz, &bytes) {
         return remove_open_bundle(bundle);
     }
-    let checkpoint_path = journal::build_checkpoint_path(root, checkpoint.state_rev);
-    let is_stored = |path: &Path| journal::hashes_to(path, &checkpoint.state_hash);
+    let checkpoint_path = store::bundle::build_checkpoint_path(root, checkpoint.state_rev);
+    let is_stored = |path: &Path| store::bundle::hashes_to(path, &checkpoint.state_hash);
     if !is_stored(&root.join(save::FILE)) || !is_stored(&checkpoint_path) {
         return Ok(());
     }
     let tmp = add_suffix(&gz, ".tmp");
-    let gz_bytes = bundle::gzip_bytes(&bytes).map_err(refuse_io)?;
+    let gz_bytes = journal::bundle::gzip_bytes(&bytes).map_err(refuse_io)?;
     fs::write(&tmp, gz_bytes).map_err(refuse_io)?;
     fsync_file(&tmp)?;
     rename(&tmp, &gz)?;
@@ -68,7 +68,7 @@ fn matches_gz(gz: &Path, text: &[u8]) -> bool {
     let Ok(bytes) = fs::read(gz) else {
         return false;
     };
-    bundle::gunzip_bytes(&bytes).ok().as_deref() == Some(text)
+    journal::bundle::gunzip_bytes(&bytes).ok().as_deref() == Some(text)
 }
 
 fn remove_open_bundle(bundle: &Path) -> Result<(), Reason> {
@@ -90,7 +90,8 @@ fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
         let Some(file) = file.to_str() else {
             continue;
         };
-        if file.ends_with(journal::OPEN) && journal::parse_bundle_index(file).is_some() {
+        if file.ends_with(store::bundle::OPEN) && store::bundle::parse_bundle_index(file).is_some()
+        {
             bundles.push(entry.path());
         }
     }
@@ -99,12 +100,12 @@ fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
 }
 
 fn cut_torn_end(root: &Path) -> Result<(), Reason> {
-    let Some(path) = journal::find_open_bundle(root) else {
+    let Some(path) = store::bundle::find_open_bundle(root) else {
         return Ok(());
     };
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let len = fs::metadata(&path).map_err(refuse_io)?.len() as usize;
-    let Ok((_, end)) = journal::read_open_lines(&name, &path) else {
+    let Ok((_, end)) = store::bundle::read_open_lines(&name, &path) else {
         return Ok(());
     };
     if end == len {

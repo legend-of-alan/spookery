@@ -3,7 +3,6 @@
 pub mod check;
 pub mod diagnostic;
 pub mod ecs;
-pub(crate) mod format;
 pub(crate) mod game;
 pub(crate) mod hash;
 pub mod intent;
@@ -32,7 +31,6 @@ pub mod roll {
 }
 
 pub use diagnostic::{Code, Diagnostic};
-pub use format::save::{emit as emit_save, parse as parse_save};
 pub use game::component;
 pub use game::component::meter::Meter;
 pub use game::component::modifier::Modifier;
@@ -47,4 +45,5 @@ pub use rules::perceive::View;
 pub use rules::visibility::RecipientLine;
 pub use session::Session;
 pub use spookery_protocol::Reason;
+pub use store::save::{emit as emit_save, parse as parse_save};
 pub use store::{lock, tape, PackGuard};

@@ -7,12 +7,12 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use crate::ecs;
-use crate::format::rows::{self, Rows};
 use crate::game::{change, RowKey, Save};
 use crate::intent::Intent;
 use crate::pack_defs::entity::ActorId;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
+use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
 /// The line a session has not committed yet: the rounds played since the last line, the rows they
@@ -31,7 +31,7 @@ pub(crate) struct PendingLine {
 impl PendingLine {
     /// An empty line that starts at `save`.
     pub(crate) fn new(save: &Save) -> Result<Self, Reason> {
-        let (_, _, header) = rows::build(save, &BTreeSet::new(), &Rows::new())?;
+        let (_, _, header) = diff::build(save, &BTreeSet::new(), &Rows::new())?;
         Ok(Self {
             state_rev_before: save.state_rev,
             rounds: Vec::new(),
@@ -80,7 +80,7 @@ impl PendingLine {
     /// The line for `save`, which has played every round of it, and the header the next line
     /// starts from. The line is not stamped with a hash or a chain.
     pub(crate) fn build_line(&self, save: &Save) -> Result<(ChangeRecord, Rows), Reason> {
-        let (rows, entries, header) = rows::build(save, &self.changed_row_keys, &self.header)?;
+        let (rows, entries, header) = diff::build(save, &self.changed_row_keys, &self.header)?;
         let rounds = self.rounds.clone();
         let record = ChangeRecord {
             state_rev_before: self.state_rev_before,
@@ -190,7 +190,7 @@ pub struct ChangeRecord {
     pub state_rev_after: u64,
     pub rounds: Vec<RoundRecord>,
     pub rows: Rows,
-    pub entries: rows::Entries,
+    pub entries: diff::Entries,
     pub check: String,
     pub prev: String,
     pub chain: String,

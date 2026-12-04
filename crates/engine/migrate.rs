@@ -1,21 +1,22 @@
 //! Migrate a pack: bring the save at the journal tip to the pack's current files, as one change
 //! line.
 
+pub(crate) mod migration;
+
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::diagnostic;
-use crate::format::records::ChangeRecord;
-use crate::format::{rows, save};
 use crate::game::{self, Save};
 use crate::loader;
 use crate::replay::{self, verification};
 use crate::rules::spawn;
 use crate::session;
 use crate::startup;
-use crate::store::journal;
+use crate::store::bundle;
+use crate::store::journal::line::ChangeRecord;
 use crate::store::lock::{self, PackGuard};
-use crate::store::save_file;
+use crate::store::save::{self, diff};
 use crate::Reason;
 
 /// What a migrate reports: the rounds no verification can play again.
@@ -48,11 +49,11 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
     let pack_rev = loader::hash(pack)?;
     let (defs, mut world) = instance.split_mut();
     world.bump_state_rev()?;
-    save::migration::run(defs, &mut world, pack_rev.clone())?;
-    let has_round = journal::has_round(pack, world.round_index).map_err(|error| error.reason)?;
-    save::check::run(defs, &world, has_round)
+    crate::migrate::migration::run(defs, &mut world, pack_rev.clone())?;
+    let has_round = bundle::has_round(pack, world.round_index).map_err(|error| error.reason)?;
+    save::reconciliation::run(defs, &world, has_round)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
-    let (rows, entries) = rows::diff(&save_before, &world)?;
+    let (rows, entries) = diff::diff(&save_before, &world)?;
     let record = ChangeRecord {
         state_rev_before: save_before.state_rev,
         state_rev_after: world.state_rev,
@@ -61,8 +62,8 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
         ..ChangeRecord::default()
     };
     session::commit_migrate(pack, &world, record, restored_save.as_deref(), &guard)?;
-    let records = journal::read_records(pack).map_err(|error| error.reason)?;
-    let base = journal::read_base(pack)?;
+    let records = bundle::read_records(pack).map_err(|error| error.reason)?;
+    let base = bundle::read_base(pack)?;
     let unverified_rounds = verification::read_unverified_rounds(pack, &records, &base)?;
     Ok(Report { unverified_rounds })
 }
@@ -71,11 +72,11 @@ pub fn pack(pack: &Path) -> Result<Report, Reason> {
 /// that checkpoint to the edit, and one with rounds in the open bundle past it is refused, because
 /// the tip does not hold it.
 fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, replay::Error> {
-    let save_file::SaveFile {
+    let replay::save_file::SaveFile {
         bytes,
         save: file_save,
         facts,
-    } = save_file::read(pack)?.ok_or(Reason::NotInSpec)?;
+    } = replay::save_file::read(pack)?.ok_or(Reason::NotInSpec)?;
     let is_hand_edit = facts.is_edit_of_latest_checkpoint?;
     let has_later_line = facts.has_later_line?;
     let (before_bytes, instance, restored_save) = match (has_later_line, is_hand_edit) {
@@ -85,8 +86,8 @@ fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, replay::Error> 
             (save::emit(instance.world())?.into_bytes(), instance, None)
         }
         (false, true) => {
-            let checkpoint_path = journal::build_checkpoint_path(pack, file_save.state_rev);
-            let checkpoint_bytes = journal::read_save(&checkpoint_path)?;
+            let checkpoint_path = bundle::build_checkpoint_path(pack, file_save.state_rev);
+            let checkpoint_bytes = save::file::read_bytes(&checkpoint_path)?;
             let defs = Arc::new(loader::run(pack)?);
             let instance = game::Instance::new(file_save, defs);
             (checkpoint_bytes.clone(), instance, Some(checkpoint_bytes))
@@ -96,7 +97,7 @@ fn load_source(pack: &Path, guard: &PackGuard) -> Result<Source, replay::Error> 
             (bytes, game::Instance::new(file_save, defs), None)
         }
     };
-    let instance = if journal::has_round(pack, instance.world().round_index)? {
+    let instance = if bundle::has_round(pack, instance.world().round_index)? {
         instance
     } else {
         build_starting_instance(&instance)?

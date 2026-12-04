@@ -2,7 +2,6 @@
 
 use crate::ecs::{self, Component as _};
 use crate::entity;
-use crate::format::records::Step;
 use crate::game::change::{Change, ChangeValue};
 use crate::game::component::{Flag, Item, Meter, Position};
 use crate::game::{component, Save};
@@ -16,6 +15,7 @@ use crate::rules::context::Context;
 use crate::rules::expand::{self, Cause};
 use crate::rules::gate;
 use crate::rules::net_change;
+use crate::store::journal::line::Step;
 
 use crate::round;
 use crate::round::stages::apply;
