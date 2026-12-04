@@ -165,7 +165,7 @@ fn the_gm_sees_dread(world: &mut World) {
 #[then(expr = "no player's view lists dread")]
 fn no_view_lists_dread(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    let opened = spookery_engine::startup::peek(&pack).unwrap();
+    let opened = spookery_engine::peek(&pack).unwrap();
     for id in ["rowan", "wren", "harbormouse"] {
         let view = opened.perceive(&Presence::default(), id).unwrap();
         let mut listed = view.meters.iter().chain(&view.world_meters);
@@ -318,8 +318,7 @@ fn a_rule_leaves_a_note_in_the_attic(world: &mut World) {
 #[then(expr = "rowan, standing in the attic, perceives the note")]
 fn rowan_in_the_attic_perceives_the_note(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    let opened =
-        spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("peek: {err:?}"));
+    let opened = spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("peek: {err:?}"));
     let view = opened.perceive(&Presence::default(), "rowan").unwrap();
     let ids: Vec<&str> = view.notes.iter().map(|note| note.id.as_str()).collect();
     assert!(ids.contains(&"note_attic"), "{ids:?}");

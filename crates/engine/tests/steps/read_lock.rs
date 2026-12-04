@@ -41,7 +41,7 @@ fn commit_round(world: &mut World) {
 }
 
 fn peek_digest(pack: &Path) -> Result<String, String> {
-    spookery_engine::startup::peek_digest(pack).map_err(|err| err.to_string())
+    spookery_engine::peek_digest(pack).map_err(|err| err.to_string())
 }
 
 /// What the status thread reports to the step, in the order it happens.
@@ -144,7 +144,7 @@ fn status_prints_the_committed_round(world: &mut World) {
     let pack = world.pack();
     let ecs_world = find_writer(world).world();
     assert!(ecs_world.state_rev > 0, "the writer committed nothing");
-    let tip = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("peek: {err}"));
+    let tip = spookery_engine::peek(pack).unwrap_or_else(|err| panic!("peek: {err}"));
     assert_eq!(
         emit_save(tip.world()).unwrap(),
         emit_save(ecs_world).unwrap()

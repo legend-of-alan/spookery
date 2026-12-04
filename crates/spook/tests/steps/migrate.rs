@@ -1,5 +1,5 @@
 use spookery_engine::testing::{journal, read_position_text, replay_world};
-use spookery_engine::{component, entity, startup, Modifier, Presence};
+use spookery_engine::{component, entity, Modifier, Presence};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -379,7 +379,7 @@ fn the_pack_drops_a_place(world: &mut World, place_id: String) {
 
 #[then(expr = "harbormouse's map and help answer, and the map leaves out {word}")]
 fn harbormouses_map_and_help_answer(world: &mut World, place_id: String) {
-    let session = startup::peek(host::find_pack(world)).unwrap();
+    let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     let harbormouse = "harbormouse".into();
     let entity_id = entity::Id::Actor(Clone::clone(&harbormouse));
     let visits = (session.world().reader()).get::<component::Visit>(&entity_id);
@@ -395,7 +395,7 @@ fn harbormouses_map_and_help_answer(world: &mut World, place_id: String) {
 
 #[then(expr = "{word} is gone, with every row")]
 fn the_entity_is_gone(world: &mut World, entity_text: String) {
-    let session = startup::peek(host::find_pack(world)).unwrap();
+    let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     let save = serde_json::to_value(&**session.world()).unwrap();
     let entity_ids = save["entity_ids"].as_array().unwrap();
     assert!(

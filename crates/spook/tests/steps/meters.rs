@@ -174,7 +174,7 @@ fn the_habit_runs_as_before(world: &mut World) {
 
 #[then(expr = "the GM sees shop_day on Mira's meters")]
 fn the_gm_sees_shop_day(world: &mut World) {
-    let opened = spookery_engine::startup::peek(find_pack(world)).unwrap();
+    let opened = spookery_engine::peek(find_pack(world)).unwrap();
     let view = opened.perceive(&Presence::default(), "mira").unwrap();
     let shop_day = view.meters.iter().find(|meter| meter.id == "shop_day");
     assert_eq!(shop_day.map(|meter| (meter.value, meter.max)), Some((0, 1)));
@@ -182,7 +182,7 @@ fn the_gm_sees_shop_day(world: &mut World) {
 
 #[then(expr = "rowan's view does not list it")]
 fn rowans_view_does_not_list_it(world: &mut World) {
-    let opened = spookery_engine::startup::peek(find_pack(world)).unwrap();
+    let opened = spookery_engine::peek(find_pack(world)).unwrap();
     let view = opened.perceive(&Presence::default(), "rowan").unwrap();
     let ids: Vec<&str> = view
         .meters

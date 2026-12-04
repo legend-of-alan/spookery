@@ -149,7 +149,7 @@ Lark watches the street from a dry doorway.
 ";
     fs::write(pack.join("cast/pc-lark.md"), cast).unwrap_or_else(|err| panic!("cast: {err}"));
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
-    spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("four-pc pack: {err}"));
+    spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("four-pc pack: {err}"));
     world.pack = Some(pack);
 }
 
@@ -187,7 +187,7 @@ async fn a_one_player_docks_table(world: &mut World) {
     fs::remove_file(pack.join("cast/pc-wren.md"))
         .unwrap_or_else(|err| panic!("remove wren: {err}"));
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
-    spookery_engine::startup::peek(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
+    spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
     host::listen(world, &pack).await;
     host::seat_actor(world, &pack, "rowan").await;
     world.pack = Some(pack);

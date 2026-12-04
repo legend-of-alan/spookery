@@ -218,7 +218,7 @@ fn the_refused_end_commits(world: &mut World, reason: String) {
     assert!(world.round_error.is_none(), "{:?}", world.round_error);
     assert_eq!(world.refusals, format!("rowan {reason}"));
     let pack = world.pack();
-    let session = spookery_engine::startup::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
+    let session = spookery_engine::peek(pack).unwrap_or_else(|err| panic!("open: {err}"));
     let ecs_world = session.world();
     assert!(!support::is_busy(ecs_world, "rowan"));
     spookery_engine::verification::run(pack, None).unwrap_or_else(|err| panic!("verify: {err}"));
@@ -251,7 +251,7 @@ fn rowan_walks_and_wren_picks(world: &mut World) {
 #[then(expr = "Wren's pick is refused {word} and Rowan is on the street")]
 fn wrens_pick_is_refused(world: &mut World, reason: String) {
     assert_eq!(world.refusals, format!("wren {reason}"));
-    let session = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::peek(world.pack()).unwrap();
     assert_eq!(read_position_text(session.world(), "rowan"), "docks_street");
 }
 
@@ -432,7 +432,7 @@ fn wrens_wait_is_picked_first(world: &mut World) {
 
 #[then(expr = "Mira has visited the Docks Shop")]
 fn mira_has_visited_the_shop(world: &mut World) {
-    let session = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::peek(world.pack()).unwrap();
     let (ecs_world, mira) = (session.world(), entity::Id::Actor("mira".into()));
     assert_eq!(read_position_text(ecs_world, "mira"), "docks_shop");
     let visits = ecs_world.reader().get::<component::Visit>(&mira);
@@ -533,7 +533,7 @@ fn rowan_recalls_and_wren_recalls(world: &mut World) {
 /// The round's refusals are `expected`, and the save keeps no queue.
 fn assert_budget_refusals(world: &World, expected: &str) {
     assert_eq!(world.refusals, expected);
-    let session = spookery_engine::startup::peek(world.pack()).unwrap();
+    let session = spookery_engine::peek(world.pack()).unwrap();
     assert!(session.queued_intents().is_empty());
 }
 

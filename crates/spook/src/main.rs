@@ -233,7 +233,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         }
         #[cfg(feature = "host")]
         Command::Status { pack } => {
-            let text = spookery_engine::startup::peek_digest(&pack).map_err(|e| e.to_string())?;
+            let text = spookery_engine::peek_digest(&pack).map_err(|e| e.to_string())?;
             print!("{text}");
             Ok(())
         }
