@@ -186,9 +186,9 @@ async fn the_host_verifies_up_to_the_last_idle_round(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let now = replay_world(&pack);
     let want = (now.round_index, now.state_rev);
-    let path = pack.join("state/journal/verified_ref.json");
+    let verified_ref_file = pack.join("state/journal/verified_ref.json");
     host::poll_until("a verified ref at the last idle round", async || {
-        let Ok(text) = fs::read_to_string(&path) else {
+        let Ok(text) = fs::read_to_string(&verified_ref_file) else {
             return Err("no verified ref".to_string());
         };
         let verified: Value =
