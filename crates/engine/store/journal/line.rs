@@ -181,15 +181,15 @@ impl Round {
 
 /// One change line: the save rows and entries that changed since the line before it, and the
 /// rounds that changed them, each with its own inputs and the hash of what it showed. A migrate's
-/// line has no rounds. `check` is the line's stored state check, empty on a line of a closed
-/// bundle. `prev` and `chain` are the chain hashes before and after it.
+/// line has no rounds. `state_checksum` is the line's stored state checksum, empty on a line of a
+/// closed bundle. `prev` and `chain` are the chain hashes before and after it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Change {
     pub state_rev_before: u64,
     pub state_rev_after: u64,
     pub rounds: Vec<Round>,
     pub diff: diff::Diff,
-    pub check: String,
+    pub state_checksum: String,
     pub prev: String,
     pub chain: String,
 }
@@ -267,6 +267,13 @@ impl Line {
     pub fn changes_state(&self) -> bool {
         !matches!(self, Self::Checkpoint(_))
     }
+}
+
+/// The state checksum a line of the open bundle stores: the first 8 bytes of the Blake2s of its
+/// chain and the save's hash once it is put in, as 16 hex digits.
+pub(crate) fn compute_state_checksum(chain: &str, state_hash: &str) -> String {
+    let bytes = [chain.as_bytes(), &[0], state_hash.as_bytes()].concat();
+    crate::hash::compute_blake2s_short_hex(&bytes)
 }
 
 /// A checkpoint of the save at `state_rev`, after round `round_index`, whose bytes hash to

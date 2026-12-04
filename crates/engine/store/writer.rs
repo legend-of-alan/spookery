@@ -103,8 +103,10 @@ fn commit_line(
     let round_index_before = world.round_index - change.rounds.len() as u64;
     let mut tip = tip::read(root, change.state_rev_before, round_index_before)
         .map_err(|error| error.reason)?;
-    if let (Some(state_hash), Some(check)) = (pending.state_hash(), tip.last_check()) {
-        if journal::compression::compute_check(tip.chain(), state_hash) != check {
+    if let (Some(state_hash), Some(state_checksum)) =
+        (pending.state_hash(), tip.last_state_checksum())
+    {
+        if journal::line::compute_state_checksum(tip.chain(), state_hash) != state_checksum {
             return Err(Reason::JournalDiverged);
         }
     }
