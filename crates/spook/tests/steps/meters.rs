@@ -515,7 +515,7 @@ fn the_worlds_meter_is(world: &mut World, key: String, value: i64) {
 #[given(
     expr = "world\\/meters.yaml declares {string} with hidden false and {string} with no hidden key"
 )]
-fn world_meter_file_shows_and_hides(world: &mut World, shown: String, hidden: String) {
+fn world_meter_file_declares_shown_and_hidden(world: &mut World, shown: String, hidden: String) {
     let pack = copy_pack("docks", "world-sight");
     write_world_meter_rows(&pack, &[(&shown, 6, Some(false)), (&hidden, 6, None)]);
     world.pack = Some(pack);

@@ -195,7 +195,7 @@ fn rowan_holds_fatigue_and_soaked(world: &mut World) {
 }
 
 #[given(expr = "{string} modifies sight by -1 and {string} modifies sight by -2")]
-fn two_sight_changes(world: &mut World, rain: String, fog: String) {
+fn rain_and_fog_lower_sight(world: &mut World, rain: String, fog: String) {
     let pack = world.pack.clone().unwrap();
     let path = pack.join("rules/meters.yaml");
     let mut meters = fs::read_to_string(&path).unwrap();

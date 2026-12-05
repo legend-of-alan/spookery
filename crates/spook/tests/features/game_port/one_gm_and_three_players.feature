@@ -43,7 +43,7 @@ Feature: One GM and up to three players
 
   Scenario: One player drops and the other two stay
     Given a docks session with three claimed PCs
-    When the first player drops
+    When the first player releases its claim
     Then players is 2
     And the present actors are harbormouse and wren
 

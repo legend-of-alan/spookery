@@ -197,8 +197,8 @@ async fn a_docks_session_with_three_claimed_pcs(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "the first player drops")]
-async fn the_first_player_drops(world: &mut World) {
+#[when(expr = "the first player releases its claim")]
+async fn the_first_player_releases_its_claim(world: &mut World) {
     host::release_actor(world, "rowan").await;
     host::wait_players(world, 2).await;
 }
