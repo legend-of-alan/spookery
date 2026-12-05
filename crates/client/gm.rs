@@ -13,7 +13,7 @@ use crate::Error;
 const HELP: &str = "\
 Commands:
   status
-      Who is claimed, and the queue.
+      Which PCs are claimed, and the queue.
   perceive <actor>
       What that actor sees. A bare actor id.
   say <text>

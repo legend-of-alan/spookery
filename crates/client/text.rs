@@ -441,14 +441,14 @@ pub(crate) fn humanize(id: &str) -> String {
 pub fn render_status(status: &HostStatus) -> String {
     let present = &status.presence.actors_present;
     let claimed = if present.is_empty() {
-        "Claimed: nobody".to_string()
+        "Claimed PCs: none".to_string()
     } else {
         let names = present
             .iter()
             .map(|id| humanize(id))
             .collect::<Vec<_>>()
             .join(", ");
-        format!("Claimed: {names}")
+        format!("Claimed PCs: {names}")
     };
     let queued = if status.queued.is_empty() {
         "Queue: empty".to_string()

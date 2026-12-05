@@ -17,7 +17,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use spookery_engine::Reason;
 
-use super::claims::{self, write_messages, ConnId};
+use super::connection::{self, write_messages, ConnId};
 use super::host::{report_close, MessageRefusal, Request};
 use super::limits::{
     wait_for_token, TokenBucket, BURST, CLIENT_MESSAGE_CAP_BYTES, KEEPALIVE, MESSAGE_CAP_BYTES,
@@ -106,7 +106,7 @@ fn is_loopback(headers: &HeaderMap) -> bool {
 
 async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
     let conn_id = ConnId::new(&acceptor.next_conn_id);
-    let (messages_tx, messages_rx) = claims::open_queue();
+    let (messages_tx, messages_rx) = connection::open_queue();
     let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
     let open = Request::Open {
         conn_id,

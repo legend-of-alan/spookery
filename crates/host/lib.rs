@@ -2,6 +2,7 @@
 //! then run `Host`, the one owner of the session.
 
 mod claims;
+mod connection;
 mod gm;
 mod host;
 mod limits;

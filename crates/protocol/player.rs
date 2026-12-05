@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_view_body_ignores_unknown_fields() {
-        let body = r#"{"kind":"view","viewer":"rowan","place":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
+        let body = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
         assert!(matches!(
             serde_json::from_str(body),
             Ok(ServerBody::View(_))
@@ -203,8 +203,8 @@ mod tests {
     }
 
     #[test]
-    fn a_view_body_keeps_the_scene_after_the_place() {
-        let body = r#"{"kind":"view","viewer":"rowan","place":{"place":"shop","name":"Shop"},"body":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+    fn a_view_body_keeps_the_scene_after_the_position() {
+        let body = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"body":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
         let view: ServerBody = serde_json::from_str(body).unwrap();
         assert_eq!(serde_json::to_string(&view).unwrap(), body);
     }

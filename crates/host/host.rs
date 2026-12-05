@@ -12,7 +12,8 @@ use spookery_engine::verification::rounds;
 use spookery_engine::{startup, tape, ActorId, Presence, Reason, RecipientLine};
 use tokio::sync::{oneshot, watch};
 
-use super::claims::{Claim, Claims, ConnId, Connection, MessageSender};
+use super::claims::{Claim, Claims};
+use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
 use super::message_body;
 use super::wake_timer;
@@ -219,7 +220,7 @@ impl Host {
             return Err(Box::new(refused));
         }
         if role == Role::Gm {
-            tracing::info!(conn_id = %conn_id, "GM claimed");
+            tracing::info!(conn_id = %conn_id, "GM claim opened");
             self.claims.gm_conn_id = Some(conn_id);
         }
         tracing::debug!(conn_id = %conn_id, ?role, "connection opened");

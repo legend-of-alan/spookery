@@ -24,11 +24,11 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// Dial `ws://<addr>/<role_path>` and read the hello, within `CONNECTION_TIMEOUT`. A refused
+    /// Dial `ws://<addr>/<endpoint>` and read the hello, within `CONNECTION_TIMEOUT`. A refused
     /// GM claim is `Error::Refused`.
-    pub async fn open(addr: SocketAddr, role_path: &str) -> Result<(Self, ServerMessage), Error> {
+    pub async fn open(addr: SocketAddr, endpoint: &str) -> Result<(Self, ServerMessage), Error> {
         let opening = async {
-            let url = format!("ws://{addr}/{role_path}");
+            let url = format!("ws://{addr}/{endpoint}");
             let (socket, _) = tokio_tungstenite::connect_async(url)
                 .await
                 .map_err(|err| Error::Io(std::io::Error::other(err)))?;

@@ -25,7 +25,7 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use rmcp::{ErrorData as McpError, ServerHandler};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
-use super::claims::{self, ConnId, MessageReceiver};
+use super::connection::{self, ConnId, MessageReceiver};
 use super::gm;
 use super::host::{report_close, Request};
 use super::limits::GM_BODY_CAP_BYTES;
@@ -99,7 +99,7 @@ impl GmSessions {
 struct EventStream {
     messages_rx: MessageReceiver,
     /// The session whose GM claim this stream holds, if it holds one.
-    claimed: Option<(SessionId, UnboundedSender<SessionId>)>,
+    gm_claim: Option<(SessionId, UnboundedSender<SessionId>)>,
 }
 
 impl Stream for EventStream {
@@ -119,7 +119,7 @@ impl Stream for EventStream {
 
 impl Drop for EventStream {
     fn drop(&mut self) {
-        if let Some((id, close_tx)) = self.claimed.take() {
+        if let Some((id, close_tx)) = self.gm_claim.take() {
             let _ = close_tx.send(id);
         }
     }
@@ -189,7 +189,7 @@ impl SessionManager for GmSessions {
         &self,
         id: &SessionId,
     ) -> Result<impl Stream<Item = ServerSseMessage> + Send + Sync + 'static, Self::Error> {
-        let (messages_tx, messages_rx) = claims::open_queue();
+        let (messages_tx, messages_rx) = connection::open_queue();
         let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
         {
             let conn_ids = self.conn_ids.lock().unwrap_or_else(|err| err.into_inner());
@@ -212,14 +212,14 @@ impl SessionManager for GmSessions {
         {
             Ok(()) => Ok(EventStream {
                 messages_rx,
-                claimed: Some((id.clone(), self.close_tx.clone())),
+                gm_claim: Some((id.clone(), self.close_tx.clone())),
             }),
             Err(refused) => {
-                let (refusal_tx, messages_rx) = claims::open_queue();
+                let (refusal_tx, messages_rx) = connection::open_queue();
                 refusal_tx.send(refused.to_text().into_bytes());
                 Ok(EventStream {
                     messages_rx,
-                    claimed: None,
+                    gm_claim: None,
                 })
             }
         }
@@ -340,7 +340,7 @@ mod tests {
     use serde_json::Value;
 
     use super::serve;
-    use crate::claims::ConnId;
+    use crate::connection::ConnId;
     use crate::host::Request;
 
     /// A stand-in for the host thread with one GM role. It refuses a second
