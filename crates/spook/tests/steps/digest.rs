@@ -128,6 +128,20 @@ fn the_host_has_said_once_that_verification_failed(world: &mut World, round_inde
     assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
 }
 
+#[then(expr = "spook run stops having said once that verification failed at round {int}")]
+fn spook_run_stops_having_said_once(world: &mut World, round_index: u64) {
+    let process = host::find_live_mut(world).process.as_mut();
+    let process = process.unwrap_or_else(|| panic!("spook run is not running"));
+    let (stdout, drains) = (process.stdout.clone(), std::mem::take(&mut process.drains));
+    host::stop(world);
+    for drain in drains {
+        let _ = drain.join();
+    }
+    let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
+    let stdout = support::read_text(&stdout);
+    assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
+}
+
 #[when(expr = "{string} waits {int} times, each round printed")]
 async fn waits_each_round_printed(world: &mut World, actor: String, count: usize) {
     for _ in 0..count {

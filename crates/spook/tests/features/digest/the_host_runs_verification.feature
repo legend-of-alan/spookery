@@ -1,13 +1,14 @@
 Feature: The host runs verification
 
-  Scenario: A failed verification is reported at a checkpoint and when spook run opens the pack, and play goes on
+  Scenario: A failed verification is reported once until spook run stops, again when it opens the pack, and play goes on
     Given a docks session with checkpoint_every set to 2 and "rowan" claimed
     And "rowan" has waited once
     When round 1's intents are taken out of its line
     And "rowan" has waited once
     Then the host says verification failed at round 1
-    And "rowan" has waited once
-    And the host has said once that verification failed at round 1
+    When "rowan" waits 2 times, each round printed
+    Then the host has said once that verification failed at round 1
+    And spook run stops having said once that verification failed at round 1
     When spook run stops and starts again
     Then the host says verification failed at round 1
 
