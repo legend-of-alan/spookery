@@ -4,20 +4,20 @@ mod child;
 #[path = "host/connection.rs"]
 mod connection;
 
-#[path = "host/gm_claim.rs"]
-mod gm_claim;
+#[path = "host/deadline.rs"]
+mod deadline;
 
 #[path = "host/journal.rs"]
 mod journal;
 
-#[path = "host/player_claim.rs"]
-mod player_claim;
+#[path = "host/mcp.rs"]
+mod mcp;
 
-#[path = "host/serve_thread.rs"]
-mod serve_thread;
+#[path = "host/paused_clock.rs"]
+mod paused_clock;
 
-#[path = "host/waits.rs"]
-mod waits;
+#[path = "host/pc.rs"]
+mod pc;
 
 use std::fs;
 use std::net::SocketAddr;
@@ -32,11 +32,11 @@ use crate::World;
 
 pub(crate) use child::*;
 pub(crate) use connection::*;
-pub(crate) use gm_claim::*;
+pub(crate) use deadline::*;
 pub(crate) use journal::*;
-pub(crate) use player_claim::*;
-pub(crate) use serve_thread::*;
-pub(crate) use waits::*;
+pub(crate) use mcp::*;
+pub(crate) use paused_clock::*;
+pub(crate) use pc::*;
 
 pub struct Host {
     pub game_port: u16,

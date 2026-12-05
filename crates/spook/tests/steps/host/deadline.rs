@@ -32,11 +32,3 @@ pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, offset: usize, needle
     })
     .await
 }
-
-pub(crate) fn push_line(slot: &Arc<Mutex<String>>, line: &str) {
-    let mut text = slot.lock().unwrap_or_else(|err| err.into_inner());
-    text.push_str(line);
-    if !line.ends_with('\n') {
-        text.push('\n');
-    }
-}

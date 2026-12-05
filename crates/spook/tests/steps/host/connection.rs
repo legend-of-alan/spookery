@@ -7,7 +7,7 @@ use spookery::protocol::ClientMessage;
 use tungstenite::protocol::Role;
 use tungstenite::{Message, WebSocket};
 
-use super::{poll_until, push_line};
+use super::poll_until;
 use crate::support;
 
 /// One WebSocket connection to the game port's `/player` or `/gm`. A reader thread
@@ -133,5 +133,13 @@ impl Connection {
                 .ok_or(text)
         })
         .await
+    }
+}
+
+pub(super) fn push_line(slot: &Arc<Mutex<String>>, line: &str) {
+    let mut text = slot.lock().unwrap_or_else(|err| err.into_inner());
+    text.push_str(line);
+    if !line.ends_with('\n') {
+        text.push('\n');
     }
 }
