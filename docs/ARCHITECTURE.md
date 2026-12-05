@@ -29,12 +29,12 @@ crates/
   engine/              spookery-engine: world model, rules, rounds, and journal
   agent/               spookery-agent: the reusable GM brain: connection, model, chat_completions, context (the observation), tool, turn and task (the turn graph)
   client/              spookery-client: player, gm, ai_gm (the three clients), terminal (plain lines or the play window), websocket, http_model, text
-  host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, seats, wake timer
+  host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, claims, connections, wake timer
   spook/               package and binary spook, library spookery
     tests/features/    BDD scenarios
 ```
 
-`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the seat protocol. `protocol` and `agent` are built so others can write their own clients and GMs against the same host.
+`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the protocol. `protocol` and `agent` are built so others can write their own clients and GMs against the same host.
 
 ## Crates
 

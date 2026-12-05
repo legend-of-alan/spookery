@@ -1,5 +1,5 @@
-//! Who holds a claim: the GM's and each player's, and the messages a claim keeps for a
-//! reconnect.
+//! Who is connected and who holds a claim: the GM's and each player's, and the messages a
+//! claim keeps for a reconnect.
 
 use std::collections::VecDeque;
 
