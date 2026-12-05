@@ -146,7 +146,7 @@ Send a **message** to its **recipients**.
 _Avoid_: deliver, delivery
 
 **Show**:
-Put a rule's fixed text in front of the actors its `to` names. The client decides how to present it.
+Put text, a view or changes in front of a viewer. The client decides how to present it. A rule's `show` effect shows fixed text to the actors its `to` names.
 _Avoid_: narrate, tell
 
 **Plain**:
