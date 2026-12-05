@@ -35,10 +35,16 @@ fn count(pack: &Path, actor: &str, item: &str) -> u32 {
         .unwrap_or(0)
 }
 
-fn read_wielded(pack: &Path, actor: &str) -> Option<String> {
-    let (now, actor) = (support::replay_world(pack), entity::Id::Actor(actor.into()));
-    let wielded = now.reader().get::<component::WieldedItem>(&actor).get();
-    wielded.map(String::from)
+fn read_wielded_item_id(pack: &Path, actor_id: &str) -> Option<String> {
+    let (now, entity_id) = (
+        support::replay_world(pack),
+        entity::Id::Actor(actor_id.into()),
+    );
+    let wielded_item_id = now
+        .reader()
+        .get::<component::WieldedItemId>(&entity_id)
+        .get();
+    wielded_item_id.map(String::from)
 }
 
 /// One line with the GM seat empty: queue it, then commit its round.
@@ -134,7 +140,7 @@ fn hold_dagger(now: &mut ecs::Writer<'_, Save>, wield: bool) {
         .unwrap();
     give(now, "harbormouse", "poisoned_dagger");
     if wield {
-        now.get_mut::<component::WieldedItem>(&entity::Id::Actor("harbormouse".into()))
+        now.get_mut::<component::WieldedItemId>(&entity::Id::Actor("harbormouse".into()))
             .set(Some("poisoned_dagger"))
             .unwrap();
     }
@@ -341,7 +347,7 @@ fn harbormouse_holds_a_dagger(world: &mut World) {
 #[then(expr = "harbormouse's wielded slot is poisoned_dagger")]
 fn harbormouse_wielded_slot_is_poisoned_dagger(world: &mut World) {
     assert_eq!(
-        read_wielded(world.pack.as_ref().unwrap(), "harbormouse").as_deref(),
+        read_wielded_item_id(world.pack.as_ref().unwrap(), "harbormouse").as_deref(),
         Some("poisoned_dagger")
     );
 }
@@ -350,7 +356,7 @@ fn harbormouse_wielded_slot_is_poisoned_dagger(world: &mut World) {
 fn tonic_is_not_a_weapon(world: &mut World) {
     assert_eq!(world.refusals, "harbormouse NOT_A_WEAPON");
     assert_eq!(
-        read_wielded(world.pack.as_ref().unwrap(), "harbormouse"),
+        read_wielded_item_id(world.pack.as_ref().unwrap(), "harbormouse"),
         None
     );
 }
@@ -398,7 +404,7 @@ fn the_slot_clears_in_the_round(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     let now = support::replay_world(pack);
     assert_eq!(now.round_index, 1);
-    assert_eq!(read_wielded(pack, "harbormouse"), None);
+    assert_eq!(read_wielded_item_id(pack, "harbormouse"), None);
     assert_eq!(
         now.reader()
             .get::<component::Item>(&entity::Id::Actor("harbormouse".into()))

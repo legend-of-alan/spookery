@@ -9,7 +9,7 @@ use crate::game::pack_defs;
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::pack_files::Page;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
-use crate::loader::rule_list::{self, parse::RuleYaml};
+use crate::loader::rule_list::{self, schema::RuleYaml};
 
 const SCHEMA: &str = "item";
 
@@ -36,7 +36,8 @@ pub(super) fn add(
         diagnostics.push(diagnostic);
         return None;
     }
-    let rules = rule_list::compile::rules(&page.file, yaml.rules, &Scope::Item(yaml.id.clone()));
+    let rules =
+        rule_list::compiler::compile_rules(&page.file, yaml.rules, &Scope::Item(yaml.id.clone()));
     items.insert(
         yaml.id.clone(),
         pack_defs::item::Def {

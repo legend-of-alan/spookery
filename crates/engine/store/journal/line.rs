@@ -140,7 +140,7 @@ pub enum Step {
 pub struct Round {
     pub round_index: u64,
     pub presence_players: u32,
-    /// Seated actor ids when the round ran.
+    /// Claimed actor ids when the round ran.
     pub actors_present: Vec<ActorId>,
     pub last_round_at: String,
     /// The intents queued for this round, before stamping and habits, which verification plays

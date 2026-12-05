@@ -13,24 +13,24 @@ use crate::game::{Presence, Save};
 use crate::intent::{Intent, Target};
 use crate::rules::context::Context;
 use crate::rules::effect;
-use crate::rules::expand;
+use crate::rules::expansion;
 use crate::rules::gate;
 use crate::rules::habits::{self, is_player_at};
 use crate::Reason;
 
 use crate::round;
 use crate::round::dice::build_shuffle_key;
-use crate::round::stages::apply;
+use crate::round::stages::start;
 
-/// One candidate and how pick left it for apply.
+/// One candidate and how pick left it for start.
 pub(crate) struct Candidate<'d> {
     pub intent: Intent,
     pub resolution: Resolution<'d>,
 }
 
-/// How pick left an intent for apply.
+/// How pick left an intent for start.
 pub(crate) enum Resolution<'d> {
-    /// Picked against the state. Apply admits `rule` again against the round's world when it
+    /// Picked against the state. Start admits `rule` again against the round's world when it
     /// starts, then pays for and expands it, so a verb pays the cost of the rule it picked.
     Ready { rule: &'d Rule },
     /// A player's `cancel`, which runs no rule.
@@ -56,7 +56,7 @@ pub(crate) fn run<'r>(
     let limit = (defs.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
         let refusal = gate::Refusal::new(&intent, Reason::Budget);
-        apply::refuse(round, &intent, refusal);
+        start::refuse(round, &intent, refusal);
     }
     Ok(intents
         .into_iter()
@@ -99,7 +99,7 @@ fn stamp_target(
         return;
     };
     let context = Context::new(defs, world, presence, intent);
-    let Ok(effects) = expand::preview(&context, rule) else {
+    let Ok(effects) = expansion::preview(&context, rule) else {
         return;
     };
     let keeps_empty = matches!(

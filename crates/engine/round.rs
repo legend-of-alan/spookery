@@ -18,7 +18,7 @@ use crate::rules::visibility::{RecipientLine, ViewerChanges};
 use crate::store::writer;
 use crate::Reason;
 
-use crate::round::stages::{advance, apply, end, pick, triggers};
+use crate::round::stages::{advance, end, pick, start, triggers};
 
 /// A round under way, which every stage after `advance` shares.
 pub(crate) struct Round<'r> {
@@ -90,7 +90,7 @@ fn run_stages<'r>(
         ledger: ledger::Ledger::default(),
     };
     let candidates = pick::run(&mut round, queue)?;
-    apply::run(&mut round, candidates, &time);
+    start::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
     let (effects, refusals) = (&mut round.ledger.effects, &mut round.ledger.refusals);
     travel::open_conditional_paths(defs, &mut round.world, presence, effects, refusals);

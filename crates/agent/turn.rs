@@ -1,5 +1,5 @@
-//! One GM turn and the graph that plays it: `ask_model` for tool calls, `run_tool_call` for
-//! each one, and `end_turn`. The graph owns every transition inside a turn; its context
+//! One GM turn and the graph that plays it: `model_call` for tool calls, `tool_result` for
+//! each one, and `turn_end`. The graph owns every transition inside a turn; its context
 //! holds only what the edges read.
 
 use std::sync::Arc;
@@ -8,16 +8,16 @@ use graph_flow::{Graph, GraphBuilder, Session};
 
 use crate::context::TurnCause;
 use crate::model;
-use crate::task::{AskModel, EndTurn, RunToolCall};
+use crate::task;
 use crate::{Agent, Connection, Model, ToolCall};
 
 /// The most model calls one turn makes. It stops a model that never ends its turn.
 pub(crate) const MAX_MODEL_CALLS: usize = 20;
 
 /// The graph's nodes.
-pub(crate) const ASK_MODEL: &str = "ask_model";
-pub(crate) const RUN_TOOL_CALL: &str = "run_tool_call";
-pub(crate) const END_TURN: &str = "end_turn";
+pub(crate) const MODEL_CALL: &str = "model_call";
+pub(crate) const TOOL_RESULT: &str = "tool_result";
+pub(crate) const TURN_END: &str = "turn_end";
 
 /// How many model calls this turn made.
 pub(crate) const MODEL_CALL_COUNT: &str = "model_call_count";
@@ -56,18 +56,18 @@ fn is_done(context: &graph_flow::Context) -> bool {
 /// Built once per `run`.
 pub(crate) fn build_graph<M: Model, Conn: Connection>(agent: &Arc<Agent<M, Conn>>) -> Graph {
     GraphBuilder::new("gm_turn")
-        .add_task(Arc::new(AskModel(Arc::clone(agent))))
-        .add_task(Arc::new(RunToolCall(Arc::clone(agent))))
-        .add_task(Arc::new(EndTurn(Arc::clone(agent))))
-        .add_conditional_edge(ASK_MODEL, is_done, END_TURN, RUN_TOOL_CALL)
+        .add_task(Arc::new(task::ModelCall(Arc::clone(agent))))
+        .add_task(Arc::new(task::ToolResult(Arc::clone(agent))))
+        .add_task(Arc::new(task::TurnEnd(Arc::clone(agent))))
+        .add_conditional_edge(MODEL_CALL, is_done, TURN_END, TOOL_RESULT)
         .add_conditional_edge(
-            RUN_TOOL_CALL,
+            TOOL_RESULT,
             {
                 let agent = Arc::clone(agent);
                 move |_: &graph_flow::Context| agent.turn().next_call().is_some()
             },
-            RUN_TOOL_CALL,
-            ASK_MODEL,
+            TOOL_RESULT,
+            MODEL_CALL,
         )
         .build()
         .expect("turn graph")
@@ -82,7 +82,7 @@ pub(crate) async fn play<M: Model, Conn: Connection>(
 ) -> graph_flow::Result<()> {
     let started = std::time::Instant::now();
     *agent.turn() = turn;
-    let mut session = Session::new_from_task(String::new(), ASK_MODEL);
+    let mut session = Session::new_from_task(String::new(), MODEL_CALL);
     graph.execute_session(&mut session).await?;
     let model_call_count: usize = session.context.get(MODEL_CALL_COUNT).unwrap_or_default();
     tracing::info!(

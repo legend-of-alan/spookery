@@ -97,7 +97,7 @@ pub(super) fn build_resume(view: &engine::View) -> ServerBody {
 
 pub(super) fn build_view(view: &engine::View) -> ServerBody {
     ServerBody::View(Box::new(protocol::View {
-        viewer: view.viewer_id.to_string(),
+        viewer_id: view.viewer_id.to_string(),
         place: view.place.clone(),
         body: view.place_prose.clone(),
         actor_names: view.actor_names.clone(),

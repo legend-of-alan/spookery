@@ -1,4 +1,4 @@
-//! A number in a rule: its arithmetic and the walks over its syntax tree. `parse` reads text into
+//! A number in a rule: its arithmetic and the walks over its syntax tree. `parser` reads text into
 //! the tree and `eval` reads the tree to a value, drawing its dice.
 
 use crate::game::pack_defs;
@@ -6,7 +6,7 @@ use crate::game::pack_defs::expr::{BinOp, Expr, FileLocation, Func};
 use crate::Reason;
 
 pub(crate) mod eval;
-mod parse;
+mod parser;
 
 impl BinOp {
     /// Checked arithmetic. Division rounds down. Overflow and a zero divisor are errors.

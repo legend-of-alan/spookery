@@ -40,10 +40,10 @@ pub(crate) fn start_walk(
     let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
     let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
     let walk_action = spookery_engine::testing::PendingAction {
-        verb: "travel".to_string(),
+        verb_id: "travel".to_string(),
         source: spookery_engine::Source::Player,
         target: spookery_engine::Target::Path(path_id.into()),
-        rule: "verb:travel".to_string(),
+        rule_id: "verb:travel".to_string(),
     };
     let actor_id = entity::Id::Actor(actor_id.into());
     writer

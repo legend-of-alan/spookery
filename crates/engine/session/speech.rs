@@ -139,7 +139,7 @@ impl Session {
     }
 }
 
-/// Seated players who hear this speech. A seated speaker is included.
+/// Claimed PCs that hear this speech. A claimed speaker is included.
 fn list_recipient_ids(
     world: &ecs::World<Save>,
     presence: &Presence,
@@ -147,27 +147,27 @@ fn list_recipient_ids(
     audience: &Audience,
 ) -> Vec<String> {
     let mut ids = BTreeSet::new();
-    let seated = &presence.actors_present;
+    let claimed = &presence.actors_present;
     match audience {
         Audience::Session => {
-            ids.extend(seated.iter().map(ActorId::to_string));
+            ids.extend(claimed.iter().map(ActorId::to_string));
         }
         Audience::Place(place_id) => {
             let here = world.list_actor_ids_at(place_id);
             ids.extend(
-                seated
+                claimed
                     .iter()
                     .filter(|id| here.contains(id))
                     .map(ActorId::to_string),
             );
         }
         Audience::Actor(actor_id) => {
-            if seated.iter().any(|id| *id == *actor_id.as_str()) {
+            if claimed.iter().any(|id| *id == *actor_id.as_str()) {
                 ids.insert(actor_id.to_string());
             }
         }
     }
-    if let Some(speaker_id) = speaker_id.filter(|speaker_id| seated.contains(speaker_id)) {
+    if let Some(speaker_id) = speaker_id.filter(|speaker_id| claimed.contains(speaker_id)) {
         ids.insert(speaker_id.to_string());
     }
     ids.into_iter().collect()

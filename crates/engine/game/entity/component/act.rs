@@ -108,20 +108,20 @@ impl ecs::Mut<'_, Act> {
         Ok(taken)
     }
 
-    /// Count one act for the actor in round `round_index`, in the act window the table is in:
-    /// the idle one when no player is seated. Only the keys whose values move are reported.
-    pub fn count(&mut self, round_index: u64, players: u32) -> Result<(), Reason> {
+    /// Count one act for the actor in round `round_index`, in the act window the session is in:
+    /// the idle one when no player is in the session. Only the keys whose values move are reported.
+    pub fn count(&mut self, round_index: u64, player_count: u32) -> Result<(), Reason> {
         let read = |act: &Act| Some(build_count_value(act.last_act_round));
         self.write(Act::LAST_ACT_ROUND, read, |act| {
             act.last_act_round = round_index
         })?;
-        let counter = match players {
+        let window_count = match player_count {
             0 => WindowCount::Idle,
             _ => WindowCount::Live,
         };
-        let read = |act: &Act| Some(build_count_value(counter.get(act).into()));
-        self.write(counter.id(), read, |act| {
-            let count = counter.get_mut(act);
+        let read = |act: &Act| Some(build_count_value(window_count.get(act).into()));
+        self.write(window_count.id(), read, |act| {
+            let count = window_count.get_mut(act);
             *count = count.saturating_add(1);
         })
     }
@@ -189,9 +189,11 @@ impl WindowCount {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PendingAction {
-    pub verb: String,
+    #[serde(rename = "verb")]
+    pub verb_id: String,
     pub source: crate::intent::Source,
     #[serde(default, skip_serializing_if = "Target::is_empty")]
     pub target: Target,
-    pub rule: String,
+    #[serde(rename = "rule")]
+    pub rule_id: String,
 }

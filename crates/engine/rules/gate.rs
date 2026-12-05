@@ -14,7 +14,7 @@ use crate::intent::{Intent, Source, Target};
 use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::cost;
-use crate::rules::perceive;
+use crate::rules::view;
 use crate::Reason;
 
 /// One refused intent: its id, its code, and a detail when there is one. Returned from the
@@ -91,7 +91,7 @@ pub(crate) fn find_verb_rule<'d>(
 ) -> Option<&'d Rule> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     let reader = world.reader();
-    let wielded_item_id = reader.get::<component::WieldedItem>(&entity_id).get();
+    let wielded_item_id = reader.get::<component::WieldedItemId>(&entity_id).get();
     let target_id = target_id.filter(|id| !id.is_empty());
     let place_id = reader.get::<component::Position>(&entity_id).place_id();
     let scopes = [
@@ -202,14 +202,14 @@ pub(crate) fn admit_cancel(context: &Context) -> Result<(), Refusal> {
     let walking = (entity_id.as_ref())
         .and_then(|id| reader.get::<component::Position>(id).get())
         .is_some_and(component::Position::is_walking);
-    let rule = pending.and_then(|pending| context.defs.rules.get(&pending.rule));
+    let rule = pending.and_then(|pending| context.defs.rules.get(&pending.rule_id));
     if walking || !rule.is_some_and(|rule| rule.cancellable) {
         return Err(Refusal::new(intent, Reason::Ineligible));
     }
     Ok(())
 }
 
-/// A seat names only what its actor holds or what `look` shows them: one of `ids`,
+/// A player names only what their actor holds or what `look` shows them: one of `ids`,
 /// listed here when the caller has not.
 fn can_name(context: &Context, ids: Option<&[NamedId]>) -> bool {
     let intent = context.intent;
@@ -230,10 +230,10 @@ fn can_name(context: &Context, ids: Option<&[NamedId]>) -> bool {
     ids.iter().any(|named_id| named_id.id == id)
 }
 
-/// An id a seat may name, with the names a player reads and types for it.
+/// An id a player may name, with the names a player reads and types for it.
 pub(crate) struct NamedId {
     pub(crate) id: String,
-    /// The name the seat reads for it.
+    /// The name the player reads for it.
     pub(crate) name: String,
     /// The other words it answers to when typed: where an exit goes, by place id and name.
     pub(crate) aliases: Vec<String>,
@@ -250,8 +250,8 @@ impl NamedId {
     }
 }
 
-/// Everything a seat may name: the items its actor holds, then the place, other actors,
-/// items and exits `look` shows them, each with the name that view gives it. A seat never
+/// Everything a player may name: the items their actor holds, then the place, other actors,
+/// items and exits `look` shows them, each with the name that view gives it. A player never
 /// names its own actor.
 pub(crate) fn list_ids(
     defs: &PackDefs,
@@ -259,7 +259,7 @@ pub(crate) fn list_ids(
     presence: &Presence,
     actor_id: &ActorId,
 ) -> Vec<NamedId> {
-    let Ok(view) = perceive::build_view(defs, world, presence, actor_id) else {
+    let Ok(view) = view::build(defs, world, presence, actor_id) else {
         return Vec::new();
     };
     let name_item = |item: ItemStack| NamedId::new(&item.id, item.name);

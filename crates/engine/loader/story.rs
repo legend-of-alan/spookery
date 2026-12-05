@@ -13,7 +13,7 @@ use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::pack_files;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
-use crate::loader::rule_list::{self, parse::RuleYaml};
+use crate::loader::rule_list::{self, schema::RuleYaml};
 
 const SCHEMA: &str = "story";
 
@@ -80,7 +80,8 @@ pub(super) fn load_dir(
                 name,
             },
         );
-        let compiled = rule_list::compile::rules(&file, yaml.rules, &Scope::Story(yaml.id));
+        let compiled =
+            rule_list::compiler::compile_rules(&file, yaml.rules, &Scope::Story(yaml.id));
         rules.extend(diagnostics.keep(compiled).unwrap_or_default());
     }
     (rules, stories)

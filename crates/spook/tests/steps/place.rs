@@ -36,7 +36,7 @@ fn rowan_wields_the_latch_and_the_world_shows_dawn(world: &mut World) {
         let mut items = now.get_mut::<component::Item>(&rowan);
         items.shift("tonic", 2, None).unwrap();
         items.shift("latch", 1, None).unwrap();
-        let mut wielded = now.get_mut::<component::WieldedItem>(&rowan);
+        let mut wielded = now.get_mut::<component::WieldedItemId>(&rowan);
         wielded.set(Some("latch")).unwrap();
     });
     world.pack = Some(pack);

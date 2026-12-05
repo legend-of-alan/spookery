@@ -58,36 +58,38 @@ impl Seats {
         }
     }
 
-    /// The claim `conn` drives.
-    pub(super) fn claim_of(&self, conn: ConnId) -> Option<&Claim> {
-        self.claims.iter().find(|claim| claim.conn == Some(conn))
+    /// The claim `conn_id` drives.
+    pub(super) fn get_claim(&self, conn_id: ConnId) -> Option<&Claim> {
+        self.claims
+            .iter()
+            .find(|claim| claim.conn_id == Some(conn_id))
     }
 
-    pub(super) fn claim_of_mut(&mut self, conn: ConnId) -> Option<&mut Claim> {
+    pub(super) fn get_claim_mut(&mut self, conn_id: ConnId) -> Option<&mut Claim> {
         self.claims
             .iter_mut()
-            .find(|claim| claim.conn == Some(conn))
+            .find(|claim| claim.conn_id == Some(conn_id))
     }
 
     /// The claim on the PC `actor_id`.
-    pub(super) fn claim_of_actor_mut(&mut self, actor_id: &ActorId) -> Option<&mut Claim> {
+    pub(super) fn get_actor_claim_mut(&mut self, actor_id: &ActorId) -> Option<&mut Claim> {
         self.claims
             .iter_mut()
             .find(|claim| claim.actor_id == *actor_id)
     }
 
-    pub(super) fn find_connection(&self, conn: ConnId) -> Option<&Connection> {
+    pub(super) fn get_connection(&self, conn_id: ConnId) -> Option<&Connection> {
         self.connections
             .iter()
-            .find(|connection| connection.id == conn)
+            .find(|connection| connection.id == conn_id)
     }
 
     /// Drops the connection. Dropping it is its cancel.
-    pub(super) fn take(&mut self, conn: ConnId) -> Option<Connection> {
+    pub(super) fn take(&mut self, conn_id: ConnId) -> Option<Connection> {
         let index = self
             .connections
             .iter()
-            .position(|connection| connection.id == conn)?;
+            .position(|connection| connection.id == conn_id)?;
         Some(self.connections.remove(index))
     }
 }
@@ -105,7 +107,7 @@ pub(super) struct Claim {
     pub(super) token: String,
     pub(super) actor_id: ActorId,
     /// The connection that drives it, while one does.
-    pub(super) conn: Option<ConnId>,
+    pub(super) conn_id: Option<ConnId>,
     /// The newest `MISSED_MESSAGE_CAP` messages sent to this claim, oldest first.
     kept: VecDeque<ServerMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
@@ -117,7 +119,7 @@ impl Claim {
         Self {
             token,
             actor_id,
-            conn: None,
+            conn_id: None,
             kept: VecDeque::new(),
             last_lost_seq: 0,
         }
@@ -164,25 +166,25 @@ pub(super) struct MessageReceiver {
 impl MessageSender {
     /// Queues one message. False when the queue is full or closed.
     pub(super) fn send(&self, message: Vec<u8>) -> bool {
-        let len = message.len();
-        if !self.reserve(len) {
+        let message_bytes = message.len();
+        if !self.reserve(message_bytes) {
             return false;
         }
         if self.tx.try_send(message).is_err() {
-            release(&self.queued_bytes, len);
+            release(&self.queued_bytes, message_bytes);
             return false;
         }
         true
     }
 
     /// An empty queue takes one message of any size, so a welcome still fits.
-    fn reserve(&self, len: usize) -> bool {
+    fn reserve(&self, message_bytes: usize) -> bool {
         self.queued_bytes
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |cur| {
-                if cur == 0 {
-                    return Some(len);
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |total_bytes| {
+                if total_bytes == 0 {
+                    return Some(message_bytes);
                 }
-                let next = cur.saturating_add(len);
+                let next = total_bytes.saturating_add(message_bytes);
                 if next > OUTBOUND_CAP_BYTES {
                     None
                 } else {
@@ -205,9 +207,9 @@ impl MessageReceiver {
     }
 }
 
-fn release(queued: &AtomicUsize, len: usize) {
-    queued.update(Ordering::AcqRel, Ordering::Acquire, |cur| {
-        cur.saturating_sub(len)
+fn release(queued_bytes: &AtomicUsize, message_bytes: usize) {
+    queued_bytes.update(Ordering::AcqRel, Ordering::Acquire, |total_bytes| {
+        total_bytes.saturating_sub(message_bytes)
     });
 }
 

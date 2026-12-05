@@ -1,4 +1,4 @@
-//! The Spookery table engine: load a pack, run its rules, and commit or verify the journal.
+//! The Spookery engine: load a pack, run its rules, and commit or verify the journal.
 
 pub mod check;
 pub mod diagnostic;
@@ -36,7 +36,7 @@ pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
 pub use migrate::{pack as migrate_pack, Report as MigrateReport};
 pub use rules::gate::Refusal;
-pub use rules::perceive::View;
+pub use rules::view::View;
 pub use rules::visibility::RecipientLine;
 pub use session::Session;
 pub use spookery_protocol::Reason;

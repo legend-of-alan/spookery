@@ -11,14 +11,14 @@ use crate::game::Save;
 use crate::intent::Intent;
 use crate::rules::cond;
 use crate::rules::context::Context;
-use crate::rules::expand::{self, Cause};
+use crate::rules::expansion::{self, Cause};
 use crate::rules::gate;
 use crate::rules::net_change;
 use crate::store::journal::line::Step;
 use spookery_protocol::ChangeValue;
 
 use crate::round;
-use crate::round::stages::apply;
+use crate::round::stages::start;
 
 /// One trigger pass: fire the change rules the changes since the last pass match, and again on
 /// what they write, at most `max_trigger_depth` times. Every change record goes on the ledger.
@@ -118,9 +118,9 @@ fn fire(round: &mut round::Round<'_>, rule: &Rule, subject_id: Option<&ActorId>)
     }
     let ledger = &mut round.ledger;
     let mut roller = round.dice.build_roller(ledger, &rule.id, subject_id);
-    match expand::expand(&context, rule, Cause::Trigger, &mut roller) {
+    match expansion::expand(&context, rule, Cause::Trigger, &mut roller) {
         Ok(expansion) => {
-            apply::land(round, &intent, rule, expansion);
+            start::land(round, &intent, rule, expansion);
         }
         Err(reason) => round
             .ledger

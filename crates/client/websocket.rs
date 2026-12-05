@@ -1,4 +1,4 @@
-//! The client side of a seat over `/player` or `/gm` on the game port.
+//! The client side of a connection over `/player` or `/gm` on the game port.
 
 use std::io::ErrorKind;
 use std::net::SocketAddr;
@@ -17,7 +17,7 @@ use crate::Error;
 /// How long opening a connection, or claiming or releasing a PC over it, may take.
 pub(crate) const CONNECTION_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// One open seat connection: `/player` or `/gm` on the game port.
+/// One open connection: `/player` or `/gm` on the game port.
 pub struct Connection {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     next_id: u64,

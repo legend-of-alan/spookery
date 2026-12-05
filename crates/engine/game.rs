@@ -1,5 +1,5 @@
 //! The game: the instance an open pack plays, the save its ECS world holds, the only access to that
-//! world's components, and who is seated.
+//! world's components, and who is in the session.
 
 pub(crate) mod change;
 pub mod ecs;
@@ -198,7 +198,7 @@ impl ecs::Rollback for Save {
             ("entity_ids", entity_ids),
             (component::ControlType::STORE_ID, control_types),
             (component::Position::STORE_ID, positions),
-            (component::WieldedItem::STORE_ID, wielded_item_ids),
+            (component::WieldedItemId::STORE_ID, wielded_item_ids),
             (component::Visit::STORE_ID, visits),
             (component::Act::STORE_ID, acts),
             (component::Item::STORE_ID, items),
@@ -360,7 +360,7 @@ impl From<ecs::Error> for Reason {
     }
 }
 
-/// Who is seated. The host's seats own it and hand it to each round; the save never holds it.
+/// Who is in the session. The host's claims own it and hand it to each round; the save never holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Presence {

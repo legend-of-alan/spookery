@@ -7,8 +7,8 @@ use serde::Deserialize;
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::game::pack_defs;
 use crate::loader::refusal::{Diagnostics, FileText};
-use crate::loader::rule_list::compile;
-use crate::loader::rule_list::parse::NoteYaml;
+use crate::loader::rule_list::compiler;
+use crate::loader::rule_list::schema::NoteYaml;
 
 pub(super) const FILE: &str = "world/world.yaml";
 const SCHEMA: &str = "world";
@@ -23,7 +23,7 @@ pub(super) fn load(
     let mut notes = BTreeMap::new();
     let mut note_indexes_by_id = BTreeMap::new();
     for (index, note) in yaml.notes.into_iter().enumerate() {
-        if let Err(error) = compile::check_note(&note) {
+        if let Err(error) = compiler::check_note(&note) {
             diagnostics.push(file_text.refuse_error(&format!("notes[{index}]"), error));
             continue;
         }

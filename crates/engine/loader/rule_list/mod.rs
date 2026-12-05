@@ -1,4 +1,4 @@
-//! A rule list: its typed YAML in `parse` and the compile step in `compile`.
+//! A rule list: its typed YAML in `schema` and the compile step in `compiler`.
 
-pub(super) mod compile;
-pub(super) mod parse;
+pub(super) mod compiler;
+pub(super) mod schema;

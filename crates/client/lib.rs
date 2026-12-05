@@ -1,4 +1,4 @@
-//! The client end of a seat: the seat connection, messages as text, the `spook play` and
+//! The client end of a claim: the game port connection, messages as text, the `spook play` and
 //! `spook gm` terminals, the `spook play` game window, and the AI GM runner.
 
 use std::fmt;
@@ -14,13 +14,13 @@ pub mod text;
 pub mod websocket;
 
 /// A client failure: what `player::play`, `gm::play` and
-/// `ai_gm::play` return to `spook`, and what the seat connections and `HttpModel`
+/// `ai_gm::play` return to `spook`, and what the game port connections and `HttpModel`
 /// return to them. Display is the line `spook` prints for it.
 #[derive(Debug)]
 pub enum Error {
     /// A socket could not be dialed, read or written.
     Io(io::Error),
-    /// The host refused the seat. Display is the refusal's sentence.
+    /// The host refused the connection. Display is the refusal's sentence.
     Refused(protocol::Refusal),
     /// A message that is no `ServerMessage`, with the JSON the host sent.
     Unreadable(serde_json::Value),

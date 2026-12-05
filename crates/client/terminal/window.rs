@@ -334,7 +334,7 @@ impl Screen {
         }
     }
 
-    /// The place's name and prose, shown on reaching a new place and in reply to this seat's `look`.
+    /// The place's name and prose, shown on reaching a new place and in reply to this player's `look`.
     fn push_place(&mut self, view: &protocol::View) {
         let palette = self.palette;
         if !view.place.name.is_empty() {
@@ -470,7 +470,7 @@ impl Screen {
         }));
         let mut pc_label = view
             .and_then(|view| {
-                text::list_actor_ids_and_names(view).find(|(id, _)| **id == view.viewer)
+                text::list_actor_ids_and_names(view).find(|(id, _)| **id == view.viewer_id)
             })
             .map(|(_, name)| name.clone())
             .unwrap_or_default();

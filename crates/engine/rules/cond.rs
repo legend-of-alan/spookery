@@ -23,7 +23,7 @@ pub(crate) fn eval_all(context: &Context, conds: &[Cond]) -> Result<(), Reason> 
     Ok(())
 }
 
-/// Whether `conds` hold for `actor_id` doing `verb` to `target`. `help`, exit locks and an
+/// Whether `conds` hold for `actor_id` doing `verb_id` to `target`. `help`, exit locks and an
 /// NPC's habit list read an `if` this way: they have no intent, so they read it against a
 /// probe with no id.
 pub(crate) fn eval_if(
@@ -31,7 +31,7 @@ pub(crate) fn eval_if(
     world: &ecs::World<Save>,
     presence: &Presence,
     actor_id: &ActorId,
-    verb: &str,
+    verb_id: &str,
     target: Target,
     conds: &[Cond],
 ) -> bool {
@@ -40,7 +40,7 @@ pub(crate) fn eval_if(
         world.round_index,
         Some(actor_id.clone()),
         Source::Player,
-        verb,
+        verb_id,
         target,
     );
     eval_all(&Context::new(defs, world, presence, &probe), conds).is_ok()
@@ -70,11 +70,11 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
         Cond::Wielding { subject, id } => {
             let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
             let item_id = context.resolve_item_id(id)?;
-            let wielded_id = world
+            let wielded_item_id = world
                 .reader()
-                .get::<component::WieldedItem>(&entity_id)
+                .get::<component::WieldedItemId>(&entity_id)
                 .get();
-            Ok(wielded_id.is_some_and(|wielded_id| wielded_id == item_id))
+            Ok(wielded_item_id.is_some_and(|id| id == item_id))
         }
         Cond::Meter { of, id, op, value } => {
             let entity_id = of.resolve_entity_id(context)?;

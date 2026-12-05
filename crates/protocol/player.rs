@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct View {
-    pub viewer: String,
+    #[serde(rename = "viewer")]
+    pub viewer_id: String,
     /// Where the viewer is, with the exits they see there. A walker's `place` is
     /// `path:<id>` and its name the path's.
     pub place: PlaceView,

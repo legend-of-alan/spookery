@@ -8,7 +8,7 @@ use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::exit::Exit;
-use crate::rules::expand::{self, Cause, Expansion};
+use crate::rules::expansion::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
 use crate::rules::travel;
@@ -157,10 +157,10 @@ fn pend(
         round.ledger.effects.push(effect);
     }
     let pending_action = PendingAction {
-        verb: intent.verb_id.clone(),
+        verb_id: intent.verb_id.clone(),
         source: intent.source,
         target: intent.target.clone(),
-        rule: rule.id.clone(),
+        rule_id: rule.id.clone(),
     };
     (round.world.get_mut::<component::Act>(&entity_id)).set_busy(until_ticks, Some(pending_action))
 }
@@ -177,7 +177,7 @@ pub(crate) fn end(
     let context = Context::new(round.defs, &round.world, round.presence, intent);
     let (ledger, actor_id) = (&mut round.ledger, intent.actor_id.as_ref());
     let mut roller = round.dice.build_roller(ledger, &rule.id, actor_id);
-    let mut expansion = match expand::expand(&context, rule, Cause::End, &mut roller) {
+    let mut expansion = match expansion::expand(&context, rule, Cause::End, &mut roller) {
         Ok(expansion) => expansion,
         Err(reason) => {
             refuse(round, intent, gate::Refusal::new(intent, reason));

@@ -13,7 +13,7 @@ use crate::World;
 
 use super::host;
 
-/// The docks pack's `round_every_real_seconds`: one idle timer interval.
+/// The docks pack's `round_every_real_seconds`: one wake timer interval.
 const INTERVAL: Duration = Duration::from_secs(300);
 
 /// A docks copy served in this process, on a paused clock.

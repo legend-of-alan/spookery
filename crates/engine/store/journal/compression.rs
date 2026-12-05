@@ -113,9 +113,9 @@ fn split_open_lines(bytes: &[u8]) -> impl Iterator<Item = (u64, &[u8], usize)> {
 /// Gzip `bytes` into memory. The commit path writes and flushes the bytes.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn gzip_bytes(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
-    let mut enc = GzEncoder::new(Vec::new(), Compression::best());
-    enc.write_all(bytes)?;
-    enc.finish()
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    encoder.write_all(bytes)?;
+    encoder.finish()
 }
 
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]

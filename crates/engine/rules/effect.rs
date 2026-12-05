@@ -131,7 +131,7 @@ impl Effect {
         }
     }
 
-    /// Write this effect into `world`, which has a round open on it, with `presence` seated.
+    /// Write this effect into `world`, which has a round open on it, with `presence` in the session.
     pub(crate) fn apply(
         self,
         defs: &PackDefs,
@@ -169,11 +169,11 @@ impl Effect {
                     return Err(Reason::NotAWeapon);
                 }
                 let entity_id = entity::Id::Actor(actor_id);
-                (world.get_mut::<component::WieldedItem>(&entity_id)).set(Some(&id))
+                (world.get_mut::<component::WieldedItemId>(&entity_id)).set(Some(&id))
             }
             Kind::Unwield { actor_id } => {
                 let entity_id = entity::Id::Actor(actor_id);
-                (world.get_mut::<component::WieldedItem>(&entity_id)).set(None)
+                (world.get_mut::<component::WieldedItemId>(&entity_id)).set(None)
             }
             Kind::Move {
                 actor_id, from, to, ..
@@ -251,7 +251,7 @@ fn matches_viewer(intent: &Intent, effect: &Effect) -> bool {
 }
 
 /// Move the intent's own actor from `from` to `to`, a place or the exit they walk. A PC moves
-/// only while a player is seated.
+/// only while a player is in the session.
 fn move_to(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,

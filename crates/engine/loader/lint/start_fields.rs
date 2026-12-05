@@ -10,7 +10,7 @@ use crate::game::pack_defs::rule::TargetKind;
 use crate::game::pack_defs::start;
 use crate::loader::lint::entity_defs::EntityDefs;
 use crate::loader::lint::refuse_unknown_item;
-use crate::loader::rule_list::compile;
+use crate::loader::rule_list::compiler;
 use crate::loader::{map, world};
 use crate::rules::meter;
 
@@ -131,7 +131,7 @@ fn find_bad_flags(
         if !seen_flag_ids.insert(flag_id) {
             let message = format!("flag '{flag_id}' is listed twice");
             diagnostics.push(pack_entry.refuse(&key, message, "keep one"));
-        } else if let Err(error) = compile::check_flag_id(flag_id) {
+        } else if let Err(error) = compiler::check_flag_id(flag_id) {
             diagnostics.push(pack_entry.refuse(&key, error.message, "drop it"));
         } else if let entity::Id::Path(path_id) = &start_values.entity_id {
             let of = Object::Path(path_id.clone());

@@ -1,4 +1,4 @@
-//! The idle timer, when an idle host plays a round, and the wall time stamp.
+//! The wake timer, which wakes an idle host to play a round, and the wall time stamp.
 
 use std::sync::mpsc::Sender;
 use std::time::Duration;
@@ -12,15 +12,15 @@ use super::host::Request;
 
 const STAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
 
-/// Wakes the host every `period`. The first wait is `timer`.
+/// Wakes the host every `period`. The first wait is `first_wait`.
 /// Each restart from the host starts the wait again.
 pub(super) async fn run(
     tx: Sender<Request>,
-    mut restart: watch::Receiver<u64>,
+    mut restart_rx: watch::Receiver<u64>,
     period: Duration,
-    timer: tokio::time::Sleep,
+    first_wait: tokio::time::Sleep,
 ) {
-    let mut timer = std::pin::pin!(timer);
+    let mut timer = std::pin::pin!(first_wait);
     loop {
         tokio::select! {
             _ = &mut timer => {
@@ -28,7 +28,7 @@ pub(super) async fn run(
                     break;
                 }
             }
-            changed = restart.changed() => {
+            changed = restart_rx.changed() => {
                 if changed.is_err() {
                     break;
                 }

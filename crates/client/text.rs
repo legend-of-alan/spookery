@@ -73,7 +73,7 @@ pub fn render(body: &ServerBody) -> String {
         },
         ServerBody::Resume { notes } => render_resume(notes),
         ServerBody::Lines { text } => text.clone(),
-        ServerBody::Changes { viewer, changes } => render_changes(viewer, changes),
+        ServerBody::Changes { viewer_id, changes } => render_changes(viewer_id, changes),
         ServerBody::Refused(refusal) => refusal.to_string(),
         ServerBody::View(view) => render_view(view),
         ServerBody::Help { commands } => render_help(commands),
@@ -176,7 +176,7 @@ fn render_resume(notes: &[NoteView]) -> String {
 
 pub fn render_view(view: &protocol::View) -> String {
     let protocol::View {
-        viewer,
+        viewer_id,
         place,
         body,
         actor_names: _,
@@ -204,7 +204,7 @@ pub fn render_view(view: &protocol::View) -> String {
     }
     if !visible_actors.is_empty() {
         let names = list_actor_ids_and_names(view)
-            .map(|(id, name)| if id == viewer { "You" } else { name })
+            .map(|(id, name)| if id == viewer_id { "You" } else { name })
             .collect::<Vec<_>>()
             .join(", ");
         sections.push(format!("Here: {names}"));
@@ -257,22 +257,22 @@ fn render_command(command: &CommandView) -> String {
 }
 
 /// One sentence per change it can word, on one line. Other components print nothing.
-fn render_changes(viewer: &str, changes: &[ChangeView]) -> String {
+fn render_changes(viewer_id: &str, changes: &[ChangeView]) -> String {
     let sentences: Vec<String> = changes
         .iter()
         .filter_map(|change| {
-            let whose = render_possessive(viewer, change);
+            let possessive = render_possessive(viewer_id, change);
             match (
                 change.component_id.as_str(),
                 as_number(change.after.as_ref()),
             ) {
                 ("meter", Some(after)) => {
                     let name = render_meter_name(&change.entry_id, &change.entry_name);
-                    Some(format!("{whose} {name} is now {after}."))
+                    Some(format!("{possessive} {name} is now {after}."))
                 }
-                ("item", Some(_)) => render_item_change(viewer, change, changes),
+                ("item", Some(_)) => render_item_change(viewer_id, change, changes),
                 ("place", _) if !change.entry_name.is_empty() => {
-                    Some(format!("{whose} place is now {}.", change.entry_name))
+                    Some(format!("{possessive} place is now {}.", change.entry_name))
                 }
                 _ => None,
             }
@@ -288,7 +288,11 @@ fn as_number(value: Option<&ChangeValue>) -> Option<i64> {
 
 /// A change to what an actor carries or what lies in the viewer's place. A place's change that
 /// matches an actor's is told by the actor's sentence.
-fn render_item_change(viewer: &str, change: &ChangeView, changes: &[ChangeView]) -> Option<String> {
+fn render_item_change(
+    viewer_id: &str,
+    change: &ChangeView,
+    changes: &[ChangeView],
+) -> Option<String> {
     let after = as_number(change.after.as_ref())?;
     let lost = after < as_number(change.before.as_ref())?;
     let name = &change.entry_name;
@@ -306,28 +310,28 @@ fn render_item_change(viewer: &str, change: &ChangeView, changes: &[ChangeView])
             (_, false) => Some(format!("A {name} turned up here.")),
         };
     }
-    let who = if change.entity_id == viewer {
+    let subject_name = if change.entity_id == viewer_id {
         "You"
     } else {
         &change.entity_name
     };
-    let whose = render_possessive(viewer, change);
+    let possessive = render_possessive(viewer_id, change);
     let sentence = match (lost, other_is_actor) {
-        (true, Some(true)) => format!("{who} handed over the {name}."),
-        (true, Some(false)) => format!("{who} dropped the {name}."),
-        (false, Some(true)) => format!("{who} received the {name}."),
-        (false, Some(false)) => format!("{who} picked up the {name}."),
-        (true, None) if after == 0 => format!("{whose} {name} was used up."),
-        (true, None) => format!("{whose} {name} was lost."),
-        (false, None) => format!("{whose} {name} was gained."),
+        (true, Some(true)) => format!("{subject_name} handed over the {name}."),
+        (true, Some(false)) => format!("{subject_name} dropped the {name}."),
+        (false, Some(true)) => format!("{subject_name} received the {name}."),
+        (false, Some(false)) => format!("{subject_name} picked up the {name}."),
+        (true, None) if after == 0 => format!("{possessive} {name} was used up."),
+        (true, None) => format!("{possessive} {name} was lost."),
+        (false, None) => format!("{possessive} {name} was gained."),
     };
     Some(sentence)
 }
 
 /// `Your`, `Briar's`, `Gate Yard's`, `The strain story's` or `The world's`.
-fn render_possessive(viewer: &str, change: &ChangeView) -> String {
+fn render_possessive(viewer_id: &str, change: &ChangeView) -> String {
     let name = &change.entity_name;
-    if change.entity_id == viewer {
+    if change.entity_id == viewer_id {
         "Your".to_string()
     } else if change.entity_id == "world" {
         "The world's".to_string()

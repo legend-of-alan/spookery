@@ -194,7 +194,10 @@ fn player_plays(world: &mut World, name: String, line: String) {
     let mut session = open(pack);
     queue(&mut session, &actor_id, &line);
     let output = play(&mut session);
-    let rowan_seen = output.seen.into_iter().find(|seen| seen.viewer == *"rowan");
+    let rowan_seen = output
+        .seen
+        .into_iter()
+        .find(|seen| seen.viewer_id == *"rowan");
     world.rowan_last_round_changes = rowan_seen.map(|seen| seen.changes).unwrap_or_default();
 }
 

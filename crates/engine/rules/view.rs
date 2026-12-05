@@ -38,7 +38,7 @@ pub struct View {
     pub busy: String,
 }
 
-pub(crate) fn build_view_by_id(
+pub(crate) fn build_by_id(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     presence: &Presence,
@@ -55,10 +55,10 @@ pub(crate) fn build_view_by_id(
     if !world.reader().contains(&entity::Id::Actor(id.clone())) {
         return Err(Reason::UnknownId);
     }
-    build_view(defs, world, presence, &id)
+    build(defs, world, presence, &id)
 }
 
-pub(crate) fn build_view(
+pub(crate) fn build(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     presence: &Presence,
@@ -94,7 +94,7 @@ pub(crate) fn build_view(
     };
     let items_carried = build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?;
     let wielded_item_id =
-        (reader.get::<component::WieldedItem>(&entity_id).get()).map(str::to_string);
+        (reader.get::<component::WieldedItemId>(&entity_id).get()).map(str::to_string);
 
     let meters = list_shown_meters(defs, world, &entity_id);
     let world_meters = list_shown_meters(defs, world, &entity::Id::World);

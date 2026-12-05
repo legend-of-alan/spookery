@@ -111,7 +111,7 @@ Where an **intent** came from.
 _Avoid_: origin
 
 **Stage**:
-One step of a round, such as pick or apply.
+One step of a round, such as pick or start.
 _Avoid_: phase, beat
 
 **Claim**:
@@ -160,6 +160,9 @@ _Avoid_: canon
 **Yaml**:
 The typed YAML of one pack file. A part of it ends in Yaml, as in CondYaml.
 _Avoid_: Doc
+
+**Schema**:
+The shape a pack or save file must match, named by the `schema:` key it opens with. A loader holds it as **Yaml** types.
 
 **Rules**:
 The list of rules.

@@ -9,23 +9,23 @@ use crate::game::pack_defs::entity;
 use crate::Reason;
 
 /// The item an actor wields, which they must hold.
-pub struct WieldedItem;
+pub struct WieldedItemId;
 
-impl ecs::Component for WieldedItem {
+impl ecs::Component for WieldedItemId {
     type Value = String;
     const ID: &'static str = "wielded_item";
     const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor];
     component::store!(wielded_item_ids: BTreeMap<entity::Id, String>);
 }
 
-impl<'w> ecs::Ref<'w, '_, WieldedItem> {
+impl<'w> ecs::Ref<'w, '_, WieldedItemId> {
     /// The item the actor wields.
     pub fn get(&self) -> Option<&'w str> {
         self.store().get(self.id).map(String::as_str)
     }
 }
 
-impl ecs::Mut<'_, WieldedItem> {
+impl ecs::Mut<'_, WieldedItemId> {
     /// Wield `item_id`, which the actor must hold, or with `None` let go of what they wield.
     pub fn set(&mut self, item_id: Option<&str>) -> Result<(), Reason> {
         self.check_write()?;
