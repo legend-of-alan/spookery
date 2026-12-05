@@ -10,8 +10,7 @@ use std::io::Write;
 use std::sync::mpsc::{Receiver, Sender};
 
 use serde_json::{Map, Value};
-use spookery_engine::verification::rounds;
-use spookery_engine::{startup, ActorId, Presence, Reason, RecipientText};
+use spookery_engine::{startup, ActorId, Divergence, Presence, Reason, RecipientText};
 use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
@@ -63,9 +62,6 @@ pub(super) enum Request {
         reply: oneshot::Sender<Vec<ServerMessage>>,
     },
     Wake,
-    /// A verification the host started has run on its own thread: its verdict, or `None` when
-    /// the thread panicked.
-    RecordVerification(Option<rounds::Verdict>),
     Stop,
 }
 
@@ -102,11 +98,9 @@ pub(crate) struct Host {
     wake_timer_restart_tx: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<ServerMessage>)>,
-    /// Where a verification thread sends its result.
-    requests: Sender<Request>,
-    /// The verification thread, from its start until its verdict is recorded. The host starts
-    /// at most one.
-    verification_thread: Option<std::thread::JoinHandle<()>>,
+    /// The divergence reported on the host console in this process, if one was. No later
+    /// checkpoint verifies again, and close reports only a different one.
+    reported_divergence: Option<Divergence>,
     out: Box<dyn Write>,
 }
 
@@ -114,7 +108,6 @@ impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
         wake_timer_restart_tx: watch::Sender<u64>,
-        requests: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
         let verb_ids = session.list_verb_ids();
@@ -125,8 +118,7 @@ impl Host {
             verb_ids,
             wake_timer_restart_tx,
             tool_call: None,
-            requests,
-            verification_thread: None,
+            reported_divergence: None,
             out,
         }
     }
@@ -177,26 +169,20 @@ impl Host {
                     let _ = reply.send(messages.unwrap_or_default());
                 }
                 Request::Wake => handled = self.wake(),
-                Request::RecordVerification(verdict) => {
-                    if self.record_verification(verdict) {
-                        self.start_verification();
-                    }
-                }
                 Request::Stop => {
                     self.claims = Claims::default();
-                    return self.close(&rx);
+                    return self.close();
                 }
             }
             handled.map_err(Error::Reason)?;
         }
     }
 
-    /// Wait for the verification that runs, if one does, then close the session: commit its
-    /// pending line and verify the lines past the last verified one. Other requests are dropped.
-    fn close(mut self, rx: &Receiver<Request>) -> Result<(), Error> {
-        self.wait_for_verification(rx);
+    /// Close the session: commit its pending line and verify the lines past the last verified
+    /// one. Other requests are dropped.
+    fn close(mut self) -> Result<(), Error> {
         if let Some(divergence) = startup::close(&mut self.session).map_err(Error::Reason)? {
-            self.report_divergence(&divergence);
+            self.report_divergence(divergence);
         }
         Ok(())
     }
@@ -445,7 +431,7 @@ impl Host {
         let _ = self.out.flush();
     }
 
-    /// Plays the idle rounds due while nobody holds a claim, and starts a verification when one of
+    /// Plays the idle rounds due while nobody holds a claim, and runs a verification when one of
     /// them committed a checkpoint. A claim whose connection dropped still holds its PC.
     fn wake(&mut self) -> Result<(), Reason> {
         if !self.claims.pc_claims.is_empty() || self.claims.gm_conn_id.is_some() {
@@ -457,7 +443,7 @@ impl Host {
             self.restart_wake_timer();
         }
         if checkpoint_committed {
-            self.start_verification();
+            self.verify();
         }
         Ok(())
     }
@@ -521,7 +507,7 @@ impl Host {
             .iter()
             .any(spookery_engine::round::Output::has_checkpoint)
         {
-            self.start_verification();
+            self.verify();
         }
     }
 

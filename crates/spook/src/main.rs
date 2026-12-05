@@ -156,17 +156,15 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Run { pack, mcp_addr } => {
             let mcp_addr = parse_mcp_addr(mcp_addr)?;
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let (session, divergence) =
+            let (session, open_divergence) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
-            if let Some(divergence) = divergence {
-                println!("{}", divergence.render_live_report());
-            }
             if let Some(path) = &log_path {
                 eprintln!("logging to {}", path.display());
             }
             let mut config = spookery_host::Config::new(addr);
             config.mcp_addr = mcp_addr;
             config.out = Box::new(std::io::stdout());
+            config.open_divergence = open_divergence;
             let interrupt = tokio::spawn(wait_for_interrupt());
             let shutdown = async {
                 if let Err(err) = interrupt

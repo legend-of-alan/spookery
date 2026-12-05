@@ -28,12 +28,17 @@ pub struct Diff {
 /// is not a store, such as `round_index`, where it differs from `header`. A row that is an object
 /// and whose changed keys all name an entry is recorded by those entries. A list row, or a row
 /// taken off, is recorded whole. The second value is the save's own header, for the next line to
-/// compare with.
+/// compare with. With no changed row key, only the header is read from the save.
 pub(crate) fn build(
     save: &Save,
     changed_row_keys: &BTreeSet<RowKey>,
     header: &Rows,
 ) -> Result<(Diff, Rows), Reason> {
+    let next_header = build_header(save);
+    let (mut rows, mut entries) = (compare_entries(header, &next_header), Entries::new());
+    if changed_row_keys.is_empty() {
+        return Ok((Diff { rows, entries }, next_header));
+    }
     let save = to_json_map(save)?;
     let mut by_row: BTreeMap<(&str, String), Option<BTreeSet<&str>>> = BTreeMap::new();
     for (store_id, entity_id, entry_id) in changed_row_keys {
@@ -47,7 +52,6 @@ pub(crate) fn build(
             _ => *slot = None,
         }
     }
-    let (mut rows, mut entries) = (Rows::new(), Entries::new());
     for ((store_id, row_key), entry_ids) in by_row {
         let Some(serde_json::Value::Object(store)) = save.get(store_id) else {
             rows.insert(
@@ -72,11 +76,28 @@ pub(crate) fn build(
             }
         }
     }
-    let header_now: Rows = (save.into_iter())
-        .filter(|(_, value)| !value.is_object() && !value.is_array())
-        .collect();
-    rows.extend(compare_entries(header, &header_now));
-    Ok((Diff { rows, entries }, header_now))
+    Ok((Diff { rows, entries }, next_header))
+}
+
+/// `save`'s keys that are not stores, with the values `serde_json::to_value(save)` gives them.
+fn build_header(save: &Save) -> Rows {
+    let mut header = Rows::from([
+        ("schema".to_string(), save.schema.clone().into()),
+        ("world".to_string(), save.world_id.clone().into()),
+        ("pack_rev".to_string(), save.pack_rev.clone().into()),
+        ("rules_rev".to_string(), save.rules_rev.into()),
+        ("state_rev".to_string(), save.state_rev.into()),
+        ("round_index".to_string(), save.round_index.into()),
+        ("world_time".to_string(), save.world_time.into()),
+        (
+            "last_round_at".to_string(),
+            save.last_round_at.clone().into(),
+        ),
+    ]);
+    if !save.seed.is_empty() {
+        header.insert("seed".to_string(), save.seed.clone().into());
+    }
+    header
 }
 
 /// The diff that takes `from` to `to`: each other key whose value differs, each entry
@@ -198,4 +219,32 @@ fn compare_entries<K: ToString + Ord, V: std::borrow::Borrow<serde_json::Value>>
         .filter(|key| get(from, key) != get(to, key))
         .map(|key| (key.to_string(), get(to, key).unwrap_or_default()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::{build, Rows};
+    use crate::testing;
+
+    #[test]
+    fn a_header_matches_a_full_serialize_and_diffs_against_the_last_header() {
+        let (_, mut save) = testing::load_docks();
+        let mut last_header = Rows::new();
+        for seed in ["", "chosen"] {
+            save.seed = seed.to_string();
+            (_, last_header) = build(&save, &BTreeSet::new(), &Rows::new()).unwrap();
+            let serialized = serde_json::to_value(&save).unwrap();
+            let full_header: Rows = (serialized.as_object().unwrap().iter())
+                .filter(|(_, value)| !value.is_object() && !value.is_array())
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            assert_eq!(last_header, full_header);
+        }
+        save.round_index += 1;
+        let (diff, _) = build(&save, &BTreeSet::new(), &last_header).unwrap();
+        let round_index = ("round_index".to_string(), save.round_index.into());
+        assert_eq!(diff.rows, Rows::from([round_index]));
+    }
 }

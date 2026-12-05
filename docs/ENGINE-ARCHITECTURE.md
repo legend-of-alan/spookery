@@ -30,7 +30,7 @@ block-beta
   style found stroke-dasharray: 5 5
 ```
 
-- `startup` opens a session on the checked save or at the journal tip, reads the digest, and builds the verification. It holds the public read-only entry points `peek` and `peek_digest`, which take the read lock. Each read that repairs `state/` (`load_tip`, `load_tip_unchecked`) is paired with the `session` write that does it. `store::recovery` rebuilds a lost `save.yaml` from the journal for it.
+- `startup` opens a session on the checked save or at the journal tip, reads the digest, and builds, runs and records a live verification for resume, close and the host's checkpoints. It holds the public read-only entry points `peek` and `peek_digest`, which take the read lock. Each read that repairs `state/` (`load_tip`, `load_tip_unchecked`) is paired with the `session` write that does it. `store::recovery` rebuilds a lost `save.yaml` from the journal for it.
 - `startup::save_file` reads the save through `store::save::file`, with the journal facts and the pack hash, and checks it against the pack.
 - `store::journal::line` puts lines in again by their rows (`Line::apply`, `line::apply_journal`), and stops with a `divergence::Error`.
 - `verification::journal` is `spook verify`, `verification::stretch` finds the lines a verification plays again, and `verification::rounds` plays recorded rounds again and compares them.
