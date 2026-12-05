@@ -1,8 +1,8 @@
 Feature: A verb refused in its round says why
 
   Scenario: A verb refused in its round says why
-    Given a docks table
-    When play joins the table as "harbormouse"
+    Given a docks session
+    When play joins the session as "harbormouse"
     And play types "take stick"
     Then play's error shows "The session does not understand that. Type help. [NOT_IN_SPEC]"
     When play types "wield tonic"

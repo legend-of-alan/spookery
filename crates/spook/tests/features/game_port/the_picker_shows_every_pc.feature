@@ -1,8 +1,8 @@
 Feature: The character picker shows every PC
 
   Scenario: With every PC taken play lists them all as in use
-    Given a docks table with three seated players
-    When the operator runs play on that table
+    Given a docks session with three claimed PCs
+    When the operator runs play on that session
     Then the command exits 0
     And stdout shows the picker:
       """
@@ -13,13 +13,13 @@ Feature: The character picker shows every PC
       None is free.
       """
 
-  Scenario: With every seat held play lists a free PC and picking it is refused as full
-    Given a docks table whose pack defines four PCs
+  Scenario: With three PCs claimed play lists the free PC and refuses it as full
+    Given a docks session whose pack defines four PCs
     When three players claim
-    And another play picks lark on that table
+    And another play picks lark on that session
     Then the command exits 1
     And stderr shows "The session is full. [SESSION_FULL]"
-    And save.yaml is unchanged since the seat
+    And save.yaml is unchanged since the claim
     And stdout shows the picker:
       """
       Choose a character:
@@ -30,8 +30,8 @@ Feature: The character picker shows every PC
       """
 
   Scenario: A player picks a character by the name the picker shows
-    Given a docks table
-    When play joins the table as "Harbormouse"
+    Given a docks session
+    When play joins the session as "Harbormouse"
     Then stdout shows the picker:
       """
       Choose a character:

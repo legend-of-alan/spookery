@@ -33,8 +33,8 @@ fn stray_temp_files_are_left(world: &mut World) {
     write_text(&state_dir.join("journal/bundle-0000.jsonl.gz.tmp"), "half");
 }
 
-#[when(expr = "the table is opened again")]
-fn the_table_is_opened_again(world: &mut World) {
+#[when(expr = "the session is opened again")]
+fn the_session_is_opened_again(world: &mut World) {
     drop(resume(world.pack()));
 }
 

@@ -18,7 +18,7 @@ Feature: Cycle and act windows read the tick
 
   Scenario Outline: Only a round that crosses the end of an idle window gives idle acts back
     Given idle_act_window_ticks is <window> and every actor has used its idle acts at tick <start>
-    When a seated round runs
+    When a round with rowan present runs
     Then the round ends at tick <end> and every actor's idle acts this window are <acts>
 
     Examples:

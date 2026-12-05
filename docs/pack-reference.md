@@ -67,7 +67,7 @@ The start fields read the same wherever they sit, and check refuses a bad one at
 
 `commit_every` is optional. It is the number of rounds one journal line holds. The default is 1. Zero is rejected. A session also commits its line at a checkpoint and when it closes, so a crash loses at most the rounds of the line it had not committed.
 
-`gm_notes` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM seat in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the seat rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_notes` still gets a working GM.
+`gm_notes` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the claim rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_notes` still gets a working GM.
 
 ```yaml file=pack.yaml
 schema: pack
@@ -96,7 +96,7 @@ A path is an entity. Its `id` is one word with no dot, and left out it is `<firs
 
 A path with an `if` carries one flag, `open`: a rule names it with `of: path:<id>` and `id: open`, or with `of: target` on a rule with `target: path`, which is the path of the exit it names. It sets it to `false` to lock the path again, and may watch it like any flag. A path with no `if` has no flag and is always open, and no path carries a meter. The `bar` rule below locks the cellar path again.
 
-A walk that takes ticks puts the traveller on the path as soon as it starts. The save writes their position as `{path: <id>, to: <place>}`, since a two-way path alone does not say which way they go, and a condition or a change names it `path:<id>`. They are in neither room, so nobody in either room sees them, and they arrive at the end they head for when the walk ends. `at: { place: path:<id> }` holds for anyone walking that path. The busy time is the rule's ticks plus the exit's ticks. A walk of no ticks goes straight to the other side.
+A walk that takes ticks puts the traveller on the path as soon as it starts. The save writes their position as `{path: <id>, to: <place>}`, since a two-way path alone does not say which way they go, and a condition or a change names it `path:<id>`. They are in neither place, so nobody in either place sees them, and they arrive at the end they head for when the walk ends. `at: { place: path:<id> }` holds for anyone walking that path. The busy time is the rule's ticks plus the exit's ticks. A walk of no ticks goes straight to the other side.
 
 ```yaml file=world/places/yard.md
 ---
@@ -231,7 +231,7 @@ A short knife.
 
 `place`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands.
 
-To stop a rule from advancing a meter while no player is seated, give the rule `if: players >= 1`.
+To stop a rule from advancing a meter while no player is in the session, give the rule `if: players >= 1`.
 
 ```yaml file=cast/pc-ada.md
 ---
@@ -910,5 +910,5 @@ The message and the hint can change. The code stays.
 | `PACK_REV_MISMATCH` | `run spook migrate to bring the save to the pack files` |
 | `RULES_REV_MISMATCH` | `start a fresh save` |
 | `HAND_EDIT` | `run spook migrate to keep the edit, or restore the file` |
-| `TRIGGER_LEAK` | `address that output to self, or to here when the room can see the change` |
+| `TRIGGER_LEAK` | `address that output to self, or to here when the place can see the change` |
 | `WARNING` | An unreachable place: `add a path in world/map.yaml that reaches it`. `teleport: true` in `rules/verbs.yaml`: `teleport belongs on an author rule, not in verbs.yaml`. A trigger cycle: `stop one rule in the cycle from setting the next watched value`. |

@@ -203,12 +203,12 @@ fn the_model_was_called_once_per_turn(world: &mut World) {
     }
 }
 
-#[given(expr = "a docks table with the scripted AI GM and a seated player")]
-async fn a_docks_table_with_the_scripted_gm_and_a_seated_player(world: &mut World) {
+#[given(expr = "a docks session with the scripted AI GM and a claimed PC")]
+async fn a_docks_session_with_the_scripted_gm_and_a_claimed_pc(world: &mut World) {
     let pack = copy_pack("docks", "host-turns");
     host::listen(world, &pack).await;
     world.ai_gm = Some(start_ai_gm(world, world.model.clone()).await);
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     world.pack = Some(pack);
 }
@@ -311,7 +311,7 @@ async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut Wo
     model.push(&[]);
     model.hold_next();
     let gm = start_ai_gm(world, model.clone()).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     host::send_player_line(world, "say hello", "\"kind\":\"say\"").await;
     host::poll_until("the say's model call", async || match model.calls().len() {
@@ -442,12 +442,12 @@ async fn end_http_turn(world: &mut World, gm: AiGm, pack: PathBuf, stub_log: Arc
     world.pack = Some(pack);
 }
 
-/// A pack copy with Rowan seated and travel queued while a GM held the seat, then let go.
+/// A pack copy with Rowan claimed and travel queued while a GM held the claim, then let go.
 pub(crate) async fn queue_travel(world: &mut World, label: &str) -> (PathBuf, u64) {
     let pack = copy_pack("docks", label);
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_gm(world).await;
+    host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     world.player_text_offset =
         host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"")

@@ -1,7 +1,7 @@
 Feature: Travel follows an exit
 
   Scenario Outline: A live travel with no exit stays put, and the street exit moves when named by <named by>
-    Given a docks table with a seated player
+    Given a docks session with a claimed PC
     When the player travels to "mira_rooms"
     Then world_time is 1080
     And Rowan is in docks_shop
@@ -16,7 +16,7 @@ Feature: Travel follows an exit
       | the path's id    | docks_shop.docks_street |
 
   Scenario: A word two exits answer to is refused with both path ids, and the path's name picks one
-    Given a docks table with a seated player and a second path to the street, alley, named back door
+    Given a docks session with a claimed PC and a second path to the street, alley, named back door
     When the player travels to "Docks Street"
     Then the player is refused with "AMBIGUOUS_NAME: Docks Street: alley, docks_shop.docks_street"
     And Rowan is in docks_shop

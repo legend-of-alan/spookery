@@ -1,7 +1,7 @@
 Feature: An NPC rolls its own attempt
 
   Scenario: A GM-queued NPC notice succeeds
-    Given a docks table where Mira can notice
+    Given a docks session where Mira can notice
     When the GM queues Mira's sure notice
     And the GM commits the round
     Then Mira is braced
@@ -10,7 +10,7 @@ Feature: An NPC rolls its own attempt
     And spook verify passes
 
   Scenario: A GM-queued NPC notice fails
-    Given a docks table where Mira can notice
+    Given a docks session where Mira can notice
     When the GM queues Mira's hard notice
     And the GM commits the round
     Then Mira slipped
@@ -24,7 +24,7 @@ Feature: An NPC rolls its own attempt
     And spook verify passes
 
   Scenario: A dodge stored in let that reads the target's vigor defends the target
-    Given a docks table where Mira's vigor contests a mark
+    Given a docks session where Mira's vigor contests a mark
     When the player marks Mira
     Then the player line is queued
     When the GM commits the round
@@ -34,7 +34,7 @@ Feature: An NPC rolls its own attempt
     And spook verify passes
 
   Scenario: A command line with a player prefix is refused
-    Given a docks table with a seated player
+    Given a docks session with a claimed PC
     When the player sends a line with a player prefix
     Then world_time is 1080
     And round index is 0

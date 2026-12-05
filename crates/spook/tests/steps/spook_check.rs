@@ -527,7 +527,7 @@ idle:
             "      verb: wait\n    do: []\n",
             "      verb: wait\n    do:\n      - meter: { of: target, id: hp, add: -1 }\n",
         ),
-        "owner target on an item verb" => replace_in_file(
+        "a meter on an item verb's target" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "      verb: drop\n      target: item\n    do:\n",
             "      verb: drop\n      target: item\n    do:\n      - meter: { of: target, id: hp, add: -1 }\n",

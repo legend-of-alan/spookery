@@ -1,21 +1,21 @@
 Feature: Migrate fits the save after an edit
 
   Scenario: A pack file byte change writes nothing
-    Given a docks table
+    Given a docks session
     When a pack file gains a byte
     And the operator tries a round
     Then the command exits 1
     And the round writes nothing
 
   Scenario: Two migrates bump state_rev
-    Given a docks table
+    Given a docks session
     When the operator migrates twice
     Then state_rev is 2
     And world_time is 1080
     And round index is 0
 
   Scenario: Migrate before round 1 builds the save again and keeps only its header's hand edits
-    Given a docks table
+    Given a docks session
     When the save is hand edited and a pack file gains a byte
     And the pack adds meter "stamina" with base 6
     And the operator runs migrate
@@ -39,7 +39,7 @@ Feature: Migrate fits the save after an edit
       | crates/spook/templates/starter |
 
   Scenario: A schema failure writes nothing
-    Given a docks table
+    Given a docks session
     When the save is replaced with a broken document
     And the operator runs migrate
     Then the command exits 1
@@ -47,7 +47,7 @@ Feature: Migrate fits the save after an edit
     And the pack bytes are unchanged
 
   Scenario Outline: An edit to <file> after a committed round is refused
-    Given a docks table
+    Given a docks session
     And one round has committed
     When the pack file <file> gains a byte
     And the operator tries a round
@@ -64,14 +64,14 @@ Feature: Migrate fits the save after an edit
       | story/ending.yaml |
 
   Scenario: Check and run agree on an edit after a round
-    Given a docks table
+    Given a docks session
     And one round has committed
     When a pack file gains a byte
     Then spook check reports PACK_REV_MISMATCH
     And the host refuses to start with PACK_REV_MISMATCH
 
   Scenario: Migrate after rounds lets the next round run
-    Given a docks table
+    Given a docks session
     And one round has committed
     When a pack file gains a byte
     And the pack adds meter "stamina" with base 6
@@ -86,7 +86,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: A pack file edit after a migrate is refused
-    Given a docks table
+    Given a docks session
     When a pack file gains a byte
     And the operator runs migrate
     And the operator tries a round
@@ -98,7 +98,7 @@ Feature: Migrate fits the save after an edit
     And the round writes nothing
 
   Scenario: A second pack file edit in one open bundle migrates
-    Given a docks table
+    Given a docks session
     And one round has committed
     When a pack file gains a byte
     And the operator runs migrate
@@ -116,7 +116,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: Verify replays a migrate from before a later pack file edit
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When a pack file gains a byte
     And the operator runs migrate
@@ -129,7 +129,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: Migrate keeps a hand edit at a checkpoint
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the shop's lamp oil is hand edited to 2
@@ -140,7 +140,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
     When the operator runs quick verify
     Then the command exits 0
-    When the table is opened again
+    When the session is opened again
     Then the shop has 2 lamp oil
     When the operator tries a round
     Then the command exits 0
@@ -148,7 +148,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: A crash before migrate restores the save heals on the next start
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the shop's lamp oil is hand edited to 2
@@ -160,7 +160,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: A hand edit behind the journal tip is refused
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 3 rounds
     And the shop's lamp oil is hand edited to 2
@@ -173,7 +173,7 @@ Feature: Migrate fits the save after an edit
     And the host refuses to start with HAND_EDIT
 
   Scenario: A hand edit after a round with no checkpoint is refused
-    Given a docks table
+    Given a docks session
     And one round has committed
     When the shop's lamp oil is hand edited to 2
     And the operator runs migrate
@@ -182,7 +182,7 @@ Feature: Migrate fits the save after an edit
     And the pack bytes are unchanged
 
   Scenario: Migrate keeps the rounds of a save whose journal was deleted
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     When the operator plays 3 rounds
     And the journal is deleted
@@ -191,7 +191,7 @@ Feature: Migrate fits the save after an edit
     And the save changes only its seed and state_rev
 
   Scenario: Migrate drops a stale meter on a path
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     And one round has committed
     When the save gives meters to path:stairs
@@ -201,7 +201,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: A carried meter with no row is refused until migrate adds it
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     And one round has committed
     When aldric's vigor row is taken off the save
@@ -214,7 +214,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: A changed base reaches no entity that is already spawned
-    Given a docks table
+    Given a docks session
     And one round has committed
     When the pack sets vigor's base to 7
     And the operator runs migrate
@@ -223,7 +223,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: Migrate after a round despawns a path the pack no longer defines
-    Given a docks table
+    Given a docks session
     When the save gives flag lit to path:mill_lane.gate_yard
     And one round has committed
     And the pack drops the path from mill_lane to gate_yard
@@ -233,7 +233,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: Migrate after a round despawns a place with items and meters, and leaves no row of it
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     When the pack adds a store room with no path, a chock and a draught meter
     And the operator runs migrate
@@ -245,7 +245,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: Migrate after a round despawns an actor who holds a modifier, and leaves no row of it
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     When the pack adds a porter in the shop who holds fatigue
     And one round has committed
@@ -256,7 +256,7 @@ Feature: Migrate fits the save after an edit
     And spook verify passes
 
   Scenario: Migrate after a round despawns a visited place, the map leaves it out and help still answers
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     When harbormouse walks to wheel_shed
     And harbormouse walks to gate_yard
@@ -266,7 +266,7 @@ Feature: Migrate fits the save after an edit
     And harbormouse's map and help answer, and the map leaves out wheel_shed
 
   Scenario: Migrate after a round is refused while an actor stands in a place the pack dropped
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     When harbormouse walks to wheel_shed
     And the pack drops the place wheel_shed and its paths

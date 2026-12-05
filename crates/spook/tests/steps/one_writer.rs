@@ -9,8 +9,8 @@ fn read_state_files(world: &World) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     host::read_files(&host::find_pack(world).join("state"))
 }
 
-#[given(expr = "spook run is serving a docks table")]
-async fn spook_run_is_serving_a_docks_table(world: &mut World) {
+#[given(expr = "spook run is serving a docks session")]
+async fn spook_run_is_serving_a_docks_session(world: &mut World) {
     let pack = copy_pack("docks", "one-writer");
     host::listen(world, &pack).await;
     world.pack = Some(pack);
@@ -40,17 +40,17 @@ fn the_state_is_unchanged(world: &mut World) {
     assert_eq!(read_state_files(world), world.state_files, "state/ changed");
 }
 
-#[when(expr = "a seated player plays a verb")]
-async fn a_seated_player_plays_a_verb(world: &mut World) {
+#[when(expr = "a claimed PC plays a verb")]
+async fn a_claimed_pc_plays_a_verb(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     host::send_actor_line(world, "rowan", "wait", "\"kind\":").await;
     host::wait_committed_wait(&pack, "rowan", 0).await;
 }
 
-#[when(expr = "spook run is stopped while the GM is seated")]
-fn spook_run_is_stopped_while_the_gm_is_seated(world: &mut World) {
-    assert!(host::find_live_mut(world).gm.is_some(), "no seated GM");
+#[when(expr = "spook run is stopped while the GM is in the session")]
+fn spook_run_is_stopped_while_the_gm_is_in_the_session(world: &mut World) {
+    assert!(host::find_live_mut(world).gm.is_some(), "no GM claim");
     let (status, stderr) = host::interrupt(world).expect("no spook run child");
     world.exit_code = status.code();
     world.stderr = stderr;

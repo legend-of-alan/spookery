@@ -30,9 +30,9 @@ async fn the_player_says_to(world: &mut World, text: String, actor: String) {
 }
 
 async fn say_as_rowan(world: &World, args: Value) {
-    let seat = &host::find_player_client(world, "rowan").seat;
-    let id = seat.send("say", args);
-    let reply = seat.wait_reply(&id).await;
+    let connection = &host::find_player_client(world, "rowan").connection;
+    let id = connection.send("say", args);
+    let reply = connection.wait_reply(&id).await;
     assert!(reply.contains("\"kind\":\"say\""), "{reply}");
 }
 
@@ -48,7 +48,7 @@ async fn the_gm_says_to_the_place(world: &mut World, text: String, place: String
 
 async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Option<String>) {
     if host::find_live_mut(world).gm.is_none() {
-        host::seat_gm(world).await;
+        host::claim_gm(world).await;
     }
     world.pack_files_before = host::read_files(host::find_pack(world));
     let mut args = serde_json::json!({ "to": { "place": place }, "text": text });
@@ -61,10 +61,10 @@ async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Opti
 #[when(expr = "{string} says {string} to the session as {string}")]
 async fn says_to_the_session_as(world: &mut World, actor: String, text: String, speaker: String) {
     world.pack_files_before = host::read_files(host::find_pack(world));
-    let seat = &host::find_player_client(world, &actor).seat;
+    let connection = &host::find_player_client(world, &actor).connection;
     let args = serde_json::json!({ "to": "session", "text": text, "as": speaker });
-    let id = seat.send("say", args);
-    world.last_reply = seat.wait_reply(&id).await;
+    let id = connection.send("say", args);
+    world.last_reply = connection.wait_reply(&id).await;
 }
 
 #[then(expr = "that say is refused SCHEMA and nothing was written")]
@@ -122,8 +122,8 @@ fn the_tape_line_is_from(world: &mut World, from: String) {
     assert!(tape.contains(&format!("\"from\":\"{from}\"")), "{tape}");
 }
 
-#[when(expr = "say to aldric is submitted on an empty table saying {string}")]
-fn say_to_mira_on_an_empty_table(world: &mut World, text: String) {
+#[when(expr = "say to aldric is submitted on an empty session saying {string}")]
+fn say_to_aldric_on_an_empty_session(world: &mut World, text: String) {
     let pack = host::find_pack(world);
     let opened = spookery_engine::testing::resume(pack);
     world.now_bytes = fs::read(pack.join("state/save.yaml"))
@@ -197,7 +197,7 @@ fn read_tape_text(world: &World) -> String {
 
 #[then(expr = "state_rev is unchanged")]
 fn state_rev_is_unchanged(world: &mut World) {
-    let rev = host::find_live_mut(world).seated_rev;
+    let rev = host::find_live_mut(world).claimed_rev;
     assert_eq!(replay_world(host::find_pack(world)).state_rev, rev);
 }
 
@@ -208,20 +208,20 @@ fn save_matches_the_bytes_from_before_the_line(world: &mut World) {
     assert_eq!(now, world.now_bytes);
 }
 
-#[given(expr = "a docks table with {string} seated")]
-async fn a_docks_table_with_one_seated(world: &mut World, actor: String) {
+#[given(expr = "a docks session with {string} claimed")]
+async fn a_docks_session_with_one_claimed(world: &mut World, actor: String) {
     let pack = copy_pack("docks", "speech");
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, &actor).await;
+    host::claim_actor(world, &pack, &actor).await;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with {string} and {string} seated")]
-async fn a_docks_table_with_two_seated(world: &mut World, first: String, second: String) {
+#[given(expr = "a docks session with {string} and {string} claimed")]
+async fn a_docks_session_with_two_claimed(world: &mut World, first: String, second: String) {
     let pack = copy_pack("docks", "speech");
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, &first).await;
-    host::seat_actor(world, &pack, &second).await;
+    host::claim_actor(world, &pack, &first).await;
+    host::claim_actor(world, &pack, &second).await;
     world.pack = Some(pack);
 }
 
@@ -244,7 +244,7 @@ async fn the_gm_has_said_lines_then_more(
 
 #[when(expr = "{string} leaves and claims again")]
 async fn leaves_and_claims_again(world: &mut World, actor: String) {
-    host::close_actor(world, &actor).await;
+    host::release_actor(world, &actor).await;
     host::wait_presence(world, &format!("{actor} gone"), |_, actors| {
         !actors.contains(&actor)
     })
@@ -253,7 +253,7 @@ async fn leaves_and_claims_again(world: &mut World, actor: String) {
         .players
         .retain(|player| player.actor_id != actor);
     let pack = host::find_pack(world).to_path_buf();
-    host::seat_actor(world, &pack, &actor).await;
+    host::claim_actor(world, &pack, &actor).await;
 }
 
 #[then(expr = "the replayed lines are {string} through {string}, in order")]
@@ -291,7 +291,7 @@ fn gets_exactly_those_lines(world: &mut World, actor: String, count: usize) {
 
 async fn say_lines(world: &mut World, actor: &str, count: usize) -> Vec<String> {
     if host::find_live_mut(world).gm.is_none() {
-        host::seat_gm(world).await;
+        host::claim_gm(world).await;
     }
     let mut texts = Vec::with_capacity(count);
     for index in 0..count {
@@ -312,7 +312,7 @@ fn find_latest_actor(world: &mut World) -> String {
     host::find_live_mut(world)
         .players
         .last()
-        .unwrap_or_else(|| panic!("no seated player"))
+        .unwrap_or_else(|| panic!("no claimed PC"))
         .actor_id
         .clone()
 }

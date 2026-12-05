@@ -5,7 +5,7 @@ Feature: Cancelling your own action
   action. Any other cancel is refused, and the action still lands.
 
   Background:
-    Given a docks table with Rowan and Wren seated in the shop
+    Given a docks session with Rowan and Wren present in the shop
 
   Scenario: A player cancels a cancellable chant and nothing else
     Given the rule "chant" takes 20 ticks, is cancellable and costs 1 rest

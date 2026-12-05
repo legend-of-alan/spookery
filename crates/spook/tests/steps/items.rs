@@ -47,7 +47,7 @@ fn read_wielded_item_id(pack: &Path, actor_id: &str) -> Option<String> {
     wielded_item_id.map(String::from)
 }
 
-/// One line with the GM seat empty: queue it, then commit its round.
+/// One line with no GM: queue it, then commit its round.
 fn handle_verb(
     pack: &Path,
     actor: &str,
@@ -249,12 +249,12 @@ fn the_oil_moved(world: &mut World) {
     );
 }
 
-#[given(expr = "harbormouse holds 1 latch at a seated table")]
-async fn harbormouse_holds_a_latch_at_a_table(world: &mut World) {
+#[given(expr = "harbormouse is claimed and holds 1 latch")]
+async fn harbormouse_is_claimed_and_holds_a_latch(world: &mut World) {
     let pack = support::copy_pack("docks", "use-latch");
     support::edit_save(&pack, |now| give(now, "harbormouse", "latch"));
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "harbormouse").await;
+    host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
 }
 
@@ -499,13 +499,15 @@ fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "harbormouse hits a seated wren with poisoned_dagger")]
-async fn harbormouse_hits_a_seated_wren_with_the_dagger(world: &mut World) {
+#[when(expr = "harbormouse hits a claimed wren with poisoned_dagger")]
+async fn harbormouse_hits_a_claimed_wren_with_the_dagger(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     host::serve_in_process(world, &pack).await;
-    host::seat_actor(world, &pack, "harbormouse").await;
-    host::seat_actor(world, &pack, "wren").await;
-    world.wren_text_offset = host::find_player_client(world, "wren").seat.text_offset();
+    host::claim_actor(world, &pack, "harbormouse").await;
+    host::claim_actor(world, &pack, "wren").await;
+    world.wren_text_offset = host::find_player_client(world, "wren")
+        .connection
+        .text_offset();
     let _ = host::send_actor_line(
         world,
         "harbormouse",

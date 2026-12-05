@@ -44,9 +44,9 @@ fn the_response_is_forbidden(world: &mut World) {
     );
 }
 
-#[then(expr = "a GM hello still holds the seat")]
-async fn a_gm_hello_still_sits(world: &mut World) {
-    host::seat_gm(world).await;
+#[then(expr = "a GM hello still holds the claim")]
+async fn a_gm_hello_still_holds_the_claim(world: &mut World) {
+    host::claim_gm(world).await;
 }
 
 #[when(regex = r"^an HTTP request arrives with (Host|Origin) (\S+)$")]
@@ -174,16 +174,16 @@ fn the_response_is_accepted(world: &mut World) {
     );
 }
 
-#[given(expr = "a docks table with a seated player and an open MCP endpoint")]
-async fn a_docks_table_with_a_seated_player_and_an_open_endpoint(world: &mut World) {
+#[given(expr = "a docks session with a claimed PC and an open MCP endpoint")]
+async fn a_docks_session_with_a_claimed_pc_and_an_open_endpoint(world: &mut World) {
     world.pack = Some(support::copy_pack("docks", "http-say"));
     let (_tcp, http) = listen_on_free_ports(world).await;
     let pack = host::find_pack(world).to_path_buf();
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.mcp_port = http;
 }
 
-#[when(expr = "a GM holds the seat over HTTP")]
+#[when(expr = "a GM holds the claim over HTTP")]
 async fn gm_holds_over_http(world: &mut World) {
     let (_tcp, http) = listen_on_free_ports(world).await;
     world.mcp_port = http;
@@ -200,7 +200,7 @@ async fn the_http_gm_can_still_call_status(world: &mut World) {
     let holder = world
         .http_gm
         .as_mut()
-        .unwrap_or_else(|| panic!("no GM holds the seat"));
+        .unwrap_or_else(|| panic!("no GM holds the claim"));
     let status = call(holder, "status", json!({})).await;
     assert_not_refused(&status, "status");
 }
@@ -273,7 +273,7 @@ async fn the_http_gm_leaves(world: &mut World) {
     let holder = world
         .http_gm
         .take()
-        .unwrap_or_else(|| panic!("no GM holds the seat"));
+        .unwrap_or_else(|| panic!("no GM holds the claim"));
     holder.close().await;
 }
 
@@ -297,7 +297,7 @@ async fn the_gm_lists_the_tools(world: &mut World) {
     let holder = world
         .http_gm
         .as_ref()
-        .unwrap_or_else(|| panic!("no GM holds the seat"));
+        .unwrap_or_else(|| panic!("no GM holds the claim"));
     let tools = holder
         .list_tools()
         .await
@@ -357,7 +357,7 @@ async fn a_queue_call_with_to_is_accepted(world: &mut World) {
     let holder = world
         .http_gm
         .as_mut()
-        .unwrap_or_else(|| panic!("no GM holds the seat"));
+        .unwrap_or_else(|| panic!("no GM holds the claim"));
     let arguments = json!({"actor": "rowan", "verb": "wait", "to": ["wren"]});
     let queued = call(holder, "queue", arguments).await;
     assert_not_refused(&queued, "queue");
@@ -393,7 +393,7 @@ async fn agent_calls_an_unknown_tool(world: &mut World) {
     let mut gm = world
         .http_gm
         .take()
-        .unwrap_or_else(|| panic!("no agent holds the seat"));
+        .unwrap_or_else(|| panic!("no agent holds the claim"));
     let reply = call(&mut gm, "not_in_spec", json!({})).await;
     gm.close().await;
     world.last_reply = json!(reply).to_string();
@@ -426,7 +426,7 @@ async fn call_each_gm_tool(gm: &mut GmClient) {
     }
 }
 
-/// One tool call; every message it sent the seat, the reply last.
+/// One tool call; every message the host sent this GM client, the reply last.
 async fn call(gm: &mut GmClient, command: &str, arguments: Value) -> Vec<ServerMessage> {
     gm.call(command, &arguments)
         .await
@@ -511,7 +511,7 @@ async fn an_http_gm_and_a_websocket_gm(world: &mut World) {
     let pack = support::copy_pack("docks", "parity-mcp");
     world.pack = Some(pack.clone());
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     let ws_pack = support::copy_pack("docks", "parity-ws");
     let flags = ["--addr", "127.0.0.1:0"];
     let running = host::wait_addrs(host::spawn(
@@ -520,7 +520,7 @@ async fn an_http_gm_and_a_websocket_gm(world: &mut World) {
         &flags,
     ))
     .await;
-    let gm = host::Seat::open(running.game.port(), "gm").await;
+    let gm = host::Connection::open(running.game.port(), "gm").await;
     host::wait_suffix(&gm.text, 0, "\"kind\":\"hello\"").await;
     host::find_live_mut(world).ws_gm = Some(gm);
     world.ws_host = Some((running, ws_pack));

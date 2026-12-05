@@ -50,7 +50,7 @@ fn insert_miras_habit(world: &World, lets: &str, add: &str) {
 async fn the_gm_queues_aldrics_wait_and_commits(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     host::send_gm_tool_call(world, 6, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
     world.stdout = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
 }
@@ -169,8 +169,8 @@ fn the_pack_has(world: &mut World, number: String, field: String) {
 async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
-    host::seat_gm(world).await;
+    host::claim_rowan(world, &pack).await;
+    host::claim_gm(world).await;
     let line = if hits == "hits Aldric" {
         "hit aldric"
     } else {

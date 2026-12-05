@@ -1,7 +1,7 @@
 Feature: The GM terminal runs a session
 
   Scenario: The GM hears a player, answers, and commits an NPC habit
-    Given a docks table
+    Given a docks session
     When play and a human GM share a free loopback port
     And the player says hello to the GM
     Then the GM shows "Rowan: hello"
@@ -13,14 +13,14 @@ Feature: The GM terminal runs a session
     And the GM shows "world_note note_mira_door"
 
   Scenario: The GM speaks as an NPC where it stands
-    Given a docks table
+    Given a docks session
     When play and a human GM share a free loopback port
     And the GM types "say as aldric Mind the counter."
     Then play shows "Aldric: Mind the counter."
     And the tape line is said to the place "docks_shop"
 
   Scenario: Two players queue and one commit empties the queue
-    Given a docks table
+    Given a docks session
     When two players and a human GM share a free loopback port
     And each player queues a wait
     Then the GM shows "Rowan queued: wait"
@@ -31,45 +31,45 @@ Feature: The GM terminal runs a session
     Then the GM shows "Queue: empty"
 
   Scenario: Each commit's roll shows once
-    Given a docks table
+    Given a docks session
     When play and a human GM share a free loopback port
     And the GM queues Wren's exert and commits
     And the GM queues Wren's exert and commits
     Then the GM shows 2 rolls
 
   Scenario: Raw messages are JSON lines
-    Given a docks table
+    Given a docks session
     When a human GM connects with raw messages on a free loopback port
     Then the GM shows protocol JSON
 
   Scenario: A second GM is told the session is full
-    Given a docks table
+    Given a docks session
     When a human GM connects on a free loopback port
-    And another GM joins that seat
+    And another GM tries to claim the GM role
     Then the command exits 1
     And stderr shows "The session is full. [SESSION_FULL]"
 
-  Scenario: A killed GM frees the seat for the next GM
-    Given a docks table
+  Scenario: A killed GM frees the GM role for the next GM
+    Given a docks session
     When a human GM connects on a free loopback port
     And the GM is killed
-    And another GM connects to that seat
+    And another GM terminal connects
     Then the GM shows "Commands:"
 
   Scenario: An unknown verb is refused in a sentence
-    Given a docks table
+    Given a docks session
     When a human GM connects on a free loopback port
     And the GM queues an unknown verb
     Then the GM's stderr shows "That is not a verb. [UNKNOWN_VERB]"
 
   Scenario: spook gm exits when spook run stops
-    Given a docks table
+    Given a docks session
     When a human GM connects on a free loopback port
     And spook run stops
     Then the GM exits
 
-  Scenario: The GM's status names who is seated and the queue
-    Given a docks table
+  Scenario: The GM's status names who is in the session and the queue
+    Given a docks session
     When play and a human GM share a free loopback port
     And the GM types "status"
     Then the GM shows each of these blocks:
@@ -79,7 +79,7 @@ Feature: The GM terminal runs a session
       """
 
   Scenario: The GM perceives as an actor and sees no ids or habits
-    Given a docks table
+    Given a docks session
     When a human GM connects on a free loopback port
     And the GM types "perceive mira"
     Then the GM shows each of these blocks:
@@ -98,13 +98,13 @@ Feature: The GM terminal runs a session
     And the GM does not show "note_"
 
   Scenario: An unknown GM command points at help
-    Given a docks table
+    Given a docks session
     When a human GM connects on a free loopback port
     And the GM types "dance"
     Then the GM's stderr shows "The session does not understand that. Type help."
 
   Scenario: A GM command with wrong arguments is refused
-    Given a docks table
+    Given a docks session
     When a human GM connects on a free loopback port
     And the GM types "perceive a b"
     Then the GM's stderr shows "That line is not valid. [SCHEMA]"

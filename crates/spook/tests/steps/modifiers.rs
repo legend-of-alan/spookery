@@ -9,7 +9,9 @@ use spookery_engine::{component, entity, Meter, Modifier};
 
 use super::meters::{assert_refused, run_check};
 use super::pack_copy::{add_verb, replace_in_file};
-use super::triggers::{build_intent, edit_table, list_seen, play_round, set_position, set_present};
+use super::triggers::{
+    build_intent, edit_save_and_presence, list_seen, play_round, set_position, set_present,
+};
 use crate::support::{self, copy_pack};
 use crate::World;
 
@@ -129,14 +131,14 @@ fn docks_with_one_tick_rounds(world: &mut World) {
         "live_ticks_per_round: 1\n",
     );
     let defs = support::load_defs(&pack);
-    edit_table(world, &pack, |now, seated| {
+    edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "wren", "docks_shop");
         set_position(now, "harbormouse", "docks_shop");
         now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into()))
             .set("docks_shop")
             .unwrap();
         support::edit_meter(&defs, now, "rowan", "vigor", |vigor| vigor.base = 20);
-        set_present(seated, &["harbormouse", "rowan", "wren"]);
+        set_present(presence, &["harbormouse", "rowan", "wren"]);
     });
     world.pack = Some(pack);
 }
@@ -193,7 +195,7 @@ fn rowan_holds_fatigue_and_soaked(world: &mut World) {
 }
 
 #[given(expr = "{string} modifies sight by -1 and {string} modifies sight by -2")]
-fn two_modifiers_on_sight(world: &mut World, rain: String, fog: String) {
+fn rain_and_fog_lower_sight(world: &mut World, rain: String, fog: String) {
     let pack = world.pack.clone().unwrap();
     let path = pack.join("rules/meters.yaml");
     let mut meters = fs::read_to_string(&path).unwrap();

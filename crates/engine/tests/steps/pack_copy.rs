@@ -44,8 +44,8 @@ pub(crate) fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-#[given(expr = "a docks table")]
-fn a_docks_table(world: &mut World) {
+#[given(expr = "a docks session")]
+fn a_docks_session(world: &mut World) {
     let pack = support::copy_pack("docks", "crash");
     world.save_before = fs::read_to_string(pack.join("state/save.yaml")).unwrap();
     world.pack = Some(pack);

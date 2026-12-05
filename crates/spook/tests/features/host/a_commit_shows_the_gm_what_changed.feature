@@ -1,7 +1,7 @@
 Feature: A commit shows the GM its rolls, dice and changes
 
   Scenario: The GM view shows a commit's rolls, dice and changes
-    Given a docks table with a GM and "wren" seated
+    Given a docks session with a GM and "wren" claimed
     When the GM queues "exert" for "rowan" and commits
     Then the GM terminal shows one roll line and one dice line for "Rowan"
     And the GM shows "Changed:"
