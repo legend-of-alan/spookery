@@ -143,15 +143,11 @@ fn find_position_change_name(
 fn list_narrations(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<String> {
     let mut narrations = Vec::new();
     for effect in effects {
-        let effect::Kind::Narrate {
-            to_ids,
-            text: narration,
-        } = &effect.kind
-        else {
+        let effect::Kind::Narrate { to_ids, text } = &effect.kind else {
             continue;
         };
         if viewer_id.is_none_or(|id| to_ids.contains(id)) {
-            narrations.push(narration.clone());
+            narrations.push(text.clone());
         }
     }
     narrations
