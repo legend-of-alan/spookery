@@ -182,7 +182,7 @@ pub struct Host {
     pub mcp_port: u16,
     pub gm_text: Arc<Mutex<String>>,
     pub opened_save: Vec<u8>,
-    /// The `state_rev` when the last PC claim opened.
+    /// The `state_rev` when the last PC was claimed.
     pub claimed_state_rev: u64,
     pub(crate) process: Option<support::Process>,
     /// A host `serve` runs in this process. Dropped last, so connections close first.
