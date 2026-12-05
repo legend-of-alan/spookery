@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use spookery_engine::testing::replay_world;
 
-use super::{find_live, find_live_mut, parse_command, poll_until, wait_suffix, Connection};
+use super::{find_live, find_live_mut, poll_until, wait_suffix, Connection};
 use crate::support;
 use crate::World;
 
@@ -177,6 +177,17 @@ pub(crate) fn write_actor_line(world: &mut World, actor_id: &str, line: &str) ->
     let (command, args) = parse_command(line);
     player.connection.send(command, args);
     offset
+}
+
+/// The command a typed line names and its arguments, as `spook play` sends it: `say <text>`
+/// speaks to everyone present (`"to": "session"`), and any other first word is a verb with the
+/// rest as its target.
+fn parse_command(line: &str) -> (&str, Value) {
+    match line.split_once(' ') {
+        Some(("say", text)) => ("say", json!({ "to": "session", "text": text })),
+        Some((command, target)) => (command, json!({ "target": target })),
+        None => (line, json!({})),
+    }
 }
 
 /// Releases the claim and waits until the host has let go of it.
