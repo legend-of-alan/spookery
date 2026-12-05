@@ -17,7 +17,7 @@ use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
-use crate::rules::view::lines;
+use crate::rules::view::text;
 use crate::Reason;
 use spookery_protocol::ExitView;
 
@@ -75,7 +75,7 @@ pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal>
         return Err(gate::Refusal::new(intent, Reason::NoExit));
     }
     if is_locked(world, exit.path_def) {
-        let text = if exit.path_def.locked_text.is_empty() {
+        let detail = if exit.path_def.locked_text.is_empty() {
             "The way is locked.".to_string()
         } else {
             exit.path_def.locked_text.clone()
@@ -83,7 +83,7 @@ pub(crate) fn admit(context: &Context, rule: &Rule) -> Result<(), gate::Refusal>
         return Err(gate::Refusal {
             id: intent.id.clone(),
             code: Reason::NoExit,
-            detail: Some(text),
+            detail: Some(detail),
         });
     }
     cost::afford(context, &exit.path_def.cost)
@@ -192,7 +192,7 @@ pub(crate) fn build_exit_view(
         path_id: exit.path_def.id.to_string(),
         name: exit.get_name(defs).to_string(),
         place_id: exit.to_place_id().to_string(),
-        place_name: lines::get_place_name(defs, exit.to_place_id().as_str()).unwrap_or_default(),
+        place_name: text::get_place_name(defs, exit.to_place_id().as_str()).unwrap_or_default(),
         ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
         locked: is_locked(world, exit.path_def),
     }
