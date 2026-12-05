@@ -1,6 +1,6 @@
 # Hosting
 
-How to run a host, sit in the GM seat, and what a model GM is sent.
+How to run a host, play the GM, and what a model GM is sent.
 
 ## Host options
 
@@ -35,15 +35,15 @@ If you join as a character another player already claimed, `spook play` exits 1 
 
 ### No GM
 
-You can leave the GM seat empty. Then nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
+You can run a session with no GM. Then nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
 
-If a verb leaves every seated player busy, the clock runs on until they arrive.
+If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
 ### Model GM
 
-`spook ai-gm` puts a model in the GM seat. It doesn't start the host, so run `spook run` first.
+`spook ai-gm` has a model play the GM. It doesn't start the host, so run `spook run` first.
 
-It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM seat's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, plays the round: the AI GM sends `commit` for it.
+It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, plays the round: the AI GM sends `commit` for it.
 
 Each turn is a loop. A player's speech or a queued verb starts it. The model calls tools, and each call goes to the host as it is. The host's reply comes back as that call's result, refusals included, so the model can look around first, try again after a refusal, and queue verbs for several NPCs before it ends the turn. After `end_turn` it gets the rolls and can say what happened. The turn ends when the model answers with no tool calls.
 
@@ -86,7 +86,7 @@ Each model call is one line in the `spook ai-gm` log file: the model id, the att
 
 ### Human GM
 
-`spook gm` puts you in the same GM seat. Run `spook run` first, then:
+`spook gm` lets you play the same GM role. Run `spook run` first, then:
 
 ```sh
 spook gm
@@ -94,7 +94,7 @@ spook gm
 
 Type `help` to see the GM commands. A line is a command the hello listed, then its arguments: `queue mira restock_lamp_oil`, `say as aldric Mind the counter.` (heard where Aldric stands), or a JSON object such as `say {"to": {"place": "docks_shop"}, "text": "..."}`. `spook gm --raw` prints each message as one JSON line instead.
 
-`spook gm` and `spook ai-gm` connect to the GM seat on `/gm` on the game port, so `--addr` points them. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
+`spook gm` and `spook ai-gm` connect to the GM on `/gm` on the game port, so `--addr` points them. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
 
 ## Privacy
 
@@ -102,9 +102,9 @@ Type `help` to see the GM commands. A line is a command the hello listed, then i
 
 Each call is one chat-completions POST. The body has the model name, `"stream": false`, the four tools and the turn's conversation so far.
 
-The conversation starts with one user message, a bounded JSON prompt. It holds the last 16 lines of speech this process has handled, the new player lines, the menu, the queued intents, what started the turn (`cause`) and who is seated. Then come the model's tool calls and the host's reply to each: the views it perceived, the speech, the queue replies and refusals, and after `end_turn` the rolls and their dice lines. The conversation lasts one turn. The next turn starts again from a new prompt.
+The conversation starts with one user message, a bounded JSON prompt. It holds the last 16 lines of speech this process has handled, the new player lines, the menu, the queued intents, what started the turn (`cause`) and who is in the session. Then come the model's tool calls and the host's reply to each: the views it perceived, the speech, the queue replies and refusals, and after `end_turn` the rolls and their dice lines. The conversation lasts one turn. The next turn starts again from a new prompt.
 
-The views are trimmed on purpose. A player's view is only a room census: it drops notes. An NPC's view keeps its notes.
+The views are trimmed on purpose. A player's view is only a census of the place: it drops notes. An NPC's view keeps its notes.
 
 A view does include the Markdown body of its place and of the viewer and each cast member it sees. Each body is cut at 800 characters.
 

@@ -53,7 +53,7 @@ pub(crate) struct GmClient {
 
 impl GmClient {
     /// Dial `http://<mcp_addr>/mcp`, complete the handshake, and wait for the event stream to
-    /// take the seat: its hello. A refused seat is the refusal's sentence.
+    /// take the claim: its hello. A refused claim is the refusal's sentence.
     pub(crate) async fn connect(mcp_addr: SocketAddr) -> Result<Self, String> {
         let url = format!("http://{mcp_addr}/mcp");
         let (tx, rx) = mpsc::unbounded_channel();
@@ -86,14 +86,14 @@ impl GmClient {
         }
     }
 
-    /// The tools the seat lists.
+    /// The tools the GM role lists.
     pub(crate) async fn list_tools(&self) -> Result<Vec<Tool>, String> {
         support::expect_within_limit("tools/list", self.service.list_all_tools())
             .await
             .map_err(|err| err.to_string())
     }
 
-    /// Send the command `command` as a tool call. The result is every message it sent this seat,
+    /// Send the command `command` as a tool call. The result is every message it sent this session,
     /// its reply last.
     pub(crate) async fn call(
         &mut self,
@@ -146,7 +146,7 @@ impl GmClient {
         out
     }
 
-    /// Give the seat back. The host has freed it when this returns.
+    /// Give the claim back. The host has freed it when this returns.
     pub(crate) async fn close(self) {
         let _ = support::expect_within_limit("closing the GM session", self.service.cancel()).await;
     }
@@ -180,7 +180,7 @@ pub(crate) struct RawSession {
 }
 
 impl RawSession {
-    /// `initialize`, then `notifications/initialized`. That opens a session and takes no seat.
+    /// `initialize`, then `notifications/initialized`. That opens a session and takes no claim.
     pub(crate) fn open(port: u16) -> Self {
         let initialize = serde_json::json!({
             "jsonrpc": "2.0",
@@ -230,7 +230,7 @@ impl RawSession {
         session
     }
 
-    /// Opens an event stream, which takes the GM seat, and keeps it open. Returns what the
+    /// Opens an event stream, which claims the GM role, and keeps it open. Returns what the
     /// stream sent through its first event.
     pub(crate) fn open_event_stream(&mut self) -> String {
         use std::io::{Read, Write};

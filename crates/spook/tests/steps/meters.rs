@@ -12,7 +12,8 @@ use spookery_engine::{component, entity, loader, Meter, Note, Presence};
 use super::host;
 use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{
-    build_intent, edit_table, list_seen, play_round, set_position, set_present, PlayedRound,
+    build_intent, edit_save_and_presence, list_seen, play_round, set_position, set_present,
+    PlayedRound,
 };
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -156,7 +157,7 @@ fn miras_habit_reads_and_resets(world: &mut World) {
         "          text: Back at dusk. Oil on the shelf.\n",
         "          text: Back at dusk. Oil on the shelf.\n      - meter:\n          of: self\n          id: shop_day\n          set: 0\n",
     );
-    edit_table(world, &pack, |_, _| {});
+    edit_save_and_presence(world, &pack, |_, _| {});
     migrate_and_play(world, Vec::new());
 }
 
@@ -198,10 +199,10 @@ fn rowan_and_mira_stand_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "meter-sight");
     add_mira_meter_habit(&pack, "shop_day", 1);
     let defs = support::load_defs(&pack);
-    edit_table(world, &pack, |now, seated| {
+    edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "mira", "docks_shop");
         support::edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
-        set_present(seated, &["rowan"]);
+        set_present(presence, &["rowan"]);
     });
     world.pack = Some(pack);
 }
@@ -273,9 +274,9 @@ fn rowan_stands_in_the_shop(world: &mut World) {
         &pack,
         "\n  - id: ring_bells\n    when:\n      verb: ring_bells\n    do:\n      - flag:\n          of: world\n          id: bells_rung\n          value: true\n  - id: open_shop\n    when:\n      verb: open_shop\n    do:\n      - flag:\n          of: mira\n          id: shop_open\n          value: true\n",
     );
-    edit_table(world, &pack, |now, seated| {
+    edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "mira", "docks_shop");
-        set_present(seated, &["rowan"]);
+        set_present(presence, &["rowan"]);
     });
     world.pack = Some(pack);
 }
@@ -419,10 +420,10 @@ fn vigil_watches_dawn_and_adds_morning(world: &mut World, crosses: String, of: S
     add_to_dawn_rule(find_pack(world), &add_morning(&of));
 }
 
-#[given(expr = "nobody is seated")]
-fn nobody_is_seated(world: &mut World) {
+#[given(expr = "no PC is claimed")]
+fn no_pc_is_claimed(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    edit_table(world, &pack, |_, _| {});
+    edit_save_and_presence(world, &pack, |_, _| {});
 }
 
 #[when(expr = "a rule adds -1 to meter dawn of {string}")]
@@ -528,7 +529,9 @@ fn a_rule_darkens_dawn_and_doom(world: &mut World, first: String, second: String
         &pack,
         "\n  - id: darken\n    when:\n      verb: darken\n    do:\n      - meter:\n          of: world\n          id: dawn\n          add: -1\n      - meter:\n          of: world\n          id: doom\n          add: -1\n",
     );
-    edit_table(world, &pack, |_, seated| set_present(seated, &["rowan"]));
+    edit_save_and_presence(world, &pack, |_, presence| {
+        set_present(presence, &["rowan"])
+    });
     migrate_and_play(world, vec![build_intent("darken", "rowan", "darken", None)]);
 }
 
@@ -553,7 +556,7 @@ fn the_gm_sees_dawn_and_doom(world: &mut World) {
 #[given(expr = "dawn has fallen to {int} while rowan's player was away")]
 fn dawn_has_fallen(world: &mut World, value: i64) {
     let pack = world.pack.clone().unwrap();
-    edit_table(world, &pack, |now, _| {
+    edit_save_and_presence(world, &pack, |now, _| {
         let fallen = Meter {
             base: 6,
             offset: value - 6,
@@ -574,10 +577,10 @@ fn dawn_has_fallen(world: &mut World, value: i64) {
 async fn the_player_reconnects(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "rowan").await;
+    host::claim_actor(world, &pack, "rowan").await;
 }
 
-/// The `world_meters` of the view rowan's seat got after its claim.
+/// The `world_meters` of the view rowan's connection got after its claim.
 fn read_world_values_after_claim(world: &World) -> Vec<(String, i64)> {
     let text = host::read_actor_text(world, "rowan");
     let view = text

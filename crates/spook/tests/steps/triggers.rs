@@ -22,8 +22,8 @@ fn nell_travels_via_door(world: &mut World) {
         "\n  - id: blink\n    when:\n      verb: blink\n    do:\n      - move:\n          to: docks_shop\n          teleport: true\n",
     );
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     play(
         world,
@@ -104,8 +104,8 @@ rules:
     )
     .unwrap();
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
         let nell = entity::Id::Actor("nell".into());
         now.get_mut::<component::Flag>(&nell)
             .set("found_key", true)
@@ -185,8 +185,8 @@ rules:
 ",
     )
     .unwrap();
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_shop");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_shop");
     });
     world.pack = Some(pack);
 }
@@ -235,7 +235,7 @@ rules:
 ",
     )
     .unwrap();
-    edit_table(world, &pack, |_, _| {});
+    edit_save_and_presence(world, &pack, |_, _| {});
     world.pack = Some(pack);
 }
 
@@ -278,8 +278,8 @@ The ground gives.
     )
     .unwrap();
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     let (_now, rolls) = play(
         world,
@@ -320,8 +320,8 @@ fn nell_travels_and_the_bell_narrates(world: &mut World) {
     add_door(&pack);
     add_bell_narrate(&pack);
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     let played = play_round(
         world,
@@ -380,8 +380,8 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
         &format!("\n  - id: uncover\n    when:\n      verb: uncover\n    do:\n      - flag:\n          of: {entity}\n          id: found_trapdoor\n          value: true\n"),
     );
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     world.pack = Some(pack);
 }
@@ -452,14 +452,14 @@ fn a_rule_counts_tides(world: &mut World, of: String) {
     );
 }
 
-/// Add nell on the street beside rowan in the shop, seat both, and match the save to the pack.
-#[given(expr = "rowan and nell are seated")]
-fn rowan_and_nell_are_seated(world: &mut World) {
+/// Add nell on the street beside rowan in the shop, claim both, and match the save to the pack.
+#[given(expr = "rowan and nell are claimed")]
+fn rowan_and_nell_are_claimed(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
-        set_present(seated, &["rowan", "nell"]);
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        set_present(presence, &["rowan", "nell"]);
     });
     support::match_or_migrate_save(&pack);
 }
@@ -518,8 +518,8 @@ fn the_viewer_summary_omits(world: &mut World, viewer: String, key: String) {
 fn a_round_runs(world: &mut World) {
     let pack = copy_pack("docks", "trigger-round-counter");
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     play_and_keep_summaries(world, pack, Vec::new());
 }
@@ -545,8 +545,8 @@ fn the_viewer_summary_omits_round_counters(world: &mut World, viewer: String) {
 #[when(expr = "an item is taken from docks_shop")]
 fn an_item_is_taken_from_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "trigger-place-item");
-    edit_table(world, &pack, |_, seated| {
-        set_present(seated, &["rowan"]);
+    edit_save_and_presence(world, &pack, |_, presence| {
+        set_present(presence, &["rowan"]);
     });
     play_and_keep_summaries(
         world,
@@ -560,13 +560,13 @@ fn an_item_is_taken_from_the_shop(world: &mut World) {
     );
 }
 
-#[when(expr = "rowan takes an item while nell is in the same room")]
+#[when(expr = "rowan takes an item while nell is in the same place")]
 fn rowan_takes_an_item_beside_nell(world: &mut World) {
     let pack = copy_pack("docks", "trigger-actor-item");
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_shop");
-        set_present(seated, &["rowan", "nell", "wren"]);
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_shop");
+        set_present(presence, &["rowan", "nell", "wren"]);
     });
     play_and_keep_summaries(
         world,
@@ -589,17 +589,17 @@ fn mira_has_a_place_meter_habit(world: &mut World, meter: String) {
         "rules:\n  - id: leave_door_note\n",
         &format!("rules:\n  - id: mark_restock\n    when: habit\n    do:\n      - meter:\n          of: here\n          id: {meter}\n          add: 1\n  - id: leave_door_note\n"),
     );
-    edit_table(world, &pack, |_, _| {});
+    edit_save_and_presence(world, &pack, |_, _| {});
     world.pack = Some(pack);
 }
 
-#[given(expr = "rowan and wren are seated in the shop with Mira")]
-fn rowan_and_wren_are_seated_with_mira(world: &mut World) {
+#[given(expr = "rowan and wren are claimed in the shop with Mira")]
+fn rowan_and_wren_are_claimed_with_mira(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    edit_table(world, &pack, |now, seated| {
+    edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "mira", "docks_shop");
         set_position(now, "wren", "docks_shop");
-        set_present(seated, &["rowan", "wren"]);
+        set_present(presence, &["rowan", "wren"]);
     });
 }
 
@@ -631,10 +631,10 @@ fn no_place_has_the_meter(world: &mut World, meter: String) {
 fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "trigger-both-rooms");
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
         set_position(now, "harbormouse", "mira_rooms");
-        set_present(seated, &["nell"]);
+        set_present(presence, &["nell"]);
     });
     play_and_keep_summaries(
         world,
@@ -656,9 +656,9 @@ fn a_message_hidden_from_wren_is_written(world: &mut World) {
         "\n  - id: pass_word\n    when:\n      verb: pass_word\n    do:\n      - note:\n          id: note_private\n          to:\n            - nell\n          text: The tide turns at dusk.\n",
     );
     write_nell(&pack);
-    edit_table(world, &pack, |now, seated| {
-        seat_actor_with_meters_of(now, seated, ("rowan", "nell"), "docks_street");
-        set_present(seated, &["nell", "wren"]);
+    edit_save_and_presence(world, &pack, |now, presence| {
+        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        set_present(presence, &["nell", "wren"]);
     });
     play_and_keep_summaries(
         world,
@@ -674,14 +674,14 @@ async fn verify_passes_on_this_pack(world: &mut World) {
     assert!(status.success(), "verify failed\n{stdout}{stderr}");
 }
 
-#[when(expr = "the empty table narrates and then Rowan narrates")]
-fn the_empty_table_narrates_and_then_rowan_narrates(world: &mut World) {
+#[when(expr = "the empty session narrates and then Rowan narrates")]
+fn the_empty_session_narrates_and_then_rowan_narrates(world: &mut World) {
     let pack = copy_pack("docks", "trigger-idle-narrate");
     add_verb(
         &pack,
         "\n  - id: quiet\n    when:\n      verb: quiet\n    do:\n      - narrate:\n          to: rowan\n          text: The shop is quiet.\n  - id: back\n    when:\n      verb: back\n    do:\n      - narrate:\n          to: self\n          text: You are back.\n",
     );
-    edit_table(world, &pack, |_, _| {});
+    edit_save_and_presence(world, &pack, |_, _| {});
     let mut session = spookery_engine::testing::resume(&pack);
     queue(&mut session, build_intent("quiet", "rowan", "quiet", None));
     let wall = session.world().last_round_at.clone();
@@ -740,7 +740,7 @@ pub(crate) fn set_position(now: &mut ecs::Writer<'_, Save>, actor_id: &str, plac
         .unwrap();
 }
 
-/// Marks these PCs present, sorted the way the host's seats are.
+/// Marks these PCs present, sorted the way the host's claims are.
 pub(crate) fn set_present(presence: &mut Presence, ids: &[&str]) {
     presence.players = u32::try_from(ids.len()).unwrap();
     presence.actors_present = ids.iter().map(|id| (*id).into()).collect();
@@ -781,11 +781,11 @@ rules:
         ),
     )
     .unwrap();
-    edit_table(world, &pack, |now, seated| {
+    edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "briar", "docks_shop");
         let briar = entity::Id::Actor("briar".into());
         support::put_meter(now, &briar, "hp", hp);
-        set_present(seated, &["rowan"]);
+        set_present(presence, &["rowan"]);
     });
     support::match_or_migrate_save(&pack);
     pack
@@ -827,10 +827,10 @@ Nell walks the docks.
     .unwrap();
 }
 
-/// Seat `id`, whom the pack's cast adds, at `place_id` with the meters `from` has.
-fn seat_actor_with_meters_of(
+/// Claim `id`, whom the pack's cast adds, at `place_id` with the meters `from` has.
+fn claim_actor_with_meters_of(
     now: &mut ecs::Writer<'_, Save>,
-    seated: &mut Presence,
+    presence: &mut Presence,
     (from, id): (&str, &str),
     place_id: &str,
 ) {
@@ -851,11 +851,11 @@ fn seat_actor_with_meters_of(
     (now.get_mut::<component::Position>(&to))
         .set(place_id)
         .unwrap();
-    set_present(seated, &[id]);
+    set_present(presence, &[id]);
 }
 
-/// Edit the save, and remember who the edit seats for the rounds this pack plays.
-pub(crate) fn edit_table(
+/// Edit the save, and remember who the edit claims for the rounds this pack plays.
+pub(crate) fn edit_save_and_presence(
     world: &mut World,
     pack: &Path,
     edit: impl FnOnce(&mut ecs::Writer<'_, Save>, &mut Presence),
@@ -863,23 +863,23 @@ pub(crate) fn edit_table(
     let path = pack.join("state/save.yaml");
     let save = parse_save(&fs::read_to_string(&path).unwrap()).unwrap();
     let mut now = ecs::World::new(save);
-    let mut seated = Presence::default();
+    let mut presence = Presence::default();
     support::spawn_and_migrate_before_round_1(pack, &mut now.writer());
-    edit(&mut now.writer(), &mut seated);
-    remember_presence(world, pack, seated);
+    edit(&mut now.writer(), &mut presence);
+    remember_presence(world, pack, presence);
     now.writer()
         .set_pack_rev(spookery_engine::loader::hash(pack).unwrap());
     fs::write(path, emit_save(&now).unwrap()).unwrap();
 }
 
 fn remember_presence(world: &mut World, pack: &Path, presence: Presence) {
-    world.seated.retain(|(path, _)| path != pack);
-    world.seated.push((pack.to_path_buf(), presence));
+    world.presences.retain(|(path, _)| path != pack);
+    world.presences.push((pack.to_path_buf(), presence));
 }
 
 fn get_presence(world: &World, pack: &Path) -> Option<Presence> {
     world
-        .seated
+        .presences
         .iter()
         .find(|(path, _)| path == pack)
         .map(|(_, presence)| presence.clone())

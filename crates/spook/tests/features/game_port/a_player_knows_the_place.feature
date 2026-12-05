@@ -2,7 +2,7 @@ Feature: A player knows where they are and what they can do
 
   Scenario: Arrival shows the place prose, names and exits
     Given rowan starts in docks_street
-    When play joins the table on a free loopback address
+    When play joins the session on a free loopback address
     And play types "travel docks_shop"
     Then play shows "The shop faces the water. Tins sit in a row."
     And play shows "Docks Shop"
@@ -50,7 +50,7 @@ Feature: A player knows where they are and what they can do
 
   Scenario: A view shows what lies here, what the player carries and each meter by its name, and skips the empty sections
     Given a docks copy where rowan carries two tonics and wields the latch, the world shows dawn and the street's exits are hidden
-    When play joins the table on a free loopback address
+    When play joins the session on a free loopback address
     Then play shows each of these blocks:
       """
       Items here:
@@ -74,20 +74,20 @@ Feature: A player knows where they are and what they can do
 
   Scenario: A busy traveller sees where they are
     Given the stairs exit costs 10 ticks
-    And wren is seated and not travelling
+    And wren is claimed and not travelling
     When rowan goes via stairs at tick 1290
-    Then the seated player sees "on the stairs until tick 1300"
+    Then the player sees "on the stairs until tick 1300"
 
   Scenario: Unknown input points at help
-    Given a docks table
-    When play joins the table on a free loopback address
+    Given a docks session
+    When play joins the session on a free loopback address
     And play types "dance"
     Then play's error shows "The session does not understand that. Type help."
     And world_time is 1080
 
   Scenario: A player can read and type the names they see
-    Given a docks table
-    When play joins the table as "harbormouse"
+    Given a docks session
+    When play joins the session as "harbormouse"
     Then play shows "Harbormouse"
     And play does not show "harbormouse"
     And play shows "Mill Lane (locked) — 15 ticks"
@@ -106,15 +106,15 @@ Feature: A player knows where they are and what they can do
     Then play shows "You picked up the Wheel chock."
 
   Scenario: A cast member, place or item the pack gives no name shows its id
-    Given a docks table where the shop, Aldric and the lamp oil have no name
-    When play joins the table on a free loopback address
+    Given a docks session where the shop, Aldric and the lamp oil have no name
+    When play joins the session on a free loopback address
     Then play shows "You are in docks_shop."
     And play shows "Here: aldric, You"
     And play shows "lamp_oil: 4"
 
   Scenario: Two things here with one name are refused, naming both ids
-    Given a docks table where Bram is called "Briar" and stands in the Gate Yard
-    When play joins the table as "harbormouse"
+    Given a docks session where Bram is called "Briar" and stands in the Gate Yard
+    When play joins the session as "harbormouse"
     And play types "ask Briar"
     Then play's error shows "More than one thing here is called Briar: bram, briar."
     And round index is 0
@@ -122,8 +122,8 @@ Feature: A player knows where they are and what they can do
     Then play's error shows "More than one thing here is called briar: bram, briar."
 
   Scenario: Speech reaches a name with a space in it, and half the name goes to the session
-    Given a docks table where Bram is called "Old Vell" and stands in the Gate Yard
-    When play joins the table as "harbormouse"
+    Given a docks session where Bram is called "Old Vell" and stands in the Gate Yard
+    When play joins the session as "harbormouse"
     And play types "say Old Vell hi"
     Then play shows "You: hi"
     When play types "say Old hi"

@@ -52,8 +52,8 @@ async fn the_operator_runs_verify_from_that_copy(world: &mut World) {
     let _ = fs::remove_dir_all(&from);
 }
 
-#[given(expr = "a docks table that has played {int} rounds")]
-fn a_docks_table_that_has_played_n_rounds(world: &mut World, count: usize) {
+#[given(expr = "a docks session that has played {int} rounds")]
+fn a_docks_session_that_has_played_n_rounds(world: &mut World, count: usize) {
     let pack = crate::support::copy_pack("docks", "played");
     let mut session = spookery_engine::testing::resume(&pack);
     for _ in 0..count {
@@ -79,11 +79,11 @@ async fn the_operator_plays_n_rounds(world: &mut World, count: usize) {
 async fn two_players_play_a_round(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "rowan").await;
-    host::seat_actor(world, &pack, "harbormouse").await;
+    host::claim_actor(world, &pack, "rowan").await;
+    host::claim_actor(world, &pack, "harbormouse").await;
     let _ = host::send_actor_line(world, "rowan", "wait", "\"kind\":").await;
     let _ = host::send_actor_line(world, "harbormouse", "wait", "\"kind\":").await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     let _ = host::send_actor_line(world, "rowan", "wait", "\"kind\":").await;
     let _ = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
     host::close_actor(world, "harbormouse").await;
@@ -93,11 +93,11 @@ async fn two_players_play_a_round(world: &mut World) {
     host::stop(world);
 }
 
-#[when(expr = "a seated player's host is killed and restarted")]
-async fn a_seated_players_host_is_killed_and_restarted(world: &mut World) {
+#[when(expr = "the host of a claimed PC is killed and restarted")]
+async fn the_host_of_a_claimed_pc_is_killed_and_restarted(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "rowan").await;
+    host::claim_actor(world, &pack, "rowan").await;
     host::wait_players(world, 1).await;
     host::find_live_mut(world).process.take();
     host::stop(world);
@@ -249,8 +249,8 @@ fn the_open_bundle_gains_a_torn_end(world: &mut World) {
     fs::write(&path, bytes).unwrap();
 }
 
-#[when(expr = "the table is opened again")]
-fn the_table_is_opened_again(world: &mut World) {
+#[when(expr = "the session is opened again")]
+fn the_session_is_opened_again(world: &mut World) {
     resume_as_writer(host::find_pack(world));
 }
 
@@ -342,8 +342,8 @@ fn every_closed_bundle_is_made_unreadable(world: &mut World) {
     }
 }
 
-#[then(expr = "the table still opens")]
-fn the_table_still_opens(world: &mut World) {
+#[then(expr = "the session still opens")]
+fn the_session_still_opens(world: &mut World) {
     resume_as_writer(host::find_pack(world));
 }
 
@@ -357,8 +357,8 @@ fn stderr_names_that_bundle(world: &mut World) {
     );
 }
 
-#[when(expr = "the save snapshot is removed")]
-fn the_save_snapshot_is_removed(world: &mut World) {
+#[when(expr = "save.yaml is removed")]
+fn save_yaml_is_removed(world: &mut World) {
     let path = host::find_pack(world).join("state/save.yaml");
     assert!(path.is_file(), "no save");
     fs::remove_file(&path).unwrap();
@@ -429,18 +429,18 @@ fn the_save_is_kept(world: &mut World) {
     world.save_before = fs::read_to_string(save).unwrap_or_else(|err| panic!("read save: {err}"));
 }
 
-/// Leave the journal as a commit whose `save.yaml` and snapshot did not land.
-#[when(expr = "the checkpoint's save and snapshot are rolled back")]
-fn the_checkpoints_save_and_snapshot_are_rolled_back(world: &mut World) {
+/// Leave the journal as a commit whose `save.yaml` and checkpoint file did not land.
+#[when(expr = "the checkpoint's save.yaml and file are rolled back")]
+fn the_checkpoints_save_and_file_are_rolled_back(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let lines = spookery_engine::testing::journal::read_lines(&pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
     let checkpoint = spookery_engine::testing::journal::find_latest_checkpoint(&lines)
         .unwrap_or_else(|| panic!("no checkpoint"));
-    let snap = pack
+    let checkpoint_path = pack
         .join("state/checkpoints")
         .join(format!("{}.yaml", checkpoint.state_rev));
-    fs::remove_file(snap).unwrap_or_else(|err| panic!("remove snapshot: {err}"));
+    fs::remove_file(checkpoint_path).unwrap_or_else(|err| panic!("remove checkpoint file: {err}"));
     fs::write(pack.join("state/save.yaml"), &world.save_before).unwrap();
     the_closed_bundle_is_written_back_as_the_open_bundle(world);
 }
@@ -485,8 +485,8 @@ fn gunzip_file(path: &std::path::Path) -> Vec<u8> {
         .unwrap_or_else(|err| panic!("gunzip: {err}"))
 }
 
-#[when(expr = "the first closed checkpoint snapshot is changed")]
-fn the_first_closed_checkpoint_snapshot_is_changed(world: &mut World) {
+#[when(expr = "the first closed checkpoint file is changed")]
+fn the_first_closed_checkpoint_file_is_changed(world: &mut World) {
     let dir = host::find_pack(world).join("state/checkpoints");
     let first = fs::read_dir(&dir)
         .unwrap_or_else(|err| panic!("read checkpoints: {err}"))
@@ -500,7 +500,7 @@ fn the_first_closed_checkpoint_snapshot_is_changed(world: &mut World) {
                 .ok()
         })
         .min()
-        .unwrap_or_else(|| panic!("no checkpoint snapshot"));
+        .unwrap_or_else(|| panic!("no checkpoint file"));
     let path = dir.join(format!("{first}.yaml"));
     let mut text = fs::read(&path).unwrap();
     text.extend_from_slice(b"# changed\n");

@@ -12,8 +12,8 @@ use crate::World;
 use super::host;
 
 /// The host starts in a directory of its own, where it writes its log file.
-#[when(expr = "the table listens on port 0")]
-async fn the_table_listens_on_port_0(world: &mut World) {
+#[when(expr = "the host listens on port 0")]
+async fn the_session_listens_on_port_0(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let dir = support::create_fresh_dir("host-start");
     host::run_with_flags(world, &dir, &pack, &["--addr", "127.0.0.1:0"]).await;
@@ -93,8 +93,8 @@ fn the_host_reports_the_game_port_and_the_mcp_addr(world: &mut World) {
     TcpStream::connect(("127.0.0.1", mcp_port)).unwrap_or_else(|err| panic!("mcp: {err}"));
 }
 
-#[when(expr = "two tables listen on port 0 at the same time")]
-async fn two_tables_listen_on_port_0_at_the_same_time(world: &mut World) {
+#[when(expr = "two hosts listen on port 0 at the same time")]
+async fn two_sessions_listen_on_port_0_at_the_same_time(world: &mut World) {
     let first = host::find_pack(world).to_path_buf();
     let second = copy_pack("docks", "ports-other");
     world.second_pack_dir = second.clone();
@@ -112,8 +112,8 @@ async fn two_tables_listen_on_port_0_at_the_same_time(world: &mut World) {
     world.plays.push(second.process);
 }
 
-#[then(expr = "the tables report distinct ports")]
-fn the_tables_report_distinct_addresses(world: &mut World) {
+#[then(expr = "the hosts report distinct ports")]
+fn the_sessions_report_distinct_addresses(world: &mut World) {
     let ports: Vec<SocketAddr> = world
         .stdout
         .split_whitespace()
@@ -127,8 +127,8 @@ fn the_tables_report_distinct_addresses(world: &mut World) {
     }
 }
 
-#[then(expr = "the tables name different log files")]
-async fn the_tables_name_different_log_files(world: &mut World) {
+#[then(expr = "the hosts name different log files")]
+async fn the_sessions_name_different_log_files(world: &mut World) {
     let mut files: Vec<PathBuf> = Vec::new();
     for host in &world.plays {
         files.push(wait_for_log_file(&host.stderr).await);

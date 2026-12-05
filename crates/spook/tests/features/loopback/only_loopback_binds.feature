@@ -1,7 +1,7 @@
 Feature: Only loopback binds
 
   Scenario Outline: An open address is refused before the pack opens
-    Given a docks table
+    Given a docks session
     When the operator passes "<addr>" as --addr <placement> <command>
     Then the command exits 1
     And stderr is NOT_IN_SPEC

@@ -149,8 +149,8 @@ fn the_map_has_the_trapdoor_after_that_round(world: &mut World) {
 }
 
 /// Mira's view, then that of `gm`, a viewer that is no actor.
-#[when(expr = "the GM's own seat is perceived")]
-fn the_gms_own_seat_is_perceived(world: &mut World) {
+#[when(expr = "the GM's own view is perceived")]
+fn the_gms_own_view_is_perceived(world: &mut World) {
     let pack = support::copy_pack("docks", "scope");
     world.pack_files_before = read_files(&pack);
     let session = spookery_engine::peek(&pack).unwrap();

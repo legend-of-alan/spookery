@@ -3,7 +3,7 @@ Feature: The AI GM plays through model failures
   The nothing-listening outline also covers spook gm.
 
   Scenario: The AI GM with an extra argument is a usage error
-    Given a docks table
+    Given a docks session
     When the operator runs ai-gm with an extra argument
     Then the command exits 2
     And stderr shows usage
@@ -11,7 +11,7 @@ Feature: The AI GM plays through model failures
     And nothing was dialed
 
   Scenario Outline: spook <command> with nothing listening leaves the pack
-    Given a docks table
+    Given a docks session
     When the operator runs <command> with nothing listening
     Then the command exits 1
     And the pack bytes are unchanged
@@ -22,7 +22,7 @@ Feature: The AI GM plays through model failures
       | ai-gm   |
 
   Scenario Outline: A missing model setting does not dial
-    Given a docks table
+    Given a docks session
     When the operator runs ai-gm without "<name>"
     Then the command exits 1
     And stderr names "<name>" as unset
@@ -52,7 +52,7 @@ Feature: The AI GM plays through model failures
     And the error line shows the provider's text without the key
 
   Scenario: Speech leaves world time alone and the GM's own speech does not call the model
-    Given a docks table with the scripted AI GM and a seated player
+    Given a docks session with the scripted AI GM and a claimed PC
     And a scripted model that says evening to the session
     When the player says hello
     Then the tape from is gm
@@ -62,14 +62,14 @@ Feature: The AI GM plays through model failures
     And world_time is 1080
 
   Scenario: Travel still commits one round after a model transport error
-    Given a docks table with the scripted AI GM and a seated player
+    Given a docks session with the scripted AI GM and a claimed PC
     And a scripted model whose first call fails in transport
     When the player travels to Docks Street
     Then one round committed
     And Rowan is in docks_street
 
   Scenario: The rolls are narrated without another round
-    Given a docks table with the scripted AI GM and a seated player
+    Given a docks session with the scripted AI GM and a claimed PC
     And a scripted model that ends the turn, then says the roll lands
     When the player tries exert
     Then one round committed
@@ -90,6 +90,6 @@ Feature: The AI GM plays through model failures
     Then the queued line committed one round
 
   Scenario: The AI GM dials the game port
-    Given a docks table
+    Given a docks session
     When the AI GM is pointed at a game port
     Then the AI GM dialed that address

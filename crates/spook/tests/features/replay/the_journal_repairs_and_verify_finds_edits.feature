@@ -1,23 +1,23 @@
 Feature: Startup repairs the journal and verify finds any edit
 
   Scenario: A torn end is cut off on startup and every complete round stays
-    Given a docks table
+    Given a docks session
     When the operator plays 3 rounds
     And the open bundle gains a torn end
-    And the table is opened again
+    And the session is opened again
     Then the torn end is gone
     And round index is 3
     And spook verify passes
 
   Scenario: Startup does not open a closed bundle
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 5 rounds
     And every closed bundle is made unreadable
-    Then the table still opens
+    Then the session still opens
 
   Scenario Outline: An edit to a bundle, a checkpoint or the save fails verification
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays <rounds> rounds
     And <edit>
@@ -30,20 +30,20 @@ Feature: Startup repairs the journal and verify finds any edit
       | 4      | one record in a closed bundle is changed        | verify       | that bundle                   |
       | 5      | one record in the open bundle is changed        | quick verify | that record                   |
       | 5      | one record in the open bundle is changed        | verify       | that record                   |
-      | 6      | the first closed checkpoint snapshot is changed | verify       | that bundle                   |
+      | 6      | the first closed checkpoint file is changed     | verify       | that bundle                   |
       | 2      | the shop's lamp oil is hand edited to 2         | verify       | the first differing save line |
       | 2      | the shop's lamp oil is hand edited to 2         | quick verify | the first differing save line |
 
-  Scenario: A missing snapshot is rebuilt from the bundles
-    Given a docks table
+  Scenario: A missing save.yaml is rebuilt from the bundles
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 4 rounds
-    And the save snapshot is removed
+    And save.yaml is removed
     And the operator rebuilds the save
     Then the save hash matches the latest checkpoint
 
   Scenario: Quick verification reports the latest bundle
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 5 rounds
     And the operator runs quick verify
@@ -51,7 +51,7 @@ Feature: Startup repairs the journal and verify finds any edit
     And stdout says the save was replayed
 
   Scenario: A bundle left open after its checkpoint is closed on the next round
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the closed bundle is written back as the open bundle
@@ -61,29 +61,29 @@ Feature: Startup repairs the journal and verify finds any edit
     Then the command exits 0
 
   Scenario: An open bundle beside its gzip is removed on open
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the closed bundle is copied back beside its gzip as an open bundle
-    And the table is opened again
+    And the session is opened again
     Then the open bundle file is gone
     When the operator runs verify
     Then the command exits 0
 
   Scenario: A checkpoint whose save did not land is written by the next round
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays a round
     And the save is kept
     And the operator plays a round
-    And the checkpoint's save and snapshot are rolled back
+    And the checkpoint's save.yaml and file are rolled back
     And the operator plays a round
     Then the save hash matches the latest checkpoint
     When the operator runs verify
     Then the command exits 0
 
   Scenario: A pack that does not set checkpoint_every checkpoints every 100 rounds
-    Given a docks table that has played 99 rounds
+    Given a docks session that has played 99 rounds
     When the operator runs quick verify
     Then stdout says "replayed 99 lines, state_rev 99"
     When the operator plays 2 rounds

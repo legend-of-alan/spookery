@@ -1,4 +1,4 @@
-//! Cucumber scenarios for the host, the seats, and the terminal.
+//! Cucumber scenarios for the host, the game port, and the terminal.
 
 #[path = "support.rs"]
 #[allow(dead_code)]
@@ -30,8 +30,8 @@ mod ports;
 #[path = "steps/speech.rs"]
 mod speech;
 
-#[path = "steps/seats.rs"]
-mod seats;
+#[path = "steps/game_port.rs"]
+mod game_port;
 
 #[path = "steps/place.rs"]
 mod place;

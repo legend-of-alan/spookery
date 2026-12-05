@@ -19,10 +19,10 @@ async fn a_second_player_connects(world: &mut World) {
 }
 
 #[when(expr = "a second GM connects on the game port")]
-async fn a_second_gm_connects_on_the_game_port(world: &mut World) {
-    let seat = host::Seat::open(host::find_live_mut(world).game_port, "gm").await;
-    world.last_reply = host::wait_suffix(&seat.text, 0, "\"kind\":\"refused\"").await;
-    seat.wait_closed().await;
+async fn a_second_gm_connects(world: &mut World) {
+    let connection = host::Connection::open(host::find_live_mut(world).game_port, "gm").await;
+    world.last_reply = host::wait_suffix(&connection.text, 0, "\"kind\":\"refused\"").await;
+    connection.wait_closed().await;
 }
 
 #[when(expr = "an unclaimed player waits")]
@@ -30,9 +30,9 @@ async fn an_unclaimed_player_waits(world: &mut World) {
     if world.live.is_none() {
         listen_pack(world).await;
     }
-    let seat = host::Seat::open(host::find_live_mut(world).game_port, "player").await;
-    let id = seat.send("wait", serde_json::json!({}));
-    world.last_reply = seat.wait_reply(&id).await;
+    let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
+    let id = connection.send("wait", serde_json::json!({}));
+    world.last_reply = connection.wait_reply(&id).await;
 }
 
 #[when(expr = "a player claims an empty id")]
@@ -51,13 +51,13 @@ fn the_hello_reply_does_not_contain(world: &mut World, needle: String) {
     assert!(!world.last_reply.contains(&needle), "{}", world.last_reply);
 }
 
-#[when(expr = "the operator runs play on that table")]
-async fn the_operator_runs_play_on_that_table(world: &mut World) {
+#[when(expr = "the operator runs play on that session")]
+async fn the_operator_runs_play_on_that_session(world: &mut World) {
     let addr = host::read_game_addr(world);
     host::run(world, &["play", "--addr", &addr]).await;
 }
 
-#[then(expr = "save.yaml is unchanged since the table opened")]
+#[then(expr = "save.yaml is unchanged since the session opened")]
 fn save_unchanged_since_open(world: &mut World) {
     let opened = host::find_live_mut(world).opened_save.clone();
     let now = fs::read(host::find_pack(world).join("state/save.yaml"))
@@ -97,7 +97,7 @@ fn the_state_directory_is_unchanged(world: &mut World) {
 async fn a_player_claims_a_pc(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "rowan").await;
+    host::claim_actor(world, &pack, "rowan").await;
 }
 
 #[when(expr = "the player leaves")]
@@ -127,13 +127,13 @@ const PRIVATE_NOTE_TEXT: &str = "The tide chart marks a private channel.";
 #[when(expr = "three players claim and a GM connects")]
 async fn three_players_claim_and_a_gm_connects(world: &mut World) {
     listen_pack(world).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     let pack = host::find_pack(world).to_path_buf();
-    seat_three(world, &pack).await;
+    claim_three(world, &pack).await;
 }
 
-#[given(expr = "a docks table whose pack defines four PCs")]
-fn a_docks_table_whose_pack_defines_four_pcs(world: &mut World) {
+#[given(expr = "a docks session whose pack defines four PCs")]
+fn a_docks_session_whose_pack_defines_four_pcs(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "four-pcs");
     let cast = "\
 ---
@@ -157,7 +157,7 @@ Lark watches the street from a dry doorway.
 async fn three_players_claim(world: &mut World) {
     listen_pack(world).await;
     let pack = host::find_pack(world).to_path_buf();
-    seat_three(world, &pack).await;
+    claim_three(world, &pack).await;
 }
 
 #[then(expr = "the hello is refused with {string}")]
@@ -179,8 +179,8 @@ async fn the_present_actors_are_the_three_docks_pcs(world: &mut World) {
     );
 }
 
-#[given(expr = "a one-player docks table")]
-async fn a_one_player_docks_table(world: &mut World) {
+#[given(expr = "a one-player docks session")]
+async fn a_one_player_docks_session(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "one-pc");
     fs::remove_file(pack.join("cast/pc-harbormouse.md"))
         .unwrap_or_else(|err| panic!("remove harbormouse: {err}"));
@@ -189,15 +189,15 @@ async fn a_one_player_docks_table(world: &mut World) {
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "rowan").await;
+    host::claim_actor(world, &pack, "rowan").await;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with three seated players")]
-async fn a_docks_table_with_three_seated_players(world: &mut World) {
+#[given(expr = "a docks session with three claimed PCs")]
+async fn a_docks_session_with_three_claimed_pcs(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "three-players");
     host::listen(world, &pack).await;
-    seat_three(world, &pack).await;
+    claim_three(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -215,8 +215,8 @@ async fn the_present_actors_are_harbormouse_and_wren(world: &mut World) {
     );
 }
 
-#[given(expr = "a docks table where one PC has a private note")]
-fn a_docks_table_where_one_pc_has_a_private_note(world: &mut World) {
+#[given(expr = "a docks session where one PC has a private note")]
+fn a_docks_session_where_one_pc_has_a_private_note(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "private-note");
     crate::support::edit_save(&pack, |now| {
         assert!(
@@ -260,12 +260,12 @@ async fn that_pc_says_the_notes_words(world: &mut World) {
     }
 }
 
-#[given(expr = "a docks table with two seated players")]
-async fn a_docks_table_with_two_seated_players(world: &mut World) {
+#[given(expr = "a docks session with two claimed PCs")]
+async fn a_docks_session_with_two_claimed_pcs(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "two-live");
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "rowan").await;
-    host::seat_actor(world, &pack, "harbormouse").await;
+    host::claim_actor(world, &pack, "rowan").await;
+    host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
 }
 
@@ -292,8 +292,8 @@ async fn each_wait_committed_its_own_round(world: &mut World) {
     assert_eq!(read_act(&now, "harbormouse").last_act_round, 2);
 }
 
-#[given(expr = "a docks table with two PCs in the shop")]
-async fn a_docks_table_with_two_pcs_in_the_shop(world: &mut World) {
+#[given(expr = "a docks session with two PCs in the shop")]
+async fn a_docks_session_with_two_pcs_in_the_shop(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "two-shop");
     crate::support::edit_save(&pack, |now| {
         now.get_mut::<component::Position>(&entity::Id::Actor("harbormouse".into()))
@@ -301,13 +301,13 @@ async fn a_docks_table_with_two_pcs_in_the_shop(world: &mut World) {
             .unwrap();
     });
     host::listen(world, &pack).await;
-    seat_three(world, &pack).await;
+    claim_three(world, &pack).await;
     world.pack = Some(pack);
 }
 
 #[when(expr = "the shop player speaks to the place")]
 async fn the_shop_player_speaks_to_the_place(world: &mut World) {
-    let rowan = &host::find_player_client(world, "rowan").seat;
+    let rowan = &host::find_player_client(world, "rowan").connection;
     let say = serde_json::json!({
         "to": { "place": "docks_shop" },
         "text": "the blue rope is tied",
@@ -329,7 +329,7 @@ async fn the_shop_player_speaks_to_the_place(world: &mut World) {
 async fn only_the_shop_players_receive_the_speech(world: &mut World) {
     assert!(host::read_actor_text(world, "rowan").contains("the blue rope is tied"));
     assert!(host::read_actor_text(world, "harbormouse").contains("the blue rope is tied"));
-    let wren = &host::find_player_client(world, "wren").seat;
+    let wren = &host::find_player_client(world, "wren").connection;
     let id = wren.send("look", serde_json::json!({}));
     wren.wait_reply(&id).await;
     let wren = host::read_actor_text(world, "wren");
@@ -341,9 +341,9 @@ async fn listen_pack(world: &mut World) {
     host::listen(world, &pack).await;
 }
 
-async fn seat_three(world: &mut World, pack: &std::path::Path) {
+async fn claim_three(world: &mut World, pack: &std::path::Path) {
     for id in ["rowan", "harbormouse", "wren"] {
-        host::seat_actor(world, pack, id).await;
+        host::claim_actor(world, pack, id).await;
     }
 }
 
@@ -384,7 +384,7 @@ rules:
 #[when(expr = "{string} claims and a round commits")]
 async fn claims_and_a_round_commits(world: &mut World, actor: String) {
     let pack = host::find_pack(world).to_path_buf();
-    host::seat_actor(world, &pack, &actor).await;
+    host::claim_actor(world, &pack, &actor).await;
     a_round_commits(world).await;
 }
 
@@ -406,11 +406,11 @@ async fn leaves(world: &mut World, actor: String) {
         .retain(|player| player.actor_id != actor);
 }
 
-/// The GM queues one NPC wait and commits, so a round runs whoever is seated.
+/// The GM queues one NPC wait and commits, so a round runs whoever is claimed.
 #[when(expr = "a round commits")]
 async fn a_round_commits(world: &mut World) {
     if host::find_live_mut(world).gm.is_none() {
-        host::seat_gm(world).await;
+        host::claim_gm(world).await;
     }
     let pack = host::find_pack(world).to_path_buf();
     let before = replay_world(&pack).round_index;
@@ -442,43 +442,43 @@ fn the_habit_fires(world: &mut World) {
 
 const SESSION_LINE: &str = "the tide turns at the quay";
 
-#[given(expr = "a docks table with {string} seated and {string} not seated")]
-async fn a_docks_table_with_one_seated_and_one_not(
+#[given(expr = "a docks session with {string} claimed and {string} not claimed")]
+async fn a_docks_session_with_one_claimed_and_one_not(
     world: &mut World,
-    seated: String,
-    free: String,
+    claimed_id: String,
+    free_id: String,
 ) {
-    let pack = crate::support::copy_pack("docks", "say-seated");
+    let pack = crate::support::copy_pack("docks", "say-claimed");
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, &seated).await;
+    host::claim_actor(world, &pack, &claimed_id).await;
     world.pack = Some(pack);
-    assert!(!host::read_presence(world).await.1.contains(&free));
+    assert!(!host::read_presence(world).await.1.contains(&free_id));
 }
 
 #[when(expr = "the GM says a line to the session")]
 async fn the_gm_says_a_line_to_the_session(world: &mut World) {
     if host::find_live_mut(world).gm.is_none() {
-        host::seat_gm(world).await;
+        host::claim_gm(world).await;
     }
     let args = format!(r#"{{"to":"session","text":"{SESSION_LINE}"}}"#);
     world.last_reply = host::send_gm_tool_call(world, 3, "say", &args).await;
 }
 
 #[then(expr = "{string} hears it and {string} does not")]
-async fn hears_it_and_does_not(world: &mut World, seated: String, free: String) {
+async fn hears_it_and_does_not(world: &mut World, claimed_id: String, free_id: String) {
     let speech = host::read_reply(&world.last_reply);
     assert_eq!(
         speech["recipients"],
-        serde_json::json!([seated]),
+        serde_json::json!([claimed_id]),
         "{speech}"
     );
-    let _ = host::wait_actor_from(world, &seated, 0, SESSION_LINE).await;
+    let _ = host::wait_actor_from(world, &claimed_id, 0, SESSION_LINE).await;
     let pack = host::find_pack(world).to_path_buf();
-    host::seat_actor(world, &pack, &free).await;
-    let text = host::read_actor_text(world, &free);
+    host::claim_actor(world, &pack, &free_id).await;
+    let text = host::read_actor_text(world, &free_id);
     assert!(
         !text.contains(SESSION_LINE),
-        "{free} heard the line\n{text}"
+        "{free_id} heard the line\n{text}"
     );
 }
 

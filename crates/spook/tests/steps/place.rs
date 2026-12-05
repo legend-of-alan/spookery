@@ -63,14 +63,14 @@ async fn the_docks_street_view_shows_no_exits(world: &mut World) {
     assert!(!view.contains("Items here:"), "{view}");
 }
 
-#[given(expr = "wren is seated and not travelling")]
-async fn wren_is_seated(world: &mut World) {
+#[given(expr = "wren is claimed and not travelling")]
+async fn wren_is_claimed(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    host::seat_actor(world, &pack, "wren").await;
+    host::claim_actor(world, &pack, "wren").await;
 }
 
-#[then(expr = "the seated player sees {string}")]
-async fn the_seated_player_sees(world: &mut World, text: String) {
+#[then(expr = "the player sees {string}")]
+async fn the_player_sees(world: &mut World, text: String) {
     let added = if world.player_text_since_offset.contains(&text) {
         world.player_text_since_offset.clone()
     } else {
@@ -126,7 +126,7 @@ async fn i_see_the_lines(world: &mut World, first: String, second: String, third
 }
 
 /// Writes `rules` into the frontmatter of the docks page at `page`, in place of `from`, then
-/// seats play as rowan.
+/// claims rowan.
 async fn add_rule_and_join(world: &mut World, label: &str, page: &str, from: &str, rules: &str) {
     let pack = crate::support::copy_pack("docks", label);
     let path = pack.join(page);

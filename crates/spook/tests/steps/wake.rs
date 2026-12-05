@@ -27,7 +27,7 @@ async fn serve_docks(world: &mut World, label: &str, idle: Option<&str>) -> Path
     pack
 }
 
-/// Rowan's `wait` with a GM seated: the id of the queued line.
+/// Rowan's `wait` with a GM in the session: the id of the queued line.
 async fn queue_rowan_wait(world: &mut World) -> String {
     let text = host::send_actor_line(world, "rowan", "wait", "\"kind\":\"queued\"").await;
     let line = text
@@ -38,7 +38,7 @@ async fn queue_rowan_wait(world: &mut World) -> String {
     queued["body"]["intent"].as_str().unwrap().to_string()
 }
 
-/// Rowan's `wait` with no GM seated commits its own round.
+/// Rowan's `wait` with no GM commits its own round.
 async fn commit_rowan_wait(world: &mut World, pack: &Path) {
     let before = list_round_keys(pack).len();
     host::write_actor_line(world, "rowan", "wait");
@@ -65,21 +65,21 @@ fn write_idle(pack: &Path, value: &str) {
     match_save_to_pack(pack);
 }
 
-/// With a GM seated, Rowan queues a wait. Wakes come while Rowan drops and claims again.
+/// With a GM in the session, Rowan queues a wait. Wakes come while Rowan drops and claims again.
 #[when(expr = "a queued wait meets wakes while the player drops and claims again")]
 async fn a_queued_wait_meets_wakes(world: &mut World) {
     let pack = serve_docks(world, "wakes", None).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     advance_and_settle(world, INTERVAL).await;
     host::release_probe_gm(world).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     let id = queue_rowan_wait(world).await;
     advance_and_settle(world, INTERVAL).await;
     host::close_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     advance_and_settle(world, INTERVAL).await;
     host::find_live_mut(world).players.clear();
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     let status = host::send_gm_tool_call(world, 4, "status", "{}").await;
     let reply = host::read_reply(&status);
     let rows = reply["queued"]
@@ -94,7 +94,7 @@ async fn a_queued_wait_meets_wakes(world: &mut World) {
 #[when(expr = "a committed wait wakes early")]
 async fn a_committed_wait_wakes_early(world: &mut World) {
     let pack = serve_docks(world, "early-wake", None).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     commit_rowan_wait(world, &pack).await;
     let committed = replay_world(&pack);
     assert_eq!(committed.world_time, 1085);
@@ -111,8 +111,8 @@ async fn a_committed_wait_wakes_early(world: &mut World) {
 async fn a_queued_wait_is_due(world: &mut World) {
     let pack = serve_docks(world, "due-wake", None).await;
     assert_eq!(replay_world(&pack).last_round_at, "2026-01-01T00:00:00Z");
-    host::seat_gm(world).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_gm(world).await;
+    host::claim_rowan(world, &pack).await;
     let _ = queue_rowan_wait(world).await;
     host::close_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
@@ -129,8 +129,8 @@ async fn a_queued_wait_is_due(world: &mut World) {
 
 /// With idle off no timer is armed, so an empty host writes nothing however
 /// long it stays idle. The docks save's stamp is already past due.
-#[when(expr = "idle is off and an empty table wakes after {int} seconds")]
-async fn idle_is_off_and_an_empty_table_wakes(world: &mut World, seconds: u64) {
+#[when(expr = "idle is off and an empty session wakes after {int} seconds")]
+async fn idle_is_off_and_an_empty_session_wakes(world: &mut World, seconds: u64) {
     let pack = serve_docks(world, "idle-off-empty", Some("off")).await;
     advance_and_settle(world, Duration::from_secs(seconds)).await;
     let opened = host::find_live_mut(world).opened_save.clone();
@@ -141,7 +141,7 @@ async fn idle_is_off_and_an_empty_table_wakes(world: &mut World, seconds: u64) {
 #[when(expr = "idle is off and a player waits and spook round runs")]
 async fn idle_is_off_and_a_player_waits(world: &mut World) {
     let pack = serve_docks(world, "idle-off-play", Some("off")).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     commit_rowan_wait(world, &pack).await;
     host::stop(world);
     let now = replay_world(&pack);
@@ -157,8 +157,8 @@ async fn idle_is_off_and_a_player_waits(world: &mut World) {
 #[when(expr = "idle is off and the GM commits a queued wait")]
 async fn idle_is_off_and_the_gm_commits(world: &mut World) {
     let pack = serve_docks(world, "idle-off-commit", Some("off")).await;
-    host::seat_gm(world).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_gm(world).await;
+    host::claim_rowan(world, &pack).await;
     let _ = queue_rowan_wait(world).await;
     assert_eq!(replay_world(&pack).round_index, 0);
     let done = host::send_gm_tool_call(world, 5, "commit", r#"{"include_round":true}"#).await;

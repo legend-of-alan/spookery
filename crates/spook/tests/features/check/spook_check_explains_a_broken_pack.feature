@@ -1,7 +1,7 @@
 Feature: spook check explains a broken pack
 
   Scenario Outline: A copy of the docks pack passes in either output form
-    Given a docks table
+    Given a docks session
     When the operator runs <command>
     Then the command exits 0
     And stdout says "<stdout>"
@@ -14,7 +14,7 @@ Feature: spook check explains a broken pack
       | spook check --json | []          |
 
   Scenario Outline: A broken copy names the error
-    Given a docks table
+    Given a docks session
     When the copy is broken by "<breakage>"
     And the operator runs spook check
     Then the command exits 1
@@ -64,7 +64,7 @@ Feature: spook check explains a broken pack
       | an unknown cycle                         | cast/mira.md               | SCHEMA            | no cycle tide                                                                                                                        |
       | world as an actor                        | world/places/gate_yard.md  | SCHEMA            | 'world' is not an actor                                                                                                              |
       | target on a verb with none               | rules/verbs.yaml           | SCHEMA            | in of:, but its target is none                                                                                                       |
-      | owner target on an item verb             | rules/verbs.yaml           | SCHEMA            | in of:, but its target is item                                                                                                       |
+      | a meter on an item verb's target         | rules/verbs.yaml           | SCHEMA            | in of:, but its target is item                                                                                                       |
       | a meter on a travel verb's target        | rules/verbs.yaml           | SCHEMA            | in of:, but its target is path                                                                                                       |
       | a travel verb's target flag besides open | rules/verbs.yaml           | SCHEMA            | a path carries only the flag 'open'                                                                                                  |
       | id: target with no target                | rules/verbs.yaml           | SCHEMA            | in id:, but its target is none                                                                                                       |
@@ -136,7 +136,7 @@ Feature: spook check explains a broken pack
       | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_ledger_short' is listed twice                                                                                             |
 
   Scenario Outline: Two problems in two files are both reported
-    Given a docks table
+    Given a docks session
     When the copy is broken by "<first break>"
     And the copy is broken by "<second break>"
     And the operator runs spook check
@@ -152,7 +152,7 @@ Feature: spook check explains a broken pack
       | an unknown rule item | rules/verbs.yaml | a start base of an unknown meter | cast/pc-rowan.md |
 
   Scenario: A broken pack prints JSON diagnostics
-    Given a docks table
+    Given a docks session
     When the copy is broken by "missing meters"
     And the operator runs spook check --json
     Then the command exits 1
@@ -162,7 +162,7 @@ Feature: spook check explains a broken pack
     And the pack bytes are unchanged
 
   Scenario Outline: A component on an entity that is not spawned is refused
-    Given a docks table
+    Given a docks session
     When the save gives flag lit to <entity>
     And the operator runs spook check --json
     Then the command exits 1
@@ -176,7 +176,7 @@ Feature: spook check explains a broken pack
       | story:nowhere |
 
   Scenario: JSON diagnostics stay in the same order
-    Given a docks table
+    Given a docks session
     When the copy is broken by "missing when"
     And the copy is broken by "exit to an unknown place"
     And the operator runs spook check --json
@@ -189,7 +189,7 @@ Feature: spook check explains a broken pack
     And the pack bytes are unchanged
 
   Scenario: An unreachable place is a warning and the check still exits 0
-    Given a docks table
+    Given a docks session
     When the wheel shed's exit is removed
     And the save is matched to the pack
     And the operator runs spook check
@@ -204,7 +204,7 @@ Feature: spook check explains a broken pack
     And stderr is empty
 
   Scenario Outline: Teleport in verbs.yaml is a warning and the check still exits 0
-    Given a docks table
+    Given a docks session
     When travel in verbs.yaml teleports <walk>
     And the save is matched to the pack
     And the operator runs spook check
@@ -224,7 +224,7 @@ Feature: spook check explains a broken pack
       | inside a nested attempt |
 
   Scenario Outline: A flag <reader> names that no rule or flags list sets and no save holds is a warning
-    Given a docks table
+    Given a docks session
     When <reader> names flag "sealed", which no rule sets
     And the save is matched to the pack
     And the operator runs spook check
@@ -247,7 +247,7 @@ Feature: spook check explains a broken pack
       | a verb's if           | rules/verbs.yaml | rules[8].if          | rowan's cast file |
 
   Scenario: A change rule that watches an exit's open passes check
-    Given a docks table
+    Given a docks session
     When a change rule's when names flag "open", which no rule sets
     And the save is matched to the pack
     And the operator runs spook check --json
@@ -255,7 +255,7 @@ Feature: spook check explains a broken pack
     And stdout says "[]"
 
   Scenario: Long gm_notes are a warning and the check still exits 0
-    Given a docks table
+    Given a docks session
     When the pack's gm_notes run to 1001 characters
     And the operator runs spook check
     Then the command exits 0

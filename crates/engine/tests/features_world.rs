@@ -75,7 +75,7 @@ impl World {
     pub fn pack(&self) -> &Path {
         self.pack
             .as_deref()
-            .unwrap_or_else(|| panic!("no docks table"))
+            .unwrap_or_else(|| panic!("no docks session"))
     }
 }
 

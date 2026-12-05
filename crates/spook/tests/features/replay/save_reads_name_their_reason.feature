@@ -1,7 +1,7 @@
 Feature: Save reads name their reason
 
   Scenario Outline: A save the disk will not read is STORE_IO
-    Given a docks table
+    Given a docks session
     When the save cannot be read
     And the operator <command>
     Then the command exits 1
@@ -14,19 +14,19 @@ Feature: Save reads name their reason
       | tries a round |
 
   Scenario: A save the disk will not read is STORE_IO on check
-    Given a docks table
+    Given a docks session
     When the save cannot be read
     Then spook check reports STORE_IO
 
   Scenario: A missing save is NOT_IN_SPEC on migrate
-    Given a docks table
-    When the save snapshot is removed
+    Given a docks session
+    When save.yaml is removed
     And the operator runs migrate
     Then the command exits 1
     And stderr is NOT_IN_SPEC
 
   Scenario: A copied save the disk will not read is STORE_IO on replay
-    Given a docks table
+    Given a docks session
     When the pack is copied before the round
     And the operator tries a round
     And the copied save cannot be read
@@ -35,7 +35,7 @@ Feature: Save reads name their reason
     And stderr is STORE_IO
 
   Scenario: A save the disk will not read is STORE_IO on rebuild
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the save cannot be read
@@ -44,7 +44,7 @@ Feature: Save reads name their reason
     And stderr is STORE_IO
 
   Scenario Outline: A replay base the disk will not read is STORE_IO
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the replay base cannot be read

@@ -36,7 +36,7 @@ Feature: Habits by world time and presence
     Then the door note is addressed to rowan
     And bram has not acted
 
-  Scenario: An NPC walking toward a seated player plays before an NPC who waits
+  Scenario: An NPC walking toward a claimed PC plays before an NPC who waits
     Given the docks pack allows 1 intent per round
     And the stair door stands open
     When Bram and Aldric wait and then Mira travels through the "stairs" exit

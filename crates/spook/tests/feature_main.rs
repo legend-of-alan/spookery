@@ -95,16 +95,16 @@ pub struct World {
     pub live: Option<host::Host>,
     pub children: Vec<Child>,
     pub listeners: Vec<TcpListener>,
-    pub seated: Vec<(PathBuf, spookery_engine::Presence)>,
+    pub presences: Vec<(PathBuf, spookery_engine::Presence)>,
     pub(crate) http_gm: Option<mcp_client::GmClient>,
     /// An MCP session opened over plain HTTP, and its event streams.
     pub(crate) mcp_session: Option<mcp_client::RawSession>,
     /// The host the WebSocket GM connects to, beside `live`, and the pack copy it runs.
     pub ws_host: Option<(host::Process, PathBuf)>,
-    /// A recorded session's lines, each one message a seat sent or got.
+    /// A recorded session's lines, each one message a connection sent or got.
     pub recorded: Vec<serde_json::Value>,
-    /// The seats a recorded session was replayed on, by the name the recording gives each.
-    pub replayed: Vec<(String, host::Seat)>,
+    /// The connections a recorded session was replayed on, by the name the recording gives each.
+    pub replayed: Vec<(String, host::Connection)>,
     /// Where this build's own recording of the replayed session was written.
     pub own_recording_path: PathBuf,
     /// The scripted model a scenario's AI GM plays with.
@@ -127,7 +127,7 @@ impl std::fmt::Debug for World {
 
 /// The folders under `tests/features` the host program runs. The world program runs everything else there.
 const HOST: &[&str] = &[
-    "cli", "digest", "host", "limits", "loopback", "mcp", "new", "seats", "speech",
+    "cli", "digest", "game_port", "host", "limits", "loopback", "mcp", "new", "speech",
 ];
 
 /// The folders and loose feature files under `tests/features` this program runs.
@@ -159,7 +159,7 @@ fn tear_down(world: &mut World) {
         let _ = std::fs::remove_dir_all(pack);
     }
     world.listeners.clear();
-    world.seated.clear();
+    world.presences.clear();
     for mut child in world.children.drain(..) {
         let _ = child.kill();
         let _ = child.wait();

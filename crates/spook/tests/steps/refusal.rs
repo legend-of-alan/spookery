@@ -43,7 +43,7 @@ fn the_player_line_went_through(world: &mut World) {
     );
 }
 
-#[given(expr = "a docks table where push and shove each cost 1 vigor")]
+#[given(expr = "a docks session where push and shove each cost 1 vigor")]
 fn push_and_shove_cost_vigor(world: &mut World) {
     let pack = support::copy_pack("docks", "vigor-gap");
     crate::support::append(
@@ -72,7 +72,7 @@ fn push_and_shove_cost_vigor(world: &mut World) {
 
 /// The loft is a door the tonic opens, and it stands open. Dropping an item in the yard bars
 /// it again.
-#[given(expr = "a docks table where dropping the tonic locks the loft")]
+#[given(expr = "a docks session where dropping the tonic locks the loft")]
 fn dropping_the_tonic_locks_the_loft(world: &mut World) {
     let pack = support::copy_pack("docks", "locked-loft");
     let door = "    if:\n      - has_item: { subject: self, id: tonic }\n    locked_text: The loft door is locked.\n";
@@ -100,16 +100,16 @@ fn dropping_the_tonic_locks_the_loft(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with a stub GM and Harbormouse seated")]
-async fn a_docks_table_with_a_stub_gm_and_harbormouse_seated(world: &mut World) {
+#[given(expr = "a docks session with a stub GM and Harbormouse claimed")]
+async fn a_docks_session_with_a_stub_gm_and_harbormouse_claimed(world: &mut World) {
     let pack = support::copy_pack("docks", "named-gap");
-    seat_gm_and_harbormouse(world, pack).await;
+    claim_gm_and_harbormouse(world, pack).await;
 }
 
 #[given(
-    expr = "a docks table with a stub GM, Harbormouse seated and a strike success_at of {string}"
+    expr = "a docks session with a stub GM, Harbormouse claimed and a strike success_at of {string}"
 )]
-async fn a_docks_table_with_a_strike_success_at_of(world: &mut World, success_at: String) {
+async fn a_docks_session_with_a_strike_success_at_of(world: &mut World, success_at: String) {
     let pack = support::copy_pack("docks", "rolling-gap");
     let path = pack.join("rules/verbs.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read verbs: {err}"));
@@ -119,7 +119,7 @@ async fn a_docks_table_with_a_strike_success_at_of(world: &mut World, success_at
     fs::write(&path, text.replacen(from, &to, 1))
         .unwrap_or_else(|err| panic!("write verbs: {err}"));
     support::match_save_to_pack(&pack);
-    seat_gm_and_harbormouse(world, pack).await;
+    claim_gm_and_harbormouse(world, pack).await;
 }
 
 #[then(expr = "the GM sees no roll")]
@@ -129,7 +129,7 @@ fn the_gm_sees_no_roll(world: &mut World) {
     assert!(rolls.is_empty(), "{body}");
 }
 
-#[given(expr = "a docks table where one effect is over budget and the GM is seated")]
+#[given(expr = "a docks session where one effect is over budget and the GM is claimed")]
 async fn one_effect_is_over_budget(world: &mut World) {
     let pack = support::copy_pack("docks", "over-budget");
     let path = pack.join("rules/budget.yaml");
@@ -155,14 +155,14 @@ async fn one_effect_is_over_budget(world: &mut World) {
 ",
     );
     edit_save(&pack, |_| {});
-    seat_gm_and_harbormouse(world, pack).await;
+    claim_gm_and_harbormouse(world, pack).await;
 }
 
-#[when(expr = "the GM is seated and play joins")]
-async fn the_gm_is_seated_and_play_joins(world: &mut World) {
+#[when(expr = "the GM is in the session and play joins")]
+async fn the_gm_is_in_the_session_and_play_joins(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     let addr = host::read_game_addr(world);
     world.play = Some(spawn_play(&addr, "harbormouse", &[]));
     wait_play(world, "You are in").await;
@@ -270,7 +270,7 @@ rules:
     );
     edit_save(&pack, |_| {});
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "harbormouse").await;
+    host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
 }
 
@@ -299,10 +299,10 @@ fn play_does_not_show_the_intent_ids(world: &mut World) {
     }
 }
 
-async fn seat_gm_and_harbormouse(world: &mut World, pack: std::path::PathBuf) {
+async fn claim_gm_and_harbormouse(world: &mut World, pack: std::path::PathBuf) {
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
-    host::seat_actor(world, &pack, "harbormouse").await;
+    host::claim_gm(world).await;
+    host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack);
 }
 

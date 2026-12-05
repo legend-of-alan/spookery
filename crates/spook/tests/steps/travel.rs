@@ -86,13 +86,13 @@ async fn the_trapdoor_is_hidden(world: &mut World) {
     add_trapdoor(&pack);
     edit_save(&pack, |_| {});
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
     world.player_text_since_offset = host::read_player_text(world);
 }
 
 #[given(
-    expr = "a docks table with a seated player and a second path to the street, alley, named back door"
+    expr = "a docks session with a claimed PC and a second path to the street, alley, named back door"
 )]
 async fn a_second_path_to_the_street(world: &mut World) {
     let pack = copy_pack("docks", "alley");
@@ -102,7 +102,7 @@ async fn a_second_path_to_the_street(world: &mut World) {
     );
     edit_save(&pack, |_| {});
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -115,7 +115,7 @@ async fn docks_street_has_no_exit_to_mira_rooms(world: &mut World) {
             .unwrap();
     });
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -177,7 +177,7 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
         support::match_save_to_pack(&pack);
     }
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -284,22 +284,22 @@ fn rowans_only_exit_is_docks_street(world: &mut World) {
 #[when(expr = "rowan tries the new path and then walks to the street")]
 fn rowan_tries_the_new_path_and_walks(world: &mut World) {
     let mut session = super::save::open(host::find_pack(world));
-    let (rowan, seated) = (
+    let (rowan, presence) = (
         "rowan".into(),
         Presence {
             players: 1,
             actors_present: vec!["rowan".into()],
         },
     );
-    let refused = session.queue_player_verb(&seated, &rowan, "travel", Some("hatch"));
+    let refused = session.queue_player_verb(&presence, &rowan, "travel", Some("hatch"));
     world.refusals = refused
         .expect_err("the hatch is refused")
         .code
         .as_str()
         .to_string();
-    let queued = session.queue_player_verb(&seated, &rowan, "travel", Some("docks_street"));
+    let queued = session.queue_player_verb(&presence, &rowan, "travel", Some("docks_street"));
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    session.play(&seated, "").unwrap();
+    session.play(&presence, "").unwrap();
 }
 
 #[then(
@@ -320,7 +320,7 @@ fn the_try_is_refused(world: &mut World, code: String) {
 async fn the_gms_status_lists_only_what_exists(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     let status = host::send_gm_tool_call(world, 1, "status", "{}").await;
     for id in ["loft", "mira", "restock_lamp_oil"] {
         assert!(status.contains(id), "no {id}: {status}");
@@ -342,7 +342,7 @@ async fn a_place_rule_teleports(world: &mut World) {
     fs::write(&path, text).unwrap();
     edit_save(&pack, |_| {});
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -370,15 +370,15 @@ async fn rowans_line_shows(world: &mut World, place_id: String) {
     assert!(added.contains(&needle), "{added}");
 }
 
-#[given(expr = "rounds are 5 ticks while seated and the stairs exit costs 2 ticks")]
-async fn seated_rounds_are_five_ticks(world: &mut World) {
+#[given(expr = "rounds are 5 ticks while a PC is claimed and the stairs exit costs 2 ticks")]
+async fn claimed_rounds_are_five_ticks(world: &mut World) {
     let pack = copy_pack("docks", "exact-tick");
     edit_save(&pack, |now| {
         give_key_and_open_stairs(now);
         now.set_world_time(EVENING_TICKS);
     });
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -405,25 +405,25 @@ async fn the_next_round_accepts_a_verb(world: &mut World) {
     assert!(!is_busy(&now, "rowan"));
 }
 
-#[then(expr = "a seated round advances world_time by 5 and an empty one by 60")]
+#[then(expr = "a round with a claimed PC advances world_time by 5 and an empty one by 60")]
 fn rounds_never_shorten(_world: &mut World) {
-    let seated = copy_pack("docks", "seated-length");
-    let mut seated_session = spookery_engine::testing::resume(&seated);
+    let claimed = copy_pack("docks", "claimed-length");
+    let mut claimed_session = spookery_engine::testing::resume(&claimed);
     let one_human = spookery_engine::Presence {
         players: 1,
         actors_present: Vec::new(),
     };
-    let wall = seated_session.world().last_round_at.clone();
-    seated_session.play(&one_human, &wall).unwrap();
-    drop(seated_session);
+    let wall = claimed_session.world().last_round_at.clone();
+    claimed_session.play(&one_human, &wall).unwrap();
+    drop(claimed_session);
     let idle = copy_pack("docks", "idle-length");
     spookery_engine::testing::play_empty_round(&idle);
     let start = replay_world(&copy_pack("docks", "start-time")).world_time;
-    assert_eq!(replay_world(&seated).world_time - start, 5);
+    assert_eq!(replay_world(&claimed).world_time - start, 5);
     assert_eq!(replay_world(&idle).world_time - start, 60);
 }
 
-#[given(expr = "rowan and nell are seated and both busy, with no GM")]
+#[given(expr = "rowan and nell are claimed and both busy, with no GM")]
 async fn both_busy_without_a_gm(world: &mut World) {
     let pack = copy_pack("docks", "fast-forward");
     add_toll(&pack);
@@ -455,15 +455,15 @@ async fn both_busy_without_a_gm(world: &mut World) {
         );
     });
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
-    host::seat_actor(world, &pack, "nell").await;
+    host::claim_rowan(world, &pack).await;
+    host::claim_actor(world, &pack, "nell").await;
     world.pack = Some(pack);
 }
 
 #[then(
-    expr = "the table plays rounds to tick 1295 then tick 1300 without waiting on the wall clock"
+    expr = "the session plays rounds to tick 1295 then tick 1300 without waiting on the wall clock"
 )]
-async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
+async fn the_session_plays_rounds_through_both_arrivals(world: &mut World) {
     let (offset, _) = host::send_player_line(world, "wait", "BUSY").await;
     let rounds = host::wait_rounds_to_view(world, offset).await;
     assert_eq!(rounds, [EVENING_TICKS + 5, EVENING_TICKS + 10]);
@@ -472,10 +472,10 @@ async fn the_table_plays_rounds_through_both_arrivals(world: &mut World) {
     assert_eq!(read_position_text(&now, "rowan"), "mira_rooms");
 }
 
-#[given(expr = "a GM is seated and both PCs are busy")]
+#[given(expr = "a GM is in the session and both PCs are busy")]
 async fn a_gm_and_two_busy_pcs(world: &mut World) {
     both_busy_without_a_gm(world).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
 }
 
 #[then(expr = "nothing advances until the GM commits")]
@@ -505,7 +505,7 @@ async fn a_long_journey_and_the_cap(world: &mut World) {
         );
     });
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
@@ -546,7 +546,7 @@ fn rowan_visited_both_rooms(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "play joins the table again")]
+#[when(expr = "play joins the session again")]
 async fn play_joins_again(world: &mut World) {
     play_as_pc(world, "rowan", &[]).await;
 }
@@ -570,11 +570,11 @@ async fn plays_map_lists_both_rooms(world: &mut World) {
     assert!(!map.contains("trapdoor"), "{map}");
 }
 
-#[when(expr = "rowan is seated and goes to Docks Street")]
-async fn rowan_is_seated_and_goes_to_docks_street(world: &mut World) {
+#[when(expr = "rowan is claimed and goes to Docks Street")]
+async fn rowan_is_claimed_and_goes_to_docks_street(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     let needle = "\"position\":{\"place\":\"docks_street\"";
     let (_, text_since_offset) = host::send_player_line(world, "travel docks_street", needle).await;
     world.player_text_since_offset = text_since_offset;
@@ -614,8 +614,8 @@ const LANE_SCRIPT: &[&str] = &[
 async fn the_lane_script_is_played_with_the_stub_gm(world: &mut World) {
     let pack = copy_pack("docks", "lane-script");
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
-    host::seat_actor(world, &pack, "harbormouse").await;
+    host::claim_gm(world).await;
+    host::claim_actor(world, &pack, "harbormouse").await;
     world.pack = Some(pack.clone());
     let (lane, way) = LANE_SCRIPT.split_last().unwrap();
     for line in way {
@@ -667,6 +667,6 @@ async fn the_stairs_cost_ten_ticks(world: &mut World) {
         now.set_world_time(EVENING_TICKS);
     });
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }

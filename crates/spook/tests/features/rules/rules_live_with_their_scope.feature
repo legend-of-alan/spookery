@@ -1,4 +1,4 @@
-Feature: Rules live with their owner
+Feature: Rules live with their scope
 
   Scenario: Namespaced ids
     Given a place rule "bell" in docks_shop and a story rule "bell"
@@ -36,7 +36,7 @@ Feature: Rules live with their owner
 
   Scenario: A cost the actor cannot pay changes nothing
     Given steady costs 5 vigor and the sitter has 1
-    When the seated PC plays steady
+    When the claimed PC plays steady
     Then the refusal is CANT_AFFORD naming vigor and world_time stays 1080
 
   Scenario: A full id does not select a rule
@@ -46,25 +46,25 @@ Feature: Rules live with their owner
 
   Scenario: An owned rule names how the next token is read
     Given use on tonic targets an item and the shared use takes no target
-    When the seated PC queues use tonic
+    When the claimed PC queues use tonic
     Then the queued target is that item and the save is unchanged
 
   Scenario: A time cost is quiet at check
     Given a verb with a time cost and a nested attempt
     Then spook check is quiet about the time and the nested attempt
 
-  Scenario: A cast member's rule is at hand while they share the room
+  Scenario: A cast member's rule is at hand while they share the place
     Given briar's cast file holds a verb "ask" that targets an actor and sets the world flag passage, and Mira's door note is not due
     When harbormouse, in the yard with briar, plays ask briar
     Then "harbormouse" is told "Briar steps aside."
     And the world has flag passage
 
-  Scenario: A cast member's rule needs its owner named
+  Scenario: A cast member's rule needs its cast member named
     Given briar's cast file holds a verb "ask" that targets an actor and sets the world flag passage, and Mira's door note is not due
     When harbormouse, in the yard with briar, plays ask
     Then the verb is refused NOT_IN_SPEC before the round and the save is unchanged
 
-  Scenario: A cast member's rule refuses a target other than its owner
+  Scenario: A cast member's rule refuses a target other than its cast member
     Given briar's cast file holds a verb "ask" that targets an actor and sets the world flag passage, and Mira's door note is not due
     When harbormouse, in the yard with briar, plays ask harbormouse
     Then the verb is refused NOT_IN_SPEC before the round and the save is unchanged
