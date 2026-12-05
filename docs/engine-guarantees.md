@@ -227,14 +227,14 @@ meter change fires each watching rule once, whoever is in the session, with no o
 its subject, so check refuses `self` and `here` in that rule. Its narrate with
 no `to` reaches every player present.
 
-A narrate line reaches each person it names. Someone in another place does not
+A narrate line reaches each actor it names. An actor in another place does not
 hear a line addressed to the place. An exit a flag reveals shows up for an actor
 once that actor carries the flag, and for everyone once the world does. A world
 flag can be set, and a rule that watches it fires once. Each viewer gets their
 own change summary. The GM sees every change. Tick counters stay with the GM. An
 item change in a place is seen by the players there. A message is seen only by the people allowed to see it.
 Entering and leaving are seen by the players in the place left, the players in
-the place entered, and the mover. Another person's busy status, items, or
+the place entered, and the mover. Another actor's busy status, items, or
 wielded weapon is seen by the players in the same place. No player sees a flag
 change, their own or the world's. Verify passes after rounds that fired these
 rules.

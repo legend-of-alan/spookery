@@ -420,8 +420,8 @@ fn vigil_watches_dawn_and_adds_morning(world: &mut World, crosses: String, of: S
     add_to_dawn_rule(find_pack(world), &add_morning(&of));
 }
 
-#[given(expr = "no PC is claimed")]
-fn no_pc_is_claimed(world: &mut World) {
+#[given(expr = "no player is in the session")]
+fn no_player_is_in_the_session(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |_, _| {});
 }

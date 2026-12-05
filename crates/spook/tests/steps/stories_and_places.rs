@@ -67,7 +67,7 @@ fn add_verb_doing(pack: &Path, verb_id: &str, effects: &str) {
     );
 }
 
-/// Put rowan in the attic, claimed, and Mira in the shop.
+/// Put rowan in the attic, present, and Mira in the shop.
 fn stand_in_the_attic(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
@@ -100,8 +100,8 @@ fn story_declares_a_shown_meter(world: &mut World, story: String, key: String) {
     write_story(world, &story, &keys);
 }
 
-#[given(expr = "rowan in the shop and wren in the street are claimed")]
-fn rowan_and_wren_are_claimed_apart(world: &mut World) {
+#[given(expr = "rowan in the shop and wren in the street are present")]
+fn rowan_and_wren_are_present_apart(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
         assert_eq!(read_position_text(now, "rowan"), "docks_shop");

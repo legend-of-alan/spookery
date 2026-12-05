@@ -1,3 +1,6 @@
+//! Game-port sessions: who claims and who is present, say routing, the players habit, and play
+//! against a stub host.
+
 use spookery::protocol::{ServerBody, ServerMessage, VERSION};
 use spookery_engine::testing::{read_act, replay_world};
 use spookery_engine::{component, entity, Note};
@@ -16,13 +19,6 @@ use super::host;
 #[when(expr = "a second player connects")]
 async fn a_second_player_connects(world: &mut World) {
     world.last_reply = host::claim(world, "rowan").await;
-}
-
-#[when(expr = "a second GM connects on the game port")]
-async fn a_second_gm_connects(world: &mut World) {
-    let connection = host::Connection::open(host::find_live_mut(world).game_port, "gm").await;
-    world.last_reply = host::wait_suffix(&connection.text, 0, "\"kind\":\"refused\"").await;
-    connection.wait_closed().await;
 }
 
 #[when(expr = "an unclaimed player waits")]

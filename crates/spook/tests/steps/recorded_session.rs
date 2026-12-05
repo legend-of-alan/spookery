@@ -37,10 +37,7 @@ async fn ci_replays_it(world: &mut World) {
         let connection_id = line["connection"]
             .as_str()
             .unwrap_or_else(|| panic!("no connection\n{line}"));
-        if !connections
-            .iter()
-            .any(|(connection, _)| connection == connection_id)
-        {
+        if !connections.iter().any(|(id, _)| id == connection_id) {
             let endpoint = connection_id.split(':').next().unwrap_or(connection_id);
             let connection = Connection::open(port, endpoint).await;
             host::wait_suffix(&connection.text, 0, "\n").await;
@@ -52,7 +49,7 @@ async fn ci_replays_it(world: &mut World) {
         };
         let at = connections
             .iter()
-            .position(|(connection, _)| connection == connection_id)
+            .position(|(id, _)| id == connection_id)
             .unwrap();
         let id = message["id"]
             .as_str()

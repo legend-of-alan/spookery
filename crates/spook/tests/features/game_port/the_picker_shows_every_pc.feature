@@ -13,7 +13,7 @@ Feature: The character picker shows every PC
       None is free.
       """
 
-  Scenario: With every PC claimed play lists a free PC and picking it is refused as full
+  Scenario: With three PCs claimed play lists the free PC and refuses it as full
     Given a docks session whose pack defines four PCs
     When three players claim
     And another play picks lark on that session

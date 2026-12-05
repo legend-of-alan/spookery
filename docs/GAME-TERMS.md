@@ -9,7 +9,7 @@ Game terms for players and pack authors. Code and docs use these words in this s
 | **Pack** | A folder of text that is the world: its pack files and its current state. |
 | **Claim** | A hold on a role. A player claims one player character, and the GM claims the GM role. |
 | **`spook`** | The program that loads a pack. It is the only thing that writes the pack's state. |
-| **Engine** | The code that decides what is legal, rolls attempts and decides what each player and the GM sees. |
+| **Engine** | The code that decides what is legal, rolls attempts and decides what each player and the GM see. |
 | **Path** | A way from one place to another, one-way or both, in `world/map.yaml`. It is an entity, `path:<id>`, whose id is its `id`, or else its two place ids joined by a dot, and a door is a path's `open` flag. |
 | **Exit** | A path as seen from a place it leaves. It reads as its path's `name`, or else as the name of the place it goes to. |
 | **Tick** | The only unit of game time. The engine counts world time in ticks. A pack names its own cycles, such as a day or a tide, in `rules/budget.yaml`. Talking takes no ticks. Moving and acting do. Players and the GM see plain ticks. |

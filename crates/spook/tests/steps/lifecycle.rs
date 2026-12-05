@@ -15,7 +15,7 @@ use crate::support::{
 };
 use crate::World;
 
-fn build_claimed_presence() -> Presence {
+fn build_rowan_and_wren_presence() -> Presence {
     Presence {
         players: 2,
         actors_present: vec!["rowan".into(), "wren".into()],
@@ -25,7 +25,7 @@ fn build_claimed_presence() -> Presence {
 fn play(session: &mut spookery_engine::Session) -> spookery_engine::round::Output {
     let last_round_at = session.world().last_round_at.clone();
     session
-        .play(&build_claimed_presence(), &last_round_at)
+        .play(&build_rowan_and_wren_presence(), &last_round_at)
         .unwrap_or_else(|err| panic!("round: {err}"))
 }
 
@@ -34,9 +34,12 @@ fn queue(session: &mut spookery_engine::Session, actor_id: &str, line: &str) {
     let (verb, target) = line
         .split_once(' ')
         .map_or((line, None), |(v, t)| (v, Some(t)));
-    if let Err(refusal) =
-        session.queue_player_verb(&build_claimed_presence(), &actor_id.into(), verb, target)
-    {
+    if let Err(refusal) = session.queue_player_verb(
+        &build_rowan_and_wren_presence(),
+        &actor_id.into(),
+        verb,
+        target,
+    ) {
         panic!("{line}: {}", refusal.code.as_str());
     }
 }
@@ -241,7 +244,9 @@ fn rowan_used_the_act(world: &mut World, round: u64) {
 #[then(expr = "Wren's look does not show Rowan")]
 fn wrens_look_does_not_show_rowan(world: &mut World) {
     let session = open(world.pack.as_ref().unwrap());
-    let view = session.perceive(&build_claimed_presence(), "wren").unwrap();
+    let view = session
+        .perceive(&build_rowan_and_wren_presence(), "wren")
+        .unwrap();
     assert!(
         !view.visible_actor_ids.iter().any(|id| id == "rowan"),
         "{:?}",
@@ -253,7 +258,7 @@ fn wrens_look_does_not_show_rowan(world: &mut World) {
 fn rowans_look_and_last_round_place_changes_name(world: &mut World, name: String) {
     let session = open(world.pack.as_ref().unwrap());
     let view = session
-        .perceive(&build_claimed_presence(), "rowan")
+        .perceive(&build_rowan_and_wren_presence(), "rowan")
         .unwrap();
     assert_eq!(view.place.name, name);
     let changes = world.rowan_last_round_changes.iter();
@@ -270,7 +275,7 @@ fn rowans_look_and_last_round_place_changes_name(world: &mut World, name: String
 fn rowans_look_shows(world: &mut World, line: String) {
     let session = open(world.pack.as_ref().unwrap());
     let view = session
-        .perceive(&build_claimed_presence(), "rowan")
+        .perceive(&build_rowan_and_wren_presence(), "rowan")
         .unwrap();
     assert_eq!(view.busy, line);
 }
@@ -282,7 +287,7 @@ fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
     let session = open(world.pack.as_ref().unwrap());
     let street_ticks = |viewer_id| {
         let view = session
-            .perceive(&build_claimed_presence(), viewer_id)
+            .perceive(&build_rowan_and_wren_presence(), viewer_id)
             .unwrap();
         let street =
             (view.place.exits.iter()).find(|exit| exit.path_id == "docks_shop.docks_street");
@@ -296,7 +301,12 @@ fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
 fn refused_at_once(world: &mut World, line: String, code: String) {
     let mut session = open(world.pack.as_ref().unwrap());
     let refusal = session
-        .queue_player_verb(&build_claimed_presence(), &"rowan".into(), &line, None)
+        .queue_player_verb(
+            &build_rowan_and_wren_presence(),
+            &"rowan".into(),
+            &line,
+            None,
+        )
         .expect_err("the line is refused");
     assert_eq!(refusal.code.as_str(), code);
     assert!(session.queued_intents().is_empty());
@@ -307,20 +317,24 @@ fn refused_at_once(world: &mut World, line: String, code: String) {
 fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
     let mut session = open(world.pack.as_ref().unwrap());
     let (verb, target) = split_line(&line);
-    let refused =
-        match session.queue_player_verb(&build_claimed_presence(), &"rowan".into(), verb, target) {
-            Err(refusal) => refusal.code,
-            Ok(_) => {
-                let output = play(&mut session);
-                let refused = output.reports.iter().find_map(|report| match report {
-                    roll::Report::Refused { actor_id, refusal } if actor_id == "rowan" => {
-                        Some(refusal.code)
-                    }
-                    _ => None,
-                });
-                refused.unwrap_or_else(|| panic!("{line} was not refused"))
-            }
-        };
+    let refused = match session.queue_player_verb(
+        &build_rowan_and_wren_presence(),
+        &"rowan".into(),
+        verb,
+        target,
+    ) {
+        Err(refusal) => refusal.code,
+        Ok(_) => {
+            let output = play(&mut session);
+            let refused = output.reports.iter().find_map(|report| match report {
+                roll::Report::Refused { actor_id, refusal } if actor_id == "rowan" => {
+                    Some(refusal.code)
+                }
+                _ => None,
+            });
+            refused.unwrap_or_else(|| panic!("{line} was not refused"))
+        }
+    };
     assert_eq!(refused.as_str(), code);
 }
 

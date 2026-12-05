@@ -95,6 +95,7 @@ pub struct World {
     pub live: Option<host::Host>,
     pub children: Vec<Child>,
     pub listeners: Vec<TcpListener>,
+    /// Who is present for each pack copy's rounds.
     pub presences: Vec<(PathBuf, spookery_engine::Presence)>,
     pub(crate) http_gm: Option<mcp_client::GmClient>,
     /// An MCP session opened over plain HTTP, and its event streams.

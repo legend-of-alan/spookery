@@ -73,7 +73,7 @@ async fn a_docks_session_with_a_queued_verb(world: &mut World) {
 }
 
 #[given(expr = "a docks session with a claimed PC and the AI GM connected")]
-async fn a_docks_session_with_the_ai_gm_sitting(world: &mut World) {
+async fn a_docks_session_with_a_claimed_pc_and_the_ai_gm(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-quiet");
     host::listen(world, &pack).await;
     host::claim_rowan(world, &pack).await;
@@ -143,7 +143,7 @@ async fn the_player_says(world: &mut World, text: String) {
 
 /// The player's "say" starts the turn whose queue the host refuses.
 #[when(expr = "the host refuses the queue")]
-async fn the_session_refuses_the_queue(world: &mut World) {
+async fn the_host_refuses_the_queue(world: &mut World) {
     say_as_player(world, "evening").await;
 }
 

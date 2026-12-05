@@ -407,19 +407,19 @@ async fn the_next_round_accepts_a_verb(world: &mut World) {
 
 #[then(expr = "a round with a claimed PC advances world_time by 5 and an empty one by 60")]
 fn rounds_never_shorten(_world: &mut World) {
-    let claimed = copy_pack("docks", "claimed-length");
-    let mut claimed_session = spookery_engine::testing::resume(&claimed);
+    let one_pc_pack = copy_pack("docks", "one-pc-length");
+    let mut one_pc_session = spookery_engine::testing::resume(&one_pc_pack);
     let one_human = spookery_engine::Presence {
         players: 1,
         actors_present: Vec::new(),
     };
-    let wall = claimed_session.world().last_round_at.clone();
-    claimed_session.play(&one_human, &wall).unwrap();
-    drop(claimed_session);
+    let wall = one_pc_session.world().last_round_at.clone();
+    one_pc_session.play(&one_human, &wall).unwrap();
+    drop(one_pc_session);
     let idle = copy_pack("docks", "idle-length");
     spookery_engine::testing::play_empty_round(&idle);
     let start = replay_world(&copy_pack("docks", "start-time")).world_time;
-    assert_eq!(replay_world(&claimed).world_time - start, 5);
+    assert_eq!(replay_world(&one_pc_pack).world_time - start, 5);
     assert_eq!(replay_world(&idle).world_time - start, 60);
 }
 

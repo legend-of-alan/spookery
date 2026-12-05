@@ -250,7 +250,7 @@ fn the_oil_moved(world: &mut World) {
 }
 
 #[given(expr = "harbormouse is claimed and holds 1 latch")]
-async fn harbormouse_holds_a_latch_at_a_session(world: &mut World) {
+async fn harbormouse_is_claimed_and_holds_a_latch(world: &mut World) {
     let pack = support::copy_pack("docks", "use-latch");
     support::edit_save(&pack, |now| give(now, "harbormouse", "latch"));
     host::listen(world, &pack).await;

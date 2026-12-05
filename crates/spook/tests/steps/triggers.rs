@@ -23,7 +23,7 @@ fn nell_travels_via_door(world: &mut World) {
     );
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     play(
         world,
@@ -105,7 +105,7 @@ rules:
     .unwrap();
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
         let nell = entity::Id::Actor("nell".into());
         now.get_mut::<component::Flag>(&nell)
             .set("found_key", true)
@@ -186,7 +186,7 @@ rules:
     )
     .unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_shop");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_shop");
     });
     world.pack = Some(pack);
 }
@@ -279,7 +279,7 @@ The ground gives.
     .unwrap();
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     let (_now, rolls) = play(
         world,
@@ -321,7 +321,7 @@ fn nell_travels_and_the_bell_narrates(world: &mut World) {
     add_bell_narrate(&pack);
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     let played = play_round(
         world,
@@ -381,7 +381,7 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
     );
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     world.pack = Some(pack);
 }
@@ -452,13 +452,13 @@ fn a_rule_counts_tides(world: &mut World, of: String) {
     );
 }
 
-/// Add nell on the street beside rowan in the shop, claim both, and match the save to the pack.
-#[given(expr = "rowan and nell are claimed")]
-fn rowan_and_nell_are_claimed(world: &mut World) {
+/// Add nell on the street beside rowan in the shop, make both present, and match the save to the pack.
+#[given(expr = "rowan and nell are present")]
+fn rowan_and_nell_are_present(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
         set_present(presence, &["rowan", "nell"]);
     });
     support::match_or_migrate_save(&pack);
@@ -519,7 +519,7 @@ fn a_round_runs(world: &mut World) {
     let pack = copy_pack("docks", "trigger-round-counter");
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
     play_and_keep_summaries(world, pack, Vec::new());
 }
@@ -565,7 +565,7 @@ fn rowan_takes_an_item_beside_nell(world: &mut World) {
     let pack = copy_pack("docks", "trigger-actor-item");
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_shop");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_shop");
         set_present(presence, &["rowan", "nell", "wren"]);
     });
     play_and_keep_summaries(
@@ -593,8 +593,8 @@ fn mira_has_a_place_meter_habit(world: &mut World, meter: String) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "rowan and wren are claimed in the shop with Mira")]
-fn rowan_and_wren_are_claimed_with_mira(world: &mut World) {
+#[given(expr = "rowan and wren are present in the shop with Mira")]
+fn rowan_and_wren_are_present_with_mira(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "mira", "docks_shop");
@@ -632,7 +632,7 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "trigger-both-rooms");
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
         set_position(now, "harbormouse", "mira_rooms");
         set_present(presence, &["nell"]);
     });
@@ -657,7 +657,7 @@ fn a_message_hidden_from_wren_is_written(world: &mut World) {
     );
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        claim_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
+        add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
         set_present(presence, &["nell", "wren"]);
     });
     play_and_keep_summaries(
@@ -740,7 +740,7 @@ pub(crate) fn set_position(now: &mut ecs::Writer<'_, Save>, actor_id: &str, plac
         .unwrap();
 }
 
-/// Marks these PCs present, sorted the way the host's claims are.
+/// Marks these PCs present, sorted the way the host lists them.
 pub(crate) fn set_present(presence: &mut Presence, ids: &[&str]) {
     presence.players = u32::try_from(ids.len()).unwrap();
     presence.actors_present = ids.iter().map(|id| (*id).into()).collect();
@@ -827,8 +827,8 @@ Nell walks the docks.
     .unwrap();
 }
 
-/// Claim `id`, whom the pack's cast adds, at `place_id` with the meters `from` has.
-fn claim_actor_with_meters_of(
+/// Make `id`, whom the pack's cast adds, present at `place_id` with the meters `from` has.
+fn add_present_actor_with_meters_of(
     now: &mut ecs::Writer<'_, Save>,
     presence: &mut Presence,
     (from, id): (&str, &str),
@@ -854,7 +854,7 @@ fn claim_actor_with_meters_of(
     set_present(presence, &[id]);
 }
 
-/// Edit the save, and remember who the edit claims for the rounds this pack plays.
+/// Edit the save, and remember who the edit makes present for the rounds this pack plays.
 pub(crate) fn edit_save_and_presence(
     world: &mut World,
     pack: &Path,

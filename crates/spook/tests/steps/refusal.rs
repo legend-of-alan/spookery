@@ -129,7 +129,7 @@ fn the_gm_sees_no_roll(world: &mut World) {
     assert!(rolls.is_empty(), "{body}");
 }
 
-#[given(expr = "a docks session where one effect is over budget and the GM is claimed")]
+#[given(expr = "a docks session where one effect is over budget and the GM is in the session")]
 async fn one_effect_is_over_budget(world: &mut World) {
     let pack = support::copy_pack("docks", "over-budget");
     let path = pack.join("rules/budget.yaml");

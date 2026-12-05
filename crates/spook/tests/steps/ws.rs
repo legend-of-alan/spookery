@@ -64,6 +64,13 @@ async fn a_gm_connects_on_the_game_port(world: &mut World) {
     host::find_live_mut(world).ws_gm = Some(connection);
 }
 
+#[when(expr = "a second GM connects on the game port")]
+async fn a_second_gm_connects(world: &mut World) {
+    let connection = Connection::open(host::find_live_mut(world).game_port, "gm").await;
+    world.last_reply = host::wait_suffix(&connection.text, 0, "\"kind\":\"refused\"").await;
+    connection.wait_closed().await;
+}
+
 #[then(expr = "the WebSocket GM hears the wait queued under the player's reply seq")]
 async fn the_gm_hears_the_wait_queued(world: &mut World) {
     let queued = |text: &str| {

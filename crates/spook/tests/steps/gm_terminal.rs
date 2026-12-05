@@ -134,8 +134,8 @@ async fn the_gm_is_killed(world: &mut World) {
     .await;
 }
 
-#[when(expr = "another GM connects to that role")]
-fn another_gm_connects_to_that_role(world: &mut World) {
+#[when(expr = "another GM terminal connects")]
+fn another_gm_terminal_connects(world: &mut World) {
     let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
 }

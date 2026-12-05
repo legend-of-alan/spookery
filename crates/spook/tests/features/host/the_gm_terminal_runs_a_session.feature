@@ -53,7 +53,7 @@ Feature: The GM terminal runs a session
     Given a docks session
     When a human GM connects on a free loopback port
     And the GM is killed
-    And another GM connects to that role
+    And another GM terminal connects
     Then the GM shows "Commands:"
 
   Scenario: An unknown verb is refused in a sentence

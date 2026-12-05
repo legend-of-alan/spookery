@@ -86,14 +86,14 @@ impl GmClient {
         }
     }
 
-    /// The tools the GM role lists.
+    /// The tools this GM client lists.
     pub(crate) async fn list_tools(&self) -> Result<Vec<Tool>, String> {
         support::expect_within_limit("tools/list", self.service.list_all_tools())
             .await
             .map_err(|err| err.to_string())
     }
 
-    /// Send the command `command` as a tool call. The result is every message it sent this session,
+    /// Send the command `command` as a tool call. The result is every message the host sent this GM client,
     /// its reply last.
     pub(crate) async fn call(
         &mut self,
@@ -180,7 +180,7 @@ pub(crate) struct RawSession {
 }
 
 impl RawSession {
-    /// `initialize`, then `notifications/initialized`. That opens a session and takes no claim.
+    /// `initialize`, then `notifications/initialized`. That opens an MCP session and takes no claim.
     pub(crate) fn open(port: u16) -> Self {
         let initialize = serde_json::json!({
             "jsonrpc": "2.0",

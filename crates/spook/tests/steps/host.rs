@@ -171,7 +171,7 @@ pub struct Host {
     pub game_port: u16,
     pub players: Vec<PlayerClient>,
     pub(crate) gm: Option<GmClient>,
-    /// A GM claim on `/gm` on the game port.
+    /// The GM's connection on `/gm` on the game port, holding the GM claim.
     pub ws_gm: Option<Connection>,
     /// A player connection a step opened and did not claim with.
     pub unclaimed: Option<Connection>,
@@ -961,7 +961,7 @@ pub(crate) async fn close_actor(world: &mut World, actor_id: &str) {
     player.connection.wait_reply(&id).await;
 }
 
-/// `close` answers after the claim is free. Dropping the socket does not.
+/// `release` answers after the claim is free. Dropping the socket does not.
 pub(crate) async fn release_gm(world: &mut World) -> String {
     close_gm(world, false).await
 }

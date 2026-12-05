@@ -76,7 +76,7 @@ Feature: Startup repairs the journal and verify finds any edit
     When the operator plays a round
     And the save is kept
     And the operator plays a round
-    And the checkpoint's save.yaml and file are rolled back
+    And save.yaml and the checkpoint file are rolled back
     And the operator plays a round
     Then the save hash matches the latest checkpoint
     When the operator runs verify

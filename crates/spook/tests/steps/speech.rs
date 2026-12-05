@@ -123,7 +123,7 @@ fn the_tape_line_is_from(world: &mut World, from: String) {
 }
 
 #[when(expr = "say to aldric is submitted on an empty session saying {string}")]
-fn say_to_mira_on_an_empty_session(world: &mut World, text: String) {
+fn say_to_aldric_on_an_empty_session(world: &mut World, text: String) {
     let pack = host::find_pack(world);
     let opened = spookery_engine::testing::resume(pack);
     world.now_bytes = fs::read(pack.join("state/save.yaml"))

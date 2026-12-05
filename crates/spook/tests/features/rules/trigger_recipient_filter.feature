@@ -1,6 +1,6 @@
 Feature: Triggers tell the place what happened
 
-  Scenario: Narrate reaches the people in the place
+  Scenario: Narrate reaches the actors in the place
     When nell travels into the shop and the bell narrates
     Then "nell" is told "The bell rings."
     And "wren" is not told "The bell rings."
@@ -21,7 +21,7 @@ Feature: Triggers tell the place what happened
   Scenario: A rule watching a world flag runs when it turns
     Given a verb sets world flag tide_turned
     And a change rule watches tide_turned become true and adds 1 to meter tides of "world"
-    And rowan and nell are claimed
+    And rowan and nell are present
     When nell sets the tide
     Then the world has flag tide_turned
     And the world's tides is 1

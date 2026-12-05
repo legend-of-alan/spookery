@@ -90,7 +90,7 @@ Feature: Play shows readable text
     Then play shows "Your Bitter tonic was used up. Your <meter> is now 12."
 
     Examples:
-      | session                            | meter  |
+      | session                              | meter  |
       | a docks session                      | Health |
       | a docks session where hp has no name | Hp     |
 

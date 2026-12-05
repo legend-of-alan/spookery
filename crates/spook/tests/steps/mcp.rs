@@ -45,7 +45,7 @@ fn the_response_is_forbidden(world: &mut World) {
 }
 
 #[then(expr = "a GM hello still holds the claim")]
-async fn a_gm_hello_still_sits(world: &mut World) {
+async fn a_gm_hello_still_holds_the_claim(world: &mut World) {
     host::claim_gm(world).await;
 }
 
@@ -426,7 +426,7 @@ async fn call_each_gm_tool(gm: &mut GmClient) {
     }
 }
 
-/// One tool call; every message it sent the session, the reply last.
+/// One tool call; every message the host sent this GM client, the reply last.
 async fn call(gm: &mut GmClient, command: &str, arguments: Value) -> Vec<ServerMessage> {
     gm.call(command, &arguments)
         .await

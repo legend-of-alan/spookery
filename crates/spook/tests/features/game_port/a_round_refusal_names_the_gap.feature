@@ -38,7 +38,7 @@ Feature: A round refusal names the gap
     Then the GM's queue is refused "NOT_IN_SPEC"
 
   Scenario: A budget refusal during the round sends no missing field
-    Given a docks session where one effect is over budget and the GM is claimed
+    Given a docks session where one effect is over budget and the GM is in the session
     When Harbormouse queues "tap"
     And the GM commits the round
     Then Harbormouse's refused message for "BUDGET" has no missing field

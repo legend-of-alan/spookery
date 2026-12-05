@@ -430,8 +430,8 @@ fn the_save_is_kept(world: &mut World) {
 }
 
 /// Leave the journal as a commit whose `save.yaml` and checkpoint file did not land.
-#[when(expr = "the checkpoint's save.yaml and file are rolled back")]
-fn the_checkpoints_save_and_file_are_rolled_back(world: &mut World) {
+#[when(expr = "save.yaml and the checkpoint file are rolled back")]
+fn save_and_checkpoint_file_are_rolled_back(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let lines = spookery_engine::testing::journal::read_lines(&pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
