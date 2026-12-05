@@ -197,8 +197,11 @@ fn read_tape_text(world: &World) -> String {
 
 #[then(expr = "state_rev is unchanged")]
 fn state_rev_is_unchanged(world: &mut World) {
-    let rev = host::find_live_mut(world).claimed_rev;
-    assert_eq!(replay_world(host::find_pack(world)).state_rev, rev);
+    let claimed_state_rev = host::find_live_mut(world).claimed_state_rev;
+    assert_eq!(
+        replay_world(host::find_pack(world)).state_rev,
+        claimed_state_rev
+    );
 }
 
 #[then(expr = "save.yaml matches the bytes from before the line")]

@@ -46,13 +46,13 @@ Feature: Travel follows the map
 
   Scenario: With no GM, a lone traveller arrives on the travel line
     Given the stairs exit costs 10 ticks
-    When rowan goes via stairs at tick 1290
+    When rowan goes via stairs
     Then the world is at tick 1300 and rowan is in mira_rooms
     And rowan's line shows "mira_rooms"
 
   Scenario: Arrival is stamped at its exact tick and the actor acts next round
     Given rounds are 5 ticks while a PC is claimed and the stairs exit costs 2 ticks
-    When rowan goes via stairs in the round starting at tick 1290
+    When rowan goes via stairs
     Then the round still ends at tick 1295
     And Rowan is in mira_rooms
     And a verb from rowan is accepted from the round starting at tick 1295

@@ -19,7 +19,7 @@ Feature: The character picker shows every PC
     And another play picks lark on that session
     Then the command exits 1
     And stderr shows "The session is full. [SESSION_FULL]"
-    And save.yaml is unchanged since the claim
+    And save.yaml is unchanged since the session opened
     And stdout shows the picker:
       """
       Choose a character:

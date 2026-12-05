@@ -182,8 +182,8 @@ pub struct Host {
     pub mcp_port: u16,
     pub gm_text: Arc<Mutex<String>>,
     pub opened_save: Vec<u8>,
-    pub claimed_save: Vec<u8>,
-    pub claimed_rev: u64,
+    /// The `state_rev` when the last PC was claimed.
+    pub claimed_state_rev: u64,
     pub(crate) process: Option<support::Process>,
     /// A host `serve` runs in this process. Dropped last, so connections close first.
     pub in_process: Option<InProcess>,
@@ -527,7 +527,7 @@ fn attach<'a>(
     game: SocketAddr,
     mcp_addr: SocketAddr,
 ) -> &'a mut Host {
-    let opened_now = fs::read(pack.join("state/save.yaml"))
+    let opened_save = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     drop(world.live.take());
     world.live.insert(Host {
@@ -540,9 +540,8 @@ fn attach<'a>(
         gm_probe: false,
         mcp_port: mcp_addr.port(),
         gm_text: Arc::new(Mutex::new(String::new())),
-        opened_save: opened_now.clone(),
-        claimed_save: opened_now,
-        claimed_rev: 0,
+        opened_save,
+        claimed_state_rev: 0,
         process: None,
         in_process: None,
     })
@@ -615,16 +614,13 @@ pub(crate) async fn claim_rowan(world: &mut World, pack: &Path) {
 pub(crate) async fn claim_actor(world: &mut World, pack: &Path, actor_id: &str) {
     let port = find_live(world).game_port;
     let connection = connect_actor(port, actor_id).await;
-    let claimed_now = fs::read(pack.join("state/save.yaml"))
-        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    let claimed_rev = replay_world(pack).state_rev;
+    let claimed_state_rev = replay_world(pack).state_rev;
     let live = find_live_mut(world);
     live.players.push(PlayerClient {
         actor_id: actor_id.to_string(),
         connection,
     });
-    live.claimed_save = claimed_now;
-    live.claimed_rev = claimed_rev;
+    live.claimed_state_rev = claimed_state_rev;
 }
 
 pub(crate) async fn claim_gm(world: &mut World) {
