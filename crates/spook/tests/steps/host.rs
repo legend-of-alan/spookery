@@ -1,6 +1,3 @@
-#[path = "host/child.rs"]
-mod child;
-
 #[path = "host/connection.rs"]
 mod connection;
 
@@ -13,11 +10,14 @@ mod journal;
 #[path = "host/mcp.rs"]
 mod mcp;
 
-#[path = "host/paused_clock.rs"]
-mod paused_clock;
-
 #[path = "host/pc.rs"]
 mod pc;
+
+#[path = "host/subprocess.rs"]
+mod subprocess;
+
+#[path = "host/test_thread.rs"]
+mod test_thread;
 
 use std::fs;
 use std::net::SocketAddr;
@@ -29,13 +29,13 @@ use crate::mcp_client::GmClient;
 use crate::support;
 use crate::World;
 
-pub(crate) use child::*;
 pub(crate) use connection::*;
 pub(crate) use deadline::*;
 pub(crate) use journal::*;
 pub(crate) use mcp::*;
-pub(crate) use paused_clock::*;
 pub(crate) use pc::*;
+pub(crate) use subprocess::*;
+pub(crate) use test_thread::*;
 
 pub struct Host {
     pub game_port: u16,
