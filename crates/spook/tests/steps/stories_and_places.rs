@@ -9,7 +9,7 @@ use spookery_engine::{component, entity, Presence};
 
 use super::meters::migrate_and_play;
 use super::pack_copy::{add_verb, format_meter_entry};
-use super::triggers::{build_intent, edit_table, list_seen, set_position, set_present};
+use super::triggers::{build_intent, edit_save_and_presence, list_seen, set_position, set_present};
 use crate::support::copy_pack;
 use crate::World;
 
@@ -67,13 +67,13 @@ fn add_verb_doing(pack: &Path, verb_id: &str, effects: &str) {
     );
 }
 
-/// Put rowan in the attic, seated, and Mira in the shop.
+/// Put rowan in the attic, present, and Mira in the shop.
 fn stand_in_the_attic(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    edit_table(world, &pack, |now, seated| {
+    edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "rowan", "attic");
         set_position(now, "mira", "docks_shop");
-        set_present(seated, &["rowan"]);
+        set_present(presence, &["rowan"]);
     });
 }
 
@@ -100,13 +100,13 @@ fn story_declares_a_shown_meter(world: &mut World, story: String, key: String) {
     write_story(world, &story, &keys);
 }
 
-#[given(expr = "rowan in the shop and wren in the street are seated")]
-fn rowan_and_wren_are_seated_apart(world: &mut World) {
+#[given(expr = "rowan in the shop and wren in the street are present")]
+fn rowan_and_wren_are_present_apart(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    edit_table(world, &pack, |now, seated| {
+    edit_save_and_presence(world, &pack, |now, presence| {
         assert_eq!(read_position_text(now, "rowan"), "docks_shop");
         assert_eq!(read_position_text(now, "wren"), "docks_street");
-        set_present(seated, &["rowan", "wren"]);
+        set_present(presence, &["rowan", "wren"]);
     });
 }
 
@@ -228,7 +228,9 @@ fn a_rule_adds_light_and_draft(world: &mut World, of: String) {
     let pack = world.pack.clone().unwrap();
     let effects = build_meter_effect(&of, "light") + &build_meter_effect(&of, "draft");
     add_verb_doing(&pack, "air_out", &effects);
-    edit_table(world, &pack, |_, seated| set_present(seated, &["rowan"]));
+    edit_save_and_presence(world, &pack, |_, presence| {
+        set_present(presence, &["rowan"])
+    });
     migrate_and_play(world, vec![build_intent("air", "rowan", "air_out", None)]);
 }
 
@@ -236,7 +238,9 @@ fn a_rule_adds_light_and_draft(world: &mut World, of: String) {
 fn a_verb_sets_and_runs(world: &mut World, id: String, of: String) {
     let pack = world.pack.clone().unwrap();
     add_verb_doing(&pack, "light_lamp", &build_flag_effect(&of, &id));
-    edit_table(world, &pack, |_, seated| set_present(seated, &["rowan"]));
+    edit_save_and_presence(world, &pack, |_, presence| {
+        set_present(presence, &["rowan"])
+    });
     migrate_and_play(
         world,
         vec![build_intent("light", "rowan", "light_lamp", None)],
@@ -304,9 +308,9 @@ fn a_rule_leaves_a_note_in_the_attic(world: &mut World) {
           text: Mind the ladder.
 ";
     let pack = world.pack.clone().unwrap();
-    let mut seated = Presence::default();
-    set_present(&mut seated, &["rowan"]);
-    world.seated.push((pack.clone(), seated));
+    let mut presence = Presence::default();
+    set_present(&mut presence, &["rowan"]);
+    world.presences.push((pack.clone(), presence));
     add_verb_doing(&pack, "scrawl", effect);
     let hatch = "  - path: docks_shop -> attic\n    id: hatch\n";
     crate::support::append(&pack.join("world/map.yaml"), hatch);

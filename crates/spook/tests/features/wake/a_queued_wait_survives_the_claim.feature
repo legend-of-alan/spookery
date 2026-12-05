@@ -1,4 +1,4 @@
-Feature: A queued wait survives the seat
+Feature: A queued wait survives the claim
 
   Scenario: A queued wait outlasts wakes while the player drops and claims again
     When a queued wait meets wakes while the player drops and claims again

@@ -15,7 +15,7 @@ A round commit and a migrate each bump `state_rev`. Migrate stores a new hash of
 the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
 `story/`. Claiming or leaving writes nothing. A GM `say` is speech. A commit
 runs the queued intents as one round, in queue order. With no GM, each player
-line commits its own round. A call off the GM menu is refused, so a seat cannot
+line commits its own round. A call off the GM menu is refused, so a connection cannot
 patch the save by naming a tool. Speech goes on the tape and leaves the journal,
 the clock and the notes alone. When a pack file no longer
 matches the save, a round is refused and writes nothing until migrate stores
@@ -35,12 +35,12 @@ Apart from creating an empty `state/.pack.rw.lock` when it is missing, it
 writes nothing under `state/`, and it leaves a running host's commit alone.
 `COMMIT_CONFLICT` means only that the lock is held. A disk that refuses a write,
 a flush, a rename or a read is `STORE_IO`, and a journal record that no longer
-follows its chain is `JOURNAL_DIVERGED`. The seat that sent the line gets that
+follows its chain is `JOURNAL_DIVERGED`. The connection that sent the line gets that
 code. A journal append that fails is cut back off the bundle, unless the disk
 also refuses the cut, so the failed round leaves no record and the next commit
 writes that round index only once.
 
-Tested in `features/seats/one_gm_and_three_players.feature`,
+Tested in `features/game_port/one_gm_and_three_players.feature`,
 `features/rounds/a_line_waits_for_the_gm.feature`,
 `features/host/the_ai_gm_plays_through_model_failures.feature`,
 `features/speech/speech_appends_and_does_not_play_a_round.feature`,
@@ -70,8 +70,8 @@ bundle. An open copy beside a complete gzip is removed. `save.yaml` is the lates
 checkpoint, taken every `checkpoint_every` rounds (100 when the pack omits it;
 the scenario "A pack that does not set checkpoint_every checkpoints every 100
 rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` pins it). Between
-checkpoints the current state is the journal replayed from that snapshot. A
-missing snapshot is rebuilt from the bundles. History is not deleted.
+checkpoints the current state is the journal replayed from that checkpoint. A
+missing `save.yaml` is rebuilt from the bundles. History is not deleted.
 Bundles live in `state/journal/` as `bundle-NNNN.frames` and
 `bundle-NNNN.jsonl.gz`, and checkpoint files in `state/checkpoints/`.
 Replay starts from the base save, `state/journal/base.yaml`. The newest
@@ -87,10 +87,10 @@ presence value the reader can work out from the line before is left out. A line 
 its line when it closes. Replay puts each line's rows in and checks the state
 checksum of each line in the open bundle. It runs no rule, so a journal replays under any pack files.
 Full verification (`spook verify`) replays the journal once from round 0 and
-checks every closed bundle's checkpoint snapshot against its checkpoint record. Quick
+checks every closed bundle's checkpoint file against its checkpoint record. Quick
 verification (`spook verify --quick`)
-checks the chain and replays only the latest bundle from the snapshot it starts
-at. Startup uses that same snapshot and the open bundle, and does not open a
+checks the chain and replays only the latest bundle from the checkpoint it starts
+at. Startup uses that same checkpoint and the open bundle, and does not open a
 closed bundle. Verify names the line and the first save line that
 differs when a line's rows do not reach its hash. An edit in a closed bundle fails
 verification and names that bundle. An edit in the open bundle names the
@@ -168,7 +168,7 @@ rounds since the last line that moved `pack_rev` again to list them, and lists
 none while the pack files differ from the tip's `pack_rev`. The player's
 resume leaves that trace out. The resume digest shows only notes the view shows. A place lists only its own stock.
 
-Tested in `features/seats/one_gm_and_three_players.feature`,
+Tested in `features/game_port/one_gm_and_three_players.feature`,
 `features/rolls/the_player_sees_success_and_the_gm_sees_faces.feature`,
 `features/rolls/an_npc_rolls_its_own_attempt.feature`,
 `features/digest/status_is_the_host_view.feature`, and
@@ -192,8 +192,8 @@ target's, the place's and the shared rule, so a wielded weapon's attack beats th
 shared attack. With nothing wielded, the shared attack runs. Typing a full rule id is
 refused and the save stays put. A note addressed to someone present runs before
 an unclaimed wait, even if the wait was queued first. So does a travel through an
-exit into a seated player's room. An NPC habit stays quiet while a player shares
-the room. The GM can still queue it, and a GM-queued habit is checked the same
+exit into a claimed PC's place. An NPC habit stays quiet while a player shares
+the place. The GM can still queue it, and a GM-queued habit is checked the same
 as one the engine runs, so a habit that adds to a meter its place does not
 carry is refused either way and sets nothing. An intent the round has no room for is
 refused `BUDGET`: one past the intent limit, and every one after
@@ -203,8 +203,8 @@ Tested in `features/round/a_rules_effects_are_all_or_nothing.feature`,
 `features/round/an_intent_the_round_has_no_room_for_is_refused_budget.feature`,
 `features/round/a_broken_success_at_refuses_one_verb.feature`,
 `features/round/a_verb_pays_the_rule_picked_when_the_round_starts.feature`,
-`features/seats/a_round_refusal_names_the_gap.feature`,
-`features/rules/rules_live_with_their_owner.feature`,
+`features/game_port/a_round_refusal_names_the_gap.feature`,
+`features/rules/rules_live_with_their_scope.feature`,
 `features/rules/a_gm_queued_habit_is_judged_like_the_engines.feature`,
 `features/items/items_are_real.feature`, and
 `features/habits/habits_by_world_time_and_presence.feature`.
@@ -223,18 +223,18 @@ still commits. Check warns when change rules set each other's watched
 values. A narrate or note on a change rule that can reach a viewer who cannot
 see that change is rejected. A change rule may roll. Verify reproduces that
 roll, and it passes after a round that fired a change rule. A world flag or world
-meter change fires each watching rule once, whoever is seated, with no one as
+meter change fires each watching rule once, whoever is in the session, with no one as
 its subject, so check refuses `self` and `here` in that rule. Its narrate with
 no `to` reaches every player present.
 
-A narrate line reaches each person it names. Someone in another room does not
-hear a line addressed to the room. An exit a flag reveals shows up for an actor
+A narrate line reaches each actor it names. An actor in another place does not
+hear a line addressed to the place. An exit a flag reveals shows up for an actor
 once that actor carries the flag, and for everyone once the world does. A world
 flag can be set, and a rule that watches it fires once. Each viewer gets their
 own change summary. The GM sees every change. Tick counters stay with the GM. An
 item change in a place is seen by the players there. A message is seen only by the people allowed to see it.
-Entering and leaving are seen by the players in the room left, the players in
-the room entered, and the mover. Another person's busy status, items, or
+Entering and leaving are seen by the players in the place left, the players in
+the place entered, and the mover. Another actor's busy status, items, or
 wielded weapon is seen by the players in the same place. No player sees a flag
 change, their own or the world's. Verify passes after rounds that fired these
 rules.
@@ -250,19 +250,19 @@ A meter lives on the entity whose file declares it: every actor for
 `rules/meters.yaml`, one actor for a cast file's `meters`, and the world for
 `world/meters.yaml`. A world meter is saved once, so every rule that names
 `of: world` reads and writes the same value, and its change rules fire once per
-change, whoever is seated. The world and an actor may each carry a meter of one name, and
+change, whoever is in the session. The world and an actor may each carry a meter of one name, and
 `of` picks which. Check refuses a cast meter whose id `rules/meters.yaml` or
 another cast file already has, and a rule whose fixed `of` names a meter that
 entity does not carry.
 
 An actor's meter change is told to that actor only, not to a player in the
-same room. A world meter is hidden from players unless the pack shows it. A
+same place. A world meter is hidden from players unless the pack shows it. A
 shown one is told to every player, and its current value is in each view, so a
 player who comes back sees it. The GM sees every meter change. A rule
-that should wait for a seated player says so in its `if`.
+that should wait for a player in the session says so in its `if`.
 
 Tested in `features/meters/meters_belong_to_their_entity.feature` and
-`features/meters/the_debt_waits_while_no_player_is_seated.feature`.
+`features/meters/the_debt_waits_while_no_player_is_in_the_session.feature`.
 
 ## The save holds what exists and every start value
 
@@ -315,16 +315,16 @@ An exit reads as its path's name, or else as the name of the place it goes to. A
 player names it by its path's id or name, or by that place's id or name, and a
 word two exits answer to is refused `AMBIGUOUS_NAME` with both path ids.
 A walk that takes ticks puts the traveller on the path at once, in neither
-room, and keeps them busy until they arrive at the end they head for. A verb
+place, and keeps them busy until they arrive at the end they head for. A verb
 before then is refused. Walkers on one path are in the same place whichever way
 each heads, and a walker reads the name of the exit toward the end they head
 for. The
-round does not shrink: a seated round still advances five ticks, a two-tick
+round does not shrink: a round with a claimed PC still advances five ticks, a two-tick
 exit lands the traveller inside that round, and the next verb is the
-following round. With every seat empty, a round advances sixty ticks. An earlier
-arrival is applied first. When every seated player is busy and no GM is seated,
+following round. With no PC claimed, a round advances sixty ticks. An earlier
+arrival is applied first. When every claimed PC is busy and no GM is in the session,
 rounds run ahead without waiting on the wall clock, up to the pack's cap, and
-the rest waits for the next action. With a GM seated, nothing advances until the
+the rest waits for the next action. With a GM in the session, nothing advances until the
 GM commits.
 
 Tested in `features/travel/travel_follows_the_map.feature`,
@@ -372,7 +372,7 @@ integer bound at or past the cycle's length. A bound read at play outside the
 cycle refuses the verb.
 
 Tested in `features/rules/windows_read_the_tick.feature`,
-`features/seats/a_player_knows_the_place.feature`,
+`features/game_port/a_player_knows_the_place.feature`,
 `features/check/spook_check_explains_a_broken_pack.feature`, and
 `features/rules/rule_numbers.feature`.
 
@@ -410,13 +410,13 @@ Check's codes for a broken pack are `SCHEMA`, `NOT_IN_SPEC`,
 `PACK_REV_MISMATCH`, `TRIGGER_LEAK`, and `WARNING`. A warning alone does not
 fail `spook check`.
 
-Tested in `features/rules/rules_live_with_their_owner.feature`,
+Tested in `features/rules/rules_live_with_their_scope.feature`,
 `features/items/items_are_real.feature`,
 `features/round/a_rules_effects_are_all_or_nothing.feature`,
 `features/host/the_gm_terminal_runs_a_session.feature`,
-`features/seats/one_gm_and_three_players.feature`,
-`features/seats/a_claim_comes_back_with_its_token.feature`,
-`features/seats/a_gm_claim_is_released_once.feature`,
+`features/game_port/one_gm_and_three_players.feature`,
+`features/game_port/a_claim_comes_back_with_its_token.feature`,
+`features/game_port/a_gm_claim_is_released_once.feature`,
 `features/limits/the_listener_bounds_input.feature`,
 `features/loopback/only_loopback_binds.feature`,
 `features/replay/verify_names_a_malformed_record.feature`,
@@ -429,7 +429,7 @@ Tested in `features/rules/rules_live_with_their_owner.feature`,
 The host binds loopback only. Any other address is refused before the pack opens,
 and the pack is unchanged. A player line with no end, a hello that never
 ends, and an HTTP body over the size cap are refused. The save stays, and
-another player can still claim a PC. Invalid text from a seated player is refused, and
+another player can still claim a PC. Invalid text from a player is refused, and
 that player can still play. A flood from one player does not stop another's
 round. A player who stops reading is dropped, and the other keeps receiving
 messages. The model client does not dial when a setting is missing.
@@ -456,16 +456,16 @@ whether they are locked is read now. A busy player sees what keeps them busy:
 `on the stairs until tick 1300` on a walk, `chanting until tick 1300` on any
 other timed action, and `recovering until tick 1300` in a cooldown. A player names only
 what they hold or what that view shows, by its id or by the name they
-read, in any case. `help`, the room's items, the exits and the character
+read, in any case. `help`, the place's items, the exits and the character
 picker show names, and an unnamed exit whose id is where it goes shows that
 place's name. A name two things in sight share is refused by that name and
 takes no round. Anything else reads like an unknown word and takes no round.
 A cast member, place or item the pack gives no name shows its id. An unknown
 command tells the player to type help.
 
-Tested in `features/seats/a_player_knows_the_place.feature`,
-`features/seats/the_picker_shows_every_pc.feature`,
-`features/seats/play_shows_readable_text.feature`,
+Tested in `features/game_port/a_player_knows_the_place.feature`,
+`features/game_port/the_picker_shows_every_pc.feature`,
+`features/game_port/play_shows_readable_text.feature`,
 `features/changes/actions_visibly_matter.feature`,
 `features/items/items_are_real.feature` and
 `features/perceive/the_map_shows_exits_as_the_actor_last_saw_them.feature`.

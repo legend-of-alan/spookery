@@ -1,27 +1,27 @@
 Feature: One writer per pack
 
   Scenario: spook round is refused while spook run holds the pack
-    Given spook run is serving a docks table
+    Given spook run is serving a docks session
     When the host runs spook round on that pack
     Then spook round exits non-zero with COMMIT_CONFLICT
     And the state is unchanged
 
   Scenario: spook migrate is refused while spook run holds the pack
-    Given spook run is serving a docks table
+    Given spook run is serving a docks session
     When the host runs spook migrate on that pack
     Then spook migrate exits non-zero with COMMIT_CONFLICT
     And the state is unchanged
 
-  Scenario: the table keeps a verifiable journal after a refused round
-    Given spook run is serving a docks table
+  Scenario: the session keeps a verifiable journal after a refused round
+    Given spook run is serving a docks session
     And spook round was refused
-    When a seated player plays a verb
+    When a claimed PC plays a verb
     And spook run stops
     Then spook verify passes
 
-  Scenario: spook run stopped with a seated GM exits and frees the pack
-    Given a docks table with a seated GM
-    When spook run is stopped while the GM is seated
+  Scenario: spook run stopped with a GM exits and frees the pack
+    Given a docks session with a GM
+    When spook run is stopped while the GM is in the session
     Then spook run exits 0
     And the pack can be opened again
 

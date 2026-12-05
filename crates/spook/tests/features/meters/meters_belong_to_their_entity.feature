@@ -10,7 +10,7 @@ Feature: Meters belong to their entity
     And the GM sees shop_day on Mira's meters
     And rowan's view does not list it
 
-  Scenario: A player in the same room does not see another actor's meter change
+  Scenario: A player in the same place does not see another actor's meter change
     Given rowan and Mira stand in the shop
     When Mira's habit adds 1 to her shop_day
     Then Mira's change line shows shop_day

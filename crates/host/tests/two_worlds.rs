@@ -21,7 +21,7 @@ fn send_until_perceive(player: &mut Player, command: &str, args: serde_json::Val
     }
 }
 
-/// Serve `dir` on port 0 until the sender fires, and open a player seat on the game port
+/// Serve `dir` on port 0 until the sender fires, and open a player connection on the game port
 /// that the `listening` line reports.
 fn start_host(
     dir: &Path,

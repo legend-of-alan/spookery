@@ -130,18 +130,18 @@ async fn the_player_sees_an_outcome_without_faces(world: &mut World) {
     assert!(!added.contains("\"dice\""), "{added}");
 }
 
-#[given(expr = "a docks table where Mira can notice")]
-async fn a_docks_table_where_mira_can_notice(world: &mut World) {
+#[given(expr = "a docks session where Mira can notice")]
+async fn a_docks_session_where_mira_can_notice(world: &mut World) {
     let pack = copy_pack("docks", "npc-notice");
     world.pack = Some(pack.clone());
     super::pack_copy::add_verb(&pack, NOTICE_ROWS);
     support::match_save_to_pack(&pack);
-    listen_and_seat_both(world, &pack).await;
+    listen_and_claim_both(world, &pack).await;
     world.player_text_offset = host::read_player_text_offset(world);
 }
 
-#[given(expr = "a docks table where Mira's vigor contests a mark")]
-async fn a_docks_table_where_miras_vigor_contests_a_mark(world: &mut World) {
+#[given(expr = "a docks session where Mira's vigor contests a mark")]
+async fn a_docks_session_where_miras_vigor_contests_a_mark(world: &mut World) {
     let pack = copy_pack("docks", "contested-mark");
     world.pack = Some(pack.clone());
     super::pack_copy::add_verb(&pack, CONTESTED_MARK_ROW);
@@ -151,7 +151,7 @@ async fn a_docks_table_where_miras_vigor_contests_a_mark(world: &mut World) {
             .set("docks_shop")
             .unwrap();
     });
-    listen_and_seat_both(world, &pack).await;
+    listen_and_claim_both(world, &pack).await;
 }
 
 #[when(expr = "the GM queues Mira's sure notice")]
@@ -278,10 +278,10 @@ async fn hp_is(world: &mut World, actor_id: String, expected: i64) {
     .await;
 }
 
-async fn listen_and_seat_both(world: &mut World, pack: &Path) {
+async fn listen_and_claim_both(world: &mut World, pack: &Path) {
     host::listen(world, pack).await;
-    host::seat_gm(world).await;
-    host::seat_rowan(world, pack).await;
+    host::claim_gm(world).await;
+    host::claim_rowan(world, pack).await;
 }
 
 async fn queue_mira(world: &mut World, verb_id: &str) {
@@ -430,8 +430,8 @@ const NOTICE_PARTIAL_ROW: &str = "
           value: true
 ";
 
-#[given(expr = "a docks table where press vigor base is {int}")]
-async fn a_docks_table_where_press_vigor_base_is(world: &mut World, base: usize) {
+#[given(expr = "a docks session where press vigor base is {int}")]
+async fn a_docks_session_where_press_vigor_base_is(world: &mut World, base: usize) {
     prepare_press(world, base as i64, true).await;
 }
 
@@ -440,14 +440,14 @@ async fn a_docks_copy_where_press_vigor_base_is(world: &mut World, base: usize) 
     prepare_press(world, base as i64, false).await;
 }
 
-#[given(expr = "a docks table where Mira can partly notice")]
-async fn a_docks_table_where_mira_can_partly_notice(world: &mut World) {
+#[given(expr = "a docks session where Mira can partly notice")]
+async fn a_docks_session_where_mira_can_partly_notice(world: &mut World) {
     let pack = copy_pack("docks", "press-notice");
     world.pack = Some(pack.clone());
     super::pack_copy::add_verb(&pack, NOTICE_PARTIAL_ROW);
     set_vigor(&pack, "mira", 6);
     support::match_save_to_pack(&pack);
-    listen_and_seat_both(world, &pack).await;
+    listen_and_claim_both(world, &pack).await;
     world.player_text_offset = host::read_player_text_offset(world);
 }
 
@@ -532,7 +532,7 @@ async fn the_player_does_not_see_outcome(world: &mut World, outcome: String) {
     assert!(!text.contains(&word), "{text}");
 }
 
-async fn prepare_press(world: &mut World, base: i64, is_seated: bool) {
+async fn prepare_press(world: &mut World, base: i64, is_claimed: bool) {
     let pack = copy_pack("docks", "press");
     world.pack = Some(pack.clone());
     super::pack_copy::add_verb(&pack, PRESS_ROW);
@@ -542,8 +542,8 @@ async fn prepare_press(world: &mut World, base: i64, is_seated: bool) {
             .set("docks_shop")
             .unwrap();
     });
-    if is_seated {
-        listen_and_seat_both(world, &pack).await;
+    if is_claimed {
+        listen_and_claim_both(world, &pack).await;
     }
 }
 

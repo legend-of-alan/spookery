@@ -1,7 +1,7 @@
 Feature: A rule stores a roll in let
 
   Scenario: A stored roll read in two places is rolled once
-    Given a docks table
+    Given a docks session
     When the pack's hit stores "boost: 2d6" and adds "boost" to Rowan's and Mira's vigor
     And the player hits and the GM commits
     Then Rowan's and Mira's vigor both rose by the boost total
@@ -10,7 +10,7 @@ Feature: A rule stores a roll in let
     And spook verify passes
 
   Scenario Outline: high and low read one face of a stored pool, also from a nested attempt under by: target
-    Given a docks table
+    Given a docks session
     When the pack's hit stores "dmg: 2d8" and has "<read>" as <field>
     And the player <hits> and the GM commits
     Then Rowan's vigor rose by the <kept> face of dmg:
@@ -23,7 +23,7 @@ Feature: A rule stores a roll in let
       | high(dmg) | higher | a nested attempt's vigor add | hits Aldric |
 
   Scenario Outline: A rule's dice roll in the order the rule reads and an effect that does not run rolls nothing
-    Given a docks table
+    Given a docks session
     When the pack's hit stores "attack: 1d20", attempts "attack + 1d4" against <success_at>, and adds "1d6" to vigor on a success
     And the player hits and the GM commits
     Then the GM commit reply holds dice lines for "<lines>"
@@ -35,14 +35,14 @@ Feature: A rule stores a roll in let
       | 100        | attack: 1d20, 1d4      |
 
   Scenario: A verb that takes time reads its let at its end
-    Given a docks table
+    Given a docks session
     When the pack's hit stores "zeal: self.rest", takes 30 ticks, and adds "zeal" to vigor
     And Mira's rouse takes 10 ticks and adds 2 to Rowan's rest
     And the player hits while the GM queues Mira's rouse and the GM commits
     Then Rowan's vigor is 6
 
   Scenario Outline: A second let, a let id or a read that check refuses fails spook check at the line it names
-    Given a docks table
+    Given a docks session
     When the pack's hit stores "<let>" and has "<number>" as <field>
     And the operator runs spook check
     Then the command exits 1

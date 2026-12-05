@@ -4,14 +4,14 @@ Feature: One action lifecycle
   in the round it starts. A walk that takes ticks puts the walker on the exit until they arrive.
 
   Background:
-    Given a docks table with Rowan and Wren seated in the shop
+    Given a docks session with Rowan and Wren present in the shop
 
   Scenario: An instant action lands this round and uses the act
     When Rowan plays "take lamp_oil"
     Then Rowan holds 1 lamp_oil
     And Rowan has used the act of round 1
 
-  Scenario: A walker is on the stairs and in neither room
+  Scenario: A walker is on the stairs and in neither place
     Given the stairs take 10 ticks and Rowan holds the brass key
     When Rowan plays "travel stairs"
     Then Rowan is at path:stairs

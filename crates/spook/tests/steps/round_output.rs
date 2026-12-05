@@ -11,9 +11,9 @@ use crate::support::{self, copy_pack};
 use crate::World;
 
 /// Wren is busy in Mira's rooms, so a commit fast-forwards, and Rowan's travel to the street
-/// touches no seated player, so his verbs keep queue order. Rowan has no player, so the GM
+/// touches no claimed PC, so his verbs keep queue order. Rowan has no player, so the GM
 /// drives him.
-#[given(expr = "a docks table with a GM and a travelling wren seated")]
+#[given(expr = "a docks session with a GM and a travelling wren claimed")]
 async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
     let pack = copy_pack("docks", "round-output");
     let cost_text = "    cost:\n      ticks: 10\n";
@@ -32,12 +32,12 @@ async fn start_docks_with_gm_and_travelling_wren(world: &mut World) {
         start_walk(&defs, writer, "wren", until_ticks, "docks_shop", "stairs");
     });
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
-    host::seat_actor(world, &pack, "wren").await;
+    host::claim_gm(world).await;
+    host::claim_actor(world, &pack, "wren").await;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with rowan and wren seated and no GM")]
+#[given(expr = "a docks session with rowan and wren claimed and no GM")]
 async fn start_docks_with_rowan_and_wren_and_no_gm(world: &mut World) {
     let pack = copy_pack("docks", "round-output-busy");
     let defs = support::load_defs(&pack);
@@ -61,8 +61,8 @@ async fn start_docks_with_rowan_and_wren_and_no_gm(world: &mut World) {
         );
     });
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, "rowan").await;
-    host::seat_actor(world, &pack, "wren").await;
+    host::claim_actor(world, &pack, "rowan").await;
+    host::claim_actor(world, &pack, "wren").await;
     world.pack = Some(pack);
 }
 
@@ -86,7 +86,7 @@ async fn the_gm_queues_a_ten_tick_travel(world: &mut World, actor_id: String) {
 
 #[when(expr = "{string} sends a verb")]
 async fn the_player_sends_a_verb(world: &mut World, actor_id: String) {
-    host::wait_until(world, "both seats printed", |text| {
+    host::wait_until(world, "both players printed", |text| {
         text.matches(STATUS_LINE).count() >= 2
     })
     .await;
@@ -128,7 +128,7 @@ async fn the_player_is_refused(world: &mut World, actor: String, code: String) {
     assert!(added.contains(&format!("\"code\":\"{code}\"")), "{added}");
 }
 
-#[then(expr = "each seated player then gets a resume line and a perceive line")]
+#[then(expr = "each player then gets a resume line and a perceive line")]
 async fn each_player_gets_one_refresh(world: &mut World) {
     let rowan = host::wait_actor_from(
         world,

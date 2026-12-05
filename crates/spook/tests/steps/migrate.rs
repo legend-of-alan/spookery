@@ -348,15 +348,15 @@ fn the_pack_drops_the_porter(world: &mut World) {
 fn harbormouse_walks_to(world: &mut World, place_id: String) {
     let mut session = super::save::open(host::find_pack(world));
     let harbormouse = "harbormouse".into();
-    let seated = Presence {
+    let presence = Presence {
         players: 1,
         actors_present: vec!["harbormouse".into()],
     };
-    let queued = session.queue_player_verb(&seated, &harbormouse, "travel", Some(&place_id));
+    let queued = session.queue_player_verb(&presence, &harbormouse, "travel", Some(&place_id));
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
     for _ in 0..10 {
         let wall = session.world().last_round_at.clone();
-        session.play(&seated, &wall).unwrap();
+        session.play(&presence, &wall).unwrap();
         if read_position_text(session.world(), "harbormouse") == place_id {
             return;
         }

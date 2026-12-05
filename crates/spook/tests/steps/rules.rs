@@ -53,7 +53,7 @@ async fn spook_run_or_spook_verify_opens_it(world: &mut World) {
 }
 
 #[then(expr = "it refuses with RULES_REV_MISMATCH and says to start a fresh save")]
-fn it_refuses_with_rules_rev_and_says_to_start_a_fresh_save(world: &mut World) {
+fn it_refuses_with_a_rev_mismatch_and_says_to_start_a_fresh_save(world: &mut World) {
     assert_eq!(world.exit_code, Some(1), "{}", world.stderr);
     let rest = world
         .stderr
@@ -160,7 +160,7 @@ rules:
 }
 
 #[then(expr = "spook check --rules lists place:docks_shop\\/bell and story:smuggler\\/bell")]
-async fn check_rules_lists_both_bells(world: &mut World) {
+async fn check_lists_both_bells(world: &mut World) {
     run(world, &["check", "--rules"]).await;
     assert_eq!(
         world.exit_code,
@@ -390,8 +390,8 @@ fn every_actor_used_its_idle_acts(world: &mut World, window: u64, tick: u64) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "a seated round runs")]
-fn a_seated_round_runs(world: &mut World) {
+#[when(expr = "a round with rowan present runs")]
+fn a_round_with_rowan_present_runs(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let rowan = Presence {
         players: 1,
@@ -401,7 +401,7 @@ fn a_seated_round_runs(world: &mut World) {
     let last_round_at = session.world().last_round_at.clone();
     session
         .play(&rowan, &last_round_at)
-        .unwrap_or_else(|err| panic!("seated round: {}", err.as_str()));
+        .unwrap_or_else(|err| panic!("round with rowan present: {}", err.as_str()));
 }
 
 #[then(expr = "the round ends at tick {int} and every actor's idle acts this window are {int}")]
@@ -642,8 +642,8 @@ fn steady_costs_five_vigor(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "the seated PC plays steady")]
-fn the_seated_pc_plays_steady(world: &mut World) {
+#[when(expr = "the claimed PC plays steady")]
+fn the_claimed_pc_plays_steady(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let mut session = open(&pack);
     let played = session.queue_player_verb(&Presence::default(), &"rowan".into(), "steady", None);
@@ -769,8 +769,8 @@ A small bottle.
     world.pack = Some(pack);
 }
 
-#[when(expr = "the seated PC queues use tonic")]
-fn the_seated_pc_queues_use_tonic(world: &mut World) {
+#[when(expr = "the claimed PC queues use tonic")]
+fn the_claimed_pc_queues_use_tonic(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let mut session = open(&pack);
     let played =
@@ -898,7 +898,7 @@ fn the_verb_is_refused_before_the_round(world: &mut World) {
     );
 }
 
-/// Harbormouse plays `line` seated, keeping the pack's bytes from before. A queued line plays its
+/// Harbormouse plays `line` claimed, keeping the pack's bytes from before. A queued line plays its
 /// round and keeps the lines it told, else `refusals` holds the refusal code.
 fn play_harbormouse_line(world: &mut World, line: &str) {
     let pack = world.pack.clone().unwrap();

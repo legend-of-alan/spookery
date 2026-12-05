@@ -68,21 +68,21 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!((debt.base, debt.offset), (2, 0));
 }
 
-#[given(expr = "a docks table with {string} seated and no GM")]
-async fn a_docks_table_with_one_pc_and_no_gm(world: &mut World, actor: String) {
+#[given(expr = "a docks session with {string} claimed and no GM")]
+async fn a_docks_session_with_one_pc_and_no_gm(world: &mut World, actor: String) {
     let pack = crate::support::copy_pack("docks", "host-round");
     host::listen(world, &pack).await;
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
-    host::seat_actor(world, &pack, &actor).await;
-    host::wait_until(world, "the seat's printout", |text| {
+    host::claim_actor(world, &pack, &actor).await;
+    host::wait_until(world, "the player's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
     .await;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with {word} set to {int} and {string} seated")]
-async fn a_docks_table_with_a_pack_key_and_one_pc(
+#[given(expr = "a docks session with {word} set to {int} and {string} claimed")]
+async fn a_docks_session_with_a_pack_key_and_one_pc(
     world: &mut World,
     key: String,
     rounds: u64,
@@ -92,8 +92,8 @@ async fn a_docks_table_with_a_pack_key_and_one_pc(
     support::set_pack_rounds(&pack, &key, rounds);
     host::listen(world, &pack).await;
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
-    host::seat_actor(world, &pack, &actor).await;
-    host::wait_until(world, "the seat's printout", |text| {
+    host::claim_actor(world, &pack, &actor).await;
+    host::wait_until(world, "the player's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
     .await;
@@ -172,12 +172,12 @@ async fn waits_three_times(world: &mut World, actor: String) {
     }
 }
 
-#[when(expr = "{string} closes the seat")]
-async fn closes_the_seat(world: &mut World, actor: String) {
+#[when(expr = "{string} releases its claim")]
+async fn releases_its_claim(world: &mut World, actor: String) {
     let offset = host::read_stdout(world).len();
     world.host_text_offset = offset;
-    host::close_actor(world, &actor).await;
-    host::wait_until(world, "seat close", |text| {
+    host::release_actor(world, &actor).await;
+    host::wait_until(world, "claim release", |text| {
         text.get(offset..)
             .is_some_and(|added| added.contains("meter "))
     })
@@ -296,7 +296,7 @@ fn the_perceive_view_for_does_not_list(world: &mut World, actor: String, note: S
 async fn read_player_resume(world: &mut World, actor: &str) -> String {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, actor).await;
+    host::claim_actor(world, &pack, actor).await;
     let text = host::read_actor_text(world, actor);
     host::stop(world);
     text.lines()

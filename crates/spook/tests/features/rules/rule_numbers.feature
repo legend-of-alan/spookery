@@ -1,7 +1,7 @@
 Feature: Dice and arithmetic in rule numbers
 
   Scenario: Damage dice roll from the round seed and replay the same
-    Given a docks table
+    Given a docks session
     When the pack's hit adds "2d6" to vigor
     And the player hits and the GM commits
     Then Rowan's vigor rose by the 2d6 faces
@@ -10,7 +10,7 @@ Feature: Dice and arithmetic in rule numbers
     And spook verify passes
 
   Scenario Outline: A rule number reads an actor's or a place's meter, min, max and minus, and division rounds down
-    Given a docks table
+    Given a docks session
     When the pack's hit adds "<expression>" to vigor
     And the player hits and the GM commits
     Then Rowan's vigor is <vigor>
@@ -25,7 +25,7 @@ Feature: Dice and arithmetic in rule numbers
       | (0 - 5) / 2 + 4          | 2     |
 
   Scenario Outline: Advantage keeps the higher d20 and disadvantage the lower
-    Given a docks table
+    Given a docks session
     When the pack's hit adds "<dice>" to vigor
     And the player hits and the GM commits
     Then Rowan's vigor rose by the <kept> face of 2d20k
@@ -36,7 +36,7 @@ Feature: Dice and arithmetic in rule numbers
       | 2d20kl1 | lower  |
 
   Scenario Outline: A bad expression fails spook check with its line
-    Given a docks table
+    Given a docks session
     When the pack's hit adds "<expression>" to vigor
     And the operator runs spook check
     Then the command exits 1
@@ -54,8 +54,8 @@ Feature: Dice and arithmetic in rule numbers
       | 0d6           | expression '0d6' rolls no dice (SCHEMA)                                                                                                    |
       | 10 / 0        | expression '10 / 0' divides by zero (SCHEMA)                                                                                               |
 
-  Scenario: An owner named subject fails spook check
-    Given a docks table
+  Scenario: A rule that names subject as an entity fails spook check
+    Given a docks session
     When the pack's hit raises the vigor of "subject"
     And the operator runs spook check
     Then the command exits 1
@@ -64,7 +64,7 @@ Feature: Dice and arithmetic in rule numbers
     And the report names the line holding "subject"
 
   Scenario Outline: An NPC habit rolls its effect dice
-    Given a docks table
+    Given a docks session
     When Mira's habit <adds>
     And the GM queues Aldric's wait and commits
     Then Mira's vigor rose by the 1d4 face
@@ -75,7 +75,7 @@ Feature: Dice and arithmetic in rule numbers
       | stores "lift: 1d4" and adds "lift" to vigor |
 
   Scenario Outline: Dice in a condition or a cost fail spook check
-    Given a docks table
+    Given a docks session
     And the pack has "1d6" as <field>
     When the operator runs spook check
     Then the command exits 1
@@ -91,7 +91,7 @@ Feature: Dice and arithmetic in rule numbers
       | the street exit's ticks   | world/map.yaml   |
 
   Scenario: Every number in a rule line can read a meter, and an exit's ticks are read for each viewer
-    Given a docks table with Rowan and Wren seated in the shop
+    Given a docks session with Rowan and Wren present in the shop
     And the rule "stock" reads Rowan's rest of 3 in every number
     And the pack has "self.assassination_debt + 3" as the street exit's ticks
     When Rowan plays "stock"
@@ -102,7 +102,7 @@ Feature: Dice and arithmetic in rule numbers
     And the street exit shows 5 ticks to Rowan and 0 to Wren, who carries no assassination_debt
 
   Scenario Outline: A number read out of range at play refuses the verb OUT_OF_RANGE
-    Given a docks table with Rowan and Wren seated in the shop
+    Given a docks session with Rowan and Wren present in the shop
     And the pack has "<number>" as <field>
     Then Rowan's "<verb>" is refused OUT_OF_RANGE
 
@@ -113,7 +113,7 @@ Feature: Dice and arithmetic in rule numbers
       | the strain's cycle bound    | self.rest * 500 | strain              |
 
   Scenario Outline: Overflow refuses the effect OUT_OF_RANGE and changes nothing
-    Given a docks table
+    Given a docks session
     When the pack's hit adds "<add>" to vigor
     Then Rowan's "hit" is refused OUT_OF_RANGE
     And Rowan's vigor is 1

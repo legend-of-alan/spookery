@@ -6,7 +6,7 @@ Product principles, repo layout, and the edges between crates.
 
 1. **Text is the source of truth.** If people and models can't diff it, it doesn't belong in the product.
 2. **Numbers live in code.** Dice and outcomes come from the engine. Models narrate after the tools return.
-3. **Idle worlds are boring on purpose.** Shops keep living while the table is away, but the plot doesn't finish itself.
+3. **Idle worlds are boring on purpose.** Shops keep living while the players are away, but the plot doesn't finish itself.
 4. **Clients are swappable.** A terminal, Discord, voice or graphics client is a shell, not a second product.
 5. **The engine proves the format.** A feature that can't be written as a pack field isn't a feature.
 

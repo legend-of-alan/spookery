@@ -1,6 +1,6 @@
-Feature: Triggers tell the room what happened
+Feature: Triggers tell the place what happened
 
-  Scenario: Narrate reaches the people in the room
+  Scenario: Narrate reaches the actors in the place
     When nell travels into the shop and the bell narrates
     Then "nell" is told "The bell rings."
     And "wren" is not told "The bell rings."
@@ -21,7 +21,7 @@ Feature: Triggers tell the room what happened
   Scenario: A rule watching a world flag runs when it turns
     Given a verb sets world flag tide_turned
     And a change rule watches tide_turned become true and adds 1 to meter tides of "world"
-    And rowan and nell are seated
+    And rowan and nell are present
     When nell sets the tide
     Then the world has flag tide_turned
     And the world's tides is 1
@@ -39,13 +39,13 @@ Feature: Triggers tell the room what happened
     Then the GM summary lists a round counter change
     And "nell"'s summary lists no round counter change
 
-  Scenario: An item change is seen in that room only
+  Scenario: An item change is seen in that place only
     When an item is taken from docks_shop
     Then the GM summary lists "place_item docks_shop lamp_oil"
     And "rowan"'s summary lists "place_item docks_shop lamp_oil"
     And "wren"'s summary does not list "place_item docks_shop lamp_oil"
 
-  Scenario: Entering and leaving are seen from both rooms
+  Scenario: Entering and leaving are seen from both places
     When nell travels from docks_street into docks_shop
     Then the GM summary lists "actor_position nell"
     And "nell"'s summary lists "actor_position nell"
@@ -53,8 +53,8 @@ Feature: Triggers tell the room what happened
     And "rowan"'s summary lists "actor_position nell"
     And "harbormouse"'s summary does not list "actor_position nell"
 
-  Scenario: Another person's item change is seen only in the same room
-    When rowan takes an item while nell is in the same room
+  Scenario: Another actor's item change is seen only in the same place
+    When rowan takes an item while nell is in the same place
     Then the GM summary lists "actor_item rowan lamp_oil"
     And "nell"'s summary lists "actor_item rowan lamp_oil"
     And "wren"'s summary does not list "actor_item rowan lamp_oil"
@@ -66,6 +66,6 @@ Feature: Triggers tell the room what happened
     And "wren"'s summary does not list "world_note note_private"
 
   Scenario: An idle round does not linger for the next player
-    When the empty table narrates and then Rowan narrates
+    When the empty session narrates and then Rowan narrates
     Then "rowan" is told "You are back."
     And "rowan" is not told "The shop is quiet."

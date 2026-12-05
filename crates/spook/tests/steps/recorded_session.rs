@@ -13,7 +13,7 @@ use tungstenite::Message;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::host::{self, Seat};
+use super::host;
 
 #[given(expr = "a session recorded against this wire version")]
 fn a_session_at_this_wire_version(world: &mut World) {
@@ -30,38 +30,40 @@ async fn ci_replays_it(world: &mut World) {
     host::listen(world, &pack).await;
     world.pack = Some(pack);
     let port = host::find_live_mut(world).game_port;
-    let mut seats: Vec<(String, Seat)> = Vec::new();
+    let mut connections: Vec<(String, host::Connection)> = Vec::new();
     let mut read = Vec::new();
     let mut own_recording = String::new();
     for line in &world.recorded {
         let connection_id = line["connection"]
             .as_str()
             .unwrap_or_else(|| panic!("no connection\n{line}"));
-        if !seats.iter().any(|(seat, _)| seat == connection_id) {
+        if !connections.iter().any(|(id, _)| id == connection_id) {
             let endpoint = connection_id.split(':').next().unwrap_or(connection_id);
-            let seat = Seat::open(port, endpoint).await;
-            host::wait_suffix(&seat.text, 0, "\n").await;
-            seats.push((connection_id.to_string(), seat));
+            let connection = host::Connection::open(port, endpoint).await;
+            host::wait_suffix(&connection.text, 0, "\n").await;
+            connections.push((connection_id.to_string(), connection));
             read.push(0);
         }
         let Some(message) = line.get("send") else {
             continue;
         };
-        let at = seats
+        let at = connections
             .iter()
-            .position(|(seat, _)| seat == connection_id)
+            .position(|(id, _)| id == connection_id)
             .unwrap();
         let id = message["id"]
             .as_str()
             .unwrap_or_else(|| panic!("a send has no id\n{line}"));
-        seats[at].1.send_raw(Message::text(message.to_string()));
+        connections[at]
+            .1
+            .send_raw(Message::text(message.to_string()));
         own_recording.push_str(&format!(
             "{}\n",
             json!({"connection": connection_id, "send": message})
         ));
-        seats[at].1.wait_reply(id).await;
-        for ((connection_id, seat), offset) in seats.iter().zip(&mut read) {
-            let text = support::read_text(&seat.text);
+        connections[at].1.wait_reply(id).await;
+        for ((connection_id, connection), offset) in connections.iter().zip(&mut read) {
+            let text = support::read_text(&connection.text);
             for got in parse_lines(&text[*offset..]) {
                 let got = scrub_tokens(got);
                 own_recording.push_str(&format!(
@@ -75,12 +77,12 @@ async fn ci_replays_it(world: &mut World) {
     world.own_recording_path =
         support::create_fresh_dir("recorded-session").join("spook-recorded-session.jsonl");
     std::fs::write(&world.own_recording_path, own_recording).unwrap_or_else(|err| panic!("{err}"));
-    world.replayed = seats;
+    world.replayed = connections;
 }
 
 #[then(expr = "every server message the old client knows is unchanged")]
 async fn every_known_message_is_unchanged(world: &mut World) {
-    for (connection_id, seat) in &world.replayed {
+    for (connection_id, connection) in &world.replayed {
         let want: Vec<Value> = world
             .recorded
             .iter()
@@ -92,7 +94,7 @@ async fn every_known_message_is_unchanged(world: &mut World) {
             "the recording has no message {connection_id} got"
         );
         host::poll_until(&format!("every message {connection_id} got"), async || {
-            let got = parse_lines(&support::read_text(&seat.text));
+            let got = parse_lines(&support::read_text(&connection.text));
             match find_first_lost(&want, &got) {
                 None => Ok(()),
                 Some(lost) => Err(format!(

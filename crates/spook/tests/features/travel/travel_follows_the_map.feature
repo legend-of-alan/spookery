@@ -24,7 +24,7 @@ Feature: Travel follows the map
     Then the intent is refused with NO_EXIT and rowan stays in docks_shop
 
   Scenario: After a round, travel, rules and the GM's summary leave out a path the pack drops and what it adds
-    Given a docks table
+    Given a docks session
     And checkpoints are taken every 1 rounds
     And one round has committed
     When the pack drops the stairs, and adds a cellar below the shop, its keeper and a story that rings at the street
@@ -51,22 +51,22 @@ Feature: Travel follows the map
     And rowan's line shows "mira_rooms"
 
   Scenario: Arrival is stamped at its exact tick and the actor acts next round
-    Given rounds are 5 ticks while seated and the stairs exit costs 2 ticks
+    Given rounds are 5 ticks while a PC is claimed and the stairs exit costs 2 ticks
     When rowan goes via stairs in the round starting at tick 1290
     Then the round still ends at tick 1295
     And Rowan is in mira_rooms
     And a verb from rowan is accepted from the round starting at tick 1295
 
   Scenario: Rounds never shorten
-    Then a seated round advances world_time by 5 and an empty one by 60
+    Then a round with a claimed PC advances world_time by 5 and an empty one by 60
 
-  Scenario: Fast-forward when all seated PCs are busy plays through both arrivals
-    Given rowan and nell are seated and both busy, with no GM
-    Then the table plays rounds to tick 1295 then tick 1300 without waiting on the wall clock
+  Scenario: Fast-forward when all claimed PCs are busy plays through both arrivals
+    Given rowan and nell are claimed and both busy, with no GM
+    Then the session plays rounds to tick 1295 then tick 1300 without waiting on the wall clock
     And Bram has flag tolled
 
   Scenario: GM mode waits for commit
-    Given a GM is seated and both PCs are busy
+    Given a GM is in the session and both PCs are busy
     Then nothing advances until the GM commits
 
   Scenario: Fast-forward is capped
@@ -76,11 +76,11 @@ Feature: Travel follows the map
 
   Scenario: A player map lists the places rowan visited, across sittings, and takes no round
     Given rowan visited the shop and mira_rooms in an earlier session
-    When play joins the table again
+    When play joins the session again
     Then play's map lists the shop and mira_rooms and not the trapdoor
     And round index is 0
 
   Scenario: After a move, the view carries the places past its exits that the map knows
     Given rowan visited the shop and mira_rooms in an earlier session
-    When rowan is seated and goes to Docks Street
+    When rowan is claimed and goes to Docks Street
     Then the Docks Street view carries the shop nearby, with its stairs, and not Gate Yard

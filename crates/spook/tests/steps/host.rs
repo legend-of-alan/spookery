@@ -21,9 +21,9 @@ use crate::World;
 
 /// One WebSocket connection to the game port's `/player` or `/gm`. A reader thread
 /// appends each message the host sends to `text`, one line each.
-pub struct Seat {
+pub struct Connection {
     write: Mutex<WebSocket<TcpStream>>,
-    /// A seat that stops reading keeps its reading socket here, unread.
+    /// A connection that stops reading keeps its reading socket here, unread.
     quiet: Option<WebSocket<TcpStream>>,
     pub text: Arc<Mutex<String>>,
     /// Set once the host closed the connection.
@@ -32,37 +32,37 @@ pub struct Seat {
 }
 
 /// Hangs up, so the reader ends and the host sees the connection close.
-impl Drop for Seat {
+impl Drop for Connection {
     fn drop(&mut self) {
         let write = self.write.lock().unwrap_or_else(|err| err.into_inner());
         let _ = write.get_ref().shutdown(std::net::Shutdown::Both);
     }
 }
 
-impl Seat {
-    /// Dials `/seat` on the game port and starts the reader. The hello is the first line.
-    pub async fn open(port: u16, seat: &str) -> Self {
-        let seat = seat.to_string();
+impl Connection {
+    /// Dials `/{endpoint}` on the game port and starts the reader. The hello is the first line.
+    pub async fn open(port: u16, endpoint: &str) -> Self {
+        let endpoint = endpoint.to_string();
         support::run_blocking(move || {
             let stream = TcpStream::connect(("127.0.0.1", port))
                 .unwrap_or_else(|err| panic!("connect {port}: {err}"));
-            Self::from_stream(stream, port, &seat, true)
+            Self::from_stream(stream, port, &endpoint, true)
         })
         .await
     }
 
-    /// Opens `/seat` over a connected `stream`. Without `reading`, nothing reads what the
+    /// Opens `/{endpoint}` over a connected `stream`. Without `reading`, nothing reads what the
     /// host sends.
-    pub fn from_stream(stream: TcpStream, port: u16, seat: &str, reading: bool) -> Self {
+    pub fn from_stream(stream: TcpStream, port: u16, endpoint: &str, reading: bool) -> Self {
         stream
             .set_nodelay(true)
             .unwrap_or_else(|err| panic!("nodelay: {err}"));
         let write = stream
             .try_clone()
             .unwrap_or_else(|err| panic!("clone: {err}"));
-        let url = format!("ws://127.0.0.1:{port}/{seat}");
-        let (mut read, _) =
-            tungstenite::client(url, stream).unwrap_or_else(|err| panic!("{seat} seat: {err}"));
+        let url = format!("ws://127.0.0.1:{port}/{endpoint}");
+        let (mut read, _) = tungstenite::client(url, stream)
+            .unwrap_or_else(|err| panic!("{endpoint} connection: {err}"));
         let text = Arc::new(Mutex::new(String::new()));
         let closed = Arc::new(AtomicBool::new(false));
         let (slot, ended) = (Arc::clone(&text), Arc::clone(&closed));
@@ -158,12 +158,12 @@ pub(crate) fn parse_command(line: &str) -> (&str, Value) {
 
 pub struct PlayerClient {
     pub actor_id: String,
-    pub seat: Seat,
+    pub connection: Connection,
 }
 
 impl PlayerClient {
     pub fn text(&self) -> &Arc<Mutex<String>> {
-        &self.seat.text
+        &self.connection.text
     }
 }
 
@@ -171,21 +171,21 @@ pub struct Host {
     pub game_port: u16,
     pub players: Vec<PlayerClient>,
     pub(crate) gm: Option<GmClient>,
-    /// A GM seated on `/gm` on the game port.
-    pub ws_gm: Option<Seat>,
+    /// The GM's connection on `/gm` on the game port, holding the GM claim.
+    pub ws_gm: Option<Connection>,
     /// A player connection a step opened and did not claim with.
-    pub unclaimed: Option<Seat>,
+    pub unclaimed: Option<Connection>,
     /// The GM client that called `release` and has not been dropped.
     pub(crate) closed_gm: Option<GmClient>,
-    /// Set when `read_presence` opened a GM only to read seats.
+    /// Set when `read_presence` opened a GM only to read claims.
     pub gm_probe: bool,
     pub mcp_port: u16,
     pub gm_text: Arc<Mutex<String>>,
     pub opened_save: Vec<u8>,
-    pub seated_save: Vec<u8>,
-    pub seated_rev: u64,
+    pub claimed_save: Vec<u8>,
+    pub claimed_rev: u64,
     pub(crate) process: Option<support::Process>,
-    /// A host `serve` runs in this process. Dropped last, so seats close first.
+    /// A host `serve` runs in this process. Dropped last, so connections close first.
     pub in_process: Option<InProcess>,
 }
 
@@ -329,7 +329,7 @@ pub(crate) fn find_pack(world: &World) -> &Path {
     world
         .pack
         .as_deref()
-        .unwrap_or_else(|| panic!("no docks table"))
+        .unwrap_or_else(|| panic!("no docks session"))
 }
 
 /// Appends `gm_notes: <notes>` to the pack's `pack.yaml` and matches the save to it.
@@ -541,8 +541,8 @@ fn attach<'a>(
         mcp_port: mcp_addr.port(),
         gm_text: Arc::new(Mutex::new(String::new())),
         opened_save: opened_now.clone(),
-        seated_save: opened_now,
-        seated_rev: 0,
+        claimed_save: opened_now,
+        claimed_rev: 0,
         process: None,
         in_process: None,
     })
@@ -608,50 +608,50 @@ fn parse_addrs_line(line: &str) -> Option<(SocketAddr, SocketAddr)> {
     Some((addrs.game.parse().ok()?, addrs.mcp.parse().ok()?))
 }
 
-pub(crate) async fn seat_rowan(world: &mut World, pack: &Path) {
-    seat_actor(world, pack, "rowan").await;
+pub(crate) async fn claim_rowan(world: &mut World, pack: &Path) {
+    claim_actor(world, pack, "rowan").await;
 }
 
-pub(crate) async fn seat_actor(world: &mut World, pack: &Path, actor_id: &str) {
+pub(crate) async fn claim_actor(world: &mut World, pack: &Path, actor_id: &str) {
     let port = find_live(world).game_port;
-    let seat = connect_actor(port, actor_id).await;
-    let seated_now = fs::read(pack.join("state/save.yaml"))
+    let connection = connect_actor(port, actor_id).await;
+    let claimed_now = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    let seated_rev = replay_world(pack).state_rev;
+    let claimed_rev = replay_world(pack).state_rev;
     let live = find_live_mut(world);
     live.players.push(PlayerClient {
         actor_id: actor_id.to_string(),
-        seat,
+        connection,
     });
-    live.seated_save = seated_now;
-    live.seated_rev = seated_rev;
+    live.claimed_save = claimed_now;
+    live.claimed_rev = claimed_rev;
 }
 
-pub(crate) async fn seat_gm(world: &mut World) {
+pub(crate) async fn claim_gm(world: &mut World) {
     let mcp_addr = read_mcp_addr(world).parse().unwrap();
     let gm = GmClient::connect(mcp_addr)
         .await
-        .unwrap_or_else(|err| panic!("seat GM: {err}"));
+        .unwrap_or_else(|err| panic!("claim GM: {err}"));
     find_live_mut(world).gm = Some(gm);
 }
 
-/// The first seated player.
+/// The first player.
 fn find_first_player(world: &World) -> &PlayerClient {
     find_live(world)
         .players
         .first()
-        .unwrap_or_else(|| panic!("no seated player"))
+        .unwrap_or_else(|| panic!("no claimed PC"))
 }
 
 pub(crate) fn read_player_text_offset(world: &World) -> usize {
-    find_first_player(world).seat.text_offset()
+    find_first_player(world).connection.text_offset()
 }
 
 pub(crate) fn read_player_text(world: &World) -> String {
     support::read_text(find_first_player(world).text())
 }
 
-/// Sends one typed line from the first seated player and waits for its reply. Returns the
+/// Sends one typed line from the first player and waits for its reply. Returns the
 /// text offset before the line and the text added through `needle`.
 pub(crate) async fn send_player_line(
     world: &mut World,
@@ -666,7 +666,7 @@ pub(crate) async fn send_player_line(
     )
 }
 
-/// Sends one typed line from the first seated player and returns the text offset before it.
+/// Sends one typed line from the first player and returns the text offset before it.
 pub(crate) fn write_player_line(world: &mut World, line: &str) -> usize {
     let actor_id = find_first_player(world).actor_id.clone();
     write_actor_line(world, &actor_id, line)
@@ -710,13 +710,13 @@ pub(crate) async fn wait_actor_from(
     wait_suffix(find_player_client(world, actor_id).text(), offset, needle).await
 }
 
-/// The seated player for `actor_id`.
+/// The player for `actor_id`.
 pub(crate) fn find_player_client<'a>(world: &'a World, actor_id: &str) -> &'a PlayerClient {
     find_live(world)
         .players
         .iter()
         .find(|player| player.actor_id == actor_id)
-        .unwrap_or_else(|| panic!("no seat for {actor_id}"))
+        .unwrap_or_else(|| panic!("no claim for {actor_id}"))
 }
 
 pub(crate) async fn send_gm_tool_call(
@@ -726,7 +726,7 @@ pub(crate) async fn send_gm_tool_call(
     arguments: &str,
 ) -> String {
     let live = find_live_mut(world);
-    let gm = live.gm.as_mut().unwrap_or_else(|| panic!("no seated GM"));
+    let gm = live.gm.as_mut().unwrap_or_else(|| panic!("no GM claim"));
     send_tool_call(gm, &live.gm_text, id, tool_id, arguments).await
 }
 
@@ -785,7 +785,7 @@ pub(crate) async fn wait_gm(world: &mut World, needle: &str) -> String {
     .await
 }
 
-/// Waits until a seated player or the WebSocket GM hears the round that ends at
+/// Waits until a player or the WebSocket GM hears the round that ends at
 /// `world_time`, and returns that line.
 pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
     let tag = format!("\"world_time\":{world_time}}}");
@@ -893,19 +893,19 @@ pub(crate) async fn send_actor_line(
     needle: &str,
 ) -> String {
     let player = find_player_client(world, actor_id);
-    let offset = player.seat.text_offset();
+    let offset = player.connection.text_offset();
     let (command, args) = parse_command(line);
-    let id = player.seat.send(command, args);
-    player.seat.wait_reply(&id).await;
+    let id = player.connection.send(command, args);
+    player.connection.wait_reply(&id).await;
     wait_actor_from(world, actor_id, offset, needle).await
 }
 
 /// Sends one typed line from `actor_id` and returns the text offset before it.
 pub(crate) fn write_actor_line(world: &mut World, actor_id: &str, line: &str) -> usize {
     let player = find_player_client(world, actor_id);
-    let offset = player.seat.text_offset();
+    let offset = player.connection.text_offset();
     let (command, args) = parse_command(line);
-    player.seat.send(command, args);
+    player.connection.send(command, args);
     offset
 }
 
@@ -922,7 +922,7 @@ pub(crate) fn stop(world: &mut World) {
 }
 
 /// Stops the `spook run` child the way a person does, with Ctrl+C (Ctrl+Break on
-/// Windows), and returns its exit status and stderr. Seats stay open. `None` when no
+/// Windows), and returns its exit status and stderr. Connections stay open. `None` when no
 /// child host is running.
 pub(crate) fn interrupt(world: &mut World) -> Option<(ExitStatus, String)> {
     let mut process = find_live_mut(world).process.take()?;
@@ -955,23 +955,23 @@ fn send_interrupt(child: &Child) {
 }
 
 /// Releases the claim and waits until the host has let go of it.
-pub(crate) async fn close_actor(world: &mut World, actor_id: &str) {
+pub(crate) async fn release_actor(world: &mut World, actor_id: &str) {
     let player = find_player_client(world, actor_id);
-    let id = player.seat.send("release", json!({}));
-    player.seat.wait_reply(&id).await;
+    let id = player.connection.send("release", json!({}));
+    player.connection.wait_reply(&id).await;
 }
 
-/// `close` answers after the seat is free. Dropping the socket does not.
+/// `release` answers after the claim is free. Dropping the socket does not.
 pub(crate) async fn release_gm(world: &mut World) -> String {
-    close_gm(world, false).await
+    send_gm_release(world, false).await
 }
 
-/// `close`, keeping the session so a later call can be refused.
+/// `release`, keeping the MCP session so a later call can be refused.
 pub(crate) async fn release_gm_keep_session(world: &mut World) -> String {
-    close_gm(world, true).await
+    send_gm_release(world, true).await
 }
 
-async fn close_gm(world: &mut World, keep_session: bool) -> String {
+async fn send_gm_release(world: &mut World, keep_session: bool) -> String {
     let text = send_gm_tool_call(world, 91, "release", "{}").await;
     assert!(
         text.contains("{\"kind\":\"released\"}"),
@@ -1065,22 +1065,22 @@ pub(crate) async fn wait_presence(
 
 /// A new player connection claims `actor`. Returns the claim's reply line.
 pub(crate) async fn claim(world: &World, actor: &str) -> String {
-    let seat = Seat::open(find_live(world).game_port, "player").await;
-    let id = seat.send("claim", json!({ "actor": actor }));
-    seat.wait_reply(&id).await
+    let connection = Connection::open(find_live(world).game_port, "player").await;
+    let id = connection.send("claim", json!({ "actor": actor }));
+    connection.wait_reply(&id).await
 }
 
 /// Opens a player connection, claims `actor_id`, and waits for the first view.
-async fn connect_actor(port: u16, actor_id: &str) -> Seat {
-    let seat = Seat::open(port, "player").await;
-    let id = seat.send("claim", json!({ "actor": actor_id }));
-    let reply = seat.wait_reply(&id).await;
+async fn connect_actor(port: u16, actor_id: &str) -> Connection {
+    let connection = Connection::open(port, "player").await;
+    let id = connection.send("claim", json!({ "actor": actor_id }));
+    let reply = connection.wait_reply(&id).await;
     assert!(
         reply.contains("\"kind\":\"claimed\""),
-        "{actor_id} was not seated\n{reply}"
+        "{actor_id} was not claimed\n{reply}"
     );
-    wait_suffix(&seat.text, 0, "\"kind\":\"view\"").await;
-    seat
+    wait_suffix(&connection.text, 0, "\"kind\":\"view\"").await;
+    connection
 }
 
 pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, offset: usize, needle: &str) -> String {

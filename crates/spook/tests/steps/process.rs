@@ -92,13 +92,13 @@ pub(crate) fn write_play(world: &mut World, line: &str) {
     stdin.flush().unwrap_or_else(|err| panic!("flush: {err}"));
 }
 
-#[when(expr = "play joins the table on a free loopback address")]
-async fn play_joins_the_table_on_a_free_loopback_address(world: &mut World) {
+#[when(expr = "play joins the session on a free loopback address")]
+async fn play_joins_the_session_on_a_free_loopback_address(world: &mut World) {
     play_as_pc(world, "rowan", &[]).await;
 }
 
-#[when(expr = "play joins the table as {string}")]
-async fn play_joins_the_table_as(world: &mut World, actor_id: String) {
+#[when(expr = "play joins the session as {string}")]
+async fn play_joins_the_session_as(world: &mut World, actor_id: String) {
     play_as_pc(world, &actor_id, &[]).await;
 }
 
