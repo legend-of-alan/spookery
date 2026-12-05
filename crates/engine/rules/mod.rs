@@ -1,4 +1,4 @@
-//! Spawning, conditions, costs, gates, travel, rolls, effects, meters, modifiers, net changes,
+//! Spawning, conditions, costs, gates, travel, rolls, effects, meters, modifiers,
 //! visibility, the player's text and the expression language.
 
 pub(crate) mod cond;
@@ -12,7 +12,6 @@ pub(crate) mod gate;
 pub(crate) mod grammar;
 pub(crate) mod habits;
 pub(crate) mod meter;
-pub(crate) mod net_change;
 pub(crate) mod roll;
 pub(crate) mod rule;
 pub(crate) mod spawn;
