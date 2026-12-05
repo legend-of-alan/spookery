@@ -36,7 +36,7 @@ pub use game::{Presence, Save};
 pub use intent::{Intent, Source, Target};
 pub use migrate::{pack as migrate_pack, Report as MigrateReport};
 pub use rules::gate::Refusal;
-pub use rules::view::visibility::RecipientLine;
+pub use rules::view::visibility::RecipientText;
 pub use rules::view::View;
 pub use session::Session;
 pub use spookery_protocol::Reason;

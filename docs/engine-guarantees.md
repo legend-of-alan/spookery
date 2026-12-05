@@ -220,15 +220,15 @@ author teleport. A meter that crosses the watched line can set a flag in that
 round. An arrival that also meets a flag can set a flag and move a world
 meter in that round. Two rules that set each other's flags stop at depth 4, and the round
 still commits. Check warns when change rules set each other's watched
-values. A narrate or note on a change rule that can reach a viewer who cannot
+values. A show or note on a change rule that can reach a viewer who cannot
 see that change is rejected. A change rule may roll. Verify reproduces that
 roll, and it passes after a round that fired a change rule. A world flag or world
 meter change fires each watching rule once, whoever is in the session, with no one as
-its subject, so check refuses `self` and `here` in that rule. Its narrate with
+its subject, so check refuses `self` and `here` in that rule. Its show with
 no `to` reaches every player present.
 
-A narrate line reaches each actor it names. An actor in another place does not
-hear a line addressed to the place. An exit a flag reveals shows up for an actor
+A shown text reaches each actor it names. An actor in another place does not
+see a text addressed to the place. An exit a flag reveals shows up for an actor
 once that actor carries the flag, and for everyone once the world does. A world
 flag can be set, and a rule that watches it fires once. Each viewer gets their
 own change summary. The GM sees every change. Tick counters stay with the GM. An

@@ -31,7 +31,7 @@ rules:
           of: world
           id: finished
           value: true
-      - narrate:
+      - show:
           to: self
           text: Briar sits down hard in the mud and waves you through. The end.
   - id: cart_warded
@@ -54,7 +54,7 @@ rules:
           of: world
           id: finished
           value: true
-      - narrate:
+      - show:
           to: self
           text: The cart rolls. The nail stays in the wheel for good. The end.
   - id: cart_braced
@@ -76,7 +76,7 @@ rules:
           of: world
           id: finished
           value: true
-      - narrate:
+      - show:
           to: self
           text: The cart rolls, and the nail is still in your pocket. Oden will remember. The end.
   - id: knocked_out
@@ -99,7 +99,7 @@ rules:
           of: world
           id: lost
           value: true
-      - narrate:
+      - show:
           to: self
           text: You go down in the mud. When you wake, the lamps are lit and the lane is shut. Nell goes home without her flour. The end.
   - id: dusk
@@ -118,7 +118,7 @@ rules:
           of: world
           id: lost
           value: true
-      - narrate:
+      - show:
           text: The lamps are lit. Briar bars the gate, and the cart won't move in the dark. The end.
   - id: lane_shut
     when:

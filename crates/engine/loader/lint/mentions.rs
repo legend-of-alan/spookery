@@ -132,7 +132,7 @@ impl Rule {
                     }
                     MoveDestination::Via(_) | MoveDestination::Place(_) => {}
                 },
-                EffectTemplate::Note { .. } | EffectTemplate::Narrate { .. } => {}
+                EffectTemplate::Note { .. } | EffectTemplate::Show { .. } => {}
             }
             if let EffectTemplate::Item { id, .. } | EffectTemplate::Wield { id, .. } = effect {
                 mentions.add_item_id("id:", id);

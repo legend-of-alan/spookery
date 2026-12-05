@@ -72,7 +72,7 @@ pub fn render(body: &ServerBody) -> String {
             Outcome::Miss => "Your roll missed.".to_string(),
         },
         ServerBody::Resume { notes } => render_resume(notes),
-        ServerBody::Lines { text } => text.clone(),
+        ServerBody::Text { text } => text.clone(),
         ServerBody::Changes { viewer_id, changes } => render_changes(viewer_id, changes),
         ServerBody::Refused(refusal) => refusal.to_string(),
         ServerBody::View(view) => render_view(view),
@@ -514,7 +514,7 @@ pub fn render_gm(body: &ServerBody) -> String {
         | ServerBody::Round { .. }
         | ServerBody::AttemptOutcome { .. }
         | ServerBody::Resume { .. }
-        | ServerBody::Lines { .. }
+        | ServerBody::Text { .. }
         | ServerBody::Changes { .. }
         | ServerBody::Help { .. }
         | ServerBody::Map { .. } => String::new(),

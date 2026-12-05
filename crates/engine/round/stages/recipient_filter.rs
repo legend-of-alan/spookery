@@ -3,10 +3,10 @@
 use crate::game::entity::component;
 use crate::game::pack_defs::entity;
 use crate::round;
-use crate::rules::view::visibility::{self, Recipient, RecipientLine, ViewerChanges};
+use crate::rules::view::visibility::{self, Recipient, RecipientText, ViewerChanges};
 
-/// Choose narrate lines and build each viewer's change summary.
-/// With no player present, only the GM gets a summary. Writes `changed_keys`, `lines` and `seen`
+/// Choose shown texts and build each viewer's change summary.
+/// With no player present, only the GM gets a summary. Writes `changed_keys`, `texts` and `seen`
 /// on `output`.
 pub(crate) fn run(round: &round::Round<'_>, output: &mut round::Output) {
     let (defs, world) = (round.defs, &round.world);
@@ -22,8 +22,8 @@ pub(crate) fn run(round: &round::Round<'_>, output: &mut round::Output) {
         };
         let for_actor =
             visibility::show_to(defs, world, &Recipient::Actor(id.clone()), changes, effects);
-        for text in for_actor.narrations {
-            output.lines.push(RecipientLine {
+        for text in for_actor.texts {
+            output.texts.push(RecipientText {
                 actor_id: id.clone(),
                 text,
             });

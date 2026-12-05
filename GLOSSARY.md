@@ -145,6 +145,10 @@ _Avoid_: audience
 Send a **message** to its **recipients**.
 _Avoid_: deliver, delivery
 
+**Show**:
+Put a rule's fixed text in front of the actors its `to` names. The client decides how to present it.
+_Avoid_: narrate, tell
+
 **Plain**:
 Unstyled output only, as in `spook play --plain`.
 

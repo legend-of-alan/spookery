@@ -6,7 +6,9 @@ use serde_json::Value;
 use spookery_engine::testing::roll;
 
 use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_meter};
-use spookery_engine::{self as engine, component, ecs, entity, Note, Presence, Reason, Save};
+use spookery_engine::{
+    self as engine, component, ecs, entity, Note, Presence, Reason, RecipientText, Save,
+};
 
 use super::host;
 use super::save::{open, read_flags};
@@ -528,7 +530,7 @@ fn bogus_appears_in_earlier_text(world: &mut World) {
     when:
       verb: tale
     do:
-      - narrate:
+      - show:
           to: self
           text: the bogus tale
 "#,
@@ -584,7 +586,7 @@ fn two_keys_in_one_line(world: &mut World, field: String, form: String) {
     let pack = copy_pack("docks", "rules-two");
     let (first, second) = match field.as_str() {
         "if" => ("has_item: { subject: self, id: knife }", "is: true }"),
-        "do" => ("narrate: { to: self, text: hi }", "value: true }"),
+        "do" => ("show: { to: self, text: hi }", "value: true }"),
         other => panic!("no {other} field"),
     };
     let (dash, indent) = if form == "list" {
@@ -899,7 +901,7 @@ fn the_verb_is_refused_before_the_round(world: &mut World) {
 }
 
 /// Harbormouse plays `line` claimed, keeping the pack's bytes from before. A queued line plays its
-/// round and keeps the lines it told, else `refusals` holds the refusal code.
+/// round and keeps the texts it showed, else `refusals` holds the refusal code.
 fn play_harbormouse_line(world: &mut World, line: &str) {
     let pack = world.pack.clone().unwrap();
     world.pack_files_before = host::read_files(&pack);
@@ -914,9 +916,9 @@ fn play_harbormouse_line(world: &mut World, line: &str) {
     let output = session
         .play(&presence, &last_round_at)
         .unwrap_or_else(|err| panic!("{line}: {err}"));
-    let lines = output.lines.into_iter();
-    world.told = lines
-        .map(|line| (line.actor_id.into(), line.text))
+    let texts = output.texts.into_iter();
+    world.shown_texts = texts
+        .map(|RecipientText { actor_id, text }| (actor_id.into(), text))
         .collect();
 }
 

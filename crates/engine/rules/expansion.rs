@@ -4,7 +4,7 @@ use crate::game::entity::component::{self, Position};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity;
 use crate::game::pack_defs::expr::Expr;
-use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, NarrateAudience, Rule};
+use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, Rule, ShowAudience};
 use crate::intent::Target;
 use crate::rules::context::Context;
 use crate::rules::effect::{self, Effect};
@@ -217,21 +217,21 @@ fn push_effects(
                 },
             ));
         }
-        EffectTemplate::Narrate { to, text } => {
+        EffectTemplate::Show { to, text } => {
             let to_ids = match to {
-                NarrateAudience::Here => world.list_actor_ids_at(context.resolve_actor_place_id()?),
-                NarrateAudience::Self_ => {
+                ShowAudience::Here => world.list_actor_ids_at(context.resolve_actor_place_id()?),
+                ShowAudience::Self_ => {
                     vec![pack_defs::grammar::Actor::Self_
                         .resolve_actor_id(context)?
                         .clone()]
                 }
-                NarrateAudience::Actors(ids) => ids.clone(),
-                NarrateAudience::Present => context.presence.actors_present.clone(),
+                ShowAudience::Actors(ids) => ids.clone(),
+                ShowAudience::Present => context.presence.actors_present.clone(),
             };
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
-                effect::Kind::Narrate {
+                effect::Kind::Show {
                     to_ids,
                     text: text.clone(),
                 },

@@ -247,7 +247,7 @@ pub(super) enum EffectYaml {
     Modifier(ModifierEffectYaml),
     Move(MoveYaml),
     Note(NoteYaml),
-    Narrate(NarrateYaml),
+    Show(ShowYaml),
     Memory(MemoryYaml),
     Item(ItemEffectYaml),
     Wield(WieldYaml),
@@ -304,7 +304,7 @@ pub(in crate::loader) struct NoteYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NarrateYaml {
+pub(super) struct ShowYaml {
     pub to: Option<String>,
     pub text: String,
 }

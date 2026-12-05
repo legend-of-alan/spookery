@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// The wire version the hello announces.
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 
 /// One message on a connection's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
@@ -136,8 +136,8 @@ pub enum ServerBody {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         notes: Vec<NoteView>,
     },
-    /// One narrate line, already the text to print.
-    Lines {
+    /// One text a rule shows this player. The client decides how to present it.
+    Text {
         text: String,
     },
     /// The changes one round showed `viewer`, in the order they happened.
@@ -384,7 +384,7 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"body":{"kind":"hello","version":12,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"body":{"kind":"hello","version":13,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
         let released = ServerMessage {
             body: ServerBody::Released,

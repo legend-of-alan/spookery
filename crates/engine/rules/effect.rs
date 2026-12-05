@@ -99,7 +99,7 @@ pub enum Kind {
         place_id: Option<PlaceId>,
         text: String,
     },
-    Narrate {
+    Show {
         #[serde(rename = "to")]
         to_ids: Vec<ActorId>,
         text: String,
@@ -215,7 +215,7 @@ impl Effect {
                 };
                 (world.get_mut::<Note>(&entity::Id::World)).leave(&note_id, note)
             }
-            Kind::Narrate { .. } => Ok(()),
+            Kind::Show { .. } => Ok(()),
         }
     }
 }
@@ -232,7 +232,7 @@ impl Kind {
             Kind::Memory { .. } => "memory",
             Kind::Flag { .. } => "flag",
             Kind::Note { .. } => "note",
-            Kind::Narrate { .. } => "narrate",
+            Kind::Show { .. } => "show",
         }
     }
 }

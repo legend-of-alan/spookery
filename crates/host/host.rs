@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use serde_json::{Map, Value};
 use spookery_engine::verification::rounds;
-use spookery_engine::{startup, ActorId, Presence, Reason, RecipientLine};
+use spookery_engine::{startup, ActorId, Presence, Reason, RecipientText};
 use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
@@ -463,7 +463,7 @@ impl Host {
     }
 
     /// The one order after rounds: a `round` to every claim, then each player's attempt
-    /// outcomes, resume, view and lines, then the digest, then the wake timer restarts.
+    /// outcomes, resume, view and texts, then the digest, then the wake timer restarts.
     fn notify_after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
         if outputs.is_empty() {
             return;
@@ -499,8 +499,8 @@ impl Host {
                 Err(code) => bodies.push(ServerBody::Refused(code.into())),
             }
             for output in outputs {
-                for text in list_narrate_lines(&output.lines, &actor_id) {
-                    bodies.push(ServerBody::Lines { text });
+                for text in list_viewer_texts(&output.texts, &actor_id) {
+                    bodies.push(ServerBody::Text { text });
                 }
                 for viewer_changes in &output.seen {
                     if viewer_changes.viewer_id == actor_id && !viewer_changes.changes.is_empty() {
@@ -557,14 +557,14 @@ fn try_parse_args<T: serde::de::DeserializeOwned>(args: &Map<String, Value>) -> 
     parse_args(Some(args)).ok()
 }
 
-fn list_narrate_lines(lines: &[RecipientLine], viewer_id: &ActorId) -> Vec<String> {
-    let mut out = Vec::new();
-    for line in lines {
-        if line.actor_id == *viewer_id && !out.contains(&line.text) {
-            out.push(line.text.clone());
+fn list_viewer_texts(texts: &[RecipientText], viewer_id: &ActorId) -> Vec<String> {
+    let mut texts_for_viewer = Vec::new();
+    for RecipientText { actor_id, text } in texts {
+        if actor_id == viewer_id && !texts_for_viewer.contains(text) {
+            texts_for_viewer.push(text.clone());
         }
     }
-    out
+    texts_for_viewer
 }
 
 fn build_resume_and_view(

@@ -18,7 +18,7 @@ rules:
           of: world
           id: passage
           value: true
-      - narrate:
+      - show:
           to: self
           text: Briar steps aside.
 ---

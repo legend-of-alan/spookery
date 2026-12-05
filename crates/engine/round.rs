@@ -14,7 +14,7 @@ use crate::intent::Intent;
 use crate::rules::effect::Effect;
 use crate::rules::roll;
 use crate::rules::travel;
-use crate::rules::view::visibility::{RecipientLine, ViewerChanges};
+use crate::rules::view::visibility::{RecipientText, ViewerChanges};
 use crate::store::writer;
 use crate::Reason;
 
@@ -30,12 +30,12 @@ pub(crate) struct Round<'r> {
 }
 
 /// What one round showed. Returned from the engine's round to the host, which sends it on
-/// to players, the GM and the digest. `lines` and `seen` are empty when no player was present.
+/// to players, the GM and the digest. `texts` and `seen` are empty when no player was present.
 pub struct Output {
     pub reports: Vec<roll::Report>,
     pub dice: Vec<String>,
     pub changed_keys: Vec<String>,
-    pub lines: Vec<RecipientLine>,
+    pub texts: Vec<RecipientText>,
     pub seen: Vec<ViewerChanges>,
     pub(crate) effects: Vec<Effect>,
     /// Set when this round wrote the journal.

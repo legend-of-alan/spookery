@@ -91,7 +91,7 @@ pub struct World {
     pub(crate) gm: Option<support::Process>,
     pub summary: Vec<String>,
     pub seen: Vec<(String, Vec<String>)>,
-    pub told: Vec<(String, String)>,
+    pub shown_texts: Vec<(String, String)>,
     pub live: Option<host::Host>,
     pub children: Vec<Child>,
     pub listeners: Vec<TcpListener>,

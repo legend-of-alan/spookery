@@ -471,7 +471,7 @@ fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
           total: 1d20 + target.constitution
           success_at: 12
           success:
-            - narrate:
+            - show:
                 to: here
                 text: The poison burns, then fades.
           miss:

@@ -56,7 +56,7 @@ Feature: Rules live with their scope
   Scenario: A cast member's rule is at hand while they share the place
     Given briar's cast file holds a verb "ask" that targets an actor and sets the world flag passage, and Mira's door note is not due
     When harbormouse, in the yard with briar, plays ask briar
-    Then "harbormouse" is told "Briar steps aside."
+    Then "harbormouse" is shown "Briar steps aside."
     And the world has flag passage
 
   Scenario: A cast member's rule needs its cast member named

@@ -84,11 +84,11 @@ pub(crate) fn migrate_and_play(world: &mut World, intents: Vec<spookery::protoco
     keep(world, played);
 }
 
-/// Add a round's change keys and lines to what the GM and each viewer have seen so far.
+/// Add a round's change keys and texts to what the GM and each viewer have seen so far.
 fn keep(world: &mut World, played: PlayedRound) {
     world.summary.extend(played.changed_keys);
     world.seen.extend(played.seen);
-    world.told.extend(played.lines);
+    world.shown_texts.extend(played.shown_texts);
 }
 
 pub(crate) async fn run_check(world: &mut World) {
@@ -402,14 +402,14 @@ fn add_morning(of: &str) -> String {
     )
 }
 
-#[given(expr = "that rule narrates {string} and adds 1 to meter morning of {string}")]
-fn the_dawn_rule_narrates(world: &mut World, text: String, of: String) {
-    let narrate = format!(
-        "      - narrate:
+#[given(expr = "that rule shows {string} and adds 1 to meter morning of {string}")]
+fn the_dawn_rule_shows(world: &mut World, text: String, of: String) {
+    let show = format!(
+        "      - show:
           text: {text}
 "
     );
-    add_to_dawn_rule(find_pack(world), &(narrate + &add_morning(&of)));
+    add_to_dawn_rule(find_pack(world), &(show + &add_morning(&of)));
 }
 
 #[given(
@@ -463,15 +463,15 @@ fn a_habit_adds_to_dawn(world: &mut World, of: String) {
     migrate_and_play(world, Vec::new());
 }
 
-#[then(expr = "rowan and nell each see {string} once")]
-fn rowan_and_nell_each_see_once(world: &mut World, text: String) {
+#[then(expr = "rowan and nell are each shown {string} once")]
+fn rowan_and_nell_are_each_shown_once(world: &mut World, text: String) {
     for viewer in ["rowan", "nell"] {
-        let seen = world
-            .told
+        let shown_count = world
+            .shown_texts
             .iter()
-            .filter(|(to, line)| to == viewer && line == &text)
+            .filter(|(viewer_id, shown)| viewer_id == viewer && shown == &text)
             .count();
-        assert_eq!(seen, 1, "{viewer}: {:?}", world.told);
+        assert_eq!(shown_count, 1, "{viewer}: {:?}", world.shown_texts);
     }
 }
 
