@@ -1,6 +1,5 @@
 //! Engine output as message bodies. The one place a `protocol::Refusal` is built.
 
-use super::claims::Claim;
 use crate::protocol::{
     self, CommitBody, HostStatus, PackSummary, QueuedVerb, Roll, ServerBody, Speech, StatusPresence,
 };
@@ -27,29 +26,6 @@ pub(super) fn build_speech(tape: &tape::Record, gm: bool) -> Speech {
             Vec::new()
         },
         text: tape.text.clone(),
-    }
-}
-
-/// The reply to a claim: the PC, its token, the round and tick of `now`, `scrollback`, and the
-/// messages `claim` kept after `last_seq`.
-pub(super) fn build_claim_reply(
-    now: &engine::ecs::World<engine::Save>,
-    claim: &Claim,
-    scrollback: &[tape::Record],
-    last_seq: u64,
-) -> ServerBody {
-    let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq);
-    ServerBody::Claimed {
-        actor_id: claim.actor_id.to_string(),
-        token: claim.token.clone(),
-        round_index: now.round_index,
-        world_time: now.world_time,
-        scrollback: scrollback
-            .iter()
-            .map(|tape| build_speech(tape, false))
-            .collect(),
-        missed_messages,
-        is_missed_truncated,
     }
 }
 
