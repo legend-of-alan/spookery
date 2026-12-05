@@ -23,6 +23,9 @@ pub(super) const BURST: u64 = 10;
 /// Messages queued toward one socket before that socket is dropped.
 pub(super) const OUTBOUND_MESSAGE_CAP: usize = 256;
 
+/// The most PCs players may claim at once. A pack may define more PCs than this.
+pub(super) const PLAYER_CAP: usize = 3;
+
 /// How many messages a claim keeps for a reconnect. Older ones are dropped, and the
 /// `claimed` reply says `is_missed_truncated`.
 pub(super) const MISSED_MESSAGE_CAP: usize = 256;

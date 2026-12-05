@@ -8,12 +8,9 @@ use spookery_engine::{self as engine, tape, ActorId, Presence, Reason};
 
 use super::{build_resume_and_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
-use crate::limits::MISSED_MESSAGE_CAP;
+use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP};
 use crate::message_body;
 use crate::protocol::{ClaimArgs, ServerBody, ServerMessage};
-
-/// The host's cap. A pack may define more PCs than this.
-const MAX_PLAYERS: usize = 3;
 
 /// The one owner of who is connected and who holds a claim. Rounds and readers take
 /// `build_presence()`.
@@ -22,7 +19,7 @@ pub(super) struct Claims {
     pub(super) connections: Vec<Connection>,
     /// The connection that holds the GM claim.
     pub(super) gm_conn_id: Option<ConnId>,
-    /// Each held claim, oldest first. At most three, so a scan finds one.
+    /// Each held claim, oldest first. At most `PLAYER_CAP`, so a scan finds one.
     pub(super) pc_claims: Vec<Claim>,
 }
 
@@ -166,7 +163,7 @@ impl Host {
     /// heard before.
     fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, ServerBody), Reason> {
         let presence = self.claims.build_presence();
-        if presence.actors_present.len() >= MAX_PLAYERS {
+        if presence.actors_present.len() >= PLAYER_CAP {
             return Err(Reason::SessionFull);
         }
         let actor_id = self.session.resolve_pc(text)?.ok_or(Reason::Schema)?;
