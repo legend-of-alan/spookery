@@ -1,6 +1,8 @@
 //! The host, the one owner of the session and its claims: connections, commands, say and rounds.
 //! Every message it sends but a hello takes the next `seq` from its one counter.
 
+mod claims;
+mod dispatch;
 mod verification;
 
 use std::collections::BTreeMap;
@@ -9,22 +11,19 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use serde_json::{Map, Value};
 use spookery_engine::verification::rounds;
-use spookery_engine::{startup, tape, ActorId, Presence, Reason, RecipientLine};
+use spookery_engine::{startup, ActorId, Presence, Reason, RecipientLine};
 use tokio::sync::{oneshot, watch};
 
-use super::claims::{Claim, Claims};
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
 use super::message_body;
 use super::wake_timer;
 use super::Error;
 use crate::protocol::{
-    is_built_in, parse_args, Audience, ClaimArgs, ClientBody, ClientMessage, NoArgs, Role, SayArgs,
+    is_built_in, parse_args, Audience, ClientBody, ClientMessage, NoArgs, Role, SayArgs,
     ServerBody, ServerMessage, VerbArgs, COMMANDS, VERSION,
 };
-
-/// The host's cap. A pack may define more PCs than this.
-const MAX_PLAYER_CLAIMS: usize = 3;
+use claims::Claims;
 
 /// Commit a queued round, then fast-forward while every claimed PC is busy.
 /// An empty queue only fast-forwards.
@@ -216,7 +215,8 @@ impl Host {
         {
             tracing::debug!(conn_id = %conn_id, code = Reason::SessionFull.as_str(), "GM claim refused");
             let seq = self.next_seq();
-            let refused = stamp_message(seq, None, ServerBody::Refused(Reason::SessionFull.into()));
+            let refused =
+                dispatch::stamp_message(seq, None, ServerBody::Refused(Reason::SessionFull.into()));
             return Err(Box::new(refused));
         }
         if role == Role::Gm {
@@ -355,93 +355,6 @@ impl Host {
         self.reply(conn_id, id, body);
     }
 
-    /// A claim takes a free PC, or by its token takes back one this player held. The reply
-    /// is `claimed`, then a resume and a view.
-    fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
-        let claim_args =
-            try_parse_args::<ClaimArgs>(args).filter(|_| self.claims.get_claim(conn_id).is_none());
-        let fresh = matches!(claim_args, Some(ClaimArgs::Actor { .. }));
-        let taken = match claim_args {
-            Some(ClaimArgs::Actor { actor_id }) => self.claim_free_pc(&actor_id),
-            Some(ClaimArgs::Token { token, last_seq }) => self.claim_by_token(&token, last_seq),
-            None => Err(Reason::Schema),
-        };
-        let (token, actor_id, claim_reply) = match taken {
-            Ok(taken) => taken,
-            Err(code) => return self.reply(conn_id, id, ServerBody::Refused(code.into())),
-        };
-        let [resume, view] =
-            match build_resume_and_view(&self.session, &self.claims.build_presence(), &actor_id) {
-                Ok(bodies) => bodies,
-                Err(code) => {
-                    if fresh {
-                        self.claims.pc_claims.retain(|claim| claim.token != token);
-                    }
-                    return self.reply(conn_id, id, ServerBody::Refused(code.into()));
-                }
-            };
-        self.reply(conn_id, id, claim_reply);
-        tracing::info!(conn_id = %conn_id, actor_id = %actor_id, by_token = !fresh, "PC claimed");
-        if let Some(claim) = self.claims.get_actor_claim_mut(&actor_id) {
-            claim.conn_id = Some(conn_id);
-        }
-        self.notify(conn_id, resume);
-        self.notify(conn_id, view);
-        if fresh {
-            self.announce_presence();
-        }
-    }
-
-    /// A new claim on a free PC, named by id or name, under a new token, with the speech this PC
-    /// heard before.
-    fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, ServerBody), Reason> {
-        let presence = self.claims.build_presence();
-        if presence.actors_present.len() >= MAX_PLAYER_CLAIMS {
-            return Err(Reason::SessionFull);
-        }
-        let actor_id = self.session.resolve_pc(text)?.ok_or(Reason::Schema)?;
-        if presence.actors_present.contains(&actor_id) {
-            return Err(Reason::PcTaken);
-        }
-        let scrollback = self.session.read_player_scrollback(&actor_id)?;
-        let claim = Claim::new(uuid::Uuid::new_v4().simple().to_string(), actor_id.clone());
-        let claim_reply =
-            message_body::build_claim_reply(self.session.world(), &claim, &scrollback, 0);
-        let token = claim.token.clone();
-        self.claims.pc_claims.push(claim);
-        Ok((token, actor_id, claim_reply))
-    }
-
-    /// The held claim `token` names, with what was sent to it after `last_seq`. A connection
-    /// that still drives it lets go.
-    fn claim_by_token(
-        &mut self,
-        token: &str,
-        last_seq: u64,
-    ) -> Result<(String, ActorId, ServerBody), Reason> {
-        let claim = self
-            .claims
-            .pc_claims
-            .iter_mut()
-            .find(|claim| claim.token == token)
-            .ok_or(Reason::UnknownId)?;
-        claim.conn_id = None;
-        let claim_reply =
-            message_body::build_claim_reply(self.session.world(), claim, &[], last_seq);
-        Ok((token.to_string(), claim.actor_id.clone(), claim_reply))
-    }
-
-    fn release_claim(&mut self, conn_id: ConnId, id: Option<String>) {
-        if let Some(claim) = self.claims.get_claim(conn_id) {
-            tracing::info!(conn_id = %conn_id, actor_id = %claim.actor_id, "PC released");
-        }
-        self.claims
-            .pc_claims
-            .retain(|claim| claim.conn_id != Some(conn_id));
-        self.reply(conn_id, id, ServerBody::Released);
-        self.announce_presence();
-    }
-
     fn say_as_player(
         &mut self,
         conn_id: ConnId,
@@ -495,8 +408,8 @@ impl Host {
             };
         if let Some(gm_conn_id) = gm_conn_id {
             let seq = self.next_seq();
-            self.send_to_pc(actor_id, stamp_message(seq, id, reply.clone()));
-            return self.send(gm_conn_id, stamp_message(seq, None, reply));
+            self.send_to_pc(actor_id, dispatch::stamp_message(seq, id, reply.clone()));
+            return self.send(gm_conn_id, dispatch::stamp_message(seq, None, reply));
         }
         match commit_then_fast_forward(&mut self.session, &presence) {
             Ok(outputs) => {
@@ -567,7 +480,7 @@ impl Host {
                 round_index: commit.round_index,
                 world_time: commit.world_time,
             };
-            let round = stamp_message(seq, None, body);
+            let round = dispatch::stamp_message(seq, None, body);
             for actor_id in &players {
                 self.send_to_pc(actor_id, round.clone());
             }
@@ -617,132 +530,6 @@ impl Host {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    /// The one speech path: the host's tape line, then one `say` with one `seq` to the GM and
-    /// to each player who hears it. The sender's copy is its reply.
-    fn notify_recipients(
-        &mut self,
-        speech: &tape::Record,
-        sender: Option<(ConnId, Option<String>)>,
-    ) {
-        let _ = writeln!(self.out, "{}", tape::emit(speech));
-        let _ = self.out.flush();
-        let seq = self.next_seq();
-        let (sender_conn_id, id) = sender.unzip();
-        let id = id.flatten();
-        let reply_to = |conn_id: ConnId| {
-            (sender_conn_id == Some(conn_id))
-                .then(|| id.clone())
-                .flatten()
-        };
-        let recipients: Vec<(ActorId, Option<ConnId>)> = self
-            .claims
-            .pc_claims
-            .iter()
-            .filter(|claim| {
-                speech.recipient_ids.iter().any(|id| claim.actor_id == **id)
-                    || claim
-                        .conn_id
-                        .is_some_and(|conn_id| sender_conn_id == Some(conn_id))
-            })
-            .map(|claim| (claim.actor_id.clone(), claim.conn_id))
-            .collect();
-        if let Some(gm_conn_id) = self.claims.gm_conn_id {
-            let body = ServerBody::Say(message_body::build_speech(speech, true));
-            self.send(gm_conn_id, stamp_message(seq, reply_to(gm_conn_id), body));
-        }
-        for (actor_id, conn_id) in recipients {
-            let body = ServerBody::Say(message_body::build_speech(speech, false));
-            let message = stamp_message(seq, conn_id.and_then(reply_to), body);
-            self.send_to_pc(&actor_id, message);
-        }
-    }
-
-    /// Tells the GM who is present now, and the host.
-    fn announce_presence(&mut self) {
-        if let Some(gm_conn_id) = self.claims.gm_conn_id {
-            let seq = self.next_seq();
-            let body = ServerBody::Presence {
-                actors_present: self
-                    .claims
-                    .build_presence()
-                    .actors_present
-                    .into_iter()
-                    .map(String::from)
-                    .collect(),
-            };
-            self.send(gm_conn_id, stamp_message(seq, None, body));
-        }
-        self.write_digest(&[]);
-    }
-
-    /// The next `seq`.
-    fn next_seq(&mut self) -> u64 {
-        self.seq += 1;
-        self.seq
-    }
-
-    /// The reply to the message `id` named. One to a connection that drives a claim goes
-    /// to that PC.
-    fn reply(&mut self, conn_id: ConnId, id: Option<String>, body: ServerBody) {
-        if let ServerBody::Refused(refused) = &body {
-            tracing::debug!(conn_id = %conn_id, code = refused.code.as_str(), "refused");
-        }
-        let seq = self.next_seq();
-        let message = stamp_message(seq, id, body);
-        match self
-            .claims
-            .get_claim(conn_id)
-            .map(|claim| claim.actor_id.clone())
-        {
-            Some(actor_id) => self.send_to_pc(&actor_id, message),
-            None => self.send(conn_id, message),
-        }
-    }
-
-    /// A message that answers nothing.
-    fn notify(&mut self, conn_id: ConnId, body: ServerBody) {
-        self.reply(conn_id, None, body);
-    }
-
-    /// A message that answers nothing, to a PC.
-    fn notify_pc(&mut self, actor_id: &ActorId, body: ServerBody) {
-        let seq = self.next_seq();
-        self.send_to_pc(actor_id, stamp_message(seq, None, body));
-    }
-
-    /// Keeps the message on the PC's claim for a reconnect, and sends it if a connection
-    /// drives that claim.
-    fn send_to_pc(&mut self, actor_id: &ActorId, message: ServerMessage) {
-        let Some(claim) = self.claims.get_actor_claim_mut(actor_id) else {
-            return;
-        };
-        claim.keep(&message);
-        if let Some(conn_id) = claim.conn_id {
-            self.send(conn_id, message);
-        }
-    }
-
-    /// A message to an MCP tool call's connection goes in that call's result. A full or
-    /// closed queue drops that connection. The host does not wait.
-    fn send(&mut self, conn_id: ConnId, message: ServerMessage) {
-        if let Some((_, messages)) = self
-            .tool_call
-            .as_mut()
-            .filter(|(tool_call_conn_id, _)| *tool_call_conn_id == conn_id)
-        {
-            return messages.push(message);
-        }
-        let bytes = message.to_text().into_bytes();
-        if self
-            .claims
-            .get_connection(conn_id)
-            .is_some_and(|connection| !connection.out.send(bytes))
-        {
-            tracing::debug!(conn_id = %conn_id, "outbound queue full or closed");
-            self.drop_connection(conn_id);
-        }
-    }
-
     /// Drops a connection. Dropping it cancels its socket. A claim it drove is held
     /// for its token, and a GM claim it held is released.
     fn drop_connection(&mut self, conn_id: ConnId) {
@@ -762,15 +549,6 @@ impl Host {
             let _ = self.out.write_all(text.as_bytes());
             let _ = self.out.flush();
         }
-    }
-}
-
-fn stamp_message(seq: u64, reply_to: Option<String>, body: ServerBody) -> ServerMessage {
-    ServerMessage {
-        id: None,
-        seq: Some(seq),
-        reply_to,
-        body,
     }
 }
 
