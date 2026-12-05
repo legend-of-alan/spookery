@@ -229,22 +229,23 @@ mod tests {
     use crate::testing;
 
     #[test]
-    fn a_header_matches_a_full_serialize_and_diffs_against_the_last_header() {
+    fn a_built_header_matches_the_serialized_save_and_diffs_against_the_last_header() {
         let (_, mut save) = testing::load_docks();
         let mut last_header = Rows::new();
         for seed in ["", "chosen"] {
             save.seed = seed.to_string();
-            (_, last_header) = build(&save, &BTreeSet::new(), &Rows::new()).unwrap();
+            let (_, header) = build(&save, &BTreeSet::new(), &Rows::new()).unwrap();
             let serialized = serde_json::to_value(&save).unwrap();
             let full_header: Rows = (serialized.as_object().unwrap().iter())
                 .filter(|(_, value)| !value.is_object() && !value.is_array())
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect();
-            assert_eq!(last_header, full_header);
+            assert_eq!(header, full_header);
+            last_header = header;
         }
         save.round_index += 1;
         let (diff, _) = build(&save, &BTreeSet::new(), &last_header).unwrap();
-        let round_index = ("round_index".to_string(), save.round_index.into());
-        assert_eq!(diff.rows, Rows::from([round_index]));
+        let round_index_row = ("round_index".to_string(), save.round_index.into());
+        assert_eq!(diff.rows, Rows::from([round_index_row]));
     }
 }

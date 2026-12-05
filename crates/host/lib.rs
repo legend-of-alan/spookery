@@ -44,7 +44,7 @@ pub struct Config {
     pub out: Box<dyn Write + Send>,
     /// The divergence the verification that opened the pack found. The host reports it on `out`
     /// first, and not again.
-    pub open_divergence: Option<spookery_engine::Divergence>,
+    pub resume_divergence: Option<spookery_engine::Divergence>,
 }
 
 impl Config {
@@ -54,7 +54,7 @@ impl Config {
             mcp_addr: None,
             first_message_timeout: limits::FIRST_MESSAGE_TIMEOUT,
             out: Box::new(io::sink()),
-            open_divergence: None,
+            resume_divergence: None,
         }
     }
 }
@@ -96,7 +96,7 @@ pub async fn serve(
     }
     let mut host_task = tokio::task::spawn_blocking(move || {
         let mut host = Host::new(session, wake_timer_restart_tx, config.out);
-        if let Some(divergence) = config.open_divergence {
+        if let Some(divergence) = config.resume_divergence {
             host.report_divergence(divergence);
         }
         host.run(rx)

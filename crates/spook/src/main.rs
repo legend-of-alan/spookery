@@ -156,7 +156,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         Command::Run { pack, mcp_addr } => {
             let mcp_addr = parse_mcp_addr(mcp_addr)?;
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let (session, open_divergence) =
+            let (session, resume_divergence) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
             if let Some(path) = &log_path {
                 eprintln!("logging to {}", path.display());
@@ -164,7 +164,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let mut config = spookery_host::Config::new(addr);
             config.mcp_addr = mcp_addr;
             config.out = Box::new(std::io::stdout());
-            config.open_divergence = open_divergence;
+            config.resume_divergence = resume_divergence;
             let interrupt = tokio::spawn(wait_for_interrupt());
             let shutdown = async {
                 if let Err(err) = interrupt
@@ -213,9 +213,9 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         #[cfg(feature = "host")]
         Command::Round { pack } => {
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let (mut session, open_divergence) =
+            let (mut session, resume_divergence) =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
-            if let Some(divergence) = &open_divergence {
+            if let Some(divergence) = &resume_divergence {
                 println!("{}", divergence.render_live_report());
             }
             let last_round_at = session.world().last_round_at.clone();
@@ -223,7 +223,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             (session.play(&presence, &last_round_at)).map_err(|e| e.to_string())?;
             let close_divergence = spookery_engine::startup::close(&mut session)
                 .map_err(|e| e.to_string())?
-                .filter(|found| Some(found) != open_divergence.as_ref());
+                .filter(|found| Some(found) != resume_divergence.as_ref());
             if let Some(divergence) = close_divergence {
                 println!("{}", divergence.render_live_report());
             }
