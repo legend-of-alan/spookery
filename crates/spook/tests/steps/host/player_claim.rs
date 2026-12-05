@@ -186,7 +186,7 @@ pub(crate) async fn release_actor(world: &mut World, actor_id: &str) {
     player.connection.wait_reply(&id).await;
 }
 
-/// A new player connection claims `actor`. Returns the claim's reply line.
+/// A new player connection claims `actor_id`. Returns the claim's reply line.
 pub(crate) async fn claim(world: &World, actor_id: &str) -> String {
     let connection = Connection::open(find_live(world).game_port, "player").await;
     let id = connection.send("claim", json!({ "actor": actor_id }));

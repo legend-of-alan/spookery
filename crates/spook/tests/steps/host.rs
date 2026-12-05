@@ -7,6 +7,9 @@ mod connection;
 #[path = "host/gm_claim.rs"]
 mod gm_claim;
 
+#[path = "host/journal.rs"]
+mod journal;
+
 #[path = "host/player_claim.rs"]
 mod player_claim;
 
@@ -30,6 +33,7 @@ use crate::World;
 pub(crate) use child::*;
 pub(crate) use connection::*;
 pub(crate) use gm_claim::*;
+pub(crate) use journal::*;
 pub(crate) use player_claim::*;
 pub(crate) use serve_thread::*;
 pub(crate) use waits::*;
@@ -44,7 +48,7 @@ pub struct Host {
     pub unclaimed: Option<Connection>,
     /// The GM client that called `release` and has not been dropped.
     pub(crate) closed_gm: Option<GmClient>,
-    /// Set when `read_presence` opened a GM only to read claims.
+    /// Set when `call_status` opened a GM only to read claims.
     pub gm_probe: bool,
     pub mcp_port: u16,
     pub gm_text: Arc<Mutex<String>>,
@@ -117,6 +121,18 @@ pub(crate) fn read_stdout(world: &World) -> String {
         .unwrap_or_default()
 }
 
+pub(crate) async fn wait_until(world: &World, want: &str, done: impl Fn(&str) -> bool) -> String {
+    poll_until(want, async || {
+        let text = read_stdout(world);
+        if done(&text) {
+            Ok(text)
+        } else {
+            Err(text)
+        }
+    })
+    .await
+}
+
 pub(crate) fn find_pack(world: &World) -> &Path {
     world
         .pack
@@ -160,29 +176,6 @@ pub(crate) fn append_gm_notes(pack: &Path, notes: &str) {
     )
     .unwrap();
     spookery_engine::testing::match_save_to_pack(pack);
-}
-
-/// The actors whose player `wait` is in that round.
-pub(crate) fn list_player_waits(pack: &Path, key: &str) -> Vec<String> {
-    let text = spookery_engine::testing::journal::read_line_text(pack, key)
-        .unwrap_or_else(|err| panic!("read {key}: {}", err.detail));
-    let line: Value =
-        serde_json::from_str(text.trim_end()).unwrap_or_else(|err| panic!("{key}: {err}"));
-    let rounds = line["rounds"]
-        .as_array()
-        .unwrap_or_else(|| panic!("rounds"));
-    rounds.last().unwrap_or_else(|| panic!("no round"))["intents"]
-        .as_array()
-        .unwrap_or_else(|| panic!("intents"))
-        .iter()
-        .filter(|intent| intent["verb"] == "wait" && intent["source"] == "player")
-        .map(|intent| {
-            intent["actor"]
-                .as_str()
-                .unwrap_or_else(|| panic!("actor"))
-                .to_string()
-        })
-        .collect()
 }
 
 /// The command a typed line names and its arguments, as `spook play` sends it: `say <text>`

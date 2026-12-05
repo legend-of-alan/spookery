@@ -7,7 +7,7 @@ use spookery::protocol::ClientMessage;
 use tungstenite::protocol::Role;
 use tungstenite::{Message, WebSocket};
 
-use super::poll_until;
+use super::{poll_until, push_line};
 use crate::support;
 
 /// One WebSocket connection to the game port's `/player` or `/gm`. A reader thread
@@ -56,7 +56,7 @@ impl Connection {
             .unwrap_or_else(|err| panic!("{endpoint} connection: {err}"));
         let text = Arc::new(Mutex::new(String::new()));
         let closed = Arc::new(AtomicBool::new(false));
-        let (slot, ended) = (Arc::clone(&text), Arc::clone(&closed));
+        let (reader_text, reader_closed) = (Arc::clone(&text), Arc::clone(&closed));
         let writer = Mutex::new(WebSocket::from_raw_socket(writer, Role::Client, None));
         if !start_reader {
             return Self {
@@ -70,12 +70,12 @@ impl Connection {
         std::thread::spawn(move || {
             loop {
                 match reader.read() {
-                    Ok(Message::Text(line)) => push_line(&slot, &line),
+                    Ok(Message::Text(line)) => push_line(&reader_text, &line),
                     Ok(Message::Close(_)) | Err(_) => break,
                     Ok(_) => {}
                 }
             }
-            ended.store(true, Ordering::SeqCst);
+            reader_closed.store(true, Ordering::SeqCst);
         });
         Self {
             writer,
@@ -133,13 +133,5 @@ impl Connection {
                 .ok_or(text)
         })
         .await
-    }
-}
-
-pub(super) fn push_line(slot: &Arc<Mutex<String>>, line: &str) {
-    let mut text = slot.lock().unwrap_or_else(|err| err.into_inner());
-    text.push_str(line);
-    if !line.ends_with('\n') {
-        text.push('\n');
     }
 }

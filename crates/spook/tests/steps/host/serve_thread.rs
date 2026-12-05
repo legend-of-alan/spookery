@@ -12,9 +12,8 @@ use crate::World;
 /// reply once it has moved.
 pub(crate) type Advance = (Duration, tokio::sync::oneshot::Sender<()>);
 
-/// `serve` on its own thread, on a current-thread runtime whose clock starts
-/// paused. The host's blocking task keeps tokio from auto-advancing, so
-/// paused time moves only on `advance`.
+/// `serve` on its own thread, on a current-thread runtime whose clock starts paused and
+/// moves only on `advance`.
 pub struct InProcess {
     pub stdout: Arc<Mutex<String>>,
     pub stderr: Arc<Mutex<String>>,
@@ -47,7 +46,7 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
     config.out = Box::new(out_writer);
     let (advance, mut advances) = tokio::sync::mpsc::unbounded_channel::<Advance>();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-    let failed = Arc::clone(&stderr);
+    let thread_stderr = Arc::clone(&stderr);
     let thread = std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -65,7 +64,10 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
                 let _ = stopped.await;
             };
             if let Err(err) = spookery_host::serve(opened, config, shutdown).await {
-                failed.lock().unwrap().push_str(&format!("serve: {err}\n"));
+                thread_stderr
+                    .lock()
+                    .unwrap()
+                    .push_str(&format!("serve: {err}\n"));
             }
         });
     });

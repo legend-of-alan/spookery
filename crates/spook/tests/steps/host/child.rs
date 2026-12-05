@@ -40,18 +40,10 @@ pub(crate) async fn run_with_flags(
     flags: &[&str],
 ) -> (u16, u16) {
     drop(world.live.take());
-    let addrs = wait_addrs(spawn(dir, pack, flags)).await;
-    let ports = (addrs.game.port(), addrs.mcp_addr.port());
-    attach(world, pack, addrs.game, addrs.mcp_addr).process = Some(addrs.process);
+    let running = wait_addrs(spawn(dir, pack, flags)).await;
+    let ports = (running.game.port(), running.mcp_addr.port());
+    attach(world, pack, running.game, running.mcp_addr).process = Some(running.process);
     ports
-}
-
-/// The listening line `spook run` wrote, as the addresses it bound.
-pub(crate) fn parse_addrs(stdout: &str) -> (SocketAddr, SocketAddr) {
-    stdout
-        .lines()
-        .find_map(parse_addrs_line)
-        .unwrap_or_else(|| panic!("no listening line\n{stdout}"))
 }
 
 /// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`.
@@ -173,6 +165,14 @@ fn find_addrs(buf: &[u8]) -> Option<(SocketAddr, SocketAddr)> {
     let end = buf.iter().rposition(|byte| *byte == b'\n')? + 1;
     let text = std::str::from_utf8(&buf[..end]).unwrap_or_else(|err| panic!("stdout: {err}"));
     text.lines().find_map(parse_addrs_line)
+}
+
+/// The listening line `spook run` wrote, as the addresses it bound.
+pub(crate) fn parse_addrs(stdout: &str) -> (SocketAddr, SocketAddr) {
+    stdout
+        .lines()
+        .find_map(parse_addrs_line)
+        .unwrap_or_else(|| panic!("no listening line\n{stdout}"))
 }
 
 fn parse_addrs_line(line: &str) -> Option<(SocketAddr, SocketAddr)> {

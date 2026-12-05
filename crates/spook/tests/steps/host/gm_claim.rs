@@ -96,7 +96,7 @@ pub(crate) fn drain_gm_text(world: &mut World) -> String {
     support::read_text(&live.gm_text)
 }
 
-/// `release` answers after the claim is free. Dropping the socket does not.
+/// Sends `release` and returns its reply once the GM claim is free.
 pub(crate) async fn release_gm(world: &mut World) -> String {
     send_gm_release(world, false).await
 }
