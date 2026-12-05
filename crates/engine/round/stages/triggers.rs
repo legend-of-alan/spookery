@@ -58,7 +58,7 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
 /// stay.
 pub(crate) fn take_changes(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> Vec<Change> {
     let mut net = BTreeMap::new();
-    let mut replaced_meters: BTreeMap<_, Option<Option<Meter>>> = BTreeMap::new();
+    let mut meters_to_read: BTreeMap<_, Option<Option<Meter>>> = BTreeMap::new();
     let mut replaced_modifiers = BTreeMap::new();
     for report in world.take_reports() {
         match report {
@@ -69,7 +69,7 @@ pub(crate) fn take_changes(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -
                 Entry::Occupied(mut entry) => entry.get_mut().after = change.after,
             },
             change::Report::Meter(key, row) => {
-                replaced_meters.entry(key).or_default().get_or_insert(row);
+                meters_to_read.entry(key).or_default().get_or_insert(row);
             }
             change::Report::Modifier(key, previous) => {
                 replaced_modifiers.entry(key).or_insert(previous);
@@ -77,23 +77,23 @@ pub(crate) fn take_changes(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -
             change::Report::Memory(_) => {}
         }
     }
+    let build_value =
+        |modifier: Option<&Modifier>| modifier.map(component::modifier::build_change_value);
     for (modifier_key, previous) in &replaced_modifiers {
         let entity_id = &modifier_key.entity_id;
         let entry_id = modifier_key.entry_id.as_deref().unwrap_or_default();
         let current = world.reader().get::<Modifier>(entity_id).get(entry_id);
         if let Some(modifier) = previous.as_ref().or(current) {
             let meter_key = change::Key::new(Meter::ID, entity_id, Some(&modifier.meter_id));
-            replaced_meters.entry(meter_key).or_default();
+            meters_to_read.entry(meter_key).or_default();
         }
-        let build_value =
-            |modifier: Option<&Modifier>| modifier.map(component::modifier::build_change_value);
         let (before, after) = (build_value(previous.as_ref()), build_value(current));
         net.insert(
             modifier_key.clone(),
             Change::new(modifier_key.clone(), before, after),
         );
     }
-    for (key, row) in replaced_meters {
+    for (key, row) in meters_to_read {
         let change = build_meter_change(defs, world, key.clone(), row, &replaced_modifiers);
         net.insert(key, change);
     }

@@ -65,12 +65,12 @@ fn hit_rowan(world: &mut World, verbs: &[(&str, &str)]) {
         .map(|(n, (actor, verb))| build_intent(&format!("hit-{n}"), actor, verb, Some("rowan")))
         .collect();
     let played = play_round(world, &pack, intents);
-    keep_round(world, played);
+    keep_seen_changes(world, played);
 }
 
 /// Keep the keys the GM and each player saw change in `played`, and rowan's vigor before and
 /// after it as rowan reads it.
-fn keep_round(world: &mut World, played: PlayedRound) {
+fn keep_seen_changes(world: &mut World, played: PlayedRound) {
     let rowan_vigor = (played.changes.iter())
         .filter(|(viewer, _)| viewer == "rowan")
         .flat_map(|(_, changes)| changes)
@@ -249,7 +249,7 @@ fn ticks_pass(world: &mut World, id: String, ticks: u64) {
     let left = read_stacks(&pack, &id).len();
     assert_eq!(left, stack_count, "it expired a round early");
     let played = play_round(world, &pack, Vec::new());
-    keep_round(world, played);
+    keep_seen_changes(world, played);
 }
 
 #[given(regex = r"^the (\w+) verb applies (\w+) (-?\d+) for (\d+) ticks$")]
@@ -510,7 +510,7 @@ fn rowan_pays_one_vigor(world: &mut World) {
         &pack,
         vec![build_intent("brace", "rowan", "brace", None)],
     );
-    keep_round(world, played);
+    keep_seen_changes(world, played);
 }
 
 fn is_strained(pack: &Path, flag_id: &str) -> bool {
