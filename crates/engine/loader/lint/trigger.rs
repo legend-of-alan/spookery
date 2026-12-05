@@ -6,7 +6,7 @@ use crate::game::pack_defs::rule::{
     ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule,
 };
 use crate::game::pack_defs::PackDefs;
-use crate::rules::exit;
+use crate::rules::travel::exit;
 use crate::Reason;
 
 /// Change rules that set each other's watched values.

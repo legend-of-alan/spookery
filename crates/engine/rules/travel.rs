@@ -1,5 +1,7 @@
 //! Exits, admission, and the journeys that follow them.
 
+pub(crate) mod exit;
+
 use crate::game::ecs;
 use crate::game::entity::component::{self, PendingAction};
 use crate::game::pack_defs;
@@ -12,9 +14,9 @@ use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
-use crate::rules::exit::{self, Exit};
 use crate::rules::gate;
-use crate::rules::lines;
+use crate::rules::travel::exit::Exit;
+use crate::rules::view::lines;
 use crate::Reason;
 use spookery_protocol::ExitView;
 

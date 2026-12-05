@@ -11,9 +11,9 @@ use crate::game::pack_defs::cost::Cost;
 use crate::game::pack_defs::entity::{PathId, PlaceId};
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::TargetKind;
+use crate::loader::lint::mentions;
 use crate::loader::refusal::{Diagnostics, FileText};
 use crate::loader::rule_list;
-use crate::rules::mentions;
 
 /// The one pack file that lists the paths.
 pub(super) const FILE: &str = "world/map.yaml";

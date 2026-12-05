@@ -8,7 +8,7 @@ use crate::game::ecs;
 use crate::game::entity::component::Meter;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
-use crate::rules::{meter, modifier};
+use crate::rules::meter::{self, modifier};
 use crate::Reason;
 use spookery_protocol::ChangeValue;
 

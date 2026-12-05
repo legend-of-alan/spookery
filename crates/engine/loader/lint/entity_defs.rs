@@ -13,7 +13,7 @@ use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
 use crate::loader::map;
 use crate::loader::refusal::{FileText, Locator};
-use crate::rules::exit;
+use crate::rules::travel::exit;
 
 pub(in crate::loader) fn find_unknown_meters(
     entity_defs: &EntityDefs,

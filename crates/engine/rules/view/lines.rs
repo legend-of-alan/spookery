@@ -10,9 +10,9 @@ use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::Target;
 use crate::rules::cond;
-use crate::rules::exit;
 use crate::rules::gate;
 use crate::rules::travel;
+use crate::rules::travel::exit;
 use crate::Reason;
 
 /// `help`: the built-in player commands but `claim`, then each pack verb `find_verb_rule` reaches
