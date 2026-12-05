@@ -9,7 +9,7 @@ use crate::game::pack_defs;
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::pack_files::Page;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
-use crate::loader::rule_list::{self, source::RuleYaml};
+use crate::loader::rule_list::{self, schema::RuleYaml};
 
 const SCHEMA: &str = "item";
 

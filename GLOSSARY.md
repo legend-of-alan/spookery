@@ -107,7 +107,7 @@ A queued **verb** or habit.
 _Avoid_: proposal, order
 
 **Source**:
-Where an **intent** came from. The module `rule_list::source` uses the word in its other sense: a rule list's typed source form, its **Yaml** types.
+Where an **intent** came from.
 _Avoid_: origin
 
 **Stage**:
@@ -160,6 +160,9 @@ _Avoid_: canon
 **Yaml**:
 The typed YAML of one pack file. A part of it ends in Yaml, as in CondYaml.
 _Avoid_: Doc
+
+**Schema**:
+The shape a pack or save file must match, named by the `schema:` key it opens with. A loader holds it as **Yaml** types.
 
 **Rules**:
 The list of rules.

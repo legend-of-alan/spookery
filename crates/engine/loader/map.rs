@@ -189,9 +189,9 @@ struct PathYaml {
     #[serde(default)]
     meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
-    cost: Option<rule_list::source::CostYaml>,
+    cost: Option<rule_list::schema::CostYaml>,
     #[serde(default, rename = "if")]
-    if_: Vec<rule_list::source::CondYaml>,
+    if_: Vec<rule_list::schema::CondYaml>,
     #[serde(default)]
     locked_text: String,
     #[serde(rename = "revealed_by")]
