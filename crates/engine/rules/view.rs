@@ -117,7 +117,7 @@ pub(crate) fn build(
         .ok_or(Reason::UnknownId)?;
     let place_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
     let place_prose = lines::build_place_prose(defs, world, viewer_id);
-    let busy = lines::build_busy_line(defs, world, viewer_id).unwrap_or_default();
+    let busy = lines::build_busy(defs, world, viewer_id).unwrap_or_default();
 
     Ok(View {
         viewer_id: viewer_id.clone(),

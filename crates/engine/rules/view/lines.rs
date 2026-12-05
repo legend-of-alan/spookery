@@ -173,7 +173,7 @@ pub(crate) fn build_map(
 /// What keeps this actor busy, and until when: `on the stairs until tick 1300` on a walk,
 /// `chanting until tick 1300` on any other timed action, read from its verb, and
 /// `recovering until tick 1300` in a cooldown.
-pub(crate) fn build_busy_line(
+pub(crate) fn build_busy(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     actor_id: &ActorId,

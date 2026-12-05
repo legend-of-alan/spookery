@@ -2,6 +2,8 @@
 
 pub(crate) mod exit;
 
+use exit::Exit;
+
 use crate::game::ecs;
 use crate::game::entity::component::{self, PendingAction};
 use crate::game::pack_defs;
@@ -15,7 +17,6 @@ use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
-use crate::rules::travel::exit::Exit;
 use crate::rules::view::lines;
 use crate::Reason;
 use spookery_protocol::ExitView;
