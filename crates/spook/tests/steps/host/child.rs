@@ -11,7 +11,7 @@ use super::{attach, find_live_mut};
 use crate::support;
 use crate::World;
 
-pub(crate) struct Pending {
+pub(crate) struct Launch {
     command_line: String,
     child: Child,
     stdin: Option<ChildStdin>,
@@ -31,7 +31,8 @@ pub(crate) async fn listen(world: &mut World, pack: &Path) {
     let _ = run_with_flags(world, env!("CARGO_TARGET_TMPDIR").as_ref(), pack, &flags).await;
 }
 
-/// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`.
+/// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`, waits for its
+/// addresses and makes it the live host. Returns the game and MCP ports.
 pub(crate) async fn run_with_flags(
     world: &mut World,
     dir: &Path,
@@ -54,7 +55,7 @@ pub(crate) fn parse_addrs(stdout: &str) -> (SocketAddr, SocketAddr) {
 }
 
 /// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`.
-pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Pending {
+pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Launch {
     let pack_arg = support::build_pack_arg(pack);
     let args: Vec<&str> = ["run", pack_arg.as_str()]
         .into_iter()
@@ -87,7 +88,7 @@ pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Pending {
         .unwrap_or_else(|| panic!("stderr was not piped"));
     let stderr = Arc::new(Mutex::new(String::new()));
     let stderr_drain = support::drain(stderr_pipe, Arc::clone(&stderr));
-    Pending {
+    Launch {
         command_line: format!("spook {}", args.join(" ")),
         child,
         stdin,
@@ -97,20 +98,20 @@ pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Pending {
     }
 }
 
-pub(crate) async fn wait_addrs(pending: Pending) -> Process {
-    let (pending, game, mcp_addr, seen) = expect_addrs(pending).await;
+pub(crate) async fn wait_addrs(launch: Launch) -> Process {
+    let (launch, game, mcp_addr, seen) = expect_addrs(launch).await;
     let stdout = Arc::new(Mutex::new(seen));
-    let stdout_drain = support::drain(pending.stdout, Arc::clone(&stdout));
+    let stdout_drain = support::drain(launch.stdout, Arc::clone(&stdout));
     Process {
         game,
         mcp_addr,
         process: support::Process {
-            command_line: pending.command_line,
-            child: pending.child,
-            stdin: pending.stdin,
+            command_line: launch.command_line,
+            child: launch.child,
+            stdin: launch.stdin,
             stdout,
-            stderr: pending.stderr,
-            drains: pending
+            stderr: launch.stderr,
+            drains: launch
                 .stderr_drain
                 .into_iter()
                 .chain([stdout_drain])
@@ -119,24 +120,24 @@ pub(crate) async fn wait_addrs(pending: Pending) -> Process {
     }
 }
 
-/// Reads the pending host's stdout up to its `listening` line, and gives the host back with
+/// Reads the launched host's stdout up to its `listening` line, and gives the launch back with
 /// the two addresses and the text so far. Panics if the host exits first.
-async fn expect_addrs(mut pending: Pending) -> (Pending, SocketAddr, SocketAddr, String) {
-    let (stdout, report) = read_addrs(pending.stdout).await;
-    pending.stdout = stdout;
+async fn expect_addrs(mut launch: Launch) -> (Launch, SocketAddr, SocketAddr, String) {
+    let (stdout, report) = read_addrs(launch.stdout).await;
+    launch.stdout = stdout;
     match report {
-        Ok((game, mcp_addr, seen)) => (pending, game, mcp_addr, seen),
+        Ok((game, mcp_addr, seen)) => (launch, game, mcp_addr, seen),
         Err(got) => {
-            let status = pending
+            let status = launch
                 .child
                 .wait()
                 .unwrap_or_else(|err| panic!("wait: {err}"));
-            if let Some(drain) = pending.stderr_drain.take() {
+            if let Some(drain) = launch.stderr_drain.take() {
                 let _ = drain.join();
             }
             panic!(
                 "spook run exited {status} before it reported its ports\nstdout:\n{got}\nstderr:\n{}",
-                support::read_text(&pending.stderr)
+                support::read_text(&launch.stderr)
             );
         }
     }

@@ -1,17 +1,17 @@
+#[path = "host/child.rs"]
+mod child;
+
 #[path = "host/connection.rs"]
 mod connection;
 
 #[path = "host/gm_claim.rs"]
 mod gm_claim;
 
-#[path = "host/in_process.rs"]
-mod in_process;
-
 #[path = "host/player_claim.rs"]
 mod player_claim;
 
-#[path = "host/process.rs"]
-mod process;
+#[path = "host/serve_thread.rs"]
+mod serve_thread;
 
 #[path = "host/waits.rs"]
 mod waits;
@@ -27,23 +27,12 @@ use serde_json::{json, Value};
 use crate::support;
 use crate::World;
 
+pub(crate) use child::*;
 pub(crate) use connection::*;
 pub(crate) use gm_claim::*;
-pub(crate) use in_process::{advance, serve as serve_in_process, Advance, InProcess};
 pub(crate) use player_claim::*;
-pub(crate) use process::*;
+pub(crate) use serve_thread::*;
 pub(crate) use waits::*;
-
-/// The command a typed line names and its arguments, as `spook play` sends it: `say <text>`
-/// speaks to everyone present (`"to": "session"`), and any other first word is a verb with the
-/// rest as its target.
-pub(crate) fn parse_command(line: &str) -> (&str, Value) {
-    match line.split_once(' ') {
-        Some(("say", text)) => ("say", json!({ "to": "session", "text": text })),
-        Some((command, target)) => (command, json!({ "target": target })),
-        None => (line, json!({})),
-    }
-}
 
 pub struct Host {
     pub game_port: u16,
@@ -81,29 +70,51 @@ pub(crate) fn find_live(world: &World) -> &Host {
         .unwrap_or_else(|| panic!("no host is listening"))
 }
 
-pub(crate) fn read_files(root: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let entries =
-            fs::read_dir(&dir).unwrap_or_else(|err| panic!("read {}: {err}", dir.display()));
-        for entry in entries {
-            let entry = entry.unwrap_or_else(|err| panic!("dirent {}: {err}", dir.display()));
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path
-                .file_name()
-                .is_none_or(|n| n != ".pack.lock" && n != ".pack.rw.lock")
-            {
-                let bytes =
-                    fs::read(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-                out.push((path, bytes));
-            }
-        }
-    }
-    out.sort();
-    out
+fn attach<'w>(
+    world: &'w mut World,
+    pack: &Path,
+    game: SocketAddr,
+    mcp_addr: SocketAddr,
+) -> &'w mut Host {
+    let opened_save = fs::read(pack.join("state/save.yaml"))
+        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
+    drop(world.live.take());
+    world.live.insert(Host {
+        game_port: game.port(),
+        players: Vec::new(),
+        gm: None,
+        ws_gm: None,
+        unclaimed: None,
+        closed_gm: None,
+        gm_probe: false,
+        mcp_port: mcp_addr.port(),
+        gm_text: Arc::new(Mutex::new(String::new())),
+        opened_save,
+        claimed_state_rev: 0,
+        process: None,
+        in_process: None,
+    })
+}
+
+pub(crate) fn read_game_addr(world: &World) -> String {
+    format!("127.0.0.1:{}", find_live(world).game_port)
+}
+
+pub(crate) fn read_mcp_addr(world: &World) -> String {
+    format!("127.0.0.1:{}", find_live(world).mcp_port)
+}
+
+pub(crate) fn read_stdout(world: &World) -> String {
+    let live = find_live(world);
+    let process = live.process.as_ref().map(|process| &process.stdout);
+    let in_process = live
+        .in_process
+        .as_ref()
+        .map(|in_process| &in_process.stdout);
+    process
+        .or(in_process)
+        .map(support::read_text)
+        .unwrap_or_default()
 }
 
 pub(crate) fn find_pack(world: &World) -> &Path {
@@ -113,11 +124,41 @@ pub(crate) fn find_pack(world: &World) -> &Path {
         .unwrap_or_else(|| panic!("no docks session"))
 }
 
+pub(crate) fn read_files(root: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries =
+            fs::read_dir(&dir).unwrap_or_else(|err| panic!("read {}: {err}", dir.display()));
+        for entry in entries {
+            let entry = entry.unwrap_or_else(|err| panic!("dirent {}: {err}", dir.display()));
+            let file_path = entry.path();
+            if file_path.is_dir() {
+                stack.push(file_path);
+            } else if file_path
+                .file_name()
+                .is_none_or(|n| n != ".pack.lock" && n != ".pack.rw.lock")
+            {
+                let bytes = fs::read(&file_path)
+                    .unwrap_or_else(|err| panic!("read {}: {err}", file_path.display()));
+                out.push((file_path, bytes));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// Appends `gm_notes: <notes>` to the pack's `pack.yaml` and matches the save to it.
 pub(crate) fn append_gm_notes(pack: &Path, notes: &str) {
-    let path = pack.join("pack.yaml");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read pack.yaml: {err}"));
-    fs::write(&path, format!("{}\ngm_notes: {notes}\n", text.trim_end())).unwrap();
+    let pack_yaml_path = pack.join("pack.yaml");
+    let text =
+        fs::read_to_string(&pack_yaml_path).unwrap_or_else(|err| panic!("read pack.yaml: {err}"));
+    fs::write(
+        &pack_yaml_path,
+        format!("{}\ngm_notes: {notes}\n", text.trim_end()),
+    )
+    .unwrap();
     spookery_engine::testing::match_save_to_pack(pack);
 }
 
@@ -144,49 +185,13 @@ pub(crate) fn list_player_waits(pack: &Path, key: &str) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn read_game_addr(world: &World) -> String {
-    format!("127.0.0.1:{}", find_live(world).game_port)
-}
-
-pub(crate) fn read_mcp_addr(world: &World) -> String {
-    format!("127.0.0.1:{}", find_live(world).mcp_port)
-}
-
-fn attach<'a>(
-    world: &'a mut World,
-    pack: &Path,
-    game: SocketAddr,
-    mcp_addr: SocketAddr,
-) -> &'a mut Host {
-    let opened_save = fs::read(pack.join("state/save.yaml"))
-        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    drop(world.live.take());
-    world.live.insert(Host {
-        game_port: game.port(),
-        players: Vec::new(),
-        gm: None,
-        ws_gm: None,
-        unclaimed: None,
-        closed_gm: None,
-        gm_probe: false,
-        mcp_port: mcp_addr.port(),
-        gm_text: Arc::new(Mutex::new(String::new())),
-        opened_save,
-        claimed_state_rev: 0,
-        process: None,
-        in_process: None,
-    })
-}
-
-pub(crate) fn read_stdout(world: &World) -> String {
-    let live = find_live(world);
-    let process = live.process.as_ref().map(|process| &process.stdout);
-    let in_process = live
-        .in_process
-        .as_ref()
-        .map(|in_process| &in_process.stdout);
-    process
-        .or(in_process)
-        .map(support::read_text)
-        .unwrap_or_default()
+/// The command a typed line names and its arguments, as `spook play` sends it: `say <text>`
+/// speaks to everyone present (`"to": "session"`), and any other first word is a verb with the
+/// rest as its target.
+pub(crate) fn parse_command(line: &str) -> (&str, Value) {
+    match line.split_once(' ') {
+        Some(("say", text)) => ("say", json!({ "to": "session", "text": text })),
+        Some((command, target)) => (command, json!({ "target": target })),
+        None => (line, json!({})),
+    }
 }

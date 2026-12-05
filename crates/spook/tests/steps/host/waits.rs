@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use spookery_engine::testing::journal::list_round_keys;
 
-use super::{find_live, list_player_waits, read_stdout, PlayerClient};
+use super::{list_player_waits, read_stdout};
 use crate::support;
 use crate::World;
 
@@ -47,37 +47,6 @@ pub(crate) async fn wait_committed_wait(pack: &Path, actor_id: &str, before: usi
             .iter()
             .any(|key| list_player_waits(pack, key).iter().any(|id| id == actor_id))
     })
-    .await
-}
-
-/// Waits until a player or the WebSocket GM hears the round that ends at
-/// `world_time`, and returns that line.
-pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
-    let tag = format!("\"world_time\":{world_time}}}");
-    let live = find_live(world);
-    let texts: Vec<&Arc<Mutex<String>>> = live
-        .players
-        .iter()
-        .map(PlayerClient::text)
-        .chain(live.ws_gm.as_ref().map(|gm| &gm.text))
-        .collect();
-    poll_until(
-        &format!("the round at world_time {world_time}"),
-        async || {
-            let mut seen = String::new();
-            for text in &texts {
-                let text = support::read_text(text);
-                if let Some(line) = text
-                    .lines()
-                    .find(|line| line.contains("\"kind\":\"round\"") && line.contains(&tag))
-                {
-                    return Ok(line.to_string());
-                }
-                seen.push_str(&text);
-            }
-            Err(seen)
-        },
-    )
     .await
 }
 

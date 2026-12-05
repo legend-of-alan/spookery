@@ -36,15 +36,15 @@ impl Drop for InProcess {
 }
 
 /// Opens the pack the way `spook run` does and serves it in this process.
-pub(crate) async fn serve(world: &mut World, pack: &Path) {
+pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
     drop(world.live.take());
     let opened = support::resume(pack);
-    let (out, out_pipe) = std::io::pipe().unwrap_or_else(|err| panic!("pipe: {err}"));
+    let (out_reader, out_writer) = std::io::pipe().unwrap_or_else(|err| panic!("pipe: {err}"));
     let stderr = Arc::new(Mutex::new(String::new()));
     let loopback: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let mut config = spookery_host::Config::new(loopback);
     config.mcp_addr = Some(loopback);
-    config.out = Box::new(out_pipe);
+    config.out = Box::new(out_writer);
     let (advance, mut advances) = tokio::sync::mpsc::unbounded_channel::<Advance>();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let failed = Arc::clone(&stderr);
@@ -69,7 +69,7 @@ pub(crate) async fn serve(world: &mut World, pack: &Path) {
             }
         });
     });
-    let (out, report) = read_addrs(out).await;
+    let (out_reader, report) = read_addrs(out_reader).await;
     let (game, mcp_addr, seen) = match report {
         Ok(report) => report,
         Err(got) => {
@@ -79,7 +79,7 @@ pub(crate) async fn serve(world: &mut World, pack: &Path) {
         }
     };
     let stdout = Arc::new(Mutex::new(seen));
-    drop(support::drain(out, Arc::clone(&stdout)));
+    drop(support::drain(out_reader, Arc::clone(&stdout)));
     attach(world, pack, game, mcp_addr).in_process = Some(InProcess {
         stdout,
         stderr,

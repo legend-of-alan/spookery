@@ -13,9 +13,9 @@ use crate::support;
 /// One WebSocket connection to the game port's `/player` or `/gm`. A reader thread
 /// appends each message the host sends to `text`, one line each.
 pub struct Connection {
-    write: Mutex<WebSocket<TcpStream>>,
+    writer: Mutex<WebSocket<TcpStream>>,
     /// A connection that stops reading keeps its reading socket here, unread.
-    quiet: Option<WebSocket<TcpStream>>,
+    idle_reader: Option<WebSocket<TcpStream>>,
     pub text: Arc<Mutex<String>>,
     /// Set once the host closed the connection.
     pub closed: Arc<AtomicBool>,
@@ -25,8 +25,8 @@ pub struct Connection {
 /// Hangs up, so the reader ends and the host sees the connection close.
 impl Drop for Connection {
     fn drop(&mut self) {
-        let write = self.write.lock().unwrap_or_else(|err| err.into_inner());
-        let _ = write.get_ref().shutdown(std::net::Shutdown::Both);
+        let writer = self.writer.lock().unwrap_or_else(|err| err.into_inner());
+        let _ = writer.get_ref().shutdown(std::net::Shutdown::Both);
     }
 }
 
@@ -42,26 +42,26 @@ impl Connection {
         .await
     }
 
-    /// Opens `/{endpoint}` over a connected `stream`. Without `reading`, nothing reads what the
+    /// Opens `/{endpoint}` over a connected `stream`. Without `start_reader`, nothing reads what the
     /// host sends.
-    pub fn from_stream(stream: TcpStream, port: u16, endpoint: &str, reading: bool) -> Self {
+    pub fn from_stream(stream: TcpStream, port: u16, endpoint: &str, start_reader: bool) -> Self {
         stream
             .set_nodelay(true)
             .unwrap_or_else(|err| panic!("nodelay: {err}"));
-        let write = stream
+        let writer = stream
             .try_clone()
             .unwrap_or_else(|err| panic!("clone: {err}"));
         let url = format!("ws://127.0.0.1:{port}/{endpoint}");
-        let (mut read, _) = tungstenite::client(url, stream)
+        let (mut reader, _) = tungstenite::client(url, stream)
             .unwrap_or_else(|err| panic!("{endpoint} connection: {err}"));
         let text = Arc::new(Mutex::new(String::new()));
         let closed = Arc::new(AtomicBool::new(false));
         let (slot, ended) = (Arc::clone(&text), Arc::clone(&closed));
-        let write = Mutex::new(WebSocket::from_raw_socket(write, Role::Client, None));
-        if !reading {
+        let writer = Mutex::new(WebSocket::from_raw_socket(writer, Role::Client, None));
+        if !start_reader {
             return Self {
-                write,
-                quiet: Some(read),
+                writer,
+                idle_reader: Some(reader),
                 text,
                 closed,
                 next_id: AtomicU64::new(1),
@@ -69,7 +69,7 @@ impl Connection {
         }
         std::thread::spawn(move || {
             loop {
-                match read.read() {
+                match reader.read() {
                     Ok(Message::Text(line)) => push_line(&slot, &line),
                     Ok(Message::Close(_)) | Err(_) => break,
                     Ok(_) => {}
@@ -78,8 +78,8 @@ impl Connection {
             ended.store(true, Ordering::SeqCst);
         });
         Self {
-            write,
-            quiet: None,
+            writer,
+            idle_reader: None,
             text,
             closed,
             next_id: AtomicU64::new(1),
@@ -103,8 +103,8 @@ impl Connection {
 
     /// Sends one WebSocket message as it is, or the error a closed connection gives.
     pub fn try_send_raw(&self, message: Message) -> tungstenite::Result<()> {
-        let mut write = self.write.lock().unwrap_or_else(|err| err.into_inner());
-        write.send(message)
+        let mut writer = self.writer.lock().unwrap_or_else(|err| err.into_inner());
+        writer.send(message)
     }
 
     /// Waits until the host has closed this connection.

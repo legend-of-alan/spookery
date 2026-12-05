@@ -46,13 +46,13 @@ async fn send_tool_call(
     gm: &mut GmClient,
     gm_text: &Arc<Mutex<String>>,
     id: u64,
-    command: &str,
+    tool_id: &str,
     arguments: &str,
 ) -> String {
     let value: Value =
         serde_json::from_str(arguments).unwrap_or_else(|err| panic!("arguments: {err}"));
     let messages = gm
-        .call(command, &value)
+        .call(tool_id, &value)
         .await
         .unwrap_or_else(|err| panic!("gm call: {err}"));
     for event in gm.drain_events() {
@@ -129,10 +129,10 @@ pub(crate) async fn release_probe_gm(world: &mut World) {
 
 pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
     let body = call_status(world).await;
-    let players = body["presence"]["players"]
+    let player_count = body["presence"]["players"]
         .as_u64()
         .unwrap_or_else(|| panic!("players\n{body}")) as u32;
-    let actors = body["presence"]["actors_present"]
+    let actor_ids = body["presence"]["actors_present"]
         .as_array()
         .unwrap_or_else(|| panic!("actors\n{body}"))
         .iter()
@@ -142,7 +142,7 @@ pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
                 .to_string()
         })
         .collect();
-    (players, actors)
+    (player_count, actor_ids)
 }
 
 pub(crate) async fn call_status(world: &mut World) -> Value {
@@ -159,8 +159,8 @@ pub(crate) async fn call_status(world: &mut World) -> Value {
 }
 
 /// One GM tool call; the body of its reply.
-pub(crate) async fn call_gm_tool(world: &mut World, command: &str, arguments: &str) -> Value {
-    read_reply(&send_gm_tool_call(world, 1, command, arguments).await)
+pub(crate) async fn call_gm_tool(world: &mut World, tool_id: &str, arguments: &str) -> Value {
+    read_reply(&send_gm_tool_call(world, 1, tool_id, arguments).await)
 }
 
 /// The body of the reply in a tool call's result line: the last message.
@@ -175,8 +175,8 @@ pub(crate) fn read_reply(line: &str) -> Value {
 }
 
 pub(crate) async fn wait_players(world: &mut World, expected: u32) {
-    wait_presence(world, &format!("players {expected}"), |players, _| {
-        players == expected
+    wait_presence(world, &format!("players {expected}"), |player_count, _| {
+        player_count == expected
     })
     .await;
 }
@@ -188,11 +188,11 @@ pub(crate) async fn wait_presence(
     done: impl Fn(u32, &[String]) -> bool,
 ) {
     poll_until(want, async || {
-        let (players, actors) = read_presence(world).await;
-        if done(players, &actors) {
+        let (player_count, actor_ids) = read_presence(world).await;
+        if done(player_count, &actor_ids) {
             Ok(())
         } else {
-            Err(format!("{players} players, actors {actors:?}"))
+            Err(format!("{player_count} players, actors {actor_ids:?}"))
         }
     })
     .await;

@@ -110,8 +110,39 @@ pub(crate) async fn wait_actor_from(
     wait_suffix(find_player_client(world, actor_id).text(), offset, needle).await
 }
 
+/// Waits until a player or the WebSocket GM hears the round that ends at
+/// `world_time`, and returns that line.
+pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
+    let tag = format!("\"world_time\":{world_time}}}");
+    let live = find_live(world);
+    let texts: Vec<&Arc<Mutex<String>>> = live
+        .players
+        .iter()
+        .map(PlayerClient::text)
+        .chain(live.ws_gm.as_ref().map(|gm| &gm.text))
+        .collect();
+    poll_until(
+        &format!("the round at world_time {world_time}"),
+        async || {
+            let mut seen = String::new();
+            for text in &texts {
+                let text = support::read_text(text);
+                if let Some(line) = text
+                    .lines()
+                    .find(|line| line.contains("\"kind\":\"round\"") && line.contains(&tag))
+                {
+                    return Ok(line.to_string());
+                }
+                seen.push_str(&text);
+            }
+            Err(seen)
+        },
+    )
+    .await
+}
+
 /// The player for `actor_id`.
-pub(crate) fn find_player_client<'a>(world: &'a World, actor_id: &str) -> &'a PlayerClient {
+pub(crate) fn find_player_client<'w>(world: &'w World, actor_id: &str) -> &'w PlayerClient {
     find_live(world)
         .players
         .iter()
@@ -156,9 +187,9 @@ pub(crate) async fn release_actor(world: &mut World, actor_id: &str) {
 }
 
 /// A new player connection claims `actor`. Returns the claim's reply line.
-pub(crate) async fn claim(world: &World, actor: &str) -> String {
+pub(crate) async fn claim(world: &World, actor_id: &str) -> String {
     let connection = Connection::open(find_live(world).game_port, "player").await;
-    let id = connection.send("claim", json!({ "actor": actor }));
+    let id = connection.send("claim", json!({ "actor": actor_id }));
     connection.wait_reply(&id).await
 }
 
