@@ -12,7 +12,7 @@ use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{change, Presence, Save};
 use crate::intent::Intent;
-use crate::rules::{meter, modifier};
+use crate::rules::meter::{self, modifier};
 use crate::Reason;
 
 /// One effect. JSON is `kind`, `as`, `intent`, then the fields of `kind`.

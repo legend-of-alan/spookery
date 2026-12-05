@@ -24,8 +24,9 @@ use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::loader;
+use crate::round::stages::triggers;
 use crate::rules::effect::{self, Effect};
-use crate::rules::{meter, net_change};
+use crate::rules::meter;
 use crate::startup;
 use crate::store::save;
 use crate::testing::copy_pack;
@@ -167,7 +168,7 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
             }
             Step::Rollback => {}
             Step::Take if open_savepoints.len() == 1 => {
-                let changes = net_change::take(defs, &mut world);
+                let changes = triggers::take_changes(defs, &mut world);
                 check_changed_meters_reported(defs, &taken, &world, &changes)?;
                 taken = parse_world(&save::emit(&world).expect("the save writes"));
             }
@@ -209,7 +210,7 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
     while let Some(open_savepoint) = open_savepoints.pop() {
         roll_back(&mut world, open_savepoint)?;
     }
-    if !net_change::take(defs, &mut world).is_empty() {
+    if !triggers::take_changes(defs, &mut world).is_empty() {
         return Err(TestCaseError::fail("a rolled-back write is still reported"));
     }
     Ok(())

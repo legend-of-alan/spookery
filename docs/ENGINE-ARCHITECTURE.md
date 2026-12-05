@@ -55,4 +55,4 @@ Every save carries `save::RULES_REV` (`store/save.rs`), and `encoding::encode` (
 
 ### Visibility
 
-`rules/view.rs` builds the view one actor is shown. A note is included only when `Note::is_read_by` says the viewer may read it: it was left to that actor, or it lies in the place they stand. Hidden meters are left out of the view. `rules/visibility.rs` and `recipient_filter` decide which round lines and changes each player and the GM receive. A change in these modules is a privacy change.
+`rules/view.rs` builds the view one actor is shown, and `rules/view/text.rs` builds the text a player reads in it: the place name and prose, the busy line, help and the map. A note is included only when `Note::is_read_by` says the viewer may read it: it was left to that actor, or it lies in the place they stand. Hidden meters are left out of the view. `rules/view/visibility.rs` and `recipient_filter` decide which round lines and changes each player and the GM receive. A change in these modules is a privacy change.

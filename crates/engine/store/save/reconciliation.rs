@@ -8,7 +8,7 @@ use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::loader::lint::refuse_unknown_item;
-use crate::rules::{meter, modifier};
+use crate::rules::meter::{self, modifier};
 
 use super::FILE;
 

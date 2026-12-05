@@ -23,6 +23,7 @@ use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::context::Context;
 use crate::rules::gate;
+use crate::rules::view::text;
 use crate::store;
 use crate::store::journal::divergence::Divergence;
 use crate::store::journal::line;
@@ -305,12 +306,12 @@ impl<Lock> Session<Lock> {
         presence: &Presence,
         actor_id: &ActorId,
     ) -> Result<Vec<CommandView>, Reason> {
-        crate::rules::lines::build_help(self.defs(), self.world(), presence, actor_id)
+        text::build_help(self.defs(), self.world(), presence, actor_id)
     }
 
     /// The `map` for `actor_id`: each place they visited, with the exits they saw there last.
     pub fn build_map(&self, actor_id: &ActorId) -> Result<Vec<PlaceView>, Reason> {
-        crate::rules::lines::build_map(self.defs(), self.world(), actor_id, |_| true)
+        text::build_map(self.defs(), self.world(), actor_id, |_| true)
     }
 }
 

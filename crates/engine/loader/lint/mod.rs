@@ -2,6 +2,7 @@
 //! and the per-rule lints that compile runs (`rule`).
 
 pub(super) mod entity_defs;
+pub(crate) mod mentions;
 pub(super) mod rule;
 pub(super) mod start_fields;
 mod trigger;
@@ -18,7 +19,7 @@ use crate::game::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
 use crate::game::pack_defs::PackDefs;
 use crate::loader::map;
 use crate::rules::cond;
-use crate::rules::exit;
+use crate::rules::travel::exit;
 
 /// Paths whose ends are not places, and items a path names but the pack does not.
 pub(super) fn find_unknown_ids_on_paths(

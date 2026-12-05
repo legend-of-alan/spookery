@@ -12,6 +12,7 @@ use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::rules::effect::{self, Effect};
+use crate::rules::view::text;
 use spookery_protocol::ChangeValue;
 
 /// Who is asking.
@@ -86,7 +87,7 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     }
     let entity_name = match &key.entity_id {
         entity::Id::Actor(id) => defs.get_name(id.as_str()).map(str::to_string),
-        entity::Id::Place(id) => crate::rules::lines::get_place_name(defs, id.as_str()),
+        entity::Id::Place(id) => text::get_place_name(defs, id.as_str()),
         entity::Id::Path(_) => None,
         entity::Id::Story(id) => defs.get_name(id.as_str()).map(str::to_string),
         entity::Id::World => None,
@@ -124,7 +125,7 @@ fn find_position_change_name(
     before_position_text: Option<&str>,
     after_position_text: &str,
 ) -> Option<String> {
-    if let Some(name) = crate::rules::lines::get_place_name(defs, after_position_text) {
+    if let Some(name) = text::get_place_name(defs, after_position_text) {
         return Some(name);
     }
     let Ok(pack_defs::grammar::Object::Path(path_id)) =
@@ -140,16 +141,16 @@ fn find_position_change_name(
 }
 
 fn list_narrations(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<String> {
-    let mut lines = Vec::new();
+    let mut narrations = Vec::new();
     for effect in effects {
         let effect::Kind::Narrate { to_ids, text } = &effect.kind else {
             continue;
         };
         if viewer_id.is_none_or(|id| to_ids.contains(id)) {
-            lines.push(text.clone());
+            narrations.push(text.clone());
         }
     }
-    lines
+    narrations
 }
 
 fn can_see(
