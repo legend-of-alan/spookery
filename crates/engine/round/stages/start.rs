@@ -7,11 +7,11 @@ use crate::intent::Intent;
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
-use crate::rules::exit::Exit;
 use crate::rules::expansion::{self, Cause, Expansion};
 use crate::rules::gate;
 use crate::rules::roll;
 use crate::rules::travel;
+use crate::rules::travel::exit::Exit;
 use crate::store::journal::line::Step;
 use crate::Reason;
 

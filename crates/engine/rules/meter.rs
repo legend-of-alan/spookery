@@ -1,5 +1,7 @@
 //! An entity's meters, read and shifted against the pack's defs.
 
+pub(crate) mod modifier;
+
 use std::collections::BTreeMap;
 
 use crate::game::ecs;
@@ -8,7 +10,6 @@ use crate::game::pack_defs;
 use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
-use crate::rules::modifier;
 use crate::Reason;
 
 /// Meter `meter_id` on `entity_id` as rolls, costs, conditions and views read it: the meter as

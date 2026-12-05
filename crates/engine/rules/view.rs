@@ -1,5 +1,8 @@
 //! What one viewer is shown.
 
+pub(crate) mod lines;
+pub(crate) mod visibility;
+
 use crate::game::ecs;
 use crate::game::entity::component::{self, Meter, Note};
 use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
@@ -106,15 +109,15 @@ pub(crate) fn build(
     };
     let exits = crate::rules::travel::list_visible_exits(defs, world, viewer_id);
     let is_past_an_exit = |place_id: &str| exits.iter().any(|exit| exit.place_id == place_id);
-    let nearby = crate::rules::lines::build_map(defs, world, viewer_id, is_past_an_exit)?;
+    let nearby = lines::build_map(defs, world, viewer_id, is_past_an_exit)?;
     let actor_names = visible_actor_ids
         .iter()
         .map(|id| defs.get_name(id.as_str()).map(str::to_string))
         .collect::<Option<_>>()
         .ok_or(Reason::UnknownId)?;
     let place_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
-    let place_prose = crate::rules::lines::build_place_prose(defs, world, viewer_id);
-    let busy = crate::rules::lines::build_busy_line(defs, world, viewer_id).unwrap_or_default();
+    let place_prose = lines::build_place_prose(defs, world, viewer_id);
+    let busy = lines::build_busy(defs, world, viewer_id).unwrap_or_default();
 
     Ok(View {
         viewer_id: viewer_id.clone(),

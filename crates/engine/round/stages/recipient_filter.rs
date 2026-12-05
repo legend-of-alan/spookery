@@ -3,7 +3,7 @@
 use crate::game::entity::component;
 use crate::game::pack_defs::entity;
 use crate::round;
-use crate::rules::visibility::{self, Recipient, RecipientLine, ViewerChanges};
+use crate::rules::view::visibility::{self, Recipient, RecipientLine, ViewerChanges};
 
 /// Choose narrate lines and build each viewer's change summary.
 /// With no player present, only the GM gets a summary. Writes `changed_keys`, `lines` and `seen`
