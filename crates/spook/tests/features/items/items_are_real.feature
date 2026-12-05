@@ -12,13 +12,13 @@ Feature: Items are real
     Then docks_shop has 2 and rowan has 1
 
   Scenario: Using an item with no use rule is refused, and the turn is kept
-    Given harbormouse holds 1 latch at a seated table
+    Given harbormouse is claimed and holds 1 latch
     When harbormouse plays "use latch"
     Then harbormouse is refused with NOT_IN_SPEC
     And no round was spent and harbormouse still holds 1 latch
 
   Scenario Outline: A line naming nothing the player can act on reads like an unknown word
-    Given a docks table
+    Given a docks session
     When Harbormouse types "<line>"
     Then the line is refused with NOT_IN_SPEC and no round was written
 
@@ -45,7 +45,7 @@ Feature: Items are real
     And the GM summary lists "actor_wielded_item harbormouse"
 
   Scenario: Only weapons can be wielded
-    Given a docks table
+    Given a docks session
     When Harbormouse types "wield tonic"
     Then it is refused with NOT_A_WEAPON and the slot is unchanged
 
@@ -71,7 +71,7 @@ Feature: Items are real
 
   Scenario: A save is an outcome, not a refusal
     Given wren saves against the poison with a seeded Constitution roll of 15 vs 12
-    When harbormouse hits a seated wren with poisoned_dagger
+    When harbormouse hits a claimed wren with poisoned_dagger
     Then wren loses 3 hp, is not poisoned and sees "The poison burns, then fades."
     And wren is told she saved
     And spook verify reproduces both rolls

@@ -23,22 +23,22 @@ const END_TURN: (&str, &str) = ("end_turn", "{}");
 const QUEUE_MIRA_WAIT: (&str, &str) = ("queue", r#"{"actor":"mira","verb":"wait"}"#);
 const NARRATION: &str = "The street opens past the shop door.";
 
-#[given(expr = "a docks table with a seated player and the NPC Mira in the shop")]
-#[given(expr = "a docks table with a seated player and the NPCs Mira and Aldric in the shop")]
-async fn a_docks_table_with_npcs_in_the_shop(world: &mut World) {
-    start_docks_table_with_mira(world, None).await;
+#[given(expr = "a docks session with a claimed PC and the NPC Mira in the shop")]
+#[given(expr = "a docks session with a claimed PC and the NPCs Mira and Aldric in the shop")]
+async fn a_docks_session_with_npcs_in_the_shop(world: &mut World) {
+    start_docks_session_with_mira(world, None).await;
 }
 
 #[given(
-    expr = "a docks table with a seated player, the NPC Mira in the shop, and gm_notes {string}"
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and gm_notes {string}"
 )]
-async fn a_docks_table_with_mira_and_gm_notes(world: &mut World, notes: String) {
-    start_docks_table_with_mira(world, Some(&notes)).await;
+async fn a_docks_session_with_mira_and_gm_notes(world: &mut World, notes: String) {
+    start_docks_session_with_mira(world, Some(&notes)).await;
 }
 
 /// Copies the docks pack, writes `notes` into `pack.yaml` when some are given, moves Mira
-/// to the shop, and seats a player. The notes have to be on disk before the host starts.
-async fn start_docks_table_with_mira(world: &mut World, notes: Option<&str>) {
+/// to the shop, and claims a PC. The notes have to be on disk before the host starts.
+async fn start_docks_session_with_mira(world: &mut World, notes: Option<&str>) {
     let pack = copy_pack("docks", "ai-gm-loop");
     if let Some(notes) = notes {
         host::append_gm_notes(&pack, notes);
@@ -62,21 +62,21 @@ async fn start_docks_table_with_mira(world: &mut World, notes: Option<&str>) {
         );
     }
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with a seated player who has queued a verb")]
-async fn a_docks_table_with_a_queued_verb(world: &mut World) {
+#[given(expr = "a docks session with a claimed PC who has queued a verb")]
+async fn a_docks_session_with_a_queued_verb(world: &mut World) {
     let (pack, _) = super::ai_gm::queue_travel(world, "ai-gm-stuck").await;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with a seated player and the AI GM connected")]
-async fn a_docks_table_with_the_ai_gm_sitting(world: &mut World) {
+#[given(expr = "a docks session with a claimed PC and the AI GM connected")]
+async fn a_docks_session_with_a_claimed_pc_and_the_ai_gm(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-quiet");
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
     start_ai_gm_once(world).await;
 }
@@ -142,8 +142,8 @@ async fn the_player_says(world: &mut World, text: String) {
 }
 
 /// The player's "say" starts the turn whose queue the host refuses.
-#[when(expr = "the table refuses the queue")]
-async fn the_table_refuses_the_queue(world: &mut World) {
+#[when(expr = "the host refuses the queue")]
+async fn the_host_refuses_the_queue(world: &mut World) {
     say_as_player(world, "evening").await;
 }
 
@@ -170,8 +170,8 @@ async fn the_gms_turn_runs(world: &mut World) {
     host::wait_rounds_to_view(world, world.player_text_offset).await;
 }
 
-#[when(expr = "the table stays quiet for longer than the graph's task timeout")]
-async fn the_table_stays_quiet(world: &mut World) {
+#[when(expr = "the session stays quiet for longer than the graph's task timeout")]
+async fn the_session_stays_quiet(world: &mut World) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
     gm.advance(GRAPH_TASK_TIMEOUT + Duration::from_secs(1))
         .await;
@@ -195,7 +195,7 @@ fn every_model_call_carries_the_pack_gm_notes(world: &mut World, notes: String) 
     }
 }
 
-#[then(expr = "the table saw a perceive as Mira before any say")]
+#[then(expr = "the host saw a perceive as Mira before any say")]
 fn a_perceive_came_before_any_say(world: &mut World) {
     let results = read_last_results(world);
     let first = |needle: &str| results.iter().position(|result| result.contains(needle));

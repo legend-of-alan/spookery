@@ -54,12 +54,12 @@ fn the_gm_queues_the_door_note_and_commits(world: &mut World) {
     write_gm(world, "commit");
 }
 
-#[given(expr = "a docks table with a GM and {string} seated")]
-async fn a_docks_table_with_a_gm_and_a_seat(world: &mut World, actor: String) {
+#[given(expr = "a docks session with a GM and {string} claimed")]
+async fn a_docks_session_with_a_gm_and_a_claim(world: &mut World, actor: String) {
     let pack = support::copy_pack("docks", "typed-gm");
     world.pack = Some(pack.clone());
     host::listen(world, &pack).await;
-    host::seat_actor(world, &pack, &actor).await;
+    host::claim_actor(world, &pack, &actor).await;
     let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
     wait_gm(world, "Commands:").await;
@@ -117,8 +117,8 @@ fn the_gm_commits(world: &mut World) {
     write_gm(world, "commit");
 }
 
-#[when(expr = "another GM joins that seat")]
-async fn another_gm_joins(world: &mut World) {
+#[when(expr = "another GM tries to claim the GM role")]
+async fn another_gm_tries_to_claim(world: &mut World) {
     let addr = host::read_game_addr(world);
     host::run(world, &["gm", "--addr", &addr]).await;
 }
@@ -127,15 +127,15 @@ async fn another_gm_joins(world: &mut World) {
 async fn the_gm_is_killed(world: &mut World) {
     let offset = host::read_stdout(world).len();
     world.gm.take();
-    host::wait_until(world, "the GM seat freed", |text| {
+    host::wait_until(world, "the GM role freed", |text| {
         text.get(offset..)
             .is_some_and(|added| added.contains("gm claim released"))
     })
     .await;
 }
 
-#[when(expr = "another GM connects to that seat")]
-fn another_gm_connects_to_that_seat(world: &mut World) {
+#[when(expr = "another GM terminal connects")]
+fn another_gm_connects(world: &mut World) {
     let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
 }

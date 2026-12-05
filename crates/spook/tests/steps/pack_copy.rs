@@ -54,15 +54,15 @@ pub(crate) fn format_meter_entry(id: &str, hidden: Option<bool>) -> String {
     format!("  - id: {id}\n    min: 0\n    base_cap: 6\n    max: 6\n    base: 0\n{hidden}")
 }
 
-#[given(expr = "a docks table")]
-pub(crate) fn a_docks_table(world: &mut World) {
+#[given(expr = "a docks session")]
+pub(crate) fn a_docks_session(world: &mut World) {
     let pack = copy_pack("docks", "status");
     world.pack_files_before = host::read_files(&pack);
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table where Bram is called {string} and stands in the Gate Yard")]
-fn a_docks_table_where_bram_is_called(world: &mut World, name: String) {
+#[given(expr = "a docks session where Bram is called {string} and stands in the Gate Yard")]
+fn a_docks_session_where_bram_is_called(world: &mut World, name: String) {
     let pack = copy_pack("docks", "bram-renamed");
     let bram = pack.join("cast/bram.md");
     let text = fs::read_to_string(&bram).unwrap_or_else(|err| panic!("bram: {err}"));
@@ -77,8 +77,8 @@ fn a_docks_table_where_bram_is_called(world: &mut World, name: String) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table where the shop, Aldric and the lamp oil have no name")]
-fn a_docks_table_where_three_have_no_name(world: &mut World) {
+#[given(expr = "a docks session where the shop, Aldric and the lamp oil have no name")]
+fn a_docks_session_where_three_have_no_name(world: &mut World) {
     let pack = copy_pack("docks", "no-names");
     for (file, line) in [
         ("world/places/docks_shop.md", "name: Docks Shop\n"),

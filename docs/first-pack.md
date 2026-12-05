@@ -12,7 +12,7 @@ The pack is a waystation with two places, so travel has somewhere to go.
 
 - `yard` and `lane` are the places. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
 - `ada` is the PC. The cast file `cast/pc-ada.md` has `control_type: pc` and `place: yard`, where `ada` starts, and `state/save.yaml` has `ada` spawned there. A player claims `ada` to play her.
-- `keeper` is an NPC who starts in the lane, as `place: lane` in `cast/keeper.md` says. One habit, `tend_the_yard`, runs while every seat is empty and sets the flag `tended`.
+- `keeper` is an NPC who starts in the lane, as `place: lane` in `cast/keeper.md` says. One habit, `tend_the_yard`, runs while no PC is claimed and sets the flag `tended`.
 
 `rules/meters.yaml` defines the meter the attempt uses:
 
@@ -30,7 +30,7 @@ meters:
 
 `rules/verbs.yaml` has `wait`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `travel` follows an exit of the current place: `travel lane` uses the exit `lane`. `steady` rolls `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.md`, with `when: habit`.
 
-`rules/budget.yaml` uses the same counters as the docks pack and sets `idle: on`, so the host still wakes with every seat empty.
+`rules/budget.yaml` uses the same counters as the docks pack and sets `idle: on`, so the host still wakes with no PC claimed.
 
 `state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `pack.yaml`, `world/`, `cast/`, `rules/` and `story/`. `spook new` computes it. Leave that line for `spook migrate` when the pack files change. `entity_ids` lists everything that exists. Before the first round, migrate builds the save again from the pack files, so change those and not the save.
 
@@ -130,4 +130,4 @@ spook run /tmp/mypack
 spook play
 ```
 
-It lists every PC and marks the ones in use. Choose Ada with the arrow keys and Enter, or type `ada` under `spook play --plain`. The first picture is the yard. `travel lane` leaves for the lane and commits a round, because no GM is seated. `listen`, `wait`, `steady`, and `press` are the other player verbs.
+It lists every PC and marks the ones in use. Choose Ada with the arrow keys and Enter, or type `ada` under `spook play --plain`. The first picture is the yard. `travel lane` leaves for the lane and commits a round, because no GM is in the session. `listen`, `wait`, `steady`, and `press` are the other player verbs.

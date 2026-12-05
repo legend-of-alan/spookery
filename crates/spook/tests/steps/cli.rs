@@ -9,7 +9,7 @@ use crate::support;
 use crate::World;
 
 use super::host;
-use super::pack_copy::{a_docks_table, add_verb, replace_in_file};
+use super::pack_copy::{a_docks_session, add_verb, replace_in_file};
 use super::process::{capture_play_stdout, play_as_pc, spawn_play, wait_play, wait_play_until};
 use crate::support::edit_save;
 
@@ -79,13 +79,13 @@ fn stdout_names_the_default_loopback_address(world: &mut World) {
     assert!(world.stdout.contains("127.0.0.1:9737"), "{}", world.stdout);
 }
 
-#[when(expr = "play joins the table with --plain")]
-async fn play_joins_the_table_with_plain(world: &mut World) {
+#[when(expr = "play joins the session with --plain")]
+async fn play_joins_the_session_with_plain(world: &mut World) {
     play_as_pc(world, "rowan", &["--plain"]).await;
 }
 
-#[when(expr = "play joins the table with raw messages")]
-async fn play_joins_the_table_with_raw_messages(world: &mut World) {
+#[when(expr = "play joins the session with raw messages")]
+async fn play_joins_the_session_with_raw_messages(world: &mut World) {
     play_as_pc(world, "rowan", &["--raw"]).await;
 }
 
@@ -100,8 +100,8 @@ fn play_says(world: &mut World, text: String) {
     stdin.flush().unwrap_or_else(|err| panic!("flush: {err}"));
 }
 
-#[when(expr = "another play picks {word} on that table")]
-async fn another_play_picks_on_that_table(world: &mut World, pc: String) {
+#[when(expr = "another play picks {word} on that session")]
+async fn another_play_picks_on_that_session(world: &mut World, pc: String) {
     let port = host::find_live_mut(world).game_port;
     run_play_picking(world, &format!("127.0.0.1:{port}"), &pc).await;
 }
@@ -268,9 +268,9 @@ fn stderr_has_no_protocol_json(world: &mut World) {
     assert!(!world.stderr.contains("\"kind\""), "{}", world.stderr);
 }
 
-#[given(expr = "a docks table where harbormouse's might is 40")]
+#[given(expr = "a docks session where harbormouse's might is 40")]
 fn harbormouses_might_is_40(world: &mut World) {
-    a_docks_table(world);
+    a_docks_session(world);
     edit_save(host::find_pack(world), |now| {
         let might = Meter {
             base: 40,
@@ -282,17 +282,17 @@ fn harbormouses_might_is_40(world: &mut World) {
     });
 }
 
-#[given(expr = "a docks table where hp has no name")]
+#[given(expr = "a docks session where hp has no name")]
 fn hp_has_no_name(world: &mut World) {
-    a_docks_table(world);
+    a_docks_session(world);
     let meters = host::find_pack(world).join("rules/meters.yaml");
     replace_in_file(&meters, "    name: Health\n", "");
     spookery_engine::migrate_pack(host::find_pack(world)).unwrap_or_else(|err| panic!("{err}"));
 }
 
-#[given(expr = "a docks table where a spill leaves Briar a note and costs Briar 1 hp")]
+#[given(expr = "a docks session where a spill leaves Briar a note and costs Briar 1 hp")]
 fn a_spill_leaves_briar_a_note(world: &mut World) {
-    a_docks_table(world);
+    a_docks_session(world);
     let pack = host::find_pack(world).to_path_buf();
     add_verb(
         &pack,
@@ -301,9 +301,9 @@ fn a_spill_leaves_briar_a_note(world: &mut World) {
     match_save_to_pack(&pack);
 }
 
-#[given(expr = "a docks table where a sip costs harbormouse a tonic and gives Bram one")]
+#[given(expr = "a docks session where a sip costs harbormouse a tonic and gives Bram one")]
 fn a_sip_gives_bram_a_tonic(world: &mut World) {
-    a_docks_table(world);
+    a_docks_session(world);
     let pack = host::find_pack(world).to_path_buf();
     add_verb(
         &pack,
@@ -312,9 +312,9 @@ fn a_sip_gives_bram_a_tonic(world: &mut World) {
     match_save_to_pack(&pack);
 }
 
-#[given(expr = "a docks table where a juggle gains harbormouse a tonic and gives it back")]
+#[given(expr = "a docks session where a juggle gains harbormouse a tonic and gives it back")]
 fn a_juggle_gives_the_tonic_back(world: &mut World) {
-    a_docks_table(world);
+    a_docks_session(world);
     let pack = host::find_pack(world).to_path_buf();
     add_verb(
         &pack,

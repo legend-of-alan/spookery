@@ -16,7 +16,7 @@ Feature: Stories and places carry meters and flags
   Scenario: A story meter shown by the pack reaches every player
     Given story/ending.yaml declares "dread" with hidden false
     And a rule in story/ending.yaml adds 1 to meter dread of "story:ending"
-    And rowan in the shop and wren in the street are seated
+    And rowan in the shop and wren in the street are present
     When the rule runs
     Then rowan's and wren's change lines show dread
 

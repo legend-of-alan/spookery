@@ -18,7 +18,7 @@ Bring a friend to GM or bring your own model key. Either way, the engine is the 
 - 🕰️ A world clock keeps time, and NPCs keep habits, like restocking the shop.
 - 🙈 Players see whether they succeeded, and only the GM sees the dice.
 
-New words like seat and tick are explained in the [game terms](docs/GAME-TERMS.md).
+New words like claim and tick are explained in the [game terms](docs/GAME-TERMS.md).
 
 ## Play
 
@@ -46,7 +46,7 @@ Leave that running. Open a second terminal in the same folder, join, and pick Co
 
 You're in the Yard. Daylight is running out. Press Ctrl+C in the host terminal when you're done. It saves and quits.
 
-Want a model to run the GM seat? Set three env vars and run `spook ai-gm`. See [Model GM](docs/HOSTING.md#model-gm).
+Want a model to play the GM? Set three env vars and run `spook ai-gm`. See [Model GM](docs/HOSTING.md#model-gm).
 
 ## Build from source
 
@@ -61,7 +61,7 @@ export PATH="$PWD/target/release:$PATH"
 
 That gives you one binary, `target/release/spook`. The demo pack is at `packs/demo-d20`.
 
-## At the table
+## In a session
 
 Type `help` any time. It lists the commands you can type here and now, and what each one can name, as `travel <exit>: gate, cart, Loft, Shed`. `map` lists the places you have visited, with their exits.
 
@@ -80,7 +80,7 @@ Type `help` any time. It lists the commands you can type here and now, and what 
 
 > NOTE: CI checks that it loads. No test plays it, so its story can change without breaking a test.
 
-Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and seat tests use. It has three player characters at the docks, and a yard behind the street with a fight, a d20 strike beside a 2d6 attempt, and a lane that ends the story.
+Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and host tests use. It has three player characters at the docks, and a yard behind the street with a fight, a d20 strike beside a 2d6 attempt, and a lane that ends the story.
 
 > NOTE: Test packs are fixtures, not games.
 
@@ -91,8 +91,8 @@ Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and 
 | `spook new <dir>` | Writes a starter pack you can edit |
 | `spook check <pack>` | Reports pack problems without writing anything |
 | `spook verify <pack>` | Replays the journal and checks that it rebuilds the save |
-| `spook gm` | Plays the GM seat |
-| `spook ai-gm` | Puts a model in the GM seat |
+| `spook gm` | Plays the GM |
+| `spook ai-gm` | Has a model play the GM |
 
 Run `spook --help` for the full list.
 

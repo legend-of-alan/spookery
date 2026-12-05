@@ -1,7 +1,7 @@
 Feature: The host runs verification
 
   Scenario: A failed verification is reported at a checkpoint and when spook run opens the pack, and play goes on
-    Given a docks table with checkpoint_every set to 2 and "rowan" seated
+    Given a docks session with checkpoint_every set to 2 and "rowan" claimed
     And "rowan" has waited once
     When round 1's intents are taken out of its line
     And "rowan" has waited once
@@ -12,7 +12,7 @@ Feature: The host runs verification
     Then the host says verification failed at round 1
 
   Scenario: Stopping spook run commits the rounds its journal line had not yet written
-    Given a docks table with commit_every set to 3 and "rowan" seated
+    Given a docks session with commit_every set to 3 and "rowan" claimed
     When "rowan" waits 4 times, each round printed
     And the operator stops spook run
     Then round index is 4

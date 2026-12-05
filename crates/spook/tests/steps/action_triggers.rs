@@ -70,7 +70,7 @@ fn build_chain_rule(id: &str, watch: &str, then: &str, if_: &str) -> String {
     )
 }
 
-#[given(expr = "a docks table with Rowan, Wren and Harbormouse seated in the shop")]
+#[given(expr = "a docks session with Rowan, Wren and Harbormouse present in the shop")]
 fn three_in_the_shop(world: &mut World) {
     let pack = copy_pack("docks", "action-triggers");
     edit_save(&pack, |now| {

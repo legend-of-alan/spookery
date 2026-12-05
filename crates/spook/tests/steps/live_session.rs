@@ -78,9 +78,9 @@ fn the_player_is_refused_with(world: &mut World, refusal: String) {
     );
 }
 
-#[then(expr = "save.yaml is unchanged since the seat")]
-fn save_is_unchanged_since_the_seat(world: &mut World) {
-    let claimed_save = &host::find_live(world).seated_save;
+#[then(expr = "save.yaml is unchanged since the claim")]
+fn save_is_unchanged_since_the_claim(world: &mut World) {
+    let claimed_save = &host::find_live(world).claimed_save;
     let now = fs::read(host::find_pack(world).join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     assert_eq!(&now, claimed_save);
@@ -91,30 +91,30 @@ async fn world_time_reaches_1085(world: &mut World) {
     host::wait_round(world, 1085).await;
 }
 
-#[given(expr = "a docks table with a seated GM")]
-async fn a_docks_table_with_a_seated_gm(world: &mut World) {
-    let pack = support::copy_pack("docks", "gm-seat");
+#[given(expr = "a docks session with a GM")]
+async fn a_docks_session_with_a_gm(world: &mut World) {
+    let pack = support::copy_pack("docks", "gm-claim");
     let save_bytes = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
     host::find_live_mut(world).opened_save = save_bytes;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with a seated player")]
-async fn a_docks_table_with_a_seated_player(world: &mut World) {
+#[given(expr = "a docks session with a claimed PC")]
+async fn a_docks_session_with_a_claimed_pc(world: &mut World) {
     let pack = support::copy_pack("docks", "speech");
     host::listen(world, &pack).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks table with a GM and a seated player")]
-async fn a_docks_table_with_a_gm_and_a_seated_player(world: &mut World) {
+#[given(expr = "a docks session with a GM and a claimed PC")]
+async fn a_docks_session_with_a_gm_and_a_claimed_pc(world: &mut World) {
     let pack = support::copy_pack("docks", "round");
     host::listen(world, &pack).await;
-    host::seat_gm(world).await;
-    host::seat_rowan(world, &pack).await;
+    host::claim_gm(world).await;
+    host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }

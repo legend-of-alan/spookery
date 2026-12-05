@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use crate::World;
 
-use super::host::{self, PlayerClient, Seat};
+use super::host::{self, PlayerClient};
 
 /// Opens a player connection and claims Rowan. `claim_token` keeps the token and `last_seq` the
 /// `seq` of the view that ends the welcome.
@@ -18,11 +18,11 @@ async fn a_player_holds_rowan(world: &mut World) {
         let pack = host::find_pack(world).to_path_buf();
         host::listen(world, &pack).await;
     }
-    let seat = Seat::open(host::find_live_mut(world).game_port, "player").await;
-    let id = seat.send("claim", json!({ "actor": "rowan" }));
-    let reply = parse(&seat.wait_reply(&id).await);
+    let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
+    let id = connection.send("claim", json!({ "actor": "rowan" }));
+    let reply = parse(&connection.wait_reply(&id).await);
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
-    let view = host::wait_suffix(&seat.text, 0, "\"kind\":\"view\"").await;
+    let view = host::wait_suffix(&connection.text, 0, "\"kind\":\"view\"").await;
     let view = parse(view.lines().last().unwrap_or_default());
     world.claim_token = reply["body"]["token"]
         .as_str()
@@ -32,7 +32,7 @@ async fn a_player_holds_rowan(world: &mut World) {
     world.pc_picked_reply = reply;
     host::find_live_mut(world).players.push(PlayerClient {
         actor_id: "rowan".to_string(),
-        seat,
+        connection,
     });
 }
 
@@ -47,7 +47,7 @@ fn the_connection_drops(world: &mut World) {
 async fn the_connection_drops_and_messages_pass(world: &mut World, count: usize) {
     the_connection_drops(world);
     if host::find_live_mut(world).gm.is_none() {
-        host::seat_gm(world).await;
+        host::claim_gm(world).await;
     }
     for index in 1..=count {
         let args = json!({ "to": "session", "text": format!("line {index}") });
@@ -67,7 +67,7 @@ async fn the_gm_commits_aldrics_wait(world: &mut World) {
 
 #[when(expr = "the player releases rowan")]
 async fn the_player_releases_rowan(world: &mut World) {
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     the_connection_drops(world);
 }
 
@@ -75,13 +75,13 @@ async fn the_player_releases_rowan(world: &mut World) {
 /// goes to `player_text_since_offset`.
 #[when(expr = "the player reconnects with token t1")]
 async fn the_player_reconnects(world: &mut World) {
-    let seat = Seat::open(host::find_live_mut(world).game_port, "player").await;
+    let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
     let args = json!({ "token": world.claim_token, "last_seq": world.last_seq });
-    let id = seat.send("claim", args);
-    world.player_text_since_offset = seat.wait_reply(&id).await;
+    let id = connection.send("claim", args);
+    world.player_text_since_offset = connection.wait_reply(&id).await;
     host::find_live_mut(world).players.push(PlayerClient {
         actor_id: "rowan".to_string(),
-        seat,
+        connection,
     });
 }
 
@@ -91,8 +91,8 @@ async fn it_holds_rowan_and_catches_up(world: &mut World) {
     let texts: Vec<String> = (1..=100).map(|index| format!("line {index}")).collect();
     assert_eq!(list_texts(&missed), texts);
     let player = host::find_player_client(world, "rowan");
-    let id = player.seat.send("look", json!({}));
-    let looked = parse(&player.seat.wait_reply(&id).await);
+    let id = player.connection.send("look", json!({}));
+    let looked = parse(&player.connection.wait_reply(&id).await);
     assert_eq!(looked["body"]["kind"], "view", "{looked}");
 }
 
@@ -183,7 +183,7 @@ fn list_texts(missed: &[Value]) -> Vec<String> {
 
 async fn queue_rowan_wait(world: &mut World) -> Value {
     if host::find_live_mut(world).gm.is_none() {
-        host::seat_gm(world).await;
+        host::claim_gm(world).await;
     }
     host::call_gm_tool(world, "queue", r#"{"actor":"rowan","verb":"wait"}"#).await
 }
@@ -242,7 +242,7 @@ async fn play_shows_the_shop_again(world: &mut World) {
 async fn a_player_can_hold_rowan_and_wait(world: &mut World) {
     host::release_probe_gm(world).await;
     let pack = host::find_pack(world).to_path_buf();
-    host::seat_actor(world, &pack, "harbormouse").await;
+    host::claim_actor(world, &pack, "harbormouse").await;
     host::send_actor_line(world, "harbormouse", "wait", r#""kind":"round""#).await;
 }
 
@@ -267,7 +267,7 @@ async fn the_gm_releases_and_keeps_the_session(world: &mut World) {
 
 #[when(expr = "another GM connects")]
 async fn another_gm_connects(world: &mut World) {
-    host::seat_gm(world).await;
+    host::claim_gm(world).await;
 }
 
 #[when(expr = "the closed session calls say")]

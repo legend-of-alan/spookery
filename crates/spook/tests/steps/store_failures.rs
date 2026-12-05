@@ -33,8 +33,8 @@ async fn the_player_tries_to_say(world: &mut World, text: String) {
 }
 
 /// Rewrites the last record of the open bundle and keeps its stored state checksum, so the chain
-/// the table last wrote no longer ends the journal.
-#[when(expr = "the last journal record is changed under the table")]
+/// the session last wrote no longer ends the journal.
+#[when(expr = "the last journal record is changed under the live session")]
 fn the_last_journal_record_is_changed(world: &mut World) {
     let path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
         .unwrap_or_else(|| panic!("no open bundle"));
