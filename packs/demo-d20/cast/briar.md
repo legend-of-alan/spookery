@@ -47,7 +47,7 @@ rules:
           of: target
           id: hp
           add: -4
-      - narrate:
+      - show:
           to: self
           text: The cudgel lands hard. Briar staggers.
     partial:
@@ -59,7 +59,7 @@ rules:
           of: self
           id: hp
           add: -2
-      - narrate:
+      - show:
           to: self
           text: You trade blows. Briar grunts, and his staff clips your jaw.
     miss:
@@ -67,7 +67,7 @@ rules:
           of: self
           id: hp
           add: -3
-      - narrate:
+      - show:
           to: self
           text: Briar's staff cracks your ribs.
   - id: yield_the_gate
@@ -85,7 +85,7 @@ rules:
           of: world
           id: passage
           value: true
-      - narrate:
+      - show:
           to: here
           text: Briar drops his staff and steps back from the gate.
   - id: ask
@@ -93,7 +93,7 @@ rules:
       verb: ask
       target: actor
     do:
-      - narrate:
+      - show:
           to: self
           text: "Briar says: \"Best me with a weapon, before the lamps.\""
 ---

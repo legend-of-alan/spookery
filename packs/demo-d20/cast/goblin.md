@@ -34,11 +34,11 @@ rules:
           of: corin
           id: hp
           add: -2
-      - narrate:
+      - show:
           to: corin
           text: The goblin darts out of the straw and bites your ankle.
     miss:
-      - narrate:
+      - show:
           to: corin
           text: The goblin snaps at your ankle and misses.
   - id: banish
@@ -60,7 +60,7 @@ rules:
           of: target
           id: nerve
           add: -1
-      - narrate:
+      - show:
           to: self
           text: The goblin shrinks back into the straw.
     partial:
@@ -68,7 +68,7 @@ rules:
           of: self
           id: hp
           add: -2
-      - narrate:
+      - show:
           to: self
           text: The goblin holds its ground and bites your hand.
     miss:
@@ -81,7 +81,7 @@ rules:
           id: cursed
           add: -2
           ticks: 20
-      - narrate:
+      - show:
           to: self
           text: The goblin spits a curse and claws your arm. Your hands shake.
   - id: flee
@@ -98,7 +98,7 @@ rules:
           of: here
           id: nail
           add: 1
-      - narrate:
+      - show:
           to: here
           text: The goblin shrieks and burrows deep into the straw. The nail drops at your feet.
 ---

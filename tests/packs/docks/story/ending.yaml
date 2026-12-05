@@ -11,6 +11,6 @@ rules:
           of: world
           id: finished
           value: true
-      - narrate:
+      - show:
           to: self
           text: The cart rolls out onto the lane. That is the end.

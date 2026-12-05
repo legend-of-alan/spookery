@@ -1,9 +1,9 @@
-//! Which change rules set each other's watched values, and who their narrates and notes address.
+//! Which change rules set each other's watched values, and who their shows and notes address.
 
 use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs;
 use crate::game::pack_defs::rule::{
-    ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule,
+    ChangeWatch, EffectTemplate, MoveDestination, Rule, ShowAudience,
 };
 use crate::game::pack_defs::PackDefs;
 use crate::rules::travel::exit;
@@ -55,7 +55,7 @@ pub(super) fn find_cycles(defs: &PackDefs) -> Vec<Diagnostic> {
         .collect()
 }
 
-/// Narrate and note on a change rule that address an audience wider than its recipients.
+/// Show and note on a change rule that address an audience wider than its recipients.
 pub(super) fn find_leaks(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in defs.rules.iter() {
@@ -96,7 +96,7 @@ enum EffectWrite {
     Arrive(String),
 }
 
-/// Who a narrate or note addresses: the subject, the place, or anyone else it names.
+/// Who a show or note addresses: the subject, the place, or anyone else it names.
 enum Audience {
     Subject,
     Place,
@@ -104,8 +104,8 @@ enum Audience {
 }
 
 /// Who gets a watched change: its place or the whole world. A meter or flag change on a watch
-/// counts as the place's, because a rule that narrates it is the pack choosing to tell the
-/// place. A world change has no place, so the pack tells whoever it names.
+/// counts as the place's, because a rule that shows it is the pack choosing to show text to the
+/// place. A world change has no place, so the pack shows text to whoever it names.
 enum Recipients {
     Place,
     World,
@@ -172,10 +172,10 @@ fn classify_recipients(defs: &PackDefs, watch: &ChangeWatch) -> Recipients {
 
 fn classify_audience(effect: &EffectTemplate) -> Option<Audience> {
     match effect {
-        EffectTemplate::Narrate { to, .. } => Some(match to {
-            NarrateAudience::Self_ => Audience::Subject,
-            NarrateAudience::Here => Audience::Place,
-            NarrateAudience::Actors(_) | NarrateAudience::Present => Audience::Others,
+        EffectTemplate::Show { to, .. } => Some(match to {
+            ShowAudience::Self_ => Audience::Subject,
+            ShowAudience::Here => Audience::Place,
+            ShowAudience::Actors(_) | ShowAudience::Present => Audience::Others,
         }),
         EffectTemplate::Note { .. } => Some(Audience::Others),
         _ => None,
@@ -224,7 +224,7 @@ fn watches_actor(defs: &PackDefs, watch: &ChangeWatch) -> bool {
 }
 
 /// A change rule on a world change runs once, for no one, so it has no `self` and no `here`.
-/// Every other rule has a subject, so its `narrate` names who hears it.
+/// Every other rule has a subject, so its `show` names who sees it.
 pub(super) fn find_world_change_subjects(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for rule in defs.rules.iter() {
@@ -237,9 +237,9 @@ pub(super) fn find_world_change_subjects(defs: &PackDefs) -> Vec<Diagnostic> {
                 "watches a world change, which has no self and no here",
                 "name the actor, or world",
             )
-        } else if !on_world && narrates_to_present(rule) {
+        } else if !on_world && shows_to_present(rule) {
             (
-                "has a narrate with no to",
+                "has a show with no to",
                 "add to: self, here, or an actor id",
             )
         } else {
@@ -257,13 +257,13 @@ pub(super) fn find_world_change_subjects(defs: &PackDefs) -> Vec<Diagnostic> {
     diagnostics
 }
 
-fn narrates_to_present(rule: &Rule) -> bool {
+fn shows_to_present(rule: &Rule) -> bool {
     let mut is_found = false;
     rule.visit_templates(|effect| {
         is_found |= matches!(
             effect,
-            EffectTemplate::Narrate {
-                to: NarrateAudience::Present,
+            EffectTemplate::Show {
+                to: ShowAudience::Present,
                 ..
             }
         );
@@ -272,13 +272,13 @@ fn narrates_to_present(rule: &Rule) -> bool {
 }
 
 /// Whether `rule` needs a subject: `self` or `here` named as `of`, `subject` or `to`, a
-/// nested attempt's `by`, a narrate's `to`, a `move` effect, which moves the subject, or an
+/// nested attempt's `by`, a show's `to`, a `move` effect, which moves the subject, or an
 /// attempt, which is the subject's.
 fn needs_subject(rule: &Rule) -> bool {
     let mut is_needed = rule.attempt.is_some();
     rule.visit_templates(|effect| match effect {
-        EffectTemplate::Narrate { to, .. } => {
-            is_needed |= matches!(to, NarrateAudience::Self_ | NarrateAudience::Here);
+        EffectTemplate::Show { to, .. } => {
+            is_needed |= matches!(to, ShowAudience::Self_ | ShowAudience::Here);
         }
         EffectTemplate::Move { .. } => is_needed = true,
         _ => {}

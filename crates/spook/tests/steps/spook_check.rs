@@ -589,15 +589,15 @@ idle:
             add_verb_rule(pack, "turn_tide", TURN_TIDE);
             write_tide_story(pack, "    attempt:\n      total: 2d6\n      success_at: 7\n");
         }
-        "a narrate with no to" => add_verb_rule(
+        "a show with no to" => add_verb_rule(
             pack,
             "ring",
-            "    do:\n      - narrate: { text: The bell rings. }\n",
+            "    do:\n      - show: { text: The bell rings. }\n",
         ),
-        "a named narrate of an arrival" => write_file(
+        "a show to a named actor on an arrival" => write_file(
             pack,
             "story/greet.yaml",
-            "schema: story\nid: greet\nrules:\n  - id: tell\n    when:\n      change:\n        arrive: docks_shop\n    do:\n      - narrate: { to: wren, text: Someone came in. }\n",
+            "schema: story\nid: greet\nrules:\n  - id: show_arrival\n    when:\n      change:\n        arrive: docks_shop\n    do:\n      - show: { to: wren, text: Someone came in. }\n",
         ),
         "max_stacks 0" => write_modifiers(
             pack,

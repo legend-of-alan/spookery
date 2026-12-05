@@ -1,4 +1,4 @@
-//! What one viewer may hear from a round.
+//! What one viewer may see from a round.
 
 use std::collections::BTreeSet;
 
@@ -22,17 +22,17 @@ pub(crate) enum Recipient {
     Actor(ActorId),
 }
 
-/// The changes and narrate lines for one recipient.
+/// The changes and shown texts for one recipient.
 pub(crate) struct Notification {
     pub changed_keys: Vec<String>,
     /// The changes this recipient may know, as its player is sent them.
     pub changes: Vec<ChangeView>,
-    pub narrations: Vec<String>,
+    pub texts: Vec<String>,
 }
 
-/// One narrate line addressed to one person. Returned from the engine's round to the host,
+/// One shown text addressed to one actor. Returned from the engine's round to the host,
 /// which sends it to that one player.
-pub struct RecipientLine {
+pub struct RecipientText {
     pub actor_id: ActorId,
     pub text: String,
 }
@@ -45,7 +45,7 @@ pub struct ViewerChanges {
     pub changes: Vec<ChangeView>,
 }
 
-/// Changes and narrate lines this recipient can receive.
+/// Changes and shown texts this recipient can receive.
 pub(crate) fn show_to(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -73,7 +73,7 @@ pub(crate) fn show_to(
     Notification {
         changed_keys: keys.into_iter().collect(),
         changes: views,
-        narrations: list_narrations(effects, actor_id),
+        texts: list_texts(effects, actor_id),
     }
 }
 
@@ -140,17 +140,17 @@ fn find_position_change_name(
     Some(exit.get_name(defs).to_string())
 }
 
-fn list_narrations(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<String> {
-    let mut narrations = Vec::new();
+fn list_texts(effects: &[Effect], viewer_id: Option<&ActorId>) -> Vec<String> {
+    let mut texts = Vec::new();
     for effect in effects {
-        let effect::Kind::Narrate { to_ids, text } = &effect.kind else {
+        let effect::Kind::Show { to_ids, text } = &effect.kind else {
             continue;
         };
         if viewer_id.is_none_or(|id| to_ids.contains(id)) {
-            narrations.push(text.clone());
+            texts.push(text.clone());
         }
     }
-    narrations
+    texts
 }
 
 fn can_see(

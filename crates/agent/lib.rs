@@ -247,7 +247,7 @@ mod tests {
 
         fn push(&self, body: &str, reply_to: Option<&str>) {
             let body = match body {
-                BROKEN | SILENT => json!({"kind": "lines", "text": body}),
+                BROKEN | SILENT => json!({"kind": "text", "text": body}),
                 body => serde_json::from_str(body).unwrap(),
             };
             self.inbox.lock().unwrap().push_back(ServerMessage {
@@ -283,10 +283,10 @@ mod tests {
         async fn recv(&self) -> Option<Result<ServerMessage, connection::Error>> {
             let message = self.inbox.lock().unwrap().pop_front()?;
             match &message.body {
-                ServerBody::Lines { text } if text == BROKEN => {
+                ServerBody::Text { text } if text == BROKEN => {
                     Some(Err(connection::Error("reset".to_string())))
                 }
-                ServerBody::Lines { text } if text == SILENT => std::future::pending().await,
+                ServerBody::Text { text } if text == SILENT => std::future::pending().await,
                 _ => Some(Ok(message)),
             }
         }

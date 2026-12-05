@@ -24,8 +24,8 @@ Feature: Triggers
     Given two rules that set each other's watched flag
     Then spook check warns of a cycle, and a round stops at depth 4 and still commits
 
-  Scenario: A private change narrated to the subject does not leak
-    Given a rule on an arrival narrates to the subject
+  Scenario: A private change shown to the subject does not leak
+    Given a rule on an arrival shows text to the subject
     When the operator runs spook check
     Then the command exits 0
     And stdout says "no problems"

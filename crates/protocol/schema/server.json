@@ -317,7 +317,7 @@
           ]
         },
         {
-          "description": "One narrate line, already the text to print.",
+          "description": "One text a rule shows this player. The client decides how to present it.",
           "type": "object",
           "properties": {
             "text": {
@@ -325,7 +325,7 @@
             },
             "kind": {
               "type": "string",
-              "const": "lines"
+              "const": "text"
             }
           },
           "required": [

@@ -1,9 +1,9 @@
-Feature: Triggers tell the place what happened
+Feature: Triggers show the place what happened
 
-  Scenario: Narrate reaches the actors in the place
-    When nell travels into the shop and the bell narrates
-    Then "nell" is told "The bell rings."
-    And "wren" is not told "The bell rings."
+  Scenario: Shown text reaches the actors in the place
+    When nell travels into the shop and the bell rings
+    Then "nell" is shown "The bell rings."
+    And "wren" is not shown "The bell rings."
     And spook verify passes on this pack
 
   Scenario Outline: A flag on <entity> uncovers an exit
@@ -28,7 +28,7 @@ Feature: Triggers tell the place what happened
     And spook verify passes on this pack
 
   Scenario: Change summaries stay with the viewers who can see the change
-    When nell travels into the shop and the bell narrates
+    When nell travels into the shop and the bell rings
     Then the GM summary lists "actor_position nell"
     And "nell"'s summary lists "actor_position nell"
     And "nell"'s summary does not list "actor_flag nell heard_bell"
@@ -66,6 +66,6 @@ Feature: Triggers tell the place what happened
     And "wren"'s summary does not list "world_note note_private"
 
   Scenario: An idle round does not linger for the next player
-    When the empty session narrates and then Rowan narrates
-    Then "rowan" is told "You are back."
-    And "rowan" is not told "The shop is quiet."
+    When a rule shows Rowan text with no player present, then with Rowan present
+    Then "rowan" is shown "You are back."
+    And "rowan" is not shown "The shop is quiet."

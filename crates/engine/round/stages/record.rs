@@ -13,7 +13,7 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
         reports: std::mem::take(&mut round.ledger.reports),
         dice: round.ledger.dice.clone(),
         changed_keys: Vec::new(),
-        lines: Vec::new(),
+        texts: Vec::new(),
         seen: Vec::new(),
         effects: round.ledger.effects.clone(),
         commit: None,

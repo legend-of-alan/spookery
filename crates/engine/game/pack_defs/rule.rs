@@ -122,8 +122,8 @@ pub(crate) enum EffectTemplate {
         place_id: Option<PlaceId>,
         text: String,
     },
-    Narrate {
-        to: NarrateAudience,
+    Show {
+        to: ShowAudience,
         text: String,
     },
     Memory {
@@ -161,7 +161,7 @@ pub(crate) enum MoveDestination {
     Via(String),
 }
 
-pub(crate) enum NarrateAudience {
+pub(crate) enum ShowAudience {
     Here,
     Self_,
     Actors(Vec<ActorId>),

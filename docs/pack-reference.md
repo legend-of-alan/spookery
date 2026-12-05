@@ -423,12 +423,12 @@ The arrival in `tests/packs/docks/story/ending.yaml`:
           of: world
           id: finished
           value: true
-      - narrate:
+      - show:
           to: self
           text: The cart rolls out onto the lane. That is the end.
 ```
 
-reads as *when a PC (the subject) arrives at mill_lane, set the flag finished of the world to true, and narrate to self.* `arrive` is the place whose arrivals the rule watches. `subject` is the actor whose arrival the rule watches; omitted, it is `any`.
+reads as *when a PC (the subject) arrives at mill_lane, set the flag finished of the world to true, and show text to self.* `arrive` is the place whose arrivals the rule watches. `subject` is the actor whose arrival the rule watches; omitted, it is `any`.
 
 The strike in `tests/packs/docks/rules/verbs.yaml`:
 
@@ -511,7 +511,7 @@ A change rule fires when its watch becomes true. It does not fire again while th
 
 A change rule has no `cost`, `start`, `end`, `cooldown_ticks`, or `cancellable`. Check rejects them. It may have `if`, `attempt`, and the outcome lists. `if` is read after the change.
 
-Matching change rules run in scope order (shared verbs, then place, item, cast, story), then by file path, then by position in the file. They run again on the changes they just wrote, until a pass matches nothing. In one pass a rule runs at most once for each subject. The subject is the actor whose value changed. A flag or meter of the world, a place, a story or an exit has no subject, so a rule watching one runs once per change, whichever PCs are claimed, and check refuses `self`, `here`, `move`, and `attempt` in it: name the actor, or `world`. A flag counts as the world's when a rule sets it on the world, a place, a story or an exit; a flag only the save sets is not checked, and a `self` there is refused when the rule runs. A flag or meter id the world and an actor both carry fires the rule for each, and `TRIGGER_LEAK` reads it as an actor's change. Change rules run right after each action starts and right after each one ends, so a rule sees every action's change and can change the world before the next action in the round. A walk fires a `leave` watch at its start and an `arrive` watch at its end. Two changes to one key inside one action count as one. They run once more at the end of the round, after locked exits open. `max_trigger_depth` in `rules/budget.yaml` caps the passes each time they run. Omitted, it is 4. The next pass is recorded and does not run. Check warns when change rules set each other's watched values. A `narrate` or `note` on a change rule that can reach a viewer who cannot see that change is `TRIGGER_LEAK`.
+Matching change rules run in scope order (shared verbs, then place, item, cast, story), then by file path, then by position in the file. They run again on the changes they just wrote, until a pass matches nothing. In one pass a rule runs at most once for each subject. The subject is the actor whose value changed. A flag or meter of the world, a place, a story or an exit has no subject, so a rule watching one runs once per change, whichever PCs are claimed, and check refuses `self`, `here`, `move`, and `attempt` in it: name the actor, or `world`. A flag counts as the world's when a rule sets it on the world, a place, a story or an exit; a flag only the save sets is not checked, and a `self` there is refused when the rule runs. A flag or meter id the world and an actor both carry fires the rule for each, and `TRIGGER_LEAK` reads it as an actor's change. Change rules run right after each action starts and right after each one ends, so a rule sees every action's change and can change the world before the next action in the round. A walk fires a `leave` watch at its start and an `arrive` watch at its end. Two changes to one key inside one action count as one. They run once more at the end of the round, after locked exits open. `max_trigger_depth` in `rules/budget.yaml` caps the passes each time they run. Omitted, it is 4. The next pass is recorded and does not run. Check warns when change rules set each other's watched values. A `show` or `note` on a change rule that can reach a viewer who cannot see that change is `TRIGGER_LEAK`.
 
 `if` is a list. Each dash is one condition. `all` is and, `any` is or, and `not` negates one condition. Two conditions under one dash are rejected. `subject` on `has_item`, `at`, and `wielding` is the subject of that verb: `has_item: { subject: self, id: key }` reads as *self has the key*. It is an actor: `self`, `target`, or an actor id; check refuses any other entity on that word's line. `place` on `at` is a place id, or `path:<id>` for anyone walking that path. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes: `self`, `target`, `here`, `world`, `place:<id>`, `path:<id>`, `story:<id>`, or an actor id. A path holds only its flag `open`. An entity `target`, in a slot or a number such as `target.hp`, is the intent's target, and check refuses it unless the rule targets an actor, or, on a flag, an exit, whose path it then names. On `has_item`, `wielding`, an item effect, `wield`, and a cost's `items`, `id: target` is the intent's target, and check refuses it unless the rule targets an item. A habit and a change rule target nothing, and a path's `if` and `cost` cannot say `target`. The habit on `cast/keeper.md` uses each condition. `op` is `<`, `<=`, `==`, `>=`, or `>`. `cycle` holds while the tick of the cycle `id`, world time modulo that cycle's length in `cycles`, is in `from..to`. When `from` is above `to` the window wraps past the cycle's end. `from` and `to` are ticks below the cycle's length and they differ; check compares them when they are integers, and a bound read from a meter that falls outside the cycle refuses the verb `OUT_OF_RANGE`.
 
@@ -586,7 +586,7 @@ rules:
       success_at: "6 + 2"
       partial_at: 4
     do:
-      - narrate:
+      - show:
           to: ada
           text: You set your weight.
     success:
@@ -600,7 +600,7 @@ rules:
           id: pressed
           value: false
     miss:
-      - narrate:
+      - show:
           to: self
           text: The press slips.
 
@@ -649,7 +649,7 @@ rules:
           total: 2d6 + target.nerve
           success_at: 4
           success:
-            - narrate:
+            - show:
                 to: self
                 text: They hold their nerve.
           miss:
@@ -700,7 +700,7 @@ rules:
     when:
       verb: ring_bell
     do:
-      - narrate:
+      - show:
           to: here
           text: A bell rings once.
 
@@ -891,7 +891,7 @@ One effect under each dash. The rules in `rules/verbs.yaml` are the examples. `s
 
 `move.via` names a path id, walked as an exit from the actor's current place. `travel` uses `via: target`, which needs a rule with `target: path`. `move.to` names a place, or `target`, which needs a rule that targets a place. Playing `to` without `teleport: true` is refused. `teleport: true` in `rules/verbs.yaml` is a warning.
 
-`note` names its readers as `to` and its place as `place`. It is stored on the save under `notes.world`, keyed by the note's `id`, with its `to` in order and listed once. A note is shown to everyone named in `to`, wherever they are, and to anyone standing in `place`. Place bodies and note text are shown as written to everyone who reads them. `narrate` is one-off text for the people its `to` names, written on the round and left out of the save. `to` is `self`, `here`, or an actor id. A world change rule may leave it out, and then it is every player present; check refuses a missing `to` anywhere else. A rule that should not speak to everyone it names gets an `if`. `memory` writes a memory line to the actor `to` names. The save has one key for each component, such as `meters`, `flags`, `items` and `modifiers`, and under it one row for each entity that holds the component. A row's key is the entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>` or `world`. An actor is also listed under `control_types` and `positions`. `entity_ids` lists every entity that exists, and each one has a row for every meter it carries, as [Start and shared fields](#start-and-shared-fields) and [Meters](#meters) say. The save lists an actor's action state under `acts` only while it differs from that of an actor who has not acted.
+`note` names its readers as `to` and its place as `place`. It is stored on the save under `notes.world`, keyed by the note's `id`, with its `to` in order and listed once. A note is shown to everyone named in `to`, wherever they are, and to anyone standing in `place`. Place bodies and note text are shown as written to everyone who reads them. `show` is one-off text for the people its `to` names, written on the round and left out of the save. `to` is `self`, `here`, or an actor id. A world change rule may leave it out, and then it is every player present; check refuses a missing `to` anywhere else. A rule that should not show its text to everyone it names gets an `if`. `memory` writes a memory line to the actor `to` names. The save has one key for each component, such as `meters`, `flags`, `items` and `modifiers`, and under it one row for each entity that holds the component. A row's key is the entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>` or `world`. An actor is also listed under `control_types` and `positions`. `entity_ids` lists every entity that exists, and each one has a row for every meter it carries, as [Start and shared fields](#start-and-shared-fields) and [Meters](#meters) say. The save lists an actor's action state under `acts` only while it differs from that of an actor who has not acted.
 
 `flag` sets a flag on its `of` or takes it off. Any actor, place, story or the world may carry any flag but `busy`, and a `flags` list starts an entity with some. A flag that is not set reads false. Check warns about a flag a condition or a path's `revealed_by` names that no rule or flags list sets and no save holds, which is most often a misspelt id.
 

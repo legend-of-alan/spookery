@@ -18,7 +18,7 @@ rules:
           of: world
           id: chocked
           value: true
-      - narrate:
+      - show:
           to: self
           text: The wheel holds. The cart settles.
 ---

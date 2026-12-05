@@ -10,7 +10,7 @@ use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
 use crate::game::pack_defs::expr::{Expr, FileLocation};
 use crate::game::pack_defs::rule::{
-    ChangeWatch, EffectTemplate, MoveDestination, NarrateAudience, Rule, Scope, TargetKind,
+    ChangeWatch, EffectTemplate, MoveDestination, Rule, Scope, ShowAudience, TargetKind,
 };
 use crate::loader::lint;
 use crate::loader::refusal::{build_file_location, CompileError, Diagnostics, FileText, Locator};
@@ -501,14 +501,14 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
                 text: note.text.clone(),
             }
         }
-        EffectYaml::Narrate(narrate) => EffectTemplate::Narrate {
-            to: match narrate.to.as_deref() {
-                Some("here") => NarrateAudience::Here,
-                Some("self") => NarrateAudience::Self_,
-                Some(actor_id) => NarrateAudience::Actors(vec![actor_id.into()]),
-                None => NarrateAudience::Present,
+        EffectYaml::Show(show) => EffectTemplate::Show {
+            to: match show.to.as_deref() {
+                Some("here") => ShowAudience::Here,
+                Some("self") => ShowAudience::Self_,
+                Some(actor_id) => ShowAudience::Actors(vec![actor_id.into()]),
+                None => ShowAudience::Present,
             },
-            text: narrate.text.clone(),
+            text: show.text.clone(),
         },
         EffectYaml::Memory(memory) => EffectTemplate::Memory {
             to: parse_actor(&memory.to)?,

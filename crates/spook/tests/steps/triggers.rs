@@ -4,7 +4,7 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use spookery::protocol::{self, ChangeView};
 use spookery_engine::testing::replay_world;
-use spookery_engine::{self as engine, ecs, entity, Presence, Save};
+use spookery_engine::{self as engine, ecs, entity, Presence, RecipientText, Save};
 use spookery_engine::{component, emit_save, parse_save};
 
 use super::meters::write_world_meter_rows;
@@ -214,8 +214,8 @@ fn a_round_stops_at_depth_4(world: &mut World) {
     assert_eq!(vigor, Ok(5), "four passes add 4");
 }
 
-#[given(expr = "a rule on an arrival narrates to the subject")]
-fn an_arrival_narrates_to_the_subject(world: &mut World) {
+#[given(expr = "a rule on an arrival shows text to the subject")]
+fn an_arrival_shows_text_to_the_subject(world: &mut World) {
     let pack = copy_pack("docks", "trigger-leak-self");
     fs::create_dir_all(pack.join("story")).unwrap();
     fs::write(
@@ -224,12 +224,12 @@ fn an_arrival_narrates_to_the_subject(world: &mut World) {
 schema: story
 id: greet
 rules:
-  - id: tell
+  - id: show_arrival
     when:
       change:
         arrive: docks_shop
     do:
-      - narrate:
+      - show:
           to: self
           text: You came in.
 ",
@@ -314,11 +314,11 @@ async fn the_bog_roll_reproduces(world: &mut World) {
     assert!(status.success(), "verify failed\n{stdout}{stderr}");
 }
 
-#[when(expr = "nell travels into the shop and the bell narrates")]
-fn nell_travels_and_the_bell_narrates(world: &mut World) {
-    let pack = copy_pack("docks", "trigger-narrate");
+#[when(expr = "nell travels into the shop and the bell rings")]
+fn nell_travels_and_the_bell_rings(world: &mut World) {
+    let pack = copy_pack("docks", "trigger-show");
     add_door(&pack);
-    add_bell_narrate(&pack);
+    add_bell_show(&pack);
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
@@ -330,32 +330,32 @@ fn nell_travels_and_the_bell_narrates(world: &mut World) {
     );
     world.summary = played.changed_keys;
     world.seen = played.seen;
-    world.told = played.lines;
+    world.shown_texts = played.shown_texts;
     world.pack = Some(pack);
 }
 
-#[then(expr = "{string} is not told {string}")]
-fn the_viewer_is_not_told(world: &mut World, viewer: String, text: String) {
+#[then(expr = "{string} is not shown {string}")]
+fn the_viewer_is_not_shown(world: &mut World, viewer: String, text: String) {
     assert!(
         world
-            .told
+            .shown_texts
             .iter()
-            .all(|(to, line)| to != &viewer || line != &text),
-        "{viewer} was told {text:?}\n{:?}",
-        world.told
+            .all(|(viewer_id, shown)| viewer_id != &viewer || shown != &text),
+        "{viewer} was shown {text:?}\n{:?}",
+        world.shown_texts
     );
 }
 
-#[then(expr = "{string} is told {string}")]
-fn the_viewer_is_told(world: &mut World, viewer: String, text: String) {
+#[then(expr = "{string} is shown {string}")]
+fn the_viewer_is_shown(world: &mut World, viewer: String, text: String) {
     assert!(
         world
-            .told
+            .shown_texts
             .iter()
-            .any(|(to, line)| to == &viewer && line == &text),
-        "not told {viewer}: {:?}\n{:?}",
+            .any(|(viewer_id, shown)| viewer_id == &viewer && shown == &text),
+        "not shown {viewer}: {:?}\n{:?}",
         text,
-        world.told
+        world.shown_texts
     );
 }
 
@@ -675,12 +675,12 @@ async fn verify_passes_on_this_pack(world: &mut World) {
     assert!(status.success(), "verify failed\n{stdout}{stderr}");
 }
 
-#[when(expr = "the empty session narrates and then Rowan narrates")]
-fn the_empty_session_narrates_and_then_rowan_narrates(world: &mut World) {
-    let pack = copy_pack("docks", "trigger-idle-narrate");
+#[when(expr = "a rule shows Rowan text with no player present, then with Rowan present")]
+fn a_rule_shows_rowan_text_with_no_player_then_with_rowan(world: &mut World) {
+    let pack = copy_pack("docks", "trigger-idle-show");
     add_verb(
         &pack,
-        "\n  - id: quiet\n    when:\n      verb: quiet\n    do:\n      - narrate:\n          to: rowan\n          text: The shop is quiet.\n  - id: back\n    when:\n      verb: back\n    do:\n      - narrate:\n          to: self\n          text: You are back.\n",
+        "\n  - id: quiet\n    when:\n      verb: quiet\n    do:\n      - show:\n          to: rowan\n          text: The shop is quiet.\n  - id: back\n    when:\n      verb: back\n    do:\n      - show:\n          to: self\n          text: You are back.\n",
     );
     edit_save_and_presence(world, &pack, |_, _| {});
     let mut session = spookery_engine::testing::resume(&pack);
@@ -700,11 +700,11 @@ fn the_empty_session_narrates_and_then_rowan_narrates(world: &mut World) {
     let back = session
         .play(&rowan, &wall)
         .unwrap_or_else(|err| panic!("back: {err}"));
-    world.told = quiet
-        .lines
+    world.shown_texts = quiet
+        .texts
         .into_iter()
-        .chain(back.lines)
-        .map(|line| (line.actor_id.into(), line.text))
+        .chain(back.texts)
+        .map(|RecipientText { actor_id, text }| (actor_id.into(), text))
         .collect();
     world.pack = Some(pack);
 }
@@ -748,10 +748,10 @@ pub(crate) fn set_present(presence: &mut Presence, ids: &[&str]) {
     presence.actors_present.sort();
 }
 
-fn add_bell_narrate(pack: &Path) {
+fn add_bell_show(pack: &Path) {
     support::insert_before_fence(
         &pack.join("world/places/docks_shop.md"),
-        "rules:\n  - id: bell\n    when:\n      change:\n        arrive: here\n        subject: pc\n    do:\n      - flag:\n          of: self\n          id: heard_bell\n          value: true\n      - narrate:\n          to: here\n          text: The bell rings.\n",
+        "rules:\n  - id: bell\n    when:\n      change:\n        arrive: here\n        subject: pc\n    do:\n      - flag:\n          of: self\n          id: heard_bell\n          value: true\n      - show:\n          to: here\n          text: The bell rings.\n",
     );
 }
 
@@ -891,7 +891,7 @@ pub(crate) struct PlayedRound {
     reports: Vec<engine::roll::Report>,
     pub(crate) changed_keys: Vec<String>,
     pub(crate) seen: Vec<(String, Vec<String>)>,
-    pub(crate) lines: Vec<(String, String)>,
+    pub(crate) shown_texts: Vec<(String, String)>,
     /// Each viewer's changes, as the engine reports them.
     pub(crate) changes: Vec<(String, Vec<ChangeView>)>,
 }
@@ -919,10 +919,10 @@ pub(crate) fn play_round(
     let output = session
         .play(&presence, &wall)
         .unwrap_or_else(|err| panic!("play: {err}"));
-    let told = output
-        .lines
+    let shown_texts = output
+        .texts
         .into_iter()
-        .map(|line| (line.actor_id.into(), line.text))
+        .map(|RecipientText { actor_id, text }| (actor_id.into(), text))
         .collect();
     let seen = output
         .seen
@@ -949,7 +949,7 @@ pub(crate) fn play_round(
         reports: output.reports,
         changed_keys: output.changed_keys,
         seen,
-        lines: told,
+        shown_texts,
         changes,
     }
 }

@@ -143,7 +143,7 @@ jobs:
         run: cargo test --workspace --locked
 
   compatibility-replay:
-    # Replays crates/protocol/sessions/v12.jsonl, a session recorded against wire version 12,
+    # Replays crates/protocol/sessions/v13.jsonl, a session recorded against wire version 13,
     # against this build. Compatibility in docs/protocol.md says what may change.
     runs-on: ubuntu-latest
     steps:

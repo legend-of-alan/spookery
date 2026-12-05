@@ -323,7 +323,7 @@ impl Screen {
             }
             ServerBody::Help { commands } => self.help_text = Some(text::render_help(commands)),
             ServerBody::Map { places } => self.push_text(&text::render_map(places), PARCHMENT),
-            ServerBody::Claimed { .. } | ServerBody::Resume { .. } | ServerBody::Lines { .. } => {
+            ServerBody::Claimed { .. } | ServerBody::Resume { .. } | ServerBody::Text { .. } => {
                 let content = self.renderer.render_without_separator(body);
                 self.push_text(&content, PARCHMENT);
             }
@@ -580,7 +580,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, ServerBody, ServerMessage};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v12.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v13.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)

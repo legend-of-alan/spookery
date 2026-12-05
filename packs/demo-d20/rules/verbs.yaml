@@ -79,7 +79,7 @@ rules:
           of: world
           id: wheel_set
           value: true
-      - narrate:
+      - show:
           to: self
           text: You drive the nail into the hub. The wheel holds.
 
@@ -107,6 +107,6 @@ rules:
           of: world
           id: daylight
           add: -3
-      - narrate:
+      - show:
           to: self
           text: Oden reads the rune on your nail, nods, and carries a brace out to the cart with you. The wheel holds, and the sun drops low behind the mill.
