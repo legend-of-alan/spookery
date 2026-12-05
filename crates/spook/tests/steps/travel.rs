@@ -187,7 +187,9 @@ async fn rowan_goes_via_stairs(world: &mut World) {
     (world.world_time_before_ticks, world.round_index_before) =
         (before.world_time, before.round_index);
     world.position_before = read_position_text(&before, "rowan");
-    let (_, text_since_offset) = host::send_player_line(world, "travel stairs", "locked").await;
+    let (offset, text_since_offset) =
+        host::send_player_line(world, "travel stairs", "\"kind\":").await;
+    world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }
 
@@ -380,12 +382,6 @@ async fn claimed_rounds_are_five_ticks(world: &mut World) {
     host::listen(world, &pack).await;
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
-}
-
-#[when(expr = "rowan goes via stairs in the round starting at tick 1290")]
-async fn rowan_goes_via_stairs_in_the_evening_round(world: &mut World) {
-    let (_, text_since_offset) = host::send_player_line(world, "travel stairs", "mira_rooms").await;
-    world.player_text_since_offset = text_since_offset;
 }
 
 #[then(expr = "the round still ends at tick 1295")]

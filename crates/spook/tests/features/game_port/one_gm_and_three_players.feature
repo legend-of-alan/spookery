@@ -10,7 +10,7 @@ Feature: One GM and up to three players
     Given a docks session with a claimed PC
     When a second player connects
     Then the hello is refused with "PC_TAKEN"
-    And save.yaml is unchanged since the claim
+    And save.yaml is unchanged since the session opened
     And players is 1
     And the present actor is rowan
 

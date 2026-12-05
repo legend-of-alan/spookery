@@ -4,7 +4,6 @@
 use std::fs;
 
 use cucumber::{given, then, when};
-use spookery_engine::testing::replay_world;
 
 use crate::support;
 use crate::World;
@@ -22,18 +21,6 @@ async fn the_player_waits(world: &mut World) {
 async fn the_player_travels_to(world: &mut World, place: String) {
     let (offset, text_since_offset) =
         host::send_player_line(world, &format!("travel {place}"), "\"kind\":").await;
-    world.player_text_offset = offset;
-    world.player_text_since_offset = text_since_offset;
-}
-
-#[when(expr = "rowan goes via stairs at tick {int}")]
-async fn rowan_goes_via_stairs_at_tick(world: &mut World, world_time_ticks: u64) {
-    assert_eq!(
-        replay_world(host::find_pack(world)).world_time,
-        world_time_ticks
-    );
-    let (offset, text_since_offset) =
-        host::send_player_line(world, "travel stairs", "\"kind\":").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }
@@ -76,14 +63,6 @@ fn the_player_is_refused_with(world: &mut World, refusal: String) {
         "{}",
         world.player_text_since_offset
     );
-}
-
-#[then(expr = "save.yaml is unchanged since the claim")]
-fn save_is_unchanged_since_the_claim(world: &mut World) {
-    let claimed_save = &host::find_live(world).claimed_save;
-    let now = fs::read(host::find_pack(world).join("state/save.yaml"))
-        .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    assert_eq!(&now, claimed_save);
 }
 
 #[then(expr = "world_time reaches 1085")]

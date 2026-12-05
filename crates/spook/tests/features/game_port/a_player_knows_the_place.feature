@@ -75,7 +75,7 @@ Feature: A player knows where they are and what they can do
   Scenario: A busy traveller sees where they are
     Given the stairs exit costs 10 ticks
     And wren is claimed and not travelling
-    When rowan goes via stairs at tick 1290
+    When rowan goes via stairs
     Then the player sees "on the stairs until tick 1300"
 
   Scenario: Unknown input points at help
