@@ -452,7 +452,8 @@ fn a_rule_counts_tides(world: &mut World, of: String) {
     );
 }
 
-/// Add nell on the street beside rowan in the shop, make both present, and match the save to the pack.
+/// Add nell on the street beside rowan in the shop, make both present, and match the save to
+/// the pack.
 #[given(expr = "rowan and nell are present")]
 fn rowan_and_nell_are_present(world: &mut World) {
     let pack = world.pack.clone().unwrap();

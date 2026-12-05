@@ -1,5 +1,5 @@
-//! Game-port sessions: who claims and who is present, say routing, the players habit, and play
-//! against a stub host.
+//! Game-port sessions: who claims and who is present, say routing, a habit gated on the player
+//! count, and play against a stub host.
 
 use spookery::protocol::{ServerBody, ServerMessage, VERSION};
 use spookery_engine::testing::{read_act, replay_world};

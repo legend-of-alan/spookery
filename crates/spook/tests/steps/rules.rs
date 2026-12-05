@@ -390,8 +390,8 @@ fn every_actor_used_its_idle_acts(world: &mut World, window: u64, tick: u64) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "a round with a claimed PC runs")]
-fn a_round_with_a_claimed_pc_runs(world: &mut World) {
+#[when(expr = "a round with rowan present runs")]
+fn a_round_with_rowan_present_runs(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let rowan = Presence {
         players: 1,
@@ -401,7 +401,7 @@ fn a_round_with_a_claimed_pc_runs(world: &mut World) {
     let last_round_at = session.world().last_round_at.clone();
     session
         .play(&rowan, &last_round_at)
-        .unwrap_or_else(|err| panic!("round with a claimed PC: {}", err.as_str()));
+        .unwrap_or_else(|err| panic!("round with rowan present: {}", err.as_str()));
 }
 
 #[then(expr = "the round ends at tick {int} and every actor's idle acts this window are {int}")]

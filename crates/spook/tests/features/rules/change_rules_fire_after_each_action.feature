@@ -5,7 +5,7 @@ Feature: Change rules fire after each action
   `max_trigger_depth` limits each pass, not the round.
 
   Background:
-    Given a docks session with Rowan, Wren and Harbormouse claimed in the shop
+    Given a docks session with Rowan, Wren and Harbormouse present in the shop
 
   Scenario: A door opened twice in one round rings the bell twice
     Given a rule rings the bell whenever the cellar door opens

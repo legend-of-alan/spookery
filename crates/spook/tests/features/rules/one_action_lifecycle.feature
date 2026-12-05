@@ -4,7 +4,7 @@ Feature: One action lifecycle
   in the round it starts. A walk that takes ticks puts the walker on the exit until they arrive.
 
   Background:
-    Given a docks session with Rowan and Wren claimed in the shop
+    Given a docks session with Rowan and Wren present in the shop
 
   Scenario: An instant action lands this round and uses the act
     When Rowan plays "take lamp_oil"
