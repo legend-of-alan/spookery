@@ -18,8 +18,8 @@ async fn the_host_serves_the_pack_in_this_process_with_a_claimed_pc(world: &mut 
 /// The next fsync of journal bundle `bundle_index` fails once, and later ones write.
 #[when(expr = "the next fsync of journal bundle {int} fails")]
 fn the_next_fsync_of_journal_bundle_fails(world: &mut World, bundle_index: u32) {
-    let journal_dir = host::find_pack(world).join("state").join("journal");
-    let bundle_path = journal_dir.join(format!("bundle-{bundle_index:04}.frames"));
+    let pack = host::find_pack(world);
+    let bundle_path = spookery_engine::testing::journal::build_open_bundle_path(pack, bundle_index);
     spookery_engine::testing::injected_fault::arm(&bundle_path);
 }
 
