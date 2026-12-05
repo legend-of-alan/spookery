@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::game::change::{self, Change};
 use crate::game::ecs::{self, Component as _};
-use crate::game::entity::component::{self, Flag, Item, Meter, Position};
+use crate::game::entity::component::{self, Flag, Item, Meter, Modifier, Position};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::rule::{ChangeWatch, Rule};
@@ -17,9 +17,8 @@ use crate::rules::cond;
 use crate::rules::context::Context;
 use crate::rules::expansion::{self, Cause};
 use crate::rules::gate;
-use crate::rules::meter::{self, modifier};
+use crate::rules::meter;
 use crate::store::journal::line::Step;
-use crate::Reason;
 use spookery_protocol::ChangeValue;
 
 use crate::round;
@@ -54,11 +53,13 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
 }
 
 /// The changes since the last take, one per key from its first value to its last, less the
-/// keys that came back to where they were, in key order. A meter reads as rules read it,
-/// before its first write since the last take and now. The counted keys stay.
+/// keys that came back to where they were, in key order. A meter reads as rules read it, at the
+/// last take and now, so a modifier's write also changes the meter it adds to. The counted keys
+/// stay.
 pub(crate) fn take_changes(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> Vec<Change> {
     let mut net = BTreeMap::new();
-    let mut meters_before: BTreeMap<_, (Option<Option<Meter>>, Option<_>)> = BTreeMap::new();
+    let mut replaced_meters: BTreeMap<_, Option<Option<Meter>>> = BTreeMap::new();
+    let mut replaced_modifiers = BTreeMap::new();
     for report in world.take_reports() {
         match report {
             change::Report::Change(change) => match net.entry(change.key.clone()) {
@@ -68,16 +69,32 @@ pub(crate) fn take_changes(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -
                 Entry::Occupied(mut entry) => entry.get_mut().after = change.after,
             },
             change::Report::Meter(key, row) => {
-                (meters_before.entry(key).or_default().0).get_or_insert(row);
+                replaced_meters.entry(key).or_default().get_or_insert(row);
             }
-            change::Report::Modifiers(key, sum) => {
-                (meters_before.entry(key).or_default().1).get_or_insert(sum);
+            change::Report::Modifier(key, previous) => {
+                replaced_modifiers.entry(key).or_insert(previous);
             }
             change::Report::Memory(_) => {}
         }
     }
-    for (key, (row, sum)) in meters_before {
-        let change = build_meter_change(defs, world, key.clone(), row, sum);
+    for (modifier_key, previous) in &replaced_modifiers {
+        let entity_id = &modifier_key.entity_id;
+        let entry_id = modifier_key.entry_id.as_deref().unwrap_or_default();
+        let current = world.reader().get::<Modifier>(entity_id).get(entry_id);
+        if let Some(modifier) = previous.as_ref().or(current) {
+            let meter_key = change::Key::new(Meter::ID, entity_id, Some(&modifier.meter_id));
+            replaced_meters.entry(meter_key).or_default();
+        }
+        let build_value =
+            |modifier: Option<&Modifier>| modifier.map(component::modifier::build_change_value);
+        let (before, after) = (build_value(previous.as_ref()), build_value(current));
+        net.insert(
+            modifier_key.clone(),
+            Change::new(modifier_key.clone(), before, after),
+        );
+    }
+    for (key, row) in replaced_meters {
+        let change = build_meter_change(defs, world, key.clone(), row, &replaced_modifiers);
         net.insert(key, change);
     }
     let changed = net
@@ -86,28 +103,40 @@ pub(crate) fn take_changes(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -
     changed.collect()
 }
 
-/// Meter `key`'s change as rules read it: before, from `previous_row` and `previous_sum` where a
-/// write handed them over and from the meter as it is where none did; and as it is now.
+/// Meter `key`'s change as rules read it. Before, from `previous_row` where a write handed it over
+/// and from the meter as it is where none did, plus the actor's modifiers as they were at the last
+/// take: the ones on it now, with each in `replaced_modifiers` put back. After, as it is now.
 fn build_meter_change(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     key: change::Key,
     previous_row: Option<Option<Meter>>,
-    previous_sum: Option<Result<i64, Reason>>,
+    replaced_modifiers: &BTreeMap<change::Key, Option<Modifier>>,
 ) -> Change {
     let (entity_id, meter_id) = (&key.entity_id, key.entry_id.as_deref().unwrap_or_default());
     let Ok((def, current)) = meter::read_with_def(defs, world, entity_id, meter_id) else {
         return Change::new(key, None, None);
     };
+    let modifiers_now = world.reader().get::<Modifier>(entity_id);
+    let mut modifiers_before: BTreeMap<_, _> = modifiers_now.iter().collect();
+    for (modifier_key, previous) in replaced_modifiers {
+        if modifier_key.entity_id != *entity_id {
+            continue;
+        }
+        let entry_id = modifier_key.entry_id.as_deref().unwrap_or_default();
+        match previous {
+            Some(previous) => modifiers_before.insert(entry_id, previous),
+            None => modifiers_before.remove(entry_id),
+        };
+    }
+    let previous_sum = component::modifier::sum(modifiers_before.into_values(), meter_id);
     let previous_meter = previous_row.unwrap_or(Some(current));
-    let modifier_sum = modifier::sum(world, entity_id, meter_id);
-    let build_value = |unmodified: Meter, modifier_sum: Result<i64, Reason>| {
-        let value = modifier_sum.and_then(|sum| meter::compute_value(def, &unmodified, sum));
+    let before = previous_meter.and_then(|meter| {
+        let value = previous_sum.and_then(|sum| meter::compute_value(def, &meter, sum));
         value.ok().map(ChangeValue::Number)
-    };
-    let previous_sum = previous_sum.unwrap_or(modifier_sum);
-    let before = previous_meter.and_then(|meter| build_value(meter, previous_sum));
-    Change::new(key, before, build_value(current, modifier_sum))
+    });
+    let after = meter::read_value(defs, world, entity_id, meter_id).ok();
+    Change::new(key, before, after.map(ChangeValue::Number))
 }
 
 /// One change rule to fire, and the actor it fires for. A world change has none.
@@ -271,7 +300,7 @@ fn as_number(value: Option<&ChangeValue>) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::entity::component::Modifier;
+    use crate::rules::modifier;
     use crate::testing;
 
     #[test]

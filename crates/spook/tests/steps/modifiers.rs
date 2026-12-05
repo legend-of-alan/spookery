@@ -6,11 +6,13 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use spookery_engine::testing::{match_save_to_pack, replay_world};
 use spookery_engine::{component, entity, Meter, Modifier};
+use spookery_protocol::ChangeValue;
 
 use super::meters::{assert_refused, run_check};
 use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{
     build_intent, edit_save_and_presence, list_seen, play_round, set_position, set_present,
+    PlayedRound,
 };
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -63,6 +65,19 @@ fn hit_rowan(world: &mut World, verbs: &[(&str, &str)]) {
         .map(|(n, (actor, verb))| build_intent(&format!("hit-{n}"), actor, verb, Some("rowan")))
         .collect();
     let played = play_round(world, &pack, intents);
+    keep_round(world, played);
+}
+
+/// Keep the keys the GM and each player saw change in `played`, and rowan's vigor before and
+/// after it as rowan reads it.
+fn keep_round(world: &mut World, played: PlayedRound) {
+    let rowan_vigor = (played.changes.iter())
+        .filter(|(viewer, _)| viewer == "rowan")
+        .flat_map(|(_, changes)| changes)
+        .find(|change| change.entity_id == "rowan" && change.entry_id == "vigor");
+    let read_number = |value: &Option<ChangeValue>| value.as_ref()?.as_number();
+    world.vigor_change =
+        rowan_vigor.map(|change| (read_number(&change.before), read_number(&change.after)));
     world.summary = played.changed_keys;
     world.seen = played.seen;
 }
@@ -227,11 +242,14 @@ fn a_verb_applies(world: &mut World, verb: String, id: String, add: i64, ticks: 
 #[when(regex = r"^the (\w+)'s (\d+) ticks pass with no reapply$")]
 fn ticks_pass(world: &mut World, id: String, ticks: u64) {
     let pack = world.pack.clone().unwrap();
+    let stack_count = read_stacks(&pack, &id).len();
     for _ in 1..ticks {
         play_round(world, &pack, Vec::new());
     }
-    assert_eq!(read_stacks(&pack, &id).len(), 3, "it expired a round early");
-    world.summary = play_round(world, &pack, Vec::new()).changed_keys;
+    let left = read_stacks(&pack, &id).len();
+    assert_eq!(left, stack_count, "it expired a round early");
+    let played = play_round(world, &pack, Vec::new());
+    keep_round(world, played);
 }
 
 #[given(regex = r"^the (\w+) verb applies (\w+) (-?\d+) for (\d+) ticks$")]
@@ -428,50 +446,60 @@ fn wren_sees_neither(world: &mut World) {
 }
 
 #[given(
-    expr = "{string} modifies vigor, and rowan holds one stack of fatigue of -2 over a stored vigor of 5"
+    expr = "{string} modifies vigor, and rowan holds one stack of fatigue of -2 over a stored vigor of {int}"
 )]
-fn fatigue_over_stored_vigor(world: &mut World, id: String) {
+fn fatigue_over_stored_vigor(world: &mut World, id: String, base: i64) {
     add_modifier(find_pack(world), &id, "vigor", "    max_stacks: 4\n");
-    let defs = support::load_defs(find_pack(world));
-    support::edit_save(find_pack(world), |now| {
-        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| {
-            *vigor = Meter { base: 5, offset: 0 }
-        });
-    });
+    store_vigor(world, base);
     hold(find_pack(world), &id, vec![-2], 10);
 }
 
-/// A story whose rules watch vigor cross below 3 and below 4, each setting a flag of its own.
-const STRAIN: &str = "schema: story
-id: strain
-rules:
-  - id: under_3
+#[given(expr = "rowan's stored vigor is {int}")]
+fn store_vigor(world: &mut World, base: i64) {
+    let defs = support::load_defs(find_pack(world));
+    support::edit_save(find_pack(world), |now| {
+        support::edit_meter(&defs, now, "rowan", "vigor", |vigor| {
+            *vigor = Meter { base, offset: 0 }
+        });
+    });
+}
+
+/// The id of the flag that story strain's rule on vigor crossing `direction` `bound` sets.
+fn build_vigor_flag_id(direction: &str, bound: i64) -> String {
+    format!("{direction}_{bound}")
+}
+
+/// Add a change rule to story strain that sets its own flag when vigor crosses `direction`
+/// `bound`.
+#[given(regex = r"^a change rule waits for vigor (below|above) (\d+)$")]
+fn add_vigor_watch(world: &mut World, direction: String, bound: i64) {
+    let pack = world.pack.clone().unwrap();
+    fs::create_dir_all(pack.join("story")).unwrap();
+    let strain_file = pack.join("story/strain.yaml");
+    let mut text = fs::read_to_string(&strain_file)
+        .unwrap_or_else(|_| "schema: story\nid: strain\nrules:\n".into());
+    let crosses_op = if direction == "below" { "<" } else { ">" };
+    let flag_id = build_vigor_flag_id(&direction, bound);
+    text.push_str(&format!(
+        "  - id: {flag_id}
     when:
       change:
         meter: vigor
-        crosses: \"<3\"
+        crosses: \"{crosses_op}{bound}\"
     do:
       - flag:
           of: story:strain
-          id: under_3
+          id: {flag_id}
           value: true
-  - id: under_4
-    when:
-      change:
-        meter: vigor
-        crosses: \"<4\"
-    do:
-      - flag:
-          of: story:strain
-          id: under_4
-          value: true
-";
+"
+    ));
+    fs::write(strain_file, text).unwrap();
+    match_save_to_pack(&pack);
+}
 
 #[when(expr = "rowan plays a verb that costs 1 vigor")]
 fn rowan_pays_one_vigor(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    fs::create_dir_all(pack.join("story")).unwrap();
-    fs::write(pack.join("story/strain.yaml"), STRAIN).unwrap();
     add_verb(
         &pack,
         "\n  - id: brace\n    when:\n      verb: brace\n    cost:\n      meters:\n        vigor: 1\n    do: []\n",
@@ -482,40 +510,30 @@ fn rowan_pays_one_vigor(world: &mut World) {
         &pack,
         vec![build_intent("brace", "rowan", "brace", None)],
     );
-    world.summary = played.changed_keys;
-    let vigor = played
-        .changes
-        .iter()
-        .filter(|(viewer, _)| viewer == "rowan")
-        .flat_map(|(_, changes)| changes)
-        .find(|change| change.entity_id == "rowan" && change.entry_id == "vigor");
-    world.vigor_after = vigor.and_then(|change| change.after.as_ref()?.as_number());
+    keep_round(world, played);
 }
 
-fn is_strained(pack: &Path, flag: &str) -> bool {
+fn is_strained(pack: &Path, flag_id: &str) -> bool {
     let strain = entity::Id::Story("strain".into());
     replay_world(pack)
         .reader()
         .get::<component::Flag>(&strain)
-        .contains(flag)
+        .contains(flag_id)
 }
 
-/// The change's `after` is the vigor rowan reads. Its `before` is below 4, since the rule on `<4`
-/// does not fire, and the next step's rule on `<3` firing puts it at 3 or more.
-#[then(expr = "the GM sees {string} as a changed key, going from 3 to 2")]
-fn the_gm_sees_vigor_go_from_3_to_2(world: &mut World, key: String) {
+#[then(expr = "rowan reads vigor go from {int} to {int}, and the GM sees it change")]
+fn rowan_reads_vigor_change(world: &mut World, before: i64, after: i64) {
+    let expected = (Some(before), Some(after));
+    assert_eq!(world.vigor_change, Some(expected), "rowan's reported vigor");
+    let key = "actor_meter rowan vigor".to_string();
     assert!(world.summary.contains(&key), "{:?}", world.summary);
-    assert_eq!(world.vigor_after, Some(2), "rowan's reported vigor");
-    assert!(
-        !is_strained(find_pack(world), "under_4"),
-        "vigor started below 4"
-    );
 }
 
-#[then(expr = "a change rule that waits for vigor below 3 fires")]
-fn the_rule_below_three_fires(world: &mut World) {
+#[then(regex = r"^a change rule that waits for vigor (below|above) (\d+) fires$")]
+fn the_vigor_rule_fires(world: &mut World, direction: String, bound: i64) {
+    let flag_id = build_vigor_flag_id(&direction, bound);
     assert!(
-        is_strained(find_pack(world), "under_3"),
-        "vigor started at 3 or more"
+        is_strained(find_pack(world), &flag_id),
+        "the rule {flag_id} did not fire"
     );
 }

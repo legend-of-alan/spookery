@@ -16,17 +16,17 @@ Feature: An intent the round has no room for is refused BUDGET
     When Rowan recalls and then Wren recalls in the same round
     Then Wren's recall is refused BUDGET and nothing is left queued
 
-  Scenario Outline: A modifier spends its own key and its meter's, so brace and its two act counts need four
+  Scenario Outline: A modifier spends only its own key, so brace and its two act counts need three
     Given the docks pack allows <keys> state keys per round and a rule "brace" that adds 2 to vigor through a modifier
     When Rowan plays brace
     Then Rowan's <outcome>
 
     Examples:
       | keys | outcome                                                                                             |
-      | 3    | verb is refused BUDGET                                                                              |
-      | 4    | brace lands, and the GM sees both "actor_modifier rowan brace" and "actor_meter rowan vigor" change |
+      | 2    | verb is refused BUDGET                                                                              |
+      | 3    | brace lands, and the GM sees both "actor_modifier rowan brace" and "actor_meter rowan vigor" change |
 
-  Scenario Outline: A modifier that overflows its meter is refused BUDGET only when the meter's key does not fit
+  Scenario Outline: A modifier that overflows its meter is refused BUDGET only when its own key does not fit
     Given the docks pack allows <keys> state keys per round and a rule "brace" that adds 9223372036854775807 to vigor through a modifier
     When Rowan plays brace
     Then Rowan's verb is refused <reason>
