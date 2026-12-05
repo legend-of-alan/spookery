@@ -16,6 +16,10 @@ pub mod roll {
     pub use crate::rules::roll::{read_faces, Key};
 }
 
+pub mod injected_fault {
+    pub use crate::store::durability::injected_fault::arm;
+}
+
 /// Where `actor_id` stands, read through `Reader::get`. Panics when they stand nowhere.
 pub fn read_position_text(world: &ecs::World<Save>, actor_id: &str) -> String {
     let position_text = world

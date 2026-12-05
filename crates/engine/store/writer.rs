@@ -300,10 +300,9 @@ mod tests {
     #[test]
     fn a_failed_gzip_keeps_the_round_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "gzip-fail");
-        let _clear = durability::injected_fault::Guard;
         set_checkpoint_every(&root, 1);
         let mut session = crate::testing::resume(&root);
-        durability::injected_fault::arm(".jsonl.gz.tmp");
+        durability::injected_fault::arm(&root.join("state/journal/bundle-0000.jsonl.gz.tmp"));
         play_round(&mut session, 1);
         let open_lines = crate::store::bundle::read_open_lines(&root).unwrap();
         let round_rev = open_lines.iter().rev().find_map(|line| match line {
@@ -335,12 +334,11 @@ mod tests {
     #[test]
     fn a_failed_save_stays_committed_and_the_next_commit_starts_a_bundle() {
         let root = copy_pack("docks", "save-fail");
-        let _clear = durability::injected_fault::Guard;
         set_checkpoint_every(&root, 2);
         let mut session = crate::testing::resume(&root);
         play_round(&mut session, 1);
 
-        durability::injected_fault::arm("save.yaml.tmp");
+        durability::injected_fault::arm(&root.join("state/save.yaml.tmp"));
         play_round(&mut session, 2);
         let open_lines = crate::store::bundle::read_open_lines(&root).unwrap();
         let checkpoint = crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
@@ -367,14 +365,13 @@ mod tests {
     #[test]
     fn a_failed_bundle_sync_leaves_the_bundle_unchanged_and_the_pack_reopens_and_verifies() {
         let root = copy_pack("docks", "bundle-sync-fail");
-        let _clear = durability::injected_fault::Guard;
         let mut session = crate::testing::resume(&root);
         play_round(&mut session, 1);
         let state_rev = session.world().state_rev;
         let bundle_path = crate::store::bundle::build_next_path(&root);
         let bundle_bytes = fs::read(&bundle_path).unwrap();
 
-        durability::injected_fault::arm(".frames");
+        durability::injected_fault::arm(&bundle_path);
         let played = session.play(&crate::Presence::default(), "");
         assert_eq!(played.err(), Some(crate::Reason::StoreIo));
         assert_eq!(session.world().state_rev, state_rev);

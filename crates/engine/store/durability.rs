@@ -50,9 +50,9 @@ pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
 /// fault.
 pub(crate) fn fsync_open_file(
     file: &File,
-    #[cfg_attr(not(test), expect(unused_variables))] path: &Path,
+    #[cfg_attr(not(feature = "testing"), expect(unused_variables))] path: &Path,
 ) -> Result<(), Reason> {
-    #[cfg(test)]
+    #[cfg(feature = "testing")]
     if injected_fault::take(path) {
         return Err(Reason::StoreIo);
     }
@@ -85,47 +85,23 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
     std::fs::rename(from, to).map_err(refuse_io)
 }
 
-/// Test-only. The next fsync of a path ending in the armed suffix returns a store IO error.
-#[cfg(test)]
+/// Test-only. The next fsync of an armed path returns a store IO error, once. Armed paths are
+/// shared by every thread.
+#[cfg(feature = "testing")]
 pub(crate) mod injected_fault {
-    use std::cell::RefCell;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
 
-    thread_local! {
-        static NEXT_WRITE: RefCell<Option<&'static str>> = const { RefCell::new(None) };
-    }
+    static ARMED_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-    pub(crate) fn arm(suffix: &'static str) {
-        NEXT_WRITE.with(|slot| *slot.borrow_mut() = Some(suffix));
-    }
-
-    pub(crate) fn clear() {
-        NEXT_WRITE.with(|slot| *slot.borrow_mut() = None);
-    }
-
-    /// Clears the armed injected fault on drop.
-    pub(crate) struct Guard;
-
-    impl Drop for Guard {
-        fn drop(&mut self) {
-            clear();
-        }
+    /// Fail the next fsync of the file at `path`, and only that one.
+    pub fn arm(path: &Path) {
+        ARMED_PATHS.lock().unwrap().push(path.to_path_buf());
     }
 
     pub(crate) fn take(path: &Path) -> bool {
-        NEXT_WRITE.with(|cell| {
-            let mut slot = cell.borrow_mut();
-            let Some(suffix) = *slot else {
-                return false;
-            };
-            let hit = path
-                .file_name()
-                .and_then(|file| file.to_str())
-                .is_some_and(|file| file.ends_with(suffix));
-            if hit {
-                *slot = None;
-            }
-            hit
-        })
+        let mut armed_paths = ARMED_PATHS.lock().unwrap();
+        let index = armed_paths.iter().position(|armed_path| armed_path == path);
+        index.map(|index| armed_paths.swap_remove(index)).is_some()
     }
 }
