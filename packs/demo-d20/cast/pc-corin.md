@@ -1,7 +1,7 @@
 ---
 schema: cast
 id: corin
-control_type: pc_template
+control_type: pc
 place: yard
 items:
   tonic: 1

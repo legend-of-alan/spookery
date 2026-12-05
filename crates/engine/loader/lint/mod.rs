@@ -265,7 +265,7 @@ fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
 /// Places no walk reaches from where a PC starts, including through hidden and locked exits.
 fn find_unreachable_places(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut seen_place_ids = BTreeSet::new();
-    let pcs = (defs.cast.values()).filter(|def| def.control_type == ControlType::PcTemplate);
+    let pcs = (defs.cast.values()).filter(|def| def.control_type == ControlType::Pc);
     let mut place_id_queue: Vec<&PlaceId> = pcs.map(|def| &def.place_id).collect();
     while let Some(place_id) = place_id_queue.pop() {
         if !seen_place_ids.insert(place_id) {

@@ -14,7 +14,7 @@ Feature: A claim comes back with its token
     Given a docks table
     And a player claimed rowan and got token t1
     When the connection drops without release
-    Then another player's claim on rowan is refused with "SEAT_TAKEN"
+    Then another player's claim on rowan is refused with "PC_TAKEN"
     And status shows players 1 and actors_present "rowan"
 
   Scenario: A released claim's token takes nothing back

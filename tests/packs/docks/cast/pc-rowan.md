@@ -1,7 +1,7 @@
 ---
 schema: cast
 id: rowan
-control_type: pc_template
+control_type: pc
 place: docks_shop
 name: Rowan
 idle:

@@ -66,11 +66,11 @@ impl pack_defs::grammar::Object {
             "here" => Ok(Self::Here),
             "world" => Ok(Self::World),
             "subject" => Err(
-                "'subject' is not an owner; use self, or target for the verb's target".to_string(),
+                "'subject' is not an entity; use self, or target for the verb's target".to_string(),
             ),
             "" | "token" | "first_rate" | "rate" | "first_drift" | "toward_target"
             | "first_known" | "first_listener" | "keep" | "first_due_note" | "first_owned" => {
-                Err(format!("'{word}' is not an owner"))
+                Err(format!("'{word}' is not an entity"))
             }
             actor_id => Ok(Self::Actor(pack_defs::grammar::Actor::Id(actor_id.into()))),
         }

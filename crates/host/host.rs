@@ -1,4 +1,4 @@
-//! The host, the one owner of the session and its seats: connections, commands, say and rounds.
+//! The host, the one owner of the session and its claims: connections, commands, say and rounds.
 //! Every message it sends but a hello takes the next `seq` from its one counter.
 
 mod verification;
@@ -12,20 +12,20 @@ use spookery_engine::verification::rounds;
 use spookery_engine::{startup, tape, ActorId, Presence, Reason, RecipientLine};
 use tokio::sync::{oneshot, watch};
 
+use super::claims::{Claim, Claims, ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
 use super::message_body;
-use super::seat::{Claim, ConnId, Connection, MessageSender, Seats};
 use super::wake_timer;
 use super::Error;
 use crate::protocol::{
-    is_built_in, parse_args, Audience, ClaimArgs, ClientBody, ClientMessage, NoArgs, SayArgs, Seat,
+    is_built_in, parse_args, Audience, ClaimArgs, ClientBody, ClientMessage, NoArgs, Role, SayArgs,
     ServerBody, ServerMessage, VerbArgs, COMMANDS, VERSION,
 };
 
 /// The host's cap. A pack may define more PCs than this.
-const MAX_PLAYER_SEATS: usize = 3;
+const MAX_PLAYER_CLAIMS: usize = 3;
 
-/// Commit a queued round, then fast-forward while every seated PC is busy.
+/// Commit a queued round, then fast-forward while every claimed PC is busy.
 /// An empty queue only fast-forwards.
 pub(crate) fn commit_then_fast_forward(
     session: &mut spookery_engine::Session,
@@ -37,10 +37,10 @@ pub(crate) fn commit_then_fast_forward(
 
 /// Sent from the game port, the MCP endpoint and the wake timer to the host thread.
 pub(super) enum Request {
-    /// A new connection on `seat`. A GM connection takes the one GM seat.
+    /// A new connection for `role`. A GM connection claims the one GM role.
     Open {
         conn_id: ConnId,
-        seat: Seat,
+        role: Role,
         messages_tx: MessageSender,
         reply: oneshot::Sender<Result<(), Box<ServerMessage>>>,
     },
@@ -93,7 +93,7 @@ pub(super) async fn report_close(tx: &Sender<Request>, conn_id: ConnId) {
 
 pub(crate) struct Host {
     session: spookery_engine::Session,
-    seats: Seats,
+    claims: Claims,
     /// The `seq` of the last message sent.
     seq: u64,
     /// The pack's verbs, which are player commands too.
@@ -120,7 +120,7 @@ impl Host {
         let verb_ids = session.list_verb_ids();
         Self {
             session,
-            seats: Seats::default(),
+            claims: Claims::default(),
             seq: 0,
             verb_ids,
             wake_timer_restart_tx,
@@ -139,11 +139,11 @@ impl Host {
             match request {
                 Request::Open {
                     conn_id,
-                    seat,
+                    role,
                     messages_tx,
                     reply,
                 } => {
-                    let opened = self.open(conn_id, seat, messages_tx);
+                    let opened = self.open(conn_id, role, messages_tx);
                     let took = opened.is_ok();
                     if reply.send(opened).is_err() && took {
                         self.drop_connection(conn_id);
@@ -167,7 +167,7 @@ impl Host {
                     reply,
                 } => {
                     self.tool_call = Some((conn_id, Vec::new()));
-                    if self.seats.get_connection(conn_id).is_some() {
+                    if self.claims.get_connection(conn_id).is_some() {
                         self.handle_message(conn_id, Ok(message));
                     } else {
                         let refused = ServerBody::Refused(Reason::NotInSpec.into());
@@ -183,7 +183,7 @@ impl Host {
                     }
                 }
                 Request::Stop => {
-                    self.seats = Seats::default();
+                    self.claims = Claims::default();
                     return self.close(&rx);
                 }
             }
@@ -201,40 +201,40 @@ impl Host {
         Ok(())
     }
 
-    /// Opens the connection and sends its hello. A GM connection while the seat is held, or a
+    /// Opens the connection and sends its hello. A GM connection while the GM role is claimed, or a
     /// second one for an MCP session that already has its stream, is refused, and the
     /// connection sends that refusal itself.
     fn open(
         &mut self,
         conn_id: ConnId,
-        seat: Seat,
+        role: Role,
         out: MessageSender,
     ) -> Result<(), Box<ServerMessage>> {
-        if seat == Seat::Gm
-            && (self.seats.gm.is_some() || self.seats.get_connection(conn_id).is_some())
+        if role == Role::Gm
+            && (self.claims.gm_conn_id.is_some() || self.claims.get_connection(conn_id).is_some())
         {
-            tracing::debug!(conn_id = %conn_id, code = Reason::SessionFull.as_str(), "GM seat refused");
+            tracing::debug!(conn_id = %conn_id, code = Reason::SessionFull.as_str(), "GM claim refused");
             let seq = self.next_seq();
             let refused = stamp_message(seq, None, ServerBody::Refused(Reason::SessionFull.into()));
             return Err(Box::new(refused));
         }
-        if seat == Seat::Gm {
-            tracing::info!(conn_id = %conn_id, "GM seated");
-            self.seats.gm = Some(conn_id);
+        if role == Role::Gm {
+            tracing::info!(conn_id = %conn_id, "GM claimed");
+            self.claims.gm_conn_id = Some(conn_id);
         }
-        tracing::debug!(conn_id = %conn_id, ?seat, "connection opened");
-        self.seats.connections.push(Connection {
+        tracing::debug!(conn_id = %conn_id, ?role, "connection opened");
+        self.claims.connections.push(Connection {
             id: conn_id,
-            seat,
+            role,
             out,
         });
         let mut commands: Vec<String> = COMMANDS
             .iter()
-            .filter(|command| command.seat == seat)
+            .filter(|command| command.role == role)
             .map(|command| command.id.to_string())
             .collect();
         let (mut open, mut taken, mut pc_names) = (Vec::new(), Vec::new(), BTreeMap::new());
-        if seat == Seat::Player {
+        if role == Role::Pc {
             commands.extend(self.verb_ids.iter().cloned());
             (open, taken) = self.open_and_taken();
             let defs = self.session.defs();
@@ -260,7 +260,7 @@ impl Host {
 
     /// The hello's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
     fn open_and_taken(&self) -> (Vec<String>, Vec<String>) {
-        let presence = self.seats.build_presence();
+        let presence = self.claims.build_presence();
         self.session
             .list_pcs()
             .map(ActorId::to_string)
@@ -273,10 +273,10 @@ impl Host {
     }
 
     fn handle_message(&mut self, conn_id: ConnId, received: Result<ClientMessage, MessageRefusal>) {
-        let Some(seat) = self
-            .seats
+        let Some(role) = self
+            .claims
             .get_connection(conn_id)
-            .map(|connection| connection.seat)
+            .map(|connection| connection.role)
         else {
             return;
         };
@@ -286,10 +286,10 @@ impl Host {
                 return self.reply(conn_id, id, ServerBody::Refused(code.into()))
             }
         };
-        tracing::debug!(conn_id = %conn_id, ?seat, command_id = %body.kind, "command received");
-        match seat {
-            Seat::Player => self.handle_player_command(conn_id, id, body),
-            Seat::Gm => self.handle_gm_command(conn_id, id, body),
+        tracing::debug!(conn_id = %conn_id, ?role, command_id = %body.kind, "command received");
+        match role {
+            Role::Pc => self.handle_player_command(conn_id, id, body),
+            Role::Gm => self.handle_gm_command(conn_id, id, body),
         }
     }
 
@@ -298,7 +298,7 @@ impl Host {
             kind: command,
             args,
         } = body;
-        let built_in = is_built_in(Seat::Player, &command);
+        let built_in = is_built_in(Role::Pc, &command);
         if !built_in && !self.verb_ids.contains(&command) {
             return self.reply(conn_id, id, ServerBody::Refused(Reason::Schema.into()));
         }
@@ -306,13 +306,13 @@ impl Host {
             return self.claim(conn_id, id, &args);
         }
         let Some(actor_id) = self
-            .seats
+            .claims
             .get_claim(conn_id)
             .map(|claim| claim.actor_id.clone())
         else {
             return self.reply(conn_id, id, ServerBody::Refused(Reason::ChoosePc.into()));
         };
-        let presence = self.seats.build_presence();
+        let presence = self.claims.build_presence();
         let body = match command.as_str() {
             "release" if try_parse_args::<NoArgs>(&args).is_some() => {
                 return self.release_claim(conn_id, id)
@@ -358,7 +358,7 @@ impl Host {
     /// is `claimed`, then a resume and a view.
     fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
         let claim_args =
-            try_parse_args::<ClaimArgs>(args).filter(|_| self.seats.get_claim(conn_id).is_none());
+            try_parse_args::<ClaimArgs>(args).filter(|_| self.claims.get_claim(conn_id).is_none());
         let fresh = matches!(claim_args, Some(ClaimArgs::Actor { .. }));
         let taken = match claim_args {
             Some(ClaimArgs::Actor { actor_id }) => self.claim_free_pc(&actor_id),
@@ -370,18 +370,18 @@ impl Host {
             Err(code) => return self.reply(conn_id, id, ServerBody::Refused(code.into())),
         };
         let [resume, view] =
-            match build_resume_and_view(&self.session, &self.seats.build_presence(), &actor_id) {
+            match build_resume_and_view(&self.session, &self.claims.build_presence(), &actor_id) {
                 Ok(bodies) => bodies,
                 Err(code) => {
                     if fresh {
-                        self.seats.claims.retain(|claim| claim.token != token);
+                        self.claims.pc_claims.retain(|claim| claim.token != token);
                     }
                     return self.reply(conn_id, id, ServerBody::Refused(code.into()));
                 }
             };
         self.reply(conn_id, id, claim_reply);
         tracing::info!(conn_id = %conn_id, actor_id = %actor_id, by_token = !fresh, "PC claimed");
-        if let Some(claim) = self.seats.get_actor_claim_mut(&actor_id) {
+        if let Some(claim) = self.claims.get_actor_claim_mut(&actor_id) {
             claim.conn_id = Some(conn_id);
         }
         self.notify(conn_id, resume);
@@ -394,20 +394,20 @@ impl Host {
     /// A new claim on a free PC, named by id or name, under a new token, with the speech this PC
     /// heard before.
     fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, ServerBody), Reason> {
-        let presence = self.seats.build_presence();
-        if presence.actors_present.len() >= MAX_PLAYER_SEATS {
+        let presence = self.claims.build_presence();
+        if presence.actors_present.len() >= MAX_PLAYER_CLAIMS {
             return Err(Reason::SessionFull);
         }
         let actor_id = self.session.resolve_pc(text)?.ok_or(Reason::Schema)?;
         if presence.actors_present.contains(&actor_id) {
-            return Err(Reason::SeatTaken);
+            return Err(Reason::PcTaken);
         }
         let scrollback = self.session.read_player_scrollback(&actor_id)?;
         let claim = Claim::new(uuid::Uuid::new_v4().simple().to_string(), actor_id.clone());
         let claim_reply =
             message_body::build_claim_reply(self.session.world(), &claim, &scrollback, 0);
         let token = claim.token.clone();
-        self.seats.claims.push(claim);
+        self.claims.pc_claims.push(claim);
         Ok((token, actor_id, claim_reply))
     }
 
@@ -419,8 +419,8 @@ impl Host {
         last_seq: u64,
     ) -> Result<(String, ActorId, ServerBody), Reason> {
         let claim = self
-            .seats
             .claims
+            .pc_claims
             .iter_mut()
             .find(|claim| claim.token == token)
             .ok_or(Reason::UnknownId)?;
@@ -431,11 +431,11 @@ impl Host {
     }
 
     fn release_claim(&mut self, conn_id: ConnId, id: Option<String>) {
-        if let Some(claim) = self.seats.get_claim(conn_id) {
+        if let Some(claim) = self.claims.get_claim(conn_id) {
             tracing::info!(conn_id = %conn_id, actor_id = %claim.actor_id, "PC released");
         }
-        self.seats
-            .claims
+        self.claims
+            .pc_claims
             .retain(|claim| claim.conn_id != Some(conn_id));
         self.reply(conn_id, id, ServerBody::Released);
         self.announce_presence();
@@ -449,14 +449,14 @@ impl Host {
         to: &Audience,
         text: &str,
     ) {
-        let presence = self.seats.build_presence();
+        let presence = self.claims.build_presence();
         match self.session.say_as_player(&presence, actor_id, to, text) {
             Ok(speech) => self.notify_recipients(&speech, Some((conn_id, id))),
             Err(refusal) => self.reply(conn_id, id, ServerBody::Refused(refusal)),
         }
     }
 
-    /// With a GM seated, a verb waits for `commit`, and the GM hears it queued. Without
+    /// With a GM claimed, a verb waits for `commit`, and the GM hears it queued. Without
     /// one it commits its own round, and a busy PC's verb plays the rounds its action still
     /// needs. Either way the reply follows what the verb wrote.
     fn play_verb(
@@ -467,8 +467,8 @@ impl Host {
         verb_id: &str,
         target: Option<String>,
     ) {
-        let gm_conn_id = self.seats.gm;
-        let presence = self.seats.build_presence();
+        let gm_conn_id = self.claims.gm_conn_id;
+        let presence = self.claims.build_presence();
         let target = target.filter(|target| !target.is_empty());
         let reply =
             match self
@@ -507,10 +507,10 @@ impl Host {
     }
 
     fn handle_gm_command(&mut self, conn_id: ConnId, id: Option<String>, body: ClientBody) {
-        if self.seats.gm != Some(conn_id) {
+        if self.claims.gm_conn_id != Some(conn_id) {
             return self.reply(conn_id, id, ServerBody::Refused(Reason::NotInSpec.into()));
         }
-        let presence = self.seats.build_presence();
+        let presence = self.claims.build_presence();
         let reply = gm::run(&mut self.session, &presence, &body.kind, &body.args)
             .unwrap_or_else(Reply::refused);
         self.notify_after_rounds(&reply.outputs);
@@ -518,22 +518,23 @@ impl Host {
             Some(speech) => self.notify_recipients(speech, Some((conn_id, id))),
             None => self.reply(conn_id, id, reply.body),
         }
-        if reply.release_seat {
+        if reply.release_claim {
             self.release_gm();
         }
     }
 
-    /// Frees the GM seat and says so on the host console, so the operator sees the seat is open.
+    /// Releases the GM claim and says so on the host console, so the operator sees the GM
+    /// role is free.
     fn release_gm(&mut self) {
-        self.seats.gm = None;
-        let _ = writeln!(self.out, "gm seat free");
+        self.claims.gm_conn_id = None;
+        let _ = writeln!(self.out, "gm claim released");
         let _ = self.out.flush();
     }
 
-    /// Plays the idle rounds due while every seat is empty, and starts a verification when one of
-    /// them committed a checkpoint. A claim whose connection dropped still seats its player.
+    /// Plays the idle rounds due while nobody holds a claim, and starts a verification when one of
+    /// them committed a checkpoint. A claim whose connection dropped still holds its PC.
     fn wake(&mut self) -> Result<(), Reason> {
-        if !self.seats.claims.is_empty() || self.seats.gm.is_some() {
+        if !self.claims.pc_claims.is_empty() || self.claims.gm_conn_id.is_some() {
             return Ok(());
         }
         let world_time_before = self.session.world().world_time;
@@ -547,15 +548,15 @@ impl Host {
         Ok(())
     }
 
-    /// The one order after rounds: a `round` to every seat, then each player's attempt outcomes,
-    /// resume, view and lines, then the digest, then the wake timer restarts.
+    /// The one order after rounds: a `round` to every connection, then each player's attempt
+    /// outcomes, resume, view and lines, then the digest, then the wake timer restarts.
     fn notify_after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
         if outputs.is_empty() {
             return;
         }
         let players: Vec<ActorId> = self
-            .seats
             .claims
+            .pc_claims
             .iter()
             .map(|claim| claim.actor_id.clone())
             .collect();
@@ -569,11 +570,11 @@ impl Host {
             for actor_id in &players {
                 self.send_to_pc(actor_id, round.clone());
             }
-            if let Some(gm_conn_id) = self.seats.gm {
+            if let Some(gm_conn_id) = self.claims.gm_conn_id {
                 self.send(gm_conn_id, round);
             }
         }
-        let presence = self.seats.build_presence();
+        let presence = self.claims.build_presence();
         for actor_id in players {
             let mut bodies: Vec<ServerBody> = outputs
                 .iter()
@@ -633,8 +634,8 @@ impl Host {
                 .flatten()
         };
         let recipients: Vec<(ActorId, Option<ConnId>)> = self
-            .seats
             .claims
+            .pc_claims
             .iter()
             .filter(|claim| {
                 speech.recipient_ids.iter().any(|id| claim.actor_id == **id)
@@ -644,7 +645,7 @@ impl Host {
             })
             .map(|claim| (claim.actor_id.clone(), claim.conn_id))
             .collect();
-        if let Some(gm_conn_id) = self.seats.gm {
+        if let Some(gm_conn_id) = self.claims.gm_conn_id {
             let body = ServerBody::Say(message_body::build_speech(speech, true));
             self.send(gm_conn_id, stamp_message(seq, reply_to(gm_conn_id), body));
         }
@@ -657,11 +658,11 @@ impl Host {
 
     /// Tells the GM who is present now, and the host.
     fn announce_presence(&mut self) {
-        if let Some(gm_conn_id) = self.seats.gm {
+        if let Some(gm_conn_id) = self.claims.gm_conn_id {
             let seq = self.next_seq();
             let body = ServerBody::Presence {
                 actors_present: self
-                    .seats
+                    .claims
                     .build_presence()
                     .actors_present
                     .into_iter()
@@ -688,7 +689,7 @@ impl Host {
         let seq = self.next_seq();
         let message = stamp_message(seq, id, body);
         match self
-            .seats
+            .claims
             .get_claim(conn_id)
             .map(|claim| claim.actor_id.clone())
         {
@@ -711,7 +712,7 @@ impl Host {
     /// Keeps the message on the PC's claim for a reconnect, and sends it if a connection
     /// drives that claim.
     fn send_to_pc(&mut self, actor_id: &ActorId, message: ServerMessage) {
-        let Some(claim) = self.seats.get_actor_claim_mut(actor_id) else {
+        let Some(claim) = self.claims.get_actor_claim_mut(actor_id) else {
             return;
         };
         claim.keep(&message);
@@ -732,7 +733,7 @@ impl Host {
         }
         let bytes = message.to_text().into_bytes();
         if self
-            .seats
+            .claims
             .get_connection(conn_id)
             .is_some_and(|connection| !connection.out.send(bytes))
         {
@@ -742,16 +743,16 @@ impl Host {
     }
 
     /// Drops a connection. Dropping it cancels its socket. A claim it drove is held
-    /// for its token, and a GM seat it held is free.
+    /// for its token, and a GM claim it held is released.
     fn drop_connection(&mut self, conn_id: ConnId) {
         tracing::debug!(conn_id = %conn_id, "connection closed");
-        if self.seats.gm == Some(conn_id) {
+        if self.claims.gm_conn_id == Some(conn_id) {
             self.release_gm();
         }
-        if let Some(claim) = self.seats.get_claim_mut(conn_id) {
+        if let Some(claim) = self.claims.get_claim_mut(conn_id) {
             claim.conn_id = None;
         }
-        self.seats.take(conn_id);
+        self.claims.take(conn_id);
     }
 
     fn write_digest(&mut self, outputs: &[spookery_engine::round::Output]) {

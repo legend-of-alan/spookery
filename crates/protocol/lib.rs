@@ -37,7 +37,7 @@ pub use gm::{
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_server_schema};
 pub use message::{
-    is_built_in, ClaimArgs, ClientBody, ClientMessage, Command, Message, NoArgs, Seat, ServerBody,
+    is_built_in, ClaimArgs, ClientBody, ClientMessage, Command, Message, NoArgs, Role, ServerBody,
     ServerMessage, Speech, VerbArgs, COMMANDS, VERSION,
 };
 pub use player::{
@@ -87,7 +87,7 @@ pub enum Reason {
     Schema,
     NotInSpec,
     SessionFull,
-    SeatTaken,
+    PcTaken,
     ChoosePc,
     MissingItem,
     LineTooLong,
@@ -120,7 +120,7 @@ impl Reason {
             Reason::Schema => "SCHEMA",
             Reason::NotInSpec => "NOT_IN_SPEC",
             Reason::SessionFull => "SESSION_FULL",
-            Reason::SeatTaken => "SEAT_TAKEN",
+            Reason::PcTaken => "PC_TAKEN",
             Reason::ChoosePc => "CHOOSE_PC",
             Reason::MissingItem => "MISSING_ITEM",
             Reason::LineTooLong => "LINE_TOO_LONG",
@@ -213,7 +213,7 @@ impl fmt::Display for Refusal {
             Reason::ViewerMismatch => "That is not your view.",
             Reason::Ineligible => "You cannot do that right now.",
             Reason::ActorMismatch => "That action is not yours.",
-            Reason::SessionEmpty => "Nobody is seated.",
+            Reason::SessionEmpty => "No player is in the session.",
             Reason::PackRevMismatch => "The save does not match this pack.",
             Reason::UnknownVerb => "That is not a verb.",
             Reason::UnscopedPerceive => "You cannot see that.",
@@ -224,7 +224,7 @@ impl fmt::Display for Refusal {
             Reason::Schema => "That line is not valid.",
             Reason::NotInSpec => "The session does not understand that. Type help.",
             Reason::SessionFull => "The session is full.",
-            Reason::SeatTaken => "That character is already taken.",
+            Reason::PcTaken => "That character is already taken.",
             Reason::MissingItem => "You do not have that.",
             Reason::NotAWeapon => "That is not a weapon.",
             Reason::LineTooLong => "That line is too long.",
@@ -328,7 +328,7 @@ mod tests {
         Reason::Schema,
         Reason::NotInSpec,
         Reason::SessionFull,
-        Reason::SeatTaken,
+        Reason::PcTaken,
         Reason::ChoosePc,
         Reason::MissingItem,
         Reason::LineTooLong,
@@ -361,7 +361,7 @@ mod tests {
             | Reason::Schema
             | Reason::NotInSpec
             | Reason::SessionFull
-            | Reason::SeatTaken
+            | Reason::PcTaken
             | Reason::ChoosePc
             | Reason::MissingItem
             | Reason::LineTooLong
@@ -406,9 +406,9 @@ mod tests {
             r#"{"kind":"refused","code":"SCHEMA"}"#,
             r#"{"kind":"refused","code":"NEW_CODE"}"#,
         ] {
-            let msg: ServerBody = serde_json::from_str(raw).unwrap();
-            assert!(matches!(msg, ServerBody::Refused(_)));
-            assert_eq!(serde_json::to_string(&msg).unwrap(), raw);
+            let body: ServerBody = serde_json::from_str(raw).unwrap();
+            assert!(matches!(body, ServerBody::Refused(_)));
+            assert_eq!(serde_json::to_string(&body).unwrap(), raw);
         }
     }
 

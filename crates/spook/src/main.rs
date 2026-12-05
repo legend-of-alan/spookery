@@ -31,7 +31,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Listen for the player seat and the GM seat.
+    /// Listen for players and the GM.
     ///
     /// A second Ctrl+C exits at once when shutdown hangs.
     #[cfg(feature = "host")]
@@ -52,14 +52,14 @@ enum Command {
         #[arg(long)]
         plain: bool,
     },
-    /// Play the GM seat.
+    /// Play the GM.
     #[cfg(feature = "client")]
     Gm {
         /// Print each protocol message as one JSON line.
         #[arg(long)]
         raw: bool,
     },
-    /// Play the GM seat on the game port with the model.
+    /// Play the GM on the game port with the model.
     #[cfg(feature = "client")]
     #[command(name = "ai-gm")]
     AiGm,

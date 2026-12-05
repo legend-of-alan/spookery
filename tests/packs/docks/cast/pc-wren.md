@@ -1,7 +1,7 @@
 ---
 schema: cast
 id: wren
-control_type: pc_template
+control_type: pc
 place: docks_street
 name: Wren
 idle:

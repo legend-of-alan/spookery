@@ -1,5 +1,5 @@
-//! Who is connected and seated, each claim and the messages it keeps for a reconnect, and
-//! each connection's capped outbound queue and its writer.
+//! Who is connected and who holds a claim, each claim and the messages it keeps for a
+//! reconnect, and each connection's capped outbound queue and its writer.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -11,7 +11,7 @@ use spookery_engine::{ActorId, Presence};
 use tokio::sync::{mpsc, watch};
 
 use super::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES, OUTBOUND_MESSAGE_CAP};
-use crate::protocol::{Seat, ServerMessage};
+use crate::protocol::{Role, ServerMessage};
 
 /// One connection's id, on the game port or the MCP endpoint.
 #[derive(Clone, Copy, PartialEq)]
@@ -31,23 +31,23 @@ impl ConnId {
     }
 }
 
-/// The one owner of who is connected and who is seated. Rounds and readers take
+/// The one owner of who is connected and who holds a claim. Rounds and readers take
 /// `presence()`.
 #[derive(Default)]
-pub(super) struct Seats {
+pub(super) struct Claims {
     pub(super) connections: Vec<Connection>,
-    /// The connection that holds the GM seat.
-    pub(super) gm: Option<ConnId>,
+    /// The connection that holds the GM claim.
+    pub(super) gm_conn_id: Option<ConnId>,
     /// Each held claim, oldest first. At most three, so a scan finds one.
-    pub(super) claims: Vec<Claim>,
+    pub(super) pc_claims: Vec<Claim>,
 }
 
-impl Seats {
+impl Claims {
     /// The claimed PCs, sorted, so a round records the same `actors_present` bytes. A claim
     /// whose connection dropped is still present.
     pub(super) fn build_presence(&self) -> Presence {
         let mut actors_present: Vec<ActorId> = self
-            .claims
+            .pc_claims
             .iter()
             .map(|claim| claim.actor_id.clone())
             .collect();
@@ -60,20 +60,20 @@ impl Seats {
 
     /// The claim `conn_id` drives.
     pub(super) fn get_claim(&self, conn_id: ConnId) -> Option<&Claim> {
-        self.claims
+        self.pc_claims
             .iter()
             .find(|claim| claim.conn_id == Some(conn_id))
     }
 
     pub(super) fn get_claim_mut(&mut self, conn_id: ConnId) -> Option<&mut Claim> {
-        self.claims
+        self.pc_claims
             .iter_mut()
             .find(|claim| claim.conn_id == Some(conn_id))
     }
 
     /// The claim on the PC `actor_id`.
     pub(super) fn get_actor_claim_mut(&mut self, actor_id: &ActorId) -> Option<&mut Claim> {
-        self.claims
+        self.pc_claims
             .iter_mut()
             .find(|claim| claim.actor_id == *actor_id)
     }
@@ -94,10 +94,10 @@ impl Seats {
     }
 }
 
-/// The host's entry for one open `ConnId`: which seat it opened and its outbound queue.
+/// The host's entry for one open `ConnId`: which role it opened and its outbound queue.
 pub(super) struct Connection {
     pub(super) id: ConnId,
-    pub(super) seat: Seat,
+    pub(super) role: Role,
     pub(super) out: MessageSender,
 }
 
@@ -147,16 +147,16 @@ impl Claim {
     }
 }
 
-/// The host's end of one seat's message queue. The host sends that seat messages with it.
-/// Also holds the seat's cancel: dropping it cancels the seat.
+/// The host's end of one connection's message queue. The host sends that connection messages
+/// with it. Also holds the connection's cancel: dropping it cancels the connection.
 pub(super) struct MessageSender {
     tx: mpsc::Sender<Vec<u8>>,
     queued_bytes: Arc<AtomicUsize>,
     _cancel: watch::Sender<()>,
 }
 
-/// The writer's end of one seat's message queue. That seat's socket or event writer reads from it.
-/// A message's bytes stay counted until it is written.
+/// The writer's end of one connection's message queue. That connection's socket or event
+/// writer reads from it. A message's bytes stay counted until it is written.
 pub(super) struct MessageReceiver {
     rx: mpsc::Receiver<Vec<u8>>,
     queued_bytes: Arc<AtomicUsize>,
@@ -213,7 +213,7 @@ fn release(queued_bytes: &AtomicUsize, message_bytes: usize) {
     });
 }
 
-/// One seat's message queue. Like `mpsc::channel()`, it returns the sender and
+/// One connection's message queue. Like `mpsc::channel()`, it returns the sender and
 /// receiver halves. A message is counted against `OUTBOUND_MESSAGE_CAP` and
 /// `OUTBOUND_CAP_BYTES` from the moment it is queued until the writer has sent
 /// it.
@@ -235,7 +235,7 @@ pub(super) fn open_queue() -> (MessageSender, MessageReceiver) {
     )
 }
 
-/// Sends each queued message to `sink` until the queue closes, the seat is
+/// Sends each queued message to `sink` until the queue closes, the connection is
 /// cancelled, or `sink` fails. A message's bytes are released once it is sent.
 pub(super) async fn write_messages(
     mut sink: impl AsyncFnMut(&[u8]) -> bool,

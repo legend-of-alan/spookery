@@ -46,5 +46,5 @@ crates/
 - `client` talks to the host only over the wire.
 - `spook` is the clap binary, and its `host` and `client` features each build alone.
 - Crates other than `spook` keep sources at the crate root (`lib.rs`, not `src/lib.rs`).
-- The host's ports, wire format and MCP setup are in `docs/seat-protocol.md`.
+- The host's ports, wire format and MCP setup are in `docs/protocol.md`.
 - The public surface is the `pub mod` and re-export lists in `crates/engine/lib.rs`, and the `unreachable_pub` lint enforces it.

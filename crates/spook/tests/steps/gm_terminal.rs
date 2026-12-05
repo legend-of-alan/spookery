@@ -129,7 +129,7 @@ async fn the_gm_is_killed(world: &mut World) {
     world.gm.take();
     host::wait_until(world, "the GM seat freed", |text| {
         text.get(offset..)
-            .is_some_and(|added| added.contains("gm seat free"))
+            .is_some_and(|added| added.contains("gm claim released"))
     })
     .await;
 }

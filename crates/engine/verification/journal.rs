@@ -164,7 +164,7 @@ fn check_bundle_starts<'j>(
         };
         current =
             save::file::read_bytes(&bundle::build_checkpoint_path(pack, checkpoint.state_rev))
-                .map_err(|_| build_divergence("missing snapshot"))?;
+                .map_err(|_| build_divergence("missing checkpoint"))?;
         if compute_blake2s_tagged(&current) != checkpoint.state_hash {
             return Err(build_divergence("state hash differed")
                 .with_replayed_bytes(current)

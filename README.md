@@ -102,7 +102,7 @@ Run `spook --help` for the full list.
 - [docs/first-pack.md](docs/first-pack.md) walks you through making a pack.
 - [docs/pack-reference.md](docs/pack-reference.md) lists every pack field.
 - [docs/engine-guarantees.md](docs/engine-guarantees.md) says what the engine promises.
-- [docs/seat-protocol.md](docs/seat-protocol.md) is the seat protocol for clients and GMs, including how to hook up a coding agent.
+- [docs/protocol.md](docs/protocol.md) is the protocol for clients and GMs, including how to hook up a coding agent.
 - [CONTRIBUTING.md](CONTRIBUTING.md) covers issues, PR titles and CI. Design, style and testing conventions are in [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md), [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) and [docs/TESTING-PRINCIPLES.md](docs/TESTING-PRINCIPLES.md).
 
 ## License

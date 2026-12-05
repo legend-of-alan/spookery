@@ -1,4 +1,4 @@
-//! The MCP endpoint: the GM seat over MCP streamable HTTP.
+//! The MCP endpoint: the GM's connection over MCP streamable HTTP.
 
 use std::collections::HashMap;
 use std::pin::Pin;
@@ -25,11 +25,11 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use rmcp::{ErrorData as McpError, ServerHandler};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
+use super::claims::{self, ConnId, MessageReceiver};
 use super::gm;
 use super::host::{report_close, Request};
 use super::limits::GM_BODY_CAP_BYTES;
-use super::seat::{self, ConnId, MessageReceiver};
-use crate::protocol::{ClientBody, ClientMessage, Seat, ToolResult, COMMANDS};
+use crate::protocol::{ClientBody, ClientMessage, Role, ToolResult, COMMANDS};
 
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
@@ -37,7 +37,7 @@ pub(super) async fn serve(
     next_conn_id: Arc<AtomicU64>,
 ) {
     let (close_tx, mut closes) = unbounded_channel();
-    let sessions = Arc::new(SeatSessions::new(tx.clone(), next_conn_id, close_tx));
+    let sessions = Arc::new(GmSessions::new(tx.clone(), next_conn_id, close_tx));
     let service = StreamableHttpService::new(
         move || Ok(Handler::new(tx.clone())),
         Arc::clone(&sessions),
@@ -64,10 +64,10 @@ fn build_http_config() -> StreamableHttpServerConfig {
     config
 }
 
-/// rmcp's local sessions. A session's `GET /mcp` event stream takes the GM seat, and
+/// rmcp's local sessions. A session's `GET /mcp` event stream claims the GM role, and
 /// closing the session answers only after the host has freed it. A session ends on
 /// DELETE or when the GM's event stream hangs up, never on rmcp's keep-alive timeout.
-struct SeatSessions {
+struct GmSessions {
     inner: LocalSessionManager,
     tx: Sender<Request>,
     next_conn_id: Arc<AtomicU64>,
@@ -75,7 +75,7 @@ struct SeatSessions {
     close_tx: UnboundedSender<SessionId>,
 }
 
-impl SeatSessions {
+impl GmSessions {
     fn new(
         tx: Sender<Request>,
         next_conn_id: Arc<AtomicU64>,
@@ -93,13 +93,13 @@ impl SeatSessions {
     }
 }
 
-/// The GM's event stream: each message the host queues for the seat, as one `spook/event`
-/// notification over SSE. It owns the seat, so when it is dropped the session is closed.
+/// The GM's event stream: each message the host queues for the GM, as one `spook/event`
+/// notification over SSE. It owns the GM claim, so when it is dropped the session is closed.
 /// A refused stream carries only its refusal and owns nothing.
 struct EventStream {
     messages_rx: MessageReceiver,
-    /// The session whose seat this stream holds, if it holds one.
-    seated: Option<(SessionId, UnboundedSender<SessionId>)>,
+    /// The session whose GM claim this stream holds, if it holds one.
+    claimed: Option<(SessionId, UnboundedSender<SessionId>)>,
 }
 
 impl Stream for EventStream {
@@ -119,13 +119,13 @@ impl Stream for EventStream {
 
 impl Drop for EventStream {
     fn drop(&mut self) {
-        if let Some((id, close_tx)) = self.seated.take() {
+        if let Some((id, close_tx)) = self.claimed.take() {
             let _ = close_tx.send(id);
         }
     }
 }
 
-impl SessionManager for SeatSessions {
+impl SessionManager for GmSessions {
     type Error = LocalSessionManagerError;
     type Transport = <LocalSessionManager as SessionManager>::Transport;
 
@@ -153,7 +153,7 @@ impl SessionManager for SeatSessions {
         self.inner.has_session(id).await
     }
 
-    /// Frees the session's seat. A second call for the same id frees nothing.
+    /// Frees the session's GM claim. A second call for the same id frees nothing.
     async fn close_session(&self, id: &SessionId) -> Result<(), Self::Error> {
         let conn_id = self
             .conn_ids
@@ -183,13 +183,13 @@ impl SessionManager for SeatSessions {
         self.inner.accept_message(id, message).await
     }
 
-    /// Takes the GM seat for the session. A refused seat is a stream of one refusal, and
-    /// it closes nothing. A DELETE for the session closes the seat after it opens.
+    /// Claims the GM role for the session. A refused claim is a stream of one refusal, and
+    /// it closes nothing. A DELETE for the session releases the claim after it opens.
     async fn create_standalone_stream(
         &self,
         id: &SessionId,
     ) -> Result<impl Stream<Item = ServerSseMessage> + Send + Sync + 'static, Self::Error> {
-        let (messages_tx, messages_rx) = seat::open_queue();
+        let (messages_tx, messages_rx) = claims::open_queue();
         let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
         {
             let conn_ids = self.conn_ids.lock().unwrap_or_else(|err| err.into_inner());
@@ -200,7 +200,7 @@ impl SessionManager for SeatSessions {
             self.tx
                 .send(Request::Open {
                     conn_id,
-                    seat: Seat::Gm,
+                    role: Role::Gm,
                     messages_tx,
                     reply: reply_tx,
                 })
@@ -212,14 +212,14 @@ impl SessionManager for SeatSessions {
         {
             Ok(()) => Ok(EventStream {
                 messages_rx,
-                seated: Some((id.clone(), self.close_tx.clone())),
+                claimed: Some((id.clone(), self.close_tx.clone())),
             }),
             Err(refused) => {
-                let (refusal_tx, messages_rx) = seat::open_queue();
+                let (refusal_tx, messages_rx) = claims::open_queue();
                 refusal_tx.send(refused.to_text().into_bytes());
                 Ok(EventStream {
                     messages_rx,
-                    seated: None,
+                    claimed: None,
                 })
             }
         }
@@ -275,7 +275,7 @@ impl ServerHandler for Handler {
             .extensions
             .get::<ConnId>()
             .copied()
-            .ok_or_else(|| McpError::internal_error("no seat", None))?;
+            .ok_or_else(|| McpError::internal_error("no GM claim", None))?;
         let _ = self.conn_id.set(conn_id);
         context.peer.set_peer_info(request.clone());
         self.negotiate_initialize(&request)
@@ -289,7 +289,7 @@ impl ServerHandler for Handler {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
         let Some(&conn_id) = self.conn_id.get() else {
-            return Err(McpError::internal_error("no seat", None));
+            return Err(McpError::internal_error("no GM claim", None));
         };
         let message = ClientMessage {
             id: Some(context.id.to_string()),
@@ -321,19 +321,15 @@ impl ServerHandler for Handler {
 fn list_gm_tools() -> Vec<Tool> {
     COMMANDS
         .iter()
-        .filter(|command| command.seat == Seat::Gm)
+        .filter(|command| command.role == Role::Gm)
         .filter_map(|command| {
             let (about, schema) = gm::describe(command.id)?;
-            Some(Tool::new(
-                command.id,
-                format!("{about} {SEAT_NOTES}"),
-                schema,
-            ))
+            Some(Tool::new(command.id, format!("{about} {GM_NOTES}"), schema))
         })
         .collect()
 }
 
-const SEAT_NOTES: &str = "The result lists every message the command sent this seat, its reply last. Player verbs stay queued until commit. say does not tick. Other messages arrive as spook/event notifications on the GET /mcp event stream, which holds the seat.";
+const GM_NOTES: &str = "The result lists every message the command sent this GM, its reply last. Player verbs stay queued until commit. say does not tick. Other messages arrive as spook/event notifications on the GET /mcp event stream, which holds the GM claim.";
 
 #[cfg(test)]
 mod tests {
@@ -344,12 +340,12 @@ mod tests {
     use serde_json::Value;
 
     use super::serve;
+    use crate::claims::ConnId;
     use crate::host::Request;
-    use crate::seat::ConnId;
 
-    /// A stand-in for the host thread with one GM seat. It refuses a second
-    /// claim while the seat is held, like the real host, and sends a seated
-    /// GM a hello. On close it tells the test, then holds the seat until the
+    /// A stand-in for the host thread with one GM role. It refuses a second
+    /// claim while the role is claimed, like the real host, and sends a claiming
+    /// GM a hello. On close it tells the test, then holds the claim until the
     /// test lets the release through. The thread ends when every sender to it
     /// is gone.
     fn spawn_fake_host(
@@ -358,7 +354,7 @@ mod tests {
         let_go: mpsc::Receiver<()>,
     ) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || {
-            let mut seat: Option<ConnId> = None;
+            let mut gm_conn_id: Option<ConnId> = None;
             let mut kept = Vec::new();
             for message in rx {
                 match message {
@@ -368,7 +364,7 @@ mod tests {
                         reply,
                         ..
                     } => {
-                        if seat.is_some() {
+                        if gm_conn_id.is_some() {
                             let refused = crate::protocol::ServerMessage {
                                 id: None,
                                 seq: Some(1),
@@ -379,7 +375,7 @@ mod tests {
                             };
                             let _ = reply.send(Err(Box::new(refused)));
                         } else {
-                            seat = Some(conn_id);
+                            gm_conn_id = Some(conn_id);
                             out.send(br#"{"body":{"kind":"hello"}}"#.to_vec());
                             kept.push(out);
                             let _ = reply.send(Ok(()));
@@ -390,8 +386,8 @@ mod tests {
                         if let_go.recv().is_err() {
                             return;
                         }
-                        if seat == Some(conn_id) {
-                            seat = None;
+                        if gm_conn_id == Some(conn_id) {
+                            gm_conn_id = None;
                         }
                         let _ = ack.send(());
                     }
@@ -409,7 +405,7 @@ mod tests {
             "params": {
                 "protocolVersion": ProtocolVersion::LATEST.as_str(),
                 "capabilities": {},
-                "clientInfo": { "name": "seat-release", "version": "0" }
+                "clientInfo": { "name": "claim-release", "version": "0" }
             }
         })
     }
@@ -468,7 +464,7 @@ mod tests {
         (session, raw)
     }
 
-    /// Opens the session's event stream, which takes the GM seat, and leaves it
+    /// Opens the session's event stream, which claims the GM role, and leaves it
     /// open. Returns the socket and the stream through its first event.
     /// Dropping the socket hangs up, like a GM process that dies.
     async fn open_event_stream(
@@ -545,7 +541,7 @@ mod tests {
         (port, closed_seen, let_go)
     }
 
-    /// Opens a session and completes its handshake. It holds no seat yet.
+    /// Opens a session and completes its handshake. It holds no claim yet.
     async fn open_session(port: u16) -> (String, String) {
         let (session, body) = open(port).await;
         let session = session.unwrap_or_else(|| panic!("no session\n{body}"));
@@ -566,7 +562,7 @@ mod tests {
         (session, version)
     }
 
-    /// A session whose event stream holds the GM seat.
+    /// A session whose event stream holds the GM claim.
     async fn connect_gm(port: u16) -> (String, String, tokio::net::TcpStream) {
         let (session, version) = open_session(port).await;
         let (events, head) = open_event_stream(port, &session, &version).await;
@@ -575,14 +571,14 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_gm_that_hangs_up_frees_the_seat() {
+    async fn a_gm_that_hangs_up_releases_the_claim() {
         let (port, mut closed_seen, let_go) = bind_endpoint().await;
         let (_session, _version, events) = connect_gm(port).await;
 
         drop(events);
         assert!(
             closed_seen.recv().await.is_some(),
-            "the seat was never released"
+            "the claim was never released"
         );
         let_go
             .send(())
@@ -592,7 +588,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_quiet_gm_keeps_the_seat() {
+    async fn a_quiet_gm_keeps_the_claim() {
         let (port, mut closed_seen, _let_go) = bind_endpoint().await;
         let (session, version, _events) = connect_gm(port).await;
 
@@ -608,7 +604,7 @@ mod tests {
         );
         assert!(
             closed_seen.try_recv().is_err(),
-            "the quiet GM lost the seat"
+            "the quiet GM lost the claim"
         );
     }
 
@@ -625,15 +621,15 @@ mod tests {
         tokio::select! {
             biased;
             reply = &mut delete => {
-                panic!("DELETE answered before the seat release was confirmed\n{reply:?}");
+                panic!("DELETE answered before the claim release was confirmed\n{reply:?}");
             }
             seen = closed_seen.recv() => {
-                assert!(seen.is_some(), "the seat was never released");
+                assert!(seen.is_some(), "the claim was never released");
             }
         }
         assert!(
             !delete.is_finished(),
-            "DELETE answered while the host thread still held the seat"
+            "DELETE answered while the host thread still held the claim"
         );
 
         let_go

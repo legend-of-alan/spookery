@@ -8,7 +8,7 @@ Start with the [README](../README.md) to build and play. This page points at eve
 | [Write your first pack](first-pack.md) | A walkthrough that starts from `spook new` and makes your first edits. |
 | [Pack reference](pack-reference.md) | Every pack field, for people and agents writing packs. |
 | [Expressions](spec.md) | The small number language pack fields use, like `2d6` or `self.might`. |
-| [Seat protocol](seat-protocol.md) | The seat protocol for player clients and GMs, including how to point a coding agent at the host. |
+| [Protocol](protocol.md) | The protocol for player clients and GMs, including how to point a coding agent at the host. |
 | [Game terms](GAME-TERMS.md) | Game terms for players and pack authors. |
 | [Glossary](../GLOSSARY.md) | The one word each concept gets in code and docs, and the words not to substitute for it. |
 | [Hosting](HOSTING.md) | Host options, the GM seat, and what a model GM is sent. |

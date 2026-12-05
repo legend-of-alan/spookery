@@ -171,8 +171,8 @@ async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
     if walk == "inside a nested attempt" {
         super::pack_copy::replace_in_file(
             &pack.join("rules/verbs.yaml"),
-            "    do:\n      - location:\n          via: target\n",
-            "    do:\n      - attempt:\n          total: 1\n          success_at: 1\n          success:\n            - location:\n                via: target\n",
+            "    do:\n      - move:\n          via: target\n",
+            "    do:\n      - attempt:\n          total: 1\n          success_at: 1\n          success:\n            - move:\n                via: target\n",
         );
         support::match_save_to_pack(&pack);
     }
@@ -239,7 +239,7 @@ fn the_pack_adds_a_chute_and_shop_verbs(world: &mut World) {
     let map_path = pack.join("world/map.yaml");
     let map = fs::read_to_string(&map_path).unwrap();
     fs::write(&map_path, format!("{map}{chute}")).unwrap();
-    let slip = "  - id: slip\n    when:\n      verb: slip\n    do:\n      - location:\n          to: cellar\n          teleport: true\n";
+    let slip = "  - id: slip\n    when:\n      verb: slip\n    do:\n      - move:\n          to: cellar\n          teleport: true\n";
     let scrawl = "  - id: scrawl\n    when:\n      verb: scrawl\n    do:\n      - note:\n          id: note_cellar\n          to:\n            - rowan\n          place: cellar\n          text: Down here.\n";
     let shop_path = pack.join("world/places/docks_shop.md");
     let shop = fs::read_to_string(&shop_path).unwrap();
@@ -336,7 +336,7 @@ async fn a_place_rule_teleports(world: &mut World) {
     add_trapdoor(&pack);
     let path = pack.join("world/places/docks_shop.md");
     let text = fs::read_to_string(&path).unwrap();
-    let rules = "\nrules:\n  - id: slip\n    when:\n      verb: slip\n    do:\n      - location:\n          to: cellar\n          teleport: true\n";
+    let rules = "\nrules:\n  - id: slip\n    when:\n      verb: slip\n    do:\n      - move:\n          to: cellar\n          teleport: true\n";
     let text = text.replacen("\n---\n", &format!("{rules}---\n"), 1);
     assert!(text.contains("id: slip"), "{text}");
     fs::write(&path, text).unwrap();
@@ -365,7 +365,7 @@ fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
 
 #[then(expr = "rowan's line shows {string}")]
 async fn rowans_line_shows(world: &mut World, place_id: String) {
-    let needle = format!("\"place\":{{\"place\":\"{place_id}\"");
+    let needle = format!("\"position\":{{\"place\":\"{place_id}\"");
     let added = host::wait_player_from(world, world.player_text_offset, &needle).await;
     assert!(added.contains(&needle), "{added}");
 }
@@ -441,7 +441,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
     });
     fs::write(
         pack.join("cast/pc-nell.md"),
-        "---\nschema: cast\nid: nell\ncontrol_type: pc_template\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
+        "---\nschema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
     )
     .unwrap();
     edit_save(&pack, |now| {
@@ -575,7 +575,7 @@ async fn rowan_is_seated_and_goes_to_docks_street(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     host::listen(world, &pack).await;
     host::seat_rowan(world, &pack).await;
-    let needle = "\"place\":{\"place\":\"docks_street\"";
+    let needle = "\"position\":{\"place\":\"docks_street\"";
     let (_, text_since_offset) = host::send_player_line(world, "travel docks_street", needle).await;
     world.player_text_since_offset = text_since_offset;
 }
@@ -587,7 +587,7 @@ fn the_docks_street_view_carries_the_shop_nearby_and_not_gate_yard(world: &mut W
     let view = (world.player_text_since_offset.lines())
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .map(|message| message["body"].clone())
-        .find(|body| body["kind"] == "view" && body["place"]["place"] == "docks_street")
+        .find(|body| body["kind"] == "view" && body["position"]["place"] == "docks_street")
         .unwrap_or_else(|| panic!("no Docks Street view\n{}", world.player_text_since_offset));
     let nearby = view["nearby"].as_array().cloned().unwrap_or_default();
     let place_ids: Vec<&str> = (nearby.iter())

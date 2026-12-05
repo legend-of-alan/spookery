@@ -74,7 +74,7 @@ Feature: The GM terminal runs a session
     And the GM types "status"
     Then the GM shows each of these blocks:
       """
-      Seated: Rowan
+      Claimed: Rowan
       Queue: empty
       """
 

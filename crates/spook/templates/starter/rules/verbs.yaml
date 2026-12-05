@@ -10,7 +10,7 @@ rules:
       verb: travel
       target: path
     do:
-      - location:
+      - move:
           via: target
 
   - id: steady

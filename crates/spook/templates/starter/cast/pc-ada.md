@@ -1,7 +1,7 @@
 ---
 schema: cast
 id: ada
-control_type: pc_template
+control_type: pc
 place: yard
 name: Ada
 idle:

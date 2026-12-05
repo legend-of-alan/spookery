@@ -114,7 +114,7 @@ fn the_bell_rings_twice(world: &mut World) {
 
 #[given(expr = "a rule locks the gate when Rowan arrives in the street")]
 fn a_gate_that_locks(world: &mut World) {
-    let verbs = "\n  - id: go_street\n    when:\n      verb: go_street\n    do:\n      - location:\n          to: docks_street\n          teleport: true\n".to_string()
+    let verbs = "\n  - id: go_street\n    when:\n      verb: go_street\n    do:\n      - move:\n          to: docks_street\n          teleport: true\n".to_string()
         + &build_flag_verb("go_gate", "gate_passed", true, &build_flag_if("gate_locked", false));
     let lock = "  - id: lock_gate\n    when:\n      change:\n        arrive: docks_street\n        subject: rowan\n    do:\n      - flag:\n          of: world\n          id: gate_locked\n          value: true\n";
     write_rules(world, &verbs, "gate", lock);

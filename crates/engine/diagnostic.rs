@@ -303,7 +303,7 @@ pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool)
         _ => (
             None,
             "this YAML could not be read".to_string(),
-            "fix the syntax at this spot and try again".to_string(),
+            "fix the syntax at this line and try again".to_string(),
         ),
     };
     let mut diagnostic = Diagnostic::schema_error(file, &message, &hint);

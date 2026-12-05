@@ -7,7 +7,7 @@ A tick is a unit of game time. A round is one batch of intents, settled
 together.
 
 Field names are in the [pack reference](pack-reference.md). Socket bytes are in
-the [seat protocol](seat-protocol.md).
+the [protocol](protocol.md).
 
 ## One writer
 
@@ -396,7 +396,7 @@ there, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
 pass below zero from a count above zero, and the rest of that rule is not kept.
 `NOT_A_WEAPON` is wielding an item that is not a weapon. `UNKNOWN_VERB` is a
 verb the actor does not have. `SESSION_FULL` is a fourth player or a second GM.
-`SEAT_TAKEN` is a claim for a character another seat holds, even one whose
+`PC_TAKEN` is a claim for a character another claim holds, even one whose
 connection dropped. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
 `UNKNOWN_ID` is a claim by a token no claim holds. `LINE_TOO_LONG`
 is a message over 8 KiB, and the connection stays up. `SCHEMA` is a command the

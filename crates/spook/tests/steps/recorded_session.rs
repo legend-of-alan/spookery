@@ -1,8 +1,8 @@
-//! `crates/protocol/sessions/v11.jsonl`, a session recorded against wire version 11, replayed
-//! against this build. Each line is one message a seat sent or got. A seat's id is
-//! its endpoint, `gm` or `player:<actor>`, and it connects at its first line. The seats send
-//! theirs in order, each after the reply to the one before, and every message a seat got
-//! must still reach it.
+//! `crates/protocol/sessions/v12.jsonl`, a session recorded against wire version 12, replayed
+//! against this build. Each line is one message a connection sent or got. A connection's id is
+//! its endpoint, `gm` or `player:<actor>`, and it connects at its first line. The connections
+//! send theirs in order, each after the reply to the one before, and every message a
+//! connection got must still reach it.
 
 use std::path::PathBuf;
 
@@ -17,7 +17,7 @@ use super::host::{self, Seat};
 
 #[given(expr = "a session recorded against this wire version")]
 fn a_session_at_this_wire_version(world: &mut World) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/v11.jsonl");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/v12.jsonl");
     let text =
         std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
     world.recorded = parse_lines(&text);
@@ -34,9 +34,9 @@ async fn ci_replays_it(world: &mut World) {
     let mut read = Vec::new();
     let mut own_recording = String::new();
     for line in &world.recorded {
-        let seat_id = line["seat"]
+        let seat_id = line["connection"]
             .as_str()
-            .unwrap_or_else(|| panic!("no seat\n{line}"));
+            .unwrap_or_else(|| panic!("no connection\n{line}"));
         if !seats.iter().any(|(seat, _)| seat == seat_id) {
             let endpoint = seat_id.split(':').next().unwrap_or(seat_id);
             let seat = Seat::open(port, endpoint).await;
@@ -52,13 +52,17 @@ async fn ci_replays_it(world: &mut World) {
             .as_str()
             .unwrap_or_else(|| panic!("a send has no id\n{line}"));
         seats[at].1.send_raw(Message::text(message.to_string()));
-        own_recording.push_str(&format!("{}\n", json!({"seat": seat_id, "send": message})));
+        own_recording.push_str(&format!(
+            "{}\n",
+            json!({"connection": seat_id, "send": message})
+        ));
         seats[at].1.wait_reply(id).await;
         for ((seat_id, seat), offset) in seats.iter().zip(&mut read) {
             let text = support::read_text(&seat.text);
             for got in parse_lines(&text[*offset..]) {
                 let got = scrub_tokens(got);
-                own_recording.push_str(&format!("{}\n", json!({"seat": seat_id, "get": got})));
+                own_recording
+                    .push_str(&format!("{}\n", json!({"connection": seat_id, "get": got})));
             }
             *offset = text.len();
         }
@@ -75,7 +79,7 @@ async fn every_known_message_is_unchanged(world: &mut World) {
         let want: Vec<Value> = world
             .recorded
             .iter()
-            .filter(|line| line["seat"] == seat_id.as_str())
+            .filter(|line| line["connection"] == seat_id.as_str())
             .filter_map(|line| line.get("get").cloned())
             .collect();
         assert!(

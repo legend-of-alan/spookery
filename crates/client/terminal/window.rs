@@ -292,9 +292,9 @@ impl Screen {
                 self.transcript.push_round_divider(divider);
             }
             ServerBody::View(view) => {
-                let is_new_place = view.place.place_id != self.last_place_id;
+                let is_new_place = view.position.place_id != self.last_place_id;
                 if is_new_place {
-                    self.last_place_id = view.place.place_id.clone();
+                    self.last_place_id = view.position.place_id.clone();
                 }
                 if is_new_place || answers_own_command {
                     self.push_place(view);
@@ -337,8 +337,8 @@ impl Screen {
     /// The place's name and prose, shown on reaching a new place and in reply to this player's `look`.
     fn push_place(&mut self, view: &protocol::View) {
         let palette = self.palette;
-        if !view.place.name.is_empty() {
-            let name = palette.span(view.place.name.clone(), GOLD);
+        if !view.position.name.is_empty() {
+            let name = palette.span(view.position.name.clone(), GOLD);
             let marker = palette.span("▌ ", FLAME);
             let line = Line::from(vec![marker, name.add_modifier(Modifier::BOLD)]);
             self.transcript.push(line);
@@ -580,7 +580,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, ServerBody, ServerMessage};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v11.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v12.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)
@@ -600,7 +600,7 @@ mod tests {
         let mut commands = Vec::new();
         for row in RECORDING.lines() {
             let row: Value = serde_json::from_str(row).unwrap();
-            if row["seat"] != "player:rowan" {
+            if row["connection"] != "player:rowan" {
                 continue;
             }
             if let Some(sent) = row.get("send") {
@@ -730,7 +730,7 @@ mod tests {
     /// Rowan's recorded session up to `release`, and Rowan's last view there as this build sends
     /// it: carrying and wielding a tin of lamp oil, with Hp named Health and one world meter,
     /// since no docks item is a weapon and docks has no world meter.
-    fn seat_rowan_carrying_oil(screen: &mut Screen) -> (protocol::View, Vec<String>) {
+    fn claim_rowan_carrying_oil(screen: &mut Screen) -> (protocol::View, Vec<String>) {
         let (view, commands) = replay_until(screen, "release");
         let mut view = view.unwrap();
         let lamp_oil = protocol::ItemStack {
@@ -758,14 +758,14 @@ mod tests {
     #[test]
     fn the_stats_tab_shows_each_meter_by_name_with_a_gauge() {
         let mut screen = Screen::new(true);
-        let (view, _) = seat_rowan_carrying_oil(&mut screen);
+        let (view, _) = claim_rowan_carrying_oil(&mut screen);
         assert_region("stats_tab", &mut screen, &view, |areas| areas.tab_box_rect);
     }
 
     #[test]
     fn f3_shows_what_the_pc_carries_with_the_wielded_item_marked() {
         let mut screen = Screen::new(true);
-        let (view, commands) = seat_rowan_carrying_oil(&mut screen);
+        let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         press(&mut screen, KeyCode::F(3), &commands);
         assert_region("carried_tab", &mut screen, &view, |areas| {
             areas.tab_box_rect
@@ -775,7 +775,7 @@ mod tests {
     #[test]
     fn f4_shows_the_notes_the_pc_reads() {
         let mut screen = Screen::new(true);
-        let (view, commands) = seat_rowan_carrying_oil(&mut screen);
+        let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         press(&mut screen, KeyCode::F(4), &commands);
         assert_region("known_tab", &mut screen, &view, |areas| areas.tab_box_rect);
     }
@@ -783,7 +783,7 @@ mod tests {
     #[test]
     fn the_open_tabs_key_hides_the_tab_box() {
         let mut screen = Screen::new(true);
-        let (view, commands) = seat_rowan_carrying_oil(&mut screen);
+        let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         press(&mut screen, KeyCode::F(3), &commands);
         press(&mut screen, KeyCode::F(3), &commands);
         assert_screen("tab_box_hidden", &mut screen, Some(&view));
@@ -792,7 +792,7 @@ mod tests {
     #[test]
     fn f1_asks_for_help_and_esc_closes_its_popup() {
         let mut screen = Screen::new(true);
-        let (view, commands) = seat_rowan_carrying_oil(&mut screen);
+        let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         let before_help = render_screen_text(&mut screen, Some(&view), 80, 24);
         assert_eq!(
             press(&mut screen, KeyCode::F(1), &commands),
@@ -811,7 +811,7 @@ mod tests {
     fn the_place_panel_lists_the_nearby_places_of_the_view_and_a_typed_map_shows_in_the_transcript()
     {
         let mut screen = Screen::new(true);
-        let (mut view, commands) = seat_rowan_carrying_oil(&mut screen);
+        let (mut view, commands) = claim_rowan_carrying_oil(&mut screen);
         set_nearby_from_map_reply(&mut view);
         assert_region("nearby", &mut screen, &view, |areas| {
             Some(areas.place_panel_rect)
@@ -830,7 +830,7 @@ mod tests {
     #[test]
     fn a_wide_terminal_shows_the_story_the_place_and_the_tab_box_side_by_side() {
         let mut screen = Screen::new(true);
-        let (mut view, _) = seat_rowan_carrying_oil(&mut screen);
+        let (mut view, _) = claim_rowan_carrying_oil(&mut screen);
         set_nearby_from_map_reply(&mut view);
         assert_screen_at("wide", &mut screen, Some(&view), 140, 40);
     }
@@ -840,7 +840,9 @@ mod tests {
         let mut screen = Screen::new(true);
         let hello = (RECORDING.lines())
             .map(|row| serde_json::from_str::<Value>(row).unwrap())
-            .find(|row| row["seat"] == "player:rowan" && row["get"]["body"]["kind"] == "hello")
+            .find(|row| {
+                row["connection"] == "player:rowan" && row["get"]["body"]["kind"] == "hello"
+            })
             .unwrap();
         let hello: ServerMessage = serde_json::from_value(hello["get"].clone()).unwrap();
         screen.show(&hello);

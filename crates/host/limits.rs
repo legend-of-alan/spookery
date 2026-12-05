@@ -11,7 +11,7 @@ pub(super) const CLIENT_MESSAGE_CAP_BYTES: usize = 8 * 1024;
 /// connection.
 pub(super) const MESSAGE_CAP_BYTES: usize = 64 * 1024;
 
-/// HTTP POST body cap for the GM seat.
+/// HTTP POST body cap for the GM's MCP connection.
 pub(super) const GM_BODY_CAP_BYTES: usize = 1024 * 1024;
 
 /// Client messages accepted per second after the burst is spent.
@@ -36,7 +36,7 @@ pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 pub(super) const REQUESTED_SEND_BUFFER_BYTES: usize = 8 * 1024;
 
 /// Keepalive probes on a game port socket: the first after 30 idle seconds, then
-/// three more one second apart. A silent socket holds its seat for about 33 seconds.
+/// three more one second apart. A silent socket holds its connection for about 33 seconds.
 pub(super) const KEEPALIVE: socket2::TcpKeepalive = socket2::TcpKeepalive::new()
     .with_time(Duration::from_secs(30))
     .with_interval(Duration::from_secs(1))
@@ -114,7 +114,7 @@ impl TokenBucket {
     }
 }
 
-/// Waits until a line token is ready. False means the seat was dropped.
+/// Waits until a line token is ready. False means the connection was dropped.
 pub(super) async fn wait_for_token(
     bucket: &mut TokenBucket,
     cancel: &mut tokio::sync::watch::Receiver<()>,
@@ -211,7 +211,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_dropped_seat_ends_the_wait_for_a_token_at_once() {
+    async fn a_dropped_connection_ends_the_wait_for_a_token_at_once() {
         let start = Instant::now();
         let mut bucket = TokenBucket::new(5, 1);
         assert!(bucket.try_take(start));

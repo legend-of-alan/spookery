@@ -1,6 +1,6 @@
 //! The place name, place prose and busy line a view carries, and a player's help and map.
 
-use spookery_protocol::{CommandView, PlaceView, Seat, COMMANDS};
+use spookery_protocol::{CommandView, PlaceView, Role, COMMANDS};
 
 use crate::game::ecs;
 use crate::game::entity::component;
@@ -31,12 +31,12 @@ pub(crate) fn build_help(
     }
     let mut commands: Vec<CommandView> = COMMANDS
         .iter()
-        .filter(|command| command.seat == Seat::Player && command.id != "claim")
+        .filter(|command| command.role == Role::Pc && command.id != "claim")
         .map(|command| CommandView {
             id: command.id.to_string(),
             target: TargetKind::None.as_str().to_string(),
             names: Vec::new(),
-            owner: None,
+            scope_id: None,
         })
         .collect();
     let ids = gate::list_ids(defs, world, presence, actor_id);
@@ -75,7 +75,7 @@ pub(crate) fn build_help(
                 id: verb_id.clone(),
                 target: kind.as_str().to_string(),
                 names: target_ids.iter().map(find_name).collect::<Result<_, _>>()?,
-                owner: scope_id.cloned(),
+                scope_id: scope_id.cloned(),
             };
             if !commands.contains(&command) {
                 commands.push(command);

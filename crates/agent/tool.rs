@@ -90,15 +90,15 @@ fn render_result(pack: &PackSummary, body: ServerBody) -> String {
         .chain(&view.visible_actors)
         .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
         .collect();
-    let npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::PcTemplate);
+    let npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
     let result = PerceiveResult {
         place_body: pack
             .places
-            .get(&view.place.place_id)
+            .get(&view.position.place_id)
             .map(cut)
             .unwrap_or_default(),
         viewer_id: view.viewer_id,
-        place_id: view.place.place_id,
+        place_id: view.position.place_id,
         visible_actors: view.visible_actors,
         notes: npc.then_some(view.notes),
         meters: view.meters,
@@ -142,7 +142,7 @@ mod tests {
             ..PackSummary::default()
         };
         let view = serde_json::from_value(json!({
-            "viewer": "mira", "place": {"place": "docks_shop", "name": "Docks Shop"}, "visible_actors": ["aldric", "mira"],
+            "viewer": "mira", "position": {"place": "docks_shop", "name": "Docks Shop"}, "visible_actors": ["aldric", "mira"],
             "notes": [], "items": [], "habits": []
         }))
         .unwrap();

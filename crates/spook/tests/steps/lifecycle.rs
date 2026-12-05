@@ -85,7 +85,7 @@ fn a_timed_teleport(world: &mut World, verb: String, ticks: u64) {
     add_verb(
         world,
         &format!(
-            "\n  - id: {verb}\n    when:\n      verb: {verb}\n    cost:\n      ticks: {ticks}\n    do:\n      - location:\n          to: mira_rooms\n          teleport: true\n"
+            "\n  - id: {verb}\n    when:\n      verb: {verb}\n    cost:\n      ticks: {ticks}\n    do:\n      - move:\n          to: mira_rooms\n          teleport: true\n"
         ),
     );
 }
@@ -148,13 +148,13 @@ fn travel_is_cancellable(world: &mut World) {
     let next = text.replace(
         "      target: path
     do:
-      - location:
+      - move:
           via: target
 ",
         "      target: path
     cancellable: true
     do:
-      - location:
+      - move:
           via: target
 ",
     );

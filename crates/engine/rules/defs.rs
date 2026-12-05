@@ -118,7 +118,7 @@ mod tests {
         );
         assert_eq!(
             summary.control_types.get("rowan"),
-            Some(&spookery_protocol::ControlType::PcTemplate)
+            Some(&spookery_protocol::ControlType::Pc)
         );
         let rendered = format!("{:?}{:?}", summary.menu, summary.control_types);
         assert!(!rendered.contains("CAST-BODY-SENTINEL"));
