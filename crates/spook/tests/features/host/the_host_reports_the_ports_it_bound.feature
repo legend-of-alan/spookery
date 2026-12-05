@@ -10,5 +10,5 @@ Feature: The host reports the ports it bound
   Scenario: Two hosts started on port 0 at the same time get distinct ports and log files
     Given a docks session
     When two hosts listen on port 0 at the same time
-    Then the hosts report distinct ports
+    Then the hosts report distinct addresses
     And the hosts name different log files

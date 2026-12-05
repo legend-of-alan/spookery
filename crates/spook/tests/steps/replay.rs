@@ -86,9 +86,9 @@ async fn two_players_play_a_round(world: &mut World) {
     host::claim_gm(world).await;
     let _ = host::send_actor_line(world, "rowan", "wait", "\"kind\":").await;
     let _ = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
-    host::close_actor(world, "harbormouse").await;
+    host::release_actor(world, "harbormouse").await;
     host::wait_players(world, 1).await;
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     host::stop(world);
 }

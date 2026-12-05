@@ -117,8 +117,8 @@ fn the_gm_commits(world: &mut World) {
     write_gm(world, "commit");
 }
 
-#[when(expr = "another GM claims that role")]
-async fn another_gm_joins(world: &mut World) {
+#[when(expr = "another GM tries to claim the GM role")]
+async fn another_gm_tries_to_claim(world: &mut World) {
     let addr = host::read_game_addr(world);
     host::run(world, &["gm", "--addr", &addr]).await;
 }
@@ -135,7 +135,7 @@ async fn the_gm_is_killed(world: &mut World) {
 }
 
 #[when(expr = "another GM terminal connects")]
-fn another_gm_terminal_connects(world: &mut World) {
+fn another_gm_connects(world: &mut World) {
     let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
 }

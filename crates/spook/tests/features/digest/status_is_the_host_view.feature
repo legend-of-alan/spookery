@@ -36,5 +36,5 @@ Feature: Status is the host view
   Scenario: A claim change prints the meters and no effects
     Given a docks session with "rowan" claimed and no GM
     And "rowan" has waited once
-    When "rowan" closes its connection
+    When "rowan" releases its claim
     Then the host's last printout lists the meters and no effect rows

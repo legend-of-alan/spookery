@@ -244,7 +244,7 @@ async fn the_gm_has_said_lines_then_more(
 
 #[when(expr = "{string} leaves and claims again")]
 async fn leaves_and_claims_again(world: &mut World, actor: String) {
-    host::close_actor(world, &actor).await;
+    host::release_actor(world, &actor).await;
     host::wait_presence(world, &format!("{actor} gone"), |_, actors| {
         !actors.contains(&actor)
     })

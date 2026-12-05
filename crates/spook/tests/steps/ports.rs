@@ -112,17 +112,17 @@ async fn two_hosts_listen_on_port_0_at_the_same_time(world: &mut World) {
     world.plays.push(second.process);
 }
 
-#[then(expr = "the hosts report distinct ports")]
-fn the_hosts_report_distinct_ports(world: &mut World) {
-    let ports: Vec<SocketAddr> = world
+#[then(expr = "the hosts report distinct addresses")]
+fn the_hosts_report_distinct_addresses(world: &mut World) {
+    let addrs: Vec<SocketAddr> = world
         .stdout
         .split_whitespace()
         .map(|text| text.parse().unwrap_or_else(|err| panic!("{err}: {text}")))
         .collect();
-    assert_eq!(ports.len(), 4, "{}", world.stdout);
-    let distinct: BTreeSet<u16> = ports.iter().map(|addr| addr.port()).collect();
+    assert_eq!(addrs.len(), 4, "{}", world.stdout);
+    let distinct: BTreeSet<u16> = addrs.iter().map(|addr| addr.port()).collect();
     assert_eq!(distinct.len(), 4, "{}", world.stdout);
-    for addr in &ports {
+    for addr in &addrs {
         TcpStream::connect(*addr).unwrap_or_else(|err| panic!("connect {addr}: {err}"));
     }
 }

@@ -53,7 +53,7 @@ async fn spook_run_or_spook_verify_opens_it(world: &mut World) {
 }
 
 #[then(expr = "it refuses with RULES_REV_MISMATCH and says to start a fresh save")]
-fn it_refuses_with_rules_rev_and_says_to_start_a_fresh_save(world: &mut World) {
+fn it_refuses_with_a_rev_mismatch_and_says_to_start_a_fresh_save(world: &mut World) {
     assert_eq!(world.exit_code, Some(1), "{}", world.stderr);
     let rest = world
         .stderr
@@ -160,7 +160,7 @@ rules:
 }
 
 #[then(expr = "spook check --rules lists place:docks_shop\\/bell and story:smuggler\\/bell")]
-async fn check_rules_lists_both_bells(world: &mut World) {
+async fn check_lists_both_bells(world: &mut World) {
     run(world, &["check", "--rules"]).await;
     assert_eq!(
         world.exit_code,

@@ -75,7 +75,7 @@ async fn a_queued_wait_meets_wakes(world: &mut World) {
     host::claim_gm(world).await;
     let id = queue_rowan_wait(world).await;
     advance_and_settle(world, INTERVAL).await;
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     advance_and_settle(world, INTERVAL).await;
     host::find_live_mut(world).players.clear();
@@ -98,7 +98,7 @@ async fn a_committed_wait_wakes_early(world: &mut World) {
     commit_rowan_wait(world, &pack).await;
     let committed = replay_world(&pack);
     assert_eq!(committed.world_time, 1085);
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     host::release_probe_gm(world).await;
     advance_and_settle(world, INTERVAL).await;
@@ -114,7 +114,7 @@ async fn a_queued_wait_is_due(world: &mut World) {
     host::claim_gm(world).await;
     host::claim_rowan(world, &pack).await;
     let _ = queue_rowan_wait(world).await;
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     let _ = host::release_gm(world).await;
     advance_and_settle(world, INTERVAL).await;

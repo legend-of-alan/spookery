@@ -172,12 +172,12 @@ async fn waits_three_times(world: &mut World, actor: String) {
     }
 }
 
-#[when(expr = "{string} closes its connection")]
-async fn closes_its_connection(world: &mut World, actor: String) {
+#[when(expr = "{string} releases its claim")]
+async fn releases_its_claim(world: &mut World, actor: String) {
     let offset = host::read_stdout(world).len();
     world.host_text_offset = offset;
-    host::close_actor(world, &actor).await;
-    host::wait_until(world, "connection close", |text| {
+    host::release_actor(world, &actor).await;
+    host::wait_until(world, "claim release", |text| {
         text.get(offset..)
             .is_some_and(|added| added.contains("meter "))
     })

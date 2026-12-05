@@ -45,7 +45,7 @@ Feature: The GM terminal runs a session
   Scenario: A second GM is told the session is full
     Given a docks session
     When a human GM connects on a free loopback port
-    And another GM claims that role
+    And another GM tries to claim the GM role
     Then the command exits 1
     And stderr shows "The session is full. [SESSION_FULL]"
 

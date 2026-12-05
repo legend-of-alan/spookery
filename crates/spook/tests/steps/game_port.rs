@@ -98,7 +98,7 @@ async fn a_player_claims_a_pc(world: &mut World) {
 
 #[when(expr = "the player leaves")]
 async fn the_player_leaves(world: &mut World) {
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
 }
 
@@ -199,7 +199,7 @@ async fn a_docks_session_with_three_claimed_pcs(world: &mut World) {
 
 #[when(expr = "the first player drops")]
 async fn the_first_player_drops(world: &mut World) {
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     host::wait_players(world, 2).await;
 }
 
@@ -392,7 +392,7 @@ async fn leaves_and_a_round_commits(world: &mut World, actor: String) {
 
 #[when(expr = "{string} leaves")]
 async fn leaves(world: &mut World, actor: String) {
-    host::close_actor(world, &actor).await;
+    host::release_actor(world, &actor).await;
     host::wait_presence(world, &format!("{actor} gone"), |_, actors| {
         !actors.contains(&actor)
     })

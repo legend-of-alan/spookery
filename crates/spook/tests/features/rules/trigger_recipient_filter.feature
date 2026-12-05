@@ -53,7 +53,7 @@ Feature: Triggers tell the place what happened
     And "rowan"'s summary lists "actor_position nell"
     And "harbormouse"'s summary does not list "actor_position nell"
 
-  Scenario: Another person's item change is seen only in the same place
+  Scenario: Another actor's item change is seen only in the same place
     When rowan takes an item while nell is in the same place
     Then the GM summary lists "actor_item rowan lamp_oil"
     And "nell"'s summary lists "actor_item rowan lamp_oil"

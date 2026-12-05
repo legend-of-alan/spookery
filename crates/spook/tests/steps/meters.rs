@@ -317,7 +317,7 @@ fn the_gm_sees_both_flags(world: &mut World) {
 }
 
 #[given(expr = "world\\/meters.yaml declares a {string} meter at {int}")]
-fn world_meters_declares_at(world: &mut World, key: String, base: i64) {
+fn world_meter_file_declares_at(world: &mut World, key: String, base: i64) {
     let pack = copy_pack("docks", "world-meter");
     write_world_meter_rows(&pack, &[(&key, base, None)]);
     world.pack = Some(pack);
@@ -515,7 +515,7 @@ fn the_worlds_meter_is(world: &mut World, key: String, value: i64) {
 #[given(
     expr = "world\\/meters.yaml declares {string} with hidden false and {string} with no hidden key"
 )]
-fn world_meters_shown_and_hidden(world: &mut World, shown: String, hidden: String) {
+fn world_meter_file_shows_and_hides(world: &mut World, shown: String, hidden: String) {
     let pack = copy_pack("docks", "world-sight");
     write_world_meter_rows(&pack, &[(&shown, 6, Some(false)), (&hidden, 6, None)]);
     world.pack = Some(pack);

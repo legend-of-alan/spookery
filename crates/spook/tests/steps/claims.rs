@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use crate::World;
 
-use super::host::{self, Connection, PlayerClient};
+use super::host::{self, PlayerClient};
 
 /// Opens a player connection and claims Rowan. `claim_token` keeps the token and `last_seq` the
 /// `seq` of the view that ends the welcome.
@@ -18,7 +18,7 @@ async fn a_player_holds_rowan(world: &mut World) {
         let pack = host::find_pack(world).to_path_buf();
         host::listen(world, &pack).await;
     }
-    let connection = Connection::open(host::find_live_mut(world).game_port, "player").await;
+    let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
     let id = connection.send("claim", json!({ "actor": "rowan" }));
     let reply = parse(&connection.wait_reply(&id).await);
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
@@ -67,7 +67,7 @@ async fn the_gm_commits_aldrics_wait(world: &mut World) {
 
 #[when(expr = "the player releases rowan")]
 async fn the_player_releases_rowan(world: &mut World) {
-    host::close_actor(world, "rowan").await;
+    host::release_actor(world, "rowan").await;
     the_connection_drops(world);
 }
 
@@ -75,7 +75,7 @@ async fn the_player_releases_rowan(world: &mut World) {
 /// goes to `player_text_since_offset`.
 #[when(expr = "the player reconnects with token t1")]
 async fn the_player_reconnects(world: &mut World) {
-    let connection = Connection::open(host::find_live_mut(world).game_port, "player").await;
+    let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
     let args = json!({ "token": world.claim_token, "last_seq": world.last_seq });
     let id = connection.send("claim", args);
     world.player_text_since_offset = connection.wait_reply(&id).await;

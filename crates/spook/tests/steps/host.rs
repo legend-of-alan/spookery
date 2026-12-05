@@ -955,7 +955,7 @@ fn send_interrupt(child: &Child) {
 }
 
 /// Releases the claim and waits until the host has let go of it.
-pub(crate) async fn close_actor(world: &mut World, actor_id: &str) {
+pub(crate) async fn release_actor(world: &mut World, actor_id: &str) {
     let player = find_player_client(world, actor_id);
     let id = player.connection.send("release", json!({}));
     player.connection.wait_reply(&id).await;
@@ -963,15 +963,15 @@ pub(crate) async fn close_actor(world: &mut World, actor_id: &str) {
 
 /// `release` answers after the claim is free. Dropping the socket does not.
 pub(crate) async fn release_gm(world: &mut World) -> String {
-    close_gm(world, false).await
+    send_gm_release(world, false).await
 }
 
-/// `close`, keeping the session so a later call can be refused.
+/// `release`, keeping the MCP session so a later call can be refused.
 pub(crate) async fn release_gm_keep_session(world: &mut World) -> String {
-    close_gm(world, true).await
+    send_gm_release(world, true).await
 }
 
-async fn close_gm(world: &mut World, keep_session: bool) -> String {
+async fn send_gm_release(world: &mut World, keep_session: bool) -> String {
     let text = send_gm_tool_call(world, 91, "release", "{}").await;
     assert!(
         text.contains("{\"kind\":\"released\"}"),

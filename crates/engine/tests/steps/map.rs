@@ -132,20 +132,20 @@ fn mira_walks_back(world: &mut World) {
 }
 
 #[then(expr = "Mira's map shows the shop without the trapdoor")]
-fn the_map_has_no_trapdoor(world: &mut World) {
+fn miras_view_shows_no_trapdoor(world: &mut World) {
     let exits = list_shop_exits_mira_knows(world.pack());
     assert_eq!(exits, ["docks_shop.docks_street", "stairs"]);
 }
 
 #[then(expr = "Mira's map shows the shop with the trapdoor")]
-fn the_map_has_the_trapdoor(world: &mut World) {
+fn miras_view_shows_the_trapdoor(world: &mut World) {
     let exits = list_shop_exits_mira_knows(world.pack());
     assert_eq!(exits, ["docks_shop.docks_street", "stairs", "trapdoor"]);
 }
 
 #[then(expr = "Mira's map shows the shop with the trapdoor after that round")]
-fn the_map_has_the_trapdoor_after_that_round(world: &mut World) {
-    the_map_has_the_trapdoor(world);
+fn miras_view_shows_the_trapdoor_after_that_round(world: &mut World) {
+    miras_view_shows_the_trapdoor(world);
 }
 
 /// Mira's view, then that of `gm`, a viewer that is no actor.

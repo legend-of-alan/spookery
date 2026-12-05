@@ -13,7 +13,7 @@ use tungstenite::Message;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::host::{self, Connection};
+use super::host;
 
 #[given(expr = "a session recorded against this wire version")]
 fn a_session_at_this_wire_version(world: &mut World) {
@@ -30,7 +30,7 @@ async fn ci_replays_it(world: &mut World) {
     host::listen(world, &pack).await;
     world.pack = Some(pack);
     let port = host::find_live_mut(world).game_port;
-    let mut connections: Vec<(String, Connection)> = Vec::new();
+    let mut connections: Vec<(String, host::Connection)> = Vec::new();
     let mut read = Vec::new();
     let mut own_recording = String::new();
     for line in &world.recorded {
@@ -39,7 +39,7 @@ async fn ci_replays_it(world: &mut World) {
             .unwrap_or_else(|| panic!("no connection\n{line}"));
         if !connections.iter().any(|(id, _)| id == connection_id) {
             let endpoint = connection_id.split(':').next().unwrap_or(connection_id);
-            let connection = Connection::open(port, endpoint).await;
+            let connection = host::Connection::open(port, endpoint).await;
             host::wait_suffix(&connection.text, 0, "\n").await;
             connections.push((connection_id.to_string(), connection));
             read.push(0);
