@@ -66,23 +66,13 @@ pub fn peek_digest(root: &Path) -> Result<String, Reason> {
     build_digest(&open_tip(root)?)
 }
 
-/// The verification of `session`'s committed lines past the last verified one, to run on any
-/// thread and give back to `Session::record_verification`. `None` when there is nothing to verify,
-/// or the pack files no longer hash to the tip's `pack_rev`.
-pub fn build_verification(session: &Session) -> Result<Option<rounds::Verification>, Reason> {
-    let world = session.world();
-    Ok(stretch::build_verification(
-        session.root(),
-        &world.pack_rev,
-        world.state_rev,
-        session.defs(),
-    )?)
-}
-
 /// Run the verification of `session`'s committed lines past the last verified one on this thread,
-/// and record it.
-fn run_verification(session: &Session) -> Result<Option<Divergence>, Reason> {
-    match build_verification(session)? {
+/// and record it. A pass writes `verified_ref.json`, and a divergence is given back. Nothing runs
+/// when there is nothing to verify, or the pack files no longer hash to the tip's `pack_rev`.
+pub fn run_verification(session: &Session) -> Result<Option<Divergence>, Reason> {
+    let world = session.world();
+    let root = session.root();
+    match stretch::build_verification(root, &world.pack_rev, world.state_rev, session.defs())? {
         Some(verification) => session.record_verification(verification.run()),
         None => Ok(None),
     }

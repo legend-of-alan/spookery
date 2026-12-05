@@ -60,7 +60,7 @@ impl Session {
 
     /// Record a verification that has run. One that passed writes `verified_ref.json`, and
     /// one that failed leaves it and gives back what it did not reproduce.
-    pub fn record_verification(
+    pub(crate) fn record_verification(
         &self,
         verdict: rounds::Verdict,
     ) -> Result<Option<Divergence>, Reason> {
