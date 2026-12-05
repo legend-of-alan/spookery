@@ -48,7 +48,7 @@ Feature: Dice and arithmetic in rule numbers
       | 2d6 +         | expression '2d6 +' is not a number (SCHEMA)                                                                                                |
       | self.nope     | expression reads meter 'nope', but no file declares meter 'nope'; declare the meter on that entity, or read one that exists (SCHEMA)       |
       | world.vigor   | expression reads meter 'vigor', but the world carries no meter 'vigor'; declare the meter on that entity, or read one that exists (SCHEMA) |
-      | subject.vigor | 'subject' is not an owner; use self, or target for the verb's target (SCHEMA)                                                              |
+      | subject.vigor | 'subject' is not an entity; use self, or target for the verb's target (SCHEMA)                                                             |
       | path:a.b.hp   | 'path:a.b' is a path, which has no meters (SCHEMA)                                                                                         |
       | 100000000d6   | expression '100000000d6' rolls more than 1000 dice (SCHEMA)                                                                                |
       | 0d6           | expression '0d6' rolls no dice (SCHEMA)                                                                                                    |
@@ -59,7 +59,7 @@ Feature: Dice and arithmetic in rule numbers
     When the pack's hit raises the vigor of "subject"
     And the operator runs spook check
     Then the command exits 1
-    And the report names "'subject' is not an owner"
+    And the report names "'subject' is not an entity"
     And the report names "use self"
     And the report names the line holding "subject"
 

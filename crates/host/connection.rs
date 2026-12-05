@@ -1,17 +1,14 @@
-//! Who is connected and seated, each claim and the messages it keeps for a reconnect, and
-//! each connection's capped outbound queue and its writer.
+//! Each connection: its id, the role it opened, and its capped outbound queue and writer.
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::task::{ready, Context, Poll};
 
-use spookery_engine::{ActorId, Presence};
 use tokio::sync::{mpsc, watch};
 
-use super::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES, OUTBOUND_MESSAGE_CAP};
-use crate::protocol::{Seat, ServerMessage};
+use super::limits::{OUTBOUND_CAP_BYTES, OUTBOUND_MESSAGE_CAP};
+use crate::protocol::Role;
 
 /// One connection's id, on the game port or the MCP endpoint.
 #[derive(Clone, Copy, PartialEq)]
@@ -31,132 +28,23 @@ impl ConnId {
     }
 }
 
-/// The one owner of who is connected and who is seated. Rounds and readers take
-/// `presence()`.
-#[derive(Default)]
-pub(super) struct Seats {
-    pub(super) connections: Vec<Connection>,
-    /// The connection that holds the GM seat.
-    pub(super) gm: Option<ConnId>,
-    /// Each held claim, oldest first. At most three, so a scan finds one.
-    pub(super) claims: Vec<Claim>,
-}
-
-impl Seats {
-    /// The claimed PCs, sorted, so a round records the same `actors_present` bytes. A claim
-    /// whose connection dropped is still present.
-    pub(super) fn build_presence(&self) -> Presence {
-        let mut actors_present: Vec<ActorId> = self
-            .claims
-            .iter()
-            .map(|claim| claim.actor_id.clone())
-            .collect();
-        actors_present.sort();
-        Presence {
-            players: u32::try_from(actors_present.len()).unwrap_or(u32::MAX),
-            actors_present,
-        }
-    }
-
-    /// The claim `conn_id` drives.
-    pub(super) fn get_claim(&self, conn_id: ConnId) -> Option<&Claim> {
-        self.claims
-            .iter()
-            .find(|claim| claim.conn_id == Some(conn_id))
-    }
-
-    pub(super) fn get_claim_mut(&mut self, conn_id: ConnId) -> Option<&mut Claim> {
-        self.claims
-            .iter_mut()
-            .find(|claim| claim.conn_id == Some(conn_id))
-    }
-
-    /// The claim on the PC `actor_id`.
-    pub(super) fn get_actor_claim_mut(&mut self, actor_id: &ActorId) -> Option<&mut Claim> {
-        self.claims
-            .iter_mut()
-            .find(|claim| claim.actor_id == *actor_id)
-    }
-
-    pub(super) fn get_connection(&self, conn_id: ConnId) -> Option<&Connection> {
-        self.connections
-            .iter()
-            .find(|connection| connection.id == conn_id)
-    }
-
-    /// Drops the connection. Dropping it is its cancel.
-    pub(super) fn take(&mut self, conn_id: ConnId) -> Option<Connection> {
-        let index = self
-            .connections
-            .iter()
-            .position(|connection| connection.id == conn_id)?;
-        Some(self.connections.remove(index))
-    }
-}
-
-/// The host's entry for one open `ConnId`: which seat it opened and its outbound queue.
+/// The host's entry for one open `ConnId`: which role it opened and its outbound queue.
 pub(super) struct Connection {
     pub(super) id: ConnId,
-    pub(super) seat: Seat,
+    pub(super) role: Role,
     pub(super) out: MessageSender,
 }
 
-/// One player's hold on a PC. It outlives its connection and ends only on `release`. A
-/// claim by its `token` takes it back, with the messages it kept.
-pub(super) struct Claim {
-    pub(super) token: String,
-    pub(super) actor_id: ActorId,
-    /// The connection that drives it, while one does.
-    pub(super) conn_id: Option<ConnId>,
-    /// The newest `MISSED_MESSAGE_CAP` messages sent to this claim, oldest first.
-    kept: VecDeque<ServerMessage>,
-    /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
-    last_lost_seq: u64,
-}
-
-impl Claim {
-    pub(super) fn new(token: String, actor_id: ActorId) -> Self {
-        Self {
-            token,
-            actor_id,
-            conn_id: None,
-            kept: VecDeque::new(),
-            last_lost_seq: 0,
-        }
-    }
-
-    /// Keeps `message` for a reconnect. The oldest is dropped past `MISSED_MESSAGE_CAP`.
-    pub(super) fn keep(&mut self, message: &ServerMessage) {
-        if self.kept.len() == MISSED_MESSAGE_CAP {
-            if let Some(lost) = self.kept.pop_front() {
-                self.last_lost_seq = lost.seq.unwrap_or(self.last_lost_seq);
-            }
-        }
-        self.kept.push_back(message.clone());
-    }
-
-    /// The kept messages after `last_seq`, and whether any were dropped past `MISSED_MESSAGE_CAP`.
-    pub(super) fn list_messages_after(&self, last_seq: u64) -> (Vec<ServerMessage>, bool) {
-        let missed_messages = self
-            .kept
-            .iter()
-            .filter(|message| message.seq.is_some_and(|seq| seq > last_seq))
-            .cloned()
-            .collect();
-        (missed_messages, last_seq < self.last_lost_seq)
-    }
-}
-
-/// The host's end of one seat's message queue. The host sends that seat messages with it.
-/// Also holds the seat's cancel: dropping it cancels the seat.
+/// The host's end of one connection's message queue. The host sends that connection messages
+/// with it. Also holds the connection's cancel: dropping it cancels the connection.
 pub(super) struct MessageSender {
     tx: mpsc::Sender<Vec<u8>>,
     queued_bytes: Arc<AtomicUsize>,
     _cancel: watch::Sender<()>,
 }
 
-/// The writer's end of one seat's message queue. That seat's socket or event writer reads from it.
-/// A message's bytes stay counted until it is written.
+/// The writer's end of one connection's message queue. That connection's socket or event
+/// writer reads from it. A message's bytes stay counted until it is written.
 pub(super) struct MessageReceiver {
     rx: mpsc::Receiver<Vec<u8>>,
     queued_bytes: Arc<AtomicUsize>,
@@ -213,7 +101,7 @@ fn release(queued_bytes: &AtomicUsize, message_bytes: usize) {
     });
 }
 
-/// One seat's message queue. Like `mpsc::channel()`, it returns the sender and
+/// One connection's message queue. Like `mpsc::channel()`, it returns the sender and
 /// receiver halves. A message is counted against `OUTBOUND_MESSAGE_CAP` and
 /// `OUTBOUND_CAP_BYTES` from the moment it is queued until the writer has sent
 /// it.
@@ -235,7 +123,7 @@ pub(super) fn open_queue() -> (MessageSender, MessageReceiver) {
     )
 }
 
-/// Sends each queued message to `sink` until the queue closes, the seat is
+/// Sends each queued message to `sink` until the queue closes, the connection is
 /// cancelled, or `sink` fails. A message's bytes are released once it is sent.
 pub(super) async fn write_messages(
     mut sink: impl AsyncFnMut(&[u8]) -> bool,

@@ -7,13 +7,13 @@ use serde_json::{json, Value};
 
 use crate::protocol::{Reason, Refusal, ServerBody, ServerMessage};
 use crate::text;
-use crate::websocket;
+use crate::ws;
 use crate::Error;
 
 const HELP: &str = "\
 Commands:
   status
-      Who is seated, and the queue.
+      Which PCs are claimed, and the queue.
   perceive <actor>
       What that actor sees. A bare actor id.
   say <text>
@@ -28,14 +28,14 @@ Commands:
       Send a command with these JSON arguments, such as
       say {\"to\": {\"place\": \"docks_shop\"}, \"text\": \"...\"}.
   release
-      Leave the seat.
+      Release the GM claim.
   help
       Show these commands.
 A command the host does not list, or arguments it cannot read, is not sent.";
 
-/// Plays the GM seat on `/gm` at `addr` until the seat is released or the host closes it.
+/// Plays the GM on `/gm` at `addr` until the GM claim is released or the host closes it.
 pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
-    let (mut seat, hello) = match websocket::Connection::open(addr, "gm").await {
+    let (mut connection, hello) = match ws::Connection::open(addr, "gm").await {
         Err(Error::Refused(refusal)) => {
             return Err(Error::Message(text::render_refusal(&refusal, raw)))
         }
@@ -54,7 +54,7 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
     tokio::pin!(ctrl_c);
     loop {
         tokio::select! {
-            message = seat.recv() => match message {
+            message = connection.recv() => match message {
                 Some(Ok(message)) => {
                     if show(&message, raw) {
                         return Ok(());
@@ -64,10 +64,10 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
                 Some(Err(err)) => return Err(err),
                 None => return Ok(()),
             },
-            _ = &mut ctrl_c => return seat.release().await,
+            _ = &mut ctrl_c => return connection.release().await,
             line = input.recv() => {
                 let Some(line) = line else {
-                    return seat.release().await;
+                    return connection.release().await;
                 };
                 match parse_command(&line) {
                     None => {}
@@ -76,7 +76,7 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
                         report(&text::render_refusal(&Refusal::from(Reason::NotInSpec), raw));
                     }
                     Some((command, Some(args))) => {
-                        seat.send(command, args).await?;
+                        connection.send(command, args).await?;
                     }
                     Some((_, None)) => {
                         report(&text::render_refusal(&Refusal::from(Reason::Schema), raw));
@@ -88,7 +88,7 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
 }
 
 /// Print one message: its JSON in raw mode, its text otherwise. A refusal also goes to
-/// stderr. True once the seat is released.
+/// stderr. True once the GM claim is released.
 fn show(message: &ServerMessage, raw: bool) -> bool {
     if raw {
         emit(&message.to_text());

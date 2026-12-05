@@ -1,4 +1,4 @@
-//! The GM seat's command arguments, the bodies of its `status` and `committed` replies, and the
+//! The GM's command arguments, the bodies of its `status` and `committed` replies, and the
 //! result `/mcp` answers a tool call with.
 
 use serde::de::DeserializeOwned;
@@ -48,9 +48,9 @@ pub enum Audience {
     Actor(String),
 }
 
-/// The `say` command arguments of either seat, sent from a client to the host. Only the GM
-/// may set `as`, the bare id of an NPC to speak as, and may then leave out `to`: the NPC's
-/// place hears it.
+/// The `say` command arguments of a player or the GM, sent from a client to the host. Only
+/// the GM may set `as`, the bare id of an NPC to speak as, and may then leave out `to`: the
+/// NPC's place hears it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -145,13 +145,13 @@ pub struct Roll {
     pub outcome: Outcome,
 }
 
-/// Whether a cast entry is an NPC or a PC template, sent from the host to a GM client.
+/// Whether a cast entry is an NPC or a PC, sent from the host to a GM client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ControlType {
     Npc,
-    PcTemplate,
+    Pc,
 }
 
 /// One cast row in a `PackSummary`, sent from the host to a GM client.
@@ -178,7 +178,7 @@ pub struct PackSummary {
 }
 
 /// The structured content of an `/mcp` tool result, sent from the host to an MCP GM client:
-/// every message the call's command sent this seat, in order, its reply last.
+/// every message the call's command sent this GM, in order, its reply last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolResult {
     pub messages: Vec<ServerMessage>,

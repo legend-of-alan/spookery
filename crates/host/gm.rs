@@ -12,14 +12,14 @@ use crate::protocol::{
     parse_args, CommitArgs, NoArgs, PerceiveArgs, QueueArgs, SayArgs, ServerBody,
 };
 
-/// Sent from a GM command's run back to the host, which answers the GM and updates seats.
+/// Sent from a GM command's run back to the host, which answers the GM and updates its claims.
 pub(super) struct Reply {
     pub(super) body: ServerBody,
     /// The speech this command put on the tape. The host delivers it, and the GM's copy is
     /// the reply.
     pub(super) speech: Option<tape::Record>,
-    /// The GM seat is cleared once this reply is sent.
-    pub(super) release_seat: bool,
+    /// The GM claim is released once this reply is sent.
+    pub(super) release_claim: bool,
     /// Rounds this command played, commit first.
     pub(super) outputs: Vec<spookery_engine::round::Output>,
 }
@@ -29,7 +29,7 @@ impl Reply {
         Self {
             body,
             speech: None,
-            release_seat: false,
+            release_claim: false,
             outputs: Vec::new(),
         }
     }
@@ -40,7 +40,7 @@ impl Reply {
     }
 }
 
-/// Run one GM command. `presence` is who the seats hold. A command that is not a GM command is
+/// Run one GM command. `presence` is which PCs are claimed. A command that is not a GM command is
 /// `SCHEMA`.
 pub(super) fn run(
     session: &mut spookery_engine::Session,
@@ -65,7 +65,7 @@ pub(super) fn run(
 pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, Value>>)> {
     let described = match command {
         "status" => (
-            "status takes no keys. The reply is who is seated, the queue and the pack.",
+            "status takes no keys. The reply is which PCs are claimed, the queue and the pack.",
             schema_for_type::<NoArgs>(),
         ),
         "perceive" => (
@@ -85,7 +85,7 @@ pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, V
             schema_for_type::<CommitArgs>(),
         ),
         "release" => (
-            "release takes no keys. The reply is sent after this GM seat is free.",
+            "release takes no keys. The reply is sent after this GM claim is released.",
             schema_for_type::<NoArgs>(),
         ),
         _ => return None,
@@ -93,7 +93,7 @@ pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, V
     Some(described)
 }
 
-/// GM `say`. `from` is the seat, or the NPC `as` names. A supplied `from` appends nothing.
+/// GM `say`. `from` is the GM, or the NPC `as` names. A supplied `from` appends nothing.
 fn say(
     session: &mut spookery_engine::Session,
     presence: &Presence,
@@ -110,7 +110,7 @@ fn say(
 fn release(arguments: Option<&Map<String, Value>>) -> Result<Reply, Reason> {
     parse_args::<NoArgs>(arguments).map_err(|_| Reason::Schema)?;
     Ok(Reply {
-        release_seat: true,
+        release_claim: true,
         ..Reply::new(ServerBody::Released)
     })
 }
@@ -215,7 +215,7 @@ mod tests {
     use spookery_engine::{Presence, Reason};
 
     use crate::gm;
-    use crate::protocol::{QueuedVerb, Seat, COMMANDS};
+    use crate::protocol::{QueuedVerb, Role, COMMANDS};
 
     /// `gm::run` runs each GM command the hello lists: well-formed arguments are not
     /// `SCHEMA`, and a command that is not one is.
@@ -233,7 +233,7 @@ mod tests {
         ];
         let gm_commands: Vec<&str> = COMMANDS
             .iter()
-            .filter(|command| command.seat == Seat::Gm)
+            .filter(|command| command.role == Role::Gm)
             .map(|command| command.id)
             .collect();
         let called: Vec<&str> = calls.iter().map(|(command, _)| *command).collect();
@@ -258,7 +258,7 @@ mod tests {
     /// a GM command has none.
     #[test]
     fn each_gm_command_is_described() {
-        for command in COMMANDS.iter().filter(|command| command.seat == Seat::Gm) {
+        for command in COMMANDS.iter().filter(|command| command.role == Role::Gm) {
             assert!(gm::describe(command.id).is_some(), "{}", command.id);
         }
         assert!(gm::describe("fly").is_none());

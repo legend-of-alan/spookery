@@ -28,13 +28,13 @@ crates/
   protocol/            spookery-protocol: the message envelope, its bodies, and the command table
   engine/              spookery-engine: world model, rules, rounds, and journal
   agent/               spookery-agent: the reusable GM brain: connection, model, chat_completions, context (the observation), tool, turn and task (the turn graph)
-  client/              spookery-client: player, gm, ai_gm (the three clients), terminal (plain lines or the play window), websocket, http_model, text
-  host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, seats, wake timer
+  client/              spookery-client: player, gm, ai_gm (the three clients), terminal (plain lines or the play window), ws, http_model, text
+  host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, claims, connections, wake timer
   spook/               package and binary spook, library spookery
     tests/features/    BDD scenarios
 ```
 
-`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the seat protocol. `protocol` and `agent` are built so others can write their own clients and GMs against the same host.
+`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the protocol. `protocol` and `agent` are built so others can write their own clients and GMs against the same host.
 
 ## Crates
 
@@ -46,5 +46,5 @@ crates/
 - `client` talks to the host only over the wire.
 - `spook` is the clap binary, and its `host` and `client` features each build alone.
 - Crates other than `spook` keep sources at the crate root (`lib.rs`, not `src/lib.rs`).
-- The host's ports, wire format and MCP setup are in `docs/seat-protocol.md`.
+- The host's ports, wire format and MCP setup are in `docs/protocol.md`.
 - The public surface is the `pub mod` and re-export lists in `crates/engine/lib.rs`, and the `unreachable_pub` lint enforces it.

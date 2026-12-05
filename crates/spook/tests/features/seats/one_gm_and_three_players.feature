@@ -9,7 +9,7 @@ Feature: One GM seat and up to three player seats
   Scenario: A claim for a held PC changes nothing
     Given a docks table with a seated player
     When a second player connects
-    Then the hello is refused with "SEAT_TAKEN"
+    Then the hello is refused with "PC_TAKEN"
     And save.yaml is unchanged since the seat
     And players is 1
     And the present actor is rowan
@@ -38,7 +38,7 @@ Feature: One GM seat and up to three player seats
     Then world_time reaches 1085
     And round index is 1
     When a second player connects
-    Then the hello is refused with "SEAT_TAKEN"
+    Then the hello is refused with "PC_TAKEN"
     And players is 1
 
   Scenario: One player drops and the other two stay

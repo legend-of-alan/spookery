@@ -24,11 +24,11 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// Dial `ws://<addr>/<seat>` and read the hello, within `CONNECTION_TIMEOUT`. A refused GM
-    /// seat is `Error::Refused`.
-    pub async fn open(addr: SocketAddr, seat: &str) -> Result<(Self, ServerMessage), Error> {
+    /// Dial `ws://<addr>/<endpoint>` and read the hello, within `CONNECTION_TIMEOUT`. A refused
+    /// GM claim is `Error::Refused`.
+    pub async fn open(addr: SocketAddr, endpoint: &str) -> Result<(Self, ServerMessage), Error> {
         let opening = async {
-            let url = format!("ws://{addr}/{seat}");
+            let url = format!("ws://{addr}/{endpoint}");
             let (socket, _) = tokio_tungstenite::connect_async(url)
                 .await
                 .map_err(|err| Error::Io(std::io::Error::other(err)))?;
@@ -66,7 +66,7 @@ impl Connection {
             .map_err(|err| Error::Io(std::io::Error::other(err)))
     }
 
-    /// Send `release` and wait for its reply within `CONNECTION_TIMEOUT`, so the seat is free
+    /// Send `release` and wait for its reply within `CONNECTION_TIMEOUT`, so the claim is released
     /// once this returns. A host that is already gone holds nothing to give back.
     pub async fn release(&mut self) -> Result<(), Error> {
         let Ok(id) = self.send("release", serde_json::json!({})).await else {

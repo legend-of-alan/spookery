@@ -32,7 +32,7 @@ pub(super) fn add(
     let control_type = if yaml.control_type == "npc" {
         spookery_protocol::ControlType::Npc
     } else {
-        spookery_protocol::ControlType::PcTemplate
+        spookery_protocol::ControlType::Pc
     };
     let hint = "keep one cast file with this id";
     let duplicate_words = ("cast id", "is already defined", hint);
@@ -93,15 +93,15 @@ fn parse(file: &str, frontmatter: &str) -> Result<Yaml, Vec<Diagnostic>> {
             "rename this cast member",
         ));
     }
-    if yaml.control_type != "npc" && yaml.control_type != "pc_template" {
+    if yaml.control_type != "npc" && yaml.control_type != "pc" {
         diagnostics.push(file_text.refuse_at(
             "control_type",
             Locator::Key("control_type:"),
             format!(
-                "control_type is '{}', which is not npc or pc_template",
+                "control_type is '{}', which is not npc or pc",
                 yaml.control_type
             ),
-            "set control_type to npc or pc_template",
+            "set control_type to npc or pc",
         ));
     }
     diagnostics.into_result(yaml)

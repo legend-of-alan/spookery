@@ -386,7 +386,7 @@ fn play_idle_for(world: &mut World, idle_hours: u64) {
 ---
 schema: cast
 id: rowan
-control_type: pc_template
+control_type: pc
 place: gate
 name: Rowan
 ---

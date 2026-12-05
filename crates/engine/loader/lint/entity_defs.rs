@@ -274,7 +274,7 @@ impl EntityDefs<'_> {
                 }
                 if let Some(id) = self.find_unknown_object_id(of) {
                     diagnostics.push(refuse(
-                        format!("expression names '{id}', which is not an owner"),
+                        format!("expression names '{id}', which is not an entity"),
                         "use self, target, here, world, place:<id>, story:<id>, or a cast id",
                     ));
                 }

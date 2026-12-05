@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::protocol::{self, Reason, Refusal, ServerBody, ServerMessage};
 use crate::terminal::Terminal;
 use crate::text;
-use crate::websocket;
+use crate::ws;
 use crate::Error;
 
 /// How play exited.
@@ -24,7 +24,7 @@ pub enum ExitReason {
 
 /// Connects, claims a PC, and plays until the player leaves or the host closes.
 pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason, Error> {
-    let (connection, hello) = websocket::Connection::open(addr, "player").await?;
+    let (connection, hello) = ws::Connection::open(addr, "player").await?;
     let commands = match &hello.body {
         ServerBody::Hello { commands, .. } => commands
             .iter()
@@ -42,7 +42,7 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
     if actor_id.is_empty() {
         return Err(Error::Message("SCHEMA".into()));
     }
-    let mut connection = websocket::Connection::open(addr, "player").await?.0;
+    let mut connection = ws::Connection::open(addr, "player").await?.0;
     let args = json!({ "actor": actor_id });
     let (mut view, mut token) = claim_pc(&mut connection, args, terminal, None).await?;
     let ctrl_c = tokio::signal::ctrl_c();
@@ -106,12 +106,12 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
 /// `spook run` is gone, leaving those live values untouched.
 async fn reconnect(
     addr: SocketAddr,
-    connection: &mut websocket::Connection,
+    connection: &mut ws::Connection,
     view: &mut protocol::View,
     token: &mut String,
     terminal: &mut Terminal,
 ) -> Result<bool, Error> {
-    let mut new_connection = match websocket::Connection::open(addr, "player").await {
+    let mut new_connection = match ws::Connection::open(addr, "player").await {
         Ok((connection, _)) => connection,
         Err(error) => {
             tracing::debug!(%error, "could not connect to the host again");
@@ -128,9 +128,9 @@ async fn reconnect(
 }
 
 /// Sends `claim` with `args` and shows its reply, what it missed, and the first view, all
-/// within `websocket::CONNECTION_TIMEOUT`. Returns that view and the token. A refusal ends play.
+/// within `ws::CONNECTION_TIMEOUT`. Returns that view and the token. A refusal ends play.
 async fn claim_pc(
-    connection: &mut websocket::Connection,
+    connection: &mut ws::Connection,
     args: Value,
     terminal: &mut Terminal,
     mut view: Option<protocol::View>,
@@ -170,7 +170,7 @@ async fn claim_pc(
             }
         }
     };
-    tokio::time::timeout(websocket::CONNECTION_TIMEOUT, claiming)
+    tokio::time::timeout(ws::CONNECTION_TIMEOUT, claiming)
         .await
         .unwrap_or_else(|_| Err(Error::Message("Claiming the character timed out.".into())))
 }
@@ -188,7 +188,7 @@ fn parse_command<'l>(line: &'l str, view: &protocol::View) -> Option<(&'l str, V
     if command == "say" || command == "tell" {
         let (head, text) = rest.split_once(' ').unwrap_or((rest, ""));
         let args = if head == "place" && !text.is_empty() {
-            json!({ "to": { "place": view.place.place_id }, "text": text })
+            json!({ "to": { "place": view.position.place_id }, "text": text })
         } else if !text.is_empty() {
             json!({ "to": { "actor": head }, "text": text })
         } else {

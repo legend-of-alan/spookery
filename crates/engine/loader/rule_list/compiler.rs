@@ -1,7 +1,7 @@
 //! The compile step that turns a rule list's typed YAML into rules.
 
 use serde_saphyr::Spanned;
-use spookery_protocol::{is_built_in, Seat};
+use spookery_protocol::{is_built_in, Role};
 
 use crate::diagnostic::Diagnostic;
 use crate::game::entity::component;
@@ -222,7 +222,7 @@ fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind,
                 if verb_id.is_empty() {
                     return Err("verb is empty".to_string());
                 }
-                if is_built_in(Seat::Player, verb_id) {
+                if is_built_in(Role::Pc, verb_id) {
                     return Err(format!(
                         "verb '{verb_id}' is a built-in command; give the rule another verb"
                     ));
@@ -409,7 +409,7 @@ fn compile_let(id: &str, number: &Spanned<ExprYaml>) -> Result<(String, Expr), C
         return Err(CompileError {
             message: format!(
                 "let: id '{id}' is not a word a number can read; use letters, digits and _, \
-                 not starting with a digit, and not an owner word or min, max, high or low"
+                 not starting with a digit, and not an entity word or min, max, high or low"
             ),
             file_location: build_file_location(number),
         });
@@ -483,14 +483,14 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
                 ticks,
             }
         }
-        EffectYaml::Location(location) => EffectTemplate::Move {
-            to: match (&location.to, &location.via) {
+        EffectYaml::Move(move_effect) => EffectTemplate::Move {
+            to: match (&move_effect.to, &move_effect.via) {
                 (Some(word), None) if word == "target" => MoveDestination::Target,
                 (Some(place_id), None) => MoveDestination::Place(place_id.clone()),
                 (None, Some(via)) => MoveDestination::Via(via.clone()),
-                _ => return Err("location needs to or via".into()),
+                _ => return Err("move needs to or via".into()),
             },
-            teleport: location.teleport,
+            teleport: move_effect.teleport,
         },
         EffectYaml::Note(note) => {
             check_note(note)?;

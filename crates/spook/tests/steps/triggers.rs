@@ -19,7 +19,7 @@ fn nell_travels_via_door(world: &mut World) {
     add_bell(&pack);
     add_verb(
         &pack,
-        "\n  - id: blink\n    when:\n      verb: blink\n    do:\n      - location:\n          to: docks_shop\n          teleport: true\n",
+        "\n  - id: blink\n    when:\n      verb: blink\n    do:\n      - move:\n          to: docks_shop\n          teleport: true\n",
     );
     write_nell(&pack);
     edit_table(world, &pack, |now, seated| {
@@ -815,7 +815,7 @@ fn write_nell(pack: &Path) {
 ---
 schema: cast
 id: nell
-control_type: pc_template
+control_type: pc
 place: docks_shop
 name: Nell
 idle:

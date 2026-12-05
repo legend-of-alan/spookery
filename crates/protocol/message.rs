@@ -1,4 +1,4 @@
-//! The one envelope every seat sends and receives, its bodies, and the command table.
+//! The one envelope every connection sends and receives, its bodies, and the command table.
 
 use std::collections::BTreeMap;
 
@@ -11,9 +11,9 @@ use crate::{
 };
 
 /// The wire version the hello announces.
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 
-/// One message on a seat's stream. `id` is chosen by the client and comes back as
+/// One message on a connection's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
 /// everything it sends but the hello. The body is nested, so its fields never clash with
 /// these.
@@ -69,7 +69,7 @@ impl ClientMessage {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ServerBody {
-    /// The first message on a connection, and the only one with no `seq`. On a player seat,
+    /// The first message on a connection, and the only one with no `seq`. On a player connection,
     /// `open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`
     /// each one's name by id.
     Hello {
@@ -118,7 +118,7 @@ pub enum ServerBody {
         target: Option<String>,
     },
     Say(Speech),
-    /// One committed round. Every seat gets it.
+    /// One committed round. Every claim gets it: each claimed PC's player and the GM.
     Round {
         round_index: u64,
         world_time: u64,
@@ -165,56 +165,56 @@ pub struct Speech {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub from_name: String,
     pub to: Audience,
-    /// Who actually heard it: the ids of the seated players' actors that `to` reached when it
-    /// was said, plus a seated speaker. `to` is who the speaker addressed; this is who was
-    /// there, kept because seats and places change later. Empty on a player's copy.
+    /// Who actually heard it: the ids of the claimed actors that `to` reached when it was said,
+    /// plus a claimed speaker. `to` is who the speaker addressed; this is who was there, kept
+    /// because claims and places change later. Empty on a player's copy.
     #[serde(rename = "recipients", default, skip_serializing_if = "Vec::is_empty")]
     pub recipient_ids: Vec<String>,
     pub text: String,
 }
 
-/// Which seat may send a command.
+/// Which role may send a command: a player, who claims a PC, or the GM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Seat {
-    Player,
+pub enum Role {
+    Pc,
     Gm,
 }
 
-/// One built-in command, by the `kind` a client message sends. A player seat also has the
-/// pack's verbs as commands.
+/// One built-in command, by the `kind` a client message sends. A player also has the pack's
+/// verbs as commands.
 pub struct Command {
     pub id: &'static str,
-    pub seat: Seat,
+    pub role: Role,
 }
 
 impl Command {
-    const fn new(id: &'static str, seat: Seat) -> Self {
-        Self { id, seat }
+    const fn new(id: &'static str, role: Role) -> Self {
+        Self { id, role }
     }
 }
 
 /// Every built-in command, in hello order.
 pub const COMMANDS: &[Command] = &[
-    Command::new("claim", Seat::Player),
-    Command::new("release", Seat::Player),
-    Command::new("say", Seat::Player),
-    Command::new("look", Seat::Player),
-    Command::new("help", Seat::Player),
-    Command::new("map", Seat::Player),
-    Command::new("cancel", Seat::Player),
-    Command::new("status", Seat::Gm),
-    Command::new("perceive", Seat::Gm),
-    Command::new("queue", Seat::Gm),
-    Command::new("say", Seat::Gm),
-    Command::new("commit", Seat::Gm),
-    Command::new("release", Seat::Gm),
+    Command::new("claim", Role::Pc),
+    Command::new("release", Role::Pc),
+    Command::new("say", Role::Pc),
+    Command::new("look", Role::Pc),
+    Command::new("help", Role::Pc),
+    Command::new("map", Role::Pc),
+    Command::new("cancel", Role::Pc),
+    Command::new("status", Role::Gm),
+    Command::new("perceive", Role::Gm),
+    Command::new("queue", Role::Gm),
+    Command::new("say", Role::Gm),
+    Command::new("commit", Role::Gm),
+    Command::new("release", Role::Gm),
 ];
 
-/// Whether `kind` is a built-in command for `seat`.
-pub fn is_built_in(seat: Seat, kind: &str) -> bool {
+/// Whether `kind` is a built-in command for `role`.
+pub fn is_built_in(role: Role, kind: &str) -> bool {
     COMMANDS
         .iter()
-        .any(|command| command.seat == seat && command.id == kind)
+        .any(|command| command.role == role && command.id == kind)
 }
 
 /// `claim` arguments: a free PC, or the token of a claim this player held before and the
@@ -236,7 +236,7 @@ pub enum ClaimArgs {
     },
 }
 
-/// A pack verb's arguments, sent by a player seat.
+/// A pack verb's arguments, sent by a player.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -384,7 +384,7 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"body":{"kind":"hello","version":11,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"body":{"kind":"hello","version":12,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
         let released = ServerMessage {
             body: ServerBody::Released,

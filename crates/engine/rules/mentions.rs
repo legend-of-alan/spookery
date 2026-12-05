@@ -107,7 +107,7 @@ impl<'l> Mentions<'l> {
 impl Rule {
     /// The entities, item ids and `target`s the rule's lines name: its conditions', costs' and
     /// numbers', then on its effects `of:`, `subject:`, `to:`, a nested attempt's `by:`, `id:`, and
-    /// `location to:` or `location via:` when it says `target`.
+    /// `move to:` or `move via:` when it says `target`.
     pub(crate) fn collect_mentions(&self) -> Mentions<'_> {
         let mut mentions = Mentions::of(&self.if_, self.costs(), self.collect_exprs());
         self.visit_templates(|effect| {
@@ -125,10 +125,10 @@ impl Rule {
                 EffectTemplate::Attempt { by, .. } => mentions.add_actor("by:", by),
                 EffectTemplate::Move { to, .. } => match to {
                     MoveDestination::Target => {
-                        mentions.add_target("location to:", &[TargetKind::Place])
+                        mentions.add_target("move to:", &[TargetKind::Place])
                     }
                     MoveDestination::Via(via) if via == "target" => {
-                        mentions.add_target("location via:", &[TargetKind::Path]);
+                        mentions.add_target("move via:", &[TargetKind::Path]);
                     }
                     MoveDestination::Via(_) | MoveDestination::Place(_) => {}
                 },

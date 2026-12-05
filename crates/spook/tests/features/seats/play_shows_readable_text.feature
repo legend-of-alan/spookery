@@ -25,7 +25,7 @@ Feature: Play shows readable text
     Given a docks table with a seated player
     When another play picks rowan on that table
     Then the command exits 1
-    And stderr shows "That character is already taken. [SEAT_TAKEN]"
+    And stderr shows "That character is already taken. [PC_TAKEN]"
     And stderr has no protocol JSON
     And stdout shows the picker:
       """

@@ -1,12 +1,13 @@
 //! The Spookery host: bind the game port's WebSocket endpoint and the MCP endpoint,
 //! then run `Host`, the one owner of the session.
 
+mod claims;
+mod connection;
 mod gm;
 mod host;
 mod limits;
 mod mcp;
 mod message_body;
-mod seat;
 mod wake_timer;
 mod ws;
 

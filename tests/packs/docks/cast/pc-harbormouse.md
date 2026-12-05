@@ -1,7 +1,7 @@
 ---
 schema: cast
 id: harbormouse
-control_type: pc_template
+control_type: pc
 place: gate_yard
 items:
   tonic: 1

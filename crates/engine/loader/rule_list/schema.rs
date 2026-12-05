@@ -245,7 +245,7 @@ pub(super) enum EffectYaml {
     Meter(MeterEffectYaml),
     Flag(FlagEffectYaml),
     Modifier(ModifierEffectYaml),
-    Location(LocationYaml),
+    Move(MoveYaml),
     Note(NoteYaml),
     Narrate(NarrateYaml),
     Memory(MemoryYaml),
@@ -284,7 +284,7 @@ pub(super) struct ModifierEffectYaml {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct LocationYaml {
+pub(super) struct MoveYaml {
     pub to: Option<String>,
     pub via: Option<String>,
     #[serde(default)]

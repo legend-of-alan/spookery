@@ -18,7 +18,7 @@ use crate::rules::lines;
 use crate::Reason;
 use spookery_protocol::ExitView;
 
-/// The exit this rule travels by: the one its first `location via` that is not a teleport
+/// The exit this rule travels by: the one its first `move via` that is not a teleport
 /// names, in a nested attempt too. `None` when the rule does not travel.
 pub(crate) fn find_exit<'d>(
     context: &Context<'d, '_>,

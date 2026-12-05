@@ -17,13 +17,13 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use spookery_engine::Reason;
 
+use super::connection::{self, write_messages, ConnId};
 use super::host::{report_close, MessageRefusal, Request};
 use super::limits::{
     wait_for_token, TokenBucket, BURST, CLIENT_MESSAGE_CAP_BYTES, KEEPALIVE, MESSAGE_CAP_BYTES,
     RATE_PER_SEC, REQUESTED_SEND_BUFFER_BYTES,
 };
-use super::seat::{self, write_messages, ConnId};
-use crate::protocol::{ClientMessage, Seat};
+use crate::protocol::{ClientMessage, Role};
 
 #[derive(Clone)]
 struct Acceptor {
@@ -45,7 +45,7 @@ pub(super) async fn serve(
         first_message_timeout,
     };
     let app = axum::Router::new()
-        .route("/{seat}", axum::routing::get(upgrade))
+        .route("/{endpoint}", axum::routing::get(upgrade))
         .with_state(acceptor);
     let listener = listener.tap_io(|stream| {
         if let Err(error) = set_socket_options(stream) {
@@ -69,25 +69,25 @@ fn set_socket_options(stream: &tokio::net::TcpStream) -> io::Result<()> {
 
 async fn upgrade(
     State(acceptor): State<Acceptor>,
-    Path(seat): Path<String>,
+    Path(endpoint): Path<String>,
     headers: HeaderMap,
     socket: WebSocketUpgrade,
 ) -> Response {
-    let seat = match seat.as_str() {
-        "player" => Seat::Player,
-        "gm" => Seat::Gm,
+    let role = match endpoint.as_str() {
+        "player" => Role::Pc,
+        "gm" => Role::Gm,
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     if !is_loopback(&headers) {
         let (host, origin) = (headers.get(header::HOST), headers.get(header::ORIGIN));
-        tracing::debug!(?host, ?origin, "refused a seat from outside loopback");
+        tracing::debug!(?host, ?origin, "refused a connection from outside loopback");
         return StatusCode::FORBIDDEN.into_response();
     }
     socket
         .max_message_size(MESSAGE_CAP_BYTES)
         .max_frame_size(MESSAGE_CAP_BYTES)
         .write_buffer_size(0)
-        .on_upgrade(move |socket| run(socket, acceptor, seat))
+        .on_upgrade(move |socket| run(socket, acceptor, role))
 }
 
 /// The `Host` is `127.0.0.1`, and a browser's `Origin`, when it sends one, is too, so a page
@@ -104,13 +104,13 @@ fn is_loopback(headers: &HeaderMap) -> bool {
             || named(text(header::ORIGIN), "http://127.0.0.1"))
 }
 
-async fn run(socket: WebSocket, acceptor: Acceptor, seat: Seat) {
+async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
     let conn_id = ConnId::new(&acceptor.next_conn_id);
-    let (messages_tx, messages_rx) = seat::open_queue();
+    let (messages_tx, messages_rx) = connection::open_queue();
     let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
     let open = Request::Open {
         conn_id,
-        seat,
+        role,
         messages_tx,
         reply: reply_tx,
     };
@@ -218,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_loopback_host_and_origin_may_open_a_seat() {
+    fn only_a_loopback_host_and_origin_may_open_a_connection() {
         assert!(is_loopback(&build_headers("127.0.0.1:9737", None)));
         assert!(is_loopback(&build_headers(
             "127.0.0.1:9737",

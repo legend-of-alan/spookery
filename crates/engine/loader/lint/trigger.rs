@@ -79,7 +79,7 @@ pub(super) fn find_leaks(defs: &PackDefs) -> Vec<Diagnostic> {
                     "rule '{}' leaks a change to a viewer who cannot see it",
                     rule.local_id
                 ),
-                "address that output to self, or to here when the room can see the change",
+                "address that output to self, or to here when the place can see the change",
             )
             .at_key_path(format!("rules[{}]", rule.index)),
         );
@@ -272,7 +272,7 @@ fn narrates_to_present(rule: &Rule) -> bool {
 }
 
 /// Whether `rule` needs a subject: `self` or `here` named as `of`, `subject` or `to`, a
-/// nested attempt's `by`, a narrate's `to`, a `location` effect, which moves the subject, or an
+/// nested attempt's `by`, a narrate's `to`, a `move` effect, which moves the subject, or an
 /// attempt, which is the subject's.
 fn needs_subject(rule: &Rule) -> bool {
     let mut is_needed = rule.attempt.is_some();

@@ -1,4 +1,4 @@
-//! The view a player seat sees, also the GM's `perceive` reply.
+//! The view a player sees, also the GM's `perceive` reply.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 pub struct View {
     #[serde(rename = "viewer")]
     pub viewer_id: String,
-    /// Where the viewer is, with the exits they see there. A walker's `place` is
+    /// Where the viewer is, with the exits they see there. A walker's `position` is
     /// `path:<id>` and its name the path's.
-    pub place: PlaceView,
+    pub position: PlaceView,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub body: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -40,7 +40,7 @@ pub struct View {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub world_meters: Vec<MeterView>,
     pub habits: Vec<String>,
-    /// The places `place.exits` go to that the viewer's `map` knows, each with the exits the
+    /// The places `position.exits` go to that the viewer's `map` knows, each with the exits the
     /// viewer saw there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nearby: Vec<PlaceView>,
@@ -159,7 +159,7 @@ impl ChangeValue {
 
 /// One command of a `help` reply. `id` is the command, as a player types it. `target` is what
 /// it takes: `none`, `actor`, `place`, `path` or `item`. `names` lists what the player can name
-/// for it now, by the names they read. `owner` is the id of the cast member or item whose verb
+/// for it now, by the names they read. `scope` is the id of the cast member or item whose verb
 /// this is, reached by naming them, and then `names` holds its name alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -168,11 +168,11 @@ pub struct CommandView {
     pub target: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
+    #[serde(rename = "scope", default, skip_serializing_if = "Option::is_none")]
+    pub scope_id: Option<String>,
 }
 
-/// Part of a `View`, as its `place` and each of `nearby`, and of a `map` reply, sent from the
+/// Part of a `View`, as its `position` and each of `nearby`, and of a `map` reply, sent from the
 /// host to a client: its id, its name and the exits the viewer may see there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_view_body_ignores_unknown_fields() {
-        let body = r#"{"kind":"view","viewer":"rowan","place":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
+        let body = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
         assert!(matches!(
             serde_json::from_str(body),
             Ok(ServerBody::View(_))
@@ -203,8 +203,8 @@ mod tests {
     }
 
     #[test]
-    fn a_view_body_keeps_the_scene_after_the_place() {
-        let body = r#"{"kind":"view","viewer":"rowan","place":{"place":"shop","name":"Shop"},"body":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+    fn a_view_body_keeps_the_scene_after_the_position() {
+        let body = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"body":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
         let view: ServerBody = serde_json::from_str(body).unwrap();
         assert_eq!(serde_json::to_string(&view).unwrap(), body);
     }

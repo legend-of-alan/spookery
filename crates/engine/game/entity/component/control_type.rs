@@ -27,7 +27,7 @@ impl ecs::Component for ControlType {
 impl From<spookery_protocol::ControlType> for ControlType {
     fn from(control_type: spookery_protocol::ControlType) -> Self {
         match control_type {
-            spookery_protocol::ControlType::PcTemplate => ControlType::Pc,
+            spookery_protocol::ControlType::Pc => ControlType::Pc,
             spookery_protocol::ControlType::Npc => ControlType::Npc,
         }
     }
@@ -36,7 +36,7 @@ impl From<spookery_protocol::ControlType> for ControlType {
 impl From<ControlType> for spookery_protocol::ControlType {
     fn from(control_type: ControlType) -> Self {
         match control_type {
-            ControlType::Pc => spookery_protocol::ControlType::PcTemplate,
+            ControlType::Pc => spookery_protocol::ControlType::Pc,
             ControlType::Npc => spookery_protocol::ControlType::Npc,
         }
     }

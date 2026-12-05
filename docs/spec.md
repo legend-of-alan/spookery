@@ -33,11 +33,11 @@ A number in a condition or a cost cannot roll dice; dice there fail `spook check
 | `min(a, b)`, `max(a, b)` | The lower or higher value. |
 | `(a + b) * c` | Parentheses. |
 
-A bare word is a `let:` id, so it never names a meter or an owner. A `let:` number reads only the ids written above it. An id the rule's `let:` does not hold, an id a `let:` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep fail `spook check` at the rule's line. A `let:` id that is not such a bare word, or that is an owner word or `min`, `max`, `high` or `low`, fails at its own line.
+A bare word is a `let:` id, so it never names a meter or an entity. A `let:` number reads only the ids written above it. An id the rule's `let:` does not hold, an id a `let:` number reads at or above the line that holds it, and `high` or `low` of a number that is not one dice group with no keep fail `spook check` at the rule's line. A `let:` id that is not such a bare word, or that is an entity word or `min`, `max`, `high` or `low`, fails at its own line.
 
 Because `/` rounds toward negative infinity, halving a loss rounds the loss up: `-(1d8 + self.might) / 2` turns 7 into −4. `-((1d8 + self.might) / 2)` turns it into −3.
 
-`0d6`, `2d0`, more than 1000 dice in one group, a literal divisor of `0`, and a token the grammar does not accept fail `spook check` on the file and line of the expression. An unknown meter, a meter that its fixed entity (`world`, `place:<id>`, `story:<id>`, a cast id, or `self` on a cast member's own habit) does not carry, or an owner that is not `self`, `target`, `here`, `world`, `place:<id>`, `story:<id>`, or a cast id, fails the same way.
+`0d6`, `2d0`, more than 1000 dice in one group, a literal divisor of `0`, and a token the grammar does not accept fail `spook check` on the file and line of the expression. An unknown meter, a meter that its fixed entity (`world`, `place:<id>`, `story:<id>`, a cast id, or `self` on a cast member's own habit) does not carry, or an entity that is not `self`, `target`, `here`, `world`, `place:<id>`, `story:<id>`, or a cast id, fails the same way.
 
 Overflow is refused when the effect is applied. That effect changes nothing. Dividing by zero at play, when the divisor is not a literal `0`, is refused the same way.
 

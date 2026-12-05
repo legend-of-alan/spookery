@@ -54,11 +54,11 @@ fn the_wheel_sheds_exit_is_removed(world: &mut World) {
 fn travel_in_verbs_yaml_teleports(world: &mut World, walk: String) {
     let pack = host::find_pack(world).to_path_buf();
     let teleport = match walk.as_str() {
-        "at once" => "      - location:\n          via: target\n          teleport: true\n",
-        _ => "      - attempt: { total: 1, success_at: 1, success: [{ location: { via: target, teleport: true } }] }\n",
+        "at once" => "      - move:\n          via: target\n          teleport: true\n",
+        _ => "      - attempt: { total: 1, success_at: 1, success: [{ move: { via: target, teleport: true } }] }\n",
     };
-    let location = "      - location:\n          via: target\n";
-    replace_in_file(&pack.join("rules/verbs.yaml"), location, teleport);
+    let move_effect = "      - move:\n          via: target\n";
+    replace_in_file(&pack.join("rules/verbs.yaml"), move_effect, teleport);
 }
 
 #[when(expr = "the pack's gm_notes run to {int} characters")]
@@ -456,8 +456,8 @@ fn break_pack(pack: &Path, breakage: &str) {
         ),
         "a cast role named kind" => replace_in_file(
             &pack.join("cast/pc-rowan.md"),
-            "control_type: pc_template\n",
-            "kind: pc_template\n",
+            "control_type: pc\n",
+            "kind: pc\n",
         ),
         "an empty tags key" => replace_in_file(
             &pack.join("world/items/latch.md"),

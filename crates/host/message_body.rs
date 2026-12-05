@@ -1,6 +1,6 @@
 //! Engine output as message bodies. The one place a `protocol::Refusal` is built.
 
-use super::seat::Claim;
+use super::claims::Claim;
 use crate::protocol::{
     self, CommitBody, HostStatus, PackSummary, QueuedVerb, Roll, ServerBody, Speech, StatusPresence,
 };
@@ -15,7 +15,7 @@ pub(super) fn build_refusal(refusal: &engine::Refusal) -> protocol::Refusal {
     }
 }
 
-/// One line of speech as a seat hears it. Only the GM's copy lists the recipients.
+/// One line of speech as a connection hears it. Only the GM's copy lists the recipients.
 pub(super) fn build_speech(tape: &tape::Record, gm: bool) -> Speech {
     Speech {
         from: tape.from.clone(),
@@ -98,7 +98,7 @@ pub(super) fn build_resume(view: &engine::View) -> ServerBody {
 pub(super) fn build_view(view: &engine::View) -> ServerBody {
     ServerBody::View(Box::new(protocol::View {
         viewer_id: view.viewer_id.to_string(),
-        place: view.place.clone(),
+        position: view.place.clone(),
         body: view.place_prose.clone(),
         actor_names: view.actor_names.clone(),
         busy: view.busy.clone(),

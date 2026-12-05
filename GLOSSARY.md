@@ -122,7 +122,8 @@ _Avoid_: seat, table
 A hold on a network resource.
 
 **Role**:
-A player character's **actor** id, or the GM, as `Pc(ActorId)` or `Gm`.
+A player character, or the GM, as `Pc` or `Gm`. A player claims a PC.
+_Avoid_: seat
 
 **Message**:
 One wire text.

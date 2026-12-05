@@ -177,7 +177,7 @@ fn render_resume(notes: &[NoteView]) -> String {
 pub fn render_view(view: &protocol::View) -> String {
     let protocol::View {
         viewer_id,
-        place,
+        position,
         body,
         actor_names: _,
         busy,
@@ -192,8 +192,8 @@ pub fn render_view(view: &protocol::View) -> String {
         habits: _,
     } = view;
     let mut sections = Vec::new();
-    if !place.name.is_empty() {
-        sections.push(format!("You are in {}.", place.name));
+    if !position.name.is_empty() {
+        sections.push(format!("You are in {}.", position.name));
     }
     if !busy.is_empty() {
         sections.push(busy.clone());
@@ -229,7 +229,7 @@ pub fn render_view(view: &protocol::View) -> String {
             sections.push(format!("{title}\n{}", lines.join("\n")));
         }
     }
-    sections.push(render_exit_section(&place.exits));
+    sections.push(render_exit_section(&position.exits));
     sections.join("\n\n")
 }
 
@@ -241,9 +241,9 @@ pub fn render_help(commands: &[CommandView]) -> String {
 
 fn render_command(command: &CommandView) -> String {
     let id = &command.id;
-    if let Some(owner) = &command.owner {
-        let owner = command.names.first().unwrap_or(owner);
-        return format!("{id} {owner}");
+    if let Some(scope_id) = &command.scope_id {
+        let scope_name = command.names.first().unwrap_or(scope_id);
+        return format!("{id} {scope_name}");
     }
     if command.target == "none" {
         return id.clone();
@@ -440,15 +440,15 @@ pub(crate) fn humanize(id: &str) -> String {
 
 pub fn render_status(status: &HostStatus) -> String {
     let present = &status.presence.actors_present;
-    let seated = if present.is_empty() {
-        "Seated: nobody".to_string()
+    let claimed = if present.is_empty() {
+        "Claimed PCs: none".to_string()
     } else {
         let names = present
             .iter()
             .map(|id| humanize(id))
             .collect::<Vec<_>>()
             .join(", ");
-        format!("Seated: {names}")
+        format!("Claimed PCs: {names}")
     };
     let queued = if status.queued.is_empty() {
         "Queue: empty".to_string()
@@ -461,7 +461,7 @@ pub fn render_status(status: &HostStatus) -> String {
             .join("\n");
         format!("Queue:\n{lines}")
     };
-    format!("{seated}\n{queued}")
+    format!("{claimed}\n{queued}")
 }
 
 /// What a commit changed, then each roll and dice line. The reply is the one place a GM sees
