@@ -7,10 +7,9 @@ use serde::{Deserialize, Serialize};
 use spookery_protocol::ChangeValue;
 
 use super::ecs;
-use super::entity::component::Meter;
+use super::entity::component::{Meter, Modifier};
 use super::pack_defs::entity::ActorId;
 use crate::game::pack_defs::entity;
-use crate::Reason;
 
 /// One budget identity: the component a commit changed, the entity it is on, and the id
 /// of the entry under that component, `None` when the entity has one value of it. The
@@ -75,15 +74,15 @@ impl Change {
     }
 }
 
-/// What the round reports: a store's completed change, what a meter's write replaced, so the take
-/// can read the meter's change as rules read the meter, or a memory line.
+/// What the round reports: a store's completed change, what a meter's or a modifier's write
+/// replaced, so the take can read the meter's change as rules read the meter, or a memory line.
 #[derive(Clone, Debug)]
 pub enum Report {
     Change(Change),
     /// A meter's write: the stored meter it replaced.
     Meter(Key, Option<Meter>),
-    /// A modifier's write: what the actor's modifiers added to the meter before it.
-    Modifiers(Key, Result<i64, Reason>),
+    /// A modifier's write: the modifier it replaced.
+    Modifier(Key, Option<Modifier>),
     /// A memory line, for the round's record.
     Memory(MemoryLine),
 }
@@ -94,7 +93,7 @@ impl ecs::Report for Report {
     fn key(&self) -> Option<&Key> {
         match self {
             Self::Change(change) => Some(&change.key),
-            Self::Meter(key, _) | Self::Modifiers(key, _) => Some(key),
+            Self::Meter(key, _) | Self::Modifier(key, _) => Some(key),
             Self::Memory(_) => None,
         }
     }

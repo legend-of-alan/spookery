@@ -2,9 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::change::{self, Change};
-use crate::game::ecs::{self, Component as _};
-use crate::game::entity::component::{self, Meter};
+use crate::game::change;
+use crate::game::ecs;
+use crate::game::entity::component;
 use crate::game::pack_defs::entity;
 use crate::game::Save;
 use crate::Reason;
@@ -33,7 +33,7 @@ impl ecs::Component for Modifier {
 }
 
 /// The modifier as a change value: its stacks, the tick it expires at and its longest ticks.
-fn build_stacks_value(modifier: &Modifier) -> ChangeValue {
+pub(crate) fn build_change_value(modifier: &Modifier) -> ChangeValue {
     let (stacks, until, max_ticks) = (&modifier.stacks, modifier.until, modifier.max_ticks);
     ChangeValue::Text(format!("{stacks:?} until {until} max_ticks {max_ticks}"))
 }
@@ -58,33 +58,21 @@ impl ecs::Ref<'_, '_, Modifier> {
 }
 
 impl ecs::Mut<'_, Modifier> {
-    /// Put `next` on as modifier `entry_id`, `None` taking it off. When the stacks change it
-    /// reports the meter's key with what the modifiers added before, and the change is read when
-    /// the changes are taken. Taking one off checks no parent: the entry is its own evidence.
+    /// Put `next` on as modifier `entry_id`, `None` taking it off. It reports its own key with the
+    /// modifier it replaced, and the change is read when the changes are taken. Taking one off
+    /// checks no parent: the entry is its own evidence.
     pub fn set(&mut self, entry_id: &str, next: Option<Modifier>) -> Result<(), Reason> {
-        let modifiers = self.writer.reader().get::<Modifier>(self.id);
-        let previous = modifiers.get(entry_id);
-        let Some(modifier) = next.as_ref().or(previous) else {
-            return Ok(());
-        };
         if next.is_some() {
             self.check_write()?;
         }
-        let meter_id = &modifier.meter_id;
-        let meter_key = change::Key::new(Meter::ID, self.id, Some(meter_id));
-        let report = change::Report::Modifiers(meter_key, modifiers.sum(meter_id));
-        let stacks_changed =
-            previous.map(|modifier| &modifier.stacks) != next.as_ref().map(|next| &next.stacks);
-        let build_value = |modifier: Option<&Modifier>| modifier.map(build_stacks_value);
-        let own_key = self.build_change_key(Some(entry_id));
-        let own_change = Change::new(own_key, build_value(previous), build_value(next.as_ref()));
-        let reports = stacks_changed
-            .then_some(report)
-            .into_iter()
-            .chain([own_change.into()]);
         let entry = (self.id.clone(), entry_id.to_string());
+        let previous = self.store().get(&entry).cloned();
+        if previous.is_none() && next.is_none() {
+            return Ok(());
+        }
+        let report = change::Report::Modifier(self.build_change_key(Some(entry_id)), previous);
         let (store, transaction) = self.store_mut();
-        Ok(store.set(transaction, entry, next, reports)?)
+        Ok(store.set(transaction, entry, next, [report])?)
     }
 }
 

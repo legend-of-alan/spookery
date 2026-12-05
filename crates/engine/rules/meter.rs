@@ -1,11 +1,9 @@
 //! An entity's meters, read and shifted against the pack's defs.
 
-pub(crate) mod modifier;
-
 use std::collections::BTreeMap;
 
 use crate::game::ecs;
-use crate::game::entity::component::Meter;
+use crate::game::entity::component::{Meter, Modifier};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity;
 use crate::game::pack_defs::PackDefs;
@@ -22,7 +20,8 @@ pub(crate) fn read_value(
     meter_id: &str,
 ) -> Result<i64, Reason> {
     let (def, current) = read_with_def(defs, world, entity_id, meter_id)?;
-    compute_value(def, &current, modifier::sum(world, entity_id, meter_id)?)
+    let modifier_sum = world.reader().get::<Modifier>(entity_id).sum(meter_id)?;
+    compute_value(def, &current, modifier_sum)
 }
 
 /// Shift meter `meter_id` on `entity_id` by `delta` inside its bounds. `UNKNOWN_ID` when the

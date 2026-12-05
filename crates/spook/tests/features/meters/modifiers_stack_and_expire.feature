@@ -47,9 +47,25 @@ Feature: Modifiers stack per application, add ticks on reapply, and expire at on
 
   Scenario: A cost paid while fatigue is on moves vigor as its player reads it
     Given "fatigue" modifies vigor, and rowan holds one stack of fatigue of -2 over a stored vigor of 5
+    And a change rule waits for vigor below 3
     When rowan plays a verb that costs 1 vigor
-    Then the GM sees "actor_meter rowan vigor" as a changed key, going from 3 to 2
+    Then rowan reads vigor go from 3 to 2, and the GM sees it change
     And a change rule that waits for vigor below 3 fires
+
+  Scenario: A fatigue that pulls vigor below 3 fires the change rule that waits for it
+    Given "fatigue" modifies vigor and has max_stacks 4
+    And rowan's stored vigor is 4
+    And a change rule waits for vigor below 3
+    When the jab applies fatigue -2 for 10 ticks
+    Then rowan reads vigor go from 4 to 2, and the GM sees it change
+    And a change rule that waits for vigor below 3 fires
+
+  Scenario: Fatigue that expires lifts vigor back and fires the change rule that waits for it
+    Given "fatigue" modifies vigor, and rowan holds one stack of fatigue of -2 over a stored vigor of 4
+    And a change rule waits for vigor above 3
+    When the fatigue's 10 ticks pass with no reapply
+    Then rowan reads vigor go from 2 to 4, and the GM sees it change
+    And a change rule that waits for vigor above 3 fires
 
   Scenario: Fatigue expires and all its stacks go at once
     Given "fatigue" modifies vigor and has max_stacks 4

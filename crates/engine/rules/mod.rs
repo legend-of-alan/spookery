@@ -12,6 +12,7 @@ pub(crate) mod gate;
 pub(crate) mod grammar;
 pub(crate) mod habits;
 pub(crate) mod meter;
+pub(crate) mod modifier;
 pub(crate) mod roll;
 pub(crate) mod rule;
 pub(crate) mod spawn;

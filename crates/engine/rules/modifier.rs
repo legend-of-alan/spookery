@@ -1,19 +1,19 @@
-//! Applying a modifier to an actor, and what an entity's modifiers add to a meter.
+//! Applying a modifier to an actor, and whether the pack still defines a modifier on an actor.
 
 use std::collections::BTreeMap;
 
-use crate::game::ecs::{self, Component as _};
-use crate::game::entity::component::{self, Meter, Modifier};
+use crate::game::ecs;
+use crate::game::entity::component::Modifier;
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::PackDefs;
-use crate::game::{change, Save};
+use crate::game::Save;
 use crate::rules::meter;
 use crate::Reason;
 
 /// Apply one stack of modifier `modifier_id` to an actor that carries its meter, lasting `ticks`,
-/// as `stack` says. The meter's key is counted when the stacks change, the meter must still read
-/// with the stack on, then the modifier's own key is counted: the order the budget refuses in.
+/// as `stack` says. An actor that does not carry the meter is refused before anything is counted.
+/// Then the modifier's own key is counted, and the meter must still read with the stack on.
 pub(crate) fn apply(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
@@ -24,27 +24,23 @@ pub(crate) fn apply(
 ) -> Result<(), Reason> {
     let def = defs.modifiers.get(modifier_id).ok_or(Reason::UnknownId)?;
     let entity_id = entity::Id::Actor(actor_id.clone());
-    let (meter_def, current) = meter::read_with_def(defs, world, &entity_id, &def.meter_id)?;
+    meter::read_with_def(defs, world, &entity_id, &def.meter_id)?;
     let now_ticks = world.world_time;
-    let modifiers = world.reader().get::<Modifier>(&entity_id);
-    let previous = modifiers.get(modifier_id);
-    let mut next = previous.cloned().unwrap_or_else(|| Modifier {
+    let previous = world
+        .reader()
+        .get::<Modifier>(&entity_id)
+        .get(modifier_id)
+        .cloned();
+    let mut next = previous.unwrap_or_else(|| Modifier {
         meter_id: def.meter_id.clone(),
         until: now_ticks,
         max_ticks: 0,
         stacks: Vec::new(),
     });
     stack(def, &mut next, add, ticks, now_ticks);
-    let stacks_changed = previous.is_none_or(|previous| previous.stacks != next.stacks);
-    let others = modifiers.iter().filter(|(id, _)| *id != modifier_id);
-    let other_modifiers = others.map(|(_, modifier)| modifier);
-    let sum_with_next = component::modifier::sum(other_modifiers.chain([&next]), &def.meter_id);
-    if stacks_changed {
-        let meter_key = change::Key::new(Meter::ID, &entity_id, Some(&def.meter_id));
-        world.count_key(&meter_key)?;
-    }
-    meter::compute_value(meter_def, &current, sum_with_next?)?;
-    (world.get_mut::<Modifier>(&entity_id)).set(modifier_id, Some(next))
+    (world.get_mut::<Modifier>(&entity_id)).set(modifier_id, Some(next))?;
+    meter::read_value(defs, world, &entity_id, &def.meter_id)?;
+    Ok(())
 }
 
 /// Apply `add`, lasting `ticks`, at tick `now_ticks`. The ticks left plus `ticks` are the new
@@ -100,15 +96,6 @@ pub(crate) fn is_defined(
     modifier_defs
         .get(modifier_id)
         .is_some_and(|def| def.meter_id == modifier.meter_id)
-}
-
-/// What `entity_id`'s modifiers add to meter `meter_id`.
-pub(crate) fn sum(
-    world: &ecs::World<Save>,
-    entity_id: &entity::Id,
-    meter_id: &str,
-) -> Result<i64, Reason> {
-    world.reader().get::<Modifier>(entity_id).sum(meter_id)
 }
 
 #[cfg(test)]
