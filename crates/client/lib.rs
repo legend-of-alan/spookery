@@ -11,7 +11,7 @@ pub mod player;
 use spookery_protocol as protocol;
 pub mod terminal;
 pub mod text;
-pub mod websocket;
+pub mod ws;
 
 /// A client failure: what `player::play`, `gm::play` and
 /// `ai_gm::play` return to `spook`, and what the game port connections and `HttpModel`

@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::protocol::{Reason, Refusal, ServerBody, ServerMessage};
 use crate::text;
-use crate::websocket;
+use crate::ws;
 use crate::Error;
 
 const HELP: &str = "\
@@ -35,7 +35,7 @@ A command the host does not list, or arguments it cannot read, is not sent.";
 
 /// Plays the GM on `/gm` at `addr` until the GM claim is released or the host closes it.
 pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
-    let (mut connection, hello) = match websocket::Connection::open(addr, "gm").await {
+    let (mut connection, hello) = match ws::Connection::open(addr, "gm").await {
         Err(Error::Refused(refusal)) => {
             return Err(Error::Message(text::render_refusal(&refusal, raw)))
         }

@@ -28,7 +28,7 @@ crates/
   protocol/            spookery-protocol: the message envelope, its bodies, and the command table
   engine/              spookery-engine: world model, rules, rounds, and journal
   agent/               spookery-agent: the reusable GM brain: connection, model, chat_completions, context (the observation), tool, turn and task (the turn graph)
-  client/              spookery-client: player, gm, ai_gm (the three clients), terminal (plain lines or the play window), websocket, http_model, text
+  client/              spookery-client: player, gm, ai_gm (the three clients), terminal (plain lines or the play window), ws, http_model, text
   host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, claims, connections, wake timer
   spook/               package and binary spook, library spookery
     tests/features/    BDD scenarios
