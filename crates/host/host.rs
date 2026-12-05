@@ -457,7 +457,7 @@ impl Host {
         }
     }
 
-    /// With a GM claimed, a verb waits for `commit`, and the GM hears it queued. Without
+    /// With the GM role claimed, a verb waits for `commit`, and the GM hears it queued. Without
     /// one it commits its own round, and a busy PC's verb plays the rounds its action still
     /// needs. Either way the reply follows what the verb wrote.
     fn play_verb(
@@ -549,7 +549,7 @@ impl Host {
         Ok(())
     }
 
-    /// The one order after rounds: a `round` to every connection, then each player's attempt
+    /// The one order after rounds: a `round` to every claim, then each player's attempt
     /// outcomes, resume, view and lines, then the digest, then the wake timer restarts.
     fn notify_after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
         if outputs.is_empty() {
@@ -753,7 +753,7 @@ impl Host {
         if let Some(claim) = self.claims.get_claim_mut(conn_id) {
             claim.conn_id = None;
         }
-        self.claims.take(conn_id);
+        self.claims.take_connection(conn_id);
     }
 
     fn write_digest(&mut self, outputs: &[spookery_engine::round::Output]) {

@@ -11,7 +11,7 @@ spook new /tmp/mypack
 The pack is a waystation with two places, so travel has somewhere to go.
 
 - `yard` and `lane` are the places. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
-- `ada` is the PC. The cast file `cast/pc-ada.md` is a `pc` with `place: yard`, where `ada` starts, and `state/save.yaml` has `ada` spawned there. A player claims `ada` to play her.
+- `ada` is the PC. The cast file `cast/pc-ada.md` has `control_type: pc` and `place: yard`, where `ada` starts, and `state/save.yaml` has `ada` spawned there. A player claims `ada` to play her.
 - `keeper` is an NPC who starts in the lane, as `place: lane` in `cast/keeper.md` says. One habit, `tend_the_yard`, runs while every seat is empty and sets the flag `tended`.
 
 `rules/meters.yaml` defines the meter the attempt uses:

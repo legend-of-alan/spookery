@@ -45,7 +45,7 @@ pub(super) async fn serve(
         first_message_timeout,
     };
     let app = axum::Router::new()
-        .route("/{role}", axum::routing::get(upgrade))
+        .route("/{endpoint}", axum::routing::get(upgrade))
         .with_state(acceptor);
     let listener = listener.tap_io(|stream| {
         if let Err(error) = set_socket_options(stream) {
@@ -69,11 +69,11 @@ fn set_socket_options(stream: &tokio::net::TcpStream) -> io::Result<()> {
 
 async fn upgrade(
     State(acceptor): State<Acceptor>,
-    Path(role): Path<String>,
+    Path(endpoint): Path<String>,
     headers: HeaderMap,
     socket: WebSocketUpgrade,
 ) -> Response {
-    let role = match role.as_str() {
+    let role = match endpoint.as_str() {
         "player" => Role::Pc,
         "gm" => Role::Gm,
         _ => return StatusCode::NOT_FOUND.into_response(),

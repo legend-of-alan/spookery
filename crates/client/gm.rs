@@ -28,7 +28,7 @@ Commands:
       Send a command with these JSON arguments, such as
       say {\"to\": {\"place\": \"docks_shop\"}, \"text\": \"...\"}.
   release
-      Release the GM role.
+      Release the GM claim.
   help
       Show these commands.
 A command the host does not list, or arguments it cannot read, is not sent.";

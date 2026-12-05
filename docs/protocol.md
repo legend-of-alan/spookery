@@ -111,7 +111,7 @@ A GM's `release` releases the GM claim before its reply. A later command on that
 
 ### say
 
-`to` names who hears it: `"session"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. A player's say to an actor is read as one line, the actor then `text`, so `spook play` sends `say Mira Vell hi` (or `tell Mira Vell hi`, the same line) as `to` `{"actor": "Mira"}` and `text` `Vell hi`. The longest run of leading words that names an actor in sight, by id or name and ignoring case and outer spaces as a verb's target does, is who it is said to, and the rest is the text. A name two in sight share is `AMBIGUOUS_NAME`, with the same `detail` as a verb's target. A line that names nobody in sight is said to `"session"`, its text the whole line. `text` is at most 4096 characters. The host sets `from` from the connection: `player:<id>` or `gm`. A `from` in `args` is `SCHEMA`. The GM may add `as`, the bare id of an NPC, to speak as that NPC, and `from` is then `npc:<id>`. A `say` message carries `from_name`, the speaking PC's or NPC's name, and leaves it out when the GM speaks as itself. An `as` that names a PC, no actor or anything but a bare id is `SCHEMA`, and so is a player's `as`. A GM say with `as` and no `to` is heard where that NPC stands. Any other say without `to` is `SCHEMA`. A `place` say from a player or from the NPC in `as` must name where that speaker stands, or it is `SCHEMA`. A say puts one line of speech on the session tape and takes no round. Every connection that hears it gets one `say` under one `seq`, and the sender's copy is the reply. The GM's copy lists `recipients`, the claimed PCs who heard it, so an NPC is never in it.
+`to` names who hears it: `"session"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. A player's say to an actor is read as one line, the actor then `text`, so `spook play` sends `say Mira Vell hi` (or `tell Mira Vell hi`, the same line) as `to` `{"actor": "Mira"}` and `text` `Vell hi`. The longest run of leading words that names an actor in sight, by id or name and ignoring case and outer spaces as a verb's target does, is who it is said to, and the rest is the text. A name two in sight share is `AMBIGUOUS_NAME`, with the same `detail` as a verb's target. A line that names nobody in sight is said to `"session"`, its text the whole line. `text` is at most 4096 characters. The host sets `from` from the connection: `player:<id>` or `gm`. A `from` in `args` is `SCHEMA`. The GM may add `as`, the bare id of an NPC, to speak as that NPC, and `from` is then `npc:<id>`. A `say` message carries `from_name`, the speaking PC's or NPC's name, and leaves it out when the GM speaks as itself. An `as` that names a PC, no actor or anything but a bare id is `SCHEMA`, and so is a player's `as`. A GM say with `as` and no `to` is heard where that NPC stands. Any other say without `to` is `SCHEMA`. A `place` say from a player or from the NPC in `as` must name where that speaker stands, or it is `SCHEMA`. A say puts one line of speech on the session tape and takes no round. Every claim that hears it gets one `say` under one `seq`, and the sender's copy is the reply. The GM's copy lists `recipients`, the claimed PCs who heard it, so an NPC is never in it.
 
 <!-- example: player-say -->
 ```json
@@ -308,7 +308,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 ### commit
 
-`include_round: true` plays the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. Every connection gets one `round` for each round played, and the GM's reply comes after them.
+`include_round: true` plays the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. Every claim gets one `round` for each round played, and the GM's reply comes after them.
 
 <!-- example: gm-commit -->
 ```json
@@ -348,8 +348,8 @@ A client ignores a `kind` or a field it does not know. `server.json` gives every
 | `presence` | the GM | `actors_present` after a claim starts or ends |
 | `refused` | the sender | `code` and, when the refusal names something, `detail` |
 | `queued` | the sender and the GM | `intent`, `actor`, `verb`, `target` |
-| `say` | every connection that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
-| `round` | every connection | `round_index` and `world_time` of one committed round |
+| `say` | every claim that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
+| `round` | every claim | `round_index` and `world_time` of one committed round |
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
 | `committed` | the GM | the reply to `commit` |
 | `status` | the GM | the reply to `status` |

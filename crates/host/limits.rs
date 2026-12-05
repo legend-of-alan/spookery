@@ -36,7 +36,7 @@ pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 pub(super) const REQUESTED_SEND_BUFFER_BYTES: usize = 8 * 1024;
 
 /// Keepalive probes on a game port socket: the first after 30 idle seconds, then
-/// three more one second apart. A silent socket holds its connection for about 33 seconds.
+/// three more one second apart. A silent socket stays open for about 33 seconds.
 pub(super) const KEEPALIVE: socket2::TcpKeepalive = socket2::TcpKeepalive::new()
     .with_time(Duration::from_secs(30))
     .with_interval(Duration::from_secs(1))

@@ -216,7 +216,7 @@
           ]
         },
         {
-          "description": "One committed round. Every connection gets it.",
+          "description": "One committed round. Every claim gets it: each claimed PC's player and the GM.",
           "type": "object",
           "properties": {
             "round_index": {

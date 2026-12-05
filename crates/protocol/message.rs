@@ -118,7 +118,7 @@ pub enum ServerBody {
         target: Option<String>,
     },
     Say(Speech),
-    /// One committed round. Every connection gets it.
+    /// One committed round. Every claim gets it: each claimed PC's player and the GM.
     Round {
         round_index: u64,
         world_time: u64,
@@ -173,7 +173,7 @@ pub struct Speech {
     pub text: String,
 }
 
-/// Which role may send a command: a player's, who claims a PC, or the GM.
+/// Which role may send a command: a player, who claims a PC, or the GM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Pc,

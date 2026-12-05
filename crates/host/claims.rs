@@ -10,7 +10,7 @@ use super::limits::MISSED_MESSAGE_CAP;
 use crate::protocol::ServerMessage;
 
 /// The one owner of who is connected and who holds a claim. Rounds and readers take
-/// `presence()`.
+/// `build_presence()`.
 #[derive(Default)]
 pub(super) struct Claims {
     pub(super) connections: Vec<Connection>,
@@ -63,7 +63,7 @@ impl Claims {
     }
 
     /// Drops the connection. Dropping it is its cancel.
-    pub(super) fn take(&mut self, conn_id: ConnId) -> Option<Connection> {
+    pub(super) fn take_connection(&mut self, conn_id: ConnId) -> Option<Connection> {
         let index = self
             .connections
             .iter()
