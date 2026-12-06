@@ -650,6 +650,17 @@ async fn commit_line(world: &mut World, line: &str) {
     host::send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
 }
 
+#[given(expr = "the two-way path between the shop and the street takes {int} ticks")]
+fn the_shop_street_path_takes(world: &mut World, ticks: u64) {
+    let pack = world.pack.clone().unwrap();
+    replace_in_file(
+        &pack.join("world/map.yaml"),
+        "  - path: docks_shop <-> docks_street\n",
+        &format!("  - path: docks_shop <-> docks_street\n    cost:\n      ticks: {ticks}\n"),
+    );
+    support::match_save_to_pack(&pack);
+}
+
 #[given(expr = "the stairs exit costs 10 ticks")]
 async fn the_stairs_cost_ten_ticks(world: &mut World) {
     let pack = copy_pack("docks", "ten-ticks");

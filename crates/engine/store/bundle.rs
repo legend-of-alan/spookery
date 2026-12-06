@@ -289,6 +289,12 @@ pub(crate) fn build_next_path(pack: &Path) -> PathBuf {
     let index = files.last().map_or(0, |(bundle, _)| {
         parse_index(bundle).unwrap_or(0).saturating_add(1)
     });
+    build_open_path(pack, index)
+}
+
+/// The path of the open bundle with index `index`. The file may not exist yet.
+#[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
+pub fn build_open_path(pack: &Path, index: u32) -> PathBuf {
     pack.join("state/journal")
         .join(format!("bundle-{index:04}{OPEN}"))
 }

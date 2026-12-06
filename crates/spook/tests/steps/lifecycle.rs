@@ -69,17 +69,6 @@ fn the_stairs_take(world: &mut World, ticks: u64) {
     edit_save(&pack, give_key_and_open_stairs);
 }
 
-#[given(expr = "the two-way path between the shop and the street takes {int} ticks")]
-fn the_shop_street_path_takes(world: &mut World, ticks: u64) {
-    let pack = world.pack.clone().unwrap();
-    super::pack_copy::replace_in_file(
-        &pack.join("world/map.yaml"),
-        "  - path: docks_shop <-> docks_street\n",
-        &format!("  - path: docks_shop <-> docks_street\n    cost:\n      ticks: {ticks}\n"),
-    );
-    match_save_to_pack(&pack);
-}
-
 #[given(expr = "the rule {string} teleports Rowan to mira_rooms and takes {int} ticks")]
 fn a_timed_teleport(world: &mut World, verb: String, ticks: u64) {
     add_verb(
