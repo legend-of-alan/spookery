@@ -1,0 +1,108 @@
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use super::{attach, find_live, read_addrs};
+use crate::support;
+use crate::World;
+
+/// Sent from a step to a thread whose runtime's clock is paused: how far to move it, and the
+/// reply once it has moved.
+pub(crate) type Advance = (Duration, tokio::sync::oneshot::Sender<()>);
+
+/// `serve` on its own thread, on a current-thread runtime whose clock starts paused and
+/// moves only on `advance`.
+pub struct InProcess {
+    pub stdout: Arc<Mutex<String>>,
+    pub stderr: Arc<Mutex<String>>,
+    advance: tokio::sync::mpsc::UnboundedSender<Advance>,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for InProcess {
+    /// Resolve the shutdown future and wait, so the pack lock is free after.
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Opens the pack the way `spook run` does and serves it in this process.
+pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
+    drop(world.live.take());
+    let opened = support::resume(pack);
+    let (out_reader, out_writer) = std::io::pipe().unwrap_or_else(|err| panic!("pipe: {err}"));
+    let stderr = Arc::new(Mutex::new(String::new()));
+    let loopback: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let mut config = spookery_host::Config::new(loopback);
+    config.mcp_addr = Some(loopback);
+    config.out = Box::new(out_writer);
+    let (advance, mut advances) = tokio::sync::mpsc::unbounded_channel::<Advance>();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let thread_stderr = Arc::clone(&stderr);
+    let thread = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap_or_else(|err| panic!("runtime: {err}"));
+        runtime.block_on(async move {
+            tokio::spawn(async move {
+                while let Some((by, ack)) = advances.recv().await {
+                    tokio::time::advance(by).await;
+                    let _ = ack.send(());
+                }
+            });
+            let shutdown = async {
+                let _ = stopped.await;
+            };
+            if let Err(err) = spookery_host::serve(opened, config, shutdown).await {
+                thread_stderr
+                    .lock()
+                    .unwrap()
+                    .push_str(&format!("serve: {err}\n"));
+            }
+        });
+    });
+    let (out_reader, report) = read_addrs(out_reader).await;
+    let (game, mcp_addr, seen) = match report {
+        Ok(report) => report,
+        Err(got) => {
+            let _ = thread.join();
+            let stderr = support::read_text(&stderr);
+            panic!("serve ended before it reported its ports\nstdout:\n{got}\nstderr:\n{stderr}");
+        }
+    };
+    let stdout = Arc::new(Mutex::new(seen));
+    drop(support::drain(out_reader, Arc::clone(&stdout)));
+    attach(world, pack, game, mcp_addr).in_process = Some(InProcess {
+        stdout,
+        stderr,
+        advance,
+        stop: Some(stop),
+        thread: Some(thread),
+    });
+}
+
+/// Moves the in-process host's paused clock forward. Timers due by then have
+/// fired when this returns; what they sent the host is queued, so the next
+/// `read_presence` is the barrier before reading the save or journal.
+pub(crate) async fn advance(world: &World, by: Duration) {
+    let host = find_live(world)
+        .in_process
+        .as_ref()
+        .unwrap_or_else(|| panic!("the host is not in this process"));
+    let ended = || panic!("the host ended\n{}", support::read_text(&host.stderr));
+    let (ack, acked) = tokio::sync::oneshot::channel();
+    host.advance.send((by, ack)).unwrap_or_else(|_| ended());
+    support::expect_within_limit("the host's clock advance", acked)
+        .await
+        .unwrap_or_else(|_| ended());
+}

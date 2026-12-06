@@ -1,0 +1,199 @@
+use std::sync::{Arc, Mutex};
+
+use crate::mcp_client::{build_event_line, GmClient};
+use serde_json::{json, Value};
+use spookery::protocol;
+
+use super::{find_live, find_live_mut, poll_until, push_line, read_mcp_addr};
+use crate::support;
+use crate::World;
+
+pub(crate) async fn claim_gm(world: &mut World) {
+    let mcp_addr = read_mcp_addr(world).parse().unwrap();
+    let gm = GmClient::connect(mcp_addr)
+        .await
+        .unwrap_or_else(|err| panic!("claim GM: {err}"));
+    find_live_mut(world).gm = Some(gm);
+}
+
+pub(crate) async fn send_gm_tool_call(
+    world: &mut World,
+    id: u64,
+    tool_id: &str,
+    arguments: &str,
+) -> String {
+    let live = find_live_mut(world);
+    let gm = live.gm.as_mut().unwrap_or_else(|| panic!("no GM claim"));
+    send_tool_call(gm, &live.gm_text, id, tool_id, arguments).await
+}
+
+/// A tool call from the GM that called `release` and kept its session.
+pub(crate) async fn send_closed_gm_tool_call(
+    world: &mut World,
+    tool_id: &str,
+    arguments: &str,
+) -> String {
+    let live = find_live_mut(world);
+    let gm = live
+        .closed_gm
+        .as_mut()
+        .unwrap_or_else(|| panic!("no closed GM"));
+    send_tool_call(gm, &live.gm_text, 92, tool_id, arguments).await
+}
+
+/// One tool call. Its events and its result land in the GM text.
+async fn send_tool_call(
+    gm: &mut GmClient,
+    gm_text: &Arc<Mutex<String>>,
+    id: u64,
+    tool_id: &str,
+    arguments: &str,
+) -> String {
+    let value: Value =
+        serde_json::from_str(arguments).unwrap_or_else(|err| panic!("arguments: {err}"));
+    let messages = gm
+        .call(tool_id, &value)
+        .await
+        .unwrap_or_else(|err| panic!("gm call: {err}"));
+    for event in gm.drain_events() {
+        push_line(gm_text, &build_event_line(&event));
+    }
+    let body = json!(protocol::ToolResult { messages });
+    let raw = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": { "structuredContent": body }
+    })
+    .to_string();
+    push_line(gm_text, &raw);
+    raw
+}
+
+/// Waits until the GM text contains `needle`, and returns that text.
+pub(crate) async fn wait_gm(world: &mut World, needle: &str) -> String {
+    poll_until(needle, async || {
+        let text = drain_gm_text(world);
+        if text.contains(needle) {
+            Ok(text)
+        } else {
+            Err(text)
+        }
+    })
+    .await
+}
+
+pub(crate) fn drain_gm_text(world: &mut World) -> String {
+    let live = find_live_mut(world);
+    if let Some(gm) = live.gm.as_mut() {
+        for received in gm.drain() {
+            let line = match received {
+                Ok(event) => build_event_line(&event),
+                Err(err) => err.to_string(),
+            };
+            push_line(&live.gm_text, &line);
+        }
+    }
+    support::read_text(&live.gm_text)
+}
+
+/// Sends `release` and returns its reply once the GM claim is free.
+pub(crate) async fn release_gm(world: &mut World) -> String {
+    send_gm_release(world, false).await
+}
+
+/// `release`, keeping the MCP session so a later call can be refused.
+pub(crate) async fn release_gm_keep_session(world: &mut World) -> String {
+    send_gm_release(world, true).await
+}
+
+async fn send_gm_release(world: &mut World, keep_session: bool) -> String {
+    let text = send_gm_tool_call(world, 91, "release", "{}").await;
+    assert!(
+        text.contains("{\"kind\":\"released\"}"),
+        "the host did not confirm the GM claim was released\n{text}"
+    );
+    let live = find_live_mut(world);
+    let gm = live.gm.take();
+    if keep_session {
+        live.closed_gm = gm;
+    }
+    live.gm_probe = false;
+    text
+}
+
+pub(crate) async fn release_probe_gm(world: &mut World) {
+    if find_live(world).gm_probe {
+        let _ = release_gm(world).await;
+    }
+}
+
+pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
+    let body = call_status(world).await;
+    let player_count = body["presence"]["players"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("players\n{body}")) as u32;
+    let actor_ids = body["presence"]["actors_present"]
+        .as_array()
+        .unwrap_or_else(|| panic!("actors\n{body}"))
+        .iter()
+        .map(|id| {
+            id.as_str()
+                .unwrap_or_else(|| panic!("actor\n{body}"))
+                .to_string()
+        })
+        .collect();
+    (player_count, actor_ids)
+}
+
+pub(crate) async fn call_status(world: &mut World) -> Value {
+    if find_live(world).gm.is_none() {
+        let mcp_addr = read_mcp_addr(world).parse().unwrap();
+        let gm = GmClient::connect(mcp_addr)
+            .await
+            .unwrap_or_else(|err| panic!("status: {err}"));
+        let live = find_live_mut(world);
+        live.gm = Some(gm);
+        live.gm_probe = true;
+    }
+    call_gm_tool(world, "status", "{}").await
+}
+
+/// One GM tool call; the body of its reply.
+pub(crate) async fn call_gm_tool(world: &mut World, tool_id: &str, arguments: &str) -> Value {
+    read_reply(&send_gm_tool_call(world, 1, tool_id, arguments).await)
+}
+
+/// The body of the reply in a tool call's result line: the last message.
+pub(crate) fn read_reply(line: &str) -> Value {
+    let value: Value =
+        serde_json::from_str(line).unwrap_or_else(|err| panic!("result json: {err}\n{line}"));
+    let messages = value["result"]["structuredContent"]["messages"].as_array();
+    messages
+        .and_then(|messages| messages.last())
+        .map(|reply| reply["body"].clone())
+        .unwrap_or_else(|| panic!("no reply\n{line}"))
+}
+
+pub(crate) async fn wait_players(world: &mut World, expected: u32) {
+    wait_presence(world, &format!("players {expected}"), |player_count, _| {
+        player_count == expected
+    })
+    .await;
+}
+
+/// Waits until the GM status presence passes `done`; `want` names it in the panic.
+pub(crate) async fn wait_presence(
+    world: &mut World,
+    want: &str,
+    done: impl Fn(u32, &[String]) -> bool,
+) {
+    poll_until(want, async || {
+        let (player_count, actor_ids) = read_presence(world).await;
+        if done(player_count, &actor_ids) {
+            Ok(())
+        } else {
+            Err(format!("{player_count} players, actors {actor_ids:?}"))
+        }
+    })
+    .await;
+}
