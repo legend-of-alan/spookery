@@ -33,7 +33,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 
 `--name` matches scenario titles, not file names, and each program prints a `0 scenarios` summary for every folder with no match.
 
-`spook run <pack>` writes `state/` into the pack it is given, so run it on a copy and never on `packs/*` or `tests/packs/*`. Pack authoring is in `.grok/skills/author-pack/SKILL.md`.
+`spook run <pack>` writes `state/` into the pack it is given, so run it on a copy and never on `packs/*` or `tests/packs/*`. Pack authoring is in `.claude/skills/author-pack/SKILL.md`.
 
 ## Tests
 
