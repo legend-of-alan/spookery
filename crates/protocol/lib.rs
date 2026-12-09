@@ -1,4 +1,4 @@
-//! The message envelope, player and GM bodies, and the roll band, refusal and speaker
+//! The message envelope, player and GM payloads, and the roll band, refusal and speaker
 //! they share.
 
 mod gm;
@@ -31,14 +31,14 @@ impl Outcome {
 }
 
 pub use gm::{
-    parse_args, Audience, CommitArgs, CommitBody, ControlType, HostStatus, MenuRow, PackSummary,
+    parse_args, Audience, CommitArgs, CommitPayload, ControlType, HostStatus, MenuRow, PackSummary,
     PerceiveArgs, QueueArgs, QueuedVerb, Roll, SayArgs, StatusPresence, ToolResult,
 };
 #[cfg(feature = "schema")]
-pub use message::{generate_client_schema, generate_server_schema};
+pub use message::{generate_client_schema, generate_host_schema};
 pub use message::{
-    is_built_in, ClaimArgs, ClientBody, ClientMessage, Command, Message, NoArgs, Role, ServerBody,
-    ServerMessage, Speech, VerbArgs, COMMANDS, VERSION,
+    is_built_in, ClaimArgs, ClientMessage, ClientPayload, Command, HostMessage, HostPayload,
+    Message, NoArgs, Role, Speech, VerbArgs, COMMANDS, VERSION,
 };
 pub use player::{
     is_named, ChangeValue, ChangeView, CommandView, ExitView, ItemStack, MeterView, NoteView,
@@ -63,7 +63,7 @@ pub fn default_mcp_addr(game: std::net::SocketAddr) -> Option<std::net::SocketAd
 /// The published client schema, `schema/client.json`. Its `$defs` hold each command's `args`.
 pub const CLIENT_SCHEMA: &str = include_str!("schema/client.json");
 
-/// Every refusal code: the `code` of a `refused` body.
+/// Every refusal code: the `code` of a `refused` payload.
 /// Strict and `Copy` on purpose: `spook verify` must fail on a code it does not know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -175,7 +175,7 @@ impl From<String> for Code {
     }
 }
 
-/// Sent from the host to a client as a `refused` body.
+/// Sent from the host to a client as a `refused` payload.
 /// Display is the sentence with the code in brackets,
 /// `The session is full. [SESSION_FULL]`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -406,9 +406,9 @@ mod tests {
             r#"{"kind":"refused","code":"SCHEMA"}"#,
             r#"{"kind":"refused","code":"NEW_CODE"}"#,
         ] {
-            let body: ServerBody = serde_json::from_str(raw).unwrap();
-            assert!(matches!(body, ServerBody::Refused(_)));
-            assert_eq!(serde_json::to_string(&body).unwrap(), raw);
+            let payload: HostPayload = serde_json::from_str(raw).unwrap();
+            assert!(matches!(payload, HostPayload::Refused(_)));
+            assert_eq!(serde_json::to_string(&payload).unwrap(), raw);
         }
     }
 

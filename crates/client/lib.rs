@@ -22,7 +22,7 @@ pub enum Error {
     Io(io::Error),
     /// The host refused the connection. Display is the refusal's sentence.
     Refused(protocol::Refusal),
-    /// A message that is no `ServerMessage`, with the JSON the host sent.
+    /// A message that is no `HostMessage`, with the JSON the host sent.
     Unreadable(serde_json::Value),
     /// Any other failure, as the line to print.
     Message(String),
@@ -33,7 +33,7 @@ impl fmt::Display for Error {
         match self {
             Error::Io(err) => err.fmt(f),
             Error::Refused(refusal) => refusal.fmt(f),
-            Error::Unreadable(body) => body.fmt(f),
+            Error::Unreadable(json) => json.fmt(f),
             Error::Message(text) => f.write_str(text),
         }
     }

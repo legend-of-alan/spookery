@@ -10,7 +10,7 @@ use crate::World;
 use super::host::{self, wait};
 
 /// The start of the hello as raw mode prints it.
-const HELLO_JSON: &str = r#"{"body":{"kind":"hello""#;
+const HELLO_JSON: &str = r#"{"payload":{"kind":"hello""#;
 
 #[when(expr = "play and a human GM share a free loopback port")]
 async fn play_and_a_human_gm_share_a_port(world: &mut World) {

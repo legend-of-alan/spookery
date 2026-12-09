@@ -16,7 +16,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, ListState, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 
-use crate::protocol::{self, Outcome, ServerBody, ServerMessage, Speaker, Speech};
+use crate::protocol::{self, HostMessage, HostPayload, Outcome, Speaker, Speech};
 use crate::text;
 use crate::Error;
 use input_line::InputLine;
@@ -133,7 +133,7 @@ impl Window {
     /// Adds one message to the screen and draws it.
     pub(crate) fn show(
         &mut self,
-        message: &ServerMessage,
+        message: &HostMessage,
         view: Option<&protocol::View>,
     ) -> Result<(), Error> {
         self.screen.show(message);
@@ -257,20 +257,20 @@ impl Screen {
 
     /// Adds what the message shows to the transcript, after the scrollback separator when the
     /// renderer says one is due.
-    fn show(&mut self, message: &ServerMessage) {
-        let body = &message.body;
+    fn show(&mut self, message: &HostMessage) {
+        let payload = &message.payload;
         let first_new_line = self.transcript.line_count();
-        self.push_body(body, message.reply_to.is_some());
+        self.push_payload(payload, message.reply_to.is_some());
         let has_text = self.transcript.line_count() > first_new_line;
-        if self.renderer.take_scrollback_separator(body, has_text) {
+        if self.renderer.take_scrollback_separator(payload, has_text) {
             self.transcript.insert_blank_line(first_new_line);
         }
     }
 
-    fn push_body(&mut self, body: &ServerBody, answers_own_command: bool) {
+    fn push_payload(&mut self, payload: &HostPayload, answers_own_command: bool) {
         let palette = self.palette;
-        match body {
-            ServerBody::Hello {
+        match payload {
+            HostPayload::Hello {
                 open,
                 taken,
                 pc_names,
@@ -281,7 +281,7 @@ impl Screen {
                 let list_state = ListState::default().with_selected(first_open_index);
                 self.pc_picker = Some(PcPicker { rows, list_state });
             }
-            ServerBody::Round {
+            HostPayload::Round {
                 round_index,
                 world_time,
             } => {
@@ -291,7 +291,7 @@ impl Screen {
                 let divider = Line::styled(divider, palette.style(MULBERRY));
                 self.transcript.push_round_divider(divider);
             }
-            ServerBody::View(view) => {
+            HostPayload::View(view) => {
                 let is_new_place = view.position.place_id != self.last_place_id;
                 if is_new_place {
                     self.last_place_id = view.position.place_id.clone();
@@ -300,37 +300,37 @@ impl Screen {
                     self.push_place(view);
                 }
             }
-            ServerBody::Say(speech) => {
+            HostPayload::Say(speech) => {
                 let line = self.render_speech(speech);
                 self.transcript.push(line);
             }
-            ServerBody::AttemptOutcome { outcome } => {
+            HostPayload::AttemptOutcome { outcome } => {
                 let color = match outcome {
                     Outcome::Success => GOLD,
                     Outcome::Partial => EMBER,
                     Outcome::Miss => SCARLET,
                 };
-                let sentence = self.renderer.render_without_separator(body);
+                let sentence = self.renderer.render_without_separator(payload);
                 let line = Line::styled(format!("◆ {sentence}"), palette.style(color));
                 self.transcript.push(line);
             }
-            ServerBody::Refused(refusal) => {
+            HostPayload::Refused(refusal) => {
                 self.push_text(&text::render_refusal(refusal, false), ROSE);
             }
-            ServerBody::Changes { .. } | ServerBody::Queued { .. } => {
-                let content = self.renderer.render_without_separator(body);
+            HostPayload::Changes { .. } | HostPayload::Queued { .. } => {
+                let content = self.renderer.render_without_separator(payload);
                 self.push_text(&content, ASH);
             }
-            ServerBody::Help { commands } => self.help_text = Some(text::render_help(commands)),
-            ServerBody::Map { places } => self.push_text(&text::render_map(places), PARCHMENT),
-            ServerBody::Claimed { .. } | ServerBody::Resume { .. } | ServerBody::Text { .. } => {
-                let content = self.renderer.render_without_separator(body);
+            HostPayload::Help { commands } => self.help_text = Some(text::render_help(commands)),
+            HostPayload::Map { places } => self.push_text(&text::render_map(places), PARCHMENT),
+            HostPayload::Claimed { .. } | HostPayload::Resume { .. } | HostPayload::Text { .. } => {
+                let content = self.renderer.render_without_separator(payload);
                 self.push_text(&content, PARCHMENT);
             }
-            ServerBody::Released
-            | ServerBody::Presence { .. }
-            | ServerBody::Committed(_)
-            | ServerBody::Status(_) => {}
+            HostPayload::Released
+            | HostPayload::Presence { .. }
+            | HostPayload::Committed(_)
+            | HostPayload::Status(_) => {}
         }
     }
 
@@ -578,7 +578,7 @@ mod tests {
     use serde_json::Value;
 
     use super::{KeyRequest, Screen, ScreenAreas};
-    use crate::protocol::{self, ServerBody, ServerMessage};
+    use crate::protocol::{self, HostMessage, HostPayload};
 
     const RECORDING: &str = include_str!("../../protocol/sessions/v13.jsonl");
 
@@ -604,7 +604,7 @@ mod tests {
                 continue;
             }
             if let Some(sent) = row.get("send") {
-                let (command, args) = (&sent["body"]["kind"], &sent["body"]["args"]);
+                let (command, args) = (&sent["payload"]["kind"], &sent["payload"]["args"]);
                 let typed = match command.as_str().unwrap_or_default() {
                     "claim" => continue,
                     command if command == stop => return (view, commands),
@@ -615,18 +615,18 @@ mod tests {
                 press(screen, KeyCode::Enter, &commands);
                 continue;
             }
-            let message: ServerMessage = serde_json::from_value(row["get"].clone()).unwrap();
-            if let ServerBody::Hello {
+            let message: HostMessage = serde_json::from_value(row["get"].clone()).unwrap();
+            if let HostPayload::Hello {
                 commands: listed, ..
-            } = &message.body
+            } = &message.payload
             {
                 commands = listed.clone();
             }
-            if let ServerBody::View(body) = &message.body {
-                view = Some((**body).clone());
+            if let HostPayload::View(payload) = &message.payload {
+                view = Some((**payload).clone());
             }
             screen.show(&message);
-            if matches!(message.body, ServerBody::Hello { .. }) {
+            if matches!(message.payload, HostPayload::Hello { .. }) {
                 press(screen, KeyCode::Down, &commands);
                 assert_eq!(
                     press(screen, KeyCode::Enter, &commands),
@@ -711,17 +711,17 @@ mod tests {
     }
 
     /// Docks Street from Rowan's `map` reply in that session, after a walk there and back.
-    const MAP_REPLY: &str = r#"{"seq":26,"body":{"kind":"map","places":[{"place":"docks_street","name":"Docks Street","exits":[{"path":"docks_shop.docks_street","name":"Docks Shop","place":"docks_shop","place_name":"Docks Shop","ticks":0,"locked":false},{"path":"docks_street.gate_yard","name":"Gate Yard","place":"gate_yard","place_name":"Gate Yard","ticks":0,"locked":false}]}]}}"#;
+    const MAP_REPLY: &str = r#"{"seq":26,"payload":{"kind":"map","places":[{"place":"docks_street","name":"Docks Street","exits":[{"path":"docks_shop.docks_street","name":"Docks Shop","place":"docks_shop","place_name":"Docks Shop","ticks":0,"locked":false},{"path":"docks_street.gate_yard","name":"Gate Yard","place":"gate_yard","place_name":"Gate Yard","ticks":0,"locked":false}]}]}}"#;
 
     /// Three commands from Rowan's `help` reply in the Docks Shop, from a docks session against
     /// this build.
-    const HELP_REPLY: &str = r#"{"seq":9,"reply_to":"c3","body":{"kind":"help","commands":[{"id":"look","target":"none"},{"id":"strike","target":"actor","names":["Aldric"]},{"id":"travel","target":"path","names":["Docks Street","stairs"]}]}}"#;
+    const HELP_REPLY: &str = r#"{"seq":9,"reply_to":"c3","payload":{"kind":"help","commands":[{"id":"look","target":"none"},{"id":"strike","target":"actor","names":["Aldric"]},{"id":"travel","target":"path","names":["Docks Street","stairs"]}]}}"#;
 
     /// Sets `view.nearby` to the places of `MAP_REPLY`, as the host sends them once Rowan has
     /// seen them.
     fn set_nearby_from_map_reply(view: &mut protocol::View) {
-        let reply: ServerMessage = serde_json::from_str(MAP_REPLY).unwrap();
-        let ServerBody::Map { places } = reply.body else {
+        let reply: HostMessage = serde_json::from_str(MAP_REPLY).unwrap();
+        let HostPayload::Map { places } = reply.payload else {
             panic!("MAP_REPLY is not a map");
         };
         view.nearby = places;
@@ -841,10 +841,10 @@ mod tests {
         let hello = (RECORDING.lines())
             .map(|row| serde_json::from_str::<Value>(row).unwrap())
             .find(|row| {
-                row["connection"] == "player:rowan" && row["get"]["body"]["kind"] == "hello"
+                row["connection"] == "player:rowan" && row["get"]["payload"]["kind"] == "hello"
             })
             .unwrap();
-        let hello: ServerMessage = serde_json::from_value(hello["get"].clone()).unwrap();
+        let hello: HostMessage = serde_json::from_value(hello["get"].clone()).unwrap();
         screen.show(&hello);
         assert_screen("picker", &mut screen, None);
     }
@@ -886,11 +886,11 @@ mod tests {
     fn a_blank_line_follows_the_scrollback() {
         let mut screen = Screen::new(true);
         let messages = [
-            r#"{"body":{"kind":"claimed","actor":"rowan","token":"t1","scrollback":[{"from":"gm","to":"session","text":"good evening"}]}}"#,
-            r#"{"seq":3,"body":{"kind":"say","from":"player:rowan","to":"session","text":"evening"}}"#,
+            r#"{"payload":{"kind":"claimed","actor":"rowan","token":"t1","scrollback":[{"from":"gm","to":"session","text":"good evening"}]}}"#,
+            r#"{"seq":3,"payload":{"kind":"say","from":"player:rowan","to":"session","text":"evening"}}"#,
         ];
         for message in messages {
-            let message: ServerMessage = serde_json::from_str(message).unwrap();
+            let message: HostMessage = serde_json::from_str(message).unwrap();
             screen.show(&message);
         }
         assert_screen("scrollback_separator", &mut screen, None);

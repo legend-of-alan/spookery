@@ -58,11 +58,11 @@ async fn send_tool_call(
     for event in gm.drain_events() {
         push_line(gm_text, &build_event_line(&event));
     }
-    let body = json!(protocol::ToolResult { messages });
+    let payload = json!(protocol::ToolResult { messages });
     let raw = serde_json::json!({
         "jsonrpc": "2.0",
         "id": id,
-        "result": { "structuredContent": body }
+        "result": { "structuredContent": payload }
     })
     .to_string();
     push_line(gm_text, &raw);
@@ -128,17 +128,17 @@ pub(crate) async fn release_probe_gm(world: &mut World) {
 }
 
 pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
-    let body = call_status(world).await;
-    let player_count = body["presence"]["players"]
+    let payload = call_status(world).await;
+    let player_count = payload["presence"]["players"]
         .as_u64()
-        .unwrap_or_else(|| panic!("players\n{body}")) as u32;
-    let actor_ids = body["presence"]["actors_present"]
+        .unwrap_or_else(|| panic!("players\n{payload}")) as u32;
+    let actor_ids = payload["presence"]["actors_present"]
         .as_array()
-        .unwrap_or_else(|| panic!("actors\n{body}"))
+        .unwrap_or_else(|| panic!("actors\n{payload}"))
         .iter()
         .map(|id| {
             id.as_str()
-                .unwrap_or_else(|| panic!("actor\n{body}"))
+                .unwrap_or_else(|| panic!("actor\n{payload}"))
                 .to_string()
         })
         .collect();
@@ -158,19 +158,19 @@ pub(crate) async fn call_status(world: &mut World) -> Value {
     call_gm_tool(world, "status", "{}").await
 }
 
-/// One GM tool call; the body of its reply.
+/// One GM tool call; the payload of its reply.
 pub(crate) async fn call_gm_tool(world: &mut World, tool_id: &str, arguments: &str) -> Value {
     read_reply(&send_gm_tool_call(world, 1, tool_id, arguments).await)
 }
 
-/// The body of the reply in a tool call's result line: the last message.
+/// The payload of the reply in a tool call's result line: the last message.
 pub(crate) fn read_reply(line: &str) -> Value {
     let value: Value =
         serde_json::from_str(line).unwrap_or_else(|err| panic!("result json: {err}\n{line}"));
     let messages = value["result"]["structuredContent"]["messages"].as_array();
     messages
         .and_then(|messages| messages.last())
-        .map(|reply| reply["body"].clone())
+        .map(|reply| reply["payload"].clone())
         .unwrap_or_else(|| panic!("no reply\n{line}"))
 }
 

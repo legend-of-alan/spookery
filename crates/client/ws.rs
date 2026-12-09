@@ -11,7 +11,7 @@ use tokio_tungstenite::tungstenite::error::ProtocolError;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-use crate::protocol::{ClientMessage, ServerBody, ServerMessage};
+use crate::protocol::{ClientMessage, HostMessage, HostPayload};
 use crate::Error;
 
 /// How long opening a connection, or claiming or releasing a PC over it, may take.
@@ -26,7 +26,7 @@ pub struct Connection {
 impl Connection {
     /// Dial `ws://<addr>/<endpoint>` and read the hello, within `CONNECTION_TIMEOUT`. A refused
     /// GM claim is `Error::Refused`.
-    pub async fn open(addr: SocketAddr, endpoint: &str) -> Result<(Self, ServerMessage), Error> {
+    pub async fn open(addr: SocketAddr, endpoint: &str) -> Result<(Self, HostMessage), Error> {
         let opening = async {
             let url = format!("ws://{addr}/{endpoint}");
             let (socket, _) = tokio_tungstenite::connect_async(url)
@@ -34,8 +34,8 @@ impl Connection {
                 .map_err(|err| Error::Io(std::io::Error::other(err)))?;
             let mut connection = Self { socket, next_id: 1 };
             match connection.recv().await {
-                Some(Ok(ServerMessage {
-                    body: ServerBody::Refused(refusal),
+                Some(Ok(HostMessage {
+                    payload: HostPayload::Refused(refusal),
                     ..
                 })) => Err(Error::Refused(refusal)),
                 Some(Ok(hello)) => Ok((connection, hello)),
@@ -87,7 +87,7 @@ impl Connection {
     /// The next message, or the text of one that could not be read as `Error::Unreadable`.
     /// `None` when the host closes the connection, with or without a close frame or by a reset, and
     /// `Error::Io` when the connection fails. Cancel safe.
-    pub async fn recv(&mut self) -> Option<Result<ServerMessage, Error>> {
+    pub async fn recv(&mut self) -> Option<Result<HostMessage, Error>> {
         loop {
             let text = match self.socket.next().await? {
                 Ok(Message::Text(text)) => text,

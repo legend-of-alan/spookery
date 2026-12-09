@@ -45,7 +45,7 @@ Feature: A player knows where they are and what they can do
   Scenario: look reprints the place from the view
     Given the CLI is connected as a player holding rowan
     When I type "look"
-    Then I see the place name, exits and who is here, built from server messages
+    Then I see the place name, exits and who is here, built from host messages
     And world_time is 1080
 
   Scenario: A view shows what lies here, what the player carries and each meter by its name, and skips the empty sections

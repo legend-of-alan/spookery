@@ -1,4 +1,4 @@
-//! The one envelope every connection sends and receives, its bodies, and the command table.
+//! The one envelope every connection sends and receives, its payloads, and the command table.
 
 use std::collections::BTreeMap;
 
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    Audience, ChangeView, CommandView, CommitBody, HostStatus, NoteView, Outcome, PlaceView,
+    Audience, ChangeView, CommandView, CommitPayload, HostStatus, NoteView, Outcome, PlaceView,
     Refusal, Speaker, View,
 };
 
@@ -15,32 +15,32 @@ pub const VERSION: u32 = 13;
 
 /// One message on a connection's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
-/// everything it sends but the hello. The body is nested, so its fields never clash with
+/// everything it sends but the hello. The payload is nested, so its fields never clash with
 /// these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct Message<Body> {
+pub struct Message<Payload> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seq: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
-    pub body: Body,
+    pub payload: Payload,
 }
 
 /// Sent from a client to the host.
-pub type ClientMessage = Message<ClientBody>; // repeats module: re-exported at the crate root
+pub type ClientMessage = Message<ClientPayload>; // repeats module: re-exported at the crate root
 
 /// Sent from the host to a client.
-pub type ServerMessage = Message<ServerBody>; // repeats module: re-exported at the crate root
+pub type HostMessage = Message<HostPayload>; // repeats module: re-exported at the crate root
 
 /// One command, named by `kind`, and its arguments. Each command reads `args` as its own
 /// argument type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub struct ClientBody {
+pub struct ClientPayload {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub args: Map<String, Value>,
@@ -56,7 +56,7 @@ impl ClientMessage {
             id: Some(id.to_string()),
             seq: None,
             reply_to: None,
-            body: ClientBody {
+            payload: ClientPayload {
                 kind: command.to_string(),
                 args,
             },
@@ -68,7 +68,7 @@ impl ClientMessage {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ServerBody {
+pub enum HostPayload {
     /// The first message on a connection, and the only one with no `seq`. On a player connection,
     /// `open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`
     /// each one's name by id.
@@ -98,7 +98,7 @@ pub enum ServerBody {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         scrollback: Vec<Speech>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        missed_messages: Vec<ServerMessage>,
+        missed_messages: Vec<HostMessage>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         is_missed_truncated: bool,
     },
@@ -128,7 +128,7 @@ pub enum ServerBody {
         outcome: Outcome,
     },
     /// The GM's reply to `commit`, after its rounds.
-    Committed(CommitBody),
+    Committed(CommitPayload),
     /// The GM's reply to `status`.
     Status(Box<HostStatus>),
     View(Box<View>),
@@ -251,10 +251,10 @@ pub struct VerbArgs {
 #[serde(deny_unknown_fields)]
 pub struct NoArgs {}
 
-impl ServerMessage {
-    /// One JSON text, the body nested.
+impl HostMessage {
+    /// One JSON text, the payload nested.
     pub fn to_text(&self) -> String {
-        serde_json::to_string(self).expect("server message")
+        serde_json::to_string(self).expect("host message")
     }
 }
 
@@ -273,10 +273,10 @@ pub fn generate_client_schema() -> schemars::Schema {
     generator.into_root_schema_for::<ClientMessage>()
 }
 
-/// The JSON Schema of a server message, published as `schema/server.json`.
+/// The JSON Schema of a host message, published as `schema/host.json`.
 #[cfg(feature = "schema")]
-pub fn generate_server_schema() -> schemars::Schema {
-    schemars::SchemaGenerator::default().into_root_schema_for::<ServerMessage>()
+pub fn generate_host_schema() -> schemars::Schema {
+    schemars::SchemaGenerator::default().into_root_schema_for::<HostMessage>()
 }
 
 #[cfg(test)]
@@ -285,26 +285,26 @@ mod tests {
     use crate::{Code, Reason};
 
     #[test]
-    fn a_refused_reply_nests_the_code_in_its_body() {
-        let reply = ServerMessage {
+    fn a_refused_reply_nests_the_code_in_its_payload() {
+        let reply = HostMessage {
             id: None,
             seq: Some(1),
             reply_to: Some("c1".into()),
-            body: ServerBody::Refused(Reason::Schema.into()),
+            payload: HostPayload::Refused(Reason::Schema.into()),
         };
         let text = reply.to_text();
         assert_eq!(
             text,
-            r#"{"seq":1,"reply_to":"c1","body":{"kind":"refused","code":"SCHEMA"}}"#
+            r#"{"seq":1,"reply_to":"c1","payload":{"kind":"refused","code":"SCHEMA"}}"#
         );
-        let back: ServerMessage = serde_json::from_str(&text).unwrap();
+        let back: HostMessage = serde_json::from_str(&text).unwrap();
         assert_eq!(back, reply);
-        let unknown: ServerMessage =
-            serde_json::from_str(r#"{"seq":2,"body":{"kind":"refused","code":"NEW"},"x":1}"#)
+        let unknown: HostMessage =
+            serde_json::from_str(r#"{"seq":2,"payload":{"kind":"refused","code":"NEW"},"x":1}"#)
                 .unwrap();
         assert!(matches!(
-            unknown.body,
-            ServerBody::Refused(Refusal {
+            unknown.payload,
+            HostPayload::Refused(Refusal {
                 code: Code::Other(_),
                 ..
             })
@@ -313,15 +313,18 @@ mod tests {
 
     #[test]
     fn a_client_body_is_a_kind_and_its_args() {
-        let message: ClientMessage =
-            serde_json::from_str(r#"{"id":"c8","body":{"kind":"travel","args":{"target":"x"}}}"#)
-                .unwrap();
-        assert_eq!(message.body.kind, "travel");
-        let args: VerbArgs = serde_json::from_value(Value::Object(message.body.args)).unwrap();
+        let message: ClientMessage = serde_json::from_str(
+            r#"{"id":"c8","payload":{"kind":"travel","args":{"target":"x"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(message.payload.kind, "travel");
+        let args: VerbArgs = serde_json::from_value(Value::Object(message.payload.args)).unwrap();
         assert_eq!(args.target.as_deref(), Some("x"));
-        let bare: ClientMessage = serde_json::from_str(r#"{"body":{"kind":"wait"}}"#).unwrap();
-        assert!(bare.body.args.is_empty());
-        assert!(serde_json::from_str::<ClientMessage>(r#"{"body":{"kind":"w","x":1}}"#).is_err());
+        let bare: ClientMessage = serde_json::from_str(r#"{"payload":{"kind":"wait"}}"#).unwrap();
+        assert!(bare.payload.args.is_empty());
+        assert!(
+            serde_json::from_str::<ClientMessage>(r#"{"payload":{"kind":"w","x":1}}"#).is_err()
+        );
     }
 
     #[test]
@@ -348,7 +351,7 @@ mod tests {
         let published_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schema");
         for (file, schema) in [
             ("client.json", generate_client_schema()),
-            ("server.json", generate_server_schema()),
+            ("host.json", generate_host_schema()),
         ] {
             let published = std::fs::read_to_string(published_dir.join(file)).unwrap_or_default();
             let published: Option<Value> = serde_json::from_str(&published).ok();
@@ -370,11 +373,11 @@ mod tests {
 
     #[test]
     fn a_hello_has_no_seq() {
-        let hello = ServerMessage {
+        let hello = HostMessage {
             id: None,
             seq: None,
             reply_to: None,
-            body: ServerBody::Hello {
+            payload: HostPayload::Hello {
                 version: VERSION,
                 commands: vec!["claim".into()],
                 open: vec!["rowan".into()],
@@ -384,12 +387,12 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"body":{"kind":"hello","version":13,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"payload":{"kind":"hello","version":13,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
-        let released = ServerMessage {
-            body: ServerBody::Released,
+        let released = HostMessage {
+            payload: HostPayload::Released,
             ..hello
         };
-        assert_eq!(released.to_text(), r#"{"body":{"kind":"released"}}"#);
+        assert_eq!(released.to_text(), r#"{"payload":{"kind":"released"}}"#);
     }
 }

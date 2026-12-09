@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Sent from the host to a player client as the `view` body and to a GM client as the
+/// Sent from the host to a player client as the `view` payload and to a GM client as the
 /// `perceive` reply. Always written `protocol::View`: the engine's `View` is what the
 /// host renders this from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,7 +98,7 @@ pub struct MeterView {
     pub max: i64,
 }
 
-/// One change of a `changes` body, sent from the host to a player client. `component`
+/// One change of a `changes` payload, sent from the host to a player client. `component`
 /// names what changed, such as `meter`, `item` or `place`. `entity` is whose it is as a
 /// rule's `of` names it: an actor id, `place:<id>`, `story:<id>` or `world`.
 /// `entity_name` is that actor's, place's or story's name. `entry` is which one of the
@@ -191,21 +191,21 @@ pub fn is_named(text: &str, candidate: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use crate::ServerBody;
+    use crate::HostPayload;
 
     #[test]
-    fn a_view_body_ignores_unknown_fields() {
-        let body = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
+    fn a_view_ignores_unknown_fields() {
+        let payload = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
         assert!(matches!(
-            serde_json::from_str(body),
-            Ok(ServerBody::View(_))
+            serde_json::from_str(payload),
+            Ok(HostPayload::View(_))
         ));
     }
 
     #[test]
-    fn a_view_body_keeps_the_scene_after_the_position() {
-        let body = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"body":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
-        let view: ServerBody = serde_json::from_str(body).unwrap();
-        assert_eq!(serde_json::to_string(&view).unwrap(), body);
+    fn a_view_keeps_the_scene_after_the_position() {
+        let payload = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"body":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+        let view: HostPayload = serde_json::from_str(payload).unwrap();
+        assert_eq!(serde_json::to_string(&view).unwrap(), payload);
     }
 }

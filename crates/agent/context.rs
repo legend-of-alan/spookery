@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::model;
 use crate::protocol::{
-    Audience, HostStatus, MenuRow, PackSummary, QueuedVerb, ServerBody, ServerMessage, Speaker,
+    Audience, HostMessage, HostPayload, HostStatus, MenuRow, PackSummary, QueuedVerb, Speaker,
     Speech,
 };
 use crate::turn::Turn;
@@ -60,22 +60,22 @@ impl ClientState {
         self.add_queued_verb_cause(VecDeque::push_front);
     }
 
-    /// Records what one server message shows about the game: a player's speech starts a turn,
+    /// Records what one host message shows about the game: a player's speech starts a turn,
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
     /// a queued verb joins the queued verbs and starts a turn, a round empties them, and
     /// presence names the actors present.
-    pub(crate) fn record_server_message(&mut self, message: &ServerMessage) {
+    pub(crate) fn record_server_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
-        match &message.body {
-            ServerBody::Say(speech) if matches!(speech.from, Speaker::Player(_)) => {
+        match &message.payload {
+            HostPayload::Say(speech) if matches!(speech.from, Speaker::Player(_)) => {
                 self.new_player_lines
                     .push(TapeLine::new(seq, speech.clone()));
                 self.causes.push_back(TurnCause::Speech);
             }
-            ServerBody::Say(speech) if matches!(speech.from, Speaker::Gm | Speaker::Npc(_)) => {
+            HostPayload::Say(speech) if matches!(speech.from, Speaker::Gm | Speaker::Npc(_)) => {
                 push_recent(&mut self.tape_lines, TapeLine::new(seq, speech.clone()));
             }
-            ServerBody::Queued {
+            HostPayload::Queued {
                 intent,
                 actor_id,
                 verb_id,
@@ -88,11 +88,11 @@ impl ClientState {
                 });
                 self.add_queued_verb_cause(VecDeque::push_back);
             }
-            ServerBody::Round { .. } => {
+            HostPayload::Round { .. } => {
                 self.queued_verbs.clear();
                 self.causes.retain(|cause| *cause != TurnCause::QueuedVerb);
             }
-            ServerBody::Presence { actors_present } => {
+            HostPayload::Presence { actors_present } => {
                 self.actors_present = actors_present.clone();
             }
             _ => {}

@@ -1,11 +1,11 @@
-//! The GM's command arguments, the bodies of its `status` and `committed` replies, and the
+//! The GM's command arguments, the payloads of its `status` and `committed` replies, and the
 //! result `/mcp` answers a tool call with.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{Outcome, ServerMessage};
+use crate::{HostMessage, Outcome};
 
 /// Deserialize a tool's arguments. `None` is `{}`; the argument types decide what is required.
 pub fn parse_args<T: DeserializeOwned>(
@@ -90,7 +90,7 @@ pub struct QueueArgs {
     pub rationale_code: String,
 }
 
-/// The body of the GM's `status` reply, sent from the host to a GM client.
+/// The payload of the GM's `status` reply, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct HostStatus {
@@ -123,10 +123,10 @@ pub struct QueuedVerb {
     pub verb_id: String,
 }
 
-/// The body of the GM's `committed` reply, sent from the host to a GM client.
+/// The payload of the GM's `committed` reply, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct CommitBody {
+pub struct CommitPayload {
     pub state_rev: u64,
     pub changed_keys: Vec<String>,
     pub journal_path: Option<String>,
@@ -135,8 +135,8 @@ pub struct CommitBody {
     pub dice: Vec<String>,
 }
 
-/// One roll in `CommitBody`, sent from the host to a GM client. Its dice are in the
-/// body's `dice` lines.
+/// One roll in `CommitPayload`, sent from the host to a GM client. Its dice are in the
+/// payload's `dice` lines.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Roll {
@@ -181,7 +181,7 @@ pub struct PackSummary {
 /// every message the call's command sent this GM, in order, its reply last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolResult {
-    pub messages: Vec<ServerMessage>,
+    pub messages: Vec<HostMessage>,
 }
 
 #[cfg(test)]
@@ -202,7 +202,7 @@ mod tests {
         assert_reencodes::<HostStatus>(
             r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"pack":{"menu":[],"control_types":{},"places":{},"cast":{},"x":1},"x":1}"#,
         );
-        assert_reencodes::<CommitBody>(
+        assert_reencodes::<CommitPayload>(
             r#"{"state_rev":3,"changed_keys":["d"],"journal_path":null,"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"x":1}"#,
         );
         let m =

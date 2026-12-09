@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use spookery_agent::{connection, Model};
 use tokio::sync::Mutex;
 
-use crate::protocol::{ClientMessage, ServerMessage};
+use crate::protocol::{ClientMessage, HostMessage};
 use crate::ws;
 use crate::Error;
 
@@ -37,7 +37,7 @@ impl spookery_agent::Connection for GmConnection {
         socket.send_message(&message).await.map_err(Into::into)
     }
 
-    async fn recv(&self) -> Option<Result<ServerMessage, connection::Error>> {
+    async fn recv(&self) -> Option<Result<HostMessage, connection::Error>> {
         let mut socket = self.0.lock().await;
         Some(socket.recv().await?.map_err(Into::into))
     }

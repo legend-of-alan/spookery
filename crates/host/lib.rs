@@ -6,7 +6,7 @@ mod gm;
 mod host;
 mod limits;
 mod mcp;
-mod message_body;
+mod message_payload;
 mod wake_timer;
 mod ws;
 

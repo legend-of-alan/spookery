@@ -80,7 +80,7 @@ async fn ci_replays_it(world: &mut World) {
     world.replayed = connections;
 }
 
-#[then(expr = "every server message the old client knows is unchanged")]
+#[then(expr = "every host message the old client knows is unchanged")]
 async fn every_known_message_is_unchanged(world: &mut World) {
     for (connection_id, connection) in &world.replayed {
         let want: Vec<Value> = world
@@ -131,10 +131,10 @@ fn keeps_saying(old: &Value, live: &Value) -> bool {
     }
 }
 
-/// `body.token` as `<token>`, so a recording does not change with each host's tokens.
+/// `payload.token` as `<token>`, so a recording does not change with each host's tokens.
 fn scrub_tokens(mut message: Value) -> Value {
-    if message["body"].get("token").is_some() {
-        message["body"]["token"] = json!("<token>");
+    if message["payload"].get("token").is_some() {
+        message["payload"]["token"] = json!("<token>");
     }
     message
 }

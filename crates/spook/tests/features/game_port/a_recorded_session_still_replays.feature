@@ -6,4 +6,4 @@ Feature: A recorded session still replays
   Scenario: A recorded session replays against this build
     Given a session recorded against this wire version
     When CI replays it against this build
-    Then every server message the old client knows is unchanged
+    Then every host message the old client knows is unchanged

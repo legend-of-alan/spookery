@@ -29,7 +29,7 @@ use super::connection::{self, ConnId, MessageReceiver};
 use super::gm;
 use super::host::{report_close, Request};
 use super::limits::GM_BODY_CAP_BYTES;
-use crate::protocol::{ClientBody, ClientMessage, Role, ToolResult, COMMANDS};
+use crate::protocol::{ClientMessage, ClientPayload, Role, ToolResult, COMMANDS};
 
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
@@ -109,8 +109,8 @@ impl Stream for EventStream {
         let Some(bytes) = ready!(self.messages_rx.poll_message(cx)) else {
             return Poll::Ready(None);
         };
-        let body = serde_json::from_slice(&bytes).expect("the host queues JSON");
-        let note = CustomNotification::new("spook/event", Some(body));
+        let payload = serde_json::from_slice(&bytes).expect("the host queues JSON");
+        let note = CustomNotification::new("spook/event", Some(payload));
         let message =
             ServerJsonRpcMessage::notification(ServerNotification::CustomNotification(note));
         Poll::Ready(Some(ServerSseMessage::from_message(message)))
@@ -295,7 +295,7 @@ impl ServerHandler for Handler {
             id: Some(context.id.to_string()),
             seq: None,
             reply_to: None,
-            body: ClientBody {
+            payload: ClientPayload {
                 kind: request.name.into_owned(),
                 args: request.arguments.unwrap_or_default(),
             },
@@ -365,18 +365,18 @@ mod tests {
                         ..
                     } => {
                         if gm_conn_id.is_some() {
-                            let refused = crate::protocol::ServerMessage {
+                            let refused = crate::protocol::HostMessage {
                                 id: None,
                                 seq: Some(1),
                                 reply_to: None,
-                                body: crate::protocol::ServerBody::Refused(
+                                payload: crate::protocol::HostPayload::Refused(
                                     spookery_engine::Reason::SessionFull.into(),
                                 ),
                             };
                             let _ = reply.send(Err(Box::new(refused)));
                         } else {
                             gm_conn_id = Some(conn_id);
-                            out.send(br#"{"body":{"kind":"hello"}}"#.to_vec());
+                            out.send(br#"{"payload":{"kind":"hello"}}"#.to_vec());
                             kept.push(out);
                             let _ = reply.send(Ok(()));
                         }

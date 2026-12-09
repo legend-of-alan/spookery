@@ -3,7 +3,7 @@ Feature: A claim comes back with its token
   Scenario: A player who drops takes rowan back and catches up
     Given a docks session with a GM
     And a player claimed rowan and got token t1
-    When the connection drops without release and 100 server messages pass
+    When the connection drops without release and 100 host messages pass
     And the GM commits a round of Aldric's wait
     And the player reconnects with token t1
     Then it holds rowan again and receives the messages after its last seq
@@ -28,7 +28,7 @@ Feature: A claim comes back with its token
   Scenario: Catch-up keeps the newest 256 messages and says when older ones are gone
     Given a docks session with a GM
     And a player claimed rowan and got token t1
-    When the connection drops without release and 300 server messages pass
+    When the connection drops without release and 300 host messages pass
     And the player reconnects with token t1
     Then it holds rowan again with a gap and the newest 256 messages
 

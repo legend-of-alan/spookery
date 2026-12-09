@@ -315,8 +315,8 @@ async fn read_player_resume(world: &mut World, actor: &str) -> String {
     host::stop(world);
     text.lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .map(|message| message["body"].clone())
-        .find(|body| body["kind"] == "resume")
+        .map(|message| message["payload"].clone())
+        .find(|payload| payload["kind"] == "resume")
         .unwrap_or_else(|| panic!("no resume message\n{text}"))
         .to_string()
 }

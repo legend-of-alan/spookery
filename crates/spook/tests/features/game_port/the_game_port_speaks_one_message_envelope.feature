@@ -4,8 +4,8 @@ Feature: The game port speaks one message envelope
     Given a docks session
     When a player connects to the game port
     Then the hello lists the version and the commands travel, say, look, claim, release
-    When it sends {"id":"c1","body":{"kind":"fly"}}
-    Then it gets {"seq":1,"reply_to":"c1","body":{"kind":"refused","code":"SCHEMA"}}
+    When it sends {"id":"c1","payload":{"kind":"fly"}}
+    Then it gets {"seq":1,"reply_to":"c1","payload":{"kind":"refused","code":"SCHEMA"}}
 
   Scenario: A GM drives a session on the game port
     Given a docks session with a claimed PC
