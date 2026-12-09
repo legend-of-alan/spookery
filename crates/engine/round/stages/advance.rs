@@ -18,7 +18,7 @@ pub(crate) fn run(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
-    wall: &str,
+    timestamp_utc: &str,
 ) -> Result<Time, Reason> {
     let round_index = world.round_index + 1;
     let world_before = world.world_time;
@@ -29,7 +29,7 @@ pub(crate) fn run(
         (WindowCount::Idle, budget.idle_act_window_ticks),
         (WindowCount::Live, budget.live_act_window_ticks),
     ];
-    world.set_round(round_index, wall);
+    world.set_round(round_index, timestamp_utc);
     world.set_world_time(world_after);
     world.expire_modifiers(world_after)?;
     for (window, ticks) in windows {

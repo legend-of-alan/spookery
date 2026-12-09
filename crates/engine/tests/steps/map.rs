@@ -11,7 +11,7 @@ use crate::{build_rowan_presence, World};
 /// One round in which the GM has Mira play `verb` at `target`.
 fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
     let lock = spookery_engine::lock::take(pack).unwrap();
-    let (mut session, _) =
+    let mut session =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
     let intent = spookery_protocol::QueueArgs {
         id: Some(format!("mira-{}", session.world().round_index + 1)),
@@ -27,9 +27,8 @@ fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
             panic!("the GM chose the id")
         })
         .unwrap_or_else(|code| panic!("queue: {code}"));
-    let last_round_at = session.world().last_round_at.clone();
     session
-        .play(&build_rowan_presence(), &last_round_at)
+        .play(&build_rowan_presence())
         .unwrap_or_else(|err| panic!("play: {err}"));
 }
 

@@ -14,7 +14,7 @@ use crate::{World, Writer};
 
 fn hold(world: &mut World, pack: PathBuf) {
     let lock = lock::take(&pack).unwrap_or_else(|err| panic!("lock {}: {err}", pack.display()));
-    let (session, _) = spookery_engine::startup::resume(&pack, lock)
+    let session = spookery_engine::startup::resume(&pack, lock)
         .unwrap_or_else(|err| panic!("resume {}: {err}", pack.display()));
     world.writer = Some(Writer { session });
     world.pack = Some(pack);
@@ -34,9 +34,8 @@ fn commit_round(world: &mut World) {
         .as_mut()
         .expect("no writer holds the pack")
         .session;
-    let last_round_at = session.world().last_round_at.clone();
     session
-        .play(&spookery_engine::Presence::default(), &last_round_at)
+        .play(&spookery_engine::Presence::default())
         .unwrap_or_else(|err| panic!("play: {err}"));
 }
 

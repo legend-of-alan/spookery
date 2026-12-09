@@ -30,9 +30,8 @@ fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
             panic!("{actor} {verb}: {}", refusal.code.as_str());
         }
     }
-    let last_round_at = session.world().last_round_at.clone();
     let output = session
-        .play(&build_presence(), &last_round_at)
+        .play(&build_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
     world.refusals = super::items::list_refusals(&output.reports);
 }

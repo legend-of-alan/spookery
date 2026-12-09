@@ -131,7 +131,7 @@ rules:
 fn rowan_asks_aldric_until_it_ends(world: &mut World) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
-    let (mut session, _) =
+    let mut session =
         spookery_engine::startup::resume(&pack, lock).unwrap_or_else(|e| panic!("{e}"));
     session
         .queue_player_verb(
@@ -141,9 +141,8 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
             Some("aldric"),
         )
         .unwrap_or_else(|refusal| panic!("ask aldric: {refusal:?}"));
-    let last_round_at = session.world().last_round_at.clone();
     for round in 1..=6 {
-        let output = session.play(&build_rowan_presence(), &last_round_at);
+        let output = session.play(&build_rowan_presence());
         output.unwrap_or_else(|err| panic!("round {round}: {err}"));
         let ecs_world = session.world();
         if !support::is_busy(ecs_world, "rowan") {
@@ -195,9 +194,8 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
     session
         .queue_player_verb(&build_rowan_presence(), &"rowan".into(), "haul", None)
         .unwrap_or_else(|refusal| panic!("haul: {refusal:?}"));
-    let last_round_at = session.world().last_round_at.clone();
     for round in 1..=6 {
-        match session.play(&build_rowan_presence(), &last_round_at) {
+        match session.play(&build_rowan_presence()) {
             Ok(output) => world.refusals.push_str(&list_refusals(&output.reports)),
             Err(err) => {
                 world.round_error = Some(format!("round {round} failed: {err}"));
@@ -260,9 +258,8 @@ fn wrens_pick_is_refused(world: &mut World, reason: String) {
 fn the_next_round_plays_and_verify_passes(world: &mut World) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
-    let (mut session, _) =
+    let mut session =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
-    let last_round_at = session.world().last_round_at.clone();
     session
         .queue_gm_intent(
             &spookery_engine::Presence::default(),
@@ -271,7 +268,7 @@ fn the_next_round_plays_and_verify_passes(world: &mut World) {
         )
         .unwrap_or_else(|code| panic!("queue: {code}"));
     session
-        .play(&spookery_engine::Presence::default(), &last_round_at)
+        .play(&spookery_engine::Presence::default())
         .unwrap_or_else(|err| panic!("play: {err}"));
     assert_eq!(session.world().round_index, 2);
     drop(session);
@@ -615,13 +612,12 @@ pub(crate) fn run_queued(
     intents: Vec<spookery_protocol::QueueArgs>,
 ) -> (engine::ecs::World<engine::Save>, Output) {
     let lock = spookery_engine::lock::take(pack).unwrap();
-    let (mut session, _) =
+    let mut session =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
     let presence = spookery_engine::Presence {
         players: u32::try_from(present_actor_ids.len()).unwrap(),
         actors_present: present_actor_ids.iter().map(|id| (*id).into()).collect(),
     };
-    let last_round_at = session.world().last_round_at.clone();
     for intent in intents {
         session
             .queue_gm_intent(&spookery_engine::Presence::default(), intent, || {
@@ -630,7 +626,7 @@ pub(crate) fn run_queued(
             .unwrap_or_else(|code| panic!("queue: {code}"));
     }
     let output = session
-        .play(&presence, &last_round_at)
+        .play(&presence)
         .unwrap_or_else(|err| panic!("play: {err}"));
     (support::replay_world(pack), output)
 }

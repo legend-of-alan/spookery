@@ -13,19 +13,17 @@ use crate::World;
 /// The world owns the pack lock, so the caller writes while holding it.
 pub(crate) fn open(pack: &Path) -> spookery_engine::Session {
     let lock = spookery_engine::lock::take(pack).unwrap();
-    spookery_engine::startup::resume(pack, lock)
-        .unwrap_or_else(|err| {
-            panic!(
-                "open {}: {}",
-                err.as_str(),
-                spookery_engine::check::run(pack)
-                    .iter()
-                    .map(|diagnostic| diagnostic.to_string())
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
-        })
-        .0
+    spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| {
+        panic!(
+            "open {}: {}",
+            err.as_str(),
+            spookery_engine::check::run(pack)
+                .iter()
+                .map(|diagnostic| diagnostic.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    })
 }
 
 /// The flags `actor_id` holds, in id order.

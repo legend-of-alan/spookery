@@ -341,11 +341,20 @@ pub fn create_fresh_dir(label: &str) -> PathBuf {
     panic!("no fresh dir for {label}");
 }
 
+/// The docks test pack's `last_round_at`, `2026-01-01T00:00:00Z`, in seconds since the Unix epoch.
+pub const DOCKS_LAST_ROUND_UNIX_SECS: u64 = 1_767_225_600;
+
+/// The absolute path of the test pack `name` under `tests/packs`.
+pub fn pack_dir(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/packs")
+        .join(name)
+}
+
 /// Copy a test pack from `tests/packs` with its dice pinned: the save's seed is its world id.
 pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let pack = create_fresh_dir(label);
-    copy_dir(&manifest.join("../../tests/packs").join(dir), &pack);
+    copy_dir(&pack_dir(dir), &pack);
     let text = fs::read_to_string(pack.join(crate::store::save::FILE))
         .unwrap_or_else(|err| panic!("read {dir} save: {err}"));
     let mut save =
@@ -357,7 +366,7 @@ pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
 
 /// The docks test pack's defs, and its save.
 pub fn load_docks() -> (PackDefs, Save) {
-    let docks_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
+    let docks_dir = pack_dir("docks");
     let text = fs::read_to_string(docks_dir.join(crate::store::save::FILE)).expect("the save");
     let save = crate::store::save::parse(&text).expect("the save reads");
     (crate::loader::run(&docks_dir).expect("the defs load"), save)
@@ -369,20 +378,18 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .unwrap_or_else(|err| panic!("lock::take {}: {err}", pack.display()));
     crate::startup::resume(pack, lock)
         .unwrap_or_else(|err| panic!("startup::resume {}: {err}", pack.display()))
-        .0
 }
 
-/// Play one round with no player in the session, timed at the save's last round.
+/// Play one round with no player in the session.
 pub fn play_empty_round(pack: &Path) {
     let mut session = resume(pack);
-    let wall = session.world().last_round_at.clone();
-    let played = session.play(&Presence::default(), &wall);
+    let played = session.play(&Presence::default());
     played.unwrap_or_else(|err| panic!("round {}: {err}", pack.display()));
 }
 
 /// Play one round on `session`, with no player in the session, which must commit as round `round_index`.
 pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
-    let played = session.play(&Presence::default(), "").unwrap();
+    let played = session.play(&Presence::default()).unwrap();
     assert_eq!(
         played.commit.map(|outcome| outcome.round_index),
         Some(round_index)

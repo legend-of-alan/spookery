@@ -1,5 +1,6 @@
 //! The host's verifications: run on the host's thread at each checkpoint, and reported on the host
-//! console when one fails or cannot run. A divergence is reported once in a process.
+//! console when one fails or cannot run, as is the divergence the pack opened with or closed with.
+//! The session gives back each divergence once.
 
 use std::io::Write;
 
@@ -8,34 +9,30 @@ use spookery_engine::{startup, Divergence, Reason};
 use super::Host;
 
 impl Host {
-    /// Verify the lines past the last verified one, unless a divergence was already reported in
-    /// this process, and report on the host console when it fails or cannot run. Play goes on
+    /// Verify the lines past the last verified one, unless the session already keeps a
+    /// divergence, and report on the host console when it fails or cannot run. Play goes on
     /// either way.
     pub(super) fn verify(&mut self) {
-        if self.reported_divergence.is_some() {
+        if self.session.divergence().is_some() {
             return;
         }
-        match startup::run_verification(&self.session) {
-            Ok(Some(divergence)) => self.report_divergence(divergence),
+        match startup::run_verification(&mut self.session) {
+            Ok(Some(divergence)) => report_divergence(&mut *self.out, &divergence),
             Ok(None) => {}
             Err(code) => self.report_not_run(code),
         }
-    }
-
-    /// Report `divergence` on the host console, unless it is the divergence already reported.
-    pub(crate) fn report_divergence(&mut self, divergence: Divergence) {
-        if self.reported_divergence.as_ref() == Some(&divergence) {
-            return;
-        }
-        let _ = writeln!(self.out, "{}", divergence.render_live_report());
-        let _ = self.out.flush();
-        self.reported_divergence = Some(divergence);
     }
 
     fn report_not_run(&mut self, code: Reason) {
         let _ = writeln!(self.out, "verification not run: {}", code.as_str());
         let _ = self.out.flush();
     }
+}
+
+/// Report `divergence` on the host console `out`.
+pub(super) fn report_divergence(out: &mut dyn Write, divergence: &Divergence) {
+    let _ = writeln!(out, "{}", divergence.render_live_report());
+    let _ = out.flush();
 }
 
 #[cfg(test)]
@@ -49,8 +46,7 @@ mod tests {
     use super::Host;
 
     fn play_round(host: &mut Host) {
-        let wall = host.session.world().last_round_at.clone();
-        host.session.play(&Presence::default(), &wall).unwrap();
+        host.session.play(&Presence::default()).unwrap();
     }
 
     fn read_verified_state_rev(pack: &Path) -> Option<u64> {

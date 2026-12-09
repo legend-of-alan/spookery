@@ -31,7 +31,7 @@ impl Kind {
 
 /// What did not play the same way again: the line's `state_rev`, the round, and what differed.
 /// It displays as the line `spook verify` prints.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Divergence {
     pub state_rev: u64,
     pub(crate) kind: Kind,

@@ -35,7 +35,7 @@ fn start_host(
     let mut config = Config::new("127.0.0.1:0".parse().unwrap());
     config.out = Box::new(writer);
     let (stop, stopped) = oneshot::channel::<()>();
-    let (session, _) = spookery_engine::startup::resume(dir, lock::take(dir).unwrap()).unwrap();
+    let session = spookery_engine::startup::resume(dir, lock::take(dir).unwrap()).unwrap();
     let served = tokio::spawn(spookery_host::serve(session, config, async {
         stopped.await.unwrap()
     }));

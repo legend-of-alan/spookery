@@ -8,15 +8,15 @@ mod verification;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::mpsc::{Receiver, Sender};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
-use spookery_engine::{startup, ActorId, Divergence, Presence, Reason, RecipientText};
+use spookery_engine::{startup, ActorId, Presence, Reason, RecipientText};
 use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
 use super::message_payload;
-use super::wake_timer;
 use super::Error;
 use crate::protocol::{
     is_built_in, parse_args, Audience, ClientMessage, ClientPayload, HostMessage, HostPayload,
@@ -30,8 +30,15 @@ pub(crate) fn commit_then_fast_forward(
     session: &mut spookery_engine::Session,
     presence: &Presence,
 ) -> Result<Vec<spookery_engine::round::Output>, Reason> {
-    let wall = wake_timer::format_now();
-    session.commit_then_fast_forward(presence, &wall)
+    session.commit_then_fast_forward(presence, now_unix_secs())
+}
+
+/// The host clock's seconds since the Unix epoch, the one read of the host's clock. A clock set
+/// before the epoch reads as 0.
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// Sent from the game port, the MCP endpoint and the wake timer to the host thread.
@@ -98,9 +105,6 @@ pub(crate) struct Host {
     wake_timer_restart_tx: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<HostMessage>)>,
-    /// The divergence reported on the host console in this process, if one was. No later
-    /// checkpoint verifies again, and close reports only a different one.
-    reported_divergence: Option<Divergence>,
     out: Box<dyn Write>,
 }
 
@@ -118,13 +122,16 @@ impl Host {
             verb_ids,
             wake_timer_restart_tx,
             tool_call: None,
-            reported_divergence: None,
             out,
         }
     }
 
-    /// Answer requests until `Stop`, then close the session. A store error ends the host.
+    /// Report the divergence the session opened with, then answer requests until `Stop`, then
+    /// close the session. A store error ends the host.
     pub(crate) fn run(mut self, rx: Receiver<Request>) -> Result<(), Error> {
+        if let Some(divergence) = self.session.divergence() {
+            verification::report_divergence(&mut *self.out, divergence);
+        }
         loop {
             let request = rx.recv().map_err(|_| Error::Reason(Reason::NotInSpec))?;
             let mut handled = Ok(());
@@ -182,7 +189,7 @@ impl Host {
     /// one. Other requests are dropped.
     fn close(mut self) -> Result<(), Error> {
         if let Some(divergence) = startup::close(&mut self.session).map_err(Error::Reason)? {
-            self.report_divergence(divergence);
+            verification::report_divergence(&mut *self.out, &divergence);
         }
         Ok(())
     }
@@ -436,25 +443,21 @@ impl Host {
         let _ = self.out.flush();
     }
 
-    /// Plays the idle rounds due while nobody holds a claim, and runs a verification when one of
-    /// them committed a checkpoint. A claim whose connection dropped still holds its PC.
+    /// Plays the idle rounds due while nobody holds a claim. When one played, the wake timer
+    /// restarts, and a verification runs when one of them committed a checkpoint. A claim whose
+    /// connection dropped still holds its PC.
     fn wake(&mut self) -> Result<(), Reason> {
         if !self.claims.pc_claims.is_empty() || self.claims.gm_conn_id.is_some() {
             return Ok(());
         }
-        let world_time_before = self.session.world().world_time;
-        let checkpoint_committed = wake_timer::play_if_due(&mut self.session)?;
-        if self.session.world().world_time != world_time_before {
-            self.restart_wake_timer();
-        }
-        if checkpoint_committed {
-            self.verify();
-        }
+        let outputs = self.session.play_if_due(now_unix_secs())?;
+        self.restart_wake_timer_and_verify(&outputs);
         Ok(())
     }
 
     /// The one order after rounds: a `round` to every claim, then each player's attempt
-    /// outcomes, resume, view and texts, then the digest, then the wake timer restarts.
+    /// outcomes, resume, view and texts, then the digest, then the wake timer restarts, and a
+    /// verification runs when a round committed a checkpoint.
     fn notify_after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
         if outputs.is_empty() {
             return;
@@ -507,6 +510,15 @@ impl Host {
             }
         }
         self.write_digest(outputs);
+        self.restart_wake_timer_and_verify(outputs);
+    }
+
+    /// After rounds: restart the wake timer, and run a verification when a round committed a
+    /// checkpoint. No rounds, nothing to do.
+    fn restart_wake_timer_and_verify(&mut self, outputs: &[spookery_engine::round::Output]) {
+        if outputs.is_empty() {
+            return;
+        }
         self.restart_wake_timer();
         if outputs
             .iter()

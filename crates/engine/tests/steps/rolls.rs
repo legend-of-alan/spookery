@@ -1,7 +1,7 @@
 //! Each roll's own seed and dice, and the `do:` effects and outcome lists an attempt plays.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery_engine::testing::{self as support, match_save_to_pack, replay_world, resume, roll};
@@ -74,7 +74,7 @@ fn spook_verify_re_derives_the_dice(world: &mut World) {
 
 #[given(expr = "two fresh copies of the docks pack as shipped")]
 fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
-    let docks_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
+    let docks_dir = support::pack_dir("docks");
     for label in ["fresh-a", "fresh-b"] {
         let pack = support::create_fresh_dir(label);
         support::copy_dir(&docks_dir, &pack);
@@ -262,7 +262,6 @@ fn put_mira_in_the_shop(pack: &Path) {
 /// Rowan marks Mira, and the session plays.
 fn play_mark(pack: &Path) -> ecs::World<Save> {
     let mut session = resume(pack);
-    let last_round_at = session.world().last_round_at.clone();
     session
         .queue_player_verb(
             &build_rowan_presence(),
@@ -272,7 +271,10 @@ fn play_mark(pack: &Path) -> ecs::World<Save> {
         )
         .unwrap();
     session
-        .commit_then_fast_forward(&build_rowan_presence(), &last_round_at)
+        .commit_then_fast_forward(
+            &build_rowan_presence(),
+            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
+        )
         .unwrap();
     replay_world(pack)
 }

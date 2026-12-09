@@ -192,8 +192,9 @@ fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), T
                 let _ = crate::rules::travel::write_visits(defs, &mut world);
             }
             Step::Advance => {
-                let wall = format!("wall {index}");
-                let _ = crate::round::stages::advance::run(defs, &mut world, &nobody, &wall);
+                let last_round_at = format!("stamp {index}");
+                let _ =
+                    crate::round::stages::advance::run(defs, &mut world, &nobody, &last_round_at);
                 let _ = world.bump_state_rev();
             }
             Step::SeeExits(both) => {

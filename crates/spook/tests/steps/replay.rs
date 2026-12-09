@@ -57,9 +57,8 @@ fn a_docks_session_that_has_played_n_rounds(world: &mut World, count: usize) {
     let pack = crate::support::copy_pack("docks", "played");
     let mut session = spookery_engine::testing::resume(&pack);
     for _ in 0..count {
-        let wall = session.world().last_round_at.clone();
         session
-            .play(&spookery_engine::Presence::default(), &wall)
+            .play(&spookery_engine::Presence::default())
             .unwrap_or_else(|err| panic!("round: {err}"));
     }
     world.pack = Some(pack);

@@ -685,20 +685,16 @@ fn a_rule_shows_rowan_text_with_no_player_then_with_rowan(world: &mut World) {
     edit_save_and_presence(world, &pack, |_, _| {});
     let mut session = spookery_engine::testing::resume(&pack);
     queue(&mut session, build_intent("quiet", "rowan", "quiet", None));
-    let wall = session.world().last_round_at.clone();
-    let quiet = session
-        .play(&Presence::default(), &wall)
-        .unwrap_or_else(|err| {
-            panic!("quiet: {err}");
-        });
+    let quiet = session.play(&Presence::default()).unwrap_or_else(|err| {
+        panic!("quiet: {err}");
+    });
     let rowan = Presence {
         players: 1,
         actors_present: vec!["rowan".into()],
     };
     queue(&mut session, build_intent("back", "rowan", "back", None));
-    let wall = session.world().last_round_at.clone();
     let back = session
-        .play(&rowan, &wall)
+        .play(&rowan)
         .unwrap_or_else(|err| panic!("back: {err}"));
     world.shown_texts = quiet
         .texts
@@ -912,12 +908,11 @@ pub(crate) fn play_round(
 ) -> PlayedRound {
     let mut session = super::save::open(pack);
     let presence = get_presence(scenario, pack).unwrap_or_default();
-    let wall = session.world().last_round_at.clone();
     for intent in intents {
         queue(&mut session, intent);
     }
     let output = session
-        .play(&presence, &wall)
+        .play(&presence)
         .unwrap_or_else(|err| panic!("play: {err}"));
     let shown_texts = output
         .texts

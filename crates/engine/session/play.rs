@@ -1,4 +1,5 @@
-//! Play rounds on a session: commit them live, fast-forward and idle, or replay a journal round.
+//! Play rounds on a session: commit them live, fast-forward, catch up while nobody plays, or
+//! replay a journal round.
 
 use crate::game::entity::component;
 use crate::game::pack_defs::budget::Budget;
@@ -10,47 +11,57 @@ use crate::store;
 use crate::store::writer;
 use crate::Reason;
 
+use super::timestamp;
 use super::Session;
 
 impl Session {
-    /// Play the queue with the PCs in `presence` present, and commit the round.
-    pub fn play(&mut self, presence: &Presence, wall: &str) -> Result<round::Output, Reason> {
-        self.commit_round(presence, wall, false)
+    /// Play the queue with the PCs in `presence` present, and commit the round. The round keeps
+    /// the world's `last_round_at`.
+    pub fn play(&mut self, presence: &Presence) -> Result<round::Output, Reason> {
+        let timestamp_utc = self.world().last_round_at.clone();
+        self.commit_round(presence, &timestamp_utc, false)
     }
 
-    /// Commit a queued round, then fast-forward while every present PC is busy.
-    /// An empty queue only fast-forwards. `Err` means the queued round did not commit.
+    /// Commit a queued round, then fast-forward while every present PC is busy, each round with
+    /// `last_round_at` set to `now_unix_secs`. An empty queue only fast-forwards. `Err` means the
+    /// queued round did not commit.
     pub fn commit_then_fast_forward(
         &mut self,
         presence: &Presence,
-        wall: &str,
+        now_unix_secs: u64,
     ) -> Result<Vec<round::Output>, Reason> {
+        let timestamp_utc = timestamp::format_utc(now_unix_secs);
         let mut outputs = Vec::new();
         let has_queued_round = !self.queue.is_empty();
         if has_queued_round {
-            outputs.push(self.play(presence, wall)?);
+            outputs.push(self.commit_round(presence, &timestamp_utc, false)?);
         }
         let rounds_played = u32::from(has_queued_round);
-        outputs.extend(self.fast_forward(presence, wall, rounds_played));
+        outputs.extend(self.fast_forward(presence, &timestamp_utc, rounds_played));
         Ok(outputs)
     }
 
-    /// Play the rounds `downtime_hours` of downtime earn, with no player present. A short
-    /// downtime plays one. The first round plays any intents still queued. Returns whether a
-    /// round committed a checkpoint.
-    pub fn play_idle(&mut self, wall: &str, downtime_hours: u64) -> Result<bool, Reason> {
-        let rounds = if downtime_hours == 0 {
+    /// Play the idle rounds due at `now_unix_secs`, with no player present, each with
+    /// `last_round_at` set to that time. None are due until `round_every_real_seconds` have passed since
+    /// `last_round_at`. Then a downtime under an hour plays one round, and a longer one the
+    /// rounds its whole hours earn. The first round plays any intents still queued.
+    pub fn play_if_due(&mut self, now_unix_secs: u64) -> Result<Vec<round::Output>, Reason> {
+        let last_round_unix_secs = timestamp::parse_utc(&self.world().last_round_at)?;
+        let elapsed_secs = now_unix_secs.saturating_sub(last_round_unix_secs);
+        if elapsed_secs < self.budget().round_every_real_seconds {
+            return Ok(Vec::new());
+        }
+        let downtime_hours = elapsed_secs / 3600;
+        let round_count = if downtime_hours == 0 {
             1
         } else {
             count_idle_rounds(self.budget(), downtime_hours)?.max(1)
         };
-        let empty = Presence::default();
-        let mut checkpoint_committed = false;
-        for _ in 0..rounds {
-            let output = self.commit_round(&empty, wall, false)?;
-            checkpoint_committed |= output.has_checkpoint();
-        }
-        Ok(checkpoint_committed)
+        let timestamp_utc = timestamp::format_utc(now_unix_secs);
+        let nobody = Presence::default();
+        (0..round_count)
+            .map(|_| self.commit_round(&nobody, &timestamp_utc, false))
+            .collect()
     }
 
     /// Keep playing while a present PC is still busy. It starts only when every
@@ -60,7 +71,7 @@ impl Session {
     fn fast_forward(
         &mut self,
         presence: &Presence,
-        wall: &str,
+        timestamp_utc: &str,
         mut rounds_played: u32,
     ) -> Vec<round::Output> {
         let max_rounds = self.budget().max_fastforward_rounds;
@@ -73,7 +84,7 @@ impl Session {
             && self.list_busy_states(presence).contains(&true)
             && self.queue.is_empty()
         {
-            match self.commit_round(presence, wall, true) {
+            match self.commit_round(presence, timestamp_utc, true) {
                 Ok(output) => outputs.push(output),
                 Err(reason) => {
                     let round_index = self.world().round_index + 1;
@@ -99,12 +110,13 @@ impl Session {
             .collect()
     }
 
-    /// Play the queue as `round::play` does and commit the round. `Ok` clears the queue. A failure
-    /// leaves the world and the queue as they were. Only this writes the session's world.
+    /// Play the queue as `round::play` does and commit the round, with `last_round_at` set to
+    /// `timestamp_utc`. `Ok` clears the queue. A failure leaves the world and the queue as they
+    /// were. Only this writes the session's world.
     fn commit_round(
         &mut self,
         presence: &Presence,
-        wall: &str,
+        timestamp_utc: &str,
         is_fast_forward: bool,
     ) -> Result<round::Output, Reason> {
         let root = self.root.clone();
@@ -116,7 +128,7 @@ impl Session {
             defs,
             &mut world,
             presence,
-            wall,
+            timestamp_utc,
             &self.queue,
             |round, time, queue| {
                 let (mut output, line_round) = record::run(round, time, queue, is_fast_forward);

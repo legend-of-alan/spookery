@@ -58,9 +58,11 @@ fn handle_verb(
     let (verb, target) = split_line(line);
     let nobody = spookery_engine::Presence::default();
     session.queue_player_verb(&nobody, &actor.into(), verb, target)?;
-    let stamp = session.world().last_round_at.clone();
     Ok(session
-        .commit_then_fast_forward(&nobody, &stamp)
+        .commit_then_fast_forward(
+            &nobody,
+            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
+        )
         .unwrap_or_else(|err| panic!("{line}: {err}")))
 }
 
