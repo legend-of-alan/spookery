@@ -1,9 +1,6 @@
 #[path = "host/connection.rs"]
 mod connection;
 
-#[path = "host/deadline.rs"]
-mod deadline;
-
 #[path = "host/journal.rs"]
 mod journal;
 
@@ -19,6 +16,9 @@ mod subprocess;
 #[path = "host/test_thread.rs"]
 mod test_thread;
 
+#[path = "host/wait.rs"]
+pub(crate) mod wait;
+
 use std::fs;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -30,7 +30,6 @@ use crate::support;
 use crate::World;
 
 pub(crate) use connection::*;
-pub(crate) use deadline::*;
 pub(crate) use journal::*;
 pub(crate) use mcp::*;
 pub(crate) use pc::*;
@@ -121,7 +120,7 @@ pub(crate) fn read_stdout(world: &World) -> String {
 }
 
 pub(crate) async fn wait_stdout(world: &World, want: &str, done: impl Fn(&str) -> bool) -> String {
-    deadline::wait_until(want, async || {
+    wait::until(want, async || {
         let text = read_stdout(world);
         if done(&text) {
             Ok(text)

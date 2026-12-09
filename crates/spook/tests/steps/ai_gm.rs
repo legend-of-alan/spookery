@@ -14,7 +14,7 @@ use spookery::http_model::{HttpModel, Settings, MODEL_CALL_TIMEOUT, RETRY_BACKOF
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 use super::scripted_gm::{
     read_tool_results, render_completion, start_ai_gm, stop_ai_gm, AiGm, ScriptedModel, StubLog,
     HOLD,
@@ -94,7 +94,7 @@ async fn the_gm_is_pointed_at_a_game_port(world: &mut World) {
         .spawn()
         .unwrap_or_else(|err| panic!("spawn ai-gm: {err}"));
     world.children.push(child);
-    host::wait_until(&format!("a dial on {addr}"), async || {
+    wait::until(&format!("a dial on {addr}"), async || {
         match listener.accept() {
             Ok(_) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => Err("no dial"),
@@ -149,9 +149,9 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     support::drain(ai_gm.stdout.take().unwrap(), Arc::clone(&ai_gm_stdout));
     support::drain(ai_gm.stderr.take().unwrap(), Arc::clone(&ai_gm_stderr));
     world.children.push(ai_gm);
-    host::wait_suffix(&ai_gm_stderr, 0, "listening").await;
+    wait::suffix(&ai_gm_stderr, 0, "listening").await;
     let mut play = super::process::spawn_play(&addr, "rowan", &[]);
-    host::wait_suffix(&play.stdout, 0, "Docks Shop").await;
+    wait::suffix(&play.stdout, 0, "Docks Shop").await;
     world.round_index_before = replay_world(&pack).round_index;
     let mut play_in = play.stdin.take().unwrap();
     writeln!(play_in, "say hello").unwrap();
@@ -162,11 +162,11 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     writeln!(play_in, "travel docks_street").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 2, 0).await;
-    host::wait_suffix(&play.stdout, offset, "You are in Docks Street.").await;
+    wait::suffix(&play.stdout, offset, "You are in Docks Street.").await;
     let offset = support::read_text(&play.stdout).len();
     writeln!(play_in, "look").unwrap();
     play_in.flush().unwrap();
-    host::wait_suffix(&play.stdout, offset, "Exits:").await;
+    wait::suffix(&play.stdout, offset, "Exits:").await;
     world.round_index_after_travel = replay_world(&pack).round_index;
     world.model_posts = stub_log.lock().unwrap().posts.clone();
     world.ai_gm_stdout = support::read_text(&ai_gm_stdout);
@@ -267,7 +267,7 @@ fn world_time_moved_one_round(world: &mut World) {
 
 #[then(expr = "the GM's own speech did not call the model")]
 async fn the_gms_own_speech_did_not_call_the_model(world: &mut World) {
-    let calls = host::wait_until("a model call that shows bye", async || {
+    let calls = wait::until("a model call that shows bye", async || {
         let calls = world.model.calls();
         let bye = calls.iter().position(|call| shows_observation(call, "bye"));
         bye.map(|bye| calls[..bye].to_vec()).ok_or(calls.len())
@@ -314,7 +314,7 @@ async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut Wo
     host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     host::send_player_line(world, "say hello", "\"kind\":\"say\"").await;
-    host::wait_until("the say's model call", async || match model.calls().len() {
+    wait::until("the say's model call", async || match model.calls().len() {
         1 => Ok(()),
         calls => Err(calls),
     })
@@ -398,7 +398,7 @@ async fn a_model_answers_401(world: &mut World) {
     let (pack, _) = queue_travel(world, "host-unauthorized").await;
     let (stub_port, stub_log) = start_model_stub([Reply::Status(401, UNAUTHORIZED_BODY)]);
     let gm = start_ai_gm(world, build_http_model(stub_port)).await;
-    host::wait_suffix(&gm.err, 0, "model call returned 401").await;
+    wait::suffix(&gm.err, 0, "model call returned 401").await;
     end_http_turn(world, gm, pack, stub_log).await;
 }
 
@@ -531,7 +531,7 @@ fn start_model_stub(
 
 /// Waits until the stub has read `posts` requests and seen `close_count` of their connections close.
 async fn wait_stub(stub_log: &Mutex<StubLog>, posts: usize, close_count: usize) {
-    host::wait_until(
+    wait::until(
         &format!("{posts} posts and {close_count} closes"),
         async || {
             let stub_log = stub_log.lock().unwrap();

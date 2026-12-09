@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use crate::World;
 
-use super::host::{self, PlayerClient};
+use super::host::{self, wait, PlayerClient};
 
 /// Opens a player connection and claims Rowan. `claim_token` keeps the token and `last_seq` the
 /// `seq` of the view that ends the welcome.
@@ -22,7 +22,7 @@ async fn a_player_holds_rowan(world: &mut World) {
     let id = connection.send("claim", json!({ "actor": "rowan" }));
     let reply = parse(&connection.wait_reply(&id).await);
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
-    let view = host::wait_suffix(&connection.text, 0, "\"kind\":\"view\"").await;
+    let view = wait::suffix(&connection.text, 0, "\"kind\":\"view\"").await;
     let view = parse(view.lines().last().unwrap_or_default());
     world.claim_token = reply["body"]["token"]
         .as_str()

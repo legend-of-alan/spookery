@@ -7,7 +7,7 @@ use cucumber::{given, then, when};
 use crate::support::{self, Process};
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 /// The start of the hello as raw mode prints it.
 const HELLO_JSON: &str = r#"{"body":{"kind":"hello""#;
@@ -158,7 +158,7 @@ fn spook_run_stops(world: &mut World) {
 #[then(expr = "the GM exits")]
 async fn the_gm_exits(world: &mut World) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    let status = host::wait_until("the gm to exit", async || {
+    let status = wait::until("the gm to exit", async || {
         let status = gm.child.try_wait().unwrap_or_else(|err| panic!("{err}"));
         status.ok_or("still running")
     })
@@ -207,7 +207,7 @@ fn the_gm_shows_no_protocol_json(world: &mut World) {
 #[then(expr = "world time advanced one live tick")]
 async fn world_time_advanced(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::wait_until("world_time 1085", async || {
+    wait::until("world_time 1085", async || {
         match replay_world(&pack).world_time {
             1085 => Ok(()),
             now => Err(now),
@@ -219,7 +219,7 @@ async fn world_time_advanced(world: &mut World) {
 #[then(expr = "the GM's stderr shows {string}")]
 async fn the_gm_stderr_shows(world: &mut World, text: String) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    host::wait_until(&text, async || {
+    wait::until(&text, async || {
         let stderr = support::read_text(&gm.stderr);
         if stderr.contains(&text) {
             return Ok(());

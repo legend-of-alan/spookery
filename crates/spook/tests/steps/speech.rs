@@ -9,7 +9,7 @@ use spookery_client::text;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 #[when(expr = "the player says {string}")]
 async fn the_player_says(world: &mut World, text: String) {
@@ -100,7 +100,7 @@ pub(super) async fn wait_for_line(
     line: &str,
 ) -> ServerMessage {
     let seen = host::find_player_client(world, actor).text();
-    host::wait_until(line, async || {
+    wait::until(line, async || {
         let added = support::read_text(seen)
             .get(offset..)
             .unwrap_or_default()

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use spookery_engine::testing::replay_world;
 
-use super::{deadline, find_live, find_live_mut, wait_suffix, Connection};
+use super::{find_live, find_live_mut, wait, Connection};
 use crate::support;
 use crate::World;
 
@@ -76,7 +76,7 @@ pub(crate) fn write_player_line(world: &mut World, line: &str) -> usize {
 /// follows them. One commit sends all its rounds before any player's view.
 pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64> {
     let text = find_first_player(world).text();
-    deadline::wait_until("a round and the view after it", async || {
+    wait::until("a round and the view after it", async || {
         let added = support::read_text(text)
             .get(offset..)
             .unwrap_or_default()
@@ -98,7 +98,7 @@ pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64
 }
 
 pub(crate) async fn wait_player_from(world: &World, offset: usize, needle: &str) -> String {
-    wait_suffix(find_first_player(world).text(), offset, needle).await
+    wait::suffix(find_first_player(world).text(), offset, needle).await
 }
 
 pub(crate) async fn wait_actor_from(
@@ -107,7 +107,7 @@ pub(crate) async fn wait_actor_from(
     offset: usize,
     needle: &str,
 ) -> String {
-    wait_suffix(find_player_client(world, actor_id).text(), offset, needle).await
+    wait::suffix(find_player_client(world, actor_id).text(), offset, needle).await
 }
 
 /// Waits until a player or the WebSocket GM hears the round that ends at
@@ -121,7 +121,7 @@ pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
         .map(PlayerClient::text)
         .chain(live.ws_gm.as_ref().map(|gm| &gm.text))
         .collect();
-    deadline::wait_until(
+    wait::until(
         &format!("the round at world_time {world_time}"),
         async || {
             let mut seen = String::new();
@@ -213,6 +213,6 @@ async fn connect_actor(port: u16, actor_id: &str) -> Connection {
         reply.contains("\"kind\":\"claimed\""),
         "{actor_id} was not claimed\n{reply}"
     );
-    wait_suffix(&connection.text, 0, "\"kind\":\"view\"").await;
+    wait::suffix(&connection.text, 0, "\"kind\":\"view\"").await;
     connection
 }

@@ -6,7 +6,7 @@ use crate::support;
 /// Calls `check` until it returns `Ok`. After `WAIT_LIMIT` it panics with `want` and
 /// the last `Err`, which says what was seen instead, printed as is. Between checks
 /// the task sleeps.
-pub(crate) async fn wait_until<T, Seen: std::fmt::Display>(
+pub(crate) async fn until<T, Seen: std::fmt::Display>(
     want: &str,
     mut check: impl AsyncFnMut() -> Result<T, Seen>,
 ) -> T {
@@ -20,8 +20,8 @@ pub(crate) async fn wait_until<T, Seen: std::fmt::Display>(
     }
 }
 
-pub(crate) async fn wait_suffix(slot: &Arc<Mutex<String>>, offset: usize, needle: &str) -> String {
-    wait_until(needle, async || {
+pub(crate) async fn suffix(slot: &Arc<Mutex<String>>, offset: usize, needle: &str) -> String {
+    until(needle, async || {
         let text = support::read_text(slot);
         let added = text.get(offset..).unwrap_or("").to_string();
         if added.contains(needle) {

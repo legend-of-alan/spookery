@@ -5,7 +5,7 @@ use std::fs;
 use cucumber::{given, then, when};
 use serde_json::Value;
 
-use super::host;
+use super::host::{self, wait};
 use super::process::{capture_play_stdout, spawn_play, wait_play, wait_play_until, write_play};
 use crate::support::edit_save;
 use crate::support::{self, read_text};
@@ -14,7 +14,7 @@ use crate::World;
 #[then(expr = "play's error shows {string} once")]
 async fn play_error_shows_once(world: &mut World, text: String) {
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
-    host::wait_until(&text, async || {
+    wait::until(&text, async || {
         let stderr = read_text(&play.stderr);
         match stderr.matches(&text).count() {
             0 => Err(stderr),

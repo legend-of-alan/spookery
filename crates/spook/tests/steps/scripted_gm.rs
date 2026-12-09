@@ -14,7 +14,7 @@ use spookery::ai_gm;
 use crate::support;
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 /// How long a paused model call waits on the AI GM's paused clock.
 pub(crate) const HOLD: Duration = Duration::from_secs(1);
@@ -72,7 +72,7 @@ impl ScriptedModel {
     /// Waits until the model was called once past its script: the turn that read the last
     /// scripted reply has asked again, and was told it is done.
     pub async fn wait_past_script(&self) -> Vec<Vec<model::Message>> {
-        host::wait_until("a model call past the script", async || {
+        wait::until("a model call past the script", async || {
             let script = self.script.lock().unwrap();
             if script.calls.len() > script.scripted {
                 Ok(script.calls.clone())
@@ -216,7 +216,7 @@ pub(crate) async fn start_ai_gm(world: &World, model: impl Model) -> AiGm {
         advance,
         thread,
     };
-    host::wait_suffix(&gm.err, 0, "listening").await;
+    wait::suffix(&gm.err, 0, "listening").await;
     gm
 }
 

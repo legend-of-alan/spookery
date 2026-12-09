@@ -4,7 +4,7 @@ use std::io::Write;
 
 use cucumber::{then, when};
 
-use super::host;
+use super::host::{self, wait};
 use crate::support;
 use crate::World;
 
@@ -55,7 +55,7 @@ pub(crate) async fn wait_until(
     ready: impl Fn(&str) -> bool,
     label: &str,
 ) -> String {
-    host::wait_until(label, async || {
+    wait::until(label, async || {
         let stdout = support::read_text(&process.stdout);
         if ready(&stdout) {
             return Ok(stdout);
