@@ -13,6 +13,7 @@ pub struct View {
     /// Where the viewer is, with the exits they see there. A walker's `position` is
     /// `path:<id>` and its name the path's.
     pub position: PlaceView,
+    /// The prose of the viewer's place, from its place page.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

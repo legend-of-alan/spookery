@@ -470,14 +470,14 @@ pub fn render_status(status: &HostStatus) -> String {
 
 /// What a commit changed, then each roll and dice line. The reply is the one place a GM sees
 /// this commit's rolls.
-fn render_commit(payload: &CommitPayload) -> String {
-    let mut lines = vec![if payload.changed_keys.is_empty() {
+fn render_commit(commit: &CommitPayload) -> String {
+    let mut lines = vec![if commit.changed_keys.is_empty() {
         "Nothing changed.".to_string()
     } else {
-        format!("Changed:\n{}", payload.changed_keys.join("\n"))
+        format!("Changed:\n{}", commit.changed_keys.join("\n"))
     }];
-    lines.extend(payload.rolls.iter().map(render_roll));
-    lines.extend(payload.dice.iter().map(|line| format!("dice {line}")));
+    lines.extend(commit.rolls.iter().map(render_roll));
+    lines.extend(commit.dice.iter().map(|line| format!("dice {line}")));
     lines.join("\n")
 }
 
@@ -509,7 +509,7 @@ pub fn render_gm(payload: &HostPayload) -> String {
         }
         HostPayload::Status(status) => render_status(status),
         HostPayload::View(view) => render_view(view),
-        HostPayload::Committed(payload) => render_commit(payload),
+        HostPayload::Committed(commit) => render_commit(commit),
         HostPayload::Hello { .. }
         | HostPayload::Claimed { .. }
         | HostPayload::Released

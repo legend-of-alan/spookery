@@ -622,8 +622,8 @@ mod tests {
             {
                 commands = listed.clone();
             }
-            if let HostPayload::View(payload) = &message.payload {
-                view = Some((**payload).clone());
+            if let HostPayload::View(new_view) = &message.payload {
+                view = Some((**new_view).clone());
             }
             screen.show(&message);
             if matches!(message.payload, HostPayload::Hello { .. }) {

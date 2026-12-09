@@ -64,7 +64,7 @@ impl ClientState {
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
     /// a queued verb joins the queued verbs and starts a turn, a round empties them, and
     /// presence names the actors present.
-    pub(crate) fn record_server_message(&mut self, message: &HostMessage) {
+    pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
             HostPayload::Say(speech) if matches!(speech.from, Speaker::Player(_)) => {

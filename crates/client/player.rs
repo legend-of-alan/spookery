@@ -51,8 +51,8 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
         let unsent = tokio::select! {
             message = connection.recv() => match message {
                 Some(Ok(message)) => {
-                    if let HostPayload::View(payload) = &message.payload {
-                        view = (**payload).clone();
+                    if let HostPayload::View(new_view) = &message.payload {
+                        view = (**new_view).clone();
                     }
                     terminal.show(&message, Some(&view))?;
                     continue;
@@ -158,14 +158,14 @@ async fn claim_pc(
             };
             let messages = std::iter::once(&host_message).chain(missed_messages);
             for message in messages {
-                if let HostPayload::View(payload) = &message.payload {
-                    view = Some((**payload).clone());
+                if let HostPayload::View(new_view) = &message.payload {
+                    view = Some((**new_view).clone());
                 }
                 terminal.show(message, view.as_ref())?;
             }
             match host_message.payload {
                 HostPayload::Claimed { token, .. } => reconnect_token = token,
-                HostPayload::View(payload) => return Ok((*payload, reconnect_token)),
+                HostPayload::View(new_view) => return Ok((*new_view, reconnect_token)),
                 _ => {}
             }
         }

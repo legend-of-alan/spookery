@@ -109,8 +109,8 @@ impl Stream for EventStream {
         let Some(bytes) = ready!(self.messages_rx.poll_message(cx)) else {
             return Poll::Ready(None);
         };
-        let payload = serde_json::from_slice(&bytes).expect("the host queues JSON");
-        let note = CustomNotification::new("spook/event", Some(payload));
+        let params = serde_json::from_slice(&bytes).expect("the host queues JSON");
+        let note = CustomNotification::new("spook/event", Some(params));
         let message =
             ServerJsonRpcMessage::notification(ServerNotification::CustomNotification(note));
         Poll::Ready(Some(ServerSseMessage::from_message(message)))

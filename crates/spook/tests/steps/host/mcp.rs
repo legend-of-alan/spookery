@@ -58,11 +58,11 @@ async fn send_tool_call(
     for event in gm.drain_events() {
         push_line(gm_text, &build_event_line(&event));
     }
-    let payload = json!(protocol::ToolResult { messages });
+    let tool_result = json!(protocol::ToolResult { messages });
     let raw = serde_json::json!({
         "jsonrpc": "2.0",
         "id": id,
-        "result": { "structuredContent": payload }
+        "result": { "structuredContent": tool_result }
     })
     .to_string();
     push_line(gm_text, &raw);

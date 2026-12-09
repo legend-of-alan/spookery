@@ -35,8 +35,8 @@ pub type ClientMessage = Message<ClientPayload>; // repeats module: re-exported 
 /// Sent from the host to a client.
 pub type HostMessage = Message<HostPayload>; // repeats module: re-exported at the crate root
 
-/// One command, named by `kind`, and its arguments. Each command reads `args` as its own
-/// argument type.
+/// Sent from a client to the host: one command, named by `kind`, and its arguments. Each
+/// command reads `args` as its own argument type.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -64,7 +64,7 @@ impl ClientMessage {
     }
 }
 
-/// What the host sends. A client ignores a kind or a field it does not know.
+/// Sent from the host to a client. A client ignores a kind or a field it does not know.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -312,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn a_client_body_is_a_kind_and_its_args() {
+    fn a_client_payload_is_a_kind_and_its_args() {
         let message: ClientMessage = serde_json::from_str(
             r#"{"id":"c8","payload":{"kind":"travel","args":{"target":"x"}}}"#,
         )

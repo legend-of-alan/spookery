@@ -57,7 +57,7 @@ Feature: Coding agents reach the GM
     Given a docks session
     When a human GM connects on the game port
     And a coding agent tries to connect at that MCP endpoint
-    Then the agent is told the GM role is taken
+    Then the event stream is refused with "GM_TAKEN"
     When the human GM leaves
     Then a coding agent can connect at that MCP endpoint
 

@@ -33,7 +33,7 @@
   ],
   "$defs": {
     "HostPayload": {
-      "description": "What the host sends. A client ignores a kind or a field it does not know.",
+      "description": "Sent from the host to a client. A client ignores a kind or a field it does not know.",
       "oneOf": [
         {
           "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id.",
@@ -880,6 +880,7 @@
           "$ref": "#/$defs/PlaceView"
         },
         "description": {
+          "description": "The prose of the viewer's place, from its place page.",
           "type": "string"
         },
         "actor_names": {

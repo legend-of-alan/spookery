@@ -20,6 +20,7 @@ pub struct View {
     pub viewer_id: ActorId,
     /// Where the viewer is, with the exits they see there.
     pub place: PlaceView,
+    /// The prose of the viewer's place, from its place page.
     pub description: String,
     pub visible_actor_ids: Vec<ActorId>,
     pub actor_names: Vec<String>,

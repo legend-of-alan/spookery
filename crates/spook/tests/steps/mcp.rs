@@ -81,15 +81,6 @@ fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
     world.event_stream_text = session.open_event_stream();
 }
 
-#[then(expr = "the agent is told the GM role is taken")]
-fn the_agent_is_told_the_gm_role_is_taken(world: &mut World) {
-    assert!(
-        world.event_stream_text.contains("GM_TAKEN"),
-        "refusal:\n{}",
-        world.event_stream_text
-    );
-}
-
 #[when(expr = "the human GM leaves")]
 fn the_human_gm_leaves(world: &mut World) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));

@@ -92,7 +92,7 @@ pub async fn run<M: Model, Conn: Connection>(
                 }
             }
             None => match agent.connection.recv().await {
-                Some(Ok(message)) => agent.state().record_server_message(&message),
+                Some(Ok(message)) => agent.state().record_message(&message),
                 Some(Err(err)) => return Err(Error::Connection(err)),
                 None => return Ok(()),
             },
@@ -149,7 +149,7 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
                     return Err(lost());
                 }
             };
-            self.state().record_server_message(&message);
+            self.state().record_message(&message);
             if message.reply_to.as_deref() == Some(id.as_str()) {
                 self.in_flight.lock().expect("in flight").take();
                 return Ok(message.payload);

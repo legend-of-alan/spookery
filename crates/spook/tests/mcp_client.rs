@@ -110,10 +110,10 @@ impl GmClient {
         while let Ok(item) = self.rx.try_recv() {
             self.buffered.push_back(item);
         }
-        let payload = result.structured_content.unwrap_or(Value::Null);
-        serde_json::from_value::<ToolResult>(payload.clone())
+        let structured_content = result.structured_content.unwrap_or(Value::Null);
+        serde_json::from_value::<ToolResult>(structured_content.clone())
             .map(|result| result.messages)
-            .map_err(|_| format!("{command} result: {payload}"))
+            .map_err(|_| format!("{command} result: {structured_content}"))
     }
 
     /// Events read while waiting for the latest tool result, in arrival order.
