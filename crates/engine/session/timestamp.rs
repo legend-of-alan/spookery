@@ -1,29 +1,28 @@
-//! The text form of `last_round_at`: a UTC time as the 20 characters `YYYY-MM-DDTHH:MM:SSZ`,
-//! read and written as seconds since the Unix epoch.
+//! The text form of `last_round_at`: a UTC time in RFC 3339 as the 20 characters
+//! `YYYY-MM-DDTHH:MM:SSZ`, read and written as seconds since the Unix epoch.
 
-use chrono::{DateTime, NaiveDateTime};
+use chrono::{DateTime, SecondsFormat};
 
 use crate::Reason;
 
-const FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
-
 /// The seconds since the Unix epoch that `text` names. `SCHEMA` when it is not 20 characters
-/// in `FORMAT`, or names a time before the epoch.
+/// of RFC 3339, so an offset or fractional seconds are refused, or names a time before the epoch.
 pub(crate) fn parse_utc(text: &str) -> Result<u64, Reason> {
     if text.len() != 20 {
         return Err(Reason::Schema);
     }
-    let date_time = NaiveDateTime::parse_from_str(text, FORMAT).map_err(|_| Reason::Schema)?;
-    u64::try_from(date_time.and_utc().timestamp()).map_err(|_| Reason::Schema)
+    let date_time = DateTime::parse_from_rfc3339(text).map_err(|_| Reason::Schema)?;
+    u64::try_from(date_time.timestamp()).map_err(|_| Reason::Schema)
 }
 
-/// `unix_secs` in `FORMAT`. `OUT_OF_RANGE` when it is past the last time chrono can write.
+/// `unix_secs` in RFC 3339 with whole seconds and `Z`. `OUT_OF_RANGE` when it is past the last
+/// time chrono can write.
 pub(crate) fn format_utc(unix_secs: u64) -> Result<String, Reason> {
     let date_time = i64::try_from(unix_secs)
         .ok()
         .and_then(|secs| DateTime::from_timestamp(secs, 0))
         .ok_or(Reason::OutOfRange)?;
-    Ok(date_time.format(FORMAT).to_string())
+    Ok(date_time.to_rfc3339_opts(SecondsFormat::Secs, true))
 }
 
 #[cfg(test)]
