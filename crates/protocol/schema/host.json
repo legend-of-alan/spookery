@@ -878,7 +878,7 @@
           "description": "Where the viewer is, with the exits they see there. A walker's `position` is\n`path:<id>` and its name the path's.",
           "$ref": "#/$defs/PlaceView"
         },
-        "body": {
+        "description": {
           "type": "string"
         },
         "actor_names": {

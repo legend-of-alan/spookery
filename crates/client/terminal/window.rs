@@ -343,7 +343,7 @@ impl Screen {
             let line = Line::from(vec![marker, name.add_modifier(Modifier::BOLD)]);
             self.transcript.push(line);
         }
-        self.push_text(view.body.trim(), PARCHMENT);
+        self.push_text(view.description.trim(), PARCHMENT);
     }
 
     /// The speaker's label in their color, then what they said.

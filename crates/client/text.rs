@@ -182,7 +182,7 @@ pub fn render_view(view: &protocol::View) -> String {
     let protocol::View {
         viewer_id,
         position,
-        body,
+        description,
         actor_names: _,
         busy,
         visible_actors,
@@ -202,7 +202,7 @@ pub fn render_view(view: &protocol::View) -> String {
     if !busy.is_empty() {
         sections.push(busy.clone());
     }
-    let prose = body.trim();
+    let prose = description.trim();
     if !prose.is_empty() {
         sections.push(prose.to_string());
     }

@@ -76,7 +76,7 @@ pub(super) fn build_view(view: &engine::View) -> HostPayload {
     HostPayload::View(Box::new(protocol::View {
         viewer_id: view.viewer_id.to_string(),
         position: view.place.clone(),
-        body: view.place_prose.clone(),
+        description: view.description.clone(),
         actor_names: view.actor_names.clone(),
         busy: view.busy.clone(),
         visible_actors: view

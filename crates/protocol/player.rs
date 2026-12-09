@@ -14,7 +14,7 @@ pub struct View {
     /// `path:<id>` and its name the path's.
     pub position: PlaceView,
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub body: String,
+    pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actor_names: Vec<String>,
     /// What keeps the viewer busy and until when, such as `on the stairs until tick 1300`.
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn a_view_keeps_the_scene_after_the_position() {
-        let payload = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"body":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+        let payload = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
         let view: HostPayload = serde_json::from_str(payload).unwrap();
         assert_eq!(serde_json::to_string(&view).unwrap(), payload);
     }
