@@ -55,6 +55,8 @@ pub struct World {
     pub pack_files_before: Vec<(PathBuf, Vec<u8>)>,
     /// Why the engine refused the scenario's perceive, if it did.
     pub perceive_refusal: Option<spookery_engine::Reason>,
+    /// Why the engine refused the GM's queue, if it did.
+    pub gm_queue_refusal: Option<spookery_engine::Reason>,
     /// Each mark Rowan played at Mira and what its round left.
     pub mark_rounds: Vec<rolls::MarkRound>,
     pub summary_lines: Vec<String>,

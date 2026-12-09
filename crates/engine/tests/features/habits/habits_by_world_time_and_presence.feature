@@ -31,6 +31,16 @@ Feature: Habits by world time and presence
     Then the shop holds 8 lamp oil
     And the notes left are "note_ledger_short note_mira_door"
 
+  Scenario: A GM intent whose id equals a habit's is refused when queued, and the other players' moves still land
+    Given Mira's restock habit runs in the next round
+    And Rowan has queued a verb
+    When the GM queues an intent whose id is that habit's id for the next round
+    Then the GM's queue is refused SCHEMA
+    And the GM intent is not queued
+    When the round plays
+    Then Rowan's verb lands
+    And Mira's restock runs
+
   Scenario: A queued door note for Rowan sorts ahead of an unclaimed wait
     When the GM queues the door note ahead of a wait
     Then the door note is addressed to rowan

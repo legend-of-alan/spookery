@@ -11,11 +11,11 @@ use spookery_engine::testing::{
     self as support, match_save_to_pack, play_empty_round, read_act, replay_world, resume,
     write_save,
 };
-use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save};
+use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save, Source};
 
 use super::pack_copy::{read_files, write_text};
-use super::round_play::{build_intent, count_lamp_oil, run_queued};
-use crate::{build_rowan_presence, World};
+use super::round_play::{build_intent, count_lamp_oil, list_refusals, run_queued};
+use crate::{build_rowan_presence, World, Writer};
 
 fn build_door_note() -> Note {
     Note {
@@ -216,6 +216,92 @@ fn the_gm_queues_miras_restock(world: &mut World) {
         .unwrap();
     drop(session);
     world.pack = Some(pack);
+}
+
+/// A docks copy at shop hours with the door note left and Rowan on the street, so Mira's
+/// restock is the habit she runs in the next round, held open by a writer.
+#[given(expr = "Mira's restock habit runs in the next round")]
+fn miras_restock_runs_in_the_next_round(world: &mut World) {
+    let pack = copy_shop_hours_pack("habit-id", |writer| {
+        set_position(writer, "rowan", "docks_street");
+    });
+    world.writer = Some(Writer {
+        session: resume(&pack),
+    });
+    world.pack = Some(pack);
+}
+
+#[given(expr = "Rowan has queued a verb")]
+fn rowan_has_queued_a_verb(world: &mut World) {
+    let session = &mut world.writer.as_mut().expect("a writer").session;
+    session
+        .queue_player_verb(&build_rowan_presence(), &"rowan".into(), "wait", None)
+        .unwrap_or_else(|refusal| panic!("wait: {refusal:?}"));
+}
+
+#[when(expr = "the GM queues an intent whose id is that habit's id for the next round")]
+fn the_gm_queues_the_habits_id(world: &mut World) {
+    let session = &mut world.writer.as_mut().expect("a writer").session;
+    let ecs_world = session.world();
+    let next_round_index = ecs_world.round_index + 1;
+    let habit_id = support::build_habit_id(
+        &ecs_world.world_id,
+        next_round_index,
+        "mira",
+        "restock_lamp_oil",
+    );
+    let spec = spookery_protocol::QueueArgs {
+        id: Some(habit_id),
+        round_index: None,
+        actor_id: Some("bram".to_string()),
+        verb_id: Some("wait".to_string()),
+        target: None,
+        message_to: None,
+        rationale_code: String::new(),
+    };
+    world.gm_queue_refusal = session
+        .queue_gm_intent(&build_rowan_presence(), spec, || {
+            panic!("the GM chose the id")
+        })
+        .err();
+}
+
+#[then(expr = "the GM's queue is refused {word}")]
+fn the_gms_queue_is_refused(world: &mut World, code: String) {
+    let refused_code = world
+        .gm_queue_refusal
+        .as_ref()
+        .map(|reason| reason.as_str());
+    assert_eq!(refused_code, Some(code.as_str()));
+}
+
+#[then(expr = "the GM intent is not queued")]
+fn the_gm_intent_is_not_queued(world: &mut World) {
+    let session = &world.writer.as_ref().expect("a writer").session;
+    let sources = session.queued_intents().iter().map(|intent| intent.source);
+    assert_eq!(sources.collect::<Vec<_>>(), [Source::Player]);
+}
+
+#[when(expr = "the round plays")]
+fn the_round_plays(world: &mut World) {
+    let mut session = world.writer.take().expect("a writer").session;
+    let last_round_at = session.world().last_round_at.clone();
+    let output = session
+        .play(&build_rowan_presence(), &last_round_at)
+        .unwrap_or_else(|err| panic!("round: {err}"));
+    world.refusals = list_refusals(&output.reports);
+}
+
+#[then(expr = "Rowan's verb lands")]
+fn rowans_verb_lands(world: &mut World) {
+    assert_eq!(world.refusals, "");
+    let ecs_world = replay_world(world.pack());
+    assert_eq!(read_act(&ecs_world, "rowan").last_act_round, 1);
+}
+
+#[then(expr = "Mira's restock runs")]
+fn miras_restock_runs(world: &mut World) {
+    assert_eq!(count_lamp_oil(&replay_world(world.pack())), 8);
 }
 
 /// With room for one intent, the GM queues Bram's wait and then Mira's door note.

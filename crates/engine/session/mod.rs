@@ -212,7 +212,7 @@ impl<Lock> Session<Lock> {
     }
 
     /// Pick the GM's intent's rule, admit it with `presence` in the session, then queue it. A refusal
-    /// is its code.
+    /// is its code. An id already queued, or one a habit of the next round would take, is `SCHEMA`.
     pub fn queue_gm_intent(
         &mut self,
         presence: &Presence,
@@ -240,17 +240,17 @@ impl<Lock> Session<Lock> {
             Some(_) => return Err(Reason::Schema),
             None => new_id()?,
         };
-        if self.queue.iter().any(|intent| intent.id == id) {
+        let next_round_index = world.round_index.checked_add(1).ok_or(Reason::Schema)?;
+        let is_habit_id = defs.cast.keys().any(|npc_id| {
+            let habits = defs.rules.list_habits(npc_id);
+            habits.iter().any(|rule| {
+                Intent::habit(&world.world_id, next_round_index, npc_id, &rule.local_id).id == id
+            })
+        });
+        if is_habit_id || self.queue.iter().any(|intent| intent.id == id) {
             return Err(Reason::Schema);
         }
-        let round_index = match spec.round_index {
-            Some(index) => index,
-            None => self
-                .world()
-                .round_index
-                .checked_add(1)
-                .ok_or(Reason::Schema)?,
-        };
+        let round_index = spec.round_index.unwrap_or(next_round_index);
         let args = intent::Args {
             message_to: spec
                 .message_to
