@@ -580,7 +580,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v13.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v14.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)

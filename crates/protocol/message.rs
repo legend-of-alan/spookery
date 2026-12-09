@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// The wire version the hello announces.
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 
 /// One message on a connection's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
@@ -387,7 +387,7 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"payload":{"kind":"hello","version":13,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"payload":{"kind":"hello","version":14,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

@@ -404,9 +404,9 @@ A refusal names one code, and the refused change is not kept.
 there, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
 pass below zero from a count above zero, and the rest of that rule is not kept.
 `NOT_A_WEAPON` is wielding an item that is not a weapon. `UNKNOWN_VERB` is a
-verb the actor does not have. `SESSION_FULL` is a fourth player or a second GM.
-`PC_TAKEN` is a claim for a character another claim holds, even one whose
-connection dropped. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
+verb the actor does not have. `SESSION_FULL` is a fourth player, and `GM_TAKEN`
+a second GM. `PC_TAKEN` is a claim for a character another claim holds, even
+one whose connection dropped. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
 `UNKNOWN_ID` is a claim by a token no claim holds. `LINE_TOO_LONG`
 is a message over 8 KiB, and the connection stays up. `SCHEMA` is a command the
 hello did not list. `NOT_IN_SPEC` is a full rule id used as a verb, an address

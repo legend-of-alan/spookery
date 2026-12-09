@@ -1,4 +1,4 @@
-//! `crates/protocol/sessions/v13.jsonl`, a session recorded against wire version 13, replayed
+//! `crates/protocol/sessions/v14.jsonl`, a session recorded against wire version 14, replayed
 //! against this build. Each line is one message a connection sent or got. A connection's id is
 //! its endpoint, `gm` or `player:<actor>`, and it connects at its first line. The connections
 //! send theirs in order, each after the reply to the one before, and every message a
@@ -17,7 +17,7 @@ use super::host::{self, wait};
 
 #[given(expr = "a session recorded against this wire version")]
 fn a_session_at_this_wire_version(world: &mut World) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/v13.jsonl");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/v14.jsonl");
     let text =
         std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
     world.recorded = parse_lines(&text);

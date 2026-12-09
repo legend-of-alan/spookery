@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`host.json`](../crates/protocol/schema/host.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v13.jsonl`](../crates/protocol/sessions/v13.jsonl), a player and a GM recorded against version 13. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`v14.jsonl`](../crates/protocol/sessions/v14.jsonl), a player and a GM recorded against version 14. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -46,15 +46,15 @@ The host speaks first, with `version`, the `commands` this connection may send, 
 
 <!-- example: player-hello -->
 ```json
-{"payload":{"kind":"hello","version":13,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
+{"payload":{"kind":"hello","version":14,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
 ```
 
 <!-- example: gm-hello -->
 ```json
-{"payload":{"kind":"hello","version":13,"commands":["status","perceive","queue","say","commit","release"]}}
+{"payload":{"kind":"hello","version":14,"commands":["status","perceive","queue","say","commit","release"]}}
 ```
 
-One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` gets one `refused` with `SESSION_FULL`, and the connection closes.
+One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` gets one `refused` with `GM_TAKEN`, and the connection closes.
 
 ## Commands
 
@@ -506,9 +506,9 @@ An `initialize` opens a session and is never refused, even when the GM role is c
 
 The session's `GET /mcp` event stream claims the GM role, and its first event is the hello. Call a command only after the hello: a session with no event stream holds no claim, so its tool calls are `NOT_IN_SPEC`. Hold that one stream open: the claim is released when it closes, when a DELETE names the session, or on `release`. A GET while the GM role is claimed, or a second GET for a session that already has its stream, is refused on that stream as its only event, and nothing else closes:
 
-<!-- example: mcp-session-full -->
+<!-- example: mcp-gm-taken -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"seq":30,"payload":{"kind":"refused","code":"SESSION_FULL"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"seq":30,"payload":{"kind":"refused","code":"GM_TAKEN"}}}
 ```
 
 ## Coding agent clients
@@ -610,7 +610,8 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 
 | Code | What the client should do |
 |---|---|
-| `SESSION_FULL` | Stop. Three PCs are claimed, or the GM role is. Try again only after a claim is released. |
+| `SESSION_FULL` | Stop. Three PCs are claimed. Try again only after a claim is released. |
+| `GM_TAKEN` | Stop. Another GM holds the GM role. Try again only after it is released. |
 | `PC_TAKEN` | That PC is held. Claim another. |
 | `CHOOSE_PC` | Claim one of the PCs in the hello's `open`. An empty `open` means none is free. |
 | `SCHEMA` | Fix the message: its shape, its command, or its arguments. |
@@ -665,5 +666,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 11 broke version 10 once, on purpose, so the wire drops a code that nothing raises: `UNKNOWN_EFFECT`, which only a journal effect the engine does not run could raise, and the journal stores no effects. There is no alias for it. The session recorded against version 10 was replaced by one recorded against version 11, which differs only in the hello's `version`.
 - Version 12 broke version 11 once, on purpose, so the wire says claim, role, scope and position, not seat, owner or place: `SEAT_TAKEN` became `PC_TAKEN`, the `SESSION_EMPTY` sentence "Nobody is seated." became "No player is in the session.", a `help` command's `owner` became `scope`, a `status` cast entry's `control_type` `pc_template` became `pc`, and a `view`'s `place` became `position`. It also names a change version 11 made without a bump: the changed key `actor_place <id>` became `actor_position <id>`. There is no alias for an old value, key or code. The session recorded against version 11 was replaced by one recorded against version 12, whose lines name their `connection`, not their `seat`.
 - Version 13 broke version 12 once, on purpose, so the wire names what a rule's `show` sends as text: the body `lines` became `text`. Its `text` field did not change. There is no alias for the old kind. The session recorded against version 12 was replaced by one recorded against version 13.
+- Version 14 broke version 13 once, on purpose, so the wire says payload and description, as the glossary does: every message's `body` became `payload`, a `view`'s `body` became `description`, the published `server.json` became `host.json`, and a GM refused because another GM holds the GM role gets the new `GM_TAKEN`, not `SESSION_FULL`. There is no alias for an old key or code. The session recorded against version 13 was replaced by one recorded against version 14.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.
