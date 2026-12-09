@@ -12,6 +12,8 @@ mod map;
 mod pack_copy;
 #[path = "steps/pc_verbs.rs"]
 mod pc_verbs;
+#[path = "steps/query.rs"]
+mod query;
 #[path = "steps/read_lock.rs"]
 mod read_lock;
 #[path = "steps/rolls.rs"]
