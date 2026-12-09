@@ -14,7 +14,7 @@ use tungstenite::Message;
 use crate::World;
 
 use super::cli::run_play_picking;
-use super::host;
+use super::host::{self, wait};
 
 #[when(expr = "a second player connects")]
 async fn a_second_player_connects(world: &mut World) {
@@ -310,7 +310,7 @@ async fn the_shop_player_speaks_to_the_place(world: &mut World) {
     });
     let id = rowan.send("say", say);
     rowan.wait_reply(&id).await;
-    host::poll_until("harbormouse to hear the speech in the place", async || {
+    wait::until("harbormouse to hear the speech in the place", async || {
         let heard = host::read_actor_text(world, "harbormouse");
         if heard.contains("the blue rope is tied") {
             Ok(())

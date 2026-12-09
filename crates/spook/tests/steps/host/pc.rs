@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use spookery_engine::testing::replay_world;
 
-use super::{find_live, find_live_mut, poll_until, wait_suffix, Connection};
+use super::{find_live, find_live_mut, wait, Connection};
 use crate::support;
 use crate::World;
 
@@ -52,17 +52,17 @@ pub(crate) fn read_player_text(world: &World) -> String {
 }
 
 /// Sends one typed line from the first player and waits for its reply. Returns the
-/// text offset before the line and the text added through `needle`.
+/// text offset before the line and the text added through `pattern`.
 pub(crate) async fn send_player_line(
     world: &mut World,
     line: &str,
-    needle: &str,
+    pattern: &str,
 ) -> (usize, String) {
     let actor_id = find_first_player(world).actor_id.clone();
     let offset = read_player_text_offset(world);
     (
         offset,
-        send_actor_line(world, &actor_id, line, needle).await,
+        send_actor_line(world, &actor_id, line, pattern).await,
     )
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn write_player_line(world: &mut World, line: &str) -> usize {
 /// follows them. One commit sends all its rounds before any player's view.
 pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64> {
     let text = find_first_player(world).text();
-    poll_until("a round and the view after it", async || {
+    wait::until("a round and the view after it", async || {
         let added = support::read_text(text)
             .get(offset..)
             .unwrap_or_default()
@@ -97,17 +97,17 @@ pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64
     .await
 }
 
-pub(crate) async fn wait_player_from(world: &World, offset: usize, needle: &str) -> String {
-    wait_suffix(find_first_player(world).text(), offset, needle).await
+pub(crate) async fn wait_player_from(world: &World, offset: usize, pattern: &str) -> String {
+    wait::text_after(find_first_player(world).text(), offset, pattern).await
 }
 
 pub(crate) async fn wait_actor_from(
     world: &World,
     actor_id: &str,
     offset: usize,
-    needle: &str,
+    pattern: &str,
 ) -> String {
-    wait_suffix(find_player_client(world, actor_id).text(), offset, needle).await
+    wait::text_after(find_player_client(world, actor_id).text(), offset, pattern).await
 }
 
 /// Waits until a player or the WebSocket GM hears the round that ends at
@@ -121,7 +121,7 @@ pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
         .map(PlayerClient::text)
         .chain(live.ws_gm.as_ref().map(|gm| &gm.text))
         .collect();
-    poll_until(
+    wait::until(
         &format!("the round at world_time {world_time}"),
         async || {
             let mut seen = String::new();
@@ -154,20 +154,20 @@ pub(crate) fn read_actor_text(world: &World, actor_id: &str) -> String {
     support::read_text(find_player_client(world, actor_id).text())
 }
 
-/// Sends one typed line from `actor_id`, waits for its reply, then for `needle` after the
+/// Sends one typed line from `actor_id`, waits for its reply, then for `pattern` after the
 /// offset. Returns the text added since the offset.
 pub(crate) async fn send_actor_line(
     world: &mut World,
     actor_id: &str,
     line: &str,
-    needle: &str,
+    pattern: &str,
 ) -> String {
     let player = find_player_client(world, actor_id);
     let offset = player.connection.text_offset();
     let (command, args) = parse_command(line);
     let id = player.connection.send(command, args);
     player.connection.wait_reply(&id).await;
-    wait_actor_from(world, actor_id, offset, needle).await
+    wait_actor_from(world, actor_id, offset, pattern).await
 }
 
 /// Sends one typed line from `actor_id` and returns the text offset before it.
@@ -213,6 +213,6 @@ async fn connect_actor(port: u16, actor_id: &str) -> Connection {
         reply.contains("\"kind\":\"claimed\""),
         "{actor_id} was not claimed\n{reply}"
     );
-    wait_suffix(&connection.text, 0, "\"kind\":\"view\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"view\"").await;
     connection
 }

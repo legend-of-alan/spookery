@@ -13,7 +13,7 @@ use spookery_engine::testing::{read_act, replay_world};
 use crate::support::copy_pack;
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 use super::scripted_gm::{read_tool_results, start_ai_gm};
 
 /// graph-flow's default task timeout, which the turn graph keeps.
@@ -257,7 +257,7 @@ async fn the_player_saw_mira_say_hello(world: &mut World) {
 
 #[then(expr = "the model's next call shows Mira's \"hello\" from npc:mira")]
 async fn the_next_call_shows_miras_hello(world: &mut World) {
-    host::poll_until(
+    wait::until(
         "Mira's hello from npc:mira on the model's next call",
         async || {
             let calls = world.model.calls();
@@ -338,7 +338,7 @@ async fn the_player_sees_the_narration(world: &mut World) {
 async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
     let warning = format!("model call limit: the GM turn stopped after {count} model calls");
-    host::wait_suffix(&gm.err, 0, &warning).await;
+    wait::text_after(&gm.err, 0, &warning).await;
 }
 
 #[then(expr = "the scripted model is called for that say")]

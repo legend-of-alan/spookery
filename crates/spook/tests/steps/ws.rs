@@ -7,14 +7,14 @@ use tungstenite::Message;
 use crate::support;
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 #[when(expr = "a player connects to the game port")]
 async fn a_player_connects_to_the_game_port(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
-    host::wait_suffix(&connection.text, 0, "\"kind\":\"hello\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"hello\"").await;
     world.last_reply = support::read_text(&connection.text);
     host::find_live_mut(world).unclaimed = Some(connection);
 }
@@ -51,7 +51,7 @@ fn it_sends(world: &mut World, text: String) {
 async fn it_gets(world: &mut World, text: String) {
     let want: Value = serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}: {text}"));
     let connection = expect_unclaimed_connection(world);
-    let got = host::wait_suffix(&connection.text, world.player_text_offset, "\n").await;
+    let got = wait::text_after(&connection.text, world.player_text_offset, "\n").await;
     let got: Value = serde_json::from_str(got.lines().next().unwrap_or_default())
         .unwrap_or_else(|err| panic!("{err}: {got}"));
     assert_eq!(got, want);
@@ -60,14 +60,14 @@ async fn it_gets(world: &mut World, text: String) {
 #[when(expr = "a GM connects on the game port")]
 async fn a_gm_connects_on_the_game_port(world: &mut World) {
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "gm").await;
-    host::wait_suffix(&connection.text, 0, "\"kind\":\"hello\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"hello\"").await;
     host::find_live_mut(world).ws_gm = Some(connection);
 }
 
 #[when(expr = "a second GM connects on the game port")]
 async fn a_second_gm_connects(world: &mut World) {
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "gm").await;
-    world.last_reply = host::wait_suffix(&connection.text, 0, "\"kind\":\"refused\"").await;
+    world.last_reply = wait::text_after(&connection.text, 0, "\"kind\":\"refused\"").await;
     connection.wait_closed().await;
 }
 
@@ -82,7 +82,7 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
         .unwrap_or_else(|| panic!("no queued reply\n{}", host::read_player_text(world)));
     assert!(player.get("reply_to").is_some(), "{player}");
     let gm = expect_gm_connection(world);
-    let heard = host::wait_suffix(&gm.text, 0, "\"kind\":\"queued\"").await;
+    let heard = wait::text_after(&gm.text, 0, "\"kind\":\"queued\"").await;
     let heard = queued(&heard).unwrap_or_else(|| panic!("{heard}"));
     assert_eq!(heard["body"]["actor"], "rowan", "{heard}");
     assert_eq!(heard["seq"], player["seq"], "{heard}\n{player}");

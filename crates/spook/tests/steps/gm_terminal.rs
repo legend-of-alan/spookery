@@ -7,7 +7,7 @@ use cucumber::{given, then, when};
 use crate::support::{self, Process};
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 /// The start of the hello as raw mode prints it.
 const HELLO_JSON: &str = r#"{"body":{"kind":"hello""#;
@@ -127,7 +127,7 @@ async fn another_gm_tries_to_claim(world: &mut World) {
 async fn the_gm_is_killed(world: &mut World) {
     let offset = host::read_stdout(world).len();
     world.gm.take();
-    host::wait_until(world, "the GM role freed", |text| {
+    host::wait_stdout(world, "the GM role freed", |text| {
         text.get(offset..)
             .is_some_and(|added| added.contains("gm claim released"))
     })
@@ -158,7 +158,7 @@ fn spook_run_stops(world: &mut World) {
 #[then(expr = "the GM exits")]
 async fn the_gm_exits(world: &mut World) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    let status = host::poll_until("the gm to exit", async || {
+    let status = wait::until("the gm to exit", async || {
         let status = gm.child.try_wait().unwrap_or_else(|err| panic!("{err}"));
         status.ok_or("still running")
     })
@@ -207,7 +207,7 @@ fn the_gm_shows_no_protocol_json(world: &mut World) {
 #[then(expr = "world time advanced one live tick")]
 async fn world_time_advanced(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::poll_until("world_time 1085", async || {
+    wait::until("world_time 1085", async || {
         match replay_world(&pack).world_time {
             1085 => Ok(()),
             now => Err(now),
@@ -219,7 +219,7 @@ async fn world_time_advanced(world: &mut World) {
 #[then(expr = "the GM's stderr shows {string}")]
 async fn the_gm_stderr_shows(world: &mut World, text: String) {
     let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    host::poll_until(&text, async || {
+    wait::until(&text, async || {
         let stderr = support::read_text(&gm.stderr);
         if stderr.contains(&text) {
             return Ok(());

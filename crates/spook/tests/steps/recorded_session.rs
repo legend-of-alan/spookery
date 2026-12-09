@@ -13,7 +13,7 @@ use tungstenite::Message;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 #[given(expr = "a session recorded against this wire version")]
 fn a_session_at_this_wire_version(world: &mut World) {
@@ -40,7 +40,7 @@ async fn ci_replays_it(world: &mut World) {
         if !connections.iter().any(|(id, _)| id == connection_id) {
             let endpoint = connection_id.split(':').next().unwrap_or(connection_id);
             let connection = host::Connection::open(port, endpoint).await;
-            host::wait_suffix(&connection.text, 0, "\n").await;
+            wait::text_after(&connection.text, 0, "\n").await;
             connections.push((connection_id.to_string(), connection));
             read.push(0);
         }
@@ -93,7 +93,7 @@ async fn every_known_message_is_unchanged(world: &mut World) {
             !want.is_empty(),
             "the recording has no message {connection_id} got"
         );
-        host::poll_until(&format!("every message {connection_id} got"), async || {
+        wait::until(&format!("every message {connection_id} got"), async || {
             let got = parse_lines(&support::read_text(&connection.text));
             match find_first_lost(&want, &got) {
                 None => Ok(()),

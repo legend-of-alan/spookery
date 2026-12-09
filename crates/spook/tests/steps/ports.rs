@@ -9,7 +9,7 @@ use cucumber::{then, when};
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 /// The host starts in a directory of its own, where it writes its log file.
 #[when(expr = "the host listens on port 0")]
@@ -41,7 +41,7 @@ async fn the_host_names_its_log_file(world: &mut World) {
 
 /// Waits for the host's `logging to <path>` line on stderr and returns that file.
 async fn wait_for_log_file(stderr: &Arc<Mutex<String>>) -> PathBuf {
-    let stderr = host::poll_until("the log file's path", async || {
+    let stderr = wait::until("the log file's path", async || {
         let stderr = support::read_text(stderr);
         if stderr.ends_with('\n') {
             Ok(stderr)

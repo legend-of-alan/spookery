@@ -4,7 +4,7 @@ use crate::mcp_client::{build_event_line, GmClient};
 use serde_json::{json, Value};
 use spookery::protocol;
 
-use super::{find_live, find_live_mut, poll_until, push_line, read_mcp_addr};
+use super::{find_live, find_live_mut, push_line, read_mcp_addr, wait};
 use crate::support;
 use crate::World;
 
@@ -69,11 +69,11 @@ async fn send_tool_call(
     raw
 }
 
-/// Waits until the GM text contains `needle`, and returns that text.
-pub(crate) async fn wait_gm(world: &mut World, needle: &str) -> String {
-    poll_until(needle, async || {
+/// Waits until the GM text contains `pattern`, and returns that text.
+pub(crate) async fn wait_gm(world: &mut World, pattern: &str) -> String {
+    wait::until(pattern, async || {
         let text = drain_gm_text(world);
-        if text.contains(needle) {
+        if text.contains(pattern) {
             Ok(text)
         } else {
             Err(text)
@@ -181,13 +181,13 @@ pub(crate) async fn wait_players(world: &mut World, expected: u32) {
     .await;
 }
 
-/// Waits until the GM status presence passes `done`; `want` names it in the panic.
+/// Waits until the GM status presence passes `done`; `label` names it in the panic.
 pub(crate) async fn wait_presence(
     world: &mut World,
-    want: &str,
+    label: &str,
     done: impl Fn(u32, &[String]) -> bool,
 ) {
-    poll_until(want, async || {
+    wait::until(label, async || {
         let (player_count, actor_ids) = read_presence(world).await;
         if done(player_count, &actor_ids) {
             Ok(())

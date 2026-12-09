@@ -11,7 +11,7 @@ use spookery_engine::testing::journal::list_round_keys;
 use crate::support::{self, match_save_to_pack};
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 /// The docks pack's `round_every_real_seconds`: one wake timer interval.
 const INTERVAL: Duration = Duration::from_secs(300);
@@ -177,7 +177,7 @@ async fn a_session_with_no_claims_and_a_checkpoint_every_round_wakes(world: &mut
     world.pack = Some(pack.clone());
     host::serve_in_process(world, &pack).await;
     advance_and_settle(world, INTERVAL).await;
-    host::poll_until("the save to reach round 12", async || {
+    wait::until("the save to reach round 12", async || {
         let round_index = replay_world(&pack).round_index;
         if round_index == 12 {
             Ok(())
@@ -195,7 +195,7 @@ async fn the_host_verifies_up_to_the_last_idle_round(world: &mut World) {
     let now = replay_world(&pack);
     let want = (now.round_index, now.state_rev);
     let verified_ref_file = pack.join("state/journal/verified_ref.json");
-    host::poll_until("a verified ref at the last idle round", async || {
+    wait::until("a verified ref at the last idle round", async || {
         let Ok(text) = fs::read_to_string(&verified_ref_file) else {
             return Err("no verified ref".to_string());
         };

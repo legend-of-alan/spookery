@@ -12,7 +12,7 @@ use crate::mcp_client::{GmClient, RawSession};
 use crate::support;
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 #[when(expr = "a coding agent calls the GM tools over loopback HTTP")]
 async fn agent_calls_over_http(world: &mut World) {
@@ -107,7 +107,7 @@ fn the_human_gm_leaves(world: &mut World) {
 #[then(expr = "a coding agent can connect at that MCP endpoint")]
 async fn a_coding_agent_can_connect_at_that_endpoint(world: &mut World) {
     let http = world.mcp_port;
-    host::poll_until("the agent to connect", || try_connect_gm(http)).await;
+    wait::until("the agent to connect", || try_connect_gm(http)).await;
 }
 
 #[when(expr = "spook run listens with no MCP flag")]
@@ -521,7 +521,7 @@ async fn an_http_gm_and_a_websocket_gm(world: &mut World) {
     ))
     .await;
     let gm = host::Connection::open(running.game.port(), "gm").await;
-    host::wait_suffix(&gm.text, 0, "\"kind\":\"hello\"").await;
+    wait::text_after(&gm.text, 0, "\"kind\":\"hello\"").await;
     host::find_live_mut(world).ws_gm = Some(gm);
     world.ws_host = Some((running, ws_pack));
 }

@@ -12,7 +12,7 @@ use spookery::protocol::{Audience, ServerBody, ServerMessage, Speaker, Speech};
 use crate::support;
 use crate::World;
 
-use super::host;
+use super::host::{self, wait};
 
 const MIB: usize = 1024 * 1024;
 const SAY_TEXT_BYTES: usize = 4 * 1024;
@@ -91,7 +91,7 @@ async fn an_http_body_over_a_mebibyte(world: &mut World) {
 #[then(expr = "a new GM can connect")]
 async fn a_new_gm_can_connect(world: &mut World) {
     let port = host::find_live_mut(world).mcp_port;
-    host::poll_until("a new GM to connect", || try_connect_gm(port)).await;
+    wait::until("a new GM to connect", || try_connect_gm(port)).await;
 }
 
 #[when(expr = "the player sends a binary message")]
@@ -113,7 +113,7 @@ async fn a_socket_connects_and_sends_nothing(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::serve_in_process(world, &pack).await;
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
-    host::wait_suffix(&connection.text, 0, "\"kind\":\"hello\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"hello\"").await;
     host::advance(world, FIRST_MESSAGE_TIMEOUT).await;
     connection.wait_closed().await;
     world.silent_closed = true;

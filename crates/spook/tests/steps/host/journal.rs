@@ -3,19 +3,19 @@ use std::path::Path;
 use serde_json::Value;
 use spookery_engine::testing::journal::list_round_keys;
 
-use super::poll_until;
+use super::wait;
 
-/// Waits until `done` holds for the committed round keys. Each `poll_until`
+/// Waits until `done` holds for the committed round keys. Each `wait::until`
 /// waits for one more round, so a long run only fails when the journal sits
-/// still; `want` names the condition in the panic.
+/// still; `label` names the condition in the panic.
 pub(crate) async fn wait_rounds_until(
     pack: &Path,
-    want: &str,
+    label: &str,
     done: impl Fn(&[String]) -> bool,
 ) -> Vec<String> {
     let mut seen = 0;
     loop {
-        let keys = poll_until(&format!("{want} or a round past {seen}"), async || {
+        let keys = wait::until(&format!("{label} or a round past {seen}"), async || {
             let keys = list_round_keys(pack);
             if done(&keys) || keys.len() != seen {
                 Ok(keys)
