@@ -338,7 +338,7 @@ pub(crate) fn parse_index(bundle: &str) -> Option<u32> {
     let digits = rest
         .strip_suffix(CLOSED)
         .or_else(|| rest.strip_suffix(OPEN))?;
-    if digits.len() != 4 || !digits.chars().all(|ch| ch.is_ascii_digit()) {
+    if !digits.chars().all(|ch| ch.is_ascii_digit()) {
         return None;
     }
     digits.parse().ok()
