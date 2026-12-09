@@ -250,15 +250,7 @@ fn the_gm_queues_the_habits_id(world: &mut World) {
         "mira",
         "restock_lamp_oil",
     );
-    let spec = spookery_protocol::QueueArgs {
-        id: Some(habit_id),
-        round_index: None,
-        actor_id: Some("bram".to_string()),
-        verb_id: Some("wait".to_string()),
-        target: None,
-        message_to: None,
-        rationale_code: String::new(),
-    };
+    let spec = build_intent(&habit_id, "bram", "wait", None);
     world.gm_queue_refusal = session
         .queue_gm_intent(&build_rowan_presence(), spec, || {
             panic!("the GM chose the id")
