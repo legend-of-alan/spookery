@@ -50,6 +50,20 @@ Feature: Startup repairs the journal and verify finds any edit
     Then the command exits 0
     And stdout says the save was replayed
 
+  Scenario: A bundle numbered past 9999 is written, closed and verified
+    Given a docks session
+    And checkpoints are taken every 2 rounds
+    When the operator plays 2 rounds
+    And bundle-0000.jsonl.gz is renamed to bundle-9999.jsonl.gz
+    And the operator plays a round
+    Then the journal holds only bundle-9999.jsonl.gz and bundle-10000.frames
+    When the session is opened again
+    And the operator plays a round
+    Then the journal holds only bundle-9999.jsonl.gz and bundle-10000.jsonl.gz
+    When the operator runs verify
+    Then the command exits 0
+    And stdout says "replayed 4 lines, state_rev 4"
+
   Scenario: A bundle left open after its checkpoint is closed on the next round
     Given a docks session
     And checkpoints are taken every 2 rounds
