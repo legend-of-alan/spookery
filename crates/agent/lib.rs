@@ -27,7 +27,7 @@ use crate::turn::Turn;
 /// Why `run` stopped before the host closed the connection. Display is the line the client prints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// The host refused the agent's first `status`. Display is the refusal's payload.
+    /// The host refused the agent's first `status`. Display is the refusal as JSON.
     Refused(Refusal),
     /// The `status` reply was some other payload.
     Unexpected,

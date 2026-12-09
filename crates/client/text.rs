@@ -202,9 +202,9 @@ pub fn render_view(view: &protocol::View) -> String {
     if !busy.is_empty() {
         sections.push(busy.clone());
     }
-    let prose = description.trim();
-    if !prose.is_empty() {
-        sections.push(prose.to_string());
+    let description = description.trim();
+    if !description.is_empty() {
+        sections.push(description.to_string());
     }
     if !visible_actors.is_empty() {
         let names = list_actor_ids_and_names(view)

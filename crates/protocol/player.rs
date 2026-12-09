@@ -196,17 +196,17 @@ mod tests {
 
     #[test]
     fn a_view_ignores_unknown_fields() {
-        let payload = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
+        let json = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
         assert!(matches!(
-            serde_json::from_str(payload),
+            serde_json::from_str(json),
             Ok(HostPayload::View(_))
         ));
     }
 
     #[test]
     fn a_view_keeps_the_scene_after_the_position() {
-        let payload = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
-        let view: HostPayload = serde_json::from_str(payload).unwrap();
-        assert_eq!(serde_json::to_string(&view).unwrap(), payload);
+        let json = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+        let view: HostPayload = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&view).unwrap(), json);
     }
 }
