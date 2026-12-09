@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use spookery_engine::testing::replay_world;
 
-use super::{find_live, find_live_mut, wait_suffix, wait_until, Connection};
+use super::{deadline, find_live, find_live_mut, wait_suffix, Connection};
 use crate::support;
 use crate::World;
 
@@ -76,7 +76,7 @@ pub(crate) fn write_player_line(world: &mut World, line: &str) -> usize {
 /// follows them. One commit sends all its rounds before any player's view.
 pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64> {
     let text = find_first_player(world).text();
-    wait_until("a round and the view after it", async || {
+    deadline::wait_until("a round and the view after it", async || {
         let added = support::read_text(text)
             .get(offset..)
             .unwrap_or_default()
@@ -121,7 +121,7 @@ pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
         .map(PlayerClient::text)
         .chain(live.ws_gm.as_ref().map(|gm| &gm.text))
         .collect();
-    wait_until(
+    deadline::wait_until(
         &format!("the round at world_time {world_time}"),
         async || {
             let mut seen = String::new();

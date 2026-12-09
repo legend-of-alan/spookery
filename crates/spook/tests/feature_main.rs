@@ -101,7 +101,7 @@ pub struct World {
     /// An MCP session opened over plain HTTP, and its event streams.
     pub(crate) mcp_session: Option<mcp_client::RawSession>,
     /// The host the WebSocket GM connects to, beside `live`, and the pack copy it runs.
-    pub ws_host: Option<(host::Running, PathBuf)>,
+    pub ws_host: Option<(host::Subprocess, PathBuf)>,
     /// A recorded session's lines, each one message a connection sent or got.
     pub recorded: Vec<serde_json::Value>,
     /// The connections a recorded session was replayed on, by the name the recording gives each.
