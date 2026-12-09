@@ -98,7 +98,7 @@ pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64
 }
 
 pub(crate) async fn wait_player_from(world: &World, offset: usize, needle: &str) -> String {
-    wait::suffix(find_first_player(world).text(), offset, needle).await
+    wait::text_after(find_first_player(world).text(), offset, needle).await
 }
 
 pub(crate) async fn wait_actor_from(
@@ -107,7 +107,7 @@ pub(crate) async fn wait_actor_from(
     offset: usize,
     needle: &str,
 ) -> String {
-    wait::suffix(find_player_client(world, actor_id).text(), offset, needle).await
+    wait::text_after(find_player_client(world, actor_id).text(), offset, needle).await
 }
 
 /// Waits until a player or the WebSocket GM hears the round that ends at
@@ -213,6 +213,6 @@ async fn connect_actor(port: u16, actor_id: &str) -> Connection {
         reply.contains("\"kind\":\"claimed\""),
         "{actor_id} was not claimed\n{reply}"
     );
-    wait::suffix(&connection.text, 0, "\"kind\":\"view\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"view\"").await;
     connection
 }

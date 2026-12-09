@@ -338,7 +338,7 @@ async fn the_player_sees_the_narration(world: &mut World) {
 async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
     let warning = format!("model call limit: the GM turn stopped after {count} model calls");
-    wait::suffix(&gm.err, 0, &warning).await;
+    wait::text_after(&gm.err, 0, &warning).await;
 }
 
 #[then(expr = "the scripted model is called for that say")]

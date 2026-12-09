@@ -365,7 +365,7 @@ _Avoid_: initialize
 One non-blocking try for a ready value, as in std and tokio `Poll`.
 
 **Wait**:
-Loop until a condition holds, as in `wait_until`.
+Loop until a condition holds, as in `wait::until`.
 
 **Read**:
 Take bytes, **lines** or state as stored, with no **compile** step, as in `save::file::read_bytes` or `read_meter`.

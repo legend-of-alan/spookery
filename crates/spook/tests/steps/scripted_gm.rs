@@ -216,7 +216,7 @@ pub(crate) async fn start_ai_gm(world: &World, model: impl Model) -> AiGm {
         advance,
         thread,
     };
-    wait::suffix(&gm.err, 0, "listening").await;
+    wait::text_after(&gm.err, 0, "listening").await;
     gm
 }
 

@@ -113,7 +113,7 @@ async fn a_socket_connects_and_sends_nothing(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::serve_in_process(world, &pack).await;
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
-    wait::suffix(&connection.text, 0, "\"kind\":\"hello\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"hello\"").await;
     host::advance(world, FIRST_MESSAGE_TIMEOUT).await;
     connection.wait_closed().await;
     world.silent_closed = true;

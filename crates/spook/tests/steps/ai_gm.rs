@@ -149,9 +149,9 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     support::drain(ai_gm.stdout.take().unwrap(), Arc::clone(&ai_gm_stdout));
     support::drain(ai_gm.stderr.take().unwrap(), Arc::clone(&ai_gm_stderr));
     world.children.push(ai_gm);
-    wait::suffix(&ai_gm_stderr, 0, "listening").await;
+    wait::text_after(&ai_gm_stderr, 0, "listening").await;
     let mut play = super::process::spawn_play(&addr, "rowan", &[]);
-    wait::suffix(&play.stdout, 0, "Docks Shop").await;
+    wait::text_after(&play.stdout, 0, "Docks Shop").await;
     world.round_index_before = replay_world(&pack).round_index;
     let mut play_in = play.stdin.take().unwrap();
     writeln!(play_in, "say hello").unwrap();
@@ -162,11 +162,11 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     writeln!(play_in, "travel docks_street").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 2, 0).await;
-    wait::suffix(&play.stdout, offset, "You are in Docks Street.").await;
+    wait::text_after(&play.stdout, offset, "You are in Docks Street.").await;
     let offset = support::read_text(&play.stdout).len();
     writeln!(play_in, "look").unwrap();
     play_in.flush().unwrap();
-    wait::suffix(&play.stdout, offset, "Exits:").await;
+    wait::text_after(&play.stdout, offset, "Exits:").await;
     world.round_index_after_travel = replay_world(&pack).round_index;
     world.model_posts = stub_log.lock().unwrap().posts.clone();
     world.ai_gm_stdout = support::read_text(&ai_gm_stdout);
@@ -398,7 +398,7 @@ async fn a_model_answers_401(world: &mut World) {
     let (pack, _) = queue_travel(world, "host-unauthorized").await;
     let (stub_port, stub_log) = start_model_stub([Reply::Status(401, UNAUTHORIZED_BODY)]);
     let gm = start_ai_gm(world, build_http_model(stub_port)).await;
-    wait::suffix(&gm.err, 0, "model call returned 401").await;
+    wait::text_after(&gm.err, 0, "model call returned 401").await;
     end_http_turn(world, gm, pack, stub_log).await;
 }
 

@@ -40,7 +40,7 @@ async fn ci_replays_it(world: &mut World) {
         if !connections.iter().any(|(id, _)| id == connection_id) {
             let endpoint = connection_id.split(':').next().unwrap_or(connection_id);
             let connection = host::Connection::open(port, endpoint).await;
-            wait::suffix(&connection.text, 0, "\n").await;
+            wait::text_after(&connection.text, 0, "\n").await;
             connections.push((connection_id.to_string(), connection));
             read.push(0);
         }

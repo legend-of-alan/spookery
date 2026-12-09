@@ -521,7 +521,7 @@ async fn an_http_gm_and_a_websocket_gm(world: &mut World) {
     ))
     .await;
     let gm = host::Connection::open(running.game.port(), "gm").await;
-    wait::suffix(&gm.text, 0, "\"kind\":\"hello\"").await;
+    wait::text_after(&gm.text, 0, "\"kind\":\"hello\"").await;
     host::find_live_mut(world).ws_gm = Some(gm);
     world.ws_host = Some((running, ws_pack));
 }

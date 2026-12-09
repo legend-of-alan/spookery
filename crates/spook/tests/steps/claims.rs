@@ -22,7 +22,7 @@ async fn a_player_holds_rowan(world: &mut World) {
     let id = connection.send("claim", json!({ "actor": "rowan" }));
     let reply = parse(&connection.wait_reply(&id).await);
     assert_eq!(reply["body"]["kind"], "claimed", "{reply}");
-    let view = wait::suffix(&connection.text, 0, "\"kind\":\"view\"").await;
+    let view = wait::text_after(&connection.text, 0, "\"kind\":\"view\"").await;
     let view = parse(view.lines().last().unwrap_or_default());
     world.claim_token = reply["body"]["token"]
         .as_str()
