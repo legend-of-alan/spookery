@@ -21,7 +21,7 @@ fn read_state_files(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 fn read_docks_pack_rev() -> String {
-    let root = spookery_engine::testing::pack_dir("docks");
+    let root = spookery_engine::testing::build_pack_dir("docks");
     spookery_engine::loader::hash(&root).unwrap()
 }
 

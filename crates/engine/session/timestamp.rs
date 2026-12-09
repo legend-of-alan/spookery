@@ -17,13 +17,13 @@ pub(crate) fn parse_utc(text: &str) -> Result<u64, Reason> {
     u64::try_from(date_time.and_utc().timestamp()).map_err(|_| Reason::Schema)
 }
 
-/// `unix_secs` in `FORMAT`.
-pub(crate) fn format_utc(unix_secs: u64) -> String {
+/// `unix_secs` in `FORMAT`. `OUT_OF_RANGE` when it is past the last time chrono can write.
+pub(crate) fn format_utc(unix_secs: u64) -> Result<String, Reason> {
     let date_time = i64::try_from(unix_secs)
         .ok()
         .and_then(|secs| DateTime::from_timestamp(secs, 0))
-        .expect("a clock time within chrono's range");
-    date_time.format(FORMAT).to_string()
+        .ok_or(Reason::OutOfRange)?;
+    Ok(date_time.format(FORMAT).to_string())
 }
 
 #[cfg(test)]
@@ -34,6 +34,6 @@ mod tests {
     fn utc_stamps_round_trip() {
         assert_eq!(parse_utc("1970-01-01T00:00:00Z"), Ok(0));
         assert_eq!(parse_utc("2026-01-01T00:00:00Z"), Ok(1_767_225_600));
-        assert_eq!(format_utc(1_767_225_600), "2026-01-01T00:00:00Z");
+        assert_eq!(format_utc(1_767_225_600).unwrap(), "2026-01-01T00:00:00Z");
     }
 }

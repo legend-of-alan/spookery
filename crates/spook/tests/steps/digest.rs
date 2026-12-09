@@ -135,16 +135,16 @@ fn spook_run_stops_having_said_once(world: &mut World, round_index: u64) {
     assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
 }
 
-#[then(expr = "spook run stops having said two different failures at round {int}")]
-fn spook_run_stops_having_said_two_different_failures(world: &mut World, round_index: u64) {
+#[then(expr = "spook run stops having said two different divergences at round {int}")]
+fn spook_run_stops_having_said_two_different_divergences(world: &mut World, round_index: u64) {
     let stdout = stop_and_read_stdout(world);
     let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
-    let failures: Vec<&str> = stdout
+    let divergence_lines: Vec<&str> = stdout
         .lines()
         .filter(|line| line.starts_with(&want))
         .collect();
-    assert_eq!(failures.len(), 2, "{stdout}");
-    assert_ne!(failures[0], failures[1], "{stdout}");
+    assert_eq!(divergence_lines.len(), 2, "{stdout}");
+    assert_ne!(divergence_lines[0], divergence_lines[1], "{stdout}");
 }
 
 /// Stop the live spook run, and read everything it printed on stdout.

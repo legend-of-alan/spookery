@@ -30,12 +30,12 @@ pub(crate) fn commit_then_fast_forward(
     session: &mut spookery_engine::Session,
     presence: &Presence,
 ) -> Result<Vec<spookery_engine::round::Output>, Reason> {
-    session.commit_then_fast_forward(presence, now_unix_secs())
+    session.commit_then_fast_forward(presence, read_clock_unix_secs())
 }
 
 /// The host clock's seconds since the Unix epoch, the one read of the host's clock. A clock set
 /// before the epoch reads as 0.
-fn now_unix_secs() -> u64 {
+fn read_clock_unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
@@ -450,7 +450,7 @@ impl Host {
         if !self.claims.pc_claims.is_empty() || self.claims.gm_conn_id.is_some() {
             return Ok(());
         }
-        let outputs = self.session.play_if_due(now_unix_secs())?;
+        let outputs = self.session.play_if_due(read_clock_unix_secs())?;
         self.restart_wake_timer_and_verify(&outputs);
         Ok(())
     }

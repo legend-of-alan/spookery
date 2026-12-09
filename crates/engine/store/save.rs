@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn docks_save_round_trips_through_emitter() {
-        let path = crate::testing::pack_dir("docks").join("state/save.yaml");
+        let path = crate::testing::build_pack_dir("docks").join("state/save.yaml");
         let original = fs::read_to_string(&path).unwrap();
         let empty = "flags: {}
 ";

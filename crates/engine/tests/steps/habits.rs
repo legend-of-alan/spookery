@@ -99,7 +99,7 @@ fn create_bare_pack(
 ) -> PathBuf {
     let pack = support::create_fresh_dir(pack_id);
     let _ = fs::remove_dir_all(&pack);
-    let rules_dir = support::pack_dir("docks").join("rules");
+    let rules_dir = support::build_pack_dir("docks").join("rules");
     write_text(
         &pack.join("pack.yaml"),
         &format!("schema: pack\nid: {pack_id}\ntitle: {title}\nsystem: {pack_id}\n"),

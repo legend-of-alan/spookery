@@ -30,7 +30,7 @@ impl Session {
         presence: &Presence,
         now_unix_secs: u64,
     ) -> Result<Vec<round::Output>, Reason> {
-        let timestamp_utc = timestamp::format_utc(now_unix_secs);
+        let timestamp_utc = timestamp::format_utc(now_unix_secs)?;
         let mut outputs = Vec::new();
         let has_queued_round = !self.queue.is_empty();
         if has_queued_round {
@@ -57,7 +57,7 @@ impl Session {
         } else {
             count_idle_rounds(self.budget(), downtime_hours)?.max(1)
         };
-        let timestamp_utc = timestamp::format_utc(now_unix_secs);
+        let timestamp_utc = timestamp::format_utc(now_unix_secs)?;
         let nobody = Presence::default();
         (0..round_count)
             .map(|_| self.commit_round(&nobody, &timestamp_utc, false))

@@ -345,7 +345,7 @@ pub fn create_fresh_dir(label: &str) -> PathBuf {
 pub const DOCKS_LAST_ROUND_UNIX_SECS: u64 = 1_767_225_600;
 
 /// The absolute path of the test pack `name` under `tests/packs`.
-pub fn pack_dir(name: &str) -> PathBuf {
+pub fn build_pack_dir(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/packs")
         .join(name)
@@ -354,7 +354,7 @@ pub fn pack_dir(name: &str) -> PathBuf {
 /// Copy a test pack from `tests/packs` with its dice pinned: the save's seed is its world id.
 pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
     let pack = create_fresh_dir(label);
-    copy_dir(&pack_dir(dir), &pack);
+    copy_dir(&build_pack_dir(dir), &pack);
     let text = fs::read_to_string(pack.join(crate::store::save::FILE))
         .unwrap_or_else(|err| panic!("read {dir} save: {err}"));
     let mut save =
@@ -366,7 +366,7 @@ pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
 
 /// The docks test pack's defs, and its save.
 pub fn load_docks() -> (PackDefs, Save) {
-    let docks_dir = pack_dir("docks");
+    let docks_dir = build_pack_dir("docks");
     let text = fs::read_to_string(docks_dir.join(crate::store::save::FILE)).expect("the save");
     let save = crate::store::save::parse(&text).expect("the save reads");
     (crate::loader::run(&docks_dir).expect("the defs load"), save)

@@ -74,7 +74,7 @@ fn spook_verify_re_derives_the_dice(world: &mut World) {
 
 #[given(expr = "two fresh copies of the docks pack as shipped")]
 fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
-    let docks_dir = support::pack_dir("docks");
+    let docks_dir = support::build_pack_dir("docks");
     for label in ["fresh-a", "fresh-b"] {
         let pack = support::create_fresh_dir(label);
         support::copy_dir(&docks_dir, &pack);
