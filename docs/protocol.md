@@ -294,7 +294,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 ### queue
 
-`actor` and `verb` are required. `id` becomes the queue id, and the host mints one when it is left out. A PC a player holds takes only that player's verbs, so the GM's verb for it is `ACTOR_MISMATCH`.
+`actor` and `verb` are required. `id` becomes the queue id, and the host mints one when it is left out. An `id` already queued, or one a habit of the next round takes, is `SCHEMA`. A PC a player holds takes only that player's verbs, so the GM's verb for it is `ACTOR_MISMATCH`.
 
 <!-- example: gm-queue -->
 ```json

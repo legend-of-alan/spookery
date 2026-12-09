@@ -1,8 +1,6 @@
 //! Take queued intents and habits, in the order this round will try them, and pick each one's
 //! rule. The gate runs at queue and start; the attempt rolls when the verb lands.
 
-use std::collections::BTreeSet;
-
 use crate::game::ecs;
 use crate::game::entity::component;
 use crate::game::pack_defs;
@@ -41,10 +39,7 @@ pub(crate) enum Resolution<'d> {
 
 /// The queue and the habits, stamped, in priority order, cut to the budget, each with its rule.
 /// Each intent past the cut is refused `BUDGET`.
-pub(crate) fn run<'r>(
-    round: &mut round::Round<'r>,
-    queue: &[Intent],
-) -> Result<Vec<Candidate<'r>>, Reason> {
+pub(crate) fn run<'r>(round: &mut round::Round<'r>, queue: &[Intent]) -> Vec<Candidate<'r>> {
     let (defs, presence) = (round.defs, round.presence);
     let mut intents = queue.to_vec();
     intents.extend(habits::build_intents(defs, &round.world, presence));
@@ -52,19 +47,18 @@ pub(crate) fn run<'r>(
         stamp_target(defs, &round.world, presence, intent);
     }
     intents.sort_by_cached_key(|intent| build_priority(defs, &round.world, presence, intent));
-    check_unique_ids(&intents)?;
     let limit = (defs.budget.max_intents_applied as usize).min(intents.len());
     for intent in intents.split_off(limit) {
         let refusal = gate::Refusal::new(&intent, Reason::Budget);
         start::refuse(round, &intent, refusal);
     }
-    Ok(intents
+    intents
         .into_iter()
         .map(|intent| Candidate {
             resolution: resolve(defs, &round.world, presence, &intent),
             intent,
         })
-        .collect())
+        .collect()
 }
 
 fn resolve<'d>(
@@ -123,17 +117,6 @@ fn stamp_target(
             intent.args.message_to = Some(to_ids.clone());
         }
     }
-}
-
-/// Refuse `SCHEMA` when a GM-chosen id equals a habit's: the one way two intents share an id.
-fn check_unique_ids(intents: &[Intent]) -> Result<(), Reason> {
-    let mut seen = BTreeSet::new();
-    for intent in intents {
-        if !seen.insert(&intent.id) {
-            return Err(Reason::Schema);
-        }
-    }
-    Ok(())
 }
 
 /// Who acts first: players, then an intent that touches a present player, then the shuffle.

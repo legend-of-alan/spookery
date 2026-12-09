@@ -89,7 +89,7 @@ fn run_stages<'r>(
         dice,
         ledger: ledger::Ledger::default(),
     };
-    let candidates = pick::run(&mut round, queue)?;
+    let candidates = pick::run(&mut round, queue);
     start::run(&mut round, candidates, &time);
     end::run(&mut round, time.world_time_after)?;
     let (effects, refusals) = (&mut round.ledger.effects, &mut round.ledger.refusals);
