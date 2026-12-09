@@ -86,7 +86,7 @@ async fn the_gm_queues_a_ten_tick_travel(world: &mut World, actor_id: String) {
 
 #[when(expr = "{string} sends a verb")]
 async fn the_player_sends_a_verb(world: &mut World, actor_id: String) {
-    host::wait_until(world, "both players printed", |text| {
+    host::wait_stdout(world, "both players printed", |text| {
         text.matches(STATUS_LINE).count() >= 2
     })
     .await;
@@ -158,7 +158,7 @@ async fn each_player_gets_one_refresh(world: &mut World) {
 #[then(expr = "the host prints its status once")]
 async fn the_host_prints_its_status_once(world: &mut World) {
     let host_text_offset = world.host_text_offset;
-    let text = host::wait_until(world, "one status", |text| {
+    let text = host::wait_stdout(world, "one status", |text| {
         text.len() > host_text_offset && text[host_text_offset..].contains(STATUS_LINE)
     })
     .await;

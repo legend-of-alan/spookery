@@ -137,7 +137,7 @@ fn play_does_not_show_the_line(world: &mut World, text: String) {
 #[then(expr = "play's error shows {string}")]
 async fn play_error_shows(world: &mut World, text: String) {
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
-    world.stderr = host::poll_until(&text, async || {
+    world.stderr = host::wait_until(&text, async || {
         let stderr = support::read_text(&play.stderr);
         if stderr.contains(&text) {
             Ok(stderr)

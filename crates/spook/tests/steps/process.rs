@@ -55,7 +55,7 @@ pub(crate) async fn wait_until(
     ready: impl Fn(&str) -> bool,
     label: &str,
 ) -> String {
-    host::poll_until(label, async || {
+    host::wait_until(label, async || {
         let stdout = support::read_text(&process.stdout);
         if ready(&stdout) {
             return Ok(stdout);

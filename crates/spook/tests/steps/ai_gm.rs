@@ -94,7 +94,7 @@ async fn the_gm_is_pointed_at_a_game_port(world: &mut World) {
         .spawn()
         .unwrap_or_else(|err| panic!("spawn ai-gm: {err}"));
     world.children.push(child);
-    host::poll_until(&format!("a dial on {addr}"), async || {
+    host::wait_until(&format!("a dial on {addr}"), async || {
         match listener.accept() {
             Ok(_) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => Err("no dial"),
@@ -267,7 +267,7 @@ fn world_time_moved_one_round(world: &mut World) {
 
 #[then(expr = "the GM's own speech did not call the model")]
 async fn the_gms_own_speech_did_not_call_the_model(world: &mut World) {
-    let calls = host::poll_until("a model call that shows bye", async || {
+    let calls = host::wait_until("a model call that shows bye", async || {
         let calls = world.model.calls();
         let bye = calls.iter().position(|call| shows_observation(call, "bye"));
         bye.map(|bye| calls[..bye].to_vec()).ok_or(calls.len())
@@ -314,7 +314,7 @@ async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut Wo
     host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     host::send_player_line(world, "say hello", "\"kind\":\"say\"").await;
-    host::poll_until("the say's model call", async || match model.calls().len() {
+    host::wait_until("the say's model call", async || match model.calls().len() {
         1 => Ok(()),
         calls => Err(calls),
     })
@@ -531,7 +531,7 @@ fn start_model_stub(
 
 /// Waits until the stub has read `posts` requests and seen `close_count` of their connections close.
 async fn wait_stub(stub_log: &Mutex<StubLog>, posts: usize, close_count: usize) {
-    host::poll_until(
+    host::wait_until(
         &format!("{posts} posts and {close_count} closes"),
         async || {
             let stub_log = stub_log.lock().unwrap();

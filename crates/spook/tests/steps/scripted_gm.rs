@@ -72,7 +72,7 @@ impl ScriptedModel {
     /// Waits until the model was called once past its script: the turn that read the last
     /// scripted reply has asked again, and was told it is done.
     pub async fn wait_past_script(&self) -> Vec<Vec<model::Message>> {
-        host::poll_until("a model call past the script", async || {
+        host::wait_until("a model call past the script", async || {
             let script = self.script.lock().unwrap();
             if script.calls.len() > script.scripted {
                 Ok(script.calls.clone())

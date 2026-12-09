@@ -41,7 +41,7 @@ async fn the_host_names_its_log_file(world: &mut World) {
 
 /// Waits for the host's `logging to <path>` line on stderr and returns that file.
 async fn wait_for_log_file(stderr: &Arc<Mutex<String>>) -> PathBuf {
-    let stderr = host::poll_until("the log file's path", async || {
+    let stderr = host::wait_until("the log file's path", async || {
         let stderr = support::read_text(stderr);
         if stderr.ends_with('\n') {
             Ok(stderr)

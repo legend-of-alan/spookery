@@ -93,7 +93,7 @@ async fn every_known_message_is_unchanged(world: &mut World) {
             !want.is_empty(),
             "the recording has no message {connection_id} got"
         );
-        host::poll_until(&format!("every message {connection_id} got"), async || {
+        host::wait_until(&format!("every message {connection_id} got"), async || {
             let got = parse_lines(&support::read_text(&connection.text));
             match find_first_lost(&want, &got) {
                 None => Ok(()),

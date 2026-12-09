@@ -257,7 +257,7 @@ async fn the_player_saw_mira_say_hello(world: &mut World) {
 
 #[then(expr = "the model's next call shows Mira's \"hello\" from npc:mira")]
 async fn the_next_call_shows_miras_hello(world: &mut World) {
-    host::poll_until(
+    host::wait_until(
         "Mira's hello from npc:mira on the model's next call",
         async || {
             let calls = world.model.calls();

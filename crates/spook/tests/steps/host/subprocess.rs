@@ -20,7 +20,7 @@ pub(crate) struct Launch {
     stderr_drain: Option<JoinHandle<()>>,
 }
 
-pub struct Process {
+pub struct Running {
     pub game: SocketAddr,
     pub mcp_addr: SocketAddr,
     pub(crate) process: support::Process,
@@ -90,11 +90,11 @@ pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Launch {
     }
 }
 
-pub(crate) async fn wait_addrs(launch: Launch) -> Process {
+pub(crate) async fn wait_addrs(launch: Launch) -> Running {
     let (launch, game, mcp_addr, seen) = expect_addrs(launch).await;
     let stdout = Arc::new(Mutex::new(seen));
     let stdout_drain = support::drain(launch.stdout, Arc::clone(&stdout));
-    Process {
+    Running {
         game,
         mcp_addr,
         process: support::Process {

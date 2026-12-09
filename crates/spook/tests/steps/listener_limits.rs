@@ -91,7 +91,7 @@ async fn an_http_body_over_a_mebibyte(world: &mut World) {
 #[then(expr = "a new GM can connect")]
 async fn a_new_gm_can_connect(world: &mut World) {
     let port = host::find_live_mut(world).mcp_port;
-    host::poll_until("a new GM to connect", || try_connect_gm(port)).await;
+    host::wait_until("a new GM to connect", || try_connect_gm(port)).await;
 }
 
 #[when(expr = "the player sends a binary message")]

@@ -4,7 +4,7 @@ use crate::mcp_client::{build_event_line, GmClient};
 use serde_json::{json, Value};
 use spookery::protocol;
 
-use super::{find_live, find_live_mut, poll_until, push_line, read_mcp_addr};
+use super::{find_live, find_live_mut, push_line, read_mcp_addr, wait_until};
 use crate::support;
 use crate::World;
 
@@ -71,7 +71,7 @@ async fn send_tool_call(
 
 /// Waits until the GM text contains `needle`, and returns that text.
 pub(crate) async fn wait_gm(world: &mut World, needle: &str) -> String {
-    poll_until(needle, async || {
+    wait_until(needle, async || {
         let text = drain_gm_text(world);
         if text.contains(needle) {
             Ok(text)
@@ -187,7 +187,7 @@ pub(crate) async fn wait_presence(
     want: &str,
     done: impl Fn(u32, &[String]) -> bool,
 ) {
-    poll_until(want, async || {
+    wait_until(want, async || {
         let (player_count, actor_ids) = read_presence(world).await;
         if done(player_count, &actor_ids) {
             Ok(())

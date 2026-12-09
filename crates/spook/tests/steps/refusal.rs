@@ -14,7 +14,7 @@ use crate::World;
 #[then(expr = "play's error shows {string} once")]
 async fn play_error_shows_once(world: &mut World, text: String) {
     let play = world.play.as_ref().unwrap_or_else(|| panic!("no play"));
-    host::poll_until(&text, async || {
+    host::wait_until(&text, async || {
         let stderr = read_text(&play.stderr);
         match stderr.matches(&text).count() {
             0 => Err(stderr),

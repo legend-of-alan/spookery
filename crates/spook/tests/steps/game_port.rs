@@ -310,7 +310,7 @@ async fn the_shop_player_speaks_to_the_place(world: &mut World) {
     });
     let id = rowan.send("say", say);
     rowan.wait_reply(&id).await;
-    host::poll_until("harbormouse to hear the speech in the place", async || {
+    host::wait_until("harbormouse to hear the speech in the place", async || {
         let heard = host::read_actor_text(world, "harbormouse");
         if heard.contains("the blue rope is tied") {
             Ok(())

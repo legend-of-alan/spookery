@@ -107,7 +107,7 @@ fn the_human_gm_leaves(world: &mut World) {
 #[then(expr = "a coding agent can connect at that MCP endpoint")]
 async fn a_coding_agent_can_connect_at_that_endpoint(world: &mut World) {
     let http = world.mcp_port;
-    host::poll_until("the agent to connect", || try_connect_gm(http)).await;
+    host::wait_until("the agent to connect", || try_connect_gm(http)).await;
 }
 
 #[when(expr = "spook run listens with no MCP flag")]

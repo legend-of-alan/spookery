@@ -7,7 +7,7 @@ use spookery::protocol::ClientMessage;
 use tungstenite::protocol::Role;
 use tungstenite::{Message, WebSocket};
 
-use super::poll_until;
+use super::wait_until;
 use crate::support;
 
 /// One WebSocket connection to the game port's `/player` or `/gm`. A reader thread
@@ -109,7 +109,7 @@ impl Connection {
 
     /// Waits until the host has closed this connection.
     pub async fn wait_closed(&self) {
-        poll_until("the host to close the connection", async || {
+        wait_until("the host to close the connection", async || {
             self.closed
                 .load(Ordering::SeqCst)
                 .then_some(())
@@ -125,7 +125,7 @@ impl Connection {
     /// Waits for the reply to the message `id` named, and returns its line.
     pub async fn wait_reply(&self, id: &str) -> String {
         let tag = format!("\"reply_to\":\"{id}\"");
-        poll_until(&format!("the reply to {id}"), async || {
+        wait_until(&format!("the reply to {id}"), async || {
             let text = support::read_text(&self.text);
             text.lines()
                 .find(|line| line.contains(&tag))

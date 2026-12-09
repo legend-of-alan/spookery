@@ -120,8 +120,8 @@ pub(crate) fn read_stdout(world: &World) -> String {
         .unwrap_or_default()
 }
 
-pub(crate) async fn wait_until(world: &World, want: &str, done: impl Fn(&str) -> bool) -> String {
-    poll_until(want, async || {
+pub(crate) async fn wait_stdout(world: &World, want: &str, done: impl Fn(&str) -> bool) -> String {
+    wait_until(want, async || {
         let text = read_stdout(world);
         if done(&text) {
             Ok(text)

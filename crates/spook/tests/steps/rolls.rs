@@ -268,7 +268,7 @@ async fn hp_is(world: &mut World, actor_id: String, expected: i64) {
     let pack = host::find_pack(world).to_path_buf();
     let entity_id = spookery_engine::entity::Id::Actor(actor_id.as_str().into());
     let defs = support::load_defs(&pack);
-    host::poll_until(&format!("{actor_id} hp {expected}"), async || {
+    host::wait_until(&format!("{actor_id} hp {expected}"), async || {
         let now = replay_world(&pack);
         match support::read_meter_value(&defs, &now, &entity_id, "hp") {
             Ok(hp) if hp == expected => Ok(()),

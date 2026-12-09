@@ -74,7 +74,7 @@ async fn a_docks_session_with_one_pc_and_no_gm(world: &mut World, actor: String)
     host::listen(world, &pack).await;
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
     host::claim_actor(world, &pack, &actor).await;
-    host::wait_until(world, "the player's printout", |text| {
+    host::wait_stdout(world, "the player's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
     .await;
@@ -93,7 +93,7 @@ async fn a_docks_session_with_a_pack_key_and_one_pc(
     host::listen(world, &pack).await;
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
     host::claim_actor(world, &pack, &actor).await;
-    host::wait_until(world, "the player's printout", |text| {
+    host::wait_stdout(world, "the player's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
     .await;
@@ -118,7 +118,7 @@ fn round_1s_intents_are_taken_out(world: &mut World) {
 #[then(expr = "the host says verification failed at round {int}")]
 async fn the_host_says_verification_failed(world: &mut World, round_index: u64) {
     let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
-    host::wait_until(world, &want, |text| text.contains(&want)).await;
+    host::wait_stdout(world, &want, |text| text.contains(&want)).await;
 }
 
 #[then(expr = "the host has said once that verification failed at round {int}")]
@@ -173,7 +173,7 @@ fn the_operator_stops_spook_run(world: &mut World) {
 async fn has_waited_once(world: &mut World, actor: String) {
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
     host::send_actor_line(world, &actor, "wait", "\"kind\":").await;
-    host::wait_until(world, "the wait's printout", |text| {
+    host::wait_stdout(world, "the wait's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })
     .await;
@@ -191,7 +191,7 @@ async fn releases_its_claim(world: &mut World, actor: String) {
     let offset = host::read_stdout(world).len();
     world.host_text_offset = offset;
     host::release_actor(world, &actor).await;
-    host::wait_until(world, "claim release", |text| {
+    host::wait_stdout(world, "claim release", |text| {
         text.get(offset..)
             .is_some_and(|added| added.contains("meter "))
     })
