@@ -370,7 +370,7 @@ mod tests {
                                 seq: Some(1),
                                 reply_to: None,
                                 payload: crate::protocol::HostPayload::Refused(
-                                    spookery_engine::Reason::SessionFull.into(),
+                                    spookery_engine::Reason::GmTaken.into(),
                                 ),
                             };
                             let _ = reply.send(Err(Box::new(refused)));

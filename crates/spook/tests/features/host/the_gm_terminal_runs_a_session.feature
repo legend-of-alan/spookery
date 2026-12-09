@@ -42,12 +42,12 @@ Feature: The GM terminal runs a session
     When a human GM connects with raw messages on a free loopback port
     Then the GM shows protocol JSON
 
-  Scenario: A second GM is told the session is full
+  Scenario: A second GM is told the GM role is taken
     Given a docks session
     When a human GM connects on a free loopback port
     And another GM tries to claim the GM role
     Then the command exits 1
-    And stderr shows "The session is full. [SESSION_FULL]"
+    And stderr shows "The GM role is already taken. [GM_TAKEN]"
 
   Scenario: A killed GM frees the GM role for the next GM
     Given a docks session

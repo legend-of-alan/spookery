@@ -81,10 +81,10 @@ fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
     world.event_stream_text = session.open_event_stream();
 }
 
-#[then(expr = "the agent is told the session is full")]
-fn the_agent_is_told_the_session_is_full(world: &mut World) {
+#[then(expr = "the agent is told the GM role is taken")]
+fn the_agent_is_told_the_gm_role_is_taken(world: &mut World) {
     assert!(
-        world.event_stream_text.contains("SESSION_FULL"),
+        world.event_stream_text.contains("GM_TAKEN"),
         "refusal:\n{}",
         world.event_stream_text
     );
@@ -227,7 +227,7 @@ fn the_session_opened(world: &mut World) {
     let status = opened.lines().next().unwrap_or_default();
     assert!(status.contains(" 200 "), "status: {status}\n{opened}");
     assert!(opened.contains("\"protocolVersion\""), "{opened}");
-    assert!(!opened.contains("SESSION_FULL"), "{opened}");
+    assert!(!opened.contains("GM_TAKEN"), "{opened}");
 }
 
 #[when(expr = "that MCP session opens its event stream")]

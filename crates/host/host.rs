@@ -199,13 +199,10 @@ impl Host {
         if role == Role::Gm
             && (self.claims.gm_conn_id.is_some() || self.claims.get_connection(conn_id).is_some())
         {
-            tracing::debug!(conn_id = %conn_id, code = Reason::SessionFull.as_str(), "GM claim refused");
+            tracing::debug!(conn_id = %conn_id, code = Reason::GmTaken.as_str(), "GM claim refused");
             let seq = self.next_seq();
-            let refused = dispatch::stamp_message(
-                seq,
-                None,
-                HostPayload::Refused(Reason::SessionFull.into()),
-            );
+            let refused =
+                dispatch::stamp_message(seq, None, HostPayload::Refused(Reason::GmTaken.into()));
             return Err(Box::new(refused));
         }
         if role == Role::Gm {

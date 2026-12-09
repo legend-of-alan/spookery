@@ -87,6 +87,7 @@ pub enum Reason {
     Schema,
     NotInSpec,
     SessionFull,
+    GmTaken,
     PcTaken,
     ChoosePc,
     MissingItem,
@@ -120,6 +121,7 @@ impl Reason {
             Reason::Schema => "SCHEMA",
             Reason::NotInSpec => "NOT_IN_SPEC",
             Reason::SessionFull => "SESSION_FULL",
+            Reason::GmTaken => "GM_TAKEN",
             Reason::PcTaken => "PC_TAKEN",
             Reason::ChoosePc => "CHOOSE_PC",
             Reason::MissingItem => "MISSING_ITEM",
@@ -224,6 +226,7 @@ impl fmt::Display for Refusal {
             Reason::Schema => "That line is not valid.",
             Reason::NotInSpec => "The session does not understand that. Type help.",
             Reason::SessionFull => "The session is full.",
+            Reason::GmTaken => "The GM role is already taken.",
             Reason::PcTaken => "That character is already taken.",
             Reason::MissingItem => "You do not have that.",
             Reason::NotAWeapon => "That is not a weapon.",
@@ -308,7 +311,7 @@ impl From<Speaker> for String {
 mod tests {
     use super::*;
 
-    const ALL: [Reason; 28] = [
+    const ALL: [Reason; 29] = [
         Reason::OutOfRange,
         Reason::Budget,
         Reason::UnknownId,
@@ -328,6 +331,7 @@ mod tests {
         Reason::Schema,
         Reason::NotInSpec,
         Reason::SessionFull,
+        Reason::GmTaken,
         Reason::PcTaken,
         Reason::ChoosePc,
         Reason::MissingItem,
@@ -361,6 +365,7 @@ mod tests {
             | Reason::Schema
             | Reason::NotInSpec
             | Reason::SessionFull
+            | Reason::GmTaken
             | Reason::PcTaken
             | Reason::ChoosePc
             | Reason::MissingItem

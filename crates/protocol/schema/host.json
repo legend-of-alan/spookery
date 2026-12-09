@@ -498,6 +498,7 @@
         "SCHEMA",
         "NOT_IN_SPEC",
         "SESSION_FULL",
+        "GM_TAKEN",
         "PC_TAKEN",
         "CHOOSE_PC",
         "MISSING_ITEM",
