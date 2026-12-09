@@ -35,7 +35,7 @@ async fn queue_rowan_wait(world: &mut World) -> String {
         .find(|line| line.contains("\"kind\":\"queued\""))
         .unwrap_or_else(|| panic!("no queued line\n{text}"));
     let queued: Value = serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}\n{line}"));
-    queued["body"]["intent"].as_str().unwrap().to_string()
+    queued["payload"]["intent"].as_str().unwrap().to_string()
 }
 
 /// Rowan's `wait` with no GM commits its own round.

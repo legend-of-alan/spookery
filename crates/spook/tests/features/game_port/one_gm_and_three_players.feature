@@ -28,7 +28,7 @@ Feature: One GM and up to three players
   Scenario: A second GM on the game port is refused
     Given a docks session with a GM
     When a second GM connects on the game port
-    Then the hello is refused with "SESSION_FULL"
+    Then the hello is refused with "GM_TAKEN"
     And save.yaml is unchanged since the session opened
     And players is 0
 

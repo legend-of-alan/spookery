@@ -1,7 +1,7 @@
 //! Game-port sessions: who claims and who is present, say routing, a habit gated on the player
 //! count, and play against a stub host.
 
-use spookery::protocol::{ServerBody, ServerMessage, VERSION};
+use spookery::protocol::{HostMessage, HostPayload, VERSION};
 use spookery_engine::testing::{read_act, replay_world};
 use spookery_engine::{component, entity, Note};
 use std::fs;
@@ -537,14 +537,14 @@ fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
             continue;
         };
         if let StubHostStop::Hello | StubHostStop::Claim = stop {
-            let hello = ServerBody::Hello {
+            let hello = HostPayload::Hello {
                 version: VERSION,
                 commands: vec!["claim".into(), "release".into(), "wait".into()],
                 open: vec!["rowan".into()],
                 taken: Vec::new(),
                 pc_names: Default::default(),
             };
-            let _ = socket.send(Message::text(wrap_in_server_message(None, hello).to_text()));
+            let _ = socket.send(Message::text(wrap_in_host_message(None, hello).to_text()));
         }
         match stop {
             StubHostStop::Claim => answer_claim_then_stay_silent(&mut socket),
@@ -561,7 +561,7 @@ fn answer_claim_then_stay_silent(socket: &mut tungstenite::WebSocket<net::TcpStr
         match socket.read() {
             Ok(Message::Text(_)) if !claim_answered => {
                 claim_answered = true;
-                let view = r#"{"body":{"kind":"view","viewer":"rowan","position":{"place":"docks_shop","name":"Docks Shop"},"visible_actors":[],"notes":[],"items":[],"habits":[]}}"#;
+                let view = r#"{"payload":{"kind":"view","viewer":"rowan","position":{"place":"docks_shop","name":"Docks Shop"},"visible_actors":[],"notes":[],"items":[],"habits":[]}}"#;
                 if socket.send(Message::text(view)).is_err() {
                     return;
                 }
@@ -588,10 +588,10 @@ fn read_then_chatter(socket: &mut tungstenite::WebSocket<net::TcpStream>) {
                 if matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
             {
                 seq += 1;
-                let presence = ServerBody::Presence {
+                let presence = HostPayload::Presence {
                     actors_present: Vec::new(),
                 };
-                let text = wrap_in_server_message(Some(seq), presence).to_text();
+                let text = wrap_in_host_message(Some(seq), presence).to_text();
                 if socket.send(Message::text(text)).is_err() {
                     return;
                 }
@@ -601,11 +601,11 @@ fn read_then_chatter(socket: &mut tungstenite::WebSocket<net::TcpStream>) {
     }
 }
 
-fn wrap_in_server_message(seq: Option<u64>, body: ServerBody) -> ServerMessage {
-    ServerMessage {
+fn wrap_in_host_message(seq: Option<u64>, payload: HostPayload) -> HostMessage {
+    HostMessage {
         id: None,
         seq,
         reply_to: None,
-        body,
+        payload,
     }
 }

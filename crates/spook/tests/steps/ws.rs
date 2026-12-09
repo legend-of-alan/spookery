@@ -25,11 +25,11 @@ fn the_hello_lists_the_version_and_the_commands(world: &mut World, commands: Str
         .into_iter()
         .next()
         .unwrap_or_else(|| panic!("no hello\n{}", world.last_reply));
-    let body = &hello["body"];
-    assert_eq!(body["kind"], "hello", "{hello}");
-    assert_eq!(body["version"], spookery::protocol::VERSION, "{hello}");
+    let payload = &hello["payload"];
+    assert_eq!(payload["kind"], "hello", "{hello}");
+    assert_eq!(payload["version"], spookery::protocol::VERSION, "{hello}");
     assert!(hello.get("seq").is_none(), "{hello}");
-    let listed = body["commands"]
+    let listed = payload["commands"]
         .as_array()
         .unwrap_or_else(|| panic!("no commands\n{hello}"));
     for command in commands.split(", ") {
@@ -76,7 +76,7 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
     let queued = |text: &str| {
         parse_messages(text)
             .into_iter()
-            .find(|message| message["body"]["kind"] == "queued")
+            .find(|message| message["payload"]["kind"] == "queued")
     };
     let player = queued(&host::read_player_text(world))
         .unwrap_or_else(|| panic!("no queued reply\n{}", host::read_player_text(world)));
@@ -84,7 +84,7 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
     let gm = expect_gm_connection(world);
     let heard = wait::text_after(&gm.text, 0, "\"kind\":\"queued\"").await;
     let heard = queued(&heard).unwrap_or_else(|| panic!("{heard}"));
-    assert_eq!(heard["body"]["actor"], "rowan", "{heard}");
+    assert_eq!(heard["payload"]["actor"], "rowan", "{heard}");
     assert_eq!(heard["seq"], player["seq"], "{heard}\n{player}");
     assert!(heard.get("reply_to").is_none(), "{heard}");
 }
@@ -97,10 +97,10 @@ async fn the_gm_commits_on_the_game_port(world: &mut World) {
 #[then(expr = "the WebSocket GM gets the round and then the commit reply")]
 fn the_gm_gets_the_round_then_the_reply(world: &mut World) {
     let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
-    assert_eq!(reply["body"]["kind"], "committed", "{reply}");
+    assert_eq!(reply["payload"]["kind"], "committed", "{reply}");
     let round = parse_messages(&support::read_text(&expect_gm_connection(world).text))
         .into_iter()
-        .find(|message| message["body"]["kind"] == "round")
+        .find(|message| message["payload"]["kind"] == "round")
         .unwrap_or_else(|| panic!("no round before the reply"));
     assert!(
         round["seq"].as_u64() < reply["seq"].as_u64(),
@@ -115,7 +115,7 @@ async fn the_player_hears_that_round(world: &mut World) {
     let heard = host::wait_player_from(world, world.player_text_offset, "\"kind\":\"round\"").await;
     let heard = parse_messages(&heard)
         .into_iter()
-        .find(|message| message["body"]["kind"] == "round")
+        .find(|message| message["payload"]["kind"] == "round")
         .unwrap_or_else(|| panic!("{heard}"));
     assert_eq!(heard, round);
 }
@@ -129,9 +129,9 @@ async fn the_gm_says_on_the_game_port(world: &mut World, text: String) {
 #[then(expr = "the WebSocket GM's reply is its own speech")]
 fn the_gm_reply_is_its_own_speech(world: &mut World) {
     let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
-    assert_eq!(reply["body"]["kind"], "say", "{reply}");
-    assert_eq!(reply["body"]["from"], "gm", "{reply}");
-    assert_eq!(reply["body"]["recipients"], json!(["rowan"]), "{reply}");
+    assert_eq!(reply["payload"]["kind"], "say", "{reply}");
+    assert_eq!(reply["payload"]["from"], "gm", "{reply}");
+    assert_eq!(reply["payload"]["recipients"], json!(["rowan"]), "{reply}");
 }
 
 #[then(expr = "the player hears the GM say {string}")]
@@ -143,8 +143,8 @@ async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
     )
     .await;
     let said = parse_messages(&heard).into_iter().any(|message| {
-        let body = &message["body"];
-        body["kind"] == "say" && body["from"] == "gm" && body["text"] == text
+        let payload = &message["payload"];
+        payload["kind"] == "say" && payload["from"] == "gm" && payload["text"] == text
     });
     assert!(said, "{heard}");
 }
@@ -157,7 +157,7 @@ async fn the_gm_releases_the_claim(world: &mut World) {
 #[then(expr = "the WebSocket GM is told the role is free")]
 async fn the_gm_is_told_the_role_is_free(world: &mut World) {
     let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
-    assert_eq!(reply["body"]["kind"], "released", "{reply}");
+    assert_eq!(reply["payload"]["kind"], "released", "{reply}");
     let refused = send_gm_command(world, "status", json!({})).await;
     assert!(refused.contains("\"code\":\"NOT_IN_SPEC\""), "{refused}");
 }

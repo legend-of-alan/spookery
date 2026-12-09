@@ -1,4 +1,4 @@
-//! `crates/protocol/sessions/v13.jsonl`, a session recorded against wire version 13, replayed
+//! `crates/protocol/sessions/v14.jsonl`, a session recorded against wire version 14, replayed
 //! against this build. Each line is one message a connection sent or got. A connection's id is
 //! its endpoint, `gm` or `player:<actor>`, and it connects at its first line. The connections
 //! send theirs in order, each after the reply to the one before, and every message a
@@ -17,7 +17,7 @@ use super::host::{self, wait};
 
 #[given(expr = "a session recorded against this wire version")]
 fn a_session_at_this_wire_version(world: &mut World) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/v13.jsonl");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../protocol/sessions/v14.jsonl");
     let text =
         std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
     world.recorded = parse_lines(&text);
@@ -80,7 +80,7 @@ async fn ci_replays_it(world: &mut World) {
     world.replayed = connections;
 }
 
-#[then(expr = "every server message the old client knows is unchanged")]
+#[then(expr = "every host message the old client knows is unchanged")]
 async fn every_known_message_is_unchanged(world: &mut World) {
     for (connection_id, connection) in &world.replayed {
         let want: Vec<Value> = world
@@ -131,10 +131,10 @@ fn keeps_saying(old: &Value, live: &Value) -> bool {
     }
 }
 
-/// `body.token` as `<token>`, so a recording does not change with each host's tokens.
+/// `payload.token` as `<token>`, so a recording does not change with each host's tokens.
 fn scrub_tokens(mut message: Value) -> Value {
-    if message["body"].get("token").is_some() {
-        message["body"]["token"] = json!("<token>");
+    if message["payload"].get("token").is_some() {
+        message["payload"]["token"] = json!("<token>");
     }
     message
 }

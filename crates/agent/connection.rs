@@ -3,14 +3,14 @@
 use std::fmt;
 use std::future::Future;
 
-use crate::protocol::{ClientMessage, ServerMessage};
+use crate::protocol::{ClientMessage, HostMessage};
 
 /// The GM's connection to the host: the host's one ordered stream of messages, as the
 /// client carries it.
 pub trait Connection: Send + Sync + 'static {
     fn send(&self, message: ClientMessage) -> impl Future<Output = Result<(), Error>> + Send;
     /// The host's next message. `None` when the host closed the connection.
-    fn recv(&self) -> impl Future<Output = Option<Result<ServerMessage, Error>>> + Send;
+    fn recv(&self) -> impl Future<Output = Option<Result<HostMessage, Error>>> + Send;
 }
 
 /// Returned from a client's `Connection` to the agent: why it could not send or read.

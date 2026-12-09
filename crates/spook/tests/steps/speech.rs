@@ -3,7 +3,7 @@ use std::fs;
 
 use cucumber::{given, then, when};
 use serde_json::Value;
-use spookery::protocol::{ServerBody, ServerMessage};
+use spookery::protocol::{HostMessage, HostPayload};
 use spookery_client::text;
 
 use crate::support::{self, copy_pack};
@@ -98,7 +98,7 @@ pub(super) async fn wait_for_line(
     actor: &str,
     offset: usize,
     line: &str,
-) -> ServerMessage {
+) -> HostMessage {
     let seen = host::find_player_client(world, actor).text();
     wait::until(line, async || {
         let added = support::read_text(seen)
@@ -107,9 +107,10 @@ pub(super) async fn wait_for_line(
             .to_string();
         let speech = added
             .lines()
-            .filter_map(|line| serde_json::from_str::<ServerMessage>(line).ok())
+            .filter_map(|line| serde_json::from_str::<HostMessage>(line).ok())
             .find(|message| {
-                matches!(message.body, ServerBody::Say(_)) && text::render(&message.body) == line
+                matches!(message.payload, HostPayload::Say(_))
+                    && text::render(&message.payload) == line
             });
         speech.ok_or(added)
     })
@@ -300,12 +301,15 @@ async fn say_lines(world: &mut World, actor: &str, count: usize) -> Vec<String> 
     for index in 0..count {
         let text = format!("line{index}");
         let args = format!(r#"{{"to":{{"actor":"{actor}"}},"text":"{text}"}}"#);
-        let body = host::call_gm_tool(world, "say", &args).await;
-        let addressed = body
+        let payload = host::call_gm_tool(world, "say", &args).await;
+        let addressed = payload
             .get("recipients")
             .and_then(Value::as_array)
             .is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(actor)));
-        assert!(addressed, "say {text} was not addressed to {actor}: {body}");
+        assert!(
+            addressed,
+            "say {text} was not addressed to {actor}: {payload}"
+        );
         texts.push(text);
     }
     texts
@@ -336,7 +340,7 @@ fn list_replayed_texts(world: &World, actor: &str) -> Vec<String> {
 /// The speech the actor's last claim replayed.
 fn read_scrollback(world: &World, actor: &str) -> Vec<Value> {
     let claimed = find_last_claimed(world, actor);
-    claimed["body"]["scrollback"]
+    claimed["payload"]["scrollback"]
         .as_array()
         .cloned()
         .unwrap_or_default()
@@ -347,7 +351,7 @@ fn find_last_claimed(world: &World, actor: &str) -> Value {
     host::read_actor_text(world, actor)
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .rfind(|message| message["body"]["kind"] == "claimed")
+        .rfind(|message| message["payload"]["kind"] == "claimed")
         .unwrap_or_else(|| panic!("{actor} has no claimed message"))
 }
 

@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::protocol::{
-    self, ItemStack, MeterView, NoteView, PackSummary, Reason, ServerBody, CLIENT_SCHEMA,
+    self, HostPayload, ItemStack, MeterView, NoteView, PackSummary, Reason, CLIENT_SCHEMA,
 };
 use crate::{Agent, Connection, Model, ToolCall};
 
@@ -67,23 +67,23 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
         "" => Some(json!({})),
         text => serde_json::from_str(text).ok().filter(Value::is_object),
     };
-    let body = match (tool_call.tool_id.as_str(), args) {
+    let payload = match (tool_call.tool_id.as_str(), args) {
         (tool_id, Some(args)) if COMMAND_TOOLS.contains(&tool_id) => {
             agent.send_command(tool_id, args).await?
         }
         (END_TURN, Some(_)) => match agent.commit_queued_verbs().await? {
-            Some(body) => body,
+            Some(payload) => payload,
             None => return Ok("nothing is queued, so there is no round to play".into()),
         },
-        _ => ServerBody::Refused(Reason::Schema.into()),
+        _ => HostPayload::Refused(Reason::Schema.into()),
     };
-    Ok(render_result(&agent.state().pack, body))
+    Ok(render_result(&agent.state().pack, payload))
 }
 
-/// One reply as the model reads it in a tool result: the body as sent, but for a view.
-fn render_result(pack: &PackSummary, body: ServerBody) -> String {
-    let ServerBody::View(view) = body else {
-        return serde_json::to_string(&body).expect("host reply");
+/// One reply as the model reads it in a tool result: the payload as sent, but for a view.
+fn render_result(pack: &PackSummary, payload: HostPayload) -> String {
+    let HostPayload::View(view) = payload else {
+        return serde_json::to_string(&payload).expect("host reply");
     };
     let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
     let cast = std::iter::once(&view.viewer_id)
@@ -146,7 +146,7 @@ mod tests {
             "notes": [], "items": [], "habits": []
         }))
         .unwrap();
-        let seen = render_result(&pack, ServerBody::View(Box::new(view)));
+        let seen = render_result(&pack, HostPayload::View(Box::new(view)));
         for letter in ["Z", "Y"] {
             assert!(seen.contains(&letter.repeat(budget)), "{seen}");
             assert!(!seen.contains(&letter.repeat(budget + 1)), "{seen}");

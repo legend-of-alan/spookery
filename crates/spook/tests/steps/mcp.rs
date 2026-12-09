@@ -6,7 +6,7 @@ use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
 use rmcp::model::ProtocolVersion;
 use serde_json::{json, Map, Value};
-use spookery::protocol::{ServerBody, ServerMessage};
+use spookery::protocol::{HostMessage, HostPayload};
 
 use crate::mcp_client::{GmClient, RawSession};
 use crate::support;
@@ -79,15 +79,6 @@ async fn a_human_gm_connects_on_the_game_port(world: &mut World) {
 fn a_coding_agent_tries_to_connect_at_that_endpoint(world: &mut World) {
     let mut session = RawSession::open(world.mcp_port);
     world.event_stream_text = session.open_event_stream();
-}
-
-#[then(expr = "the agent is told the session is full")]
-fn the_agent_is_told_the_session_is_full(world: &mut World) {
-    assert!(
-        world.event_stream_text.contains("SESSION_FULL"),
-        "refusal:\n{}",
-        world.event_stream_text
-    );
 }
 
 #[when(expr = "the human GM leaves")]
@@ -227,7 +218,7 @@ fn the_session_opened(world: &mut World) {
     let status = opened.lines().next().unwrap_or_default();
     assert!(status.contains(" 200 "), "status: {status}\n{opened}");
     assert!(opened.contains("\"protocolVersion\""), "{opened}");
-    assert!(!opened.contains("SESSION_FULL"), "{opened}");
+    assert!(!opened.contains("GM_TAKEN"), "{opened}");
 }
 
 #[when(expr = "that MCP session opens its event stream")]
@@ -239,7 +230,7 @@ fn that_session_opens_its_event_stream(world: &mut World) {
 fn the_event_stream_opens_with_the_hello(world: &mut World) {
     let event = crate::mcp_client::read_event(&world.event_stream_text);
     assert_eq!(
-        event["params"]["body"]["kind"], "hello",
+        event["params"]["payload"]["kind"], "hello",
         "{}",
         world.event_stream_text
     );
@@ -248,9 +239,14 @@ fn the_event_stream_opens_with_the_hello(world: &mut World) {
 #[then(expr = "the event stream is refused with {string}")]
 fn the_event_stream_is_refused_with(world: &mut World, code: String) {
     let event = crate::mcp_client::read_event(&world.event_stream_text);
-    let body = &event["params"]["body"];
-    assert_eq!(body["kind"], "refused", "{}", world.event_stream_text);
-    assert_eq!(body["code"], code.as_str(), "{}", world.event_stream_text);
+    let payload = &event["params"]["payload"];
+    assert_eq!(payload["kind"], "refused", "{}", world.event_stream_text);
+    assert_eq!(
+        payload["code"],
+        code.as_str(),
+        "{}",
+        world.event_stream_text
+    );
 }
 
 #[then(expr = "that MCP session's status call is refused with {string}")]
@@ -401,10 +397,10 @@ async fn agent_calls_an_unknown_tool(world: &mut World) {
 
 #[then(expr = "the unknown tool call was refused SCHEMA and the save is unchanged")]
 fn the_unknown_tool_call_was_refused(world: &mut World) {
-    let reply: Vec<ServerMessage> =
+    let reply: Vec<HostMessage> =
         serde_json::from_str(&world.last_reply).unwrap_or_else(|err| panic!("reply: {err}"));
-    let last = reply.last().map(|reply| &reply.body);
-    let Some(ServerBody::Refused(refused)) = last else {
+    let last = reply.last().map(|reply| &reply.payload);
+    let Some(HostPayload::Refused(refused)) = last else {
         panic!("not refused: {}", world.last_reply);
     };
     assert_eq!(refused.code.as_str(), "SCHEMA", "{}", world.last_reply);
@@ -427,19 +423,19 @@ async fn call_each_gm_tool(gm: &mut GmClient) {
 }
 
 /// One tool call; every message the host sent this GM client, the reply last.
-async fn call(gm: &mut GmClient, command: &str, arguments: Value) -> Vec<ServerMessage> {
+async fn call(gm: &mut GmClient, command: &str, arguments: Value) -> Vec<HostMessage> {
     gm.call(command, &arguments)
         .await
         .unwrap_or_else(|err| panic!("{command}: {err}"))
 }
 
 /// The reply, the last message in the result, is not a refusal.
-fn assert_not_refused(messages: &[ServerMessage], command: &str) {
+fn assert_not_refused(messages: &[HostMessage], command: &str) {
     let reply = messages
         .last()
         .unwrap_or_else(|| panic!("{command} has no reply"));
     assert!(
-        !matches!(reply.body, ServerBody::Refused(_)),
+        !matches!(reply.payload, HostPayload::Refused(_)),
         "{command} was refused: {messages:?}"
     );
 }
@@ -577,7 +573,7 @@ fn list_lines(calls: Vec<Vec<Value>>) -> Vec<String> {
         .into_iter()
         .map(|mut messages| {
             for message in &mut messages {
-                if let Some(intent) = message["body"].get_mut("intent") {
+                if let Some(intent) = message["payload"].get_mut("intent") {
                     *intent = json!("<intent>");
                 }
             }
@@ -601,7 +597,7 @@ fn both_see_the_same_messages(world: &mut World) {
         .iter()
         .map(|call| {
             let messages: Vec<Value> = serde_json::from_str(call).unwrap();
-            messages.last().unwrap()["body"]["kind"].clone()
+            messages.last().unwrap()["payload"]["kind"].clone()
         })
         .collect();
     assert_eq!(

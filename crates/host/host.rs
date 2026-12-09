@@ -15,12 +15,12 @@ use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
-use super::message_body;
+use super::message_payload;
 use super::wake_timer;
 use super::Error;
 use crate::protocol::{
-    is_built_in, parse_args, Audience, ClientBody, ClientMessage, NoArgs, Role, SayArgs,
-    ServerBody, ServerMessage, VerbArgs, COMMANDS, VERSION,
+    is_built_in, parse_args, Audience, ClientMessage, ClientPayload, HostMessage, HostPayload,
+    NoArgs, Role, SayArgs, VerbArgs, COMMANDS, VERSION,
 };
 use claims::Claims;
 
@@ -41,7 +41,7 @@ pub(super) enum Request {
         conn_id: ConnId,
         role: Role,
         messages_tx: MessageSender,
-        reply: oneshot::Sender<Result<(), Box<ServerMessage>>>,
+        reply: oneshot::Sender<Result<(), Box<HostMessage>>>,
     },
     /// One client message, or why the game port could not read it.
     Message {
@@ -59,7 +59,7 @@ pub(super) enum Request {
     ToolCall {
         conn_id: ConnId,
         message: ClientMessage,
-        reply: oneshot::Sender<Vec<ServerMessage>>,
+        reply: oneshot::Sender<Vec<HostMessage>>,
     },
     Wake,
     Stop,
@@ -97,7 +97,7 @@ pub(crate) struct Host {
     /// Each send restarts the wake timer.
     wake_timer_restart_tx: watch::Sender<u64>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
-    tool_call: Option<(ConnId, Vec<ServerMessage>)>,
+    tool_call: Option<(ConnId, Vec<HostMessage>)>,
     /// The divergence reported on the host console in this process, if one was. No later
     /// checkpoint verifies again, and close reports only a different one.
     reported_divergence: Option<Divergence>,
@@ -162,7 +162,7 @@ impl Host {
                     if self.claims.get_connection(conn_id).is_some() {
                         self.handle_message(conn_id, Ok(message));
                     } else {
-                        let refused = ServerBody::Refused(Reason::NotInSpec.into());
+                        let refused = HostPayload::Refused(Reason::NotInSpec.into());
                         self.reply(conn_id, message.id, refused);
                     }
                     let messages = self.tool_call.take().map(|(_, messages)| messages);
@@ -195,14 +195,14 @@ impl Host {
         conn_id: ConnId,
         role: Role,
         out: MessageSender,
-    ) -> Result<(), Box<ServerMessage>> {
+    ) -> Result<(), Box<HostMessage>> {
         if role == Role::Gm
             && (self.claims.gm_conn_id.is_some() || self.claims.get_connection(conn_id).is_some())
         {
-            tracing::debug!(conn_id = %conn_id, code = Reason::SessionFull.as_str(), "GM claim refused");
+            tracing::debug!(conn_id = %conn_id, code = Reason::GmTaken.as_str(), "GM claim refused");
             let seq = self.next_seq();
             let refused =
-                dispatch::stamp_message(seq, None, ServerBody::Refused(Reason::SessionFull.into()));
+                dispatch::stamp_message(seq, None, HostPayload::Refused(Reason::GmTaken.into()));
             return Err(Box::new(refused));
         }
         if role == Role::Gm {
@@ -229,11 +229,11 @@ impl Host {
             let name = |id: &String| defs.cast[id.as_str()].name.clone();
             pc_names = ids.map(|id| (id.clone(), name(id))).collect();
         }
-        let hello = ServerMessage {
+        let hello = HostMessage {
             id: None,
             seq: None,
             reply_to: None,
-            body: ServerBody::Hello {
+            payload: HostPayload::Hello {
                 version: VERSION,
                 commands,
                 open,
@@ -267,27 +267,32 @@ impl Host {
         else {
             return;
         };
-        let ClientMessage { id, body, .. } = match received {
+        let ClientMessage { id, payload, .. } = match received {
             Ok(message) => message,
             Err(MessageRefusal { id, code }) => {
-                return self.reply(conn_id, id, ServerBody::Refused(code.into()))
+                return self.reply(conn_id, id, HostPayload::Refused(code.into()))
             }
         };
-        tracing::debug!(conn_id = %conn_id, ?role, command_id = %body.kind, "command received");
+        tracing::debug!(conn_id = %conn_id, ?role, command_id = %payload.kind, "command received");
         match role {
-            Role::Pc => self.handle_player_command(conn_id, id, body),
-            Role::Gm => self.handle_gm_command(conn_id, id, body),
+            Role::Pc => self.handle_player_command(conn_id, id, payload),
+            Role::Gm => self.handle_gm_command(conn_id, id, payload),
         }
     }
 
-    fn handle_player_command(&mut self, conn_id: ConnId, id: Option<String>, body: ClientBody) {
-        let ClientBody {
+    fn handle_player_command(
+        &mut self,
+        conn_id: ConnId,
+        id: Option<String>,
+        payload: ClientPayload,
+    ) {
+        let ClientPayload {
             kind: command,
             args,
-        } = body;
+        } = payload;
         let built_in = is_built_in(Role::Pc, &command);
         if !built_in && !self.verb_ids.contains(&command) {
-            return self.reply(conn_id, id, ServerBody::Refused(Reason::Schema.into()));
+            return self.reply(conn_id, id, HostPayload::Refused(Reason::Schema.into()));
         }
         if command == "claim" {
             return self.claim(conn_id, id, &args);
@@ -297,10 +302,10 @@ impl Host {
             .get_claim(conn_id)
             .map(|claim| claim.actor_id.clone())
         else {
-            return self.reply(conn_id, id, ServerBody::Refused(Reason::ChoosePc.into()));
+            return self.reply(conn_id, id, HostPayload::Refused(Reason::ChoosePc.into()));
         };
         let presence = self.claims.build_presence();
-        let body = match command.as_str() {
+        let payload = match command.as_str() {
             "release" if try_parse_args::<NoArgs>(&args).is_some() => {
                 return self.release_claim(conn_id, id)
             }
@@ -310,35 +315,35 @@ impl Host {
                 Some(SayArgs {
                     to: Some(to), text, ..
                 }) => return self.say_as_player(conn_id, id, &actor_id, &to, &text),
-                _ => ServerBody::Refused(Reason::Schema.into()),
+                _ => HostPayload::Refused(Reason::Schema.into()),
             },
             "look" if try_parse_args::<NoArgs>(&args).is_some() => {
                 match self.session.perceive(&presence, actor_id.as_str()) {
-                    Ok(view) => message_body::build_view(&view),
-                    Err(code) => ServerBody::Refused(code.into()),
+                    Ok(view) => message_payload::build_view(&view),
+                    Err(code) => HostPayload::Refused(code.into()),
                 }
             }
             "help" if try_parse_args::<NoArgs>(&args).is_some() => {
                 match self.session.build_help(&presence, &actor_id) {
-                    Ok(commands) => ServerBody::Help { commands },
-                    Err(code) => ServerBody::Refused(code.into()),
+                    Ok(commands) => HostPayload::Help { commands },
+                    Err(code) => HostPayload::Refused(code.into()),
                 }
             }
             "map" if try_parse_args::<NoArgs>(&args).is_some() => {
                 match self.session.build_map(&actor_id) {
-                    Ok(places) => ServerBody::Map { places },
-                    Err(code) => ServerBody::Refused(code.into()),
+                    Ok(places) => HostPayload::Map { places },
+                    Err(code) => HostPayload::Refused(code.into()),
                 }
             }
-            "release" | "look" | "help" | "map" => ServerBody::Refused(Reason::Schema.into()),
+            "release" | "look" | "help" | "map" => HostPayload::Refused(Reason::Schema.into()),
             _ => match try_parse_args::<VerbArgs>(&args) {
                 Some(verb_args) => {
                     return self.play_verb(conn_id, id, &actor_id, &command, verb_args.target)
                 }
-                None => ServerBody::Refused(Reason::Schema.into()),
+                None => HostPayload::Refused(Reason::Schema.into()),
             },
         };
-        self.reply(conn_id, id, body);
+        self.reply(conn_id, id, payload);
     }
 
     fn say_as_player(
@@ -352,7 +357,7 @@ impl Host {
         let presence = self.claims.build_presence();
         match self.session.say_as_player(&presence, actor_id, to, text) {
             Ok(speech) => self.notify_recipients(&speech, Some((conn_id, id))),
-            Err(refusal) => self.reply(conn_id, id, ServerBody::Refused(refusal)),
+            Err(refusal) => self.reply(conn_id, id, HostPayload::Refused(refusal)),
         }
     }
 
@@ -375,20 +380,20 @@ impl Host {
                 .session
                 .queue_player_verb(&presence, actor_id, verb_id, target.as_deref())
             {
-                Ok((queued, target)) => ServerBody::Queued {
+                Ok((queued, target)) => HostPayload::Queued {
                     intent: queued.id,
                     actor_id: queued.actor_id,
                     verb_id: queued.verb_id,
                     target,
                 },
                 Err(refused) if gm_conn_id.is_none() && refused.code == Reason::Busy => {
-                    ServerBody::Refused(message_body::build_refusal(&refused))
+                    HostPayload::Refused(message_payload::build_refusal(&refused))
                 }
                 Err(refused) => {
                     return self.reply(
                         conn_id,
                         id,
-                        ServerBody::Refused(message_body::build_refusal(&refused)),
+                        HostPayload::Refused(message_payload::build_refusal(&refused)),
                     );
                 }
             };
@@ -402,21 +407,21 @@ impl Host {
                 self.reply(conn_id, id, reply);
                 self.notify_after_rounds(&outputs);
             }
-            Err(code) => self.reply(conn_id, id, ServerBody::Refused(code.into())),
+            Err(code) => self.reply(conn_id, id, HostPayload::Refused(code.into())),
         }
     }
 
-    fn handle_gm_command(&mut self, conn_id: ConnId, id: Option<String>, body: ClientBody) {
+    fn handle_gm_command(&mut self, conn_id: ConnId, id: Option<String>, payload: ClientPayload) {
         if self.claims.gm_conn_id != Some(conn_id) {
-            return self.reply(conn_id, id, ServerBody::Refused(Reason::NotInSpec.into()));
+            return self.reply(conn_id, id, HostPayload::Refused(Reason::NotInSpec.into()));
         }
         let presence = self.claims.build_presence();
-        let reply = gm::run(&mut self.session, &presence, &body.kind, &body.args)
+        let reply = gm::run(&mut self.session, &presence, &payload.kind, &payload.args)
             .unwrap_or_else(Reply::refused);
         self.notify_after_rounds(&reply.outputs);
         match &reply.speech {
             Some(speech) => self.notify_recipients(speech, Some((conn_id, id))),
-            None => self.reply(conn_id, id, reply.body),
+            None => self.reply(conn_id, id, reply.payload),
         }
         if reply.release_claim {
             self.release_gm();
@@ -462,11 +467,11 @@ impl Host {
             .collect();
         for commit in outputs.iter().filter_map(|output| output.commit.as_ref()) {
             let seq = self.next_seq();
-            let body = ServerBody::Round {
+            let payload = HostPayload::Round {
                 round_index: commit.round_index,
                 world_time: commit.world_time,
             };
-            let round = dispatch::stamp_message(seq, None, body);
+            let round = dispatch::stamp_message(seq, None, payload);
             for actor_id in &players {
                 self.send_to_pc(actor_id, round.clone());
             }
@@ -476,29 +481,29 @@ impl Host {
         }
         let presence = self.claims.build_presence();
         for actor_id in players {
-            let mut bodies: Vec<ServerBody> = outputs
+            let mut payloads: Vec<HostPayload> = outputs
                 .iter()
-                .flat_map(|output| message_body::build_for_attempts(&output.reports, &actor_id))
+                .flat_map(|output| message_payload::build_for_attempts(&output.reports, &actor_id))
                 .collect();
             match build_resume_and_view(&self.session, &presence, &actor_id) {
-                Ok([resume, view]) => bodies.extend([resume, view]),
-                Err(code) => bodies.push(ServerBody::Refused(code.into())),
+                Ok([resume, view]) => payloads.extend([resume, view]),
+                Err(code) => payloads.push(HostPayload::Refused(code.into())),
             }
             for output in outputs {
                 for text in list_viewer_texts(&output.texts, &actor_id) {
-                    bodies.push(ServerBody::Text { text });
+                    payloads.push(HostPayload::Text { text });
                 }
                 for viewer_changes in &output.seen {
                     if viewer_changes.viewer_id == actor_id && !viewer_changes.changes.is_empty() {
-                        bodies.push(ServerBody::Changes {
+                        payloads.push(HostPayload::Changes {
                             viewer_id: actor_id.to_string(),
                             changes: viewer_changes.changes.clone(),
                         });
                     }
                 }
             }
-            for body in bodies {
-                self.notify_pc(&actor_id, body);
+            for payload in payloads {
+                self.notify_pc(&actor_id, payload);
             }
         }
         self.write_digest(outputs);
@@ -557,10 +562,10 @@ fn build_resume_and_view(
     session: &spookery_engine::Session,
     presence: &Presence,
     actor_id: &ActorId,
-) -> Result<[ServerBody; 2], Reason> {
+) -> Result<[HostPayload; 2], Reason> {
     let view = session.perceive(presence, actor_id.as_str())?;
     Ok([
-        message_body::build_resume(&view),
-        message_body::build_view(&view),
+        message_payload::build_resume(&view),
+        message_payload::build_view(&view),
     ])
 }

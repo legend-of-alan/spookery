@@ -2,7 +2,7 @@
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::protocol::{self, ServerBody, ServerMessage};
+use crate::protocol::{self, HostMessage, HostPayload};
 use crate::text;
 use crate::Error;
 
@@ -46,7 +46,7 @@ impl Terminal {
     /// Shows the message and records its `seq`.
     pub(crate) fn show(
         &mut self,
-        message: &ServerMessage,
+        message: &HostMessage,
         view: Option<&protocol::View>,
     ) -> Result<(), Error> {
         self.last_seq = self.last_seq.max(message.seq.unwrap_or(0));
@@ -92,21 +92,21 @@ struct Plain {
 
 impl Plain {
     /// The picker as text, a refusal on stderr, and any other message as its protocol JSON or its text.
-    fn print(&mut self, message: &ServerMessage) {
-        let body = &message.body;
-        let content = match body {
-            ServerBody::Hello {
+    fn print(&mut self, message: &HostMessage) {
+        let payload = &message.payload;
+        let content = match payload {
+            HostPayload::Hello {
                 open,
                 taken,
                 pc_names,
                 ..
             } => text::render_pc_picker(&text::build_pc_picker_rows(open, taken, pc_names)),
-            ServerBody::Refused(refusal) => {
+            HostPayload::Refused(refusal) => {
                 eprintln!("{}", text::render_refusal(refusal, self.is_raw));
                 return;
             }
             _ if self.is_raw => message.to_text(),
-            _ => self.renderer.render(body),
+            _ => self.renderer.render(payload),
         };
         if !content.is_empty() {
             println!("{content}");

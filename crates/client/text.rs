@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use crate::protocol::{
-    self, ChangeValue, ChangeView, CommandView, CommitBody, ExitView, HostStatus, ItemStack,
-    MeterView, NoteView, Outcome, PlaceView, Roll, ServerBody, Speaker, Speech,
+    self, ChangeValue, ChangeView, CommandView, CommitPayload, ExitView, HostPayload, HostStatus,
+    ItemStack, MeterView, NoteView, Outcome, PlaceView, Roll, Speaker, Speech,
 };
 
 /// The PC picker's heading.
@@ -61,30 +61,30 @@ pub(crate) fn render_pc_picker(rows: &[PcPickerRow]) -> String {
     text
 }
 
-/// Readable text for one player body. Empty means print nothing.
-pub fn render(body: &ServerBody) -> String {
-    match body {
-        ServerBody::Say(speech) => render_speech(speech),
-        ServerBody::Queued { .. } => "Your action is queued.".to_string(),
-        ServerBody::AttemptOutcome { outcome } => match outcome {
+/// Readable text for one player payload. Empty means print nothing.
+pub fn render(payload: &HostPayload) -> String {
+    match payload {
+        HostPayload::Say(speech) => render_speech(speech),
+        HostPayload::Queued { .. } => "Your action is queued.".to_string(),
+        HostPayload::AttemptOutcome { outcome } => match outcome {
             Outcome::Success => "Your roll succeeded.".to_string(),
             Outcome::Partial => "Your roll partly succeeded.".to_string(),
             Outcome::Miss => "Your roll missed.".to_string(),
         },
-        ServerBody::Resume { notes } => render_resume(notes),
-        ServerBody::Text { text } => text.clone(),
-        ServerBody::Changes { viewer_id, changes } => render_changes(viewer_id, changes),
-        ServerBody::Refused(refusal) => refusal.to_string(),
-        ServerBody::View(view) => render_view(view),
-        ServerBody::Help { commands } => render_help(commands),
-        ServerBody::Map { places } => render_map(places),
-        ServerBody::Claimed { scrollback, .. } => render_scrollback(scrollback),
-        ServerBody::Hello { .. }
-        | ServerBody::Released
-        | ServerBody::Presence { .. }
-        | ServerBody::Round { .. }
-        | ServerBody::Committed(_)
-        | ServerBody::Status(_) => String::new(),
+        HostPayload::Resume { notes } => render_resume(notes),
+        HostPayload::Text { text } => text.clone(),
+        HostPayload::Changes { viewer_id, changes } => render_changes(viewer_id, changes),
+        HostPayload::Refused(refusal) => refusal.to_string(),
+        HostPayload::View(view) => render_view(view),
+        HostPayload::Help { commands } => render_help(commands),
+        HostPayload::Map { places } => render_map(places),
+        HostPayload::Claimed { scrollback, .. } => render_scrollback(scrollback),
+        HostPayload::Hello { .. }
+        | HostPayload::Released
+        | HostPayload::Presence { .. }
+        | HostPayload::Round { .. }
+        | HostPayload::Committed(_)
+        | HostPayload::Status(_) => String::new(),
     }
 }
 
@@ -129,31 +129,35 @@ impl Renderer {
         Self::default()
     }
 
-    /// Text for this body. Empty means print nothing.
+    /// Text for this payload. Empty means print nothing.
     /// A leading newline is the blank line between the scrollback and the first live text.
-    pub fn render(&mut self, body: &ServerBody) -> String {
-        let text = self.render_without_separator(body);
-        if self.take_scrollback_separator(body, !text.is_empty()) {
+    pub fn render(&mut self, payload: &HostPayload) -> String {
+        let text = self.render_without_separator(payload);
+        if self.take_scrollback_separator(payload, !text.is_empty()) {
             return format!("\n{text}");
         }
         text
     }
 
-    /// Text for this body without the scrollback separator, and nothing for a repeated resume.
-    pub(crate) fn render_without_separator(&mut self, body: &ServerBody) -> String {
-        if matches!(body, ServerBody::Resume { .. })
+    /// Text for this payload without the scrollback separator, and nothing for a repeated resume.
+    pub(crate) fn render_without_separator(&mut self, payload: &HostPayload) -> String {
+        if matches!(payload, HostPayload::Resume { .. })
             && std::mem::replace(&mut self.seen_resume, true)
         {
             return String::new();
         }
-        render(body)
+        render(payload)
     }
 
-    /// Whether a blank line goes before this body's text: true once, for the first body that
-    /// shows text after a claim that carried scrollback. `has_text` says whether this body
+    /// Whether a blank line goes before this payload's text: true once, for the first payload that
+    /// shows text after a claim that carried scrollback. `has_text` says whether this payload
     /// shows any.
-    pub(crate) fn take_scrollback_separator(&mut self, body: &ServerBody, has_text: bool) -> bool {
-        if let ServerBody::Claimed { scrollback, .. } = body {
+    pub(crate) fn take_scrollback_separator(
+        &mut self,
+        payload: &HostPayload,
+        has_text: bool,
+    ) -> bool {
+        if let HostPayload::Claimed { scrollback, .. } = payload {
             self.is_separator_due = !scrollback.is_empty();
             return false;
         }
@@ -178,7 +182,7 @@ pub fn render_view(view: &protocol::View) -> String {
     let protocol::View {
         viewer_id,
         position,
-        body,
+        description,
         actor_names: _,
         busy,
         visible_actors,
@@ -198,9 +202,9 @@ pub fn render_view(view: &protocol::View) -> String {
     if !busy.is_empty() {
         sections.push(busy.clone());
     }
-    let prose = body.trim();
-    if !prose.is_empty() {
-        sections.push(prose.to_string());
+    let description = description.trim();
+    if !description.is_empty() {
+        sections.push(description.to_string());
     }
     if !visible_actors.is_empty() {
         let names = list_actor_ids_and_names(view)
@@ -466,14 +470,14 @@ pub fn render_status(status: &HostStatus) -> String {
 
 /// What a commit changed, then each roll and dice line. The reply is the one place a GM sees
 /// this commit's rolls.
-fn render_commit(body: &CommitBody) -> String {
-    let mut lines = vec![if body.changed_keys.is_empty() {
+fn render_commit(commit: &CommitPayload) -> String {
+    let mut lines = vec![if commit.changed_keys.is_empty() {
         "Nothing changed.".to_string()
     } else {
-        format!("Changed:\n{}", body.changed_keys.join("\n"))
+        format!("Changed:\n{}", commit.changed_keys.join("\n"))
     }];
-    lines.extend(body.rolls.iter().map(render_roll));
-    lines.extend(body.dice.iter().map(|line| format!("dice {line}")));
+    lines.extend(commit.rolls.iter().map(render_roll));
+    lines.extend(commit.dice.iter().map(|line| format!("dice {line}")));
     lines.join("\n")
 }
 
@@ -494,30 +498,30 @@ fn render_speaker_name(speech: &Speech) -> &str {
     }
 }
 
-/// Readable text for one GM body. Empty means print nothing.
-pub fn render_gm(body: &ServerBody) -> String {
-    match body {
-        ServerBody::Say(speech) => format!("{}: {}", render_speaker_name(speech), speech.text),
-        ServerBody::Queued {
+/// Readable text for one GM payload. Empty means print nothing.
+pub fn render_gm(payload: &HostPayload) -> String {
+    match payload {
+        HostPayload::Say(speech) => format!("{}: {}", render_speaker_name(speech), speech.text),
+        HostPayload::Queued {
             actor_id, verb_id, ..
         } => {
             format!("{} queued: {verb_id}", humanize(actor_id))
         }
-        ServerBody::Status(status) => render_status(status),
-        ServerBody::View(view) => render_view(view),
-        ServerBody::Committed(body) => render_commit(body),
-        ServerBody::Hello { .. }
-        | ServerBody::Claimed { .. }
-        | ServerBody::Released
-        | ServerBody::Presence { .. }
-        | ServerBody::Refused(_)
-        | ServerBody::Round { .. }
-        | ServerBody::AttemptOutcome { .. }
-        | ServerBody::Resume { .. }
-        | ServerBody::Text { .. }
-        | ServerBody::Changes { .. }
-        | ServerBody::Help { .. }
-        | ServerBody::Map { .. } => String::new(),
+        HostPayload::Status(status) => render_status(status),
+        HostPayload::View(view) => render_view(view),
+        HostPayload::Committed(commit) => render_commit(commit),
+        HostPayload::Hello { .. }
+        | HostPayload::Claimed { .. }
+        | HostPayload::Released
+        | HostPayload::Presence { .. }
+        | HostPayload::Refused(_)
+        | HostPayload::Round { .. }
+        | HostPayload::AttemptOutcome { .. }
+        | HostPayload::Resume { .. }
+        | HostPayload::Text { .. }
+        | HostPayload::Changes { .. }
+        | HostPayload::Help { .. }
+        | HostPayload::Map { .. } => String::new(),
     }
 }
 

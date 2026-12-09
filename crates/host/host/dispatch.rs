@@ -8,8 +8,8 @@ use spookery_engine::{tape, ActorId};
 
 use super::Host;
 use crate::connection::ConnId;
-use crate::message_body;
-use crate::protocol::{ServerBody, ServerMessage};
+use crate::message_payload;
+use crate::protocol::{HostMessage, HostPayload};
 
 impl Host {
     /// The one speech path: the host's tape line, then one `say` with one `seq` to the GM and
@@ -42,12 +42,15 @@ impl Host {
             .map(|claim| (claim.actor_id.clone(), claim.conn_id))
             .collect();
         if let Some(gm_conn_id) = self.claims.gm_conn_id {
-            let body = ServerBody::Say(message_body::build_speech(speech, true));
-            self.send(gm_conn_id, stamp_message(seq, reply_to(gm_conn_id), body));
+            let payload = HostPayload::Say(message_payload::build_speech(speech, true));
+            self.send(
+                gm_conn_id,
+                stamp_message(seq, reply_to(gm_conn_id), payload),
+            );
         }
         for (actor_id, conn_id) in recipients {
-            let body = ServerBody::Say(message_body::build_speech(speech, false));
-            let message = stamp_message(seq, conn_id.and_then(reply_to), body);
+            let payload = HostPayload::Say(message_payload::build_speech(speech, false));
+            let message = stamp_message(seq, conn_id.and_then(reply_to), payload);
             self.send_to_pc(&actor_id, message);
         }
     }
@@ -56,7 +59,7 @@ impl Host {
     pub(super) fn announce_presence(&mut self) {
         if let Some(gm_conn_id) = self.claims.gm_conn_id {
             let seq = self.next_seq();
-            let body = ServerBody::Presence {
+            let payload = HostPayload::Presence {
                 actors_present: self
                     .claims
                     .build_presence()
@@ -65,7 +68,7 @@ impl Host {
                     .map(String::from)
                     .collect(),
             };
-            self.send(gm_conn_id, stamp_message(seq, None, body));
+            self.send(gm_conn_id, stamp_message(seq, None, payload));
         }
         self.write_digest(&[]);
     }
@@ -78,12 +81,12 @@ impl Host {
 
     /// The reply to the message `id` named. One to a connection that drives a claim goes
     /// to that PC.
-    pub(super) fn reply(&mut self, conn_id: ConnId, id: Option<String>, body: ServerBody) {
-        if let ServerBody::Refused(refused) = &body {
+    pub(super) fn reply(&mut self, conn_id: ConnId, id: Option<String>, payload: HostPayload) {
+        if let HostPayload::Refused(refused) = &payload {
             tracing::debug!(conn_id = %conn_id, code = refused.code.as_str(), "refused");
         }
         let seq = self.next_seq();
-        let message = stamp_message(seq, id, body);
+        let message = stamp_message(seq, id, payload);
         match self
             .claims
             .get_claim(conn_id)
@@ -95,19 +98,19 @@ impl Host {
     }
 
     /// A message that answers nothing.
-    pub(super) fn notify(&mut self, conn_id: ConnId, body: ServerBody) {
-        self.reply(conn_id, None, body);
+    pub(super) fn notify(&mut self, conn_id: ConnId, payload: HostPayload) {
+        self.reply(conn_id, None, payload);
     }
 
     /// A message that answers nothing, to a PC.
-    pub(super) fn notify_pc(&mut self, actor_id: &ActorId, body: ServerBody) {
+    pub(super) fn notify_pc(&mut self, actor_id: &ActorId, payload: HostPayload) {
         let seq = self.next_seq();
-        self.send_to_pc(actor_id, stamp_message(seq, None, body));
+        self.send_to_pc(actor_id, stamp_message(seq, None, payload));
     }
 
     /// Keeps the message on the PC's claim for a reconnect, and sends it if a connection
     /// drives that claim.
-    pub(super) fn send_to_pc(&mut self, actor_id: &ActorId, message: ServerMessage) {
+    pub(super) fn send_to_pc(&mut self, actor_id: &ActorId, message: HostMessage) {
         let Some(claim) = self.claims.get_actor_claim_mut(actor_id) else {
             return;
         };
@@ -119,7 +122,7 @@ impl Host {
 
     /// A message to an MCP tool call's connection goes in that call's result. A full or
     /// closed queue drops that connection. The host does not wait.
-    pub(super) fn send(&mut self, conn_id: ConnId, message: ServerMessage) {
+    pub(super) fn send(&mut self, conn_id: ConnId, message: HostMessage) {
         if let Some((_, messages)) = self
             .tool_call
             .as_mut()
@@ -139,11 +142,15 @@ impl Host {
     }
 }
 
-pub(super) fn stamp_message(seq: u64, reply_to: Option<String>, body: ServerBody) -> ServerMessage {
-    ServerMessage {
+pub(super) fn stamp_message(
+    seq: u64,
+    reply_to: Option<String>,
+    payload: HostPayload,
+) -> HostMessage {
+    HostMessage {
         id: None,
         seq: Some(seq),
         reply_to,
-        body,
+        payload,
     }
 }

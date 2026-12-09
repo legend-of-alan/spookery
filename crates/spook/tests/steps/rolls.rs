@@ -240,20 +240,22 @@ async fn the_player_sees_only_their_own_outcome(world: &mut World) {
 
 #[then(expr = "the GM sees one roll read from the attack and dodge dice lines")]
 fn the_gm_sees_attack_against_dodge(world: &mut World) {
-    let body = host::read_reply(&world.last_reply);
-    let dice = body["dice"].as_array().unwrap_or_else(|| panic!("{body}"));
-    assert_eq!(dice.len(), 2, "{body}");
+    let payload = host::read_reply(&world.last_reply);
+    let dice = payload["dice"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{payload}"));
+    assert_eq!(dice.len(), 2, "{payload}");
     let (faces, _) = dice[1]
         .as_str()
         .and_then(|line| line.strip_prefix("dodge: 2d6 → "))
         .and_then(|rest| rest.split_once(" = "))
-        .unwrap_or_else(|| panic!("{body}"));
+        .unwrap_or_else(|| panic!("{payload}"));
     let face_sum = faces
         .split(", ")
         .map(str::parse::<i64>)
         .sum::<Result<i64, _>>()
-        .unwrap_or_else(|err| panic!("{err}: {body}"));
-    assert_dice_line_total(&body, "attack: ", 1, face_sum + MIRA_VIGOR, "miss");
+        .unwrap_or_else(|err| panic!("{err}: {payload}"));
+    assert_dice_line_total(&payload, "attack: ", 1, face_sum + MIRA_VIGOR, "miss");
 }
 
 #[then(expr = "play shows {int} successful rolls")]
@@ -316,24 +318,38 @@ async fn assert_gm_dice_line_total(world: &mut World, vigor: i64, success_at: i6
     assert_dice_line_total(&read_committed(&text), "", vigor, success_at, outcome);
 }
 
-/// `body` holds one 2d6 roll: its first dice line reads `<label>2d6 → a, b = a+b + vigor`, and
+/// `payload` holds one 2d6 roll: its first dice line reads `<label>2d6 → a, b = a+b + vigor`, and
 /// the roll totals that line against `success_at`.
-fn assert_dice_line_total(body: &Value, label: &str, vigor: i64, success_at: i64, outcome: &str) {
-    let rolls = body["rolls"].as_array().unwrap_or_else(|| panic!("{body}"));
-    assert_eq!(rolls.len(), 1, "{body}");
-    let line = body["dice"][0].as_str().unwrap_or_else(|| panic!("{body}"));
+fn assert_dice_line_total(
+    payload: &Value,
+    label: &str,
+    vigor: i64,
+    success_at: i64,
+    outcome: &str,
+) {
+    let rolls = payload["rolls"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{payload}"));
+    assert_eq!(rolls.len(), 1, "{payload}");
+    let line = payload["dice"][0]
+        .as_str()
+        .unwrap_or_else(|| panic!("{payload}"));
     assert!(
         line.starts_with(&format!("{label}2d6 → ")) && line.ends_with(&format!(" + {vigor}")),
-        "{body}"
+        "{payload}"
     );
     assert_eq!(
         rolls[0]["total"].as_i64(),
         Some(read_dice_line_total(line)),
-        "{body}"
+        "{payload}"
     );
-    assert_eq!(rolls[0]["success_at"].as_i64(), Some(success_at), "{body}");
-    assert_eq!(rolls[0]["outcome"].as_str(), Some(outcome), "{body}");
-    assert!(rolls[0].get("success").is_none(), "{body}");
+    assert_eq!(
+        rolls[0]["success_at"].as_i64(),
+        Some(success_at),
+        "{payload}"
+    );
+    assert_eq!(rolls[0]["outcome"].as_str(), Some(outcome), "{payload}");
+    assert!(rolls[0].get("success").is_none(), "{payload}");
 }
 
 /// What a dice line comes to: `2d6 → 5, 2 = 7 + 1` is 8.
@@ -344,14 +360,14 @@ fn read_dice_line_total(line: &str) -> i64 {
         .sum()
 }
 
-/// The `committed` body in a GM tool result: the first object whose `rolls` is not empty.
+/// The `committed` payload in a GM tool result: the first object whose `rolls` is not empty.
 fn read_committed(text: &str) -> Value {
     for line in text.lines() {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;
         };
-        if let Some(body) = find_committed(&value) {
-            return body;
+        if let Some(payload) = find_committed(&value) {
+            return payload;
         }
     }
     panic!("tool result has no rolls\n{text}");
@@ -547,22 +563,26 @@ async fn prepare_press(world: &mut World, base: i64, is_claimed: bool) {
     }
 }
 
-/// `body` holds one roll with `outcome`, totalling its first dice line. A press rolls
+/// `payload` holds one roll with `outcome`, totalling its first dice line. A press rolls
 /// `1d1 + self.vigor` against 10.
-fn assert_outcome_dice(body: &Value, outcome: &str) {
-    let rolls = body["rolls"].as_array().unwrap_or_else(|| panic!("{body}"));
-    assert_eq!(rolls.len(), 1, "{body}");
+fn assert_outcome_dice(payload: &Value, outcome: &str) {
+    let rolls = payload["rolls"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{payload}"));
+    assert_eq!(rolls.len(), 1, "{payload}");
     let roll = &rolls[0];
-    assert_eq!(roll["outcome"].as_str(), Some(outcome), "{body}");
-    assert!(roll.get("success").is_none(), "{body}");
-    let line = body["dice"][0].as_str().unwrap_or_else(|| panic!("{body}"));
+    assert_eq!(roll["outcome"].as_str(), Some(outcome), "{payload}");
+    assert!(roll.get("success").is_none(), "{payload}");
+    let line = payload["dice"][0]
+        .as_str()
+        .unwrap_or_else(|| panic!("{payload}"));
     assert_eq!(
         roll["total"].as_i64(),
         Some(read_dice_line_total(line)),
-        "{body}"
+        "{payload}"
     );
     if line.starts_with("1d1 → ") {
-        assert_eq!(roll["success_at"].as_i64(), Some(10), "{body}");
+        assert_eq!(roll["success_at"].as_i64(), Some(10), "{payload}");
     }
 }
 

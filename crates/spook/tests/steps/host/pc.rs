@@ -86,8 +86,8 @@ pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64
             let Ok(message) = serde_json::from_str::<Value>(line) else {
                 continue;
             };
-            match message["body"]["kind"].as_str() {
-                Some("round") => rounds.extend(message["body"]["world_time"].as_u64()),
+            match message["payload"]["kind"].as_str() {
+                Some("round") => rounds.extend(message["payload"]["world_time"].as_u64()),
                 Some("view") if !rounds.is_empty() => return Ok(rounds),
                 _ => {}
             }

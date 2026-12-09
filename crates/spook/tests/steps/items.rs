@@ -275,7 +275,7 @@ fn harbormouse_is_refused(world: &mut World, code: String) {
         .find(|row| row.contains("\"kind\":\"refused\""))
         .unwrap_or_else(|| panic!("no refused message\n{}", world.player_text_since_offset));
     let message: Value = serde_json::from_str(row).unwrap();
-    let payload = &message["body"];
+    let payload = &message["payload"];
     assert_eq!(payload["code"], code.as_str(), "{payload}");
     assert!(payload.get("detail").is_none(), "{payload}");
 }

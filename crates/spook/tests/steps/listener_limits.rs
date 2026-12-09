@@ -7,7 +7,7 @@ use serde_json::json;
 use spookery_engine::testing::journal::list_round_keys;
 use tungstenite::Message;
 
-use spookery::protocol::{Audience, ServerBody, ServerMessage, Speaker, Speech};
+use spookery::protocol::{Audience, HostMessage, HostPayload, Speaker, Speech};
 
 use crate::support;
 use crate::World;
@@ -37,7 +37,7 @@ const WINDOW_BYTES: usize = 8 * 1024;
 async fn the_player_sends_a_message_over_the_cap(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
     let offset = player.connection.text_offset();
-    let long = json!({ "id": "long", "body": { "kind": "wait" }, "pad": "a".repeat(CLIENT_MESSAGE_CAP_BYTES) });
+    let long = json!({ "id": "long", "payload": { "kind": "wait" }, "pad": "a".repeat(CLIENT_MESSAGE_CAP_BYTES) });
     player.connection.send_raw(Message::text(long.to_string()));
     world.player_text_since_offset =
         host::wait_player_from(world, offset, "\"code\":\"LINE_TOO_LONG\"").await;
@@ -199,11 +199,11 @@ async fn one_player_stops_reading(world: &mut World) {
         connection: quiet,
     });
     let say = "n".repeat(SAY_TEXT_BYTES);
-    let message_bytes = ServerMessage {
+    let message_bytes = HostMessage {
         id: None,
         seq: Some(u64::from(u32::MAX)),
         reply_to: None,
-        body: ServerBody::Say(Speech {
+        payload: HostPayload::Say(Speech {
             from: Speaker::Gm,
             from_name: String::new(),
             to: Audience::Session,

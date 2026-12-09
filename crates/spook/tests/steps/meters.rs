@@ -586,8 +586,8 @@ fn read_world_values_after_claim(world: &World) -> Vec<(String, i64)> {
     let view = text
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .map(|message| message["body"].clone())
-        .find(|body| body["kind"] == "view")
+        .map(|message| message["payload"].clone())
+        .find(|payload| payload["kind"] == "view")
         .unwrap_or_else(|| panic!("no view\n{text}"));
     let meters = view["world_meters"].as_array().cloned().unwrap_or_default();
     meters

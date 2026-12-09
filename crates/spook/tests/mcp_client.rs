@@ -11,13 +11,13 @@ use rmcp::service::{NotificationContext, RoleClient, RunningService};
 use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::{ClientHandler, ServiceExt};
 use serde_json::Value;
-use spookery::protocol::{ServerBody, ServerMessage, ToolResult};
+use spookery::protocol::{HostMessage, HostPayload, ToolResult};
 use tokio::sync::mpsc;
 
 use crate::support;
 
 /// One item on the event channel: an event, or the line for one that could not be read.
-type EventItem = Result<ServerMessage, String>;
+type EventItem = Result<HostMessage, String>;
 
 /// Hands each `spook/event` notification to the `GmClient` as an `EventItem`.
 struct EventSender {
@@ -68,12 +68,12 @@ impl GmClient {
             buffered: VecDeque::new(),
         };
         match gm.recv().await {
-            Ok(hello) if matches!(hello.body, ServerBody::Hello { .. }) => {
+            Ok(hello) if matches!(hello.payload, HostPayload::Hello { .. }) => {
                 gm.buffered.push_front(Ok(hello));
                 Ok(gm)
             }
-            Ok(ServerMessage {
-                body: ServerBody::Refused(refusal),
+            Ok(HostMessage {
+                payload: HostPayload::Refused(refusal),
                 ..
             }) => {
                 gm.close().await;
@@ -99,7 +99,7 @@ impl GmClient {
         &mut self,
         command: &str,
         args: &Value,
-    ) -> Result<Vec<ServerMessage>, String> {
+    ) -> Result<Vec<HostMessage>, String> {
         let Value::Object(arguments) = args.clone() else {
             return Err(format!("{command} arguments: {args}"));
         };
@@ -110,14 +110,14 @@ impl GmClient {
         while let Ok(item) = self.rx.try_recv() {
             self.buffered.push_back(item);
         }
-        let body = result.structured_content.unwrap_or(Value::Null);
-        serde_json::from_value::<ToolResult>(body.clone())
+        let structured_content = result.structured_content.unwrap_or(Value::Null);
+        serde_json::from_value::<ToolResult>(structured_content.clone())
             .map(|result| result.messages)
-            .map_err(|_| format!("{command} result: {body}"))
+            .map_err(|_| format!("{command} result: {structured_content}"))
     }
 
     /// Events read while waiting for the latest tool result, in arrival order.
-    pub(crate) fn drain_events(&mut self) -> Vec<ServerMessage> {
+    pub(crate) fn drain_events(&mut self) -> Vec<HostMessage> {
         let mut out = Vec::new();
         while matches!(self.buffered.front(), Some(Ok(_))) {
             if let Some(Ok(event)) = self.buffered.pop_front() {
@@ -152,14 +152,14 @@ impl GmClient {
     }
 }
 
-/// One `spook/event` notification's params, one `ServerMessage`, or the notification's line.
-fn parse_event(params: Option<Value>) -> Result<ServerMessage, String> {
+/// One `spook/event` notification's params, one `HostMessage`, or the notification's line.
+fn parse_event(params: Option<Value>) -> Result<HostMessage, String> {
     let params = params.unwrap_or(Value::Null);
     serde_json::from_value(params.clone()).map_err(|_| build_notification_line(&params))
 }
 
 /// One `spook/event` notification as its JSON-RPC line.
-pub(crate) fn build_event_line(event: &ServerMessage) -> String {
+pub(crate) fn build_event_line(event: &HostMessage) -> String {
     build_notification_line(&serde_json::json!(event))
 }
 

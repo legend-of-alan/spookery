@@ -1,4 +1,4 @@
-//! The place name, place prose and busy line a view carries, and a player's help and map.
+//! The place name, description and busy line a view carries, and a player's help and map.
 
 use spookery_protocol::{CommandView, PlaceView, Role, COMMANDS};
 
@@ -208,8 +208,8 @@ fn build_gerund(verb: &str) -> String {
     }
 }
 
-/// Place prose for this actor's current place.
-pub(crate) fn build_place_prose(
+/// The description of this actor's current place, from its place page.
+pub(crate) fn build_description(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     actor_id: &ActorId,

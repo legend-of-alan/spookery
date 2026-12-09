@@ -7,14 +7,14 @@ use serde_json::{Map, Value};
 use spookery_engine::{tape, ActorId, Presence, Reason};
 
 use super::host::commit_then_fast_forward;
-use super::message_body;
+use super::message_payload;
 use crate::protocol::{
-    parse_args, CommitArgs, NoArgs, PerceiveArgs, QueueArgs, SayArgs, ServerBody,
+    parse_args, CommitArgs, HostPayload, NoArgs, PerceiveArgs, QueueArgs, SayArgs,
 };
 
 /// Sent from a GM command's run back to the host, which answers the GM and updates its claims.
 pub(super) struct Reply {
-    pub(super) body: ServerBody,
+    pub(super) payload: HostPayload,
     /// The speech this command put on the tape. The host delivers it, and the GM's copy is
     /// the reply.
     pub(super) speech: Option<tape::Record>,
@@ -25,9 +25,9 @@ pub(super) struct Reply {
 }
 
 impl Reply {
-    fn new(body: ServerBody) -> Self {
+    fn new(payload: HostPayload) -> Self {
         Self {
-            body,
+            payload,
             speech: None,
             release_claim: false,
             outputs: Vec::new(),
@@ -36,7 +36,7 @@ impl Reply {
 
     /// The reply to a refused command.
     pub(super) fn refused(code: Reason) -> Self {
-        Self::new(ServerBody::Refused(code.into()))
+        Self::new(HostPayload::Refused(code.into()))
     }
 }
 
@@ -102,7 +102,9 @@ fn say(
     let args: SayArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
     let npc_id = args.npc_id.as_deref().map(ActorId::from);
     let speech = session.say_as_gm(presence, npc_id.as_ref(), args.to.as_ref(), &args.text)?;
-    let mut reply = Reply::new(ServerBody::Say(message_body::build_speech(&speech, true)));
+    let mut reply = Reply::new(HostPayload::Say(message_payload::build_speech(
+        &speech, true,
+    )));
     reply.speech = Some(speech);
     Ok(reply)
 }
@@ -111,7 +113,7 @@ fn release(arguments: Option<&Map<String, Value>>) -> Result<Reply, Reason> {
     parse_args::<NoArgs>(arguments).map_err(|_| Reason::Schema)?;
     Ok(Reply {
         release_claim: true,
-        ..Reply::new(ServerBody::Released)
+        ..Reply::new(HostPayload::Released)
     })
 }
 
@@ -148,10 +150,10 @@ fn commit(
         }
         None => (session.world().state_rev, &[][..], None),
     };
-    let body = message_body::build_committed(state_rev, changed_keys, journal_path, &outputs);
+    let payload = message_payload::build_committed(state_rev, changed_keys, journal_path, &outputs);
     Ok(Reply {
         outputs,
-        ..Reply::new(body)
+        ..Reply::new(payload)
     })
 }
 
@@ -163,7 +165,7 @@ fn perceive(
     let args: PerceiveArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
     let viewer_id = args.viewer_id.ok_or(Reason::UnscopedPerceive)?;
     let view = session.perceive(presence, &viewer_id)?;
-    Ok(Reply::new(message_body::build_view(&view)))
+    Ok(Reply::new(message_payload::build_view(&view)))
 }
 
 fn status(
@@ -172,7 +174,7 @@ fn status(
     arguments: Option<&Map<String, Value>>,
 ) -> Result<Reply, Reason> {
     parse_args::<NoArgs>(arguments).map_err(|_| Reason::Schema)?;
-    Ok(Reply::new(message_body::build_status(
+    Ok(Reply::new(message_payload::build_status(
         session.world(),
         presence,
         session.queued_intents(),
@@ -199,7 +201,7 @@ fn queue(
     let target = call.target.clone().filter(|target| !target.is_empty());
     let new_id = || Ok(uuid::Uuid::new_v4().to_string());
     let queued = session.queue_gm_intent(presence, call, new_id)?;
-    Ok(Reply::new(ServerBody::Queued {
+    Ok(Reply::new(HostPayload::Queued {
         intent: queued.id,
         actor_id: queued.actor_id,
         verb_id: queued.verb_id,

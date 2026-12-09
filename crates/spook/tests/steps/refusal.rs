@@ -124,9 +124,11 @@ async fn a_docks_session_with_a_strike_success_at_of(world: &mut World, success_
 
 #[then(expr = "the GM sees no roll")]
 fn the_gm_sees_no_roll(world: &mut World) {
-    let body = host::read_reply(&world.last_reply);
-    let rolls = body["rolls"].as_array().unwrap_or_else(|| panic!("{body}"));
-    assert!(rolls.is_empty(), "{body}");
+    let payload = host::read_reply(&world.last_reply);
+    let rolls = payload["rolls"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{payload}"));
+    assert!(rolls.is_empty(), "{payload}");
 }
 
 #[given(
@@ -207,7 +209,7 @@ fn the_gms_queue_gets_code(world: &mut World, code: String) {
 
 #[then(expr = "Harbormouse's refused message for {string} has no missing field")]
 async fn harbormouses_message_has_no_missing_field(world: &mut World, code: String) {
-    let body = serde_json::json!({ "kind": "refused", "code": code });
+    let payload = serde_json::json!({ "kind": "refused", "code": code });
     let added = host::wait_player_from(
         world,
         world.player_text_offset,
@@ -217,11 +219,14 @@ async fn harbormouses_message_has_no_missing_field(world: &mut World, code: Stri
     let refusals: Vec<serde_json::Value> = added
         .lines()
         .filter_map(|row| serde_json::from_str::<serde_json::Value>(row).ok())
-        .map(|message| message["body"].clone())
-        .filter(|body| body["kind"] == "refused")
+        .map(|message| message["payload"].clone())
+        .filter(|payload| payload["kind"] == "refused")
         .collect();
     assert_eq!(
-        refusals.iter().filter(|refused| **refused == body).count(),
+        refusals
+            .iter()
+            .filter(|refused| **refused == payload)
+            .count(),
         1,
         "{added}"
     );
@@ -289,8 +294,10 @@ fn play_does_not_show_the_intent_ids(world: &mut World) {
     let gm_text = host::drain_gm_text(world);
     let events = gm_text.lines().filter_map(|line| {
         let event: Value = serde_json::from_str(line).ok()?;
-        let body = &event["params"]["body"];
-        let intent = body["intent"].as_str().filter(|_| body["kind"] == "queued");
+        let payload = &event["params"]["payload"];
+        let intent = payload["intent"]
+            .as_str()
+            .filter(|_| payload["kind"] == "queued");
         intent.map(str::to_string)
     });
     let ids: Vec<String> = events.collect();

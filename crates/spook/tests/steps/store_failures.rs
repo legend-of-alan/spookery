@@ -70,7 +70,10 @@ fn the_last_journal_line_is_changed(world: &mut World) {
 /// Reads the clock from the host status, which shows the host's world in memory, not the journal.
 #[then(expr = "the host status still shows world_time {int} and state_rev {int}")]
 async fn the_host_status_still_shows(world: &mut World, world_time: u64, state_rev: u64) {
-    let body = host::call_status(world).await;
-    let clock = (body["world_time"].as_u64(), body["state_rev"].as_u64());
-    assert_eq!(clock, (Some(world_time), Some(state_rev)), "{body}");
+    let payload = host::call_status(world).await;
+    let clock = (
+        payload["world_time"].as_u64(),
+        payload["state_rev"].as_u64(),
+    );
+    assert_eq!(clock, (Some(world_time), Some(state_rev)), "{payload}");
 }

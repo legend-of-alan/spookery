@@ -38,7 +38,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 ## Tests
 
 - Scenarios live in `crates/engine/tests/features/<folder>` and `crates/spook/tests/features/<folder>`. A new spook folder runs without being listed, and a new step module is registered with `#[path]` in `features_host.rs` or `features_world.rs`.
-- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v13.jsonl` and the examples in `docs/protocol.md` move with it.
+- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v14.jsonl` and the examples in `docs/protocol.md` move with it.
 
 ## PRs
 

@@ -21,15 +21,15 @@ use spookery_protocol as protocol;
 pub use crate::connection::Connection;
 use crate::context::ClientState;
 pub use crate::model::{CompletionError, Model, ToolCall};
-use crate::protocol::{ClientMessage, CommitArgs, Refusal, ServerBody};
+use crate::protocol::{ClientMessage, CommitArgs, HostPayload, Refusal};
 use crate::turn::Turn;
 
 /// Why `run` stopped before the host closed the connection. Display is the line the client prints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// The host refused the agent's first `status`. Display is the refusal's body.
+    /// The host refused the agent's first `status`. Display is the refusal as JSON.
     Refused(Refusal),
-    /// The `status` reply was some other body.
+    /// The `status` reply was some other payload.
     Unexpected,
     /// The connection failed between turns.
     Connection(connection::Error),
@@ -77,8 +77,8 @@ pub async fn run<M: Model, Conn: Connection>(
     });
     let graph = turn::build_graph(&agent);
     match agent.send_command("status", json!({})).await {
-        Ok(ServerBody::Status(status)) => agent.state().init(*status),
-        Ok(ServerBody::Refused(refusal)) => return Err(Error::Refused(refusal)),
+        Ok(HostPayload::Status(status)) => agent.state().init(*status),
+        Ok(HostPayload::Refused(refusal)) => return Err(Error::Refused(refusal)),
         Ok(_) => return Err(Error::Unexpected),
         Err(err) => return agent.end_run(err),
     }
@@ -92,7 +92,7 @@ pub async fn run<M: Model, Conn: Connection>(
                 }
             }
             None => match agent.connection.recv().await {
-                Some(Ok(message)) => agent.state().record_server_message(&message),
+                Some(Ok(message)) => agent.state().record_message(&message),
                 Some(Err(err)) => return Err(Error::Connection(err)),
                 None => return Ok(()),
             },
@@ -128,7 +128,7 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
     /// Sends `command` with `args`, a JSON object, and reads until its reply. Every message on
     /// the way, the reply included, goes to the client state. A reply that can't be read is
     /// an error, and `end_run` says why.
-    async fn send_command(&self, command: &str, args: Value) -> graph_flow::Result<ServerBody> {
+    async fn send_command(&self, command: &str, args: Value) -> graph_flow::Result<HostPayload> {
         let id = format!("a{}", self.last_id.fetch_add(1, Ordering::Relaxed) + 1);
         let lost = || GraphError::TaskExecutionFailed(String::new());
         *self.in_flight.lock().expect("in flight") = Some(command.to_string());
@@ -149,16 +149,16 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
                     return Err(lost());
                 }
             };
-            self.state().record_server_message(&message);
+            self.state().record_message(&message);
             if message.reply_to.as_deref() == Some(id.as_str()) {
                 self.in_flight.lock().expect("in flight").take();
-                return Ok(message.body);
+                return Ok(message.payload);
             }
         }
     }
 
     /// Commits the queued verbs with their round: the reply, or `None` when no verb is queued.
-    async fn commit_queued_verbs(&self) -> graph_flow::Result<Option<ServerBody>> {
+    async fn commit_queued_verbs(&self) -> graph_flow::Result<Option<HostPayload>> {
         if self.state().queued_verbs.is_empty() {
             return Ok(None);
         }
@@ -187,7 +187,7 @@ mod tests {
     use std::collections::VecDeque;
 
     use super::*;
-    use crate::protocol::ServerMessage;
+    use crate::protocol::HostMessage;
 
     const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}}}"#;
     const VIEW: &str = r#"{"kind":"view","viewer":"pc","position":{"place":"docks","name":"Docks"},"visible_actors":["pc"],"notes":[],"items":[],"habits":[]}"#;
@@ -195,7 +195,7 @@ mod tests {
     const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
     const PLAYER_SAY: &str = r#"{"kind":"say","from":"player:pc","to":"session","text":"ok"}"#;
     const GM_SAY: &str = r#"{"kind":"say","from":"gm","to":"session","text":"ok"}"#;
-    /// Read as a failed read rather than as a body.
+    /// Read as a failed read rather than as a payload.
     const BROKEN: &str = "broken";
     /// Read as a read that never ends.
     const SILENT: &str = "silent";
@@ -203,18 +203,18 @@ mod tests {
     const PERCEIVE: (&str, &str) = ("perceive", r#"{"as":"pc"}"#);
     const SAY: (&str, &str) = ("say", r#"{"to":"session","text":"ok"}"#);
 
-    /// What the scripted host sends for one command: `bodies`, the last of them the reply, and
+    /// What the scripted host sends for one command: `payloads`, the last of them the reply, and
     /// then `then`, which arrive while the agent waits.
     struct Answer {
         command: &'static str,
-        bodies: Vec<&'static str>,
+        payloads: Vec<&'static str>,
         then: Vec<&'static str>,
     }
 
-    fn answer(command: &'static str, bodies: &[&'static str]) -> Answer {
+    fn answer(command: &'static str, payloads: &[&'static str]) -> Answer {
         Answer {
             command,
-            bodies: bodies.to_vec(),
+            payloads: payloads.to_vec(),
             then: Vec::new(),
         }
     }
@@ -232,7 +232,7 @@ mod tests {
     #[derive(Default)]
     struct ScriptedConnection {
         answers: Mutex<VecDeque<Answer>>,
-        inbox: Mutex<VecDeque<ServerMessage>>,
+        inbox: Mutex<VecDeque<HostMessage>>,
         commands: Mutex<Vec<String>>,
         seq: AtomicU64,
     }
@@ -245,16 +245,16 @@ mod tests {
             })
         }
 
-        fn push(&self, body: &str, reply_to: Option<&str>) {
-            let body = match body {
-                BROKEN | SILENT => json!({"kind": "text", "text": body}),
-                body => serde_json::from_str(body).unwrap(),
+        fn push(&self, payload: &str, reply_to: Option<&str>) {
+            let payload = match payload {
+                BROKEN | SILENT => json!({"kind": "text", "text": payload}),
+                payload => serde_json::from_str(payload).unwrap(),
             };
-            self.inbox.lock().unwrap().push_back(ServerMessage {
+            self.inbox.lock().unwrap().push_back(HostMessage {
                 id: None,
                 seq: Some(self.seq.fetch_add(1, Ordering::Relaxed) + 1),
                 reply_to: reply_to.map(str::to_string),
-                body: serde_json::from_value(body).unwrap(),
+                payload: serde_json::from_value(payload).unwrap(),
             });
         }
 
@@ -266,27 +266,31 @@ mod tests {
     impl Connection for Arc<ScriptedConnection> {
         async fn send(&self, message: ClientMessage) -> Result<(), connection::Error> {
             let answer = self.answers.lock().unwrap().pop_front();
-            let answer = answer.unwrap_or_else(|| panic!("unscripted {:?}", message.body));
-            assert_eq!(message.body.kind, answer.command, "{:?}", message.body);
-            let (reply, before) = answer.bodies.split_last().unwrap();
-            for body in before {
-                self.push(body, None);
+            let answer = answer.unwrap_or_else(|| panic!("unscripted {:?}", message.payload));
+            assert_eq!(
+                message.payload.kind, answer.command,
+                "{:?}",
+                message.payload
+            );
+            let (reply, before) = answer.payloads.split_last().unwrap();
+            for payload in before {
+                self.push(payload, None);
             }
             self.push(reply, message.id.as_deref());
-            for body in &answer.then {
-                self.push(body, None);
+            for payload in &answer.then {
+                self.push(payload, None);
             }
-            self.commands.lock().unwrap().push(message.body.kind);
+            self.commands.lock().unwrap().push(message.payload.kind);
             Ok(())
         }
 
-        async fn recv(&self) -> Option<Result<ServerMessage, connection::Error>> {
+        async fn recv(&self) -> Option<Result<HostMessage, connection::Error>> {
             let message = self.inbox.lock().unwrap().pop_front()?;
-            match &message.body {
-                ServerBody::Text { text } if text == BROKEN => {
+            match &message.payload {
+                HostPayload::Text { text } if text == BROKEN => {
                     Some(Err(connection::Error("reset".to_string())))
                 }
-                ServerBody::Text { text } if text == SILENT => std::future::pending().await,
+                HostPayload::Text { text } if text == SILENT => std::future::pending().await,
                 _ => Some(Ok(message)),
             }
         }

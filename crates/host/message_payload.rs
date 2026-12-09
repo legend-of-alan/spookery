@@ -1,7 +1,8 @@
-//! Engine output as message bodies. The one place a `protocol::Refusal` is built.
+//! Engine output as message payloads. The one place a `protocol::Refusal` is built.
 
 use crate::protocol::{
-    self, CommitBody, HostStatus, PackSummary, QueuedVerb, Roll, ServerBody, Speech, StatusPresence,
+    self, CommitPayload, HostPayload, HostStatus, PackSummary, QueuedVerb, Roll, Speech,
+    StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -29,23 +30,23 @@ pub(super) fn build_speech(tape: &tape::Record, gm: bool) -> Speech {
     }
 }
 
-/// The `attempt_outcome` and `refused` bodies of this actor's verbs.
+/// The `attempt_outcome` and `refused` payloads of this actor's verbs.
 pub(super) fn build_for_attempts(
     reports: &[engine::roll::Report],
     actor_id: &ActorId,
-) -> Vec<ServerBody> {
+) -> Vec<HostPayload> {
     reports
         .iter()
         .filter_map(|report| match report {
             engine::roll::Report::Rolled { actor_id: id, roll } if id == actor_id => {
-                Some(ServerBody::AttemptOutcome {
+                Some(HostPayload::AttemptOutcome {
                     outcome: roll.outcome,
                 })
             }
             engine::roll::Report::Refused {
                 actor_id: id,
                 refusal,
-            } if id == actor_id => Some(ServerBody::Refused(build_refusal(refusal))),
+            } if id == actor_id => Some(HostPayload::Refused(build_refusal(refusal))),
             _ => None,
         })
         .collect()
@@ -60,7 +61,7 @@ fn list_rolls<'a>(
     })
 }
 
-pub(super) fn build_resume(view: &engine::View) -> ServerBody {
+pub(super) fn build_resume(view: &engine::View) -> HostPayload {
     let actor_id = &view.viewer_id;
     let notes = view
         .notes
@@ -68,14 +69,14 @@ pub(super) fn build_resume(view: &engine::View) -> ServerBody {
         .filter(|note| note.to_ids.iter().any(|to_id| to_id == actor_id.as_str()))
         .cloned()
         .collect();
-    ServerBody::Resume { notes }
+    HostPayload::Resume { notes }
 }
 
-pub(super) fn build_view(view: &engine::View) -> ServerBody {
-    ServerBody::View(Box::new(protocol::View {
+pub(super) fn build_view(view: &engine::View) -> HostPayload {
+    HostPayload::View(Box::new(protocol::View {
         viewer_id: view.viewer_id.to_string(),
         position: view.place.clone(),
-        body: view.place_prose.clone(),
+        description: view.description.clone(),
         actor_names: view.actor_names.clone(),
         busy: view.busy.clone(),
         visible_actors: view
@@ -99,12 +100,12 @@ pub(super) fn build_committed(
     changed_keys: &[String],
     journal_path: Option<&str>,
     outputs: &[engine::round::Output],
-) -> ServerBody {
+) -> HostPayload {
     let dice = outputs
         .iter()
         .flat_map(|output| output.dice.iter().cloned())
         .collect();
-    ServerBody::Committed(CommitBody {
+    HostPayload::Committed(CommitPayload {
         state_rev,
         changed_keys: changed_keys.to_vec(),
         journal_path: journal_path.map(str::to_string),
@@ -120,8 +121,8 @@ pub(super) fn build_status(
     presence: &Presence,
     queued: &[Intent],
     pack: PackSummary,
-) -> ServerBody {
-    ServerBody::Status(Box::new(HostStatus {
+) -> HostPayload {
+    HostPayload::Status(Box::new(HostStatus {
         presence: StatusPresence {
             players: presence.players,
             actors_present: presence

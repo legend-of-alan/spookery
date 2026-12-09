@@ -19,7 +19,7 @@ Feature: Coding agents reach the GM
     And an agent opens an MCP session
     Then the MCP session opened
     When that MCP session opens its event stream
-    Then the event stream is refused with "SESSION_FULL"
+    Then the event stream is refused with "GM_TAKEN"
     And the GM over HTTP can still call status
     When the GM over HTTP leaves
     Then a GM can connect over HTTP
@@ -36,7 +36,7 @@ Feature: Coding agents reach the GM
     And that MCP session opens its event stream
     Then the event stream opens with the hello
     When that MCP session opens its event stream
-    Then the event stream is refused with "SESSION_FULL"
+    Then the event stream is refused with "GM_TAKEN"
     And that MCP session's status call is answered
 
   Scenario: The tools are the GM commands
@@ -57,7 +57,7 @@ Feature: Coding agents reach the GM
     Given a docks session
     When a human GM connects on the game port
     And a coding agent tries to connect at that MCP endpoint
-    Then the agent is told the session is full
+    Then the event stream is refused with "GM_TAKEN"
     When the human GM leaves
     Then a coding agent can connect at that MCP endpoint
 

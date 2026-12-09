@@ -9,7 +9,8 @@ type Player = WebSocket<TcpStream>;
 
 /// Sends one command and reads until a view arrives.
 fn send_until_perceive(player: &mut Player, command: &str, args: serde_json::Value) {
-    let message = serde_json::json!({ "id": command, "body": { "kind": command, "args": args } });
+    let message =
+        serde_json::json!({ "id": command, "payload": { "kind": command, "args": args } });
     player.send(Message::text(message.to_string())).unwrap();
     loop {
         let Message::Text(text) = player.read().unwrap() else {

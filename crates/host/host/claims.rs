@@ -9,8 +9,8 @@ use spookery_engine::{self as engine, tape, ActorId, Presence, Reason};
 use super::{build_resume_and_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
 use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP};
-use crate::message_body;
-use crate::protocol::{ClaimArgs, ServerBody, ServerMessage};
+use crate::message_payload;
+use crate::protocol::{ClaimArgs, HostMessage, HostPayload};
 
 /// The one owner of who is connected and who holds a claim. Rounds and readers take
 /// `build_presence()`.
@@ -83,7 +83,7 @@ pub(super) struct Claim {
     /// The connection that drives it, while one does.
     pub(super) conn_id: Option<ConnId>,
     /// The newest `MISSED_MESSAGE_CAP` messages sent to this claim, oldest first.
-    kept: VecDeque<ServerMessage>,
+    kept: VecDeque<HostMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
     last_lost_seq: u64,
 }
@@ -100,7 +100,7 @@ impl Claim {
     }
 
     /// Keeps `message` for a reconnect. The oldest is dropped past `MISSED_MESSAGE_CAP`.
-    pub(super) fn keep(&mut self, message: &ServerMessage) {
+    pub(super) fn keep(&mut self, message: &HostMessage) {
         if self.kept.len() == MISSED_MESSAGE_CAP {
             if let Some(lost) = self.kept.pop_front() {
                 self.last_lost_seq = lost.seq.unwrap_or(self.last_lost_seq);
@@ -110,7 +110,7 @@ impl Claim {
     }
 
     /// The kept messages after `last_seq`, and whether any were dropped past `MISSED_MESSAGE_CAP`.
-    fn list_messages_after(&self, last_seq: u64) -> (Vec<ServerMessage>, bool) {
+    fn list_messages_after(&self, last_seq: u64) -> (Vec<HostMessage>, bool) {
         let missed_messages = self
             .kept
             .iter()
@@ -135,16 +135,16 @@ impl Host {
         };
         let (token, actor_id, claim_reply) = match taken {
             Ok(taken) => taken,
-            Err(code) => return self.reply(conn_id, id, ServerBody::Refused(code.into())),
+            Err(code) => return self.reply(conn_id, id, HostPayload::Refused(code.into())),
         };
         let [resume, view] =
             match build_resume_and_view(&self.session, &self.claims.build_presence(), &actor_id) {
-                Ok(bodies) => bodies,
+                Ok(payloads) => payloads,
                 Err(code) => {
                     if fresh {
                         self.claims.pc_claims.retain(|claim| claim.token != token);
                     }
-                    return self.reply(conn_id, id, ServerBody::Refused(code.into()));
+                    return self.reply(conn_id, id, HostPayload::Refused(code.into()));
                 }
             };
         self.reply(conn_id, id, claim_reply);
@@ -161,7 +161,7 @@ impl Host {
 
     /// A new claim on a free PC, named by id or name, under a new token, with the speech this PC
     /// heard before.
-    fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, ServerBody), Reason> {
+    fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, HostPayload), Reason> {
         let presence = self.claims.build_presence();
         if presence.actors_present.len() >= PLAYER_CAP {
             return Err(Reason::SessionFull);
@@ -184,7 +184,7 @@ impl Host {
         &mut self,
         token: &str,
         last_seq: u64,
-    ) -> Result<(String, ActorId, ServerBody), Reason> {
+    ) -> Result<(String, ActorId, HostPayload), Reason> {
         let claim = self
             .claims
             .pc_claims
@@ -203,7 +203,7 @@ impl Host {
         self.claims
             .pc_claims
             .retain(|claim| claim.conn_id != Some(conn_id));
-        self.reply(conn_id, id, ServerBody::Released);
+        self.reply(conn_id, id, HostPayload::Released);
         self.announce_presence();
     }
 }
@@ -215,16 +215,16 @@ fn build_claim_reply(
     claim: &Claim,
     scrollback: &[tape::Record],
     last_seq: u64,
-) -> ServerBody {
+) -> HostPayload {
     let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq);
-    ServerBody::Claimed {
+    HostPayload::Claimed {
         actor_id: claim.actor_id.to_string(),
         token: claim.token.clone(),
         round_index: world.round_index,
         world_time: world.world_time,
         scrollback: scrollback
             .iter()
-            .map(|speech| message_body::build_speech(speech, false))
+            .map(|speech| message_payload::build_speech(speech, false))
             .collect(),
         missed_messages,
         is_missed_truncated,

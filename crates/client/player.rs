@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 
 use serde_json::{json, Value};
 
-use crate::protocol::{self, Reason, Refusal, ServerBody, ServerMessage};
+use crate::protocol::{self, HostMessage, HostPayload, Reason, Refusal};
 use crate::terminal::Terminal;
 use crate::text;
 use crate::ws;
@@ -25,8 +25,8 @@ pub enum ExitReason {
 /// Connects, claims a PC, and plays until the player leaves or the host closes.
 pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason, Error> {
     let (connection, hello) = ws::Connection::open(addr, "player").await?;
-    let commands = match &hello.body {
-        ServerBody::Hello { commands, .. } => commands
+    let commands = match &hello.payload {
+        HostPayload::Hello { commands, .. } => commands
             .iter()
             .filter(|command| *command != "claim" && *command != "release")
             .cloned()
@@ -51,8 +51,8 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
         let unsent = tokio::select! {
             message = connection.recv() => match message {
                 Some(Ok(message)) => {
-                    if let ServerBody::View(body) = &message.body {
-                        view = (**body).clone();
+                    if let HostPayload::View(new_view) = &message.payload {
+                        view = (**new_view).clone();
                     }
                     terminal.show(&message, Some(&view))?;
                     continue;
@@ -73,11 +73,11 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
                 };
                 if !commands.iter().any(|known| known == command) {
                     terminal.show(
-                        &ServerMessage {
+                        &HostMessage {
                             id: None,
                             seq: None,
                             reply_to: None,
-                            body: ServerBody::Refused(Refusal::from(Reason::NotInSpec)),
+                            payload: HostPayload::Refused(Refusal::from(Reason::NotInSpec)),
                         },
                         Some(&view),
                     )?;
@@ -139,33 +139,33 @@ async fn claim_pc(
         let request_id = connection.send("claim", args).await?;
         let mut reconnect_token = String::new();
         loop {
-            let Some(server_message) = connection.recv().await.transpose()? else {
+            let Some(host_message) = connection.recv().await.transpose()? else {
                 return Err(Error::Message("NOT_IN_SPEC".into()));
             };
-            if let ServerBody::Refused(refusal) = &server_message.body {
-                if server_message.reply_to.as_deref() == Some(request_id.as_str()) {
+            if let HostPayload::Refused(refusal) = &host_message.payload {
+                if host_message.reply_to.as_deref() == Some(request_id.as_str()) {
                     return Err(Error::Message(text::render_refusal(
                         refusal,
                         terminal.is_raw(),
                     )));
                 }
             }
-            let missed_messages = match &server_message.body {
-                ServerBody::Claimed {
+            let missed_messages = match &host_message.payload {
+                HostPayload::Claimed {
                     missed_messages, ..
                 } => missed_messages.as_slice(),
                 _ => &[],
             };
-            let messages = std::iter::once(&server_message).chain(missed_messages);
+            let messages = std::iter::once(&host_message).chain(missed_messages);
             for message in messages {
-                if let ServerBody::View(body) = &message.body {
-                    view = Some((**body).clone());
+                if let HostPayload::View(new_view) = &message.payload {
+                    view = Some((**new_view).clone());
                 }
                 terminal.show(message, view.as_ref())?;
             }
-            match server_message.body {
-                ServerBody::Claimed { token, .. } => reconnect_token = token,
-                ServerBody::View(body) => return Ok((*body, reconnect_token)),
+            match host_message.payload {
+                HostPayload::Claimed { token, .. } => reconnect_token = token,
+                HostPayload::View(new_view) => return Ok((*new_view, reconnect_token)),
                 _ => {}
             }
         }

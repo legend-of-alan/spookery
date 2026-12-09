@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 
 use serde_json::{json, Value};
 
-use crate::protocol::{Reason, Refusal, ServerBody, ServerMessage};
+use crate::protocol::{HostMessage, HostPayload, Reason, Refusal};
 use crate::text;
 use crate::ws;
 use crate::Error;
@@ -44,8 +44,8 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
     if raw {
         emit(&hello.to_text());
     }
-    let commands = match hello.body {
-        ServerBody::Hello { commands, .. } => commands,
+    let commands = match hello.payload {
+        HostPayload::Hello { commands, .. } => commands,
         _ => Vec::new(),
     };
     emit(HELP);
@@ -89,15 +89,15 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
 
 /// Print one message: its JSON in raw mode, its text otherwise. A refusal also goes to
 /// stderr. True once the GM claim is released.
-fn show(message: &ServerMessage, raw: bool) -> bool {
+fn show(message: &HostMessage, raw: bool) -> bool {
     if raw {
         emit(&message.to_text());
     }
-    match &message.body {
-        ServerBody::Refused(refusal) => report(&text::render_refusal(refusal, raw)),
-        ServerBody::Released => return true,
-        body if !raw => {
-            let shown = text::render_gm(body);
+    match &message.payload {
+        HostPayload::Refused(refusal) => report(&text::render_refusal(refusal, raw)),
+        HostPayload::Released => return true,
+        payload if !raw => {
+            let shown = text::render_gm(payload);
             if !shown.is_empty() {
                 emit(&shown);
             }

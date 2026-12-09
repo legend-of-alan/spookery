@@ -20,7 +20,8 @@ pub struct View {
     pub viewer_id: ActorId,
     /// Where the viewer is, with the exits they see there.
     pub place: PlaceView,
-    pub place_prose: String,
+    /// The prose of the viewer's place, from its place page.
+    pub description: String,
     pub visible_actor_ids: Vec<ActorId>,
     pub actor_names: Vec<String>,
     pub notes: Vec<NoteView>,
@@ -116,7 +117,7 @@ pub(crate) fn build(
         .collect::<Option<_>>()
         .ok_or(Reason::UnknownId)?;
     let place_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
-    let place_prose = text::build_place_prose(defs, world, viewer_id);
+    let description = text::build_description(defs, world, viewer_id);
     let busy = text::build_busy(defs, world, viewer_id).unwrap_or_default();
 
     Ok(View {
@@ -126,7 +127,7 @@ pub(crate) fn build(
             name: place_name,
             exits,
         },
-        place_prose,
+        description,
         visible_actor_ids,
         actor_names,
         notes,
