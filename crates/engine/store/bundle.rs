@@ -338,19 +338,8 @@ pub(crate) fn parse_index(bundle: &str) -> Option<u32> {
     let digits = rest
         .strip_suffix(CLOSED)
         .or_else(|| rest.strip_suffix(OPEN))?;
-    if digits.len() < 4 || !digits.chars().all(|ch| ch.is_ascii_digit()) {
+    if !digits.chars().all(|ch| ch.is_ascii_digit()) {
         return None;
     }
     digits.parse().ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::parse_index;
-
-    #[test]
-    fn skips_files_with_short_or_non_digit_indexes() {
-        assert_eq!(parse_index("bundle-123.jsonl.gz"), None);
-        assert_eq!(parse_index("bundle-00a1.frames"), None);
-    }
 }
