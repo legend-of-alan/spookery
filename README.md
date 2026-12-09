@@ -13,7 +13,7 @@ Bring a friend to GM or bring your own model key. Either way, the engine is the 
 
 - ⚙️ Play runs in rounds. Everyone queues a verb, and the engine resolves them.
 - 🎲 Dice are seeded. A d20 attempt can partly succeed, and NPCs roll their own attempts.
-- 📙 Every commit goes in a hash-chained journal. You can replay a game and check every roll.
+- 📙 Every commit goes in a [journal](docs/engine-guarantees.md#replay). You can replay a game and see what each round did.
 - ⚡ Triggers fire for in-round changes.
 - 🕰️ A world clock keeps time, and NPCs keep habits, like restocking the shop.
 - 🙈 Players see whether they succeeded, and only the GM sees the dice.
