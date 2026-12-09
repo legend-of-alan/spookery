@@ -447,54 +447,25 @@ fn save_and_checkpoint_file_are_rolled_back(world: &mut World) {
 
 #[then(expr = "{word} is closed")]
 fn the_bundle_is_closed(world: &mut World, bundle: String) {
-    let journal_dir = find_journal_dir(world);
+    let journal = host::find_pack(world).join("state/journal");
     let closed = bundle.replace(".frames", ".jsonl.gz");
-    assert!(journal_dir.join(closed).is_file(), "no gzip");
-    assert!(
-        !journal_dir.join(&bundle).exists(),
-        "open bundle still there"
-    );
-}
-
-#[when(expr = "{word} is renamed to {word}")]
-fn the_bundle_is_renamed(world: &mut World, bundle: String, new_bundle: String) {
-    let journal_dir = find_journal_dir(world);
-    fs::rename(journal_dir.join(bundle), journal_dir.join(new_bundle))
-        .unwrap_or_else(|err| panic!("rename bundle: {err}"));
-}
-
-#[then(expr = "the journal holds only {word} and {word}")]
-fn the_journal_holds_only(world: &mut World, first: String, second: String) {
-    let mut expected = vec![first, second];
-    expected.sort();
-    assert_eq!(list_bundle_files(world), expected);
+    assert!(journal.join(closed).is_file(), "no gzip");
+    assert!(!journal.join(&bundle).exists(), "open bundle still there");
 }
 
 #[then(expr = "the open bundle file is gone")]
 fn the_open_bundle_file_is_gone(world: &mut World) {
-    let open_bundles: Vec<_> = list_bundle_files(world)
-        .into_iter()
-        .filter(|bundle| bundle.ends_with(".frames"))
-        .collect();
-    assert!(open_bundles.is_empty(), "{open_bundles:?}");
-}
-
-fn find_journal_dir(world: &World) -> std::path::PathBuf {
-    host::find_pack(world).join("state/journal")
-}
-
-/// The file names under `state/journal` that start with `bundle-`, sorted.
-fn list_bundle_files(world: &World) -> Vec<String> {
-    let journal_dir = find_journal_dir(world);
-    let mut bundles = Vec::new();
-    for entry in fs::read_dir(&journal_dir).unwrap_or_else(|err| panic!("read journal: {err}")) {
-        let bundle = entry.unwrap().file_name().to_string_lossy().into_owned();
-        if bundle.starts_with("bundle-") {
-            bundles.push(bundle);
+    let journal = host::find_pack(world).join("state/journal");
+    let mut open_bundles = Vec::new();
+    for entry in fs::read_dir(&journal).unwrap_or_else(|err| panic!("read journal: {err}")) {
+        let entry = entry.unwrap();
+        let bundle = entry.file_name();
+        let bundle = bundle.to_string_lossy().into_owned();
+        if bundle.ends_with(".frames") {
+            open_bundles.push(bundle);
         }
     }
-    bundles.sort();
-    bundles
+    assert!(open_bundles.is_empty(), "{open_bundles:?}");
 }
 
 fn find_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
