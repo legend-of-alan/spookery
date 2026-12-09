@@ -16,8 +16,10 @@ the pack files: `pack.yaml` and the files under `world/`, `cast/`, `rules/` and
 `story/`. Claiming or leaving writes nothing. A GM `say` is speech. A commit
 runs the queued intents as one round, in queue order. With no GM, each player
 line commits its own round. A call off the GM menu is refused, so a connection cannot
-patch the save by naming a tool. Speech goes on the tape and leaves the journal,
-the clock and the notes alone. When a pack file no longer
+patch the save by naming a tool. No GM command writes a row or a roll: the GM
+queues verbs and commits them, and the engine checks each intent and rolls
+every die, so the GM cannot set a roll. Speech goes on the tape and leaves the
+journal, the clock and the notes alone. When a pack file no longer
 matches the save, a round is refused and writes nothing until migrate stores
 the new hash. `save.yaml` is written at a checkpoint, not on every commit. One
 process writes a pack at a time.
@@ -53,6 +55,13 @@ Tested in `features/game_port/one_gm_and_three_players.feature`,
 
 ## Replay
 
+What the journal proves: a host can verify its own world against engine
+regressions and accidental damage, such as a row with a changed value or a
+missing line. The journal's hashes are unkeyed, so whoever runs the host can
+rewrite its files and work the hashes out again, and no hash reaches a player,
+so they give a player no proof of a roll. The engine being the only writer is
+what stops the GM setting a roll, as [One writer](#one-writer) says.
+
 The journal is a hash chain of bundle files. Each line's hash covers its own
 bytes and the previous line's hash, and is worked out on read, not stored. The
 first line of a bundle states the chain, `state_rev` and `round_index` it starts
@@ -60,10 +69,10 @@ at. The open bundle (`.frames`) stores each line deflated against the bundle so
 far and nothing else, so the format holds no built-in dictionary, with a
 16-hex state checksum of its chain and the save hash it reaches. A line that does not
 read is named by its number and the `state_rev` and round before it. Closed
-bundles (`.jsonl.gz`) stay as gzip-compressed JSONL with no state checksums: the checkpoint that ends
-each one, and the next bundle's starting chain, prove them. An open bundle whose
-checkpoint matches `save.yaml` is closed on the next open
-or the next commit, and the next round starts a new bundle. If `save.yaml` or
+bundles (`.jsonl.gz`) stay as gzip-compressed JSONL with no state checksums,
+and a verification checks each one against the checkpoint that ends it and the
+next bundle's starting chain. An open bundle whose checkpoint matches
+`save.yaml` is closed on the next open or the next commit, and the next round starts a new bundle. If `save.yaml` or
 the gzip does not land, the round stays committed and the engine logs a
 warning. The next commit writes that checkpoint and then starts a new
 bundle. An open copy beside a complete gzip is removed. `save.yaml` is the latest

@@ -18,7 +18,7 @@ A module names a type from any lower layer by its real path. A read-only getter 
 ```mermaid
 block-beta
   columns 4
-  entry["Entry points: host / transport/, migrate, check.rs"]:3 space
+  entry["Entry points: host, migrate, check.rs"]:3 space
   chain["Run chain (closed): startup, verification → session, verification::rounds → round"]:3 store["Storage I/O (owned): store::bundle, save::file, writer, lock, lock_guard, tape, recovery"]
   fmt["Save and journal types (open): store::journal over store::save"]:4
   load["Pack loading (open): loader/, diagnostic"]:4
@@ -37,7 +37,7 @@ block-beta
 - `session` commits, and writes `save.yaml` and the latest checkpoint for `startup`.
 - Entry points that write take the `PackGuard`.
 
-Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: `migrate.rs` reads the journal and a checkpoint itself. Issue #888 audits these leaks, out of scope here.
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: `migrate.rs` reads the journal and a checkpoint itself.
 
 ## Invariants
 
