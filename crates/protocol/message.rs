@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    Audience, ChangeView, CommandView, CommitPayload, HostStatus, NoteView, Outcome, PlaceView,
-    Refusal, Speaker, View,
+    Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage, HostStatus,
+    NoteView, Outcome, PlaceView, Refusal, Speaker, View,
 };
 
 /// The wire version the hello announces.
@@ -28,12 +28,6 @@ pub struct Message<Payload> {
     pub reply_to: Option<String>,
     pub payload: Payload,
 }
-
-/// Sent from a client to the host.
-pub type ClientMessage = Message<ClientPayload>; // repeats module: re-exported at the crate root
-
-/// Sent from the host to a client.
-pub type HostMessage = Message<HostPayload>; // repeats module: re-exported at the crate root
 
 /// Sent from a client to the host: one command, named by `kind`, and its arguments. Each
 /// command reads `args` as its own argument type.

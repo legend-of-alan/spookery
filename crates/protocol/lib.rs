@@ -37,13 +37,19 @@ pub use gm::{
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};
 pub use message::{
-    is_built_in, ClaimArgs, ClientMessage, ClientPayload, Command, HostMessage, HostPayload,
-    Message, NoArgs, Role, Speech, VerbArgs, COMMANDS, VERSION,
+    is_built_in, ClaimArgs, ClientPayload, Command, HostPayload, Message, NoArgs, Role, Speech,
+    VerbArgs, COMMANDS, VERSION,
 };
 pub use player::{
     is_named, ChangeValue, ChangeView, CommandView, ExitView, ItemStack, MeterView, NoteView,
     PlaceView, View,
 };
+
+/// Sent from a client to the host.
+pub type ClientMessage = Message<ClientPayload>;
+
+/// Sent from the host to a client.
+pub type HostMessage = Message<HostPayload>;
 
 /// The listening line `spook run` prints on stdout once both ports are bound: the game port
 /// and the MCP address.
