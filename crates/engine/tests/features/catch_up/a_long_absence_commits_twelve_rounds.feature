@@ -13,3 +13,7 @@ Feature: A long absence commits twelve rounds
     Then the save is at round 8 and state_rev 8, with world_time 480
     And last_round_at is "2026-01-01T01:00:00Z"
     And no file outside state/ changed
+
+  Scenario: A wake refuses a last_round_at in another spelling
+    Given a bare pack whose last round was at "2026-01-01t00:00:00z"
+    Then a wake at "2026-01-04T00:00:00Z" is refused SCHEMA

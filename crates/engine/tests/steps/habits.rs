@@ -482,6 +482,16 @@ fn the_session_wakes_at(world: &mut World, timestamp_utc: String) {
         .unwrap_or_else(|err| panic!("catch-up: {err}"));
 }
 
+#[then(expr = "a wake at {string} is refused {word}")]
+fn a_wake_is_refused(world: &mut World, timestamp_utc: String, code: String) {
+    let now = chrono::DateTime::parse_from_rfc3339(&timestamp_utc).unwrap();
+    let refusal = resume(world.pack()).play_if_due(u64::try_from(now.timestamp()).unwrap());
+    assert_eq!(
+        refusal.err().map(|reason| reason.as_str()),
+        Some(code.as_str())
+    );
+}
+
 #[then(expr = "the save is at round {int} and state_rev {int}, with world_time {int}")]
 fn the_save_is_at_round(world: &mut World, round_index: u64, state_rev: u64, world_time: u64) {
     let session = spookery_engine::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
