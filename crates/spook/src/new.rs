@@ -36,10 +36,6 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../templates/starter/rules/meters.yaml"),
     ),
     (
-        "rules/budget.yaml",
-        include_str!("../templates/starter/rules/budget.yaml"),
-    ),
-    (
         "state/save.yaml",
         include_str!("../templates/starter/state/save.yaml"),
     ),

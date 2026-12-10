@@ -47,7 +47,8 @@ impl ecs::Mut<'_, ControlType> {
     pub fn set(&mut self, control_type: ControlType) -> Result<(), Reason> {
         self.check_write()?;
         let (id, (store, transaction)) = (self.id.clone(), self.store_mut());
-        Ok(store.set(transaction, id, Some(control_type), [])?)
+        store.set(transaction, id, Some(control_type), []);
+        Ok(())
     }
 }
 

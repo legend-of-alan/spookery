@@ -31,6 +31,7 @@ impl ecs::Mut<'_, Flag> {
         let change = Change::new(self.build_change_key(Some(entry_id)), before, after);
         let entry = (self.id.clone(), entry_id.to_string());
         let (store, transaction) = self.store_mut();
-        Ok(store.set(transaction, entry, on.then_some(()), [change.into()])?)
+        store.set(transaction, entry, on.then_some(()), [change.into()]);
+        Ok(())
     }
 }

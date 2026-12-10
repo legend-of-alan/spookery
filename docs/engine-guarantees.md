@@ -192,9 +192,9 @@ Tested in `features/game_port/one_gm_and_three_players.feature`,
 ## Ordering
 
 A later verb sees what an earlier verb in that round already changed. One
-refused effect rolls the whole rule back. A rule over the effect cap is refused
-whole, not cut short, so none of its effects land. That holds for a change
-rule too. A verb's attempt rolls when the verb lands, after the gate admits it
+refused effect rolls the whole rule back, a change rule's too, and a refusal
+rolls back only its own intent. A rule lands every effect it writes, however
+many. A verb's attempt rolls when the verb lands, after the gate admits it
 and its start cost is paid. So the attempt reads what earlier verbs that round
 changed, a verb the gate refuses then rolls no dice, and a roll whose effects
 are refused is not reported as a success. An attempt's `success_at`
@@ -210,12 +210,12 @@ an unclaimed wait, even if the wait was queued first. So does a travel through a
 exit into a claimed PC's place. An NPC habit stays quiet while a player shares
 the place. The GM can still queue it, and a GM-queued habit is checked the same
 as one the engine runs, so a habit that adds to a meter its place does not
-carry is refused either way and sets nothing. An intent the round has no room for is
-refused `BUDGET`: one past the intent limit, and every one after
-a rule that goes over the state-key limit.
+carry is refused either way and sets nothing. A round starts at most 12 intents,
+players first, and refuses only the intents past that limit `BUDGET`, however many
+flags, meters and memories the others write and however many NPCs act.
 
 Tested in `features/round/a_rules_effects_are_all_or_nothing.feature`,
-`features/round/an_intent_the_round_has_no_room_for_is_refused_budget.feature`,
+`features/round/a_round_has_room_for_every_intent_up_to_its_limit.feature`,
 `features/round/a_broken_success_at_refuses_one_verb.feature`,
 `features/round/a_verb_pays_the_rule_picked_when_the_round_starts.feature`,
 `features/game_port/a_round_refusal_names_the_gap.feature`,
@@ -377,12 +377,13 @@ Tested in `features/rules/cancel_own_action.feature`.
 ## Game time
 
 World time is a count of ticks. A pack may
-name cycles in its budget, each with a length in ticks. A `cycle` condition
+name cycles in `world/world.yaml`, each with a length in ticks. A `cycle` condition
 reads the tick within its named cycle, world time modulo the length, and may
-wrap past the cycle's end. Idle and live acts each have a cap per window of
-ticks, and a round that crosses the end of a window gives that count back.
+wrap past the cycle's end. The engine runs an NPC's habits until it has 3 idle
+acts in a 1440-tick window, or 6 live acts in a 60-tick window, and a round that
+crosses the end of a window gives that count back.
 Players and the GM see plain ticks, as `until tick 1300`. Check refuses a cycle
-length or an act window of 0, a `cycle` that names no cycle in the budget, or an
+length of 0, a `cycle` that names no cycle in `world/world.yaml`, or an
 integer bound at or past the cycle's length. A bound read at play outside the
 cycle refuses the verb.
 

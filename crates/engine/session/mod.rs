@@ -15,7 +15,6 @@ use spookery_protocol::{CommandView, PlaceView};
 use crate::game;
 use crate::game::ecs;
 use crate::game::entity::component;
-use crate::game::pack_defs::budget::Budget;
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::pack_defs::rule::{Rule, TargetKind};
 use crate::game::pack_defs::PackDefs;
@@ -291,10 +290,6 @@ impl<Lock> Session<Lock> {
 
     pub fn read_player_scrollback(&self, actor_id: &ActorId) -> Result<Vec<tape::Record>, Reason> {
         tape::read_recent(&self.root, actor_id.as_str())
-    }
-
-    pub fn budget(&self) -> &Budget {
-        &self.defs().budget
     }
 
     pub fn queued_intents(&self) -> &[Intent] {

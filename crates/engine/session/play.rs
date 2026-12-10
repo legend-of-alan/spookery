@@ -4,8 +4,7 @@
 use chrono::{DateTime, SecondsFormat};
 
 use crate::game::entity::component;
-use crate::game::pack_defs::budget::Budget;
-use crate::game::pack_defs::entity;
+use crate::game::pack_defs::{self, entity};
 use crate::game::Presence;
 use crate::round;
 use crate::round::stages::record;
@@ -24,14 +23,17 @@ impl Session {
     }
 
     /// Commit a queued round, then fast-forward while every present PC is busy, each round with
-    /// `last_round_at` set to `now_unix_secs`. An empty queue only fast-forwards. `Err` means the
-    /// queued round did not commit.
+    /// `last_round_at` set to the later of `now_unix_secs` and the world's `last_round_at`, so a
+    /// clock that steps back never moves it back. A `last_round_at` not in the form a round writes
+    /// counts as the epoch. An empty queue only fast-forwards. `Err` means the queued round did
+    /// not commit.
     pub fn commit_then_fast_forward(
         &mut self,
         presence: &Presence,
         now_unix_secs: u64,
     ) -> Result<Vec<round::Output>, Reason> {
-        let timestamp_utc = format_utc(now_unix_secs)?;
+        let last_round_unix_secs = parse_utc(&self.world().last_round_at).unwrap_or(0);
+        let timestamp_utc = format_utc(now_unix_secs.max(last_round_unix_secs))?;
         let mut outputs = Vec::new();
         let has_queued_round = !self.queue.is_empty();
         if has_queued_round {
@@ -48,21 +50,16 @@ impl Session {
     /// rounds its whole hours earn. The first round plays any intents still queued. `SCHEMA` when
     /// `last_round_at` is not a time at or after the epoch in exactly the form a round writes.
     pub fn play_if_due(&mut self, now_unix_secs: u64) -> Result<Vec<round::Output>, Reason> {
-        let last_round_at = &self.world().last_round_at;
-        let last_round_unix_secs = DateTime::parse_from_rfc3339(last_round_at)
-            .ok()
-            .and_then(|date_time| u64::try_from(date_time.timestamp()).ok())
-            .filter(|&secs| format_utc(secs).as_deref() == Ok(last_round_at.as_str()))
-            .ok_or(Reason::Schema)?;
+        let last_round_unix_secs = parse_utc(&self.world().last_round_at).ok_or(Reason::Schema)?;
         let elapsed_secs = now_unix_secs.saturating_sub(last_round_unix_secs);
-        if elapsed_secs < self.budget().round_every_real_seconds {
+        if elapsed_secs < self.defs().world.time.round_every_real_seconds {
             return Ok(Vec::new());
         }
         let downtime_hours = elapsed_secs / 3600;
         let round_count = if downtime_hours == 0 {
             1
         } else {
-            count_idle_rounds(self.budget(), downtime_hours)?.max(1)
+            count_idle_rounds(&self.defs().world.time, downtime_hours)?.max(1)
         };
         let timestamp_utc = format_utc(now_unix_secs)?;
         let nobody = Presence::default();
@@ -81,7 +78,7 @@ impl Session {
         timestamp_utc: &str,
         mut rounds_played: u32,
     ) -> Vec<round::Output> {
-        let max_rounds = self.budget().max_fastforward_rounds;
+        let max_rounds = self.defs().world.time.max_fastforward_rounds;
         let busy_states = self.list_busy_states(presence);
         if busy_states.is_empty() || busy_states.contains(&false) {
             return Vec::new();
@@ -157,22 +154,31 @@ impl Session {
     }
 }
 
-/// How many rounds `downtime_hours` with no player present earn, within the budget's caps.
-fn count_idle_rounds(budget: &Budget, downtime_hours: u64) -> Result<u64, Reason> {
-    let round_every_secs = budget.round_every_real_seconds;
-    let idle_ticks = budget.idle_ticks_per_round;
+/// How many rounds `downtime_hours` with no player present earn, within `time`'s caps.
+fn count_idle_rounds(time: &pack_defs::world::Time, downtime_hours: u64) -> Result<u64, Reason> {
+    let round_every_secs = time.round_every_real_seconds;
+    let idle_ticks = time.idle_ticks_per_round;
     if round_every_secs == 0 || idle_ticks == 0 {
         return Err(Reason::Schema);
     }
     let downtime_secs = downtime_hours.checked_mul(3600).ok_or(Reason::OutOfRange)?;
     let rounds_by_interval = downtime_secs.div_ceil(round_every_secs);
-    let max_idle_ticks = budget
+    let max_idle_ticks = time
         .idle_max_ticks_per_real_hour
         .checked_mul(downtime_hours)
         .ok_or(Reason::OutOfRange)?;
     let rounds_by_ticks = max_idle_ticks / idle_ticks;
-    let max_rounds = budget.idle_catchup_max_rounds;
+    let max_rounds = time.idle_catchup_max_rounds;
     Ok(rounds_by_interval.min(max_rounds).min(rounds_by_ticks))
+}
+
+/// `timestamp_utc` as Unix seconds, when it is a time at or after the epoch in exactly the form
+/// `format_utc` writes.
+fn parse_utc(timestamp_utc: &str) -> Option<u64> {
+    DateTime::parse_from_rfc3339(timestamp_utc)
+        .ok()
+        .and_then(|date_time| u64::try_from(date_time.timestamp()).ok())
+        .filter(|&secs| format_utc(secs).as_deref() == Ok(timestamp_utc))
 }
 
 /// `unix_secs` as `last_round_at` stores it: RFC 3339 with whole seconds and `Z`, such as

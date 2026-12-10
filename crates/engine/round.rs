@@ -60,7 +60,7 @@ pub(crate) fn play<T>(
     queue: &[Intent],
     record_stage: impl FnOnce(&mut Round<'_>, advance::Time, &[Intent]) -> Result<T, Reason>,
 ) -> Result<T, Reason> {
-    world.open_round(defs.budget.max_state_keys_mutated);
+    world.open_round();
     let savepoint = world.build_savepoint();
     let played = run_stages(defs, world, presence, last_round_at, queue)
         .and_then(|(mut round, time)| record_stage(&mut round, time, queue));

@@ -24,8 +24,6 @@ use crate::round::stages::triggers;
 pub(crate) enum Landing {
     Landed,
     Refused,
-    /// Refused `BUDGET`: the round's state keys are spent.
-    OverBudget,
 }
 
 pub(crate) fn run(
@@ -33,20 +31,8 @@ pub(crate) fn run(
     candidates: Vec<Candidate<'_>>,
     time: &advance::Time,
 ) {
-    let max_npcs = round.defs.budget.max_npcs_acting;
-    let mut slots = 0u64;
-    let mut keys_spent = false;
     for Candidate { intent, resolution } in candidates {
         let intent = &intent;
-        let entity_id = intent.actor_id.clone().map(entity::Id::Actor);
-        let reader = round.world.reader();
-        let is_pc = |id| reader.get::<component::ControlType>(id).is_pc();
-        let spends_slot = entity_id.as_ref().is_some_and(|id| !is_pc(id));
-        if keys_spent || (spends_slot && slots >= max_npcs) {
-            let refusal = gate::Refusal::new(intent, Reason::Budget);
-            refuse(round, intent, refusal);
-            continue;
-        }
         let savepoint = round.world.build_savepoint();
         let landing = match resolution {
             Resolution::Ready { rule } => {
@@ -64,14 +50,8 @@ pub(crate) fn run(
                 continue;
             }
         };
-        match landing {
-            Landing::Landed if spends_slot => slots += 1,
-            Landing::Landed => {}
-            Landing::Refused => round.world.rollback(savepoint),
-            Landing::OverBudget => {
-                round.world.rollback(savepoint);
-                keys_spent = true;
-            }
+        if let Landing::Refused = landing {
+            round.world.rollback(savepoint);
         }
         triggers::run(round);
     }
@@ -87,7 +67,7 @@ fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u
         Ok(ticks) => ticks,
         Err(reason) => {
             refuse(round, intent, gate::Refusal::new(intent, reason));
-            return classify_landing(reason);
+            return Landing::Refused;
         }
     };
     let mut costs = rule
@@ -105,7 +85,7 @@ fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u
     }
     if let Err(reason) = started {
         refuse(round, intent, gate::Refusal::new(intent, reason));
-        return classify_landing(reason);
+        return Landing::Refused;
     }
     if ticks > 0 {
         round.ledger.extra_steps.push(Step::Rule(rule.id.clone()));
@@ -127,7 +107,7 @@ fn cancel(round: &mut round::Round<'_>, intent: &Intent) -> Landing {
         Ok(_) => Landing::Landed,
         Err(reason) => {
             refuse(round, intent, gate::Refusal::new(intent, reason));
-            classify_landing(reason)
+            Landing::Refused
         }
     }
 }
@@ -181,7 +161,7 @@ pub(crate) fn end(
         Ok(expansion) => expansion,
         Err(reason) => {
             refuse(round, intent, gate::Refusal::new(intent, reason));
-            return classify_landing(reason);
+            return Landing::Refused;
         }
     };
     for effect in &mut expansion.effects {
@@ -208,7 +188,7 @@ pub(crate) fn end(
     if let Err(reason) = ended {
         round.world.rollback(savepoint);
         refuse(round, intent, gate::Refusal::new(intent, reason));
-        return classify_landing(reason);
+        return Landing::Refused;
     }
     let landing = land(round, intent, rule, expansion);
     if !matches!(landing, Landing::Landed) {
@@ -222,15 +202,6 @@ fn count_act(round: &mut round::Round<'_>, intent: &Intent) -> Result<(), Reason
     let round_index = round.world.round_index;
     let entity_id = entity::Id::Actor(actor_id.clone());
     (round.world.get_mut::<component::Act>(&entity_id)).count(round_index, round.presence.players)
-}
-
-/// A refusal over the key budget spends the round's keys; any other refuses only this intent.
-fn classify_landing(reason: Reason) -> Landing {
-    if reason == Reason::Budget {
-        Landing::OverBudget
-    } else {
-        Landing::Refused
-    }
 }
 
 /// The one landing for a rule's effects: an action's end or a change rule. Under one
@@ -262,7 +233,7 @@ pub(crate) fn land(
             Cause::End => refuse(round, intent, refusal),
             Cause::Trigger => round.ledger.refusals.push(refusal),
         }
-        return classify_landing(reason);
+        return Landing::Refused;
     }
     round.ledger.effects.extend(expansion.effects);
     round

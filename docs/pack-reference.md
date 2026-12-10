@@ -16,12 +16,11 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 | `rules/verbs.yaml` | Shared verb rules. Tag `verbs`. |
 | `rules/meters.yaml` | The meters every actor carries. Tag `meters`. |
 | `rules/modifiers.yaml` | Optional. Modifiers that move an actor's meter for a while. Tag `modifiers`. |
-| `rules/budget.yaml` | Round budgets and the idle policy. Tag `budget`. |
 | `world/places/<id>.md` | One place: its prose, the meters only it carries, and that place's rules. |
 | `world/map.yaml` | Every path between places. Tag `map`. Required; `paths: []` when there are none. |
 | `world/items/<id>.md` | One item: name, tags, prose, and that item's rules. |
 | `world/meters.yaml` | Optional. The meters the world holds once. Tag `meters`. |
-| `world/world.yaml` | Optional. The flags, meter bases and notes the world starts with. Tag `world`. |
+| `world/world.yaml` | Optional. The flags, meter bases and notes the world starts with, how its game time runs against real time, and its cycles. Tag `world`. |
 | `cast/<name>.md` | One NPC or PC template, the meters only it carries, and its rules. |
 | `story/<id>.yaml` | Rules owned by a story, and the meters only it carries. Tag `story`. |
 | `state/save.yaml` | The live world. It is the save, not a pack file. |
@@ -44,10 +43,10 @@ A def field is a start value or a shared value, never both. A start value is cop
 | An item | none | `name`, `tags`, `rules`, the body |
 | A cast member | `control_type`, `place`, `items`, `flags`, `meter_bases` | `name`, `idle`, `meters`, `rules`, the body |
 | A story | `flags`, `meter_bases` | `name`, `meters`, `rules` |
-| `world/world.yaml` | `flags`, `meter_bases`, `notes` | none |
+| `world/world.yaml` | `flags`, `meter_bases`, `notes` | `time`, `cycles` |
 | A meter row | `base` | `name`, `min`, `base_cap`, `max`, `hidden` |
 | A modifier row | none | `meter`, `max_stacks`, `hidden` |
-| `rules/verbs.yaml` and `rules/budget.yaml` | none | every field |
+| `rules/verbs.yaml` | none | every field |
 
 `entity_ids` in the save lists every entity that exists: actors, places, paths and stories by id, and `world`. `spook new` writes a save with every def spawned. Opening a pack spawns nothing.
 
@@ -229,7 +228,7 @@ A short knife.
 
 `control_type` is `npc` or `pc`. A cast file does not claim a PC for a player. A player does. The file name is not the id: `cast/pc-ada.md` has id `ada`. What an actor has found out is a flag on that actor, and words meant for them alone are a `note`.
 
-`place`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands.
+`place`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands. An NPC's habits run while it has acts left: 3 in each 1440-tick window while no player is present, and 6 in each 60-tick window while one is.
 
 To stop a rule from advancing a meter while no player is in the session, give the rule `if: players >= 1`.
 
@@ -393,6 +392,8 @@ rules:
 
 ## Rules
 
+A round starts at most 12 intents, players first, and refuses each one past that `BUDGET`.
+
 ### Reading a rule line
 
 A pack line reads as a clause. Each word keeps one part of speech and one role:
@@ -511,7 +512,7 @@ A change rule fires when its watch becomes true. It does not fire again while th
 
 A change rule has no `cost`, `start`, `end`, `cooldown_ticks`, or `cancellable`. Check rejects them. It may have `if`, `attempt`, and the outcome lists. `if` is read after the change.
 
-Matching change rules run in scope order (shared verbs, then place, item, cast, story), then by file path, then by position in the file. They run again on the changes they just wrote, until a pass matches nothing. In one pass a rule runs at most once for each subject. The subject is the actor whose value changed. A flag or meter of the world, a place, a story or an exit has no subject, so a rule watching one runs once per change, whichever PCs are claimed, and check refuses `self`, `here`, `move`, and `attempt` in it: name the actor, or `world`. A flag counts as the world's when a rule sets it on the world, a place, a story or an exit; a flag only the save sets is not checked, and a `self` there is refused when the rule runs. A flag or meter id the world and an actor both carry fires the rule for each, and `TRIGGER_LEAK` reads it as an actor's change. Change rules run right after each action starts and right after each one ends, so a rule sees every action's change and can change the world before the next action in the round. A walk fires a `leave` watch at its start and an `arrive` watch at its end. Two changes to one key inside one action count as one. They run once more at the end of the round, after locked exits open. `max_trigger_depth` in `rules/budget.yaml` caps the passes each time they run. Omitted, it is 4. The next pass is recorded and does not run. Check warns when change rules set each other's watched values. A `show` or `note` on a change rule that can reach a viewer who cannot see that change is `TRIGGER_LEAK`.
+Matching change rules run in scope order (shared verbs, then place, item, cast, story), then by file path, then by position in the file. They run again on the changes they just wrote, until a pass matches nothing. In one pass a rule runs at most once for each subject. The subject is the actor whose value changed. A flag or meter of the world, a place, a story or an exit has no subject, so a rule watching one runs once per change, whichever PCs are claimed, and check refuses `self`, `here`, `move`, and `attempt` in it: name the actor, or `world`. A flag counts as the world's when a rule sets it on the world, a place, a story or an exit; a flag only the save sets is not checked, and a `self` there is refused when the rule runs. A flag or meter id the world and an actor both carry fires the rule for each, and `TRIGGER_LEAK` reads it as an actor's change. Change rules run right after each action starts and right after each one ends, so a rule sees every action's change and can change the world before the next action in the round. A walk fires a `leave` watch at its start and an `arrive` watch at its end. Two changes to one key inside one action count as one. They run once more at the end of the round, after locked exits open. They run at most 4 passes each time. The next pass is recorded and does not run. Check warns when change rules set each other's watched values. A `show` or `note` on a change rule that can reach a viewer who cannot see that change is `TRIGGER_LEAK`.
 
 `if` is a list. Each dash is one condition. `all` is and, `any` is or, and `not` negates one condition. Two conditions under one dash are rejected. `subject` on `has_item`, `at`, and `wielding` is the subject of that verb: `has_item: { subject: self, id: key }` reads as *self has the key*. It is an actor: `self`, `target`, or an actor id; check refuses any other entity on that word's line. `place` on `at` is a place id, or `path:<id>` for anyone walking that path. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes: `self`, `target`, `here`, `world`, `place:<id>`, `path:<id>`, `story:<id>`, or an actor id. A path holds only its flag `open`. An entity `target`, in a slot or a number such as `target.hp`, is the intent's target, and check refuses it unless the rule targets an actor, or, on a flag, an exit, whose path it then names. On `has_item`, `wielding`, an item effect, `wield`, and a cost's `items`, `id: target` is the intent's target, and check refuses it unless the rule targets an item. A habit and a change rule target nothing, and a path's `if` and `cost` cannot say `target`. The habit on `cast/keeper.md` uses each condition. `op` is `<`, `<=`, `==`, `>=`, or `>`. `cycle` holds while the tick of the cycle `id`, world time modulo that cycle's length in `cycles`, is in `from..to`. When `from` is above `to` the window wraps past the cycle's end. `from` and `to` are ticks below the cycle's length and they differ; check compares them when they are integers, and a bound read from a meter that falls outside the cycle refuses the verb `OUT_OF_RANGE`.
 
@@ -819,7 +820,9 @@ meters:
     hidden: false
 ```
 
-`world/world.yaml` holds what the world itself starts with: `flags`, `meter_bases` and `notes`, as [Start and shared fields](#start-and-shared-fields) says. Each note has `id`, `to`, an optional `place` and `text`, like the `note` [effect](#effects). Check refuses two notes with one id, a `to` that is not a cast id and a `place` that is not a place.
+`world/world.yaml` holds what the world itself starts with, how its game time runs against real time, and its cycles. `flags`, `meter_bases` and `notes` are start fields, and `time` and `cycles` are shared, as [Start and shared fields](#start-and-shared-fields) says. Each note has `id`, `to`, an optional `place` and `text`, like the `note` [effect](#effects). Check refuses two notes with one id, a `to` that is not a cast id and a `place` that is not a place.
+
+Game time is counted in ticks, and players and the GM see plain ticks. `time` may be left out, and so may each of its keys, which then keeps the default the file below shows. `idle` is `on` or `off`, and says whether rounds play while no player is present. `round_every_real_seconds` is real seconds between wakes, `idle_ticks_per_round` and `live_ticks_per_round` are the ticks one round writes, `idle_catchup_max_rounds` is the most rounds one catch-up runs, `idle_max_ticks_per_real_hour` is the ticks one real hour of absence may write, and `max_fastforward_rounds` is the most rounds played while every present PC is busy. `cycles` names each cycle a `cycle` condition reads, with its length in ticks; it may be left out. Check refuses an `idle` that is not `on` or `off`, a negative number, a `round_every_real_seconds` or `idle_ticks_per_round` of 0, and a cycle of 0 ticks.
 
 ```yaml file=world/world.yaml
 schema: world
@@ -831,6 +834,16 @@ notes:
       - ada
     place: yard
     text: The oil is low.
+time:
+  idle: on
+  round_every_real_seconds: 300
+  idle_ticks_per_round: 60
+  live_ticks_per_round: 5
+  idle_catchup_max_rounds: 12
+  idle_max_ticks_per_real_hour: 480
+  max_fastforward_rounds: 12
+cycles:
+  day: 1440
 ```
 
 ## Modifiers
@@ -854,33 +867,6 @@ modifiers:
   - id: fog
     meter: nerve
     hidden: true
-```
-
-## Budget
-
-`idle` is `on` or `off`. Omitted means `on`. Omitted counters use the engine defaults. Game time is counted in ticks, and players and the GM see plain ticks. `cycles` names each cycle a `cycle` condition reads, with its length in ticks; it may be left out. `idle_acts_per_window` caps an actor's idle acts in each window of `idle_act_window_ticks` ticks, and `live_acts_per_window` caps its live acts in each window of `live_act_window_ticks` ticks. `round_every_real_seconds` is real seconds between wakes, `idle_ticks_per_round` and `live_ticks_per_round` are the ticks one round writes, `idle_catchup_max_rounds` is the most rounds one catch-up runs, and `idle_max_ticks_per_real_hour` is the ticks one real hour of absence may write. An intent past `max_intents_applied` or `max_npcs_acting` is refused `BUDGET`, and so is a rule that goes over `max_state_keys_mutated` and every intent after it that round. A modifier and its expiry spend only the modifier's own key, and the meter change it causes spends none. The file below sets them.
-
-```yaml file=rules/budget.yaml
-schema: budget
-idle: on
-max_intents_applied: 12
-max_npcs_acting: 8
-max_effects_per_intent: 4
-max_state_keys_mutated: 24
-max_memory_writes: 8
-idle_acts_per_window: 3
-idle_act_window_ticks: 1440
-live_acts_per_window: 6
-live_act_window_ticks: 60
-cycles:
-  day: 1440
-round_every_real_seconds: 300
-idle_ticks_per_round: 60
-live_ticks_per_round: 5
-idle_catchup_max_rounds: 12
-idle_max_ticks_per_real_hour: 480
-max_fastforward_rounds: 12
-max_trigger_depth: 4
 ```
 
 ## Effects

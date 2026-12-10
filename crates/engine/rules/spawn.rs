@@ -25,7 +25,7 @@ pub(crate) fn run(
     let all_start_values = defs.list_start_values();
     for start_values in all_start_values.filter(|values| entity_ids.contains(&values.entity_id)) {
         let entity_id = &start_values.entity_id;
-        world.spawn_empty(entity_id)?;
+        world.spawn_empty(entity_id);
         for flag_id in start_values.flag_ids {
             (world.get_mut::<component::Flag>(entity_id)).set(flag_id, true)?;
         }

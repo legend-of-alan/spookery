@@ -1,12 +1,12 @@
 //! The numbers in a cost, whether an actor can pay it, paying it, and how long it takes.
 
-use crate::game::ecs::{self, Component as _};
-use crate::game::entity::component::{self, Meter};
+use crate::game::ecs;
+use crate::game::entity::component;
 use crate::game::pack_defs;
 use crate::game::pack_defs::cost::Cost;
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::PackDefs;
-use crate::game::{change, Presence, Save};
+use crate::game::{Presence, Save};
 use crate::intent::Intent;
 use crate::rules::context::Context;
 use crate::rules::expr::eval;
@@ -66,7 +66,7 @@ pub(crate) fn read_ticks(context: &Context, cost: &Cost) -> Result<u64, Reason> 
 }
 
 /// Meters and items are paid at the start. Time is a duration for later completion. A meter
-/// cost of 0 leaves the meter as it was and still counts against the key budget.
+/// cost of 0 leaves the meter as it was.
 pub(crate) fn pay(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
@@ -83,19 +83,14 @@ pub(crate) fn pay(
             return Err(Reason::CantAfford);
         }
         meter::shift(defs, world, &entity_id, meter_id, -amount)?;
-        if amount == 0 {
-            world.count_key(&change::Key::new(Meter::ID, &entity_id, Some(meter_id)))?;
-        }
     }
     for (item_id, expr) in &cost.items {
         let context = Context::new(defs, world, presence, intent);
         let count = build_item_count(eval::eval(&context, expr)?)?;
         let delta = -i64::from(count);
-        match (world.get_mut::<component::Item>(&entity_id)).shift(item_id, delta, None) {
-            Err(Reason::Budget) => return Err(Reason::Budget),
-            Err(_) => return Err(Reason::CantAfford),
-            Ok(()) => {}
-        }
+        (world.get_mut::<component::Item>(&entity_id))
+            .shift(item_id, delta, None)
+            .map_err(|_| Reason::CantAfford)?;
     }
     Ok(())
 }

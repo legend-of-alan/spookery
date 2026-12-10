@@ -97,7 +97,7 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             Ok(position.is_some_and(|position| position.is_at(place_id)))
         }
         Cond::Cycle { id, from, to } => {
-            let cycles = &context.defs.budget.cycles;
+            let cycles = &context.defs.world.cycles;
             let length_ticks = *cycles.get(id).ok_or(Reason::UnknownId)?;
             let eval_tick = |expr| -> Result<u64, Reason> {
                 build_cycle_tick(eval::eval(context, expr)?, length_ticks).ok_or(Reason::OutOfRange)

@@ -69,7 +69,7 @@ fn apply_changes(
     let defs = session.defs();
     let mut world = parse_world(start_save);
     let mut world = world.writer();
-    world.open_round(defs.budget.max_state_keys_mutated);
+    world.open_round();
     let intent = build_npc_intent();
     for step in steps {
         let before = save::emit(&world).expect("the save writes");
@@ -167,8 +167,7 @@ fn build_item_effect(step: &ItemChange) -> Effect {
     }
 }
 
-/// Two actors, every place, and three item ids stay under `max_state_keys_mutated`.
-/// A budget miss is the round's rollback, not a count change this property watches.
+/// Item changes on two actors and every place, over three item ids.
 fn pick_changes(
     actor_ids: &[entity::Id],
     place_ids: &[entity::Id],

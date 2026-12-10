@@ -17,19 +17,10 @@ Feature: A rule's effects are all or nothing
     When Rowan plays peek
     Then Rowan's verb is refused UNKNOWN_ID
 
-  Scenario: A rule over the effect cap is refused, not truncated
-    Given max_effects_per_intent is 1 and a rule with 2 effects
-    Then no effect from that rule applies
-
-  Scenario Outline: A refused change rule sets neither of its flags
-    Given <a refused change rule>
+  Scenario: A refused change rule sets neither of its flags
+    Given a street rule that sets 2 flags and then takes 1 lamp oil when Rowan arrives
     When Rowan walks to the street
     Then neither flag is set
-
-    Examples:
-      | a refused change rule                                                              |
-      | max_effects_per_intent is 1 and a street rule that sets 2 flags when Rowan arrives |
-      | a street rule that sets 2 flags and then takes 1 lamp oil when Rowan arrives       |
 
   Scenario: A refused roll is not reported as a success
     Given a docks rule spilled that rolls exert and then removes 8 lamp oil

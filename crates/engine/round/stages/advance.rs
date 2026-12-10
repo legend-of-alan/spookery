@@ -2,9 +2,10 @@
 
 use crate::game::ecs;
 use crate::game::entity::component::WindowCount;
-use crate::game::pack_defs::budget::Budget;
+use crate::game::pack_defs;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
+use crate::rules::habits;
 use crate::Reason;
 
 /// Where the round stands: its index and the ticks it spans.
@@ -22,12 +23,11 @@ pub(crate) fn run(
 ) -> Result<Time, Reason> {
     let round_index = world.round_index + 1;
     let world_before = world.world_time;
-    let budget = &defs.budget;
-    let ticks = choose_round_ticks(presence.players, budget);
+    let ticks = choose_round_ticks(presence.players, &defs.world.time);
     let world_after = world_before.saturating_add(ticks);
     let windows = [
-        (WindowCount::Idle, budget.idle_act_window_ticks),
-        (WindowCount::Live, budget.live_act_window_ticks),
+        (WindowCount::Idle, habits::IDLE_ACT_WINDOW_TICKS),
+        (WindowCount::Live, habits::LIVE_ACT_WINDOW_TICKS),
     ];
     world.set_round(round_index, timestamp_utc);
     world.set_world_time(world_after);
@@ -44,10 +44,10 @@ pub(crate) fn run(
     })
 }
 
-fn choose_round_ticks(players: u32, budget: &Budget) -> u64 {
+fn choose_round_ticks(players: u32, time: &pack_defs::world::Time) -> u64 {
     if players > 0 {
-        budget.live_ticks_per_round
+        time.live_ticks_per_round
     } else {
-        budget.idle_ticks_per_round
+        time.idle_ticks_per_round
     }
 }

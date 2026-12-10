@@ -279,13 +279,13 @@ impl ecs::Writer<'_, Save> {
     }
 
     /// Make `entity_id` exist, with no component on it. It reports nothing.
-    pub fn spawn_empty(&mut self, entity_id: &pack_defs::entity::Id) -> Result<(), Reason> {
+    pub fn spawn_empty(&mut self, entity_id: &pack_defs::entity::Id) {
         let (save, transaction) = self.split_mut(WORLD_ACCESS);
-        Ok((save.entity_ids).set(transaction, entity_id.clone(), Some(()), [])?)
+        (save.entity_ids).set(transaction, entity_id.clone(), Some(()), []);
     }
 
     /// Take `entity_id` out, with every component on it. It reports nothing.
-    pub fn despawn(&mut self, entity_id: &pack_defs::entity::Id) -> Result<(), Reason> {
+    pub fn despawn(&mut self, entity_id: &pack_defs::entity::Id) {
         let (save, transaction) = self.split_mut(WORLD_ACCESS);
         let Save {
             schema: _,
@@ -309,17 +309,17 @@ impl ecs::Writer<'_, Save> {
             flags,
             notes,
         } = save;
-        control_types.remove_entity(transaction, entity_id)?;
-        positions.remove_entity(transaction, entity_id)?;
-        wielded_item_ids.remove_entity(transaction, entity_id)?;
-        visits.remove_entity(transaction, entity_id)?;
-        acts.remove_entity(transaction, entity_id)?;
-        items.remove_entity(transaction, entity_id)?;
-        meters.remove_entity(transaction, entity_id)?;
-        modifiers.remove_entity(transaction, entity_id)?;
-        flags.remove_entity(transaction, entity_id)?;
-        notes.remove_entity(transaction, entity_id)?;
-        Ok(entity_ids.set(transaction, entity_id.clone(), None, [])?)
+        control_types.remove_entity(transaction, entity_id);
+        positions.remove_entity(transaction, entity_id);
+        wielded_item_ids.remove_entity(transaction, entity_id);
+        visits.remove_entity(transaction, entity_id);
+        acts.remove_entity(transaction, entity_id);
+        items.remove_entity(transaction, entity_id);
+        meters.remove_entity(transaction, entity_id);
+        modifiers.remove_entity(transaction, entity_id);
+        flags.remove_entity(transaction, entity_id);
+        notes.remove_entity(transaction, entity_id);
+        entity_ids.set(transaction, entity_id.clone(), None, []);
     }
 
     /// Add one to `state_rev`: `OUT_OF_RANGE` past `u64::MAX`.
@@ -351,15 +351,6 @@ impl ecs::Writer<'_, Save> {
     }
 }
 
-impl From<ecs::Error> for Reason {
-    fn from(error: ecs::Error) -> Self {
-        match error {
-            ecs::Error::UnknownId => Reason::UnknownId,
-            ecs::Error::Budget => Reason::Budget,
-        }
-    }
-}
-
 /// Who is in the session. The host's claims own it and hand it to each round; the save never holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -375,16 +366,16 @@ mod tests {
 
     #[test]
     fn a_rollback_undoes_a_spawn_and_puts_a_despawned_actor_back_on_every_store() {
-        let (defs, save) = testing::load_docks();
+        let (_, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
         let world = &mut world.writer();
-        world.open_round(defs.budget.max_state_keys_mutated);
+        world.open_round();
         let before = serde_json::to_string::<Save>(world).unwrap();
         let savepoint = world.build_savepoint();
         let nell = pack_defs::entity::Id::Actor("nell".into());
-        world.spawn_empty(&nell).expect("Nell is spawned");
+        world.spawn_empty(&nell);
         let rowan = pack_defs::entity::Id::Actor("rowan".into());
-        world.despawn(&rowan).expect("Rowan is despawned");
+        world.despawn(&rowan);
         assert!(world.reader().contains(&nell) && !world.reader().contains(&rowan));
         let list_rowan_stores = |text: &str| -> Vec<String> {
             let save: serde_json::Value = serde_json::from_str(text).unwrap();

@@ -142,26 +142,27 @@ fn wren_is_refused(world: &mut World) {
         .contains("gate_passed"));
 }
 
-#[given(
-    expr = "the trigger depth is 1 and two change rules, the second's if reading the first's flag"
-)]
-fn two_chains_at_depth_one(world: &mut World) {
-    append(
-        &world.pack.as_ref().unwrap().join("rules/budget.yaml"),
-        "max_trigger_depth: 1\n",
-    );
+#[given(expr = "two chains of 3 change rules, one started by pull and one by push")]
+fn two_chains_of_three(world: &mut World) {
     let verbs =
         build_flag_verb("pull", "pulled", true, "") + &build_flag_verb("push", "pushed", true, "");
-    let rules = build_chain_rule("echo", "pushed", "echoed", &build_flag_if("rang", true))
-        + &build_chain_rule("ring", "pulled", "rang", "");
+    let mut rules = String::new();
+    for (verb, start_flag) in [("pull", "pulled"), ("push", "pushed")] {
+        let mut watch = start_flag.to_string();
+        for step in 1..=3 {
+            let then = format!("{verb}_{step}");
+            rules += &build_chain_rule(&format!("{verb}_step_{step}"), &watch, &then, "");
+            watch = then;
+        }
+    }
     write_rules(world, &verbs, "chains", &rules);
 }
 
-#[then(expr = "both rules ran")]
-fn both_chains_ran(world: &mut World) {
+#[then(expr = "all 6 change rules ran")]
+fn all_chain_rules_ran(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let flags = now.reader().get::<component::Flag>(&entity::Id::World);
-    for flag in ["rang", "echoed"] {
+    for flag in ["pull_1", "pull_2", "pull_3", "push_1", "push_2", "push_3"] {
         assert!(flags.contains(flag), "{:?}", read_world_flags(&now));
     }
 }

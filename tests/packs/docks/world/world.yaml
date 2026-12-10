@@ -1,4 +1,6 @@
 schema: world
+cycles:
+  day: 1440
 notes:
   - id: note_ledger_short
     to:
