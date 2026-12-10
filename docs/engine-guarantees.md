@@ -62,10 +62,12 @@ rewrite its files and work the hashes out again, and no hash reaches a player,
 so they give a player no proof of a roll. The engine being the only writer is
 what stops the GM setting a roll, as [One writer](#one-writer) says.
 
-The journal is a run of bundle files. Each line states the `state_rev` it
-starts from, and replay refuses a line that starts from another, so a missing or
-reordered line fails. The first line of a bundle states the `state_rev` and
-`round_index` it starts at. The open bundle (`.frames`) stores each line deflated
+The journal is a run of bundle files. The first line of a bundle states the
+`state_rev` and `round_index` it starts at, and each later line follows from the
+one before it. Verification refuses a gap or a repeat in `state_rev` across the
+bundles, so a missing or swapped bundle fails. A line removed or reordered
+inside a bundle no longer reaches its state checksum in the open bundle, or the
+checkpoint that ends a closed bundle. The open bundle (`.frames`) stores each line deflated
 against the bundle so far and nothing else, so the format holds no built-in
 dictionary, with a 16-hex state checksum of the line's text hash and the save
 hash it reaches. A line that does not read is named by its number and the
