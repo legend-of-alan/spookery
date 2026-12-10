@@ -24,14 +24,17 @@ impl Session {
     }
 
     /// Commit a queued round, then fast-forward while every present PC is busy, each round with
-    /// `last_round_at` set to `now_unix_secs`. An empty queue only fast-forwards. `Err` means the
-    /// queued round did not commit.
+    /// `last_round_at` set to the later of `now_unix_secs` and the world's `last_round_at`, so a
+    /// clock that steps back never moves it back. A `last_round_at` not in the form a round writes
+    /// counts as the epoch. An empty queue only fast-forwards. `Err` means the queued round did
+    /// not commit.
     pub fn commit_then_fast_forward(
         &mut self,
         presence: &Presence,
         now_unix_secs: u64,
     ) -> Result<Vec<round::Output>, Reason> {
-        let timestamp_utc = format_utc(now_unix_secs)?;
+        let last_round_unix_secs = parse_utc(&self.world().last_round_at).unwrap_or(0);
+        let timestamp_utc = format_utc(now_unix_secs.max(last_round_unix_secs))?;
         let mut outputs = Vec::new();
         let has_queued_round = !self.queue.is_empty();
         if has_queued_round {
@@ -48,12 +51,7 @@ impl Session {
     /// rounds its whole hours earn. The first round plays any intents still queued. `SCHEMA` when
     /// `last_round_at` is not a time at or after the epoch in exactly the form a round writes.
     pub fn play_if_due(&mut self, now_unix_secs: u64) -> Result<Vec<round::Output>, Reason> {
-        let last_round_at = &self.world().last_round_at;
-        let last_round_unix_secs = DateTime::parse_from_rfc3339(last_round_at)
-            .ok()
-            .and_then(|date_time| u64::try_from(date_time.timestamp()).ok())
-            .filter(|&secs| format_utc(secs).as_deref() == Ok(last_round_at.as_str()))
-            .ok_or(Reason::Schema)?;
+        let last_round_unix_secs = parse_utc(&self.world().last_round_at).ok_or(Reason::Schema)?;
         let elapsed_secs = now_unix_secs.saturating_sub(last_round_unix_secs);
         if elapsed_secs < self.budget().round_every_real_seconds {
             return Ok(Vec::new());
@@ -173,6 +171,15 @@ fn count_idle_rounds(budget: &Budget, downtime_hours: u64) -> Result<u64, Reason
     let rounds_by_ticks = max_idle_ticks / idle_ticks;
     let max_rounds = budget.idle_catchup_max_rounds;
     Ok(rounds_by_interval.min(max_rounds).min(rounds_by_ticks))
+}
+
+/// `timestamp_utc` as Unix seconds, when it is a time at or after the epoch in exactly the form
+/// `format_utc` writes.
+fn parse_utc(timestamp_utc: &str) -> Option<u64> {
+    DateTime::parse_from_rfc3339(timestamp_utc)
+        .ok()
+        .and_then(|date_time| u64::try_from(date_time.timestamp()).ok())
+        .filter(|&secs| format_utc(secs).as_deref() == Ok(timestamp_utc))
 }
 
 /// `unix_secs` as `last_round_at` stores it: RFC 3339 with whole seconds and `Z`, such as
