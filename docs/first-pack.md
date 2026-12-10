@@ -30,7 +30,7 @@ meters:
 
 `rules/verbs.yaml` has `wait`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `travel` follows an exit of the current place: `travel lane` uses the exit `lane`. `steady` rolls `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.md`, with `when: habit`.
 
-`rules/budget.yaml` uses the same counters as the docks pack and sets `idle: on`, so the host still wakes with no PC claimed.
+The starter has no `world/world.yaml`, so its game time runs at the defaults and the host still wakes with no PC claimed. [`world/world.yaml`](pack-reference.md) sets how game time runs and names the pack's cycles.
 
 `state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `pack.yaml`, `world/`, `cast/`, `rules/` and `story/`. `spook new` computes it. Leave that line for `spook migrate` when the pack files change. `entity_ids` lists everything that exists. Before the first round, migrate builds the save again from the pack files, so change those and not the save.
 

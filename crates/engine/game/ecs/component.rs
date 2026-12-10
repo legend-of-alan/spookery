@@ -48,11 +48,7 @@ pub trait EntityStore<Id> {
 /// Taking one entity's rows off a store.
 pub(crate) trait EntityRemoval<Id> {
     /// Take each of the entity's rows off, reporting nothing.
-    fn remove_entity<T: ecs::Rollback>(
-        &mut self,
-        transaction: &mut ecs::Transaction<T>,
-        id: &Id,
-    ) -> Result<(), ecs::Error>;
+    fn remove_entity<T: ecs::Rollback>(&mut self, transaction: &mut ecs::Transaction<T>, id: &Id);
 }
 
 impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<(Id, String), V>> {
@@ -68,15 +64,12 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<(Id
 }
 
 impl<Id: Ord + Clone, V: PartialEq> EntityRemoval<Id> for undo::Store<BTreeMap<(Id, String), V>> {
-    fn remove_entity<T: ecs::Rollback>(
-        &mut self,
-        transaction: &mut ecs::Transaction<T>,
-        id: &Id,
-    ) -> Result<(), ecs::Error> {
+    fn remove_entity<T: ecs::Rollback>(&mut self, transaction: &mut ecs::Transaction<T>, id: &Id) {
         let entries = nested_map::list_entries(self, id);
         let entry_ids: Vec<String> = entries.map(|(entry_id, _)| entry_id.to_string()).collect();
-        (entry_ids.into_iter())
-            .try_for_each(|entry_id| self.set(transaction, (id.clone(), entry_id), None, []))
+        for entry_id in entry_ids {
+            self.set(transaction, (id.clone(), entry_id), None, []);
+        }
     }
 }
 
@@ -91,12 +84,8 @@ impl<Id: Ord + Clone, V: PartialEq> EntityStore<Id> for undo::Store<BTreeMap<Id,
 }
 
 impl<Id: Ord + Clone, V: PartialEq> EntityRemoval<Id> for undo::Store<BTreeMap<Id, V>> {
-    fn remove_entity<T: ecs::Rollback>(
-        &mut self,
-        transaction: &mut ecs::Transaction<T>,
-        id: &Id,
-    ) -> Result<(), ecs::Error> {
-        self.set(transaction, id.clone(), None, [])
+    fn remove_entity<T: ecs::Rollback>(&mut self, transaction: &mut ecs::Transaction<T>, id: &Id) {
+        self.set(transaction, id.clone(), None, []);
     }
 }
 

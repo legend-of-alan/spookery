@@ -263,10 +263,10 @@ fn briar_restocks_before_the_shop_opens(world: &mut World) {
 }
 
 /// Set cycle `cycle_id` to `length` ticks, adding it beside the docks `day` when it is new.
-#[given(expr = "rules\\/budget.yaml sets cycle {word} to {int}")]
-fn budget_sets_cycle(world: &mut World, cycle_id: String, length: u64) {
+#[given(expr = "world\\/world.yaml sets cycle {word} to {int}")]
+fn world_file_sets_cycle(world: &mut World, cycle_id: String, length: u64) {
     let pack = copy_pack("docks", "rules-cycle");
-    let budget = pack.join("rules/budget.yaml");
+    let world_file = pack.join("world/world.yaml");
     let (old, new) = match cycle_id.as_str() {
         "day" => ("  day: 1440\n".to_string(), format!("  day: {length}\n")),
         _ => (
@@ -274,7 +274,7 @@ fn budget_sets_cycle(world: &mut World, cycle_id: String, length: u64) {
             format!("cycles:\n  {cycle_id}: {length}\n"),
         ),
     };
-    super::pack_copy::replace_in_file(&budget, &old, &new);
+    super::pack_copy::replace_in_file(&world_file, &old, &new);
     world.pack = Some(pack);
 }
 
@@ -370,16 +370,9 @@ fn lamp_oil_increases_by_4(world: &mut World) {
     assert_eq!(oil, Some(8u32), "world_time {}", now.world_time);
 }
 
-#[given(
-    expr = "idle_act_window_ticks is {int} and every actor has used its idle acts at tick {int}"
-)]
-fn every_actor_used_its_idle_acts(world: &mut World, window: u64, tick: u64) {
+#[given(expr = "every actor has used its idle acts at tick {int}")]
+fn every_actor_used_its_idle_acts(world: &mut World, tick: u64) {
     let pack = copy_pack("docks", "rules-idle-window");
-    super::pack_copy::replace_in_file(
-        &pack.join("rules/budget.yaml"),
-        "idle_act_window_ticks: 1440\n",
-        &format!("idle_act_window_ticks: {window}\n"),
-    );
     edit_save(&pack, |now| {
         now.set_world_time(tick);
         let actors = now.reader().query::<&component::ControlType>();

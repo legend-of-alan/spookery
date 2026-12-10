@@ -89,8 +89,8 @@ fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &s
 }
 
 /// A fresh pack `pack_id` titled `title`, with the one place `place_id` named `place_name`, the
-/// cast files `cast_files` holds as (actor id, file text), the docks verbs, meters and budget,
-/// and a save before round 1 that holds no actor but those the cast spawns.
+/// cast files `cast_files` holds as (actor id, file text), the docks verbs and meters, and a
+/// save before round 1 that holds no actor but those the cast spawns.
 fn create_bare_pack(
     (pack_id, title): (&str, &str),
     (place_id, place_name): (&str, &str),
@@ -112,7 +112,7 @@ fn create_bare_pack(
     for (actor_id, text) in cast_files {
         write_text(&pack.join(format!("cast/{actor_id}.md")), text);
     }
-    for file in ["verbs.yaml", "meters.yaml", "budget.yaml"] {
+    for file in ["verbs.yaml", "meters.yaml"] {
         let dest_path = pack.join("rules").join(file);
         fs::create_dir_all(dest_path.parent().unwrap()).unwrap();
         fs::copy(rules_dir.join(file), &dest_path)
@@ -291,30 +291,21 @@ fn miras_restock_runs(world: &mut World) {
     assert_eq!(count_lamp_oil(&replay_world(world.pack())), 8);
 }
 
-/// With room for one intent, the GM queues Bram's wait and then Mira's door note.
-#[when(expr = "the GM queues the door note ahead of a wait")]
+/// The GM queues 12 waits for Aldric and then Mira's door note, one more than the round has
+/// room for.
+#[when(expr = "the GM queues the door note after 12 waits")]
 fn the_gm_queues_the_door_note(world: &mut World) {
     let pack = support::copy_pack("docks", "claimed");
-    let budget_path = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&budget_path).unwrap();
-    fs::write(
-        &budget_path,
-        text.replace("max_intents_applied: 12", "max_intents_applied: 1"),
-    )
-    .unwrap();
-    match_save_to_pack(&pack);
     {
         let mut ecs_world = replay_world(&pack);
         set_position(&mut ecs_world.writer(), "mira", "docks_shop");
         write_save(&pack, &ecs_world);
     }
     let mut session = resume(&pack);
-    for (intent_id, actor_id, verb_id) in [
-        ("gm-1", "bram", "wait"),
-        ("gm-2", "mira", "leave_door_note"),
-    ] {
-        queue_gm_intent(&mut session, intent_id, actor_id, verb_id);
+    for index in 1..=12 {
+        queue_gm_intent(&mut session, &format!("gm-{index}"), "aldric", "wait");
     }
+    queue_gm_intent(&mut session, "gm-13", "mira", "leave_door_note");
     session.play(&build_rowan_presence()).unwrap();
     drop(session);
     world.pack = Some(pack);
@@ -402,12 +393,11 @@ fn has_not_acted(world: &mut World, actor_id: String) {
     );
 }
 
-#[then(expr = "round {int} is committed and between {int} and {int} of the {int} NPCs acted in it")]
-fn some_npcs_acted_in_the_round(
+#[then(expr = "round {int} is committed and {int} of the {int} NPCs acted in it")]
+fn npcs_acted_in_the_round(
     world: &mut World,
     round_index: u64,
-    fewest: usize,
-    most: usize,
+    acted_count: usize,
     expected_npc_count: usize,
 ) {
     let ecs_world = replay_world(world.pack());
@@ -421,7 +411,7 @@ fn some_npcs_acted_in_the_round(
     let acted = (acts.iter())
         .filter(|(_, act)| act.get().last_act_round == round_index)
         .count();
-    assert!((fewest..=most).contains(&acted), "acted {acted}");
+    assert_eq!(acted, acted_count);
 }
 
 #[given(expr = "the docks pack, where Mira's door-note habit is due")]

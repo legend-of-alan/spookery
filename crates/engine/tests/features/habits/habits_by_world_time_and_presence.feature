@@ -41,22 +41,20 @@ Feature: Habits by world time and presence
     Then Rowan's verb lands
     And Mira's restock runs
 
-  Scenario: A queued door note for Rowan sorts ahead of an unclaimed wait
-    When the GM queues the door note ahead of a wait
+  Scenario: A queued door note for Rowan sorts ahead of twelve unclaimed waits
+    When the GM queues the door note after 12 waits
     Then the door note is addressed to rowan
-    And bram has not acted
 
-  Scenario: An NPC walking toward a claimed PC plays before an NPC who waits
-    Given the docks pack allows 1 intent per round
+  Scenario: An NPC walking toward a claimed PC plays before twelve NPC waits
+    Given a docks session
     And the stair door stands open
-    When Bram and Aldric wait and then Mira travels through the "stairs" exit
-    Then Mira's travel is picked ahead of both waits
-    And Mira has visited the Docks Shop
+    When Aldric queues 12 waits and then Mira travels through the "stairs" exit
+    Then Mira has visited the Docks Shop
 
-  Scenario: A queued wait aimed at a present player is picked ahead of an earlier wait
-    Given the docks pack allows 1 intent per round
-    When Harbormouse waits and then Wren waits to Rowan while Rowan is present
-    Then Wren's wait is picked ahead of Harbormouse's
+  Scenario: A queued wait aimed at a present player is picked ahead of earlier waits
+    Given a docks session
+    When Harbormouse queues 12 waits and then Wren waits to Rowan while Rowan is present
+    Then Wren's wait lands
 
   Scenario: A busy Mira does not restock or act, and Bram does not act either
     When Mira is busy and a round runs
@@ -64,9 +62,9 @@ Feature: Habits by world time and presence
     And mira has not acted
     And bram has not acted
 
-  Scenario: Fifty NPCs stay inside the round budget
+  Scenario: Fifty NPCs fill the round up to its intent limit
     When fifty NPCs share one round
-    Then round 1 is committed and between 1 and 8 of the 50 NPCs acted in it
+    Then round 1 is committed and 12 of the 50 NPCs acted in it
 
   Scenario: Mira's restock adds lamp_oil to docks_shop's items, capped by max
     When the morning round runs and the shelf already holds 6 lamp oil

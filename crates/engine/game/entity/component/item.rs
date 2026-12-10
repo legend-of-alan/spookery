@@ -33,7 +33,7 @@ impl ecs::Mut<'_, Item> {
         );
         let (store, transaction) = self.store_mut();
         let next = (next > 0).then_some(next);
-        store.set(transaction, entry, next, [change.into()])?;
+        store.set(transaction, entry, next, [change.into()]);
         let reader = self.writer.reader();
         let wielded_item_id = reader.get::<WieldedItemId>(self.id).get();
         if wielded_item_id.is_some_and(|item_id| !reader.get::<Item>(self.id).contains(item_id)) {

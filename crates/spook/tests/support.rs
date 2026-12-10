@@ -38,6 +38,21 @@ pub(crate) fn add_pack_key(pack: &Path, key: &str, rounds: u64) {
     std::fs::write(&path, next).unwrap_or_else(|err| panic!("write pack.yaml: {err}"));
 }
 
+/// Give `pack`'s `world/world.yaml` a `time:` block that sets `key` to `value`, and leave the
+/// save as it is.
+pub(crate) fn add_time_key(pack: &Path, key: &str, value: &str) {
+    let path = pack.join("world/world.yaml");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("read world: {err}"));
+    assert!(
+        !text.contains("\ntime:"),
+        "world.yaml already has a time block"
+    );
+    let block = format!("schema: world\ntime:\n  {key}: {value}\n");
+    let next = text.replacen("schema: world\n", &block, 1);
+    assert_ne!(next, text, "world.yaml has no schema line");
+    std::fs::write(&path, next).unwrap_or_else(|err| panic!("write world: {err}"));
+}
+
 /// Before round 1, match the pack's save to its files, because a migrate would discard the
 /// steps' edits. After it, migrate.
 pub(crate) fn match_or_migrate_save(pack: &Path) {

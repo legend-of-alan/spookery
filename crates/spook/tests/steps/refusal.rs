@@ -132,34 +132,16 @@ fn the_gm_sees_no_roll(world: &mut World) {
 }
 
 #[given(
-    expr = "a docks session where one effect is over budget, the GM is in the session and harbormouse is claimed"
+    expr = "a docks session where the GM is in the session and has queued 12 waits for Rowan and Wren, and harbormouse is claimed"
 )]
-async fn one_effect_is_over_budget(world: &mut World) {
-    let pack = support::copy_pack("docks", "over-budget");
-    let path = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read budget: {err}"));
-    let next = text.replacen(
-        "max_effects_per_intent: 4\n",
-        "max_effects_per_intent: 0\n",
-        1,
-    );
-    assert_ne!(text, next, "the effect budget was not lowered");
-    fs::write(&path, next).unwrap_or_else(|err| panic!("write budget: {err}"));
-    crate::support::append(
-        &pack.join("rules/verbs.yaml"),
-        "\
-\n  - id: tap
-    when:
-      verb: tap
-    do:
-      - flag:
-          of: self
-          id: tapped
-          value: true
-",
-    );
-    edit_save(&pack, |_| {});
+async fn the_gm_has_queued_twelve_waits(world: &mut World) {
+    let pack = support::copy_pack("docks", "intent-limit");
     claim_gm_and_harbormouse(world, pack).await;
+    for (call_id, actor_id) in (10..22).zip(["rowan", "wren"].into_iter().cycle()) {
+        let args = format!(r#"{{"actor":"{actor_id}","verb":"wait"}}"#);
+        let reply = host::send_gm_tool_call(world, call_id, "queue", &args).await;
+        assert_eq!(host::read_reply(&reply)["kind"], "queued", "{reply}");
+    }
 }
 
 #[when(expr = "the GM is in the session and play joins")]

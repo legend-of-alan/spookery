@@ -37,8 +37,11 @@ pub(crate) enum Resolution<'d> {
     Refused(gate::Refusal),
 }
 
-/// The queue and the habits, stamped, in priority order, cut to the budget, each with its rule.
-/// Each intent past the cut is refused `BUDGET`.
+/// The most intents one round tries. An intent past it is refused `BUDGET`.
+const MAX_INTENTS: usize = 12;
+
+/// The queue and the habits, stamped, in priority order, cut to `MAX_INTENTS`, each with its
+/// rule. Each intent past the cut is refused `BUDGET`.
 pub(crate) fn run<'r>(round: &mut round::Round<'r>, queue: &[Intent]) -> Vec<Candidate<'r>> {
     let (defs, presence) = (round.defs, round.presence);
     let mut intents = queue.to_vec();
@@ -47,7 +50,7 @@ pub(crate) fn run<'r>(round: &mut round::Round<'r>, queue: &[Intent]) -> Vec<Can
         stamp_target(defs, &round.world, presence, intent);
     }
     intents.sort_by_cached_key(|intent| build_priority(defs, &round.world, presence, intent));
-    let limit = (defs.budget.max_intents_applied as usize).min(intents.len());
+    let limit = MAX_INTENTS.min(intents.len());
     for intent in intents.split_off(limit) {
         let refusal = gate::Refusal::new(&intent, Reason::Budget);
         start::refuse(round, &intent, refusal);

@@ -474,36 +474,12 @@ fn break_pack(pack: &Path, breakage: &str) {
             "  eligible: false\n",
             "  eligible: false\n  flags: []\n",
         ),
-        "idle maybe" => replace_in_file(
-            &pack.join("rules/budget.yaml"),
-            "schema: budget\n",
-            "schema: budget\nidle: maybe\n",
-        ),
-        "empty idle" => replace_in_file(
-            &pack.join("rules/budget.yaml"),
-            "schema: budget
-",
-            "schema: budget
-idle:
-",
-        ),
-        "zero round interval" => replace_in_file(
-            &pack.join("rules/budget.yaml"),
-            "round_every_real_seconds: 300\n",
-            "round_every_real_seconds: 0\n",
-        ),
-        "zero idle ticks" => replace_in_file(
-            &pack.join("rules/budget.yaml"),
-            "idle_ticks_per_round: 60\n",
-            "idle_ticks_per_round: 0\n",
-        ),
-        "zero idle window" => replace_in_file(
-            &pack.join("rules/budget.yaml"),
-            "idle_act_window_ticks: 1440\n",
-            "idle_act_window_ticks: 0\n",
-        ),
+        "idle maybe" => support::add_time_key(pack, "idle", "maybe"),
+        "empty idle" => support::add_time_key(pack, "idle", ""),
+        "zero round interval" => support::add_time_key(pack, "round_every_real_seconds", "0"),
+        "zero idle ticks" => support::add_time_key(pack, "idle_ticks_per_round", "0"),
         "a zero-tick cycle" => replace_in_file(
-            &pack.join("rules/budget.yaml"),
+            &pack.join("world/world.yaml"),
             "  day: 1440\n",
             "  day: 0\n",
         ),

@@ -1,6 +1,5 @@
 //! What the pack defines, as plain data, and the ids it names.
 
-pub(crate) mod budget;
 pub(crate) mod cast;
 pub(crate) mod cond;
 pub(crate) mod cost;
@@ -19,7 +18,6 @@ pub(crate) mod world;
 
 use std::collections::BTreeMap;
 
-use budget::Budget;
 use entity::{ActorId, PlaceId, StoryId};
 
 /// Everything the pack defines. Loading builds it, nothing changes it, and one `Arc` shares it.
@@ -40,7 +38,6 @@ pub struct PackDefs {
     /// The modifiers `rules/modifiers.yaml` defines. Each one modifies an actor meter.
     pub modifiers: BTreeMap<String, modifier::Def>,
     pub items: BTreeMap<String, item::Def>,
-    pub(crate) budget: Budget,
     /// Rounds between journal checkpoints. `save.yaml` is rewritten then.
     pub(crate) checkpoint_every: u64,
     /// Rounds one journal line holds. A session also commits its line when it closes.

@@ -1,8 +1,8 @@
 Feature: Change rules fire after each action
 
-  A trigger pass runs right after each start and each end lands, so every action's change
+  Change rules run right after each start and each end lands, so every action's change
   fires its watchers and a rule can react before the next action in the round.
-  `max_trigger_depth` limits each pass, not the round.
+  At most 4 passes run after each action, not 4 in the whole round.
 
   Background:
     Given a docks session with Rowan, Wren and Harbormouse present in the shop
@@ -17,7 +17,7 @@ Feature: Change rules fire after each action
     When Rowan plays "go_street" and Wren plays "go_gate" in the same round
     Then Wren is refused because the gate is locked
 
-  Scenario: Each action's pass gets the whole trigger depth
-    Given the trigger depth is 1 and two change rules, the second's if reading the first's flag
+  Scenario: Each action's change rules get their own passes
+    Given two chains of 3 change rules, one started by pull and one by push
     When Rowan plays "pull" and Wren plays "push" in the same round
-    Then both rules ran
+    Then all 6 change rules ran

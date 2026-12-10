@@ -67,8 +67,9 @@ pub async fn serve(
     let mcp_listener = bind(build_mcp_bind_addr(config.addr, config.mcp_addr)?).await?;
     let game = listener.local_addr().map_err(Error::Io)?;
     let mcp_addr = mcp_listener.local_addr().map_err(Error::Io)?;
-    let idle_rounds = session.budget().idle_rounds;
-    let idle_period = std::time::Duration::from_secs(session.budget().round_every_real_seconds);
+    let time = &session.defs().world.time;
+    let idle_rounds = time.idle_rounds;
+    let idle_period = std::time::Duration::from_secs(time.round_every_real_seconds);
     let first_wait = idle_rounds.then(|| tokio::time::sleep(idle_period));
     print_addrs(&mut *config.out, game, mcp_addr)?;
     let (tx, rx) = std::sync::mpsc::channel();

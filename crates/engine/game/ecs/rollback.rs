@@ -1,6 +1,6 @@
 //! What a `World` needs from its live state to run a round and undo it.
 
-use crate::game::ecs::{self, undo};
+use crate::game::ecs::undo;
 
 /// What a `World` needs from its live state to run a round and undo it: the entity ids and kinds, the
 /// report type, the `WorldAccess` key, the progress, and the undo histories.
@@ -10,7 +10,7 @@ pub trait Rollback: Sized {
     /// What a component lists to say which entities it may be on.
     type EntityKind: 'static;
     /// What the round's writes report.
-    type Report: ecs::Report;
+    type Report: Clone;
     /// Opens a `Reader`, a `Writer` or the state. Only code that can build one reaches them.
     type WorldAccess: Copy;
     /// How far the state has come: the values no store holds that `Writer::rollback`

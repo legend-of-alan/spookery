@@ -1,4 +1,5 @@
-//! What the pack says about the world itself.
+//! What the pack says about the world itself: what it starts with, how its game time runs
+//! against real time, and its cycles.
 
 use std::collections::BTreeMap;
 
@@ -12,6 +13,37 @@ pub struct Def {
     pub meter_bases: BTreeMap<String, i64>,
     /// The notes the world starts with, by id.
     pub notes: BTreeMap<String, Note>,
+    /// How game time runs against real time.
+    pub time: Time,
+    /// Each cycle's length in ticks, by its id. `cycle` conds read it.
+    pub cycles: BTreeMap<String, u64>,
+}
+
+/// How game time runs against real time: when rounds play with no player present, and the ticks
+/// each round writes.
+pub struct Time {
+    /// Whether rounds run while no player is present.
+    pub idle_rounds: bool,
+    pub round_every_real_seconds: u64,
+    pub idle_ticks_per_round: u64,
+    pub live_ticks_per_round: u64,
+    pub idle_catchup_max_rounds: u64,
+    pub idle_max_ticks_per_real_hour: u64,
+    pub max_fastforward_rounds: u64,
+}
+
+impl Default for Time {
+    fn default() -> Self {
+        Self {
+            idle_rounds: true,
+            round_every_real_seconds: 300,
+            idle_ticks_per_round: 60,
+            live_ticks_per_round: 5,
+            idle_catchup_max_rounds: 12,
+            idle_max_ticks_per_real_hour: 480,
+            max_fastforward_rounds: 12,
+        }
+    }
 }
 
 /// A note the world starts with.

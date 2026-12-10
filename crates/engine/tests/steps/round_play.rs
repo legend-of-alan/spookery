@@ -69,42 +69,6 @@ fn no_roll_is_reported(world: &mut World) {
     assert_eq!(world.rowan_roll_count, 0, "a refused verb reported a roll");
 }
 
-#[given(expr = "max_effects_per_intent is 1 and a rule with 2 effects")]
-fn max_effects_per_intent_is_1_and_a_rule_with_2_effects(world: &mut World) {
-    let pack = support::copy_pack("docks", "effect-cap");
-    set_budget(&pack, "max_effects_per_intent", 1);
-    support::append(
-        &pack.join("rules/verbs.yaml"),
-        "
-  - id: two_stock
-    when:
-      verb: two_stock
-    do:
-      - item:
-          of: place:docks_shop
-          id: lamp_oil
-          add: 1
-      - item:
-          of: place:docks_shop
-          id: lamp_oil
-          add: 1
-",
-    );
-    support::match_save_to_pack(&pack);
-    make_mira_ineligible(&pack);
-    run_queued(
-        &pack,
-        &[],
-        vec![build_intent("two-1", "mira", "two_stock", None)],
-    );
-    world.pack = Some(pack);
-}
-
-#[then(expr = "no effect from that rule applies")]
-fn no_effect_from_that_rule_applies(world: &mut World) {
-    assert_eq!(count_lamp_oil(&support::replay_world(world.pack())), 4);
-}
-
 #[given(
     expr = "a docks pack where Aldric's cast file holds a ten-tick verb \"ask\" that lowers the target's rest"
 )]
@@ -337,24 +301,16 @@ fn the_gm_sees_rowans_roll_against_success_at(world: &mut World, success_at: i64
     assert_eq!(world.rowan_success_ats, [success_at]);
 }
 
-#[given(
-    regex = r"^(max_effects_per_intent is 1 and a street rule that sets 2 flags|a street rule that sets 2 flags and then takes 1 lamp oil) when Rowan arrives$"
-)]
-fn a_refused_street_rule(world: &mut World, refused_rule: String) {
+#[given(expr = "a street rule that sets 2 flags and then takes 1 lamp oil when Rowan arrives")]
+fn a_refused_street_rule(world: &mut World) {
     let pack = support::copy_pack("docks", "trigger-refused");
-    let mut rule = "  - id: greeted
+    let rule = "  - id: greeted
     when: { change: { arrive: here, subject: rowan } }
     do:
       - flag: { of: self, id: greeted, value: true }
-      - flag: { of: self, id: welcomed, value: true }"
-        .to_string();
-    match refused_rule.as_str() {
-        "a street rule that sets 2 flags and then takes 1 lamp oil" => {
-            rule.push_str("\n      - item: { of: self, id: lamp_oil, add: -1 }");
-        }
-        _ => set_budget(&pack, "max_effects_per_intent", 1),
-    }
-    add_place_rules(&pack, "docks_street", &rule);
+      - flag: { of: self, id: welcomed, value: true }
+      - item: { of: self, id: lamp_oil, add: -1 }";
+    add_place_rules(&pack, "docks_street", rule);
     support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
@@ -382,51 +338,37 @@ fn the_stair_door_stands_open(world: &mut World) {
     });
 }
 
-#[when(expr = "Bram and Aldric wait and then Mira travels through the {string} exit")]
-fn two_wait_and_mira_travels(world: &mut World, exit: String) {
-    let intents = vec![
-        build_intent("wait-bram", "bram", "wait", None),
-        build_intent("wait-aldric", "aldric", "wait", None),
-        build_intent("walk-mira", "mira", "travel", Some(&exit)),
-    ];
+/// Twelve waits for `actor_ids` in turn, under ids `wait-1` to `wait-12`.
+fn build_twelve_waits(actor_ids: &[&str]) -> Vec<spookery_protocol::QueueArgs> {
+    (0..12)
+        .map(|index| {
+            let actor_id = actor_ids[index % actor_ids.len()];
+            build_intent(&format!("wait-{}", index + 1), actor_id, "wait", None)
+        })
+        .collect()
+}
+
+#[when(expr = "Aldric queues 12 waits and then Mira travels through the {string} exit")]
+fn twelve_waits_and_mira_travels(world: &mut World, exit: String) {
+    let mut intents = build_twelve_waits(&["aldric"]);
+    intents.push(build_intent("walk-mira", "mira", "travel", Some(&exit)));
     run_queued(world.pack(), &["rowan"], intents);
 }
 
-/// The round has room for one intent, so only the one picked first acts.
-#[then(expr = "Mira's travel is picked ahead of both waits")]
-fn miras_travel_is_picked_first(world: &mut World) {
-    let now = support::replay_world(world.pack());
-    for actor in ["bram", "aldric"] {
-        assert_eq!(
-            read_act(&now, actor).last_act_round,
-            0,
-            "{actor}'s wait landed"
-        );
-    }
-}
-
-#[when(expr = "Harbormouse waits and then Wren waits to Rowan while Rowan is present")]
-fn harbormouse_waits_and_wren_waits_to_rowan(world: &mut World) {
-    let wren_wait = spookery_protocol::QueueArgs {
+#[when(expr = "Harbormouse queues 12 waits and then Wren waits to Rowan while Rowan is present")]
+fn twelve_harbormouse_waits_and_wren_waits_to_rowan(world: &mut World) {
+    let mut intents = build_twelve_waits(&["harbormouse"]);
+    intents.push(spookery_protocol::QueueArgs {
         message_to: Some(vec!["rowan".to_string()]),
         ..build_intent("wren-wait", "wren", "wait", None)
-    };
-    let intents = vec![
-        build_intent("harbormouse-wait", "harbormouse", "wait", None),
-        wren_wait,
-    ];
+    });
     run_queued(world.pack(), &["rowan"], intents);
 }
 
-/// The round has room for one intent, so only the one picked first acts.
-#[then(expr = "Wren's wait is picked ahead of Harbormouse's")]
-fn wrens_wait_is_picked_first(world: &mut World) {
+#[then(expr = "Wren's wait lands")]
+fn wrens_wait_lands(world: &mut World) {
     let now = support::replay_world(world.pack());
-    let last_act_round = |actor_id| read_act(&now, actor_id).last_act_round;
-    assert_eq!(
-        (last_act_round("wren"), last_act_round("harbormouse")),
-        (1, 0)
-    );
+    assert_eq!(read_act(&now, "wren").last_act_round, 1);
 }
 
 #[then(expr = "Mira has visited the Docks Shop")]
@@ -439,82 +381,91 @@ fn mira_has_visited_the_shop(world: &mut World) {
     assert!(visits.contains("docks_shop"), "{visited:?}");
 }
 
-#[given(expr = "the docks pack allows {int} intent per round")]
-fn the_docks_pack_allows_intents(world: &mut World, limit: u64) {
-    let pack = support::copy_pack("docks", "intent-limit");
-    set_budget(&pack, "max_intents_applied", limit);
-    support::match_save_to_pack(&pack);
-    world.pack = Some(pack);
-}
-
-#[when(expr = "Harbormouse waits and Wren waits in the same round")]
-fn harbormouse_and_wren_wait(world: &mut World) {
-    let intents = vec![
-        build_intent("harbormouse-wait", "harbormouse", "wait", None),
-        build_intent("wren-wait", "wren", "wait", None),
-    ];
+#[when(
+    expr = "the GM queues 12 waits for Harbormouse and Rowan and then Wren's wait, and the round plays"
+)]
+fn twelve_waits_and_then_wrens_wait(world: &mut World) {
+    let mut intents = build_twelve_waits(&["harbormouse", "rowan"]);
+    intents.push(build_intent("wren-wait", "wren", "wait", None));
     let (_state, output) = run_queued(world.pack(), &[], intents);
     world.refusals = list_refusals(&output.reports);
 }
 
 #[then(expr = "Wren's wait is refused BUDGET and nothing is left queued")]
-#[then(expr = "Wren's recall is refused BUDGET and nothing is left queued")]
-fn wrens_verb_is_refused_budget(world: &mut World) {
-    assert_budget_refusals(world, "wren BUDGET");
+fn wrens_wait_is_refused_budget(world: &mut World) {
+    assert_eq!(world.refusals, "wren BUDGET");
+    let session = spookery_engine::peek(world.pack()).unwrap();
+    assert!(session.queued_intents().is_empty());
 }
 
-#[given(
-    expr = "the docks pack allows {int} state key per round and a rule \"overset\" that costs 1 rest and sets 2 flags"
-)]
-fn the_docks_pack_allows_keys(world: &mut World, limit: u64) {
-    let pack = support::copy_pack("docks", "key-limit");
-    set_budget(&pack, "max_state_keys_mutated", limit);
-    support::append(
-        &pack.join("rules/verbs.yaml"),
-        "
-  - id: overset
-    when: { verb: overset }
-    cost: { meters: { rest: 1 } }
-    do:
-      - flag: { of: world, id: greeted, value: true }
-      - flag: { of: world, id: welcomed, value: true }
-",
+#[given(expr = "a docks rule \"stock_up\" that adds 1 lamp oil to the shop five times")]
+fn a_docks_rule_stock_up(world: &mut World) {
+    let pack = support::copy_pack("docks", "five-effects");
+    let effect = "\n      - item: { of: place:docks_shop, id: lamp_oil, add: 1 }";
+    let rule = format!(
+        "\n  - id: stock_up\n    when: {{ verb: stock_up }}\n    do:{}\n",
+        effect.repeat(5)
     );
+    support::append(&pack.join("rules/verbs.yaml"), &rule);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
 
-#[when(expr = "Rowan plays overset and then Wren waits in the same round")]
-fn rowan_oversets_and_wren_waits(world: &mut World) {
-    let intents = vec![
-        build_intent("rowan-overset", "rowan", "overset", None),
-        build_intent("wren-wait", "wren", "wait", None),
-    ];
-    let (_state, output) = run_queued(world.pack(), &[], intents);
-    world.refusals = list_refusals(&output.reports);
-}
-
-#[then(expr = "Rowan's overset and Wren's wait are both refused BUDGET and nothing is left queued")]
-fn rowans_overset_and_wrens_wait_are_refused_budget(world: &mut World) {
-    assert_budget_refusals(world, "rowan BUDGET, wren BUDGET");
+#[then(expr = "Rowan's verb is not refused")]
+fn rowans_verb_is_not_refused(world: &mut World) {
+    assert_eq!(world.refusals, "");
 }
 
 #[given(
-    expr = "the docks pack allows {int} memories per round and a rule \"recall\" that writes 2"
+    expr = "docks rules \"rearrange\", \"tidy\" and \"sweep\" that each set 10 flags on the world"
 )]
-fn the_docks_pack_allows_memories(world: &mut World, limit: u64) {
-    let pack = support::copy_pack("docks", "memory-limit");
-    set_budget(&pack, "max_memory_writes", limit);
-    support::append(
-        &pack.join("rules/verbs.yaml"),
-        "
-  - id: recall
-    when: { verb: recall }
-    do:
-      - memory: { to: self, text: The lamp was lit. }
-      - memory: { to: self, text: The stair was dark. }
-",
-    );
+fn docks_rules_that_each_set_ten_flags(world: &mut World) {
+    let pack = support::copy_pack("docks", "busy-round");
+    for verb_id in ["rearrange", "tidy", "sweep"] {
+        let flags: String = (1..=10)
+            .map(|index| {
+                format!("\n      - flag: {{ of: world, id: {verb_id}_{index}, value: true }}")
+            })
+            .collect();
+        let rule =
+            format!("\n  - id: {verb_id}\n    when: {{ verb: {verb_id} }}\n    do:{flags}\n");
+        support::append(&pack.join("rules/verbs.yaml"), &rule);
+    }
+    make_mira_ineligible(&pack);
+    world.pack = Some(pack);
+}
+
+#[when(
+    expr = "Rowan plays rearrange, Wren plays tidy and Harbormouse plays sweep in the same round"
+)]
+fn three_players_play_in_one_round(world: &mut World) {
+    let intents = vec![
+        build_intent("rowan-rearrange", "rowan", "rearrange", None),
+        build_intent("wren-tidy", "wren", "tidy", None),
+        build_intent("harbormouse-sweep", "harbormouse", "sweep", None),
+    ];
+    let (ecs_world, output) = run_queued(world.pack(), &[], intents);
+    world.refusals = list_refusals(&output.reports);
+    let flags = ecs_world
+        .reader()
+        .get::<component::Flag>(&entity::Id::World);
+    world.world_flag_count = flags.iter().count();
+}
+
+#[then(expr = "all {int} flags are set and no verb is refused")]
+fn all_flags_are_set_and_no_verb_is_refused(world: &mut World, count: usize) {
+    assert_eq!(world.refusals, "");
+    assert_eq!(world.world_flag_count, count);
+}
+
+#[given(expr = "a docks rule \"recall\" that writes {int} memories")]
+fn a_docks_rule_recall(world: &mut World, count: usize) {
+    let pack = support::copy_pack("docks", "memories");
+    let memories: String = (1..=count)
+        .map(|index| format!("\n      - memory: {{ to: self, text: Line {index} was kept. }}"))
+        .collect();
+    let rule = format!("\n  - id: recall\n    when: {{ verb: recall }}\n    do:{memories}\n");
+    support::append(&pack.join("rules/verbs.yaml"), &rule);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
 }
@@ -529,26 +480,9 @@ fn rowan_recalls_and_wren_recalls(world: &mut World) {
     world.refusals = list_refusals(&output.reports);
 }
 
-/// The round's refusals are `expected`, and the save keeps no queue.
-fn assert_budget_refusals(world: &World, expected: &str) {
-    assert_eq!(world.refusals, expected);
-    let session = spookery_engine::peek(world.pack()).unwrap();
-    assert!(session.queued_intents().is_empty());
-}
-
-/// Set the budget's `key` line to `value`.
-pub(crate) fn set_budget(pack: &Path, key: &str, value: u64) {
-    let budget_file = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&budget_file).unwrap();
-    let old = text
-        .lines()
-        .find(|line| line.starts_with(&format!("{key}:")))
-        .unwrap_or_else(|| panic!("no {key} line"));
-    fs::write(
-        &budget_file,
-        text.replacen(old, &format!("{key}: {value}"), 1),
-    )
-    .unwrap();
+#[then(expr = "neither recall is refused")]
+fn neither_recall_is_refused(world: &mut World) {
+    assert_eq!(world.refusals, "");
 }
 
 /// Rowan, present, takes the street exit, then `next_intents` play in the same round.
@@ -658,32 +592,6 @@ fn make_mira_ineligible(pack: &Path) {
     support::match_save_to_pack(pack);
 }
 
-#[given(
-    regex = r#"^the docks pack allows (\d+) state keys per round and a rule "brace" that adds (\d+) to vigor through a modifier$"#
-)]
-fn the_docks_pack_allows_keys_and_braces(world: &mut World, limit: u64, add: i64) {
-    let pack = support::copy_pack("docks", "key-limit-brace");
-    set_budget(&pack, "max_state_keys_mutated", limit);
-    fs::write(
-        pack.join("rules/modifiers.yaml"),
-        "schema: modifiers\nmodifiers:\n  - id: brace\n    meter: vigor\n",
-    )
-    .unwrap();
-    support::append(
-        &pack.join("rules/verbs.yaml"),
-        &format!(
-            "
-  - id: brace
-    when: {{ verb: brace }}
-    do:
-      - modifier: {{ to: self, id: brace, add: {add}, ticks: 10 }}
-"
-        ),
-    );
-    make_mira_ineligible(&pack);
-    world.pack = Some(pack);
-}
-
 /// A cast member nell the save does not list, and a rule that marks her or reads her vigor
 /// into Rowan.
 #[given(
@@ -716,30 +624,16 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
     world.pack = Some(pack);
 }
 
-/// The GM queues Rowan's `verb`. The scenario keeps the round's
-/// refusals, Rowan's rolls and what the GM sees change.
+/// The GM queues Rowan's `verb`. The scenario keeps the round's refusals and Rowan's rolls.
 #[when(expr = "Rowan plays {word}")]
 fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
     let (_, output) = run_queued(world.pack(), &[], vec![queued]);
     world.refusals = list_refusals(&output.reports);
     world.rowan_roll_count = count_roll_reports(&output.reports, "rowan");
-    world.summary_lines = output.changed_keys;
 }
 
 #[then(expr = "Rowan's verb is refused {word}")]
 fn rowans_verb_is_refused(world: &mut World, reason: String) {
     assert_eq!(world.refusals, format!("rowan {reason}"));
-}
-
-#[then(expr = "Rowan's brace lands, and the GM sees both {string} and {string} change")]
-fn rowans_brace_lands(world: &mut World, modifier: String, meter: String) {
-    assert_eq!(world.refusals, "");
-    for key in [modifier, meter] {
-        assert!(
-            world.summary_lines.contains(&key),
-            "{key}: {:?}",
-            world.summary_lines
-        );
-    }
 }

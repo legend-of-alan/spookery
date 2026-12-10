@@ -51,6 +51,8 @@ pub struct World {
     pub rowan_roll_count: usize,
     /// How many flags Rowan holds after the round.
     pub rowan_flag_count: usize,
+    /// How many flags the world holds after the round.
+    pub world_flag_count: usize,
     /// Each file in the pack, by its path from the pack, with its bytes, before the When steps.
     pub pack_files_before: Vec<(PathBuf, Vec<u8>)>,
     /// Why the engine refused the scenario's perceive, if it did.

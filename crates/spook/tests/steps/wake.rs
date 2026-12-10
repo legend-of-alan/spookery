@@ -52,16 +52,7 @@ async fn advance_and_settle(world: &mut World, by: Duration) {
 }
 
 fn write_idle(pack: &Path, value: &str) {
-    let path = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&path).unwrap();
-    assert!(!text.contains("\nidle:"), "budget.yaml already sets idle");
-    let next = text.replacen(
-        "schema: budget\n",
-        &format!("schema: budget\nidle: {value}\n"),
-        1,
-    );
-    assert_ne!(next, text, "budget.yaml has no schema line");
-    fs::write(&path, next).unwrap();
+    support::add_time_key(pack, "idle", value);
     match_save_to_pack(pack);
 }
 

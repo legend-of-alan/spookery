@@ -23,6 +23,7 @@ impl ecs::Mut<'_, Visit> {
         self.check_write()?;
         let entry = (self.id.clone(), place_id.to_string());
         let (store, transaction) = self.store_mut();
-        Ok(store.set(transaction, entry, Some(path_ids), [])?)
+        store.set(transaction, entry, Some(path_ids), []);
+        Ok(())
     }
 }

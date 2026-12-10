@@ -1,7 +1,7 @@
 Feature: Cycle and act windows read the tick
 
   Scenario Outline: A cycle window reads the tick within the named cycle
-    Given rules/budget.yaml sets cycle <cycle> to <length>
+    Given world/world.yaml sets cycle <cycle> to <length>
     And briar restocks on cycle <cycle> from <from> to <to>
     When an empty round lands at tick <tick> with briar in the shop
     Then docks_shop holds <oil> lamp_oil
@@ -16,14 +16,13 @@ Feature: Cycle and act windows read the tick
       | tide  | 144    | 120  | 24  | 130  | 8   |
       | tide  | 144    | 120  | 24  | 154  | 8   |
 
-  Scenario Outline: Only a round that crosses the end of an idle window gives idle acts back
-    Given idle_act_window_ticks is <window> and every actor has used its idle acts at tick <start>
+  Scenario Outline: Only a round that crosses the end of the 1440-tick idle window gives idle acts back
+    Given every actor has used its idle acts at tick <start>
     When a round with rowan present runs
     Then the round ends at tick <end> and every actor's idle acts this window are <acts>
 
     Examples:
-      | window | start | end  | acts |
-      | 144    | 140   | 145  | 0    |
-      | 1440   | 140   | 145  | 3    |
-      | 1440   | 1436  | 1441 | 0    |
+      | start | end  | acts |
+      | 140   | 145  | 3    |
+      | 1436  | 1441 | 0    |
 

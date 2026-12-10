@@ -140,18 +140,18 @@ impl<T: Undo> Deref for Store<T> {
 
 impl<T: Undo> Store<T> {
     /// Make one change with `change`, which hands back its inverse; push the inverse onto the
-    /// history under the transaction's next change number, then count and keep each of `reports`
-    /// in order. A `Budget` from a report leaves the change made, for the caller's savepoint to
-    /// undo.
+    /// history under the transaction's next change number, then keep each of `reports` in order.
     pub(super) fn record<Parent: ecs::Rollback>(
         &mut self,
         transaction: &mut ecs::Transaction<Parent>,
         change: impl FnOnce(&mut T) -> T::Inverse,
         reports: impl IntoIterator<Item = Parent::Report>,
-    ) -> Result<(), ecs::Error> {
+    ) {
         let inverse = change(&mut self.value);
         self.history.push((transaction.next_change_no(), inverse));
-        (reports.into_iter()).try_for_each(|report| transaction.report(report))
+        for report in reports {
+            transaction.report(report);
+        }
     }
 }
 
@@ -178,7 +178,7 @@ where
 
 impl<T: Entries> Store<T> {
     /// Set `value` under `key`, `None` taking the entry off. If the entry moves, its inverse goes
-    /// onto the history and `reports` are counted and kept, as `record` says; if it does not,
+    /// onto the history and `reports` are kept, as `record` says; if it does not,
     /// nothing is, and `reports` are dropped unread. The one way an entry changes, and the one
     /// place its write reports.
     pub(crate) fn set<Parent: ecs::Rollback>(
@@ -187,9 +187,9 @@ impl<T: Entries> Store<T> {
         key: T::Key,
         value: Option<T::Value>,
         reports: impl IntoIterator<Item = Parent::Report>,
-    ) -> Result<(), ecs::Error> {
+    ) {
         if self.value.get(&key) == value.as_ref() {
-            return Ok(());
+            return;
         }
         let change = |entries: &mut T| EntryInverse {
             previous: entries.put(&key, value),

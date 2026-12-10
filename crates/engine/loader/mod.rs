@@ -10,7 +10,6 @@ use crate::game::pack_defs::PackDefs;
 use crate::hash::compute_blake2s_tagged;
 use crate::Reason;
 
-mod budget;
 mod cast;
 mod item;
 pub(crate) mod lint;
@@ -35,9 +34,9 @@ use refusal::{Diagnostics, FileText, Locator};
 /// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
 /// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
 /// `rules/meters.yaml`, then each cast and place file's own meters; the optional
-/// `rules/modifiers.yaml`; a missing `rules/verbs.yaml` or `rules/budget.yaml`; verbs; `story/` and
-/// each story's own meters; rule ids across files; the budget; lints across files, start fields
-/// among them; and `checkpoint_every` and `commit_every`.
+/// `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/` and each story's own
+/// meters; rule ids across files; lints across files, start fields among them; and
+/// `checkpoint_every` and `commit_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
@@ -120,15 +119,11 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         ),
         _ => Some(BTreeMap::new()),
     };
-    let [verbs, budget] = ["rules/verbs.yaml", "rules/budget.yaml"].map(|file| {
-        diagnostics
-            .keep(pack_files::read_text(root, file))
-            .map(|text| (file, text))
-    });
-    if let Some((file, text)) = &verbs {
+    let file = "rules/verbs.yaml";
+    if let Some(text) = diagnostics.keep(pack_files::read_text(root, file)) {
         unsorted_rules.extend(
             diagnostics
-                .keep(verbs::load(file, text))
+                .keep(verbs::load(file, &text))
                 .unwrap_or_default(),
         );
     }
@@ -152,7 +147,6 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         );
     }
     let rules = pack_defs::rule::Rules::new(unsorted_rules);
-    let budget = budget.and_then(|(file, text)| diagnostics.keep(budget::load(file, &text)));
     if let (Some(meters), Some(world_meters), Some(paths)) = (&meters, &world_meters, &paths) {
         let entity_defs = EntityDefs {
             meters,
@@ -195,7 +189,6 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         Some(meters),
         Some(world_meters),
         Some(modifiers),
-        Some(budget),
         Some(checkpoint_every),
         Some(commit_every),
     ) = (
@@ -205,7 +198,6 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         meters,
         world_meters,
         modifiers,
-        budget,
         checkpoint_every,
         commit_every,
     )
@@ -223,7 +215,6 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         world_meters,
         modifiers,
         items,
-        budget,
         checkpoint_every,
         commit_every,
         gm_notes: pack.gm_notes,

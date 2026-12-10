@@ -15,15 +15,7 @@ pub use query::{Query, QueryData, QueryFilter, With, Without};
 pub(crate) use rollback::Rollback;
 #[cfg(test)]
 pub(crate) use transaction::Savepoint;
-pub(crate) use transaction::{Report, Transaction};
-
-/// Why a write was refused: the entity or the entry is not there to write, or the round's keys
-/// are spent.
-#[derive(Debug)]
-pub enum Error {
-    UnknownId,
-    Budget,
-}
+pub(crate) use transaction::Transaction;
 
 /// The ECS world, which owns every component, like Bevy's `World`: the live state `T`, and the
 /// round's transaction.

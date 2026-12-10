@@ -50,6 +50,7 @@ impl ecs::Mut<'_, Note> {
         let left = Some(ChangeValue::Bool(true));
         let reports = [Change::new(self.build_change_key(Some(note_id)), None, left).into()];
         let (notes, transaction) = self.store_mut();
-        Ok(notes.set(transaction, key, Some(note), reports)?)
+        notes.set(transaction, key, Some(note), reports);
+        Ok(())
     }
 }
