@@ -57,8 +57,6 @@ pub struct World {
     pub perceive_refusal: Option<spookery_engine::Reason>,
     /// Why the engine refused the GM's queue, if it did.
     pub gm_queue_refusal: Option<spookery_engine::Reason>,
-    /// Why the engine refused the session's wake, if it did.
-    pub wake_refusal: Option<spookery_engine::Reason>,
     /// Each mark Rowan played at Mira and what its round left.
     pub mark_rounds: Vec<rolls::MarkRound>,
     pub summary_lines: Vec<String>,
