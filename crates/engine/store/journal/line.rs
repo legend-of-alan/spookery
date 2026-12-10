@@ -357,7 +357,7 @@ pub(crate) fn apply_journal(
             .max()
             .unwrap_or(base_rev)
     });
-    check_sequence(lines, base_rev, last_state_rev, base)?;
+    check_sequence(lines, base_rev, Some(last_state_rev), base)?;
     let mut change_line_count = 0u64;
     let mut replayed_save = base_save;
     for line in lines {
@@ -382,18 +382,19 @@ pub(crate) fn apply_journal(
     })
 }
 
-/// Each line that moves `state_rev` past `base_rev`, the base's, up to `last_state_rev` follows
-/// the one before it, the first the base, with no gap.
+/// Each line that moves `state_rev` past `base_rev`, the base's, follows the one before it, the
+/// first the base, with no gap. `until_state_rev` ignores lines with a later `state_rev`.
 pub(crate) fn check_sequence(
     lines: &[Line],
     base_rev: u64,
-    last_state_rev: u64,
+    until_state_rev: Option<u64>,
     base_bytes: &[u8],
 ) -> Result<(), divergence::Error> {
     let mut changes: Vec<&Line> = (lines.iter())
         .filter(|line| {
             let rev = line.state_rev_after();
-            line.changes_state() && rev > base_rev && rev <= last_state_rev
+            let is_in_range = rev > base_rev && until_state_rev.is_none_or(|until| rev <= until);
+            line.changes_state() && is_in_range
         })
         .collect();
     changes.sort_by_key(|line| line.state_rev_after());

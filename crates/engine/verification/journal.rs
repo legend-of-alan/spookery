@@ -72,7 +72,7 @@ pub fn run_quick(pack: &Path) -> Result<verification::Report, divergence::Error>
     let bundles = bundle::read_lines_by_file(pack)?;
     let lines = bundle::flatten(bundles.clone());
     let base_rev = save::parse_bytes(&base)?.state_rev;
-    line::check_sequence(&lines, base_rev, u64::MAX, &base)?;
+    line::check_sequence(&lines, base_rev, None, &base)?;
     let Some((start, last_bundle_lines)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
         check_save(pack, &lines, &base)?;
         return Ok(verification::Report {

@@ -13,10 +13,9 @@ pub(crate) struct Tip {
     pub(crate) bundle_path: PathBuf,
     text: Vec<u8>,
     position: encoding::Position,
-    /// The text hash of the open bundle's last line. `None` when the bundle is new.
-    last_text_hash: Option<String>,
-    /// The state checksum stored with the open bundle's last line. `None` when the bundle is new.
-    last_state_checksum: Option<String>,
+    /// The text hash of the open bundle's last line, then the state checksum stored with it.
+    /// `None` when the bundle is new.
+    last_line_checks: Option<(String, String)>,
 }
 
 impl Tip {
@@ -26,20 +25,17 @@ impl Tip {
             bundle_path,
             text: Vec::new(),
             position,
-            last_text_hash: None,
-            last_state_checksum: None,
+            last_line_checks: None,
         }
     }
 
     /// Whether the open bundle ends at a line that reached the save hash `state_hash`, as its
     /// stored state checksum says. A new bundle follows any save.
     pub(crate) fn follows(&self, state_hash: &str) -> bool {
-        match (&self.last_text_hash, &self.last_state_checksum) {
-            (Some(text_hash), Some(state_checksum)) => {
-                journal::line::compute_state_checksum(text_hash, state_hash) == *state_checksum
-            }
-            _ => true,
-        }
+        let Some((text_hash, state_checksum)) = &self.last_line_checks else {
+            return true;
+        };
+        journal::line::compute_state_checksum(text_hash, state_hash) == *state_checksum
     }
 }
 
@@ -66,8 +62,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
                 bundle_path,
                 text,
                 position,
-                last_text_hash: Some(encoding::hash_text(stored)),
-                last_state_checksum: Some(state_checksum.clone()),
+                last_line_checks: Some((encoding::hash_text(stored), state_checksum.clone())),
             });
         }
     }
