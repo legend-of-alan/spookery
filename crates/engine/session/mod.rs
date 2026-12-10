@@ -6,7 +6,6 @@
 mod digest;
 mod play;
 mod speech;
-mod timestamp;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

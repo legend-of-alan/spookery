@@ -477,9 +477,13 @@ fn the_session_wakes_at(world: &mut World, timestamp_utc: String) {
     let now = chrono::DateTime::parse_from_rfc3339(&timestamp_utc)
         .unwrap_or_else(|err| panic!("{timestamp_utc}: {err}"));
     let now_unix_secs = u64::try_from(now.timestamp()).unwrap();
-    resume(world.pack())
-        .play_if_due(now_unix_secs)
-        .unwrap_or_else(|err| panic!("catch-up: {err}"));
+    world.wake_refusal = resume(world.pack()).play_if_due(now_unix_secs).err();
+}
+
+#[then(expr = "the wake is refused {word}")]
+fn the_wake_is_refused(world: &mut World, code: String) {
+    let refused_code = world.wake_refusal.as_ref().map(|reason| reason.as_str());
+    assert_eq!(refused_code, Some(code.as_str()));
 }
 
 #[then(expr = "the save is at round {int} and state_rev {int}, with world_time {int}")]
