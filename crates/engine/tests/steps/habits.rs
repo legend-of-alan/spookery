@@ -472,24 +472,39 @@ Rowan.
     world.pack = Some(pack);
 }
 
+#[when(expr = "a player verb commits at {string}")]
+fn a_player_verb_commits_at(world: &mut World, timestamp_utc: String) {
+    let presence = build_rowan_presence();
+    let mut session = resume(world.pack());
+    session
+        .queue_player_verb(&presence, &"rowan".into(), "wait", None)
+        .unwrap_or_else(|err| panic!("wait: {}", err.code.as_str()));
+    session
+        .commit_then_fast_forward(&presence, parse_utc(&timestamp_utc))
+        .unwrap_or_else(|err| panic!("commit: {err}"));
+}
+
 #[when(expr = "the session wakes at {string}")]
 fn the_session_wakes_at(world: &mut World, timestamp_utc: String) {
-    let now = chrono::DateTime::parse_from_rfc3339(&timestamp_utc)
-        .unwrap_or_else(|err| panic!("{timestamp_utc}: {err}"));
-    let now_unix_secs = u64::try_from(now.timestamp()).unwrap();
     resume(world.pack())
-        .play_if_due(now_unix_secs)
+        .play_if_due(parse_utc(&timestamp_utc))
         .unwrap_or_else(|err| panic!("catch-up: {err}"));
 }
 
 #[then(expr = "a wake at {string} is refused {word}")]
 fn a_wake_is_refused(world: &mut World, timestamp_utc: String, code: String) {
-    let now = chrono::DateTime::parse_from_rfc3339(&timestamp_utc).unwrap();
-    let refusal = resume(world.pack()).play_if_due(u64::try_from(now.timestamp()).unwrap());
+    let refusal = resume(world.pack()).play_if_due(parse_utc(&timestamp_utc));
     assert_eq!(
         refusal.err().map(|reason| reason.as_str()),
         Some(code.as_str())
     );
+}
+
+/// `timestamp_utc`, an RFC 3339 time at or after the epoch, as Unix seconds.
+fn parse_utc(timestamp_utc: &str) -> u64 {
+    let date_time = chrono::DateTime::parse_from_rfc3339(timestamp_utc)
+        .unwrap_or_else(|err| panic!("{timestamp_utc}: {err}"));
+    u64::try_from(date_time.timestamp()).unwrap()
 }
 
 #[then(expr = "the save is at round {int} and state_rev {int}, with world_time {int}")]
