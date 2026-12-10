@@ -1,6 +1,6 @@
 schema: save
 world: demo-d20
-pack_rev: blake2s:19c6eb55e0f839ecbb0b1fa13d7f23763d8dc8afb3da964cab2cfcc6cc7f066b
+pack_rev: blake2s:7aca3f9d7e89ad9c9e92e46791ff6128e96bdbc4480c2f1465c6a0476dcc0b08
 rules_rev: 39
 state_rev: 0
 round_index: 0

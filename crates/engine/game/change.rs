@@ -6,12 +6,11 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use spookery_protocol::ChangeValue;
 
-use super::ecs;
 use super::entity::component::{Meter, Modifier};
 use super::pack_defs::entity::ActorId;
 use crate::game::pack_defs::entity;
 
-/// One budget identity: the component a commit changed, the entity it is on, and the id
+/// What a change is keyed by: the component a commit changed, the entity it is on, and the id
 /// of the entry under that component, `None` when the entity has one value of it. The
 /// commit diff summary is this type's `Display`, sorted as text. It is not a path inside
 /// `save.yaml`.
@@ -85,18 +84,6 @@ pub enum Report {
     Modifier(Key, Option<Modifier>),
     /// A memory line, for the round's record.
     Memory(MemoryLine),
-}
-
-impl ecs::Report for Report {
-    type Key = Key;
-
-    fn key(&self) -> Option<&Key> {
-        match self {
-            Self::Change(change) => Some(&change.key),
-            Self::Meter(key, _) | Self::Modifier(key, _) => Some(key),
-            Self::Memory(_) => None,
-        }
-    }
 }
 
 impl From<Change> for Report {

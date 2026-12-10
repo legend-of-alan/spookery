@@ -5,8 +5,8 @@
 //!
 //!   Scenario: Random writes to every store under nested savepoints roll back to each savepoint's save
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
-//!     When random effects on every store, the actor's place, wielded item, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the clock moves as a round moves it
-//!     Then each rollback leaves the save, its clock included, and the counted keys as they were when its savepoint was taken
+//!     When random effects on every store, the actor's place, wielded item, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
+//!     Then each rollback leaves the save, its world time included, as it was when its savepoint was taken
 //!     And each take reports every meter whose value moved since the last take
 //!     And rolling back to the first savepoint leaves no change to report
 //! ```
@@ -77,7 +77,6 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     std::fs::write(&path, edited).expect("write the save");
     let opened = startup::open(&pack.0).expect("docks pack opens");
     let mut defs = loader::run(&pack.0).expect("the docks defs");
-    defs.budget.max_state_keys_mutated = 1000;
     let key = defs.items.get_mut("brass_key").expect("the brass key");
     key.tags.push("weapon".to_string());
     let tale = pack_defs::story::Def {
@@ -115,10 +114,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let opened_save = save::emit(opened.world()).expect("the docks save writes");
     let mut world = parse_world(&opened_save);
     let tale_id = entity::Id::Story("tale".into());
-    world
-        .writer()
-        .spawn_empty(&tale_id)
-        .expect("the tale is spawned");
+    world.writer().spawn_empty(&tale_id);
     for (entity_id, meter_id) in &carried {
         let def = defs.get_meter_def(entity_id, meter_id);
         let base = Some(Meter::from_def(def.expect("the meter's def")));
@@ -138,24 +134,22 @@ fn nested_rollbacks_put_the_save_back_exactly() {
         .unwrap_or_else(|err| panic!("rollback property failed: {err}"));
 }
 
-/// A savepoint, with the save text and the counted keys as they were when it was taken.
+/// A savepoint, with the save text as it was when it was taken.
 struct OpenSavepoint {
     savepoint: ecs::Savepoint<Save>,
     saved: String,
-    key_count: usize,
 }
 
 fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
     let mut world = parse_world(start_save);
     let mut world = world.writer();
-    world.open_round(defs.budget.max_state_keys_mutated);
+    world.open_round();
     let intent = build_mira_intent();
     let mira = entity::Id::Actor("mira".into());
     let build_open_savepoint = |world: &ecs::World<Save>| OpenSavepoint {
         savepoint: world.build_savepoint(),
         saved: save::emit(world).expect("the save writes"),
-        key_count: world.read_key_count(),
     };
     let mut open_savepoints = vec![build_open_savepoint(&world)];
     let mut taken = parse_world(start_save);
@@ -227,13 +221,6 @@ fn roll_back(
         return Err(TestCaseError::fail(format!(
             "the rollback left\n{now}\ninstead of\n{}",
             open_savepoint.saved
-        )));
-    }
-    if world.read_key_count() != open_savepoint.key_count {
-        return Err(TestCaseError::fail(format!(
-            "the rollback left {} keys counted instead of {}",
-            world.read_key_count(),
-            open_savepoint.key_count
         )));
     }
     Ok(())

@@ -47,6 +47,7 @@ impl ecs::Mut<'_, Meter> {
         let previous = self.store().get(&entry).copied();
         let report = change::Report::Meter(self.build_change_key(Some(entry_id)), previous);
         let (store, transaction) = self.store_mut();
-        Ok(store.set(transaction, entry, meter, [report])?)
+        store.set(transaction, entry, meter, [report]);
+        Ok(())
     }
 }

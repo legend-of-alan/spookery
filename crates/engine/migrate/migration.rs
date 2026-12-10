@@ -35,7 +35,7 @@ pub(crate) fn run(
         .cloned()
         .collect();
     for entity_id in &despawned {
-        world.despawn(entity_id)?;
+        world.despawn(entity_id);
     }
     for AddedMeter {
         id,

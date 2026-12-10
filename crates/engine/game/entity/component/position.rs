@@ -53,7 +53,8 @@ impl ecs::Mut<'_, Position> {
         let before = build_text_value(self.store().get(self.id).map(Position::to_string));
         let change = Change::new(key, before, build_text_value(Some(to.to_string())));
         let (id, (store, transaction)) = (self.id.clone(), self.store_mut());
-        Ok(store.set(transaction, id, Some(to), [change.into()])?)
+        store.set(transaction, id, Some(to), [change.into()]);
+        Ok(())
     }
 }
 

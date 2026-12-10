@@ -72,7 +72,8 @@ impl ecs::Mut<'_, Modifier> {
         }
         let report = change::Report::Modifier(self.build_change_key(Some(entry_id)), previous);
         let (store, transaction) = self.store_mut();
-        Ok(store.set(transaction, entry, next, [report])?)
+        store.set(transaction, entry, next, [report]);
+        Ok(())
     }
 }
 

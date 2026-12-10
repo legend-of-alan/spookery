@@ -8,7 +8,7 @@
 //!     And random change rules, including rules that set each other's watched values
 //!     When random legal player verbs and habit rounds are played
 //!     Then verification plays every round again
-//!     And each round it plays shows at most max_trigger_depth trigger passes after each action
+//!     And each round it plays shows at most `stages::triggers::MAX_DEPTH` trigger passes after each action
 //!     And a round that hit the cap shows trigger_depth
 //! ```
 //!
@@ -27,8 +27,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::game::pack_defs::entity;
+use crate::round::stages;
 use crate::rules::effect;
-use crate::startup;
 use crate::store::journal::line::{self, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
@@ -85,14 +85,10 @@ fn assert_triggers_stop(
     rules: &[RuleSpec],
     rounds: usize,
 ) -> Result<usize, TestCaseError> {
-    let max_trigger_depth = startup::open(pack)
-        .map_err(|err| TestCaseError::fail(err.to_string()))?
-        .budget()
-        .max_trigger_depth;
     let (mut flags, mut started) = (BTreeSet::new(), 0);
     for round in verify_every_round(pack, rounds)? {
         let starts = count_rowan_oil_gains(&round);
-        flags = check_round(&round, rules, max_trigger_depth, flags, starts)?;
+        flags = check_round(&round, rules, flags, starts)?;
         started += starts;
     }
     Ok(started)
@@ -129,7 +125,6 @@ fn count_rowan_oil_gains(round: &line::Round) -> usize {
 fn check_round(
     round: &line::Round,
     rules: &[RuleSpec],
-    max: u64,
     mut flags: BTreeSet<String>,
     starts: usize,
 ) -> Result<BTreeSet<String>, TestCaseError> {
@@ -144,7 +139,7 @@ fn check_round(
     let mut index = 0usize;
     let mut capped = false;
     for _ in 0..starts {
-        let (next_flags, hit) = check_chain(round, rules, max, flags, &logged, &mut index)?;
+        let (next_flags, hit) = check_chain(round, rules, flags, &logged, &mut index)?;
         flags = next_flags;
         capped |= hit;
     }
@@ -156,9 +151,10 @@ fn check_round(
         )));
     }
     let hit_cap = round.extra_steps.contains(&Step::TriggerDepth);
+    let max_depth = stages::triggers::MAX_DEPTH;
     if hit_cap != capped {
         return Err(TestCaseError::fail(format!(
-            "round {} logged trigger_depth: {hit_cap}, a chain hit the cap {max}: {capped}
+            "round {} logged trigger_depth: {hit_cap}, a chain hit the cap {max_depth}: {capped}
 {:?}",
             round.round_index, round.extra_steps
         )));
@@ -171,7 +167,6 @@ fn check_round(
 fn check_chain(
     round: &line::Round,
     rules: &[RuleSpec],
-    max: u64,
     mut flags: BTreeSet<String>,
     logged: &[&str],
     index: &mut usize,
@@ -184,7 +179,7 @@ fn check_chain(
         if ready.is_empty() {
             return Ok((flags, false));
         }
-        if passes >= max {
+        if passes >= stages::triggers::MAX_DEPTH {
             return Ok((flags, true));
         }
         oil = false;

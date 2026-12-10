@@ -96,12 +96,6 @@ fn mira_has_the_key_in_her_rooms(world: &mut World) {
     assert!(!is_stairs_open(world.pack()));
 }
 
-#[given(expr = "the pack allows {int} state keys per round, as many as a wait spends")]
-fn the_round_has_room_only_for_a_wait(world: &mut World, limit: u64) {
-    round_play::set_budget(world.pack(), "max_state_keys_mutated", limit);
-    support::match_save_to_pack(world.pack());
-}
-
 #[when(expr = "Aldric waits a round")]
 fn aldric_waits_a_round(world: &mut World) {
     play_verb(world, "aldric", "wait", None);
@@ -129,11 +123,6 @@ fn mira_opened_the_door(world: &mut World) {
 #[then(expr = "after that round the stair door is open")]
 fn the_door_is_open(world: &mut World) {
     assert!(is_stairs_open(world.pack()));
-}
-
-#[then(expr = "after that round the stair door is locked")]
-fn the_door_is_locked(world: &mut World) {
-    assert!(!is_stairs_open(world.pack()));
 }
 
 #[then(expr = "the GM sees {string} and {string} change")]

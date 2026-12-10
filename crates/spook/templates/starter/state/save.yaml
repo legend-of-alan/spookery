@@ -1,6 +1,6 @@
 schema: save
 world: starter
-pack_rev: blake2s:e2263739d7944f8664641e7dafbc05eb37547bbdb7284f95fa82e0ca1f8f78e6
+pack_rev: blake2s:26269c743edb5a42cce4cc1f0e895cbdd7c96df15d518f6012ec7e2c4b21f7cb
 rules_rev: 39
 state_rev: 0
 round_index: 0

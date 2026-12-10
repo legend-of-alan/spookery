@@ -220,7 +220,7 @@ fn find_long_gm_notes(defs: &PackDefs) -> Option<Diagnostic> {
     })
 }
 
-/// `cycle` conds, on a rule or a path, that name no cycle in the budget or have a bound
+/// `cycle` conds, on a rule or a path, that name no cycle in `world/world.yaml` or have a bound
 /// at or past the cycle's length.
 fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
@@ -234,12 +234,12 @@ fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
             });
         }
         for (id, constant_bounds) in cycles {
-            let Some(&length_ticks) = defs.budget.cycles.get(id) else {
+            let Some(&length_ticks) = defs.world.cycles.get(id) else {
                 diagnostics.push(
                     Diagnostic::schema_error(
                         file,
                         &format!("there is no cycle {id}"),
-                        "name a cycle from cycles in rules/budget.yaml, or add it there",
+                        "name a cycle from cycles in world/world.yaml, or add it there",
                     )
                     .at_key_path(key_path.clone()),
                 );

@@ -86,7 +86,8 @@ impl ecs::Mut<'_, Act> {
         let change = Change::new(key, before, read(&next));
         let next = (next != NOT_ACTED).then_some(next);
         let (id, (acts, transaction)) = (self.id.clone(), self.store_mut());
-        Ok(acts.set(transaction, id, next, [change.into()])?)
+        acts.set(transaction, id, next, [change.into()]);
+        Ok(())
     }
 
     /// Keep the actor busy until `until`, on `pending` while an action is under way and on

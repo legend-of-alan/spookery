@@ -35,8 +35,7 @@ pub(crate) struct Expansion {
 }
 
 /// Roll the rule's `let:`, then its `attempt:`, then expand the lists its band picks, rolling
-/// each nested attempt on the way, all on `dice`. More effects than `max_effects_per_intent` is
-/// `BUDGET`.
+/// each nested attempt on the way, all on `dice`.
 pub(crate) fn expand(
     context: &Context,
     rule: &Rule,
@@ -52,9 +51,6 @@ pub(crate) fn expand(
     let outcome = rolled.as_ref().map(|out| out.outcome);
     let mut reports = Vec::new();
     let effects = build_effects(context, rule, outcome, dice, &mut reports)?;
-    if effects.len() > context.defs.budget.max_effects_per_intent as usize {
-        return Err(Reason::Budget);
-    }
     Ok(Expansion {
         effects,
         rolled,

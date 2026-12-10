@@ -11,6 +11,15 @@ use crate::rules::context::Context;
 use crate::rules::expansion;
 use crate::rules::gate;
 
+/// Acts after which the engine runs no more of an NPC's habits in one idle act window.
+const IDLE_ACTS_PER_WINDOW: u32 = 3;
+/// Ticks in one idle act window. An NPC's idle act count resets when a window ends.
+pub(crate) const IDLE_ACT_WINDOW_TICKS: u64 = 1440;
+/// Acts after which the engine runs no more of an NPC's habits in one live act window.
+const LIVE_ACTS_PER_WINDOW: u32 = 6;
+/// Ticks in one live act window. An NPC's live act count resets when a window ends.
+pub(crate) const LIVE_ACT_WINDOW_TICKS: u64 = 60;
+
 /// One habit intent per NPC whose habit the gate admits, its target not yet stamped.
 pub(crate) fn build_intents(
     defs: &PackDefs,
@@ -92,9 +101,9 @@ fn is_eligible(
         return false;
     }
     if presence.players == 0 {
-        u64::from(act_state.idle_acts_this_window) < defs.budget.idle_acts_per_window
+        act_state.idle_acts_this_window < IDLE_ACTS_PER_WINDOW
     } else {
-        u64::from(act_state.live_acts_this_window) < defs.budget.live_acts_per_window
+        act_state.live_acts_this_window < LIVE_ACTS_PER_WINDOW
     }
 }
 

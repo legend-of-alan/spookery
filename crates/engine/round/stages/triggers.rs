@@ -24,10 +24,13 @@ use spookery_protocol::ChangeValue;
 use crate::round;
 use crate::round::stages::start;
 
-/// One trigger pass: fire the change rules the changes since the last pass match, and again on
-/// what they write, at most `max_trigger_depth` times. Every change record goes on the ledger.
+/// The most passes of change rules each time they run. A pass past it is recorded as a
+/// `trigger_depth` step and does not run.
+pub(crate) const MAX_DEPTH: u64 = 4;
+
+/// Fire the change rules the changes since the last take match, then again on what they write,
+/// in at most `MAX_DEPTH` passes. Every change record goes on the ledger.
 pub(crate) fn run(round: &mut round::Round<'_>) {
-    let max_depth = round.defs.budget.max_trigger_depth;
     let rules = list_change_rules(round.defs, round.world.reader());
     let mut depth = 0u64;
     loop {
@@ -40,7 +43,7 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
         if matched_triggers.is_empty() {
             break;
         }
-        if depth >= max_depth {
+        if depth >= MAX_DEPTH {
             round.ledger.extra_steps.push(Step::TriggerDepth);
             break;
         }
@@ -54,8 +57,7 @@ pub(crate) fn run(round: &mut round::Round<'_>) {
 
 /// The changes since the last take, one per key from its first value to its last, less the
 /// keys that came back to where they were, in key order. A meter reads as rules read it, at the
-/// last take and now, so a modifier's write also changes the meter it adds to. The counted keys
-/// stay.
+/// last take and now, so a modifier's write also changes the meter it adds to.
 pub(crate) fn take_changes(defs: &PackDefs, world: &mut ecs::Writer<'_, Save>) -> Vec<Change> {
     let mut net = BTreeMap::new();
     let mut meters_to_read: BTreeMap<_, Option<Option<Meter>>> = BTreeMap::new();
@@ -304,7 +306,7 @@ mod tests {
     use crate::testing;
 
     #[test]
-    fn a_meter_that_comes_back_inside_one_take_is_not_taken_and_stays_counted() {
+    fn a_meter_that_comes_back_inside_one_take_is_not_taken() {
         let (mut defs, save) = testing::load_docks();
         let fatigue = pack_defs::modifier::Def {
             meter_id: "rest".to_string(),
@@ -314,7 +316,7 @@ mod tests {
         defs.modifiers.insert("fatigue".to_string(), fatigue);
         let mut world = ecs::World::new(save);
         let mut world = world.writer();
-        world.open_round(defs.budget.max_state_keys_mutated);
+        world.open_round();
         let mira = ActorId::from("mira");
         let entity_id = entity::Id::Actor(mira.clone());
         for delta in [-1, 1] {
@@ -326,17 +328,11 @@ mod tests {
         assert_eq!(read_rest(&world), Ok(3));
         let changes = take_changes(&defs, &mut world);
         assert_eq!(changes, [], "the key that came back is dropped");
-        assert_eq!(world.read_key_count(), 1, "and still counted");
         modifier::apply(&defs, &mut world, &mira, "fatigue", -2, 99).unwrap();
         assert_eq!(read_rest(&world), Ok(1));
         let removed = (world.get_mut::<Modifier>(&entity_id)).set("fatigue", None);
         removed.unwrap();
         let changes = take_changes(&defs, &mut world);
         assert_eq!(changes, [], "the meter and the modifier are dropped");
-        assert_eq!(
-            world.read_key_count(),
-            2,
-            "the meter's key was counted already; the modifier's key is new"
-        );
     }
 }

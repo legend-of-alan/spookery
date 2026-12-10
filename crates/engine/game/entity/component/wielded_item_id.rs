@@ -37,6 +37,7 @@ impl ecs::Mut<'_, WieldedItemId> {
             return Err(Reason::MissingItem);
         }
         let (id, (store, transaction)) = (self.id.clone(), self.store_mut());
-        Ok(store.set(transaction, id, item_id.map(String::from), reports)?)
+        store.set(transaction, id, item_id.map(String::from), reports);
+        Ok(())
     }
 }

@@ -1,4 +1,4 @@
-use cucumber::{then, when};
+use cucumber::{given, then, when};
 use spookery_engine::testing::{read_act, replay_world};
 
 use std::fs;
@@ -15,6 +15,9 @@ use super::host::{self, wait};
 
 /// The docks pack's `round_every_real_seconds`: one wake timer interval.
 const INTERVAL: Duration = Duration::from_secs(300);
+
+/// The docks save's world time.
+const DOCKS_WORLD_TIME: u64 = 1080;
 
 /// A docks copy served in this process, on a paused clock.
 async fn serve_docks(world: &mut World, label: &str, idle: Option<&str>) -> PathBuf {
@@ -52,16 +55,7 @@ async fn advance_and_settle(world: &mut World, by: Duration) {
 }
 
 fn write_idle(pack: &Path, value: &str) {
-    let path = pack.join("rules/budget.yaml");
-    let text = fs::read_to_string(&path).unwrap();
-    assert!(!text.contains("\nidle:"), "budget.yaml already sets idle");
-    let next = text.replacen(
-        "schema: budget\n",
-        &format!("schema: budget\nidle: {value}\n"),
-        1,
-    );
-    assert_ne!(next, text, "budget.yaml has no schema line");
-    fs::write(&path, next).unwrap();
+    support::add_time_key(pack, "idle", value);
     match_save_to_pack(pack);
 }
 
@@ -88,7 +82,7 @@ async fn a_queued_wait_meets_wakes(world: &mut World) {
     assert_eq!(rows.len(), 1, "{status}");
     assert_eq!(rows[0]["id"], id.as_str(), "{status}");
     assert_eq!(rows[0]["actor"], "rowan", "{status}");
-    assert_eq!(replay_world(&pack).world_time, 1080);
+    assert_eq!(replay_world(&pack).world_time, DOCKS_WORLD_TIME);
 }
 
 #[when(expr = "a committed wait wakes early")]
@@ -209,6 +203,40 @@ async fn the_host_verifies_up_to_the_last_idle_round(world: &mut World) {
             Ok(())
         } else {
             Err(text)
+        }
+    })
+    .await;
+}
+
+/// A docks copy whose `world/world.yaml` sets the idle pace and ticks, served in this process.
+#[given(
+    expr = "world\\/world.yaml sets an idle round every {int} real seconds, each writing {int} ticks"
+)]
+async fn world_yaml_sets_an_idle_round(world: &mut World, seconds: u64, ticks: u64) {
+    let pack = support::copy_pack("docks", "idle-pace");
+    support::add_time_key(&pack, "round_every_real_seconds", &seconds.to_string());
+    support::add_time_key(&pack, "idle_ticks_per_round", &ticks.to_string());
+    match_save_to_pack(&pack);
+    world.pack = Some(pack.clone());
+    host::serve_in_process(world, &pack).await;
+}
+
+#[when(expr = "the host runs with no player present for {int} real seconds")]
+async fn the_host_runs_with_no_player_present(world: &mut World, seconds: u64) {
+    advance_and_settle(world, Duration::from_secs(seconds)).await;
+}
+
+#[then(expr = "{int} idle rounds have played and written {int} ticks each")]
+async fn idle_rounds_have_played(world: &mut World, rounds: u64, ticks: u64) {
+    let pack = host::find_pack(world);
+    let want = (rounds, DOCKS_WORLD_TIME + rounds * ticks);
+    wait::until("the idle rounds to play", async || {
+        let now = replay_world(pack);
+        let got = (now.round_index, now.world_time);
+        if got == want {
+            Ok(())
+        } else {
+            Err(format!("{got:?}"))
         }
     })
     .await;

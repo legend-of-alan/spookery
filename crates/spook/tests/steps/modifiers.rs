@@ -140,11 +140,7 @@ fn parse_numbers(list: &str) -> Vec<i64> {
 )]
 fn docks_with_one_tick_rounds(world: &mut World) {
     let pack = copy_pack("docks", "modifiers");
-    replace_in_file(
-        &pack.join("rules/budget.yaml"),
-        "live_ticks_per_round: 5\n",
-        "live_ticks_per_round: 1\n",
-    );
+    support::add_time_key(&pack, "live_ticks_per_round", "1");
     let defs = support::load_defs(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
         set_position(now, "wren", "docks_shop");

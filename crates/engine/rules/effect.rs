@@ -182,7 +182,7 @@ impl Effect {
                 actor_id,
                 tags,
                 text,
-            } => remember(defs, world, intent, &actor_id, tags, text),
+            } => remember(world, intent, &actor_id, tags, text),
             Kind::Flag {
                 entity_id,
                 flag_id,
@@ -280,7 +280,6 @@ fn move_to(
 }
 
 fn remember(
-    defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
     intent: &Intent,
     actor_id: &ActorId,
@@ -293,9 +292,6 @@ fn remember(
     if text.as_ref().is_some_and(|text| text.chars().count() > 240) {
         return Err(Reason::Schema);
     }
-    if world.list_memories().count() as u64 >= defs.budget.max_memory_writes {
-        return Err(Reason::Budget);
-    }
     tags.sort();
     tags.dedup();
     let line = change::MemoryLine {
@@ -305,7 +301,8 @@ fn remember(
         tags,
         text,
     };
-    Ok(world.report(change::Report::Memory(line))?)
+    world.report(change::Report::Memory(line));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -319,7 +316,7 @@ mod tests {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
         let world = &mut world.writer();
-        world.open_round(defs.budget.max_state_keys_mutated);
+        world.open_round();
         let before = serde_json::to_string::<Save>(world).unwrap();
         let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
         for (entity_id, flag_id) in [
