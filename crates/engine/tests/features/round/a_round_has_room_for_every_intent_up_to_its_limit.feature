@@ -16,7 +16,7 @@ Feature: A round has room for every intent up to its limit
     When Rowan plays rearrange, Wren plays tidy and Harbormouse plays sweep in the same round
     Then all 30 flags are set and no verb is refused
 
-  Scenario: Every player's memory writes land in a busy round
+  Scenario: A busy round refuses neither player's memory writes
     Given a docks rule "recall" that writes 5 memories
     When Rowan recalls and then Wren recalls in the same round
     Then neither recall is refused

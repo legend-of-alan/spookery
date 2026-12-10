@@ -1,4 +1,4 @@
-use cucumber::{then, when};
+use cucumber::{given, then, when};
 use spookery_engine::testing::{read_act, replay_world};
 
 use std::fs;
@@ -200,6 +200,39 @@ async fn the_host_verifies_up_to_the_last_idle_round(world: &mut World) {
             Ok(())
         } else {
             Err(text)
+        }
+    })
+    .await;
+}
+
+/// A pack from `spook new` has no `world/world.yaml`, and its save's stamp is long past due.
+#[given(expr = "a pack made by spook new, which has no world file")]
+async fn a_pack_made_by_spook_new(world: &mut World) {
+    let pack = support::create_fresh_dir("default-time");
+    fs::remove_dir(&pack).unwrap();
+    host::run(world, &["new", pack.to_str().unwrap()]).await;
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
+    assert!(!pack.join("world/world.yaml").exists());
+    world.pack = Some(pack.clone());
+    host::serve_in_process(world, &pack).await;
+}
+
+#[when(expr = "the host runs with no player present for {int} real seconds")]
+async fn the_host_runs_with_no_player_present(world: &mut World, seconds: u64) {
+    advance_and_settle(world, Duration::from_secs(seconds)).await;
+}
+
+#[then(expr = "{int} idle rounds have played and written {int} ticks each")]
+async fn idle_rounds_have_played(world: &mut World, rounds: u64, ticks: u64) {
+    let pack = host::find_pack(world);
+    let want = (rounds, rounds * ticks);
+    wait::until("the idle rounds to play", async || {
+        let now = replay_world(pack);
+        let got = (now.round_index, now.world_time);
+        if got == want {
+            Ok(())
+        } else {
+            Err(format!("{got:?}"))
         }
     })
     .await;
