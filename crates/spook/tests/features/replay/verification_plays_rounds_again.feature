@@ -70,9 +70,10 @@ Feature: Verification plays rounds again
       | 1 round  | round 2 was     |
       | 2 rounds | rounds 2-3 were |
 
-  Scenario: Divergence is named by verify and by spook round
+  Scenario: Divergence is named by verify, by opening the pack and by spook round
     Given a recorded round that verification plays differently
     Then spook verify names the round and that what it showed differed
+    And opening the pack keeps that verification failed at round 1
     When the operator tries a round
     Then the command exits 0
     And spook round says once that verification failed at round 1

@@ -21,22 +21,18 @@ pub(crate) struct Stretch {
 }
 
 /// The verification of the committed lines of the pack at `root` past the last verified one, or
-/// past the last line that moved `pack_rev`, whichever is later. The tip is at `pack_rev` and
-/// `state_rev`, and the rounds play under `defs`. `None` when no line is past both, or when the
-/// pack files no longer hash to `pack_rev`.
+/// past the last line that moved `pack_rev`, whichever is later. The tip is at `pack_rev`, and the
+/// rounds play under `defs`. `None` when no line is past both, or when the pack files no longer
+/// hash to `pack_rev`.
 pub(crate) fn build_verification(
     root: &Path,
     pack_rev: &str,
-    state_rev: u64,
     defs: &Arc<PackDefs>,
 ) -> Result<Option<rounds::Verification>, divergence::Error> {
     if loader::hash(root)? != pack_rev {
         return Ok(None);
     }
     let verified_ref = bundle::refs::read_verified(root)?;
-    if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
-        return Ok(None);
-    }
     let Some(stretch) = find(root, verified_ref.as_ref(), None)? else {
         return Ok(None);
     };

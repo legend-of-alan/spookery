@@ -72,12 +72,7 @@ pub fn peek_digest(root: &Path) -> Result<String, Reason> {
 /// hash to the tip's `pack_rev`.
 pub fn run_verification(session: &mut Session) -> Result<Option<Divergence>, Reason> {
     let world = session.world();
-    match stretch::build_verification(
-        session.root(),
-        &world.pack_rev,
-        world.state_rev,
-        session.defs(),
-    )? {
+    match stretch::build_verification(session.root(), &world.pack_rev, session.defs())? {
         Some(verification) => session.record_verification(verification.run()),
         None => Ok(None),
     }
