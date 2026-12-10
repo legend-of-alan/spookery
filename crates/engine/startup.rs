@@ -147,7 +147,6 @@ pub(crate) fn open(root: &Path) -> Result<Session<()>, divergence::Error> {
 fn build_digest(session: &Session<()>) -> Result<String, Reason> {
     let root = session.root();
     let base = store::bundle::read_base(root)?;
-    store::bundle::read_checked_lines(root, &base).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
         let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;

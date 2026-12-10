@@ -13,6 +13,9 @@ pub(crate) struct Tip {
     pub(crate) bundle_path: PathBuf,
     text: Vec<u8>,
     position: encoding::Position,
+    /// The text hash of the open bundle's last line. `None` when the bundle is new.
+    last_text_hash: Option<String>,
+    /// The state checksum stored with the open bundle's last line. `None` when the bundle is new.
     last_state_checksum: Option<String>,
 }
 
@@ -23,23 +26,25 @@ impl Tip {
             bundle_path,
             text: Vec::new(),
             position,
+            last_text_hash: None,
             last_state_checksum: None,
         }
     }
 
-    /// The chain the next line follows.
-    pub(crate) fn chain(&self) -> &str {
-        &self.position.chain
-    }
-
-    /// The state checksum stored with the open bundle's last line. `None` when the bundle is new.
-    pub(crate) fn last_state_checksum(&self) -> Option<&str> {
-        self.last_state_checksum.as_deref()
+    /// Whether the open bundle ends at a line that reached the save hash `state_hash`, as its
+    /// stored state checksum says. A new bundle follows any save.
+    pub(crate) fn follows(&self, state_hash: &str) -> bool {
+        match (&self.last_text_hash, &self.last_state_checksum) {
+            (Some(text_hash), Some(state_checksum)) => {
+                journal::line::compute_state_checksum(text_hash, state_hash) == *state_checksum
+            }
+            _ => true,
+        }
     }
 }
 
 /// The tip the next line goes to: the open bundle's end, or a new bundle that starts at
-/// `state_rev` and `round_index`, after the chain the last bundle ends at.
+/// `state_rev` and `round_index`.
 pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip, journal::Error> {
     let bundle_path = store::bundle::build_next_path(pack);
     if bundle_path.is_file() {
@@ -56,34 +61,23 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
                 .map_err(|err| store::bundle::name_line_error(&bundle, &position, at, err))?;
             text.extend(stored.as_bytes());
         }
-        if let Some((_, state_checksum)) = lines.last() {
-            let last_state_checksum = Some(state_checksum.clone());
+        if let Some((stored, state_checksum)) = lines.last() {
             return Ok(Tip {
                 bundle_path,
                 text,
                 position,
-                last_state_checksum,
+                last_text_hash: Some(encoding::hash_text(stored)),
+                last_state_checksum: Some(state_checksum.clone()),
             });
         }
     }
-    let mut chain = None;
-    for (bundle, bundle_path) in store::bundle::list(pack)?.iter().rev() {
-        if let Some(last) = store::bundle::read_one(bundle, bundle_path)?.last() {
-            chain = Some(last.chain().to_string());
-            break;
-        }
-    }
-    let chain = match chain {
-        Some(chain) => chain,
-        None => store::bundle::hash_base(pack)?,
-    };
-    let position = encoding::Position::new(state_rev, round_index, &chain);
+    let position = encoding::Position::new(state_rev, round_index);
     Ok(Tip::new(bundle_path, position))
 }
 
-/// The encoded lines of `lines` after `tip`, each change line checked with the save hash
-/// `state_hash` and each checkpoint with its own, and `tip` moved past them. The first chain of
-/// each is filled in its line.
+/// The encoded lines of `lines` after `tip`, each stored with the state checksum of its text hash
+/// and the save hash `state_hash`, and `tip` moved past them. Each change line gets its state
+/// checksum and text hash.
 pub(crate) fn encode_lines(
     lines: &mut [line::Line],
     state_hash: &str,
@@ -91,17 +85,16 @@ pub(crate) fn encode_lines(
 ) -> Result<Vec<u8>, Reason> {
     let mut encoded = Vec::new();
     for line in lines {
-        let prev = tip.position.chain.clone();
-        let stored = encoding::encode(line, &mut tip.position)? + "\n";
-        let state_checksum = journal::line::compute_state_checksum(&tip.position.chain, state_hash);
+        let stored = encoding::encode(line, &mut tip.position)?;
+        let text_hash = encoding::hash_text(&stored);
+        let state_checksum = journal::line::compute_state_checksum(&text_hash, state_hash);
         encoded.extend(journal::compression::encode_open_line(
             &mut tip.text,
-            &stored,
+            &(stored + "\n"),
             &state_checksum,
         )?);
-        line.set_prev(prev);
-        line.set_chain(tip.position.chain.clone());
         if let line::Line::Change(change) = line {
+            change.text_hash = text_hash;
             change.state_checksum = state_checksum;
         }
     }
@@ -114,7 +107,7 @@ mod tests {
     use crate::store::journal::line;
 
     #[test]
-    fn a_committed_line_reads_back_with_its_chain_and_state_checksum_and_a_torn_one_is_left_out() {
+    fn a_committed_line_reads_back_with_its_state_checksum_and_a_torn_one_is_left_out() {
         let text = include_str!("../../fixtures/round.jsonl");
         let mut position = encoding::Position::default();
         let mut decoded: Vec<line::Line> = (text.lines())
@@ -137,7 +130,7 @@ mod tests {
         };
         assert_eq!(
             lines[0].1,
-            journal::line::compute_state_checksum(&first.chain, "blake2s:dd")
+            journal::line::compute_state_checksum(&first.text_hash, "blake2s:dd")
         );
         assert!(
             encoded.len() < text.len(),

@@ -48,8 +48,8 @@ async fn the_player_tries_to_say(world: &mut World, text: String) {
     world.player_text_since_offset = text_since_offset;
 }
 
-/// Rewrites the last line of the open bundle and keeps its stored state checksum, so the chain
-/// the session last wrote no longer ends the journal.
+/// Rewrites the last line of the open bundle and keeps its stored state checksum, so the bundle
+/// no longer ends at the line the session last wrote.
 #[when(expr = "the last journal line is changed under the live session")]
 fn the_last_journal_line_is_changed(world: &mut World) {
     let bundle_path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))

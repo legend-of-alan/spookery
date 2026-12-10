@@ -185,8 +185,7 @@ pub mod journal {
     }
 
     /// Edit the line `key` names in the open bundle, then commit it and every line after it
-    /// again with the save hashes the lines were committed with, so the chain holds and only the
-    /// edit differs.
+    /// again with the save hashes the lines were committed with, so only the edit differs.
     pub fn rewrite_open_line(pack: &Path, key: &str, edit: impl FnOnce(&mut line::Line)) {
         let bundle_path = find_bundle(pack, key).unwrap_or_else(|err| panic!("{}", err.detail));
         let mut edit = Some(edit);
@@ -286,7 +285,7 @@ pub mod journal {
     /// the base.
     fn list_state_hashes(pack: &Path, lines: &[line::Line]) -> Vec<String> {
         let mut save = crate::store::save::parse_bytes(&bundle::read_base(pack).unwrap()).unwrap();
-        let mut by_chain = std::collections::BTreeMap::new();
+        let mut by_state_rev = std::collections::BTreeMap::new();
         for line in read_lines(pack).unwrap() {
             if let line::Line::Change(change) = &line {
                 if change.state_rev_after > save.state_rev {
@@ -294,14 +293,14 @@ pub mod journal {
                 }
             }
             let yaml = crate::store::save::emit(&save).unwrap();
-            by_chain.insert(
-                line.chain().to_string(),
+            by_state_rev.insert(
+                line.state_rev_after(),
                 compute_blake2s_tagged(yaml.as_bytes()),
             );
         }
         lines
             .iter()
-            .map(|line| by_chain[line.chain()].clone())
+            .map(|line| by_state_rev[&line.state_rev_after()].clone())
             .collect()
     }
 }

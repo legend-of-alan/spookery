@@ -1,5 +1,5 @@
-//! Verify the journal: put its rows in from the base and check every hash, the chain, the
-//! checkpoints and `state/save.yaml`, then play the rounds since the last pack change again.
+//! Verify the journal: put its rows in from the base and check every hash, the checkpoints and
+//! `state/save.yaml`, then play the rounds since the last pack change again.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -42,10 +42,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<verification::Report, div
             from_save = save::file::read_bytes(&from.join(save::FILE))?;
             &from_save
         }
-        None => {
-            bundle::check_chain(&base, &bundles)?;
-            &base
-        }
+        None => &base,
     };
     let report = line::apply_journal(&lines, replay_base, None)
         .map_err(|err| read_first_diverged_line(pack, err))?;
@@ -69,16 +66,17 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<verification::Report, div
     })
 }
 
-/// Check every chain hash, then replay the latest bundle from the checkpoint it starts at.
+/// Check that no line is missing, then replay the latest bundle from the checkpoint it starts at.
 pub fn run_quick(pack: &Path) -> Result<verification::Report, divergence::Error> {
     let base = bundle::read_base(pack)?;
     let bundles = bundle::read_lines_by_file(pack)?;
-    bundle::check_chain(&base, &bundles)?;
     let lines = bundle::flatten(bundles.clone());
+    let base_rev = save::parse_bytes(&base)?.state_rev;
+    line::check_sequence(&lines, base_rev, u64::MAX, &base)?;
     let Some((start, last_bundle_lines)) = check_bundle_starts(pack, &base, &bundles)?.pop() else {
         check_save(pack, &lines, &base)?;
         return Ok(verification::Report {
-            state_rev: save::parse_bytes(&base)?.state_rev,
+            state_rev: base_rev,
             change_line_count: 0,
             unplayed_rounds: None,
             unverified_rounds: None,

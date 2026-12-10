@@ -37,7 +37,7 @@ Feature: The journal verifies
     And a row in round 1's line is changed
     And the operator runs verify
     Then the command exits 1
-    And stderr names that record
+    And stderr names that line
     And stderr names the first differing save line
 
   Scenario: A changed row refuses to open with JOURNAL_DIVERGED

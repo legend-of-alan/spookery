@@ -94,7 +94,6 @@ mod tests {
             state_rev: 1,
             round_index: 1,
             state_hash: String::new(),
-            chain: String::new(),
         };
         fs::write(&ref_path, serde_json::to_string(&older).unwrap()).unwrap();
         let refused = read_latest_checkpoint(&pack).unwrap_err();

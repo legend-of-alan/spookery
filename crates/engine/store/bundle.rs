@@ -1,7 +1,5 @@
-//! Append-only journal bundles. Each line's chain hash is the Blake2s of the previous line's chain
-//! and this line's stored text, derived as the bundle is read from the chain it states at its
-//! start. A bundle is one file per checkpoint interval, its bytes as `journal::compression` stores
-//! them. A closed bundle is never appended to again.
+//! Append-only journal bundles. A bundle is one file per checkpoint interval, its bytes as
+//! `journal::compression` stores them. A closed bundle is never appended to again.
 //!
 //! `journal/base.yaml` is the base, written the first time a
 //! checkpoint replaces `save.yaml`. Before that, `save.yaml` is still the base.
@@ -47,51 +45,15 @@ fn find_base(pack: &Path) -> &'static str {
     }
 }
 
-/// Parse every complete line. A torn last line is left unread. The chain is not checked.
+/// Parse every complete line. A torn last line is left unread.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn read_lines(pack: &Path) -> Result<Vec<line::Line>, journal::Error> {
     Ok(flatten(read_lines_by_file(pack)?))
 }
 
-/// Read the bundles and check that each one starts at the chain the one before it ends at, the
-/// first at the hash of `base`.
-pub(crate) fn read_checked_lines(
-    pack: &Path,
-    base: &[u8],
-) -> Result<Vec<line::Line>, journal::Error> {
-    let bundles = read_lines_by_file(pack)?;
-    check_chain(base, &bundles)?;
-    Ok(flatten(bundles))
-}
-
 /// Every line of `bundles`, in file order.
 pub(crate) fn flatten(bundles: Vec<(String, Vec<line::Line>)>) -> Vec<line::Line> {
     bundles.into_iter().flat_map(|(_, lines)| lines).collect()
-}
-
-/// Each bundle starts at the chain the one before it ends at, the first at the hash of `base`. A
-/// bundle that ends elsewhere is named.
-pub(crate) fn check_chain(
-    base: &[u8],
-    bundles: &[(String, Vec<line::Line>)],
-) -> Result<(), journal::Error> {
-    let mut prev = (String::new(), compute_blake2s_tagged(base));
-    for (bundle, lines) in bundles {
-        let Some(first) = lines.first() else {
-            continue;
-        };
-        if first.prev() != prev.1 {
-            let named = if prev.0.is_empty() { bundle } else { &prev.0 };
-            return Err(journal::Error::new(
-                Path::new(named),
-                Reason::JournalDiverged,
-                "the line does not follow the previous hash",
-            ));
-        }
-        let last = lines.last().expect("a bundle with a first line");
-        prev = (bundle.clone(), last.chain().to_string());
-    }
-    Ok(())
 }
 
 /// Whether the pack has played a round, by the latest checkpoint, the open bundle's lines after
@@ -121,15 +83,6 @@ pub(crate) fn read_open_lines(pack: &Path) -> Result<Vec<line::Line>, journal::E
     read_one(&bundle, &bundle_path)
 }
 
-/// The hash of the base, which the first bundle starts its chain at.
-fn hash_base(pack: &Path) -> Result<String, journal::Error> {
-    let base = find_base(pack);
-    let bytes = save::file::read_bytes(&pack.join(base)).map_err(|reason| {
-        journal::Error::new(Path::new(base), reason, "the base could not be read")
-    })?;
-    Ok(compute_blake2s_tagged(&bytes))
-}
-
 /// Lines in each bundle, in file order. A torn end is not included.
 pub(crate) fn read_lines_by_file(
     pack: &Path,
@@ -142,8 +95,8 @@ pub(crate) fn read_lines_by_file(
     Ok(out)
 }
 
-/// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line of an
-/// open bundle with its state checksum. A torn end is not included.
+/// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line with
+/// its text hash, and in an open bundle its state checksum. A torn end is not included.
 pub(crate) fn read_one(
     bundle: &str,
     bundle_path: &Path,
@@ -151,8 +104,10 @@ pub(crate) fn read_one(
     let mut position = encoding::Position::default();
     let mut lines = Vec::new();
     for (at, (stored, state_checksum)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
-        let mut line = decode_line(bundle, at, stored.trim_end(), &mut position)?;
+        let stored = stored.trim_end();
+        let mut line = decode_line(bundle, at, stored, &mut position)?;
         if let line::Line::Change(change) = &mut line {
+            change.text_hash = encoding::hash_text(stored);
             change.state_checksum = state_checksum;
         }
         lines.push(line);

@@ -309,7 +309,7 @@ A journal **line** that stamps a durable copy of the world, and the file that ho
 _Avoid_: snapshot, mark
 
 **Latest checkpoint ref**:
-The newest **checkpoint**'s `state_rev`, hash and chain, kept so startup can skip older bundles.
+The newest **checkpoint**'s `state_rev` and hash, kept so startup can skip older bundles.
 
 **Verified ref**:
 The last **line** a **verification** passed.
@@ -318,14 +318,17 @@ The last **line** a **verification** passed.
 The journal bundle the next **line** goes to, each line deflated against the lines before it.
 _Avoid_: live bundle, uncompressed, plain
 
+**Text hash**:
+The 16-hex Blake2s of a **line**'s stored text without its newline.
+
 **State checksum**:
-The 16-hex hash an **open bundle**'s line stores of its chain and the **save** hash it reaches.
+The 16-hex hash an **open bundle**'s line stores of its text hash and the **save** hash it reaches.
 
 **Closed bundle**:
 A bundle that ends in a **checkpoint**, gzipped.
 
 **Tip**:
-The newest **line** of the hash-chained journal.
+The newest **line** of the journal.
 _Avoid_: head
 
 **Base**:

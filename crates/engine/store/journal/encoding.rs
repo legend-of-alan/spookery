@@ -4,7 +4,7 @@
 //! follow from the line before it, so the first line of a bundle states where the bundle starts,
 //! and every later line adds its rounds. A round keeps its intents, and its presence and time only
 //! where they differ from the round before it in the bundle. What a round showed is kept as a
-//! hash. The chain hash of each line is derived, never stored, from the chain a bundle starts at.
+//! hash.
 
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
@@ -15,14 +15,13 @@ use crate::store::journal::line;
 use crate::store::save::diff::{self, Rows};
 use crate::Reason;
 
-/// Where a bundle has come to: the line after it starts at this `state_rev`, `round_index` and
-/// chain, and its first round compares its presence and time with these. The default position is
-/// before a bundle whose first line has not been read yet: that line states where it starts.
+/// Where a bundle has come to: the line after it starts at this `state_rev` and `round_index`, and
+/// its first round compares its presence and time with these. The default position is before a
+/// bundle whose first line has not been read yet: that line states where it starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Position {
     pub(crate) state_rev: u64,
     pub(crate) round_index: u64,
-    pub(crate) chain: String,
     presence_players: u32,
     actors_present: Vec<ActorId>,
     last_round_at: String,
@@ -30,12 +29,11 @@ pub(crate) struct Position {
 }
 
 impl Position {
-    /// A bundle with no line yet, which starts at `state_rev`, `round_index` and `chain`.
-    pub(crate) fn new(state_rev: u64, round_index: u64, chain: &str) -> Self {
+    /// A bundle with no line yet, which starts at `state_rev` and `round_index`.
+    pub(crate) fn new(state_rev: u64, round_index: u64) -> Self {
         Self {
             state_rev,
             round_index,
-            chain: chain.to_string(),
             ..Self::default()
         }
     }
@@ -61,7 +59,6 @@ struct Start {
     rules_rev: u64,
     state_rev: u64,
     round_index: u64,
-    chain: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -193,11 +190,10 @@ struct DecodedLine<D: Depth> {
 /// The stored text of `line`, without a newline, after the one `position` has come to. It moves
 /// `position` past it. A line that does not follow `position` is `SCHEMA`.
 pub(crate) fn encode(line: &line::Line, position: &mut Position) -> Result<String, Reason> {
-    let start = (!position.has_line).then(|| Start {
+    let start = (!position.has_line).then_some(Start {
         rules_rev: crate::store::save::RULES_REV,
         state_rev: position.state_rev,
         round_index: position.round_index,
-        chain: position.chain.clone(),
     });
     let mut stored = EncodedLine {
         start,
@@ -243,7 +239,6 @@ pub(crate) fn encode(line: &line::Line, position: &mut Position) -> Result<Strin
     }
     let text = serde_json::to_string(&stored).map_err(|_| Reason::Schema)?;
     position.has_line = true;
-    position.chain = hash_chain(&position.chain, &text);
     Ok(text)
 }
 
@@ -268,9 +263,8 @@ impl From<&str> for DecodeError {
     }
 }
 
-/// The line `text` stores, after the one `position` has come to, with its chain hashes filled.
-/// It moves `position` past it. On `Err`, `position` still names the line, as `Position::name_line`
-/// does.
+/// The line `text` stores, after the one `position` has come to. It moves `position` past it. On
+/// `Err`, `position` still names the line, as `Position::name_line` does.
 pub(crate) fn decode(text: &str, position: &mut Position) -> Result<line::Line, DecodeError> {
     read::<FullDepth>(text, position)
 }
@@ -302,8 +296,6 @@ fn read<D: Depth>(text: &str, position: &mut Position) -> Result<line::Line, Dec
         Err(err) => return Err(name_field_error::<D>(text, err).into()),
     };
     start_bundle(stored.start, position)?;
-    let prev = position.chain.clone();
-    let chain = hash_chain(&prev, text);
     let line = match stored.checkpoint {
         Some(checkpoint) => {
             let (rows, entries) = (D::into_rows(stored.rows), D::into_entries(stored.entries));
@@ -320,8 +312,6 @@ fn read<D: Depth>(text: &str, position: &mut Position) -> Result<line::Line, Dec
                 round_index: checkpoint.round_index,
                 state_rev: checkpoint.state_rev,
                 state_hash: checkpoint.state_hash,
-                prev: prev.clone(),
-                chain: chain.clone(),
             })
         }
         None => {
@@ -350,8 +340,6 @@ fn read<D: Depth>(text: &str, position: &mut Position) -> Result<line::Line, Dec
                     rows,
                     entries: D::into_entries(stored.entries),
                 },
-                prev: prev.clone(),
-                chain: chain.clone(),
                 ..line::Change::default()
             };
             *position = Position {
@@ -362,7 +350,6 @@ fn read<D: Depth>(text: &str, position: &mut Position) -> Result<line::Line, Dec
         }
     };
     position.has_line = true;
-    position.chain = chain;
     Ok(line)
 }
 
@@ -385,7 +372,7 @@ fn is_other_rules_rev(text: &str) -> bool {
 fn start_bundle(start: Option<Start>, position: &mut Position) -> Result<(), DecodeError> {
     match (start, position.has_line) {
         (Some(start), false) => {
-            *position = Position::new(start.state_rev, start.round_index, &start.chain);
+            *position = Position::new(start.state_rev, start.round_index);
             Ok(())
         }
         (None, true) => Ok(()),
@@ -465,20 +452,13 @@ pub(crate) fn read_start(text: &str) -> Option<Position> {
     let start = serde_json::from_str::<DecodedLine<HeaderDepth>>(text)
         .ok()?
         .start?;
-    Some(Position::new(
-        start.state_rev,
-        start.round_index,
-        &start.chain,
-    ))
+    Some(Position::new(start.state_rev, start.round_index))
 }
 
-/// Blake2s of `prev` and the line's stored text.
-pub(crate) fn hash_chain(prev: &str, text: &str) -> String {
-    let mut bytes = Vec::with_capacity(prev.len() + 1 + text.len());
-    bytes.extend(prev.as_bytes());
-    bytes.push(0);
-    bytes.extend(text.as_bytes());
-    crate::hash::compute_blake2s_tagged(&bytes)
+/// The text hash of the stored line `text`: the first 16 hex digits of the Blake2s of the line
+/// without its newline.
+pub(crate) fn hash_text(text: &str) -> String {
+    crate::hash::compute_blake2s_short_hex(text.trim_end().as_bytes())
 }
 
 #[cfg(test)]
@@ -507,13 +487,12 @@ mod tests {
     fn a_line_from_other_rules_or_out_of_place_in_its_bundle_is_refused() {
         let rev = crate::store::save::RULES_REV;
         let older = format!(
-            r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0,"chain":""}}}}"#,
+            r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0}}}}"#,
             rev - 1
         );
         let refused = decode(&older, &mut Position::default()).unwrap_err();
         assert!(matches!(refused, DecodeError::RulesRev), "{older}");
-        let start =
-            format!(r#""start":{{"rules_rev":{rev},"state_rev":0,"round_index":0,"chain":""}}"#);
+        let start = format!(r#""start":{{"rules_rev":{rev},"state_rev":0,"round_index":0}}"#);
         let stamp = r#""checkpoint":{"round_index":1,"state_rev":0,"state_hash":""}"#;
         for (stored, field) in [
             (r#"{"rounds":[{}]}"#.to_string(), "start"),

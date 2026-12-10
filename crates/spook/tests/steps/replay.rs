@@ -139,8 +139,8 @@ fn stdout_names_the_rebuilt_save(world: &mut World) {
     );
 }
 
-#[then(expr = "stderr names that record")]
-fn stderr_names_that_record(world: &mut World) {
+#[then(regex = r"^stderr names (?:that line|that bundle|the missing line|the next checkpoint)$")]
+fn stderr_names_the_edited_part(world: &mut World) {
     assert!(
         world.stderr.contains(world.expected_stderr.trim()),
         "missing {}\n{}",
@@ -269,53 +269,59 @@ fn the_torn_end_is_gone(world: &mut World) {
     assert!(text.ends_with('\n'), "{text}");
 }
 
-#[when(expr = "one record in a closed bundle is changed")]
-fn one_record_in_a_closed_bundle_is_changed(world: &mut World) {
+#[when(expr = "one line in a closed bundle is changed")]
+fn one_line_in_a_closed_bundle_is_changed(world: &mut World) {
     let pack = host::find_pack(world);
     let bundles = spookery_engine::testing::journal::list_bundles(pack)
         .unwrap_or_else(|err| panic!("{}", err.detail));
-    let (bundle, path) = bundles
+    let (bundle, bundle_path) = bundles
         .into_iter()
         .find(|(bundle, _)| bundle.ends_with(".gz"))
         .unwrap_or_else(|| panic!("no closed bundle"));
-    let uncompressed = gunzip_file(&path);
+    let uncompressed = gunzip_file(&bundle_path);
     let text = String::from_utf8(uncompressed).unwrap_or_else(|err| panic!("{err}"));
+    let line = name_changed_line(&bundle, &bundle_path, &text);
     let next = spookery_engine::testing::journal::gzip_bytes(&change_payload(&text))
         .unwrap_or_else(|err| panic!("gzip: {err}"));
-    fs::write(&path, next).unwrap();
-    world.expected_stderr = bundle;
+    fs::write(&bundle_path, next).unwrap();
+    world.expected_stderr = format!("{line}: row world_time differed");
 }
 
-#[when(expr = "one record in the open bundle is changed")]
-fn one_record_in_the_open_bundle_is_changed(world: &mut World) {
+#[when(expr = "one line in the open bundle is changed")]
+fn one_line_in_the_open_bundle_is_changed(world: &mut World) {
     let pack = host::find_pack(world);
-    let path = spookery_engine::testing::journal::find_open_bundle(pack)
+    let bundle_path = spookery_engine::testing::journal::find_open_bundle(pack)
         .unwrap_or_else(|| panic!("no open bundle"));
-    let bundle = path
+    let bundle = bundle_path
         .file_name()
         .and_then(|file| file.to_str())
         .unwrap_or("bundle")
         .to_string();
-    let lines = spookery_engine::testing::journal::read_bundle(&path);
-    let mut at = None;
-    spookery_engine::testing::journal::edit_open_text(&path, |text| {
-        let changed = change_payload(&text);
-        at = text
-            .find("\"world_time\":")
-            .map(|end| text[..end].matches('\n').count());
-        String::from_utf8(changed).unwrap()
+    let mut line = String::new();
+    spookery_engine::testing::journal::edit_open_text(&bundle_path, |text| {
+        line = name_changed_line(&bundle, &bundle_path, &text);
+        String::from_utf8(change_payload(&text)).unwrap()
     });
+    world.expected_stderr = format!("{line}: state_hash differed");
+}
+
+/// The line of `bundle` at `bundle_path` that `change_payload` changes in its stored `text`, as
+/// verify names it: `state_rev 1 round 1`.
+fn name_changed_line(bundle: &str, bundle_path: &std::path::Path, text: &str) -> String {
+    let lines = spookery_engine::testing::journal::read_bundle(bundle_path);
+    let at = text
+        .find("\"world_time\":")
+        .map(|end| text[..end].matches('\n').count());
     let at = at.unwrap_or_else(|| panic!("no line holds world_time"));
     let spookery_engine::testing::journal::Line::Change(change) = &lines[at] else {
         panic!("{bundle} line {at} is not a change line");
     };
     let round = change.rounds.last().map(|round| round.round_index);
     let round = round.unwrap_or_else(|| panic!("{bundle} line {at} holds no round"));
-    let state_rev = change.state_rev_after;
-    world.expected_stderr = format!("state_rev {state_rev} round {round}: state_hash differed");
+    format!("state_rev {} round {round}", change.state_rev_after)
 }
 
-/// Change a value the chain hash covers, not the stored hash itself.
+/// Change a row's value in the stored text, not the stored state checksum.
 fn change_payload(text: &str) -> Vec<u8> {
     let needle = "\"world_time\":";
     let at = text
@@ -325,6 +331,146 @@ fn change_payload(text: &str) -> Vec<u8> {
     let mut bytes = text.as_bytes().to_vec();
     bytes[at] = if bytes[at] == b'9' { b'8' } else { b'9' };
     bytes
+}
+
+/// Replace the intents of the last round of the open bundle's last line with one `wait`, and keep
+/// the line's state checksum. The rows stay as they were, so only the line's text differs.
+#[when(expr = "the intents of the last line in the open bundle are changed")]
+fn the_intents_of_the_last_open_line_are_changed(world: &mut World) {
+    let bundle_path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
+        .unwrap_or_else(|| panic!("no open bundle"));
+    let lines = spookery_engine::testing::journal::read_bundle(&bundle_path);
+    let Some(spookery_engine::testing::journal::Line::Change(change)) = lines.last() else {
+        panic!("the last line is not a change line");
+    };
+    let round = change.rounds.last().unwrap_or_else(|| panic!("no round"));
+    let (state_rev, round_index) = (change.state_rev_after, round.round_index);
+    spookery_engine::testing::journal::edit_open_text(&bundle_path, |text| {
+        let last = text
+            .lines()
+            .last()
+            .unwrap_or_else(|| panic!("empty bundle"));
+        let mut line: Value = serde_json::from_str(last).unwrap_or_else(|err| panic!("{err}"));
+        let rounds = line["rounds"]
+            .as_array_mut()
+            .unwrap_or_else(|| panic!("{last}"));
+        let intent = serde_json::json!({
+            "id": "i1",
+            "round_index": round_index,
+            "actor": "rowan",
+            "source": "player",
+            "verb": "wait",
+            "target": {},
+            "args": {},
+            "rationale_code": ""
+        });
+        (rounds.last_mut().unwrap())["intents"] = Value::from(vec![intent]);
+        text.replacen(last, &line.to_string(), 1)
+    });
+    world.expected_stderr =
+        format!("state_rev {state_rev} round {round_index}: state_hash differed");
+}
+
+/// Remove the open bundle's second line, so the line after it is checked against the state
+/// checksum stored at that place.
+#[when(expr = "the second line of the open bundle is removed")]
+fn the_second_line_of_the_open_bundle_is_removed(world: &mut World) {
+    edit_open_lines(world, |lines| {
+        lines.remove(1);
+    });
+}
+
+#[when(expr = "the last two lines of the open bundle are swapped")]
+fn the_last_two_lines_of_the_open_bundle_are_swapped(world: &mut World) {
+    edit_open_lines(world, |lines| {
+        let len = lines.len();
+        lines.swap(len - 2, len - 1);
+    });
+}
+
+/// Edit the open bundle's three stored lines as `edit` says. The line now second reads as
+/// `state_rev` 2 and round 2 and reaches a save no line was committed with.
+fn edit_open_lines(world: &mut World, edit: impl FnOnce(&mut Vec<&str>)) {
+    let bundle_path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
+        .unwrap_or_else(|| panic!("no open bundle"));
+    spookery_engine::testing::journal::edit_open_text(&bundle_path, |text| {
+        let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+        assert_eq!(lines.len(), 3, "{text}");
+        edit(&mut lines);
+        lines.concat()
+    });
+    world.expected_stderr = "state_rev 2 round 2: state_hash differed".into();
+}
+
+#[when(regex = r"^the (first|middle) closed bundle is removed$")]
+fn a_closed_bundle_is_removed(world: &mut World, position: String) {
+    let at = if position == "first" { 0 } else { 1 };
+    let (_, bundle_path) = list_closed_bundles(world).swap_remove(at);
+    let lines = spookery_engine::testing::journal::read_bundle(&bundle_path);
+    let first = lines.first().unwrap_or_else(|| panic!("an empty bundle"));
+    world.expected_stderr = format!(
+        "state_rev {} missing: no journal line",
+        first.state_rev_after()
+    );
+    fs::remove_file(&bundle_path).unwrap();
+}
+
+/// Play the same world again in a fresh copy of the pack, where rowan travels to the street in
+/// round 3, and put that copy's second closed bundle in place of the pack's.
+#[when(expr = "the middle closed bundle is swapped for one from a copy where rowan travels")]
+fn the_middle_closed_bundle_is_swapped(world: &mut World) {
+    let pack = host::find_pack(world);
+    let rounds = spookery_engine::testing::journal::list_round_keys(pack);
+    assert_eq!(rounds.len(), 6, "the pack played 6 rounds: {rounds:?}");
+    let copy = crate::support::copy_pack("docks", "other-copy");
+    crate::support::set_pack_rounds(&copy, "checkpoint_every", 2);
+    let mut session = spookery_engine::testing::resume(&copy);
+    let nobody = spookery_engine::Presence::default();
+    let rowan = spookery_engine::Presence {
+        players: 1,
+        actors_present: vec!["rowan".into()],
+    };
+    for round_index in 1..=6 {
+        if round_index == 3 {
+            let queued =
+                session.queue_player_verb(&rowan, &"rowan".into(), "travel", Some("docks_street"));
+            queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        }
+        let presence = if round_index == 3 { &rowan } else { &nobody };
+        session
+            .play(presence)
+            .unwrap_or_else(|err| panic!("round: {err}"));
+    }
+    spookery_engine::startup::close(&mut session).unwrap_or_else(|err| panic!("close: {err}"));
+    drop(session);
+    let closed = list_closed_bundles(world);
+    let (bundle, bundle_path) = &closed[1];
+    let copy_bundle_path = copy.join("state/journal").join(bundle);
+    fs::copy(&copy_bundle_path, bundle_path).unwrap_or_else(|err| panic!("copy {bundle}: {err}"));
+    let _ = fs::remove_dir_all(&copy);
+    let lines = spookery_engine::testing::journal::read_bundle(&closed[2].1);
+    let next_checkpoint = lines.iter().find_map(|line| match line {
+        spookery_engine::testing::journal::Line::Checkpoint(checkpoint) => Some(checkpoint),
+        spookery_engine::testing::journal::Line::Change(_) => None,
+    });
+    let next_checkpoint =
+        next_checkpoint.unwrap_or_else(|| panic!("{} has no checkpoint", closed[2].0));
+    world.expected_stderr = format!(
+        "state_rev {} checkpoint {}: state hash differed",
+        next_checkpoint.state_rev, next_checkpoint.round_index
+    );
+}
+
+/// The closed bundles of the pack, in order. There are three.
+fn list_closed_bundles(world: &World) -> Vec<(String, std::path::PathBuf)> {
+    let bundles = spookery_engine::testing::journal::list_bundles(host::find_pack(world))
+        .unwrap_or_else(|err| panic!("{}", err.detail));
+    let closed: Vec<_> = bundles
+        .into_iter()
+        .filter(|(bundle, _)| bundle.ends_with(".gz"))
+        .collect();
+    assert_eq!(closed.len(), 3, "{closed:?}");
+    closed
 }
 
 #[when(expr = "every closed bundle is made unreadable")]
@@ -344,16 +490,6 @@ fn every_closed_bundle_is_made_unreadable(world: &mut World) {
 #[then(expr = "the session still opens")]
 fn the_session_still_opens(world: &mut World) {
     resume_as_writer(host::find_pack(world));
-}
-
-#[then(expr = "stderr names that bundle")]
-fn stderr_names_that_bundle(world: &mut World) {
-    assert!(
-        world.stderr.contains(world.expected_stderr.trim()),
-        "missing {}\n{}",
-        world.expected_stderr,
-        world.stderr
-    );
 }
 
 #[when(expr = "save.yaml is removed")]
