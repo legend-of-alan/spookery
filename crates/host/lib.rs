@@ -42,9 +42,6 @@ pub struct Config {
     pub mcp_addr: Option<SocketAddr>,
     pub first_message_timeout: Duration,
     pub out: Box<dyn Write + Send>,
-    /// The divergence the verification that opened the pack found. The host reports it on `out`
-    /// first, and not again.
-    pub resume_divergence: Option<spookery_engine::Divergence>,
 }
 
 impl Config {
@@ -54,7 +51,6 @@ impl Config {
             mcp_addr: None,
             first_message_timeout: limits::FIRST_MESSAGE_TIMEOUT,
             out: Box::new(io::sink()),
-            resume_divergence: None,
         }
     }
 }
@@ -95,11 +91,7 @@ pub async fn serve(
         ));
     }
     let mut host_task = tokio::task::spawn_blocking(move || {
-        let mut host = Host::new(session, wake_timer_restart_tx, config.out);
-        if let Some(divergence) = config.resume_divergence {
-            host.report_divergence(divergence);
-        }
-        host.run(rx)
+        Host::new(session, wake_timer_restart_tx, config.out).run(rx)
     });
     let done = tokio::select! {
         done = &mut host_task => done,

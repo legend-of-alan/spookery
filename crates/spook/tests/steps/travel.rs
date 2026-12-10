@@ -301,7 +301,7 @@ fn rowan_tries_the_new_path_and_walks(world: &mut World) {
         .to_string();
     let queued = session.queue_player_verb(&presence, &rowan, "travel", Some("docks_street"));
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    session.play(&presence, "").unwrap();
+    session.play(&presence).unwrap();
 }
 
 #[then(
@@ -409,8 +409,7 @@ fn rounds_never_shorten(_world: &mut World) {
         players: 1,
         actors_present: Vec::new(),
     };
-    let wall = one_pc_session.world().last_round_at.clone();
-    one_pc_session.play(&one_human, &wall).unwrap();
+    one_pc_session.play(&one_human).unwrap();
     drop(one_pc_session);
     let idle = copy_pack("docks", "idle-length");
     spookery_engine::testing::play_empty_round(&idle);

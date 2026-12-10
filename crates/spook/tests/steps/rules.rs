@@ -232,9 +232,11 @@ fn a_pc_at_ferry_dock_travels(world: &mut World) {
     session
         .queue_player_verb(&one_human, &"rowan".into(), "travel", Some("ferry_dock"))
         .unwrap_or_else(|err| panic!("travel {}", err.code.as_str()));
-    let last_round_at = session.world().last_round_at.clone();
     session
-        .commit_then_fast_forward(&one_human, &last_round_at)
+        .commit_then_fast_forward(
+            &one_human,
+            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
+        )
         .unwrap_or_else(|err| panic!("travel {err}"));
 }
 
@@ -344,20 +346,17 @@ fn count_3_idle_acts(now: &mut ecs::Writer<'_, Save>, actor_id: &entity::Id) {
 
 fn play_an_empty_round(pack: &Path) {
     let mut session = open(pack);
-    let last_round_at = session.world().last_round_at.clone();
-    session
-        .play(&Presence::default(), &last_round_at)
-        .unwrap_or_else(|err| {
-            panic!(
-                "empty round {}: {}",
-                err.as_str(),
-                spookery_engine::check::run(pack)
-                    .iter()
-                    .map(|diagnostic| diagnostic.to_string())
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
-        });
+    session.play(&Presence::default()).unwrap_or_else(|err| {
+        panic!(
+            "empty round {}: {}",
+            err.as_str(),
+            spookery_engine::check::run(pack)
+                .iter()
+                .map(|diagnostic| diagnostic.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    });
 }
 
 #[then(expr = "docks_shop lamp_oil increases by 4")]
@@ -400,9 +399,8 @@ fn a_round_with_rowan_present_runs(world: &mut World) {
         actors_present: vec!["rowan".into()],
     };
     let mut session = open(&pack);
-    let last_round_at = session.world().last_round_at.clone();
     session
-        .play(&rowan, &last_round_at)
+        .play(&rowan)
         .unwrap_or_else(|err| panic!("round with rowan present: {}", err.as_str()));
 }
 
@@ -495,9 +493,11 @@ fn harbormouse_attacks(world: &mut World) {
     session
         .queue_player_verb(&nobody, &"harbormouse".into(), "attack", Some("briar"))
         .unwrap_or_else(|err| panic!("attack {}", err.code.as_str()));
-    let last_round_at = session.world().last_round_at.clone();
     let outputs = session
-        .commit_then_fast_forward(&nobody, &last_round_at)
+        .commit_then_fast_forward(
+            &nobody,
+            spookery_engine::testing::DOCKS_LAST_ROUND_UNIX_SECS,
+        )
         .unwrap_or_else(|err| panic!("attack {err}"));
     let reports = outputs.into_iter().next().unwrap().reports;
     let rolled = reports.into_iter().find_map(|report| match report {
@@ -912,9 +912,8 @@ fn play_harbormouse_line(world: &mut World, line: &str) {
         world.refusals = refusal.code.as_str().to_string();
         return;
     }
-    let last_round_at = session.world().last_round_at.clone();
     let output = session
-        .play(&presence, &last_round_at)
+        .play(&presence)
         .unwrap_or_else(|err| panic!("{line}: {err}"));
     let texts = output.texts.into_iter();
     world.shown_texts = texts

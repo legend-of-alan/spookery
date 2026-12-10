@@ -29,9 +29,8 @@ fn a_session_plays_rounds_and_is_killed(world: &mut World, count: usize) {
 fn play_rounds(world: &World, count: usize) -> spookery_engine::Session {
     let mut session = spookery_engine::testing::resume(host::find_pack(world));
     for _ in 0..count {
-        let last_round_at = session.world().last_round_at.clone();
         session
-            .play(&spookery_engine::Presence::default(), &last_round_at)
+            .play(&spookery_engine::Presence::default())
             .unwrap_or_else(|err| panic!("round: {err}"));
     }
     session

@@ -20,9 +20,9 @@ use crate::verification::{rounds, stretch};
 use crate::Reason;
 
 /// Open the pack at the journal tip, then run the verification a crash missed, if one did. A failed
-/// verification is given back with the session. `save.yaml` stays the last checkpoint.
-pub fn resume(root: &Path, guard: PackGuard) -> Result<(Session, Option<Divergence>), Reason> {
-    let session = load_tip(root, &guard)?.with_lock(guard);
+/// verification is kept as the session's divergence. `save.yaml` stays the last checkpoint.
+pub fn resume(root: &Path, guard: PackGuard) -> Result<Session, Reason> {
+    let mut session = load_tip(root, &guard)?.with_lock(guard);
     let world = session.world();
     tracing::info!(
         pack_rev = world.pack_rev.as_str(),
@@ -31,13 +31,13 @@ pub fn resume(root: &Path, guard: PackGuard) -> Result<(Session, Option<Divergen
         world_time = world.world_time,
         "pack opened"
     );
-    let divergence = run_verification(&session)?;
-    Ok((session, divergence))
+    run_verification(&mut session)?;
+    Ok(session)
 }
 
 /// Close `session`: commit its pending line, then run the verification of the lines past the last
-/// verified one, if the pack files still hash to the tip's `pack_rev`. A failed verification is
-/// given back, and the session stays usable.
+/// verified one, if the pack files still hash to the tip's `pack_rev`. A divergence other than
+/// the session's kept one is given back, and the session stays usable.
 pub fn close(session: &mut Session) -> Result<Option<Divergence>, Reason> {
     session.commit_pending()?;
     run_verification(session)
@@ -52,7 +52,7 @@ pub fn close(session: &mut Session) -> Result<Option<Divergence>, Reason> {
 /// ```compile_fail
 /// # let root = std::path::Path::new("pack");
 /// let presence = spookery_engine::Presence::default();
-/// spookery_engine::peek(root).unwrap().play(&presence, "");
+/// spookery_engine::peek(root).unwrap().play(&presence);
 /// ```
 pub fn peek(root: &Path) -> Result<Session<()>, Reason> {
     let _read = lock::take_read(root)?;
@@ -67,12 +67,17 @@ pub fn peek_digest(root: &Path) -> Result<String, Reason> {
 }
 
 /// Run the verification of `session`'s committed lines past the last verified one on this thread,
-/// and record it. A pass writes `verified_ref.json`, and a divergence is given back. Nothing runs
-/// when there is nothing to verify, or the pack files no longer hash to the tip's `pack_rev`.
-pub fn run_verification(session: &Session) -> Result<Option<Divergence>, Reason> {
+/// and record it. A pass writes `verified_ref.json`, and a divergence other than the session's kept
+/// one is given back. Nothing runs when there is nothing to verify, or the pack files no longer
+/// hash to the tip's `pack_rev`.
+pub fn run_verification(session: &mut Session) -> Result<Option<Divergence>, Reason> {
     let world = session.world();
-    let root = session.root();
-    match stretch::build_verification(root, &world.pack_rev, world.state_rev, session.defs())? {
+    match stretch::build_verification(
+        session.root(),
+        &world.pack_rev,
+        world.state_rev,
+        session.defs(),
+    )? {
         Some(verification) => session.record_verification(verification.run()),
         None => Ok(None),
     }

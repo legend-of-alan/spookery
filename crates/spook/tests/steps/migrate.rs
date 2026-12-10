@@ -21,7 +21,7 @@ fn read_state_files(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 }
 
 fn read_docks_pack_rev() -> String {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/packs/docks");
+    let root = spookery_engine::testing::build_pack_dir("docks");
     spookery_engine::loader::hash(&root).unwrap()
 }
 
@@ -355,8 +355,7 @@ fn harbormouse_walks_to(world: &mut World, place_id: String) {
     let queued = session.queue_player_verb(&presence, &harbormouse, "travel", Some(&place_id));
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
     for _ in 0..10 {
-        let wall = session.world().last_round_at.clone();
-        session.play(&presence, &wall).unwrap();
+        session.play(&presence).unwrap();
         if read_position_text(session.world(), "harbormouse") == place_id {
             return;
         }

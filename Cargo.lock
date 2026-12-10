@@ -3175,6 +3175,7 @@ name = "spookery-engine"
 version = "0.0.0"
 dependencies = [
  "blake2",
+ "chrono",
  "cucumber",
  "flate2",
  "proptest",
@@ -3194,7 +3195,6 @@ name = "spookery-host"
 version = "0.0.0"
 dependencies = [
  "axum",
- "chrono",
  "futures-core",
  "futures-util",
  "rmcp",

@@ -12,6 +12,15 @@ Feature: The host runs verification
     When spook run stops and starts again
     Then the host says verification failed at round 1
 
+  Scenario: A different divergence found when spook run stops is reported after the one found when it opened the pack
+    Given a docks session with checkpoint_every set to 2 and "rowan" claimed
+    And "rowan" has waited once
+    When round 1's intents are taken out of its line
+    And spook run stops and starts again
+    Then the host says verification failed at round 1
+    When what round 1 showed is changed in its line
+    Then spook run stops having said two different divergences at round 1
+
   Scenario: Stopping spook run commits the rounds its journal line had not yet written
     Given a docks session with commit_every set to 3 and "rowan" claimed
     When "rowan" waits 4 times, each round printed

@@ -372,7 +372,7 @@ mod tests {
         let bundle_bytes = fs::read(&bundle_path).unwrap();
 
         durability::injected_fault::arm(&bundle_path);
-        let played = session.play(&crate::Presence::default(), "");
+        let played = session.play(&crate::Presence::default());
         assert_eq!(played.err(), Some(crate::Reason::StoreIo));
         assert_eq!(session.world().state_rev, state_rev);
         assert_eq!(fs::read(&bundle_path).unwrap(), bundle_bytes);

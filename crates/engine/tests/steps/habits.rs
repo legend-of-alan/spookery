@@ -95,11 +95,11 @@ fn create_bare_pack(
     (pack_id, title): (&str, &str),
     (place_id, place_name): (&str, &str),
     cast_files: &[(String, String)],
+    last_round_at: &str,
 ) -> PathBuf {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let pack = support::create_fresh_dir(pack_id);
     let _ = fs::remove_dir_all(&pack);
-    let rules_dir = manifest_dir.join("../../tests/packs/docks/rules");
+    let rules_dir = support::build_pack_dir("docks").join("rules");
     write_text(
         &pack.join("pack.yaml"),
         &format!("schema: pack\nid: {pack_id}\ntitle: {title}\nsystem: {pack_id}\n"),
@@ -129,7 +129,7 @@ rules_rev: {rules_rev}
 state_rev: 0
 round_index: 0
 world_time: 0
-last_round_at: \"2026-01-01T00:00:00Z\"
+last_round_at: \"{last_round_at}\"
 "
     );
     let save = spookery_engine::parse_save(&save).unwrap_or_else(|err| panic!("save: {err:?}"));
@@ -195,9 +195,8 @@ fn rowan_stands_with_mira(world: &mut World) {
         set_position(writer, "mira", "docks_shop");
     });
     let mut session = resume(&pack);
-    let last_round_at = session.world().last_round_at.clone();
     session
-        .play(&build_rowan_presence(), &last_round_at)
+        .play(&build_rowan_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
     drop(session);
     world.pack = Some(pack);
@@ -209,11 +208,8 @@ fn the_gm_queues_miras_restock(world: &mut World) {
         set_position(writer, "mira", "docks_shop");
     });
     let mut session = resume(&pack);
-    let last_round_at = session.world().last_round_at.clone();
     queue_gm_intent(&mut session, "gm-1", "mira", "restock_lamp_oil");
-    session
-        .play(&build_rowan_presence(), &last_round_at)
-        .unwrap();
+    session.play(&build_rowan_presence()).unwrap();
     drop(session);
     world.pack = Some(pack);
 }
@@ -277,9 +273,8 @@ fn the_gm_intent_is_not_queued(world: &mut World) {
 #[when(expr = "the round plays")]
 fn the_round_plays(world: &mut World) {
     let mut session = world.writer.take().expect("a writer").session;
-    let last_round_at = session.world().last_round_at.clone();
     let output = session
-        .play(&build_rowan_presence(), &last_round_at)
+        .play(&build_rowan_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
     world.refusals = list_refusals(&output.reports);
 }
@@ -314,16 +309,13 @@ fn the_gm_queues_the_door_note(world: &mut World) {
         write_save(&pack, &ecs_world);
     }
     let mut session = resume(&pack);
-    let last_round_at = session.world().last_round_at.clone();
     for (intent_id, actor_id, verb_id) in [
         ("gm-1", "bram", "wait"),
         ("gm-2", "mira", "leave_door_note"),
     ] {
         queue_gm_intent(&mut session, intent_id, actor_id, verb_id);
     }
-    session
-        .play(&build_rowan_presence(), &last_round_at)
-        .unwrap();
+    session.play(&build_rowan_presence()).unwrap();
     drop(session);
     world.pack = Some(pack);
 }
@@ -365,7 +357,12 @@ rules:
             (actor_id, text)
         })
         .collect();
-    let pack = create_bare_pack(("crowd", "Crowd"), ("yard", "Yard"), &cast_files);
+    let pack = create_bare_pack(
+        ("crowd", "Crowd"),
+        ("yard", "Yard"),
+        &cast_files,
+        "2026-01-01T00:00:00Z",
+    );
     play_empty_round(&pack);
     world.pack = Some(pack);
 }
@@ -458,10 +455,9 @@ fn the_wait_lands_and_mira_leaves_no_note(world: &mut World) {
     );
 }
 
-/// `idle_hours` of catch-up on a bare pack with Rowan alone at a gate.
-fn play_idle_for(world: &mut World, idle_hours: u64) {
-    let rowan = "\
----
+#[given(expr = "a bare pack whose last round was at {string}")]
+fn a_bare_pack_whose_last_round_was_at(world: &mut World, last_round_at: String) {
+    let rowan = "---
 schema: cast
 id: rowan
 control_type: pc
@@ -471,25 +467,29 @@ name: Rowan
 Rowan.
 ";
     let cast_files = [("rowan".to_string(), rowan.to_string())];
-    let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files);
+    let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files, &last_round_at);
     world.pack_files_before = read_files(&pack);
-    let mut session = resume(&pack);
-    let last_round_at = session.world().last_round_at.clone();
-    session
-        .play_idle(&last_round_at, idle_hours)
-        .unwrap_or_else(|err| panic!("catch-up: {err}"));
-    drop(session);
     world.pack = Some(pack);
 }
 
-#[when(expr = "seventy-two hours of catch-up run")]
-fn seventy_two_hours_of_catch_up_run(world: &mut World) {
-    play_idle_for(world, 72);
+#[when(expr = "the session wakes at {string}")]
+fn the_session_wakes_at(world: &mut World, timestamp_utc: String) {
+    let now = chrono::DateTime::parse_from_rfc3339(&timestamp_utc)
+        .unwrap_or_else(|err| panic!("{timestamp_utc}: {err}"));
+    let now_unix_secs = u64::try_from(now.timestamp()).unwrap();
+    resume(world.pack())
+        .play_if_due(now_unix_secs)
+        .unwrap_or_else(|err| panic!("catch-up: {err}"));
 }
 
-#[when(expr = "one hour of catch-up runs")]
-fn one_hour_of_catch_up(world: &mut World) {
-    play_idle_for(world, 1);
+#[then(expr = "a wake at {string} is refused {word}")]
+fn a_wake_is_refused(world: &mut World, timestamp_utc: String, code: String) {
+    let now = chrono::DateTime::parse_from_rfc3339(&timestamp_utc).unwrap();
+    let refusal = resume(world.pack()).play_if_due(u64::try_from(now.timestamp()).unwrap());
+    assert_eq!(
+        refusal.err().map(|reason| reason.as_str()),
+        Some(code.as_str())
+    );
 }
 
 #[then(expr = "the save is at round {int} and state_rev {int}, with world_time {int}")]
@@ -501,8 +501,8 @@ fn the_save_is_at_round(world: &mut World, round_index: u64, state_rev: u64, wor
     assert_eq!(ecs_world.world_time, world_time);
 }
 
-#[then(expr = "last_round_at is still {string}")]
-fn last_round_at_is_still(world: &mut World, last_round_at: String) {
+#[then(expr = "last_round_at is {string}")]
+fn last_round_at_is(world: &mut World, last_round_at: String) {
     let session = spookery_engine::peek(world.pack()).unwrap_or_else(|err| panic!("peek: {err}"));
     assert_eq!(session.world().last_round_at, last_round_at);
 }

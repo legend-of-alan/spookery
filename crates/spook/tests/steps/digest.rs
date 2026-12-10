@@ -130,6 +130,25 @@ fn the_host_has_said_once_that_verification_failed(world: &mut World, round_inde
 
 #[then(expr = "spook run stops having said once that verification failed at round {int}")]
 fn spook_run_stops_having_said_once(world: &mut World, round_index: u64) {
+    let stdout = stop_and_read_stdout(world);
+    let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
+    assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
+}
+
+#[then(expr = "spook run stops having said two different divergences at round {int}")]
+fn spook_run_stops_having_said_two_different_divergences(world: &mut World, round_index: u64) {
+    let stdout = stop_and_read_stdout(world);
+    let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
+    let divergence_lines: Vec<&str> = stdout
+        .lines()
+        .filter(|line| line.starts_with(&want))
+        .collect();
+    assert_eq!(divergence_lines.len(), 2, "{stdout}");
+    assert_ne!(divergence_lines[0], divergence_lines[1], "{stdout}");
+}
+
+/// Stop the live spook run, and read everything it printed on stdout.
+fn stop_and_read_stdout(world: &mut World) -> String {
     let process = host::find_live_mut(world).process.as_mut();
     let process = process.unwrap_or_else(|| panic!("spook run is not running"));
     let (stdout, drains) = (process.stdout.clone(), std::mem::take(&mut process.drains));
@@ -137,9 +156,7 @@ fn spook_run_stops_having_said_once(world: &mut World, round_index: u64) {
     for drain in drains {
         let _ = drain.join();
     }
-    let want = format!("verification failed: state_rev {round_index} round {round_index}: ");
-    let stdout = support::read_text(&stdout);
-    assert_eq!(stdout.matches(&want).count(), 1, "{stdout}");
+    support::read_text(&stdout)
 }
 
 #[when(expr = "{string} waits {int} times, each round printed")]

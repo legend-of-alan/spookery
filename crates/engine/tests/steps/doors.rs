@@ -13,7 +13,7 @@ use crate::World;
 fn play_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
-    let (mut session, _) =
+    let mut session =
         spookery_engine::startup::resume(&pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
     let round = session.world().round_index + 1;
     let intent = spookery_protocol::QueueArgs {
@@ -30,9 +30,8 @@ fn play_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
             panic!("the GM chose the id")
         })
         .unwrap_or_else(|code| panic!("queue: {code}"));
-    let last_round_at = session.world().last_round_at.clone();
     let output = session
-        .play(&crate::build_rowan_presence(), &last_round_at)
+        .play(&crate::build_rowan_presence())
         .unwrap_or_else(|err| panic!("play: {err}"));
     world.summary_lines = output.changed_keys;
 }
@@ -205,7 +204,7 @@ fn a_rule_locks_the_door(world: &mut World) {
 #[then(expr = "the GM's travel for Aldric up the stairs is refused NO_EXIT at once")]
 fn the_door_refuses_aldric(world: &mut World) {
     let lock = spookery_engine::lock::take(world.pack()).unwrap();
-    let (mut session, _) = spookery_engine::startup::resume(world.pack(), lock).unwrap();
+    let mut session = spookery_engine::startup::resume(world.pack(), lock).unwrap();
     let intent = spookery_protocol::QueueArgs {
         id: Some("aldric-stairs".to_string()),
         round_index: None,

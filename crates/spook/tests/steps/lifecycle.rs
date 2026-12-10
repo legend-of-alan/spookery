@@ -23,9 +23,8 @@ fn build_presence() -> Presence {
 }
 
 fn play(session: &mut spookery_engine::Session) -> spookery_engine::round::Output {
-    let last_round_at = session.world().last_round_at.clone();
     session
-        .play(&build_presence(), &last_round_at)
+        .play(&build_presence())
         .unwrap_or_else(|err| panic!("round: {err}"))
 }
 

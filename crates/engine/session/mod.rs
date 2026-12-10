@@ -36,12 +36,14 @@ use crate::Reason;
 use spookery_protocol::QueuedVerb;
 
 /// An open pack: its root, its `game::Instance`, the queued intents, the journal line it has not
-/// committed yet, and the pack lock `Lock`, which is `()` for a session that only reads.
+/// committed yet, the divergence it last gave back, and the pack lock `Lock`, which is `()` for a
+/// session that only reads.
 pub struct Session<Lock = PackGuard> {
     root: PathBuf,
     instance: game::Instance,
     queue: Vec<Intent>,
     pending: line::Pending,
+    divergence: Option<Divergence>,
     lock: Lock,
 }
 
@@ -58,14 +60,19 @@ impl Session {
         writer::commit_pending(&self.root, world, &mut self.pending, &write_guard)
     }
 
-    /// Record a verification that has run. One that passed writes `verified_ref.json`, and
-    /// one that failed leaves it and gives back what it did not reproduce.
+    /// Record a verification that has run. One that passed writes `verified_ref.json`. One that
+    /// failed leaves it, keeps what it did not reproduce, and gives that back unless it equals the
+    /// divergence kept before.
     pub(crate) fn record_verification(
-        &self,
+        &mut self,
         verdict: rounds::Verdict,
     ) -> Result<Option<Divergence>, Reason> {
-        if verdict.divergence.is_some() {
-            return Ok(verdict.divergence);
+        if let Some(divergence) = verdict.divergence {
+            if self.divergence.as_ref() == Some(&divergence) {
+                return Ok(None);
+            }
+            self.divergence = Some(divergence.clone());
+            return Ok(Some(divergence));
         }
         let write_guard = store::lock::take_write(&self.root, &self.lock)?;
         writer::write_verified_ref(&self.root, &verdict.reached_ref, &write_guard)?;
@@ -81,6 +88,12 @@ impl Session {
 impl<Lock> Session<Lock> {
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The divergence a verification of this session last gave back, kept for as long as the
+    /// session is open. `None` until one fails.
+    pub fn divergence(&self) -> Option<&Divergence> {
+        self.divergence.as_ref()
     }
 
     pub fn defs(&self) -> &Arc<PackDefs> {
@@ -324,6 +337,7 @@ impl Session<()> {
             pending: line::Pending::new(&save)?,
             instance: game::Instance::new(save, defs),
             queue: Vec::new(),
+            divergence: None,
             lock: (),
         })
     }
@@ -335,6 +349,7 @@ impl Session<()> {
             instance: self.instance,
             queue: self.queue,
             pending: self.pending,
+            divergence: self.divergence,
             lock,
         }
     }
