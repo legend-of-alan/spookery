@@ -21,6 +21,13 @@ Feature: The host runs verification
     When what round 1 showed is changed in its line
     Then spook run stops having said two different divergences at round 1
 
+  Scenario: spook run --trim-after trims the journal, and the host's verification passes over what is kept
+    Given a docks session with checkpoint_every set to 2, spook run given "--trim-after 1", and "rowan" claimed
+    When "rowan" waits 4 times, each round printed
+    And the operator stops spook run
+    Then the journal holds rounds 3 to 4 in 1 closed bundles and no open bundle
+    And verification has passed through round 4
+
   Scenario: Stopping spook run commits the rounds its journal line had not yet written
     Given a docks session with commit_every set to 3 and "rowan" claimed
     When "rowan" waits 4 times, each round printed

@@ -74,6 +74,12 @@ fn stderr_shows_usage(world: &mut World) {
     assert_ne!(world.stderr.trim(), "NOT_IN_SPEC", "{}", world.stderr);
 }
 
+#[then(expr = "stderr shows the invalid value {word}")]
+fn stderr_shows_the_invalid_value(world: &mut World, value: String) {
+    let invalid = format!("invalid value '{value}'");
+    assert!(world.stderr.contains(&invalid), "{}", world.stderr);
+}
+
 #[then(expr = "stdout names the default loopback address")]
 fn stdout_names_the_default_loopback_address(world: &mut World) {
     assert!(world.stdout.contains("127.0.0.1:9737"), "{}", world.stdout);

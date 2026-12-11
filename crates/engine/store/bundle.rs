@@ -1,8 +1,9 @@
 //! Append-only journal bundles. A bundle is one file per checkpoint interval, its bytes as
 //! `journal::compression` stores them. A closed bundle is never appended to again.
 //!
-//! `journal/base.yaml` is the base, written the first time a
-//! checkpoint replaces `save.yaml`. Before that, `save.yaml` is still the base.
+//! `journal/base.yaml` is the base, written the first time a checkpoint replaces `save.yaml`, and
+//! rewritten by a trim with the checkpoint that ended the last bundle it removes. Before that,
+//! `save.yaml` is still the base.
 
 pub(crate) mod refs;
 pub(crate) mod tip;
@@ -12,6 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::hash::compute_blake2s_tagged;
+use crate::store::durability::refuse_io;
 use crate::store::journal;
 use crate::store::journal::encoding::{self, DecodeError};
 use crate::store::journal::line;
@@ -22,12 +24,38 @@ use crate::Reason;
 pub(crate) const OPEN: &str = ".frames";
 pub(crate) const CLOSED: &str = ".jsonl.gz";
 
+pub(crate) const JOURNAL_DIR: &str = "state/journal";
 pub(crate) const BASE_FILE: &str = "state/journal/base.yaml";
+
+pub(crate) const CHECKPOINTS_DIR: &str = "state/checkpoints";
+const CHECKPOINT_SUFFIX: &str = ".yaml";
 
 /// The file a checkpoint at `state_rev` writes.
 pub(crate) fn build_checkpoint_path(pack: &Path, state_rev: u64) -> PathBuf {
-    pack.join("state/checkpoints")
-        .join(format!("{state_rev}.yaml"))
+    pack.join(CHECKPOINTS_DIR)
+        .join(format!("{state_rev}{CHECKPOINT_SUFFIX}"))
+}
+
+/// Each checkpoint file under `state/checkpoints`, with the `state_rev` its name gives. Other
+/// files there are left out.
+pub(crate) fn list_checkpoints(pack: &Path) -> Result<Vec<(u64, PathBuf)>, Reason> {
+    let checkpoints_dir = pack.join(CHECKPOINTS_DIR);
+    if !checkpoints_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut checkpoints = Vec::new();
+    for entry in fs::read_dir(&checkpoints_dir).map_err(refuse_io)? {
+        let entry = entry.map_err(refuse_io)?;
+        let file_name = entry.file_name();
+        let state_rev = (file_name.to_str())
+            .and_then(|file_name| file_name.strip_suffix(CHECKPOINT_SUFFIX))
+            .filter(|digits| digits.chars().all(|ch| ch.is_ascii_digit()))
+            .and_then(|digits| digits.parse().ok());
+        if let Some(state_rev) = state_rev {
+            checkpoints.push((state_rev, entry.path()));
+        }
+    }
+    Ok(checkpoints)
 }
 
 /// The bytes of the base the journal starts from, the file `find_base` names.
@@ -36,7 +64,7 @@ pub(crate) fn read_base(pack: &Path) -> Result<Vec<u8>, Reason> {
 }
 
 /// The file the journal starts from, relative to `pack`: `journal/base.yaml`, or `save.yaml`
-/// before the first checkpoint writes it.
+/// before the first checkpoint writes it. A trim rewrites `journal/base.yaml`.
 fn find_base(pack: &Path) -> &'static str {
     if pack.join(BASE_FILE).exists() {
         BASE_FILE
@@ -250,14 +278,14 @@ pub(crate) fn build_next_path(pack: &Path) -> PathBuf {
 /// The path of the open bundle with index `index`. The file may not exist yet.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn build_open_path(pack: &Path, index: u32) -> PathBuf {
-    pack.join("state/journal")
+    pack.join(JOURNAL_DIR)
         .join(format!("bundle-{index:04}{OPEN}"))
 }
 
 /// The bundles under `state/journal`, in index order, a closed one over an open one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn list(pack: &Path) -> Result<Vec<(String, PathBuf)>, journal::Error> {
-    let journal_dir = pack.join("state/journal");
+    let journal_dir = pack.join(JOURNAL_DIR);
     if !journal_dir.is_dir() {
         return Ok(Vec::new());
     }

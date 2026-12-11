@@ -2,6 +2,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
+use std::num::NonZeroU64;
 use std::path::Path;
 
 use crate::game::ecs;
@@ -15,6 +16,7 @@ use crate::store::journal;
 use crate::store::journal::line;
 use crate::store::lock_guard::WriteGuard;
 use crate::store::recovery::close_checkpointed;
+use crate::store::retention;
 use crate::store::save;
 use crate::Reason;
 
@@ -31,7 +33,8 @@ pub struct Outcome {
 
 /// Commit the round `world` has just played, as `round`, to the pack at `root` under
 /// `write_guard`: add it to `pending`, then commit `pending`'s line when it holds `commit_every`
-/// rounds or a checkpoint is due, and end that checkpoint. An `Err` takes the round off `pending`
+/// rounds or a checkpoint is due, and end that checkpoint, trimming whole bundles while at least
+/// the last `trim_after` rounds stay, when it is set. An `Err` takes the round off `pending`
 /// and leaves the journal's lines as they were, unless the disk also refuses to cut a failed
 /// append back or to flush the cut. Call it before `accept`: the line reads the round's rows from
 /// the stores' histories.
@@ -41,6 +44,7 @@ pub(crate) fn commit_round(
     world: &mut ecs::Writer<'_, Save>,
     round: line::Round,
     pending: &mut line::Pending,
+    trim_after: Option<NonZeroU64>,
     write_guard: &WriteGuard,
 ) -> Result<Outcome, Reason> {
     let started = std::time::Instant::now();
@@ -48,7 +52,7 @@ pub(crate) fn commit_round(
     let due = is_checkpoint_due(defs.checkpoint_every, world.round_index);
     let is_full = pending.rounds().len() as u64 >= defs.commit_every;
     let journal_path = if due || is_full {
-        let committed = commit_line(root, world, pending, due, write_guard);
+        let committed = commit_line(root, world, pending, due, trim_after, write_guard);
         Some(committed.inspect_err(|_| pending.pop())?)
     } else {
         None
@@ -81,19 +85,21 @@ pub(crate) fn commit_pending(
     if pending.rounds().is_empty() {
         return Ok(());
     }
-    commit_line(root, world, pending, false, write_guard)?;
+    commit_line(root, world, pending, false, None, write_guard)?;
     tracing::info!(state_rev = world.state_rev, "pending line committed");
     Ok(())
 }
 
 /// Commit `pending`'s line for `world`, which has played every round of it, then, when
-/// `checkpoint` is set, a checkpoint of `world` and its save. Returns the bundle the line went to.
+/// `checkpoint` is set, a checkpoint of `world` and its save, then a trim of whole bundles while at
+/// least the last `trim_after` rounds stay, when that is set. Returns the bundle the line went to.
 /// `pending` starts the next line only once the line is appended.
 fn commit_line(
     root: &Path,
     world: &ecs::World<Save>,
     pending: &mut line::Pending,
     checkpoint: bool,
+    trim_after: Option<NonZeroU64>,
     write_guard: &WriteGuard,
 ) -> Result<String, Reason> {
     warn_if_left_open(close_checkpointed(root, write_guard));
@@ -125,6 +131,9 @@ fn commit_line(
             .and_then(|()| close_checkpointed(root, write_guard));
         if warn_if_left_open(end_result) {
             journal_path = journal_path.replace(store::bundle::OPEN, store::bundle::CLOSED);
+            if let Some(trim_after) = trim_after {
+                warn_if_untrimmed(retention::trim(root, trim_after, write_guard));
+            }
         }
     }
     Ok(journal_path)
@@ -257,6 +266,14 @@ fn warn_if_left_open(closed: Result<(), Reason>) -> bool {
         tracing::warn!(code = %code, "a checkpointed journal bundle stays open until the next commit");
     }
     closed.is_ok()
+}
+
+/// Log the trim's error at `warn`. A failed trim leaves the journal untrimmed, and the next
+/// checkpoint trims again.
+fn warn_if_untrimmed(trimmed: Result<(), Reason>) {
+    if let Err(code) = trimmed {
+        tracing::warn!(code = %code, "the journal stays untrimmed until the next checkpoint");
+    }
 }
 
 /// Write `save.yaml` and the checkpoint file for a checkpoint that is already in the

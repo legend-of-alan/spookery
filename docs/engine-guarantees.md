@@ -82,7 +82,10 @@ checkpoint, taken every `checkpoint_every` rounds (100 when the pack omits it;
 the scenario "A pack that does not set checkpoint_every checkpoints every 100
 rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` pins it). Between
 checkpoints the current state is the journal replayed from that checkpoint. A
-missing `save.yaml` is rebuilt from the bundles. History is not deleted.
+missing `save.yaml` is rebuilt from the bundles. History is not deleted,
+unless the host sets `--trim-after N`: then each checkpoint deletes whole
+closed bundles, oldest first, while the closed bundles left hold at least N
+rounds, and makes the checkpoint that ended the last one deleted the base.
 Bundles live in `state/journal/` as `bundle-NNNN.frames` and
 `bundle-NNNN.jsonl.gz`, and checkpoint files in `state/checkpoints/`.
 Replay starts from the base save, `state/journal/base.yaml`. The newest
@@ -97,7 +100,7 @@ presence value the reader can work out from the line before is left out. A line 
 `commit_every` rounds (1 when the pack omits it), and a session also commits
 its line when it closes. Replay puts each line's rows in and checks the state
 checksum of each line in the open bundle. It runs no rule, so a journal replays under any pack files.
-Full verification (`spook verify`) replays the journal once from round 0 and
+Full verification (`spook verify`) replays the journal once from the base and
 checks every closed bundle's checkpoint file against its checkpoint record. Quick
 verification (`spook verify --quick`)
 checks that no line is missing and replays only the latest bundle from the
@@ -111,7 +114,7 @@ edit that changes no row, such as an edited intent, fails only when verify plays
 that round again, so not in a stretch the current pack no longer plays. An edit in the open bundle names the
 `state_rev` and round whose check it breaks, and the bundle. A journal nobody
 edited passes verify. Verify leaves the pack
-unchanged.
+unchanged, apart from an empty lock file, and a commit waits while it reads.
 
 Verification also plays the rounds again under the pack files and compares
 the hash of what each round showed and each line's rows with the journal. That covers the

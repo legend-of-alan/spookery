@@ -9,6 +9,7 @@ use crate::loader;
 use crate::store::bundle;
 use crate::store::journal::divergence::{self, Divergence};
 use crate::store::journal::line;
+use crate::store::lock;
 use crate::store::save;
 use crate::verification::{self, rounds, stretch};
 use crate::Reason;
@@ -16,7 +17,7 @@ use crate::Reason;
 /// Read the journal, put its rows in from the base, and check every line, the checkpoints and
 /// `state/save.yaml`. Then, when the pack files hash to the tip's `pack_rev`, play every round
 /// since the last line that moved it again. A pack with neither a save nor a base is refused
-/// `NOT_IN_SPEC`, with or without `from`.
+/// `NOT_IN_SPEC`, with or without `from`. It holds the read lock, so a commit waits for it.
 pub fn run(pack: &Path, from: Option<&Path>) -> Result<verification::Report, divergence::Error> {
     if !pack.join("pack.yaml").is_file() {
         return Err(divergence::Error::Reason(Reason::NotInSpec));
@@ -24,6 +25,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<verification::Report, div
     if !pack.join(save::FILE).exists() && !pack.join(bundle::BASE_FILE).exists() {
         return Err(divergence::Error::Reason(Reason::NotInSpec));
     }
+    let _read_guard = lock::take_read(pack)?;
     let base = bundle::read_base(pack)?;
     let bundles = bundle::read_lines_by_file(pack)?;
     let lines = bundle::flatten(bundles.clone());
@@ -67,7 +69,9 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<verification::Report, div
 }
 
 /// Check that no line is missing, then replay the latest bundle from the checkpoint it starts at.
+/// It holds the read lock, so a commit waits for it.
 pub fn run_quick(pack: &Path) -> Result<verification::Report, divergence::Error> {
+    let _read_guard = lock::take_read(pack)?;
     let base = bundle::read_base(pack)?;
     let bundles = bundle::read_lines_by_file(pack)?;
     let lines = bundle::flatten(bundles.clone());
@@ -124,7 +128,7 @@ pub(crate) fn read_unverified_rounds(
     let pack_rev = loader::hash(pack)?;
     Ok(stretch::find_unverified_rounds(
         lines,
-        &base.pack_rev,
+        &base,
         verified_ref.as_ref(),
         &pack_rev,
     ))

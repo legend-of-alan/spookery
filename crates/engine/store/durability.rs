@@ -1,4 +1,4 @@
-//! Flush a file or a directory, and rename into place.
+//! Flush a file or a directory, rename into place, and delete a file.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -85,8 +85,17 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
     std::fs::rename(from, to).map_err(refuse_io)
 }
 
-/// Test-only. The next fsync of an armed path returns a store IO error, once. Armed paths are
-/// shared by every thread.
+/// Delete the file at `path`. The caller flushes its directory.
+pub(crate) fn remove_file(path: &Path) -> Result<(), Reason> {
+    #[cfg(feature = "testing")]
+    if injected_fault::take(path) {
+        return Err(Reason::StoreIo);
+    }
+    fs::remove_file(path).map_err(refuse_io)
+}
+
+/// Test-only. The next fsync or delete of an armed path returns a store IO error, once. Armed
+/// paths are shared by every thread.
 #[cfg(feature = "testing")]
 pub(crate) mod injected_fault {
     use std::path::{Path, PathBuf};
@@ -94,9 +103,18 @@ pub(crate) mod injected_fault {
 
     static ARMED_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-    /// Fail the next fsync of the file at `path`, and only that one.
+    /// Fail the next fsync or delete of the file at `path`, and only that one.
     pub fn arm(path: &Path) {
         ARMED_PATHS.lock().unwrap().push(path.to_path_buf());
+    }
+
+    /// Whether a fault armed for `path` has not failed an fsync or delete yet.
+    pub fn is_armed(path: &Path) -> bool {
+        ARMED_PATHS
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|armed_path| armed_path == path)
     }
 
     pub(crate) fn take(path: &Path) -> bool {

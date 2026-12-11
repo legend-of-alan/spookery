@@ -34,6 +34,9 @@ mod save;
 #[path = "steps/replay.rs"]
 mod replay;
 
+#[path = "steps/retention.rs"]
+mod retention;
+
 #[path = "steps/rules.rs"]
 mod rules;
 

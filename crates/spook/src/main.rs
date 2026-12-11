@@ -29,6 +29,16 @@ struct Cli {
     command: Command,
 }
 
+/// The `--trim-after` flag of `spook run` and `spook round`.
+#[cfg(feature = "host")]
+#[derive(clap::Args)]
+struct JournalTrim {
+    /// Keep at least the last ROUNDS rounds in the journal, and delete older whole bundles at
+    /// each checkpoint. Without it every round is kept.
+    #[arg(long = "trim-after", value_name = "ROUNDS")]
+    trim_after: Option<std::num::NonZeroU64>,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Listen for players and the GM.
@@ -41,6 +51,8 @@ enum Command {
         /// MCP endpoint address. Defaults to the game port plus one. Port 0 lets the OS choose.
         #[arg(long = "mcp-addr", value_name = "127.0.0.1:<port>")]
         mcp_addr: Option<String>,
+        #[command(flatten)]
+        journal_trim: JournalTrim,
     },
     /// Play a PC. At a terminal it opens the game window. Piped, it prints lines.
     #[cfg(feature = "client")]
@@ -68,6 +80,8 @@ enum Command {
     Round {
         /// Pack directory.
         pack: PathBuf,
+        #[command(flatten)]
+        journal_trim: JournalTrim,
     },
     /// Print the host digest.
     #[cfg(feature = "host")]
@@ -153,11 +167,16 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
     let log_path = start_logging(&cli.command)?;
     match cli.command {
         #[cfg(feature = "host")]
-        Command::Run { pack, mcp_addr } => {
+        Command::Run {
+            pack,
+            mcp_addr,
+            journal_trim,
+        } => {
             let mcp_addr = parse_mcp_addr(mcp_addr)?;
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
-            let session =
+            let mut session =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
+            session.set_trim_after(journal_trim.trim_after);
             if let Some(path) = &log_path {
                 eprintln!("logging to {}", path.display());
             }
@@ -210,10 +229,11 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 .map_err(|err| err.to_string())
         }
         #[cfg(feature = "host")]
-        Command::Round { pack } => {
+        Command::Round { pack, journal_trim } => {
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
             let mut session =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
+            session.set_trim_after(journal_trim.trim_after);
             if let Some(divergence) = session.divergence() {
                 println!("{}", divergence.render_live_report());
             }

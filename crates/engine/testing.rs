@@ -17,7 +17,7 @@ pub mod roll {
 }
 
 pub mod injected_fault {
-    pub use crate::store::durability::injected_fault::arm;
+    pub use crate::store::durability::injected_fault::{arm, is_armed};
 }
 
 /// The intent id of `actor_id`'s habit `local_id` in round `round_index` of world `world_id`.
