@@ -29,7 +29,7 @@ Feature: spook trace prints past rounds as text, one event on each line
     Then the command exits 0
     And the trace holds rounds 3 to 3
 
-  Scenario: Rounds the pack changed after print their intents, rows and a note, and later rounds print in full
+  Scenario: Rounds the pack changed after print their intents, rows and a note, later rounds print in full, and edited pack files that were not migrated print as notes
     Given a docks session
     When Rowan plays "wait"
     And a pack file gains a byte
@@ -45,6 +45,20 @@ Feature: spook trace prints past rounds as text, one event on each line
     Then the command exits 0
     And the event words of round 1 are "round intent note row entry"
     And the event words of round 2 are "round intent note row entry"
+
+  Scenario: A round inside a journal line of several rounds prints the whole line, with its rows after its last round
+    Given a docks session
+    And each journal line holds 3 rounds
+    When a session plays 3 rounds and closes
+    And the operator traces round 2
+    Then the command exits 0
+    And stderr shows "rounds 1-3 were traced"
+    And the trace holds rounds 1 to 3
+    And the event words of round 1 are "round effect step"
+    And the event words of round 2 are "round"
+    And the trace has these lines, each after its round's prefix
+      | round | start                 |
+      | 3     | row     round_index 3 |
 
   Scenario: Trace prints the rounds up to the one that plays differently, as it played again, then the divergence
     Given a docks session

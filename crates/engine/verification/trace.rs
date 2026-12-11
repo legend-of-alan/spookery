@@ -37,28 +37,21 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
     let base_bytes = bundle::read_base(pack)?;
     let base_save = save::parse_bytes(&base_bytes)?;
     let is_past_base = |change: &line::Change| change.state_rev_after > base_save.state_rev;
-    let changes: Vec<&line::Change> = (lines.iter())
-        .filter_map(|line| match line {
-            line::Line::Change(change) if is_past_base(change) => Some(change),
-            line::Line::Change(_) | line::Line::Checkpoint(_) => None,
-        })
-        .collect();
-    let tip_pack_rev = (changes.iter().rev())
-        .find_map(|change| change.get_pack_rev())
-        .unwrap_or(&base_save.pack_rev);
-    let stretch = if loader::hash(pack)? == tip_pack_rev {
-        stretch::find(pack, None, Some(&base_bytes))?
-    } else {
-        None
-    };
+    let stretch_to_play = stretch::find(pack, None, Some(&base_bytes))?;
     drop(read_guard);
+    let pack_rev = loader::hash(pack)?;
+    let stretch_to_play = stretch_to_play.filter(|stretch| stretch.save.pack_rev == pack_rev);
     let held_span = stretch::find_round_span(&lines, is_past_base);
     if from > to || !held_span.is_some_and(|(first, last)| (first..=last).contains(&from)) {
         return Ok(None);
     }
     let is_in_range = |round_index: &u64| (from..=to).contains(round_index);
     let mut round_index = base_save.round_index;
-    let changes: Vec<(u64, &line::Change)> = (changes.into_iter())
+    let changes: Vec<(u64, &line::Change)> = (lines.iter())
+        .filter_map(|line| match line {
+            line::Line::Change(change) if is_past_base(change) => Some(change),
+            line::Line::Change(_) | line::Line::Checkpoint(_) => None,
+        })
         .map(|change| {
             round_index = (change.rounds.last()).map_or(round_index, |round| round.round_index);
             (round_index, change)
@@ -72,15 +65,15 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
     let end_rev = changes
         .last()
         .map_or(0, |(_, change)| change.state_rev_after);
-    let mut replayed = BTreeMap::new();
+    let mut played_rounds = BTreeMap::new();
     let (mut start_rev, mut divergence) = (None, None);
-    if let (Some(stretch), Ok(defs)) = (stretch, loader::run(pack)) {
+    if let (Some(stretch), Ok(defs)) = (stretch_to_play, loader::run(pack)) {
         start_rev = Some(stretch.save.state_rev);
         let lines: Vec<line::Line> = (stretch.lines.into_iter())
             .filter(|line| line.state_rev_after() <= end_rev)
             .collect();
         let mut keep = |round: &line::Round| {
-            replayed.insert(round.round_index, round.clone());
+            played_rounds.insert(round.round_index, round.clone());
         };
         divergence = rounds::run_with(&lines, stretch.save, Arc::new(defs), &mut keep).err();
     }
@@ -92,7 +85,7 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
     'changes: for (last_round_index, change) in changes {
         let is_played = start_rev.is_some_and(|rev| change.state_rev_before >= rev);
         for (round_state_rev, recorded) in (change.state_rev_before + 1..).zip(&change.rounds) {
-            let shown = replayed.get(&recorded.round_index);
+            let shown = played_rounds.get(&recorded.round_index);
             if is_played && shown.is_none() {
                 break 'changes;
             }

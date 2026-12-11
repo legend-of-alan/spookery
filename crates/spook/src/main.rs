@@ -185,6 +185,12 @@ fn render_rounds((first, last): (u64, u64)) -> String {
     }
 }
 
+/// The refusal of a round the journal does not hold.
+#[cfg(feature = "host")]
+fn refuse_round_outside_journal(round_index: u64) -> String {
+    format!("round {round_index} is not in the journal [NOT_IN_SPEC]")
+}
+
 async fn dispatch(cli: Cli) -> Result<(), String> {
     let addr = parse_loopback(&cli.addr)?;
     #[cfg_attr(not(feature = "host"), expect(unused_variables))]
@@ -355,9 +361,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let now_unix_secs = spookery_host::read_clock_unix_secs();
             let fork = spookery_engine::fork::build(&pack, round_index, now_unix_secs)
                 .map_err(|e| e.to_string())?
-                .ok_or_else(|| {
-                    format!("round {round_index} is not in the journal [NOT_IN_SPEC]")
-                })?;
+                .ok_or_else(|| refuse_round_outside_journal(round_index))?;
             create::pack(&dir, &fork.files).map_err(|e| e.to_string())?;
             let dir_text = dir.display();
             println!("forked world at round {} into {dir_text}", fork.round_index);
@@ -371,7 +375,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| {
                     if from == to {
-                        format!("round {from} is not in the journal [NOT_IN_SPEC]")
+                        refuse_round_outside_journal(from)
                     } else {
                         format!(
                             "rounds {from} to {to} are not a span the journal holds [NOT_IN_SPEC]"
