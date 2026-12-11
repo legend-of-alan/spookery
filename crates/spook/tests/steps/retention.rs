@@ -176,7 +176,7 @@ fn inject_fault(world: &mut World, fault_path: PathBuf) {
 fn the_injected_fault_has_fired(world: &mut World) {
     let fault_path = &world.injected_fault_path;
     assert!(
-        !injected_fault::is_pending(fault_path),
+        injected_fault::has_fired(fault_path),
         "{}",
         fault_path.display()
     );

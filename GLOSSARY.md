@@ -270,7 +270,7 @@ The number or enum that names a **reason**, never a string.
 A failure underneath the engine, such as a disk or fsync failing. A fault causes an **error**, and neither is a **refusal**.
 
 **Injected fault**:
-A test-only **fault** armed on purpose.
+A test-only **fault** set to fail the next fsync or removal of a file.
 
 **Error**:
 The value code returns for a **fault** or a bad input, a Rust `Err` or a **Reason**.

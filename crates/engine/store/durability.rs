@@ -95,35 +95,36 @@ pub(crate) fn remove_file(path: &Path) -> Result<(), Reason> {
 }
 
 /// Test-only. The next fsync or removal of a path given to `fail_next` returns a store IO error,
-/// once. Pending paths are shared by every thread.
+/// once. Unfired paths are shared by every thread.
 #[cfg(feature = "testing")]
 pub(crate) mod injected_fault {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
-    static PENDING_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    static UNFIRED_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
     /// Fail the next fsync or removal of the file at `path`, and only that one.
     pub fn fail_next(path: &Path) {
-        PENDING_PATHS.lock().unwrap().push(path.to_path_buf());
+        UNFIRED_PATHS.lock().unwrap().push(path.to_path_buf());
     }
 
-    /// Whether the fault injected for `path` has not failed an fsync or removal yet.
-    pub fn is_pending(path: &Path) -> bool {
-        PENDING_PATHS
+    /// Whether the fault injected for `path` has failed an fsync or removal. True for a path with
+    /// no injected fault.
+    pub fn has_fired(path: &Path) -> bool {
+        !UNFIRED_PATHS
             .lock()
             .unwrap()
             .iter()
-            .any(|pending_path| pending_path == path)
+            .any(|unfired_path| unfired_path == path)
     }
 
     pub(crate) fn take(path: &Path) -> bool {
-        let mut pending_paths = PENDING_PATHS.lock().unwrap();
-        let index = pending_paths
+        let mut unfired_paths = UNFIRED_PATHS.lock().unwrap();
+        let index = unfired_paths
             .iter()
-            .position(|pending_path| pending_path == path);
+            .position(|unfired_path| unfired_path == path);
         index
-            .map(|index| pending_paths.swap_remove(index))
+            .map(|index| unfired_paths.swap_remove(index))
             .is_some()
     }
 }
