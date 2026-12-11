@@ -1,8 +1,8 @@
 Feature: The journal trims rounds older than --trim-after
 
-  With --trim-after N, each checkpoint deletes whole closed bundles, oldest
+  With --trim-after N, each checkpoint removes whole closed bundles, oldest
   first, while the closed bundles left still hold at least N rounds. The
-  checkpoint that ended the last deleted bundle becomes the base.
+  checkpoint that ended the last removed bundle becomes the base.
 
   Scenario Outline: spook round keeps whole bundles holding at least the last N rounds, and they verify and rebuild the save
     Given a docks session
@@ -54,12 +54,12 @@ Feature: The journal trims rounds older than --trim-after
     And spook verify passes
 
     Examples:
-      | fault                                                   | left                                          |
-      | the write of the base fails once                        | the base is the save at round 4               |
-      | the delete of bundle-0001.jsonl.gz fails once           | bundle-0001.jsonl.gz is still there           |
-      | the delete of the checkpoint file of round 2 fails once | the checkpoint file of round 2 is still there |
+      | fault                                              | left                                          |
+      | the write of the base fails once                   | the base is the save at round 4               |
+      | removing bundle-0001.jsonl.gz fails once           | bundle-0001.jsonl.gz is still there           |
+      | removing the checkpoint file of round 2 fails once | the checkpoint file of round 2 is still there |
 
-  Scenario: Rounds no verification can play again are still named after a trim deletes the verified line
+  Scenario: Rounds no verification can play again are still named after a trim removes the verified line
     Given a docks session
     And checkpoints are taken every 2 rounds
     And the session has played 2 rounds and been verified

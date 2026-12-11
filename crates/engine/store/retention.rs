@@ -37,14 +37,14 @@ pub(crate) fn trim(
         tracing::debug!(%error, "the closed bundles do not follow on from the base");
         return Err(Reason::JournalDiverged);
     }
-    let removed = &closed_bundles[..count_removed(&closed_bundles, base_rev, trim_after)];
-    let checkpoint = (removed.last())
+    let to_remove = &closed_bundles[..count_to_remove(&closed_bundles, base_rev, trim_after)];
+    let checkpoint = (to_remove.last())
         .and_then(|(_, lines)| line::find_latest_checkpoint(lines))
         .filter(|checkpoint| checkpoint.state_rev > base_rev);
     if let Some(checkpoint) = checkpoint {
         promote_to_base(root, checkpoint)?;
     }
-    for (bundle_path, _) in removed {
+    for (bundle_path, _) in to_remove {
         durability::remove_file(bundle_path)?;
         fsync_dir(&root.join(bundle::JOURNAL_DIR))?;
     }
@@ -65,7 +65,7 @@ fn read_closed_bundles(root: &Path) -> Result<Vec<(PathBuf, Vec<line::Line>)>, R
 
 /// How many of the oldest `closed_bundles` a trim removes: every one but the newest that ends at
 /// or before `base_rev`, then the oldest while the rest hold at least `trim_after` rounds.
-fn count_removed(
+fn count_to_remove(
     closed_bundles: &[(PathBuf, Vec<line::Line>)],
     base_rev: u64,
     trim_after: NonZeroU64,
@@ -74,19 +74,19 @@ fn count_removed(
         (lines.last()).is_some_and(|last| last.state_rev_after() <= base_rev)
     };
     let older_bundles = &closed_bundles[..closed_bundles.len().saturating_sub(1)];
-    let mut removed_count = older_bundles.iter().take_while(is_held_by_base).count();
-    let mut kept_round_count: u64 = (closed_bundles[removed_count..].iter())
+    let mut remove_count = older_bundles.iter().take_while(is_held_by_base).count();
+    let mut kept_round_count: u64 = (closed_bundles[remove_count..].iter())
         .map(|(_, lines)| count_rounds(lines))
         .sum();
-    while let Some((_, oldest_lines)) = closed_bundles.get(removed_count) {
+    while let Some((_, oldest_lines)) = closed_bundles.get(remove_count) {
         let oldest_round_count = count_rounds(oldest_lines);
         if kept_round_count - oldest_round_count < trim_after.get() {
             break;
         }
         kept_round_count -= oldest_round_count;
-        removed_count += 1;
+        remove_count += 1;
     }
-    removed_count
+    remove_count
 }
 
 fn count_rounds(lines: &[line::Line]) -> u64 {

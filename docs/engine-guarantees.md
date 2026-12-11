@@ -82,10 +82,10 @@ checkpoint, taken every `checkpoint_every` rounds (100 when the pack omits it;
 the scenario "A pack that does not set checkpoint_every checkpoints every 100
 rounds" in `features/replay/the_journal_repairs_and_verify_finds_edits.feature` pins it). Between
 checkpoints the current state is the journal replayed from that checkpoint. A
-missing `save.yaml` is rebuilt from the bundles. History is not deleted,
-unless the host sets `--trim-after N`: then each checkpoint deletes whole
+missing `save.yaml` is rebuilt from the bundles. History is not removed,
+unless the host sets `--trim-after N`: then each checkpoint removes whole
 closed bundles, oldest first, while the closed bundles left hold at least N
-rounds, and makes the checkpoint that ended the last one deleted the base.
+rounds, and makes the checkpoint that ended the last one removed the base.
 Bundles live in `state/journal/` as `bundle-NNNN.frames` and
 `bundle-NNNN.jsonl.gz`, and checkpoint files in `state/checkpoints/`.
 Replay starts from the base save, `state/journal/base.yaml`. The newest

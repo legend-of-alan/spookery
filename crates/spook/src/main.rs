@@ -33,7 +33,7 @@ struct Cli {
 #[cfg(feature = "host")]
 #[derive(clap::Args)]
 struct JournalTrim {
-    /// Keep at least the last ROUNDS rounds in the journal, and delete older whole bundles at
+    /// Keep at least the last ROUNDS rounds in the journal, and remove older whole bundles at
     /// each checkpoint. Without it every round is kept.
     #[arg(long = "trim-after", value_name = "ROUNDS")]
     trim_after: Option<std::num::NonZeroU64>,

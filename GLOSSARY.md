@@ -332,7 +332,7 @@ The newest **line** of the journal.
 _Avoid_: head
 
 **Base**:
-The **save** the replay starts from. A trim makes the checkpoint that ended the last bundle it deletes the base. A **meter**'s base is a different concept.
+The **save** the replay starts from. A trim makes the checkpoint that ended the last bundle it removes the base. A **meter**'s base is a different concept.
 
 ### Verbs in code
 

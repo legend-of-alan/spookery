@@ -151,21 +151,21 @@ fn the_write_of_the_base_fails_once(world: &mut World) {
     arm_fault(world, fault_path);
 }
 
-#[when(regex = r"^the delete of (bundle-\d+\.jsonl\.gz) fails once$")]
-fn the_delete_of_a_bundle_fails_once(world: &mut World, bundle_file: String) {
+#[when(regex = r"^removing (bundle-\d+\.jsonl\.gz) fails once$")]
+fn removing_a_bundle_fails_once(world: &mut World, bundle_file: String) {
     let fault_path = host::find_pack(world)
         .join("state/journal")
         .join(bundle_file);
     arm_fault(world, fault_path);
 }
 
-#[when(expr = "the delete of the checkpoint file of round {int} fails once")]
-fn the_delete_of_a_checkpoint_fails_once(world: &mut World, round_index: u64) {
+#[when(expr = "removing the checkpoint file of round {int} fails once")]
+fn removing_a_checkpoint_fails_once(world: &mut World, round_index: u64) {
     let fault_path = find_checkpoint_file(host::find_pack(world), round_index);
     arm_fault(world, fault_path);
 }
 
-/// Fail the next fsync or delete of `fault_path` once, and remember it for `the armed fault has
+/// Fail the next fsync or removal of `fault_path` once, and remember it for `the armed fault has
 /// fired`.
 fn arm_fault(world: &mut World, fault_path: PathBuf) {
     injected_fault::arm(&fault_path);
@@ -199,13 +199,6 @@ fn the_base_bytes_are_remembered(world: &mut World) {
 fn the_base_bytes_are_unchanged(world: &mut World) {
     let base_bytes = fs::read(host::find_pack(world).join("state/journal/base.yaml")).unwrap();
     assert!(base_bytes == world.base_bytes, "base.yaml changed");
-}
-
-#[then(expr = "spook verify --quick passes")]
-async fn spook_verify_quick_passes(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    host::run(world, &["verify", "--quick", pack.to_str().unwrap()]).await;
-    assert_eq!(world.exit_code, Some(0), "{}{}", world.stdout, world.stderr);
 }
 
 #[then(expr = "the pack opens with no divergence")]
