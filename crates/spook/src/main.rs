@@ -89,7 +89,7 @@ enum Command {
         /// Directory whose `state/save.yaml` is the replay base.
         #[arg(long)]
         from: Option<PathBuf>,
-        /// Check the chain and replay only the latest bundle.
+        /// Check for missing lines and replay only the latest bundle.
         #[arg(long)]
         quick: bool,
     },

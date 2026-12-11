@@ -1,1 +1,1 @@
-{"start":{"rules_rev":39,"state_rev":1,"round_index":3,"chain":"blake2s:aa"},"rows":{"pack_rev":"blake2s:bb"},"entries":{"meters.world":{"dawn":null}}}
+{"start":{"rules_rev":40,"state_rev":1,"round_index":3},"rows":{"pack_rev":"blake2s:bb"},"entries":{"meters.world":{"dawn":null}}}

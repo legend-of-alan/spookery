@@ -103,12 +103,11 @@ fn commit_line(
     let round_index_before = world.round_index - change.rounds.len() as u64;
     let mut tip = tip::read(root, change.state_rev_before, round_index_before)
         .map_err(|error| error.reason)?;
-    if let (Some(state_hash), Some(state_checksum)) =
-        (pending.state_hash(), tip.last_state_checksum())
+    if pending
+        .state_hash()
+        .is_some_and(|state_hash| !tip.follows(state_hash))
     {
-        if journal::line::compute_state_checksum(tip.chain(), state_hash) != state_checksum {
-            return Err(Reason::JournalDiverged);
-        }
+        return Err(Reason::JournalDiverged);
     }
     let mut lines = vec![line::Line::Change(change)];
     if checkpoint {
@@ -227,7 +226,6 @@ fn store_checkpoint(
         state_rev,
         round_index: checkpoint.round_index,
         state_hash: checkpoint.state_hash.clone(),
-        chain: checkpoint.chain.clone(),
     })
     .map_err(|_| Reason::Schema)?;
     write_atomic(

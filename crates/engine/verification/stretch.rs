@@ -21,22 +21,18 @@ pub(crate) struct Stretch {
 }
 
 /// The verification of the committed lines of the pack at `root` past the last verified one, or
-/// past the last line that moved `pack_rev`, whichever is later. The tip is at `pack_rev` and
-/// `state_rev`, and the rounds play under `defs`. `None` when no line is past both, or when the
-/// pack files no longer hash to `pack_rev`.
+/// past the last line that moved `pack_rev`, whichever is later. The tip is at `pack_rev`, and the
+/// rounds play under `defs`. `None` when no line is past both, or when the pack files no longer
+/// hash to `pack_rev`.
 pub(crate) fn build_verification(
     root: &Path,
     pack_rev: &str,
-    state_rev: u64,
     defs: &Arc<PackDefs>,
 ) -> Result<Option<rounds::Verification>, divergence::Error> {
     if loader::hash(root)? != pack_rev {
         return Ok(None);
     }
     let verified_ref = bundle::refs::read_verified(root)?;
-    if (verified_ref.as_ref()).is_some_and(|verified_ref| verified_ref.state_rev == state_rev) {
-        return Ok(None);
-    }
     let Some(stretch) = find(root, verified_ref.as_ref(), None)? else {
         return Ok(None);
     };
@@ -51,7 +47,7 @@ pub(crate) fn build_verification(
         round_index: last_round.map_or(stretch.save.round_index, |round| round.round_index),
         state_rev: tip.state_rev_after,
         pack_rev: pack_rev.to_string(),
-        chain: tip.chain.clone(),
+        text_hash: tip.text_hash.clone(),
     };
     Ok(Some(rounds::Verification {
         lines: stretch.lines,
@@ -65,9 +61,12 @@ pub(crate) fn build_verification(
 /// `verified_ref` names.
 fn is_boundary(change: &line::Change, verified_ref: Option<&journal::refs::Verified>) -> bool {
     change.get_pack_rev().is_some()
-        || verified_ref.is_some_and(|verified_ref| {
-            verified_ref.state_rev == change.state_rev_after && verified_ref.chain == change.chain
-        })
+        || verified_ref.is_some_and(|verified_ref| is_verified(change, verified_ref))
+}
+
+/// Whether `change` is the line `verified_ref` names: its `state_rev` and its stored text.
+fn is_verified(change: &line::Change, verified_ref: &journal::refs::Verified) -> bool {
+    verified_ref.state_rev == change.state_rev_after && verified_ref.text_hash == change.text_hash
 }
 
 /// The lines past the last one `is_boundary` names, and the save they start from, rebuilt by
@@ -151,7 +150,7 @@ pub(crate) fn find_unverified_rounds(
         let is_unverified = is_past_verified && line_pack_rev != pack_rev;
         line_pack_rev = change.get_pack_rev().unwrap_or(line_pack_rev);
         is_past_verified |=
-            verified_ref.is_some_and(|verified_ref| verified_ref.chain == change.chain);
+            verified_ref.is_some_and(|verified_ref| is_verified(change, verified_ref));
         is_unverified
     })
 }

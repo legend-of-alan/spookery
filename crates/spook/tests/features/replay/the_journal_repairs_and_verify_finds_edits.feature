@@ -16,9 +16,9 @@ Feature: Startup repairs the journal and verify finds any edit
     And every closed bundle is made unreadable
     Then the session still opens
 
-  Scenario Outline: An edit to a bundle, a checkpoint or the save fails verification
+  Scenario Outline: An edited, removed or swapped line or bundle, checkpoint or save fails verification
     Given a docks session
-    And checkpoints are taken every 2 rounds
+    And checkpoints are taken every <every> rounds
     When the operator plays <rounds> rounds
     And <edit>
     And the operator runs <command>
@@ -26,13 +26,21 @@ Feature: Startup repairs the journal and verify finds any edit
     And stderr names <edited_part>
 
     Examples:
-      | rounds | edit                                            | command      | edited_part                   |
-      | 4      | one record in a closed bundle is changed        | verify       | that bundle                   |
-      | 5      | one record in the open bundle is changed        | quick verify | that record                   |
-      | 5      | one record in the open bundle is changed        | verify       | that record                   |
-      | 6      | the first closed checkpoint file is changed     | verify       | that bundle                   |
-      | 2      | the shop's lamp oil is hand edited to 2         | verify       | the first differing save line |
-      | 2      | the shop's lamp oil is hand edited to 2         | quick verify | the first differing save line |
+      | every | rounds | edit                                                                        | command      | edited_part                   |
+      | 2     | 4      | one line in a closed bundle is changed                                      | verify       | that line                     |
+      | 2     | 5      | one line in the open bundle is changed                                      | quick verify | that line                     |
+      | 2     | 5      | one line in the open bundle is changed                                      | verify       | that line                     |
+      | 2     | 5      | the intents of the last line in the open bundle are changed                 | verify       | that line                     |
+      | 100   | 3      | the second line of the open bundle is removed                               | verify       | that line                     |
+      | 100   | 3      | the last two lines of the open bundle are swapped                           | verify       | that line                     |
+      | 2     | 6      | the first closed checkpoint file is changed                                 | verify       | that bundle                   |
+      | 2     | 6      | the middle closed bundle is removed                                         | quick verify | the missing line              |
+      | 2     | 6      | the middle closed bundle is removed                                         | verify       | the missing line              |
+      | 2     | 6      | the first closed bundle is removed                                          | quick verify | the missing line              |
+      | 2     | 6      | the first closed bundle is removed                                          | verify       | the missing line              |
+      | 2     | 6      | the middle closed bundle is swapped for one from a copy where rowan travels | verify       | the next checkpoint           |
+      | 2     | 2      | the shop's lamp oil is hand edited to 2                                     | verify       | the first differing save line |
+      | 2     | 2      | the shop's lamp oil is hand edited to 2                                     | quick verify | the first differing save line |
 
   Scenario: A missing save.yaml is rebuilt from the bundles
     Given a docks session

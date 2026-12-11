@@ -36,8 +36,8 @@ take `state/.pack.lock`.
 Apart from creating an empty `state/.pack.rw.lock` when it is missing, it
 writes nothing under `state/`, and it leaves a running host's commit alone.
 `COMMIT_CONFLICT` means only that the lock is held. A disk that refuses a write,
-a flush, a rename or a read is `STORE_IO`, and a journal record that no longer
-follows its chain is `JOURNAL_DIVERGED`. The connection that sent the line gets that
+a flush, a rename or a read is `STORE_IO`, and a journal line that no longer
+matches the state it should reach is `JOURNAL_DIVERGED`. The connection that sent the line gets that
 code. A journal append that fails is cut back off the bundle, unless the disk
 also refuses the cut, so the failed round leaves no record and the next commit
 writes that round index only once.
@@ -62,16 +62,18 @@ rewrite its files and work the hashes out again, and no hash reaches a player,
 so they give a player no proof of a roll. The engine being the only writer is
 what stops the GM setting a roll, as [One writer](#one-writer) says.
 
-The journal is a hash chain of bundle files. Each line's hash covers its own
-bytes and the previous line's hash, and is worked out on read, not stored. The
-first line of a bundle states the chain, `state_rev` and `round_index` it starts
-at. The open bundle (`.frames`) stores each line deflated against the bundle so
-far and nothing else, so the format holds no built-in dictionary, with a
-16-hex state checksum of its chain and the save hash it reaches. A line that does not
-read is named by its number and the `state_rev` and round before it. Closed
-bundles (`.jsonl.gz`) stay as gzip-compressed JSONL with no state checksums,
-and a verification checks each one against the checkpoint that ends it and the
-next bundle's starting chain. An open bundle whose checkpoint matches
+The journal is a run of bundle files. The first line of a bundle states the
+`state_rev` and `round_index` it starts at, and each later line follows from the
+one before it. Verification refuses a gap or a repeat in `state_rev` across the
+bundles, so a missing or swapped bundle fails. A line removed or reordered
+inside a bundle no longer reaches its state checksum in the open bundle, or the
+checkpoint that ends a closed bundle. The open bundle (`.frames`) stores each line deflated
+against the bundle so far and nothing else, so the format holds no built-in
+dictionary, with a 16-hex state checksum of the line's text hash and the save
+hash it reaches. A line that does not read is named by its number and the
+`state_rev` and round before it. Closed bundles (`.jsonl.gz`) stay as
+gzip-compressed JSONL with no state checksums, and each one is proved by the
+checkpoint that ends it. An open bundle whose checkpoint matches
 `save.yaml` is closed on the next open or the next commit, and the next round starts a new bundle. If `save.yaml` or
 the gzip does not land, the round stays committed and the engine logs a
 warning. The next commit writes that checkpoint and then starts a new
@@ -84,7 +86,7 @@ missing `save.yaml` is rebuilt from the bundles. History is not deleted.
 Bundles live in `state/journal/` as `bundle-NNNN.frames` and
 `bundle-NNNN.jsonl.gz`, and checkpoint files in `state/checkpoints/`.
 Replay starts from the base save, `state/journal/base.yaml`. The newest
-checkpoint's `state_rev`, hash and chain are kept in
+checkpoint's `state_rev` and hash are kept in
 `state/journal/latest_checkpoint_ref.json`, so startup can skip older bundles.
 
 Each journal line records the save rows its rounds changed, such as
@@ -98,11 +100,15 @@ checksum of each line in the open bundle. It runs no rule, so a journal replays 
 Full verification (`spook verify`) replays the journal once from round 0 and
 checks every closed bundle's checkpoint file against its checkpoint record. Quick
 verification (`spook verify --quick`)
-checks the chain and replays only the latest bundle from the checkpoint it starts
-at. Startup uses that same checkpoint and the open bundle, and does not open a
+checks that no line is missing and replays only the latest bundle from the
+checkpoint it starts at. Startup uses that same checkpoint and the open bundle, and does not open a
 closed bundle. Verify names the line and the first save line that
-differs when a line's rows do not reach its hash. An edit in a closed bundle fails
-verification and names that bundle. An edit in the open bundle names the
+differs when a line's rows do not reach its hash. An edit to a row in a closed bundle fails
+verification, at the line whose rounds no longer play the same way again or at
+the checkpoint the rows no longer reach. A removed, reordered or swapped closed
+bundle fails at the missing line or the checkpoint after it. A closed-bundle
+edit that changes no row, such as an edited intent, fails only when verify plays
+that round again, so not in a stretch the current pack no longer plays. An edit in the open bundle names the
 `state_rev` and round whose check it breaks, and the bundle. A journal nobody
 edited passes verify. Verify leaves the pack
 unchanged.

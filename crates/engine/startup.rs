@@ -72,12 +72,7 @@ pub fn peek_digest(root: &Path) -> Result<String, Reason> {
 /// hash to the tip's `pack_rev`.
 pub fn run_verification(session: &mut Session) -> Result<Option<Divergence>, Reason> {
     let world = session.world();
-    match stretch::build_verification(
-        session.root(),
-        &world.pack_rev,
-        world.state_rev,
-        session.defs(),
-    )? {
+    match stretch::build_verification(session.root(), &world.pack_rev, session.defs())? {
         Some(verification) => session.record_verification(verification.run()),
         None => Ok(None),
     }
@@ -147,7 +142,6 @@ pub(crate) fn open(root: &Path) -> Result<Session<()>, divergence::Error> {
 fn build_digest(session: &Session<()>) -> Result<String, Reason> {
     let root = session.root();
     let base = store::bundle::read_base(root)?;
-    store::bundle::read_checked_lines(root, &base).map_err(|error| error.reason)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
         let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;

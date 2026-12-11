@@ -81,7 +81,7 @@ impl Pending {
     }
 
     /// The line for `save`, which has played every round of it, and the header the next line
-    /// starts from. The line is not stamped with a hash or a chain.
+    /// starts from. The line is not stamped with a hash.
     pub(crate) fn build_change(&self, save: &Save) -> Result<(Change, Rows), Reason> {
         let (diff, header) = diff::build(save, &self.changed_row_keys, &self.header)?;
         let rounds = self.rounds.clone();
@@ -113,15 +113,11 @@ impl Pending {
 }
 
 /// Written at a checkpoint. `state_hash` is the Blake2s of `save.yaml` after that round.
-/// `prev` and `chain` are the chain hashes before and after it, filled when it is read or
-/// committed.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checkpoint {
     pub round_index: u64,
     pub state_rev: u64,
     pub state_hash: String,
-    pub prev: String,
-    pub chain: String,
 }
 
 /// One step off the standard order of a round.
@@ -185,7 +181,7 @@ impl Round {
 /// One change line: the save rows and entries that changed since the line before it, and the
 /// rounds that changed them, each with its own inputs and the hash of what it showed. A migrate's
 /// line has no rounds. `state_checksum` is the line's stored state checksum, empty on a line of a
-/// closed bundle. `prev` and `chain` are the chain hashes before and after it.
+/// closed bundle, and `text_hash` the text hash of its stored text, once it is read or committed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Change {
     pub state_rev_before: u64,
@@ -193,8 +189,7 @@ pub struct Change {
     pub rounds: Vec<Round>,
     pub diff: diff::Diff,
     pub state_checksum: String,
-    pub prev: String,
-    pub chain: String,
+    pub text_hash: String,
 }
 
 impl Change {
@@ -236,34 +231,6 @@ impl Line {
         }
     }
 
-    pub fn prev(&self) -> &str {
-        match self {
-            Self::Change(change) => &change.prev,
-            Self::Checkpoint(checkpoint) => &checkpoint.prev,
-        }
-    }
-
-    pub fn chain(&self) -> &str {
-        match self {
-            Self::Change(change) => &change.chain,
-            Self::Checkpoint(checkpoint) => &checkpoint.chain,
-        }
-    }
-
-    pub(crate) fn set_prev(&mut self, prev: String) {
-        match self {
-            Self::Change(change) => change.prev = prev,
-            Self::Checkpoint(checkpoint) => checkpoint.prev = prev,
-        }
-    }
-
-    pub(crate) fn set_chain(&mut self, chain: String) {
-        match self {
-            Self::Change(change) => change.chain = chain,
-            Self::Checkpoint(checkpoint) => checkpoint.chain = chain,
-        }
-    }
-
     /// The last round the line plays or stamps. `None` for a line with no rounds.
     pub fn round_index(&self) -> Option<u64> {
         match self {
@@ -302,7 +269,9 @@ impl Line {
                 if !change.state_checksum.is_empty() {
                     let written = save::emit(&next_save)?.into_bytes();
                     let state_hash = compute_blake2s_tagged(&written);
-                    if compute_state_checksum(&change.chain, &state_hash) != change.state_checksum {
+                    if compute_state_checksum(&change.text_hash, &state_hash)
+                        != change.state_checksum
+                    {
                         return Err(change
                             .build_divergence("state_hash differed")
                             .with_replayed_bytes(written)
@@ -329,20 +298,19 @@ impl Line {
 }
 
 /// The state checksum a line of the open bundle stores: the first 8 bytes of the Blake2s of its
-/// chain and the save's hash once it is put in, as 16 hex digits.
-pub(crate) fn compute_state_checksum(chain: &str, state_hash: &str) -> String {
-    let bytes = [chain.as_bytes(), &[0], state_hash.as_bytes()].concat();
+/// text hash and the save's hash once it is put in, as 16 hex digits.
+pub(crate) fn compute_state_checksum(text_hash: &str, state_hash: &str) -> String {
+    let bytes = [text_hash.as_bytes(), &[0], state_hash.as_bytes()].concat();
     crate::hash::compute_blake2s_short_hex(&bytes)
 }
 
 /// A checkpoint of the save at `state_rev`, after round `round_index`, whose bytes hash to
-/// `state_hash`. Its chain hashes are filled when it is committed.
+/// `state_hash`.
 pub(crate) fn build_checkpoint(round_index: u64, state_rev: u64, state_hash: &str) -> Line {
     Line::Checkpoint(Checkpoint {
         round_index,
         state_rev,
         state_hash: state_hash.to_string(),
-        ..Checkpoint::default()
     })
 }
 
@@ -389,7 +357,7 @@ pub(crate) fn apply_journal(
             .max()
             .unwrap_or(base_rev)
     });
-    check_sequence(lines, last_state_rev, base)?;
+    check_sequence(lines, base_rev, Some(last_state_rev), base)?;
     let mut change_line_count = 0u64;
     let mut replayed_save = base_save;
     for line in lines {
@@ -414,22 +382,28 @@ pub(crate) fn apply_journal(
     })
 }
 
-/// Each line that moves `state_rev` up to `last_state_rev` follows the one before it, with no gap.
-fn check_sequence(
+/// Each line that moves `state_rev` past `base_rev`, the base's, follows the one before it, the
+/// first the base, with no gap. `until_state_rev` ignores lines with a later `state_rev`.
+pub(crate) fn check_sequence(
     lines: &[Line],
-    last_state_rev: u64,
+    base_rev: u64,
+    until_state_rev: Option<u64>,
     base_bytes: &[u8],
 ) -> Result<(), divergence::Error> {
     let mut changes: Vec<&Line> = (lines.iter())
-        .filter(|line| line.changes_state() && line.state_rev_after() <= last_state_rev)
+        .filter(|line| {
+            let rev = line.state_rev_after();
+            let is_in_range = rev > base_rev && until_state_rev.is_none_or(|until| rev <= until);
+            line.changes_state() && is_in_range
+        })
         .collect();
     changes.sort_by_key(|line| line.state_rev_after());
-    let mut expected = None;
+    let mut expected = base_rev;
     for line in changes {
         let rev = line.state_rev_after();
         let before = line.state_rev_before();
-        if expected.is_some_and(|expected| before != expected) {
-            let missing = expected.unwrap_or_default() + 1;
+        if before != expected {
+            let missing = expected + 1;
             return Err(Divergence::new(
                 divergence::Kind::Missing,
                 missing,
@@ -449,7 +423,7 @@ fn check_sequence(
             .with_replayed_bytes(base_bytes.to_vec())
             .into());
         }
-        expected = Some(rev);
+        expected = rev;
     }
     Ok(())
 }

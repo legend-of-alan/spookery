@@ -95,6 +95,20 @@ fn spook_round_says_verification_failed(world: &mut World, round_index: u64) {
     assert_eq!(said.count(), 1, "{}", world.stdout);
 }
 
+/// Opens the pack and plays no round, so only the verification the open runs can find it.
+#[then(expr = "opening the pack keeps that verification failed at round {int}")]
+fn opening_the_pack_keeps_that_verification_failed(world: &mut World, round_index: u64) {
+    let session = spookery_engine::testing::resume(host::find_pack(world));
+    let divergence = session.divergence().map(ToString::to_string);
+    let round = format!(" round {round_index}: what it showed differed");
+    assert!(
+        divergence
+            .as_ref()
+            .is_some_and(|divergence| divergence.contains(&round)),
+        "{divergence:?}"
+    );
+}
+
 #[then(expr = "spook verify names the round and that what it showed differed")]
 async fn spook_verify_names_the_round_and_what_it_showed(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
