@@ -9,7 +9,6 @@ use serde::Serialize;
 
 use super::{rounds, stretch};
 use crate::loader;
-use crate::rules::effect::Effect;
 use crate::store::bundle;
 use crate::store::journal::divergence::{self, Divergence};
 use crate::store::journal::line;
@@ -57,7 +56,7 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
     if from > to || !held_span.is_some_and(|(first, last)| (first..=last).contains(&from)) {
         return Ok(None);
     }
-    let in_range = |round_index: &u64| (from..=to).contains(round_index);
+    let is_in_range = |round_index: &u64| (from..=to).contains(round_index);
     let mut round_index = base_save.round_index;
     let changes: Vec<(u64, &line::Change)> = (changes.into_iter())
         .map(|change| {
@@ -66,8 +65,8 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
         })
         .filter(|(last_round_index, change)| {
             let mut round_indexes = change.rounds.iter().map(|round| round.round_index);
-            round_indexes.any(|index| in_range(&index))
-                || change.rounds.is_empty() && in_range(last_round_index)
+            round_indexes.any(|index| is_in_range(&index))
+                || change.rounds.is_empty() && is_in_range(last_round_index)
         })
         .collect();
     let end_rev = changes
@@ -103,13 +102,14 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
             report.push_events(&prefix, "round", [&recorded.last_round_at]);
             report.push_events(&prefix, "intent", recorded.intents.iter().map(to_json));
             let Some(shown) = shown else {
-                let note = "not played again: the pack changed after this round";
+                let note = "not played again: the pack changed after this round or does not load";
                 report.push_events(&prefix, "note", [note]);
                 continue;
             };
-            let rule_id = |effect: &Effect| effect.rule_id.clone().unwrap_or("-".to_string());
-            let effects = shown.effects.iter();
-            let effects = effects.map(|effect| format!("{} {effect}", rule_id(effect)));
+            let effects = shown
+                .effects
+                .iter()
+                .map(|effect| format!("{} {effect}", effect.rule_id.as_deref().unwrap_or("-")));
             report.push_events(&prefix, "refusal", shown.refused.iter().map(to_json));
             report.push_events(&prefix, "effect", effects);
             report.push_events(&prefix, "dice", &shown.dice);

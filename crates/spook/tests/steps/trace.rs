@@ -40,13 +40,16 @@ async fn the_operator_traces_round(world: &mut World, round_index: u64) {
     host::run(world, &["trace", pack.to_str().unwrap(), &round_text]).await;
 }
 
+/// Each journal line of the docks holds one round, so every line of a round carries its prefix.
 #[then(expr = "every trace line starts with its round, its state_rev and an event word")]
 fn every_trace_line_starts_with_its_prefix(world: &mut World) {
     assert!(!world.stdout.is_empty());
+    let mut state_revs = std::collections::BTreeMap::new();
     for line in world.stdout.lines() {
         let (round_index, state_rev, event) = split_prefix(line);
-        assert!(round_index > 0 && state_rev > 0, "{line}");
         assert!(EVENT_WORDS.contains(&event), "{line}");
+        let round_state_rev = *state_revs.entry(round_index).or_insert(state_rev);
+        assert_eq!(state_rev, round_state_rev, "{line}");
     }
 }
 
