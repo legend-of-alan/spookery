@@ -9,18 +9,19 @@ use serde::Serialize;
 
 use super::{rounds, stretch};
 use crate::loader;
+use crate::rules::effect::Effect;
 use crate::store::bundle;
 use crate::store::journal::divergence::{self, Divergence};
 use crate::store::journal::line;
 use crate::store::lock;
 use crate::store::save;
 
-/// What a trace printed: its lines of output in order, the first and last round they hold, and
-/// the divergence that stopped the replay, if one did.
+/// What a trace gives to print: its lines of output in order, the first and last round they hold,
+/// and the divergence that stopped the replay, if one did.
 #[derive(Debug)]
 pub struct Report {
     pub lines: Vec<String>,
-    pub rounds: Option<(u64, u64)>,
+    pub round_span: Option<(u64, u64)>,
     pub divergence: Option<Divergence>,
 }
 
@@ -40,7 +41,7 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
     let changes: Vec<&line::Change> = (lines.iter())
         .filter_map(|line| match line {
             line::Line::Change(change) if is_past_base(change) => Some(change),
-            _ => None,
+            line::Line::Change(_) | line::Line::Checkpoint(_) => None,
         })
         .collect();
     let tip_pack_rev = (changes.iter().rev())
@@ -52,70 +53,71 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
         None
     };
     drop(read_guard);
-    let held = stretch::find_round_span(&lines, is_past_base);
-    if from > to || !held.is_some_and(|(first, last)| (first..=last).contains(&from)) {
+    let held_span = stretch::find_round_span(&lines, is_past_base);
+    if from > to || !held_span.is_some_and(|(first, last)| (first..=last).contains(&from)) {
         return Ok(None);
     }
+    let in_range = |round_index: &u64| (from..=to).contains(round_index);
     let mut round_index = base_save.round_index;
     let changes: Vec<(u64, &line::Change)> = (changes.into_iter())
         .map(|change| {
-            round_index = change
-                .rounds
-                .last()
-                .map_or(round_index, |round| round.round_index);
+            round_index = (change.rounds.last()).map_or(round_index, |round| round.round_index);
             (round_index, change)
         })
         .filter(|(last_round_index, change)| {
             let mut round_indexes = change.rounds.iter().map(|round| round.round_index);
-            if change.rounds.is_empty() {
-                (from..=to).contains(last_round_index)
-            } else {
-                round_indexes.any(|round_index| (from..=to).contains(&round_index))
-            }
+            round_indexes.any(|index| in_range(&index))
+                || change.rounds.is_empty() && in_range(last_round_index)
         })
         .collect();
-    let (replayed, played_from_rev, divergence) = play(pack, stretch, &changes);
+    let end_rev = changes
+        .last()
+        .map_or(0, |(_, change)| change.state_rev_after);
+    let mut replayed = BTreeMap::new();
+    let (mut start_rev, mut divergence) = (None, None);
+    if let (Some(stretch), Ok(defs)) = (stretch, loader::run(pack)) {
+        start_rev = Some(stretch.save.state_rev);
+        let lines: Vec<line::Line> = (stretch.lines.into_iter())
+            .filter(|line| line.state_rev_after() <= end_rev)
+            .collect();
+        let mut keep = |round: &line::Round| {
+            replayed.insert(round.round_index, round.clone());
+        };
+        divergence = rounds::run_with(&lines, stretch.save, Arc::new(defs), &mut keep).err();
+    }
     let mut report = Report {
         lines: Vec::new(),
-        rounds: None,
+        round_span: None,
         divergence,
     };
-    'lines: for (last_round_index, change) in changes {
-        let is_played = played_from_rev.is_some_and(|rev| change.state_rev_before >= rev);
-        for (position, recorded) in (1..).zip(&change.rounds) {
+    'changes: for (last_round_index, change) in changes {
+        let is_played = start_rev.is_some_and(|rev| change.state_rev_before >= rev);
+        for (round_state_rev, recorded) in (change.state_rev_before + 1..).zip(&change.rounds) {
             let shown = replayed.get(&recorded.round_index);
             if is_played && shown.is_none() {
-                break 'lines;
+                break 'changes;
             }
-            let prefix = format!(
-                "r{}@{}",
-                recorded.round_index,
-                change.state_rev_before + position
-            );
-            report.push(&prefix, "round", [&recorded.last_round_at]);
-            report.push(&prefix, "intent", recorded.intents.iter().map(to_json));
+            let prefix = format!("r{}@{round_state_rev}", recorded.round_index);
+            let first = (report.round_span).map_or(recorded.round_index, |(first, _)| first);
+            report.round_span = Some((first, recorded.round_index));
+            report.push_events(&prefix, "round", [&recorded.last_round_at]);
+            report.push_events(&prefix, "intent", recorded.intents.iter().map(to_json));
             let Some(shown) = shown else {
                 let note = "not played again: the pack changed after this round";
-                report.push(&prefix, "note", [note]);
+                report.push_events(&prefix, "note", [note]);
                 continue;
             };
-            report.push(&prefix, "refusal", shown.refused.iter().map(to_json));
-            report.push(
-                &prefix,
-                "effect",
-                (shown.effects.iter())
-                    .map(|effect| format!("{} {effect}", effect.rule_id.as_deref().unwrap_or("-"))),
-            );
-            report.push(&prefix, "dice", &shown.dice);
-            report.push(&prefix, "step", shown.extra_steps.iter().map(to_json));
-            let first = report
-                .rounds
-                .map_or(recorded.round_index, |(first, _)| first);
-            report.rounds = Some((first, recorded.round_index));
+            let rule_id = |effect: &Effect| effect.rule_id.clone().unwrap_or("-".to_string());
+            let effects = shown.effects.iter();
+            let effects = effects.map(|effect| format!("{} {effect}", rule_id(effect)));
+            report.push_events(&prefix, "refusal", shown.refused.iter().map(to_json));
+            report.push_events(&prefix, "effect", effects);
+            report.push_events(&prefix, "dice", &shown.dice);
+            report.push_events(&prefix, "step", shown.extra_steps.iter().map(to_json));
         }
         let prefix = format!("r{last_round_index}@{}", change.state_rev_after);
         let rows = change.diff.rows.iter();
-        report.push(
+        report.push_events(
             &prefix,
             "row",
             rows.map(|(key, value)| format!("{key} {value}")),
@@ -123,7 +125,7 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
         for (row_key, entries) in &change.diff.entries {
             let entries = entries.iter();
             let entries = entries.map(|(key, value)| format!("{row_key} {key} {value}"));
-            report.push(&prefix, "entry", entries);
+            report.push_events(&prefix, "entry", entries);
         }
     }
     Ok(Some(report))
@@ -131,46 +133,15 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
 
 impl Report {
     /// Add a line of output for each of `texts`, after `prefix` and `event` padded to one width.
-    fn push<T: std::fmt::Display>(
+    fn push_events<T: std::fmt::Display>(
         &mut self,
         prefix: &str,
         event: &str,
         texts: impl IntoIterator<Item = T>,
     ) {
-        let lines = texts.into_iter();
-        (self.lines).extend(lines.map(|text| format!("{prefix} {event:<7} {text}")));
+        let texts = texts.into_iter();
+        (self.lines).extend(texts.map(|text| format!("{prefix} {event:<7} {text}")));
     }
-}
-
-/// Play the lines of `stretch` up to the last of `changes` again, when the pack loads. It gives
-/// each round of `changes` it played by its index, the `state_rev` the stretch starts from, and
-/// what did not play the same way again, if anything.
-fn play(
-    pack: &Path,
-    stretch: Option<stretch::Stretch>,
-    changes: &[(u64, &line::Change)],
-) -> (BTreeMap<u64, line::Round>, Option<u64>, Option<Divergence>) {
-    let mut replayed = BTreeMap::new();
-    let (Some(stretch), Ok(defs)) = (stretch, loader::run(pack)) else {
-        return (replayed, None, None);
-    };
-    let end_rev = changes
-        .last()
-        .map_or(0, |(_, change)| change.state_rev_after);
-    let first_round_index = (changes.iter())
-        .find_map(|(_, change)| change.rounds.first())
-        .map_or(u64::MAX, |round| round.round_index);
-    let lines: Vec<line::Line> = (stretch.lines.into_iter())
-        .filter(|line| line.state_rev_after() <= end_rev)
-        .collect();
-    let start_rev = stretch.save.state_rev;
-    let mut keep = |round: &line::Round| {
-        if round.round_index >= first_round_index {
-            replayed.insert(round.round_index, round.clone());
-        }
-    };
-    let played = rounds::run_with(&lines, stretch.save, Arc::new(defs), &mut keep);
-    (replayed, Some(start_rev), played.err())
 }
 
 fn to_json(value: &impl Serialize) -> String {

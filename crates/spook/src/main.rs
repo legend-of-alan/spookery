@@ -381,7 +381,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             for line in &report.lines {
                 println!("{line}");
             }
-            if let Some(rounds) = report.rounds {
+            if let Some(rounds) = report.round_span {
                 eprintln!("{} traced", render_rounds(rounds));
             }
             match report.divergence {

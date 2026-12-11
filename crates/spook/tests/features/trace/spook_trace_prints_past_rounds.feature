@@ -1,6 +1,6 @@
 Feature: spook trace prints past rounds as text, one event on each line
 
-  Scenario: Trace prints each round's time, intents, effects with their rule, dice and rows, and writes nothing
+  Scenario: Trace prints each round's time, intents, effects with their rule, dice and rows, writes nothing, and prints one round alone
     Given a docks session
     And Rowan holds the brass key
     When the operator plays 1 rounds
@@ -12,7 +12,7 @@ Feature: spook trace prints past rounds as text, one event on each line
     Then the command exits 0
     And stderr shows "rounds 1-4 were traced"
     And every trace line starts with its round, its state_rev and an event word
-    And each round's round line gives the time its journal line records
+    And each round's round line gives the state_rev and time its journal line records
     And the trace has these lines, each after its round's prefix
       | round | start                                                         |
       | 1     | effect  cast:mira/leave_door_note {"kind":"note","as":"mira"  |
@@ -31,21 +31,22 @@ Feature: spook trace prints past rounds as text, one event on each line
 
   Scenario: Rounds the pack changed after print their intents, rows and a note, and later rounds print in full
     Given a docks session
-    When the operator plays 1 rounds
+    When Rowan plays "wait"
     And a pack file gains a byte
     And the operator runs migrate
     And Rowan plays "take lamp_oil"
     And the operator traces rounds 1 to 2
     Then the command exits 0
-    And the event words of round 1 are "round note row entry"
+    And stderr shows "rounds 1-2 were traced"
+    And the event words of round 1 are "round intent note row entry"
     And the event words of round 2 are "round intent effect step row entry"
     When a pack file gains a byte
     And the operator traces rounds 1 to 2
     Then the command exits 0
-    And the event words of round 1 are "round note row entry"
+    And the event words of round 1 are "round intent note row entry"
     And the event words of round 2 are "round intent note row entry"
 
-  Scenario: Trace prints the rounds before one that plays differently, then the divergence
+  Scenario: Trace prints the rounds up to the one that plays differently, as it played again, then the divergence
     Given a docks session
     When the operator plays 3 rounds
     And what round 2 showed is changed in its line

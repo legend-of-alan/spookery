@@ -190,7 +190,7 @@ Whether a rule fires on a **verb**, a habit or a **change**, as a rule's `Kind` 
 _Avoid_: when (past the pack edge)
 
 **Effect**:
-A checked edit to the world, produced from an **intent**, and the rule that made it, when a rule did.
+A checked edit to the world, produced from an **intent**, which names the rule that made it, when a rule did.
 _Avoid_: mutation, modification, update
 
 **Change**:
@@ -341,8 +341,8 @@ Write a new pack directory holding the pack's files and the **save** the world h
 _Avoid_: clone, branch, restore
 
 **Trace**:
-Print what a span of past rounds was given and showed as text, one event per line of output, with the rule that produced each **effect** and the **rows** each round changed. The event words are round, intent, refusal, effect, dice, step, row and entry. Trace is output a person asked for, not a log and not the `trace` log level.
-_Avoid_: log (a log is what `tracing` writes about the host)
+Print what a span of past rounds was given and showed as text, one event per line of output, with the rule that produced each **effect** and the **rows** each round changed. The event words are round, intent, refusal, effect, dice, step, row, entry and note. Trace is output a person asked for, not a log and not the `trace` log level.
+_Avoid_: log (a log is what `tracing` writes)
 
 **Handle**:
 Act on a **message** or event that arrives.

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
-use spookery_engine::testing::journal::{read_lines, Line};
+use spookery_engine::testing::journal;
 use spookery_engine::{component, entity};
 
 use crate::support::edit_save;
@@ -50,22 +50,24 @@ fn every_trace_line_starts_with_its_prefix(world: &mut World) {
     }
 }
 
-#[then(expr = "each round's round line gives the time its journal line records")]
+#[then(expr = "each round's round line gives the state_rev and time its journal line records")]
 fn each_round_line_gives_its_recorded_time(world: &mut World) {
-    let lines = read_lines(host::find_pack(world)).unwrap();
+    let lines = journal::read_lines(host::find_pack(world)).unwrap();
     let recorded: Vec<String> = (lines.iter())
         .filter_map(|line| match line {
-            Line::Change(change) => Some(&change.rounds),
-            Line::Checkpoint(_) => None,
+            journal::Line::Change(change) => Some(change),
+            journal::Line::Checkpoint(_) => None,
         })
-        .flatten()
-        .map(|round| format!("r{} {}", round.round_index, round.last_round_at))
+        .flat_map(|change| (change.state_rev_before + 1..).zip(&change.rounds))
+        .map(|(state_rev, round)| {
+            format!("r{}@{state_rev} {}", round.round_index, round.last_round_at)
+        })
         .collect();
     let traced: Vec<String> = (world.stdout.lines())
         .filter(|line| split_prefix(line).2 == "round")
         .map(|line| {
-            let (round_index, _, _) = split_prefix(line);
-            format!("r{round_index} {}", line.rsplit(' ').next().unwrap())
+            let (prefix, _) = line.split_once(' ').unwrap();
+            format!("{prefix} {}", line.rsplit(' ').next().unwrap())
         })
         .collect();
     assert_eq!(traced, recorded);
