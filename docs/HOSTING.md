@@ -15,6 +15,7 @@ These are the host options and the commands that touch a save.
 | `spook round <pack>` | Plays one round and writes `state/`. |
 | `spook migrate <pack>` | Brings the save to the current pack files and stores their hash. Before round 1, it builds the starting save again. After round 1, it gives a row to each entity that newly carries a meter and despawns each entity the pack dropped, and the journal records both. |
 | `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, apart from an empty lock file, or bind a port. It takes the read lock, so it runs beside a live host, and a commit waits while it reads. |
+| `spook fork <pack> <round> <dir>` | Writes a new pack at `<dir>` with the pack's files and the world as it stood after `<round>`. It only reads the pack, so it runs beside `spook run`. |
 
 Each commit that changes the save appends one journal line under `state/journal`, and the first commit stores a replay base there. `verify` prints `replayed <n> lines, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `replayed 0 lines, state_rev 0`. A commit waits while verify reads, as it waits for `spook status`, for as long as verify takes to play the rounds since the last pack change. When that pause is too long, stop the host, copy the pack, and verify the copy.
 
@@ -31,6 +32,34 @@ At a terminal, `spook play` opens a game window: the transcript on the left, the
 If you join as a character another player already claimed, `spook play` exits 1 with `That character is already taken. [PC_TAKEN]`. A fourth player gets `The session is full. [SESSION_FULL]`.
 
 `spook` builds with both the `host` and `client` features by default. To build just one, pass `--no-default-features --features host` or `--no-default-features --features client`.
+
+## Fork a world
+
+`spook fork <pack> <round> <dir>` writes a new pack at `<dir>`: a copy of `pack.yaml`, `world/`, `cast/`, `rules/` and `story/`, and `state/save.yaml` holding the world as it stood after `<round>`, with its `world_id` and dice seed. It has no journal, checkpoints or tape, so its scrollback starts empty, and the first `spook run` there starts a new journal. Its `last_round_at` is the time of the fork, so the first `spook run` plays no idle rounds for the time before it. The pack it reads is never written. Beside a running host it holds the rounds committed when it read the journal, and the host's next commit waits only for that read.
+
+The journal holds the rounds from its base to its tip, and any other round is refused with `round <round> is not in the journal [NOT_IN_SPEC]`. When a journal line holds several rounds (`commit_every`), a round inside one forks the world after the line before it, and the first line of output names the round it reached. `<dir>` must be new or empty, and outside the pack.
+
+### Try a rule change
+
+1. `spook fork pack <round> trial`, with the host still running.
+2. Edit the rules in `trial`, run `spook migrate trial`, then `spook run trial` and play on from that round with the same characters, items, places and dice.
+3. If the change is good, stop the host, copy the edited rule files into `pack`, and run `spook migrate pack`. If it is bad, delete `trial`.
+
+### Undo offline
+
+Stop the host, move the pack aside, fork it back to its path at the last good round, and start the host again:
+
+```sh
+mv pack pack-old
+spook fork pack-old <round> pack
+spook run pack
+```
+
+Players reconnect and claim their PCs again, and their scrollback starts empty. `pack-old` keeps the full record of what happened.
+
+### Back up a live world
+
+`spook fork pack <tip round> backup` while the host runs. The tip round is the round `spook status` shows. The backup has no journal, so it is the smallest copy that opens.
 
 ## Game master
 

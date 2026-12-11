@@ -322,6 +322,33 @@ pub fn find_latest_checkpoint(lines: &[Line]) -> Option<&Checkpoint> {
     })
 }
 
+/// The `state_rev` the save has once every line that ends at or before round `round_index` is
+/// in: the `state_rev` before the first change line whose last round is past it, or after the
+/// last line when none is. A line with no round, such as a migrate, that follows the round is
+/// in. Lines at or before `base_state_rev`, the base's, are left out, and with none left it is
+/// `base_state_rev`.
+pub(crate) fn find_state_rev_after_round(
+    lines: &[Line],
+    round_index: u64,
+    base_state_rev: u64,
+) -> u64 {
+    let mut state_rev = base_state_rev;
+    for line in lines {
+        let Line::Change(change) = line else {
+            continue;
+        };
+        if change.state_rev_after <= base_state_rev {
+            continue;
+        }
+        let last_round_index = change.rounds.last().map(|round| round.round_index);
+        if last_round_index.is_some_and(|line_round_index| line_round_index > round_index) {
+            break;
+        }
+        state_rev = change.state_rev_after;
+    }
+    state_rev
+}
+
 impl From<&Line> for divergence::Kind {
     fn from(line: &Line) -> Self {
         match line {

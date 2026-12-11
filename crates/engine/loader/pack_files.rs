@@ -81,6 +81,18 @@ pub(super) fn read_text(root: &Path, file: &str) -> Result<String, Vec<Diagnosti
     })
 }
 
+/// `pack.yaml` and every file under `world/`, `cast/`, `rules/` and `story/`, each as its path
+/// from `root` joined by `/` and its bytes, sorted by path. Nothing is parsed. An unreadable file
+/// is `Reason::Schema`.
+pub(crate) fn read_all(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Reason> {
+    let mut files = Vec::new();
+    for entry_path in ["pack.yaml", "world", "cast", "rules", "story"] {
+        collect(&root.join(entry_path), root, &mut files)?;
+    }
+    files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    Ok(files)
+}
+
 /// Pushes `(file, bytes)` onto `out` for the file at `entry_path`, or for each file under it in
 /// file-name order at each level, where `file` is the path from `root` joined by `/`. Nothing at
 /// `entry_path`, not even a link, pushes nothing. An unreadable entry, such as a link to a missing

@@ -163,6 +163,23 @@ pub(crate) fn read_files(root: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
     out
 }
 
+/// Every file under `root` with its path from `root` joined by `/`.
+pub(crate) fn read_relative_files(root: &Path) -> Vec<(String, Vec<u8>)> {
+    read_files(root)
+        .into_iter()
+        .map(|(file_path, bytes)| {
+            let file = file_path
+                .strip_prefix(root)
+                .unwrap()
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            (file, bytes)
+        })
+        .collect()
+}
+
 /// Appends `gm_notes: <notes>` to the pack's `pack.yaml` and matches the save to it.
 pub(crate) fn append_gm_notes(pack: &Path, notes: &str) {
     let pack_yaml_path = pack.join("pack.yaml");

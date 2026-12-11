@@ -82,6 +82,9 @@ mod modifiers;
 #[path = "steps/wake.rs"]
 mod wake;
 
+#[path = "steps/fork.rs"]
+mod fork;
+
 fn runs(folder: &str) -> bool {
     !HOST.contains(&folder)
 }

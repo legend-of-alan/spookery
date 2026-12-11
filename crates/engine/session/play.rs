@@ -185,7 +185,7 @@ fn parse_utc(timestamp_utc: &str) -> Option<u64> {
 
 /// `unix_secs` as `last_round_at` stores it: RFC 3339 with whole seconds and `Z`, such as
 /// `2026-01-01T00:00:00Z`. `OUT_OF_RANGE` when it is past the last time chrono can write.
-fn format_utc(unix_secs: u64) -> Result<String, Reason> {
+pub(crate) fn format_utc(unix_secs: u64) -> Result<String, Reason> {
     let date_time = i64::try_from(unix_secs)
         .ok()
         .and_then(|secs| DateTime::from_timestamp(secs, 0))

@@ -124,6 +124,16 @@ pub struct World {
     pub injected_fault_path: PathBuf,
     /// The bytes of `state/journal/base.yaml` a step remembered.
     pub base_bytes: Vec<u8>,
+    /// The directory the last `spook fork` wrote, or was refused.
+    pub fork_dir: PathBuf,
+    /// What was at the fork's directory before a refused `spook fork`.
+    pub fork_dir_contents_before: Option<Vec<(PathBuf, Vec<u8>)>>,
+    /// The clock's Unix seconds when the last `spook fork` started and when it ended.
+    pub fork_run_unix_secs: (u64, u64),
+    /// Each save text a step remembered, with the round it was taken after.
+    pub remembered_save_texts: Vec<(u64, String)>,
+    /// Where an operator moved the live pack aside before forking it back.
+    pub moved_pack_dir: PathBuf,
 }
 
 /// The journal right after a checkpoint.
