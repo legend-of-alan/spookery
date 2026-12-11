@@ -15,6 +15,7 @@ pub mod startup;
 pub(crate) mod store;
 #[cfg(feature = "testing")]
 pub mod testing;
+mod timestamp;
 pub mod verification;
 
 /// Any entity's id, and queries over entities.

@@ -5,12 +5,12 @@
 use std::path::Path;
 
 use crate::loader;
-use crate::session::play;
 use crate::store::bundle;
 use crate::store::journal::divergence;
 use crate::store::journal::line;
 use crate::store::lock;
 use crate::store::save;
+use crate::timestamp;
 use crate::verification::stretch;
 
 /// The files of a new pack, each as its path from the pack root joined by `/` and its bytes,
@@ -46,7 +46,7 @@ pub fn build(
     let state_rev = line::find_state_rev_after_round(&lines, round_index, base_save.state_rev);
     let report = line::apply_journal(&lines, &base_bytes, Some(state_rev))?;
     let mut rebuilt_save = save::parse_bytes(&report.replayed_yaml)?;
-    rebuilt_save.last_round_at = play::format_utc(now_unix_secs)?;
+    rebuilt_save.last_round_at = timestamp::format_utc(now_unix_secs)?;
     let mut files = loader::pack_files::read_all(pack)?;
     files.push((
         save::FILE.to_string(),

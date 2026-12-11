@@ -1,8 +1,6 @@
 //! Play rounds on a session: commit them live, fast-forward, catch up while nobody plays, or
 //! replay a journal round.
 
-use chrono::{DateTime, SecondsFormat};
-
 use crate::game::entity::component;
 use crate::game::pack_defs::{self, entity};
 use crate::game::Presence;
@@ -10,6 +8,7 @@ use crate::round;
 use crate::round::stages::record;
 use crate::store;
 use crate::store::writer;
+use crate::timestamp::{format_utc, parse_utc};
 use crate::Reason;
 
 use super::Session;
@@ -170,23 +169,4 @@ fn count_idle_rounds(time: &pack_defs::world::Time, downtime_hours: u64) -> Resu
     let rounds_by_ticks = max_idle_ticks / idle_ticks;
     let max_rounds = time.idle_catchup_max_rounds;
     Ok(rounds_by_interval.min(max_rounds).min(rounds_by_ticks))
-}
-
-/// `timestamp_utc` as Unix seconds, when it is a time at or after the epoch in exactly the form
-/// `format_utc` writes.
-fn parse_utc(timestamp_utc: &str) -> Option<u64> {
-    DateTime::parse_from_rfc3339(timestamp_utc)
-        .ok()
-        .and_then(|date_time| u64::try_from(date_time.timestamp()).ok())
-        .filter(|&secs| format_utc(secs).as_deref() == Ok(timestamp_utc))
-}
-
-/// `unix_secs` as `last_round_at` stores it: RFC 3339 with whole seconds and `Z`, such as
-/// `2026-01-01T00:00:00Z`. `OUT_OF_RANGE` when it is past the last time chrono can write.
-pub(crate) fn format_utc(unix_secs: u64) -> Result<String, Reason> {
-    let date_time = i64::try_from(unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::from_timestamp(secs, 0))
-        .ok_or(Reason::OutOfRange)?;
-    Ok(date_time.to_rfc3339_opts(SecondsFormat::Secs, true))
 }
