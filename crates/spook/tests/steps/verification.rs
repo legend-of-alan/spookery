@@ -60,3 +60,10 @@ async fn the_operator_sees_it_pass(world: &mut World) {
         world.stderr
     );
 }
+
+#[then(expr = "spook verify --quick passes")]
+async fn spook_verify_quick_passes(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::run(world, &["verify", "--quick", pack.to_str().unwrap()]).await;
+    assert_eq!(world.exit_code, Some(0), "{}{}", world.stdout, world.stderr);
+}

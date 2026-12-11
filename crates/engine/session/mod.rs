@@ -7,6 +7,7 @@ mod digest;
 pub(crate) mod play;
 mod speech;
 
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -43,10 +44,19 @@ pub struct Session<Lock = PackGuard> {
     queue: Vec<Intent>,
     pending: line::Pending,
     divergence: Option<Divergence>,
+    /// The fewest rounds the journal keeps, trimming older whole bundles at each checkpoint.
+    /// `None` keeps every round.
+    trim_after: Option<NonZeroU64>,
     lock: Lock,
 }
 
 impl Session {
+    /// Keep at least the last `trim_after` rounds in the journal from here on, and trim older
+    /// whole bundles at each checkpoint. `None` keeps every round.
+    pub fn set_trim_after(&mut self, trim_after: Option<NonZeroU64>) {
+        self.trim_after = trim_after;
+    }
+
     /// The pack lock this session holds, which every write to `state/` needs.
     pub(crate) fn lock(&self) -> &PackGuard {
         &self.lock
@@ -333,6 +343,7 @@ impl Session<()> {
             instance: game::Instance::new(save, defs),
             queue: Vec::new(),
             divergence: None,
+            trim_after: None,
             lock: (),
         })
     }
@@ -345,6 +356,7 @@ impl Session<()> {
             queue: self.queue,
             pending: self.pending,
             divergence: self.divergence,
+            trim_after: self.trim_after,
             lock,
         }
     }

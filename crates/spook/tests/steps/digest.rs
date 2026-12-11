@@ -88,11 +88,31 @@ async fn a_docks_session_with_a_pack_key_and_one_pc(
     rounds: u64,
     actor: String,
 ) {
+    serve_with_one_pc(world, &key, rounds, "", &actor).await;
+}
+
+#[given(
+    expr = "a docks session with {word} set to {int}, spook run given {string}, and {string} claimed"
+)]
+async fn a_docks_session_with_a_pack_key_run_flags_and_one_pc(
+    world: &mut World,
+    key: String,
+    rounds: u64,
+    flags: String,
+    actor: String,
+) {
+    serve_with_one_pc(world, &key, rounds, &flags, &actor).await;
+}
+
+/// Serve a docks copy with `key` set to `rounds` from `spook run` given `flags`, and claim
+/// `actor` once its printout arrives.
+async fn serve_with_one_pc(world: &mut World, key: &str, rounds: u64, flags: &str, actor: &str) {
     let pack = crate::support::copy_pack("docks", "host-check");
-    support::set_pack_rounds(&pack, &key, rounds);
-    host::listen(world, &pack).await;
+    support::set_pack_rounds(&pack, key, rounds);
+    let flag_args: Vec<&str> = flags.split_whitespace().collect();
+    host::listen_with_flags(world, &pack, &flag_args).await;
     let printed = host::read_stdout(world).matches(PRINTOUT_END).count();
-    host::claim_actor(world, &pack, &actor).await;
+    host::claim_actor(world, &pack, actor).await;
     host::wait_stdout(world, "the player's printout", |text| {
         text.matches(PRINTOUT_END).count() > printed
     })

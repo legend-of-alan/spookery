@@ -97,7 +97,7 @@ fn remove_open_bundle(bundle_path: &Path) -> Result<(), Reason> {
 }
 
 fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
-    let dir = root.join("state/journal");
+    let dir = root.join(store::bundle::JOURNAL_DIR);
     let Ok(entries) = fs::read_dir(&dir) else {
         return Vec::new();
     };

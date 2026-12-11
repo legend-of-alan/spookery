@@ -128,6 +128,7 @@ impl Session {
         writer::write_latest_checkpoint(&root, self.world(), &write_guard)?;
         let (defs, mut world) = self.instance.split_mut();
         let pending = &mut self.pending;
+        let trim_after = self.trim_after;
         let played = round::play(
             defs,
             &mut world,
@@ -142,6 +143,7 @@ impl Session {
                     &mut round.world,
                     line_round,
                     pending,
+                    trim_after,
                     &write_guard,
                 )?);
                 Ok(output)

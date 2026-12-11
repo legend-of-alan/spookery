@@ -26,13 +26,15 @@ Feature: The CLI prints usage
       | fork    |
       | verify  |
 
-  Scenario Outline: A mistyped or missing command is a usage error
+  Scenario Outline: A mistyped or missing command, or a value out of range, is a usage error
     When the operator runs spook with the arguments "<arguments>"
     Then the command exits 2
-    And stderr shows usage
+    And stderr shows <shown>
     And stdout is empty
 
     Examples:
-      | arguments |
-      | rnu x     |
-      |           |
+      | arguments              | shown               |
+      | rnu x                  | usage               |
+      |                        | usage               |
+      | run x --trim-after 0   | the invalid value 0 |
+      | round x --trim-after 0 | the invalid value 0 |

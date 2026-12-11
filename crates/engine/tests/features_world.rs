@@ -35,8 +35,8 @@ pub struct World {
     pub refusals: String,
     /// The save text as it stood before the scenario's When steps.
     pub save_before: String,
-    /// What status printed.
-    pub status_text: String,
+    /// What status printed, or the state_rev verify reached.
+    pub reader_text: String,
     /// Harbormouse's exert roll in each play of the same round: its dice line and total.
     pub exert_rolls: Vec<(String, i64)>,
     /// Each strike roll the round reported, with the id of the actor who struck.

@@ -28,8 +28,20 @@ pub struct Subprocess {
 }
 
 pub(crate) async fn listen(world: &mut World, pack: &Path) {
-    let flags = ["--addr", "127.0.0.1:0"];
-    let _ = run_with_flags(world, env!("CARGO_TARGET_TMPDIR").as_ref(), pack, &flags).await;
+    listen_with_flags(world, pack, &[]).await;
+}
+
+/// Starts `spook run` on `pack` with `flags` after its loopback address, as `listen` does.
+pub(crate) async fn listen_with_flags(world: &mut World, pack: &Path, flags: &[&str]) {
+    let mut flag_args = vec!["--addr", "127.0.0.1:0"];
+    flag_args.extend(flags);
+    let _ = run_with_flags(
+        world,
+        env!("CARGO_TARGET_TMPDIR").as_ref(),
+        pack,
+        &flag_args,
+    )
+    .await;
 }
 
 /// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`, waits for its

@@ -1,4 +1,4 @@
-//! Flush a file or a directory, and rename into place.
+//! Flush a file or a directory, rename into place, and remove a file.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -85,23 +85,46 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
     std::fs::rename(from, to).map_err(refuse_io)
 }
 
-/// Test-only. The next fsync of an armed path returns a store IO error, once. Armed paths are
-/// shared by every thread.
+/// Remove the file at `path`. The caller flushes its directory.
+pub(crate) fn remove_file(path: &Path) -> Result<(), Reason> {
+    #[cfg(feature = "testing")]
+    if injected_fault::take(path) {
+        return Err(Reason::StoreIo);
+    }
+    fs::remove_file(path).map_err(refuse_io)
+}
+
+/// Test-only. The next fsync or removal of a path given to `fail_next` returns a store IO error,
+/// once. Unfired paths are shared by every thread.
 #[cfg(feature = "testing")]
 pub(crate) mod injected_fault {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
-    static ARMED_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    static UNFIRED_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-    /// Fail the next fsync of the file at `path`, and only that one.
-    pub fn arm(path: &Path) {
-        ARMED_PATHS.lock().unwrap().push(path.to_path_buf());
+    /// Fail the next fsync or removal of the file at `path`, and only that one.
+    pub fn fail_next(path: &Path) {
+        UNFIRED_PATHS.lock().unwrap().push(path.to_path_buf());
+    }
+
+    /// Whether the fault injected for `path` has failed an fsync or removal. True for a path with
+    /// no injected fault.
+    pub fn has_fired(path: &Path) -> bool {
+        !UNFIRED_PATHS
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|unfired_path| unfired_path == path)
     }
 
     pub(crate) fn take(path: &Path) -> bool {
-        let mut armed_paths = ARMED_PATHS.lock().unwrap();
-        let index = armed_paths.iter().position(|armed_path| armed_path == path);
-        index.map(|index| armed_paths.swap_remove(index)).is_some()
+        let mut unfired_paths = UNFIRED_PATHS.lock().unwrap();
+        let index = unfired_paths
+            .iter()
+            .position(|unfired_path| unfired_path == path);
+        index
+            .map(|index| unfired_paths.swap_remove(index))
+            .is_some()
     }
 }

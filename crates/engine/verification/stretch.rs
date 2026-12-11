@@ -71,8 +71,8 @@ fn is_verified(change: &line::Change, verified_ref: &journal::refs::Verified) ->
 
 /// The lines past the last one `is_boundary` names, and the save they start from, rebuilt by
 /// rows from the checkpoint before them, or, when there is none, from `base`, or the pack's base
-/// when `base` is `None`. `None` when no line is past it. It reads the journal backward and stops
-/// at that checkpoint.
+/// when `base` is `None`. Lines the start save already holds are left out, and `None` when none is
+/// left. It reads the journal backward and stops at that checkpoint.
 pub(crate) fn find(
     root: &Path,
     verified_ref: Option<&journal::refs::Verified>,
@@ -131,22 +131,30 @@ pub(crate) fn find(
             save = line.apply(save)?;
         }
     }
+    lines.retain(|line| line.state_rev_after() > save.state_rev);
+    if lines.is_empty() {
+        return Ok(None);
+    }
     lines.reverse();
     Ok(Some(Stretch { lines, save }))
 }
 
-/// The first and last round past the last verification that ran under a `pack_rev` other than
-/// `pack_rev`, so no verification can play them again. With none, every round counts as past
-/// it.
+/// The first and last round of `lines` past `base` and past the last verification that ran under a
+/// `pack_rev` other than `pack_rev`, so no verification can play them again. With none, or one
+/// the base already holds, every round past `base` counts as past it.
 pub(crate) fn find_unverified_rounds(
     lines: &[line::Line],
-    base_pack_rev: &str,
+    base: &Save,
     verified_ref: Option<&journal::refs::Verified>,
     pack_rev: &str,
 ) -> Option<(u64, u64)> {
-    let mut line_pack_rev = base_pack_rev;
-    let mut is_past_verified = verified_ref.is_none();
+    let mut line_pack_rev = base.pack_rev.as_str();
+    let mut is_past_verified =
+        verified_ref.is_none_or(|verified_ref| verified_ref.state_rev <= base.state_rev);
     find_round_span(lines, |change| {
+        if change.state_rev_after <= base.state_rev {
+            return false;
+        }
         let is_unverified = is_past_verified && line_pack_rev != pack_rev;
         line_pack_rev = change.get_pack_rev().unwrap_or(line_pack_rev);
         is_past_verified |=

@@ -118,6 +118,12 @@ pub struct World {
     pub round_ticks: Vec<u64>,
     /// What `Rowan plays` showed Rowan.
     pub rowan_last_round_changes: Vec<spookery_protocol::ChangeView>,
+    /// The journal after each checkpoint a trimming session committed.
+    pub journals_at_checkpoints: Vec<JournalAtCheckpoint>,
+    /// The file a step injected a fault for.
+    pub injected_fault_path: PathBuf,
+    /// The bytes of `state/journal/base.yaml` a step remembered.
+    pub base_bytes: Vec<u8>,
     /// The directory the last `spook fork` wrote, or was refused.
     pub fork_dir: PathBuf,
     /// What was at the fork's directory before a refused `spook fork`.
@@ -128,6 +134,16 @@ pub struct World {
     pub remembered_save_texts: Vec<(u64, String)>,
     /// Where an operator moved the live pack aside before forking it back.
     pub moved_pack_dir: PathBuf,
+}
+
+/// The journal right after a checkpoint.
+pub struct JournalAtCheckpoint {
+    /// The round the checkpoint ended.
+    pub round_index: u64,
+    /// The round indexes the bundles held, oldest first.
+    pub kept_round_indexes: Vec<u64>,
+    /// How many bundle and checkpoint files there were.
+    pub file_count: usize,
 }
 
 impl std::fmt::Debug for World {

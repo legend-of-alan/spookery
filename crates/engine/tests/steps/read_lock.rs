@@ -43,38 +43,51 @@ fn peek_digest(pack: &Path) -> Result<String, String> {
     spookery_engine::peek_digest(pack).map_err(|err| err.to_string())
 }
 
-/// What the status thread reports to the step, in the order it happens.
-enum StatusEvent {
-    /// Status found the write guard held and is waiting for it.
+/// What `reader` gives for `pack`: the digest status prints, or the `state_rev` verify or quick
+/// verify reached.
+fn run_reader(reader: &str, pack: &Path) -> Result<String, String> {
+    let verified = match reader {
+        "status" => return peek_digest(pack),
+        "verify" => spookery_engine::verification::journal::run(pack, None),
+        "quick verify" => spookery_engine::verification::journal::run_quick(pack),
+        _ => panic!("unknown reader {reader}"),
+    };
+    let report = verified.map_err(|err| err.to_string())?;
+    Ok(report.state_rev.to_string())
+}
+
+/// What the reader thread reports to the step, in the order it happens.
+enum ReadEvent {
+    /// The reader found the write guard held and is waiting for it.
     Waiting,
-    /// Status returned this text or error.
+    /// The reader returned this text or error.
     Done(Result<String, String>),
 }
 
-/// Hold the write guard while the disk is `halfway`, start status, then `end` and drop it
-/// once status is waiting on the guard. `status_text` gets the text status printed.
-fn peek_during(world: &mut World, halfway: impl FnOnce(), end: impl FnOnce()) {
+/// Hold the write guard while the disk is `halfway`, start `reader`, then `end` and drop it
+/// once the reader is waiting on the guard. `reader_text` gets what the reader gave.
+fn read_during(world: &mut World, reader: &str, halfway: impl FnOnce(), end: impl FnOnce()) {
     let pack = world.pack().to_path_buf();
     let write = lock_write(find_writer(world)).unwrap_or_else(|err| panic!("write guard: {err}"));
     halfway();
-    let (status_tx, status_rx) = mpsc::channel();
-    let waiting_tx = status_tx.clone();
+    let (read_tx, read_rx) = mpsc::channel();
+    let waiting_tx = read_tx.clone();
     set_read_wait_handler(&pack, move || {
-        let _ = waiting_tx.send(StatusEvent::Waiting);
+        let _ = waiting_tx.send(ReadEvent::Waiting);
     });
-    let peeked = thread::scope(|scope| {
-        scope.spawn(|| status_tx.send(StatusEvent::Done(peek_digest(&pack))));
-        let Ok(StatusEvent::Waiting) = status_rx.recv() else {
-            panic!("status returned without waiting on the write guard, so it read the half-written pack");
+    let reader_result = thread::scope(|scope| {
+        scope.spawn(|| read_tx.send(ReadEvent::Done(run_reader(reader, &pack))));
+        let Ok(ReadEvent::Waiting) = read_rx.recv() else {
+            panic!("{reader} returned without waiting on the write guard, so it read the half-written pack");
         };
         end();
         drop(write);
-        match status_rx.recv() {
-            Ok(StatusEvent::Done(peeked)) => peeked,
-            _ => panic!("status sent no result"),
+        match read_rx.recv() {
+            Ok(ReadEvent::Done(reader_result)) => reader_result,
+            _ => panic!("{reader} sent no result"),
         }
     });
-    world.status_text = peeked.unwrap_or_else(|err| panic!("status: {err}"));
+    world.reader_text = reader_result.unwrap_or_else(|err| panic!("{reader}: {err}"));
 }
 
 #[given(expr = "the writer holds a docks pack")]
@@ -96,8 +109,10 @@ fn the_writer_holds_a_checkpointing_pack(world: &mut World) {
     hold(world, pack);
 }
 
-#[when(expr = "status peeks while the writer is halfway through appending a round")]
-fn status_peeks_mid_append(world: &mut World) {
+#[when(
+    regex = r"^(status|verify|quick verify) reads while the writer is halfway through appending a round$"
+)]
+fn reader_reads_mid_append(world: &mut World, reader: String) {
     let pack = world.pack().to_path_buf();
     let before = journal::find_open_bundle(&pack)
         .map(|path| fs::read(path).unwrap().len())
@@ -106,15 +121,18 @@ fn status_peeks_mid_append(world: &mut World) {
     let bundle = journal::find_open_bundle(&pack).expect("the round is in an open bundle");
     let full = fs::read(&bundle).unwrap();
     let torn = &full[..before + (full.len() - before) / 2];
-    peek_during(
+    read_during(
         world,
+        &reader,
         || fs::write(&bundle, torn).unwrap(),
         || fs::write(&bundle, &full).unwrap(),
     );
 }
 
-#[when(expr = "status peeks while the writer is halfway through publishing a checkpoint")]
-fn status_peeks_mid_checkpoint(world: &mut World) {
+#[when(
+    regex = r"^(status|verify|quick verify) reads while the writer is halfway through publishing a checkpoint$"
+)]
+fn reader_reads_mid_checkpoint(world: &mut World, reader: String) {
     let pack = world.pack().to_path_buf();
     let save = pack.join("state/save.yaml");
     let before = fs::read(&save).unwrap();
@@ -124,8 +142,9 @@ fn status_peeks_mid_checkpoint(world: &mut World) {
         find_writer(world).world().state_rev
     ));
     let after = fs::read(&save).unwrap();
-    peek_during(
+    read_during(
         world,
+        &reader,
         || {
             fs::write(&save, &before).unwrap();
             fs::remove_file(&snap).unwrap();
@@ -150,7 +169,14 @@ fn status_prints_the_committed_round(world: &mut World) {
     );
     let text = peek_digest(pack).unwrap_or_else(|err| panic!("status: {err}"));
     assert!(text.contains("meter "), "{text}");
-    assert_eq!(world.status_text, text);
+    assert_eq!(world.reader_text, text);
+}
+
+#[then(regex = r"^(?:verify|quick verify) reports the round the writer committed$")]
+fn verify_reports_the_committed_round(world: &mut World) {
+    let state_rev = find_writer(world).world().state_rev;
+    assert!(state_rev > 0, "the writer committed nothing");
+    assert_eq!(world.reader_text, state_rev.to_string());
 }
 
 #[given(expr = "a second handle to the lock file stays open, like a child that has not exec'd yet")]

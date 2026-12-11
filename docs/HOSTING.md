@@ -10,13 +10,14 @@ These are the host options and the commands that touch a save.
 | --- | --- |
 | `--addr <addr>` | Sets the game address. The default is `127.0.0.1:9737`, and plain `127.0.0.1` means that same port. Only loopback is allowed. Anything else is refused before the pack opens. |
 | `--mcp-addr 127.0.0.1:<port>` | Sets the MCP endpoint's address. By default it's the game port plus one, so `127.0.0.1:9738`. |
+| `--trim-after <rounds>` | On `spook run` and `spook round`, keeps at least the last `<rounds>` rounds in the journal and removes older whole bundles at each checkpoint. The journal then holds at most about `<rounds>` plus one bundle of closed rounds, plus the open bundle, and disk holds about `<rounds>` divided by `checkpoint_every`, plus four, full saves, plus the journal lines. At 300 seconds per idle round, 5,000 rounds is about 17 days. A bundle goes only whole, and the newest closed bundle always stays. Zero is refused before the pack opens. Without it every round is kept. |
 | `spook status <pack>` | Prints the host digest. It doesn't write the pack. |
 | `spook round <pack>` | Plays one round and writes `state/`. |
 | `spook migrate <pack>` | Brings the save to the current pack files and stores their hash. Before round 1, it builds the starting save again. After round 1, it gives a row to each entity that newly carries a meter and despawns each entity the pack dropped, and the journal records both. |
-| `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, take the lock, or bind a port. |
+| `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, apart from an empty lock file, or bind a port. It takes the read lock, so it runs beside a live host, and a commit waits while it reads. |
 | `spook fork <pack> <round> <dir>` | Writes a new pack at `<dir>` with the pack's files and the world as it stood after `<round>`. It only reads the pack, so it runs beside `spook run`. |
 
-Each commit that changes the save appends one journal line under `state/journal`, and the first commit stores a replay base there. `verify` prints `replayed <n> lines, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `replayed 0 lines, state_rev 0`. A later commit from a running host is ignored, because verify reads the save once and stops at that counter.
+Each commit that changes the save appends one journal line under `state/journal`, and the first commit stores a replay base there. `verify` prints `replayed <n> lines, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `replayed 0 lines, state_rev 0`. A commit waits while verify reads, as it waits for `spook status`, for as long as verify takes to play the rounds since the last pack change. When that pause is too long, stop the host, copy the pack, and verify the copy.
 
 ```sh
 cp -r tests/packs/docks /tmp/docks

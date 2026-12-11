@@ -10,7 +10,7 @@ Each row is a layer. Upward edges and cycles are banned everywhere. A closed lay
 
 - **Entry points:** the host, `migrate.rs` and `check.rs` are clients above the run chain. Ones that write take the `PackGuard`, and read-only ones take a read lock or none.
 - **Run chain (closed):** `startup.rs`, `fork.rs` and `verification::{journal, stretch}` → `session/` and `verification::rounds` → `round/`. A module in it calls the next one down. `verification::rounds` sits beside `session/`: `verification::stretch` builds a verification from facts `startup` passes in, and `verification::rounds` plays its rounds on its own copy of the save, never the live world. Skipping a step is forbidden on the paths that keep a single writer: the live world reaches `round/` only through `session/`, and storage only through its owners.
-- **Storage I/O (owned):** the I/O modules of `store/` (`store::bundle` with its tip and `store::bundle::refs`, which reads the ref files, `store::save::file`, writer, lock, lock_guard, tape, recovery, durability) sit beside the run chain, not in a row, so nothing passes through them. Each job has one owner, and a lock goes with the I/O it guards.
+- **Storage I/O (owned):** the I/O modules of `store/` (`store::bundle` with its tip and `store::bundle::refs`, which reads the ref files, `store::save::file`, writer, lock, lock_guard, tape, recovery, retention, durability) sit beside the run chain, not in a row, so nothing passes through them. Each job has one owner, and a lock goes with the I/O it guards.
 - **Open rows, top to bottom:** the save and journal types, which do no I/O: `store::journal` (`line`, a line's stored `encoding`, a bundle's bytes in `compression`, the ref shapes and their file names, `journal::Error`, and `store::journal::divergence`, what a verification did not play the same way again) over `store::save` (parse, emit, `diff`, `reconciliation` and `save::RULES_REV`), so `journal` imports `save` and never the reverse. Then pack loading (`loader/`, `diagnostic.rs`), then Gameplay (`rules/` over `game.rs` over `intent.rs`), then Foundation (`game/ecs/`, `game/pack_defs/`, `hash.rs`). `game.rs` declares `game/ecs/` and `game/pack_defs/`, and they stay Foundation: they never import `game.rs` or its other children, so a row above names them through `game` without calling up. An open row never calls up. Open rows do no I/O and take facts as arguments.
 
 A module names a type from any lower layer by its real path. A read-only getter on a lower type counts as naming it, and a method that changes state or does I/O is a call. A module never re-exports a type up. Only `lib.rs` re-exports, for the public API. `testing.rs` and test modules such as `round/prop/` are exempt.
@@ -19,7 +19,7 @@ A module names a type from any lower layer by its real path. A read-only getter 
 block-beta
   columns 4
   entry["Entry points: host, migrate, check.rs"]:3 space
-  chain["Run chain (closed): startup, fork, verification → session, verification::rounds → round"]:3 store["Storage I/O (owned): store::bundle, save::file, writer, lock, lock_guard, tape, recovery"]
+  chain["Run chain (closed): startup, fork, verification → session, verification::rounds → round"]:3 store["Storage I/O (owned): store::bundle, save::file, writer, lock, lock_guard, tape, recovery, retention"]
   fmt["Save and journal types (open): store::journal over store::save"]:4
   load["Pack loading (open): loader/, diagnostic"]:4
   play["Gameplay (open): rules → game → intent"]:4
@@ -34,7 +34,8 @@ block-beta
 - `fork` is `spook fork`. It reads the journal and its base under the read lock, puts the rows in up to the round asked for with `line::apply_journal`, and returns the pack's files and that save as bytes. The caller writes them.
 - `startup::save_file` reads the save through `store::save::file`, with the journal facts and the pack hash, and checks it against the pack.
 - `store::journal::line` puts lines in again by their rows (`Line::apply`, `line::apply_journal`), and stops with a `divergence::Error`.
-- `verification::journal` is `spook verify`, `verification::stretch` finds the lines a verification plays again, and `verification::rounds` plays recorded rounds again and compares them.
+- `store::retention` trims whole closed bundles inside the writer's checkpoint commit and makes a checkpoint the base.
+- `verification::journal` is `spook verify`, which holds the read lock for the whole run, `verification::stretch` finds the lines a verification plays again, and `verification::rounds` plays recorded rounds again and compares them.
 - `session` commits, and writes `save.yaml` and the latest checkpoint for `startup`.
 - Entry points that write take the `PackGuard`.
 

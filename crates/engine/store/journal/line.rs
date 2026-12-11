@@ -369,7 +369,7 @@ pub struct Report {
 }
 
 /// Put the journal's `lines` in from `base` by their rows. `until_state_rev` ignores lines with a
-/// later `state_rev`, so a live host cannot race a verify.
+/// later `state_rev`.
 pub(crate) fn apply_journal(
     lines: &[Line],
     base: &[u8],
@@ -411,13 +411,13 @@ pub(crate) fn apply_journal(
 
 /// Each line that moves `state_rev` past `base_rev`, the base's, follows the one before it, the
 /// first the base, with no gap. `until_state_rev` ignores lines with a later `state_rev`.
-pub(crate) fn check_sequence(
-    lines: &[Line],
+pub(crate) fn check_sequence<'j>(
+    lines: impl IntoIterator<Item = &'j Line>,
     base_rev: u64,
     until_state_rev: Option<u64>,
     base_bytes: &[u8],
 ) -> Result<(), divergence::Error> {
-    let mut changes: Vec<&Line> = (lines.iter())
+    let mut changes: Vec<&Line> = (lines.into_iter())
         .filter(|line| {
             let rev = line.state_rev_after();
             let is_in_range = rev > base_rev && until_state_rev.is_none_or(|until| rev <= until);
