@@ -85,6 +85,9 @@ mod wake;
 #[path = "steps/fork.rs"]
 mod fork;
 
+#[path = "steps/trace.rs"]
+mod trace;
+
 fn runs(folder: &str) -> bool {
     !HOST.contains(&folder)
 }

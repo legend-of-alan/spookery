@@ -1,0 +1,78 @@
+Feature: spook trace prints past rounds as text, one event on each line
+
+  Scenario: Trace prints each round's time, intents, effects with their rule, dice and rows, and writes nothing
+    Given a docks session
+    And Rowan holds the brass key
+    When the operator plays 1 rounds
+    And Harbormouse plays "strike briar"
+    And Rowan plays "take lamp_oil"
+    And Rowan plays "travel stairs"
+    And the pack bytes are remembered
+    And the operator traces rounds 1 to 9999
+    Then the command exits 0
+    And stderr shows "rounds 1-4 were traced"
+    And every trace line starts with its round, its state_rev and an event word
+    And each round's round line gives the time its journal line records
+    And the trace has these lines, each after its round's prefix
+      | round | start                                                         |
+      | 1     | effect  cast:mira/leave_door_note {"kind":"note","as":"mira"  |
+      | 1     | effect  - {"kind":"flag","intent":"open:stairs"               |
+      | 2     | intent  {"id":"                                               |
+      | 2     | effect  verb:strike {"kind":"meter","as":"harbormouse"        |
+      | 2     | dice    1d20 → 8 = 8 + 30                                     |
+      | 2     | entry   meters.briar hp {"base":8,"offset":-3}                |
+      | 3     | effect  verb:take {"kind":"item","as":"rowan"                 |
+      | 3     | entry   items.place:docks_shop lamp_oil 3                     |
+      | 4     | effect  verb:travel {"kind":"move","as":"rowan"               |
+    And the pack bytes are unchanged
+    When the operator traces round 3
+    Then the command exits 0
+    And the trace holds rounds 3 to 3
+
+  Scenario: Rounds the pack changed after print their intents, rows and a note, and later rounds print in full
+    Given a docks session
+    When the operator plays 1 rounds
+    And a pack file gains a byte
+    And the operator runs migrate
+    And Rowan plays "take lamp_oil"
+    And the operator traces rounds 1 to 2
+    Then the command exits 0
+    And the event words of round 1 are "round note row entry"
+    And the event words of round 2 are "round intent effect step row entry"
+    When a pack file gains a byte
+    And the operator traces rounds 1 to 2
+    Then the command exits 0
+    And the event words of round 1 are "round note row entry"
+    And the event words of round 2 are "round intent note row entry"
+
+  Scenario: Trace prints the rounds before one that plays differently, then the divergence
+    Given a docks session
+    When the operator plays 3 rounds
+    And what round 2 showed is changed in its line
+    And the operator traces rounds 1 to 3
+    Then the command exits 1
+    And the trace holds rounds 1 to 2
+    And stderr names "round 2: what it showed differed"
+
+  Scenario: Trace beside a running host reads the rounds committed, and the host commits on
+    Given a docks session
+    When spook run serves the pack
+    And rowan claims, waits and the round commits
+    And the operator traces round 1
+    Then the command exits 0
+    And the trace holds rounds 1 to 1
+    When rowan waits and the round commits
+    Then the pack is at round 2
+
+  Scenario Outline: Trace refuses rounds <from> to <to>, which the journal does not hold
+    Given a docks session
+    When the operator plays 2 rounds
+    And the operator traces rounds <from> to <to>
+    Then the command exits 1
+    And stderr shows "<refusal>"
+
+    Examples:
+      | from | to | refusal                                                        |
+      | 3    | 3  | round 3 is not in the journal [NOT_IN_SPEC]                    |
+      | 0    | 2  | rounds 0 to 2 are not a span the journal holds [NOT_IN_SPEC] |
+      | 2    | 1  | rounds 2 to 1 are not a span the journal holds [NOT_IN_SPEC] |

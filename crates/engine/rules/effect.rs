@@ -22,6 +22,8 @@ pub struct Effect {
     /// The actor the effect was written as, or `None` for a change rule on a world change.
     pub actor_id: Option<ActorId>,
     pub intent_id: String,
+    /// The rule that made the effect, or `None` for one the engine made. It is not in the JSON.
+    pub rule_id: Option<String>,
 }
 
 /// JSON with key order `kind`, `as`, `intent`, then payload fields.
@@ -128,6 +130,7 @@ impl Effect {
             kind,
             actor_id: actor_id.cloned(),
             intent_id: intent_id.to_string(),
+            rule_id: None,
         }
     }
 

@@ -90,6 +90,7 @@ Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and 
 | --- | --- |
 | `spook new <dir>` | Writes a starter pack you can edit |
 | `spook fork <pack> <round> <dir>` | Writes a new pack holding the world as it stood after a round |
+| `spook trace <pack> <from> [<to>]` | Prints past rounds as text, with the rule behind each effect |
 | `spook check <pack>` | Reports pack problems without writing anything |
 | `spook verify <pack>` | Replays the journal and checks that it rebuilds the save |
 | `spook gm` | Plays the GM |

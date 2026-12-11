@@ -130,7 +130,8 @@ fn pend(
             to: exit.build_walker_position(),
             arrived_at: None,
         };
-        let effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);
+        let mut effect = Effect::new(intent.actor_id.as_ref(), &intent.id, kind);
+        effect.rule_id = Some(rule.id.clone());
         effect
             .clone()
             .apply(round.defs, &mut round.world, round.presence, intent)?;

@@ -131,6 +131,18 @@ enum Command {
         #[arg(value_name = "DIR")]
         dir: PathBuf,
     },
+    /// Print past rounds as text, one event on each line, with the rule behind each effect.
+    #[cfg(feature = "host")]
+    Trace {
+        /// Pack directory. It is only read.
+        pack: PathBuf,
+        /// The first round to print.
+        #[arg(value_name = "FROM")]
+        from: u64,
+        /// The last round to print. Defaults to FROM. A round past the tip ends at the tip.
+        #[arg(value_name = "TO")]
+        to: Option<u64>,
+    },
     /// Write a minimal pack and print the next commands.
     New {
         /// Directory to create. An existing non-empty directory is refused.
@@ -351,6 +363,31 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             println!("forked world at round {} into {dir_text}", fork.round_index);
             println!("edit the rules, run spook migrate in {dir_text}, then spook run {dir_text}");
             Ok(())
+        }
+        #[cfg(feature = "host")]
+        Command::Trace { pack, from, to } => {
+            let to = to.unwrap_or(from);
+            let report = spookery_engine::verification::trace::run(&pack, from, to)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| {
+                    if from == to {
+                        format!("round {from} is not in the journal [NOT_IN_SPEC]")
+                    } else {
+                        format!(
+                            "rounds {from} to {to} are not a span the journal holds [NOT_IN_SPEC]"
+                        )
+                    }
+                })?;
+            for line in &report.lines {
+                println!("{line}");
+            }
+            if let Some(rounds) = report.rounds {
+                eprintln!("{} traced", render_rounds(rounds));
+            }
+            match report.divergence {
+                Some(divergence) => Err(divergence.to_string()),
+                None => Ok(()),
+            }
         }
         Command::New { dir } => {
             create::starter(&dir).map_err(|e| e.to_string())?;
