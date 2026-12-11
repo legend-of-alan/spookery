@@ -323,7 +323,9 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let now_unix_secs = spookery_host::read_clock_unix_secs();
             let fork = spookery_engine::fork::build(&pack, round_index, now_unix_secs)
                 .map_err(|e| e.to_string())?
-                .ok_or_else(|| format!("round {round_index} is not in the journal"))?;
+                .ok_or_else(|| {
+                    format!("round {round_index} is not in the journal [NOT_IN_SPEC]")
+                })?;
             create::pack(&dir, &fork.files).map_err(|e| e.to_string())?;
             let dir_text = dir.display();
             println!("forked world at round {} into {dir_text}", fork.round_index);

@@ -26,11 +26,17 @@ spook verify /tmp/docks
 
 While `spook run` serves a pack, `round` and `migrate` on that pack exit 1 with `COMMIT_CONFLICT` and write nothing. Stop `spook run` to use them.
 
+At a terminal, `spook play` opens a game window: the transcript on the left, the place and the places past its exits on the right, a tab box with your meters (F2), what you carry (F3) and your notes (F4), and the line you type at the bottom. Pressing the open tab's key again hides the box. From 120 columns the place and the tab box stand side by side. F1 shows the commands you can use, and Esc closes them. Tab completes a command, Up and Down walk what you typed, PgUp and PgDn scroll the transcript, and typing quit or Ctrl+C releases your character. Piped, or with `--plain`, it prints plain lines instead, which suits screen readers. `--raw` prints each protocol message as one JSON line.
+
+If you join as a character another player already claimed, `spook play` exits 1 with `That character is already taken. [PC_TAKEN]`. A fourth player gets `The session is full. [SESSION_FULL]`.
+
+`spook` builds with both the `host` and `client` features by default. To build just one, pass `--no-default-features --features host` or `--no-default-features --features client`.
+
 ## Fork a world
 
 `spook fork <pack> <round> <dir>` writes a new pack at `<dir>`: a copy of `pack.yaml`, `world/`, `cast/`, `rules/` and `story/`, and `state/save.yaml` holding the world as it stood after `<round>`, with its `world_id` and dice seed. It has no journal, checkpoints or tape, so its scrollback starts empty, and the first `spook run` there starts a new journal. Its `last_round_at` is the time of the fork, so the first `spook run` plays no idle rounds for the time before it. The pack it reads is never written. Beside a running host it holds the rounds committed when it read the journal, and the host's next commit waits only for that read.
 
-The journal holds the rounds from its base to its tip, and any other round is refused with `round <round> is not in the journal`. When a journal line holds several rounds (`commit_every`), a round inside one forks the world after the line before it, and the first line of output names the round it reached. `<dir>` must be new or empty, and outside the pack.
+The journal holds the rounds from its base to its tip, and any other round is refused with `round <round> is not in the journal [NOT_IN_SPEC]`. When a journal line holds several rounds (`commit_every`), a round inside one forks the world after the line before it, and the first line of output names the round it reached. `<dir>` must be new or empty, and outside the pack.
 
 ### Try a rule change
 
@@ -53,12 +59,6 @@ Players reconnect and claim their PCs again, and their scrollback starts empty. 
 ### Back up a live world
 
 `spook fork pack <tip round> backup` while the host runs. The tip round is the round `spook status` shows. The backup has no journal, so it is the smallest copy that opens.
-
-At a terminal, `spook play` opens a game window: the transcript on the left, the place and the places past its exits on the right, a tab box with your meters (F2), what you carry (F3) and your notes (F4), and the line you type at the bottom. Pressing the open tab's key again hides the box. From 120 columns the place and the tab box stand side by side. F1 shows the commands you can use, and Esc closes them. Tab completes a command, Up and Down walk what you typed, PgUp and PgDn scroll the transcript, and typing quit or Ctrl+C releases your character. Piped, or with `--plain`, it prints plain lines instead, which suits screen readers. `--raw` prints each protocol message as one JSON line.
-
-If you join as a character another player already claimed, `spook play` exits 1 with `That character is already taken. [PC_TAKEN]`. A fourth player gets `The session is full. [SESSION_FULL]`.
-
-`spook` builds with both the `host` and `client` features by default. To build just one, pass `--no-default-features --features host` or `--no-default-features --features client`.
 
 ## Game master
 

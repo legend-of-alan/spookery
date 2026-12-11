@@ -298,10 +298,6 @@ A **line** that holds the **rows** its rounds or its migrate changed.
 One key of the **save**, such as `meters.briar` or `round_index`, and its value.
 _Avoid_: delta
 
-**Fork**:
-Write a new pack directory holding the pack's files and the **save** the world had after an earlier round, with an empty journal, so a rule can change and play go on, or a copy be kept, without touching the original. **Rollback** is the undo inside one round, not this.
-_Avoid_: clone, branch, restore
-
 **Diff**:
 The **rows**, and the entries of rows, that differ between two **saves**, as a **change line** stores them.
 
@@ -339,6 +335,10 @@ _Avoid_: head
 The **save** the replay starts from. A **meter**'s base is a different concept.
 
 ### Verbs in code
+
+**Fork**:
+Write a new pack directory holding the pack's files and the **save** the world had after an earlier round, with an empty journal, so a rule can change and play go on, or a copy be kept, without touching the original. **Rollback** is the undo inside one round, not this.
+_Avoid_: clone, branch, restore
 
 **Handle**:
 Act on a **message** or event that arrives.

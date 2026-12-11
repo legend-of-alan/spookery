@@ -108,7 +108,7 @@ Feature: spook fork writes the world at a round into a new pack
     And the fork is at round 2
     When the operator forks the pack at round 5
     Then the command exits 1
-    And stderr shows "round 5 is not in the journal"
+    And stderr shows "round 5 is not in the journal [NOT_IN_SPEC]"
     And no fork was written
 
   Scenario: A round inside old bundles a crashed trim left beside the base is refused, and the base's round forks
@@ -118,7 +118,7 @@ Feature: spook fork writes the world at a round into a new pack
     And a crashed trim left the checkpoint at round 2 as the base
     And the operator forks the pack at round 1
     Then the command exits 1
-    And stderr shows "round 1 is not in the journal"
+    And stderr shows "round 1 is not in the journal [NOT_IN_SPEC]"
     And no fork was written
     When the operator forks the pack at round 2
     Then the command exits 0
