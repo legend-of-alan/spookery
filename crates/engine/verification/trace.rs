@@ -28,7 +28,8 @@ pub struct Report {
 /// hold them, a `to` past the tip ending at the tip. Each line of output starts
 /// `r<round_index>@<state_rev>` and an event word: `round`, `intent`, `refusal`, `effect`, `dice`,
 /// `step`, `row`, `entry` or `note`. Rounds since the last line that moved `pack_rev` are played
-/// again when the pack files hash to it and load. Earlier rounds print their intents and a `note`.
+/// again when the pack files hash to it and load. Other rounds print their intents and a `note`
+/// that says whether the pack changed after them or does not load.
 /// `None` when the journal does not hold `from`, or `from` is after `to`. It reads the journal
 /// under the read lock and plays the rounds after dropping it.
 pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence::Error> {
@@ -66,16 +67,20 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
         .last()
         .map_or(0, |(_, change)| change.state_rev_after);
     let mut played_rounds = BTreeMap::new();
-    let (mut start_rev, mut divergence) = (None, None);
-    if let (Some(stretch), Ok(defs)) = (stretch_to_play, loader::run(pack)) {
-        start_rev = Some(stretch.save.state_rev);
-        let lines: Vec<line::Line> = (stretch.lines.into_iter())
-            .filter(|line| line.state_rev_after() <= end_rev)
-            .collect();
-        let mut keep = |round: &line::Round| {
-            played_rounds.insert(round.round_index, round.clone());
-        };
-        divergence = rounds::run_with(&lines, stretch.save, Arc::new(defs), &mut keep).err();
+    let (mut start_rev, mut unloaded_start_rev, mut divergence) = (None, None, None);
+    match stretch_to_play.map(|stretch| (loader::run(pack), stretch)) {
+        Some((Ok(defs), stretch)) => {
+            start_rev = Some(stretch.save.state_rev);
+            let lines: Vec<line::Line> = (stretch.lines.into_iter())
+                .filter(|line| line.state_rev_after() <= end_rev)
+                .collect();
+            let mut keep = |round: &line::Round| {
+                played_rounds.insert(round.round_index, round.clone());
+            };
+            divergence = rounds::run_with(&lines, stretch.save, Arc::new(defs), &mut keep).err();
+        }
+        Some((Err(_), stretch)) => unloaded_start_rev = Some(stretch.save.state_rev),
+        None => {}
     }
     let mut report = Report {
         lines: Vec::new(),
@@ -83,7 +88,13 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
         divergence,
     };
     'changes: for (last_round_index, change) in changes {
-        let is_played = start_rev.is_some_and(|rev| change.state_rev_before >= rev);
+        let is_after = |rev: Option<u64>| rev.is_some_and(|rev| change.state_rev_before >= rev);
+        let is_played = is_after(start_rev);
+        let note = if is_after(unloaded_start_rev) {
+            "not played again: the pack does not load"
+        } else {
+            "not played again: the pack changed after this round"
+        };
         for (round_state_rev, recorded) in (change.state_rev_before + 1..).zip(&change.rounds) {
             let shown = played_rounds.get(&recorded.round_index);
             if is_played && shown.is_none() {
@@ -95,7 +106,6 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
             report.push_events(&prefix, "round", [&recorded.last_round_at]);
             report.push_events(&prefix, "intent", recorded.intents.iter().map(to_json));
             let Some(shown) = shown else {
-                let note = "not played again: the pack changed after this round or does not load";
                 report.push_events(&prefix, "note", [note]);
                 continue;
             };

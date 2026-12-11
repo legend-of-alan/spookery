@@ -40,6 +40,9 @@ Feature: spook trace prints past rounds as text, one event on each line
     And stderr shows "rounds 1-2 were traced"
     And the event words of round 1 are "round intent note row entry"
     And the event words of round 2 are "round intent effect step row entry"
+    And the trace has these lines, each after its round's prefix
+      | round | start                                                       |
+      | 1     | note    not played again: the pack changed after this round |
     When a pack file gains a byte
     And the operator traces rounds 1 to 2
     Then the command exits 0
