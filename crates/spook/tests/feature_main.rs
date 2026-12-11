@@ -120,8 +120,8 @@ pub struct World {
     pub rowan_last_round_changes: Vec<spookery_protocol::ChangeView>,
     /// The journal after each checkpoint a trimming session committed.
     pub journals_at_checkpoints: Vec<JournalAtCheckpoint>,
-    /// The file a step armed an injected fault for.
-    pub armed_fault_path: PathBuf,
+    /// The file a step injected a fault for.
+    pub injected_fault_path: PathBuf,
     /// The bytes of `state/journal/base.yaml` a step remembered.
     pub base_bytes: Vec<u8>,
 }

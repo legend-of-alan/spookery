@@ -148,7 +148,7 @@ fn no_checkpoint_file_is_older_than_the_base(world: &mut World) {
 #[when(expr = "the write of the base fails once")]
 fn the_write_of_the_base_fails_once(world: &mut World) {
     let fault_path = host::find_pack(world).join("state/journal/base.yaml.tmp");
-    arm_fault(world, fault_path);
+    inject_fault(world, fault_path);
 }
 
 #[when(regex = r"^removing (bundle-\d+\.jsonl\.gz) fails once$")]
@@ -156,27 +156,27 @@ fn removing_a_bundle_fails_once(world: &mut World, bundle_file: String) {
     let fault_path = host::find_pack(world)
         .join("state/journal")
         .join(bundle_file);
-    arm_fault(world, fault_path);
+    inject_fault(world, fault_path);
 }
 
 #[when(expr = "removing the checkpoint file of round {int} fails once")]
 fn removing_a_checkpoint_fails_once(world: &mut World, round_index: u64) {
     let fault_path = find_checkpoint_file(host::find_pack(world), round_index);
-    arm_fault(world, fault_path);
+    inject_fault(world, fault_path);
 }
 
-/// Fail the next fsync or removal of `fault_path` once, and remember it for `the armed fault has
-/// fired`.
-fn arm_fault(world: &mut World, fault_path: PathBuf) {
-    injected_fault::arm(&fault_path);
-    world.armed_fault_path = fault_path;
+/// Fail the next fsync or removal of `fault_path` once, and remember it for `the injected fault
+/// has fired`.
+fn inject_fault(world: &mut World, fault_path: PathBuf) {
+    injected_fault::fail_next(&fault_path);
+    world.injected_fault_path = fault_path;
 }
 
-#[then(expr = "the armed fault has fired")]
-fn the_armed_fault_has_fired(world: &mut World) {
-    let fault_path = &world.armed_fault_path;
+#[then(expr = "the injected fault has fired")]
+fn the_injected_fault_has_fired(world: &mut World) {
+    let fault_path = &world.injected_fault_path;
     assert!(
-        !injected_fault::is_armed(fault_path),
+        !injected_fault::is_pending(fault_path),
         "{}",
         fault_path.display()
     );

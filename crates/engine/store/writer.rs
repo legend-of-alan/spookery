@@ -317,7 +317,7 @@ mod tests {
         let root = copy_pack("docks", "gzip-fail");
         set_checkpoint_every(&root, 1);
         let mut session = crate::testing::resume(&root);
-        durability::injected_fault::arm(&root.join("state/journal/bundle-0000.jsonl.gz.tmp"));
+        durability::injected_fault::fail_next(&root.join("state/journal/bundle-0000.jsonl.gz.tmp"));
         play_round(&mut session, 1);
         let open_lines = crate::store::bundle::read_open_lines(&root).unwrap();
         let round_rev = open_lines.iter().rev().find_map(|line| match line {
@@ -353,7 +353,7 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         play_round(&mut session, 1);
 
-        durability::injected_fault::arm(&root.join("state/save.yaml.tmp"));
+        durability::injected_fault::fail_next(&root.join("state/save.yaml.tmp"));
         play_round(&mut session, 2);
         let open_lines = crate::store::bundle::read_open_lines(&root).unwrap();
         let checkpoint = crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
@@ -386,7 +386,7 @@ mod tests {
         let bundle_path = crate::store::bundle::build_next_path(&root);
         let bundle_bytes = fs::read(&bundle_path).unwrap();
 
-        durability::injected_fault::arm(&bundle_path);
+        durability::injected_fault::fail_next(&bundle_path);
         let played = session.play(&crate::Presence::default());
         assert_eq!(played.err(), Some(crate::Reason::StoreIo));
         assert_eq!(session.world().state_rev, state_rev);

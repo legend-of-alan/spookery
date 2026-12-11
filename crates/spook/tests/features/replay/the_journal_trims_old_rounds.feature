@@ -41,7 +41,7 @@ Feature: The journal trims rounds older than --trim-after
     When <fault>
     And the session plays 6 rounds trimming after 3
     Then round index is 8
-    And the armed fault has fired
+    And the injected fault has fired
     And <left>
     And spook verify passes
     And spook verify --quick passes
