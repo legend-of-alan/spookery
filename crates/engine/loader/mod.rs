@@ -17,7 +17,7 @@ mod map;
 mod meters;
 mod modifiers;
 mod pack;
-mod pack_files;
+pub(crate) mod pack_files;
 mod place;
 mod refusal;
 mod rule_list;
@@ -221,27 +221,15 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     })
 }
 
-/// The pack's `pack_rev`: a hash of the files `read_pack_files` reads. Any edit to a file that
+/// The pack's `pack_rev`: a hash of the files `pack_files::read_all` reads. Any edit to a file that
 /// `run` reads moves it.
 pub fn hash(root: &Path) -> Result<String, Reason> {
     let mut preimage = Vec::new();
-    for (file, bytes) in read_pack_files(root)? {
+    for (file, bytes) in pack_files::read_all(root)? {
         preimage.extend(file.as_bytes());
         preimage.push(0);
         preimage.extend((bytes.len() as u64).to_be_bytes());
         preimage.extend(bytes);
     }
     Ok(compute_blake2s_tagged(&preimage))
-}
-
-/// `pack.yaml` and every file under `world/`, `cast/`, `rules/` and `story/`, each as its path
-/// from `root` joined by `/` and its bytes, sorted by path. Nothing is parsed. An unreadable file
-/// is `Reason::Schema`.
-pub(crate) fn read_pack_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Reason> {
-    let mut files = Vec::new();
-    for entry_path in ["pack.yaml", "world", "cast", "rules", "story"] {
-        pack_files::collect(&root.join(entry_path), root, &mut files)?;
-    }
-    files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
-    Ok(files)
 }

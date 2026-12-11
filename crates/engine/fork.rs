@@ -47,7 +47,7 @@ pub fn build(
     let report = line::apply_journal(&lines, &base_bytes, Some(state_rev))?;
     let mut rebuilt_save = save::parse_bytes(&report.replayed_yaml)?;
     rebuilt_save.last_round_at = play::format_utc(now_unix_secs)?;
-    let mut files = loader::read_pack_files(pack)?;
+    let mut files = loader::pack_files::read_all(pack)?;
     files.push((
         save::FILE.to_string(),
         save::emit(&rebuilt_save)?.into_bytes(),
