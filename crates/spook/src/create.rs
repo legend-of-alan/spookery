@@ -1,11 +1,11 @@
-//! Write a pack directory: the starter pack `spook new` writes, or the files of a fork.
+//! Create a pack directory: the starter pack `spook new` writes, or the files of a fork.
 
 use std::fs;
 use std::io;
 use std::path::Path;
 
 /// Files of the starter pack, in write order.
-pub(crate) const FILES: &[(&str, &str)] = &[
+const FILES: &[(&str, &str)] = &[
     ("pack.yaml", include_str!("../templates/starter/pack.yaml")),
     (
         "world/places/yard.md",
@@ -55,14 +55,16 @@ impl std::fmt::Display for Error {
     }
 }
 
-/// Write `files`, each a path from `dir` joined by `/` and its bytes, into `dir`.
+/// Create the starter pack in `dir`, as `pack` does.
+pub(crate) fn starter(dir: &Path) -> Result<(), Error> {
+    pack(dir, FILES)
+}
+
+/// Create a pack in `dir` from `files`, each a path from `dir` joined by `/` and its bytes.
 /// An existing non-empty directory is refused and left untouched.
 /// A missing parent is refused and left uncreated.
 /// A failed write removes whatever this call created.
-pub(crate) fn write(
-    dir: &Path,
-    files: &[(impl AsRef<str>, impl AsRef<[u8]>)],
-) -> Result<(), Error> {
+pub(crate) fn pack(dir: &Path, files: &[(impl AsRef<str>, impl AsRef<[u8]>)]) -> Result<(), Error> {
     let created = if dir.exists() {
         if !dir.is_dir() {
             return Err(Error::Message(format!(
@@ -179,7 +181,7 @@ mod tests {
     }
 
     fn expect_write_error(dir: &Path) -> String {
-        match write(dir, FILES) {
+        match starter(dir) {
             Ok(()) => panic!("write succeeded"),
             Err(err) => err.to_string(),
         }
@@ -196,7 +198,7 @@ mod tests {
             fs::read_dir(&dir).unwrap().next().is_none(),
             "directory was not emptied"
         );
-        if let Err(err) = write(&dir, FILES) {
+        if let Err(err) = starter(&dir) {
             panic!("{err}");
         }
         let _ = fs::remove_dir_all(&dir);

@@ -25,7 +25,7 @@ fn the_world_after_round_n_is_remembered(world: &mut World, round_index: u64) {
 async fn the_operator_forks_the_pack_at_round(world: &mut World, round_index: u64) {
     let pack = host::find_pack(world).to_path_buf();
     let fork_dir = support::build_fresh_path("fork");
-    run_fork(world, &pack, round_index, &fork_dir).await;
+    run_spook_at_round(world, &pack, round_index, &fork_dir).await;
 }
 
 #[when(regex = r"^the operator forks the pack at round (\d+) into (.+)$")]
@@ -51,7 +51,7 @@ async fn the_operator_forks_the_pack_into(world: &mut World, round_index: u64, t
         _ => panic!("unknown fork target {target}"),
     };
     world.fork_dir_contents_before = read_contents(&fork_dir);
-    run_fork(world, &pack, round_index, &fork_dir).await;
+    run_spook_at_round(world, &pack, round_index, &fork_dir).await;
 }
 
 #[when(expr = "the pack is moved aside and forked back to its path at round {int}")]
@@ -62,7 +62,7 @@ async fn the_pack_is_moved_aside_and_forked_back(world: &mut World, round_index:
     let moved_pack_dir = pack.with_file_name(moved_name);
     fs::rename(&pack, &moved_pack_dir).unwrap();
     world.moved_pack_dir = moved_pack_dir.clone();
-    run_fork(world, &moved_pack_dir, round_index, &pack).await;
+    run_spook_at_round(world, &moved_pack_dir, round_index, &pack).await;
 }
 
 #[then(expr = "stdout names the fork at round {int} and its next steps")]
@@ -114,7 +114,7 @@ fn the_fork_is_the_world_but_for_its_stamp(world: &mut World, round_index: u64) 
 }
 
 #[when(expr = "the operator plays a round on the fork")]
-async fn the_operator_plays_a_round_on_the_fork(world: &mut World) {
+async fn the_operator_plays_a_round_on_the_forked_pack(world: &mut World) {
     let fork_dir = world.fork_dir.clone();
     host::run(world, &["round", fork_dir.to_str().unwrap()]).await;
 }
@@ -125,14 +125,14 @@ fn a_rule_file_of_the_fork_gains_a_byte(world: &mut World) {
 }
 
 #[when(expr = "the operator migrates the fork")]
-async fn the_operator_migrates_the_fork(world: &mut World) {
+async fn the_operator_migrates_the_forked_pack(world: &mut World) {
     let fork_dir = world.fork_dir.clone();
     host::run(world, &["migrate", fork_dir.to_str().unwrap()]).await;
     assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
 }
 
 #[then(expr = "spook verify passes on the fork")]
-async fn spook_verify_passes_on_the_fork(world: &mut World) {
+async fn spook_verify_passes_on_the_forked_pack(world: &mut World) {
     let fork_dir = world.fork_dir.clone();
     host::run(world, &["verify", fork_dir.to_str().unwrap()]).await;
     assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
@@ -220,7 +220,7 @@ fn the_forks_directory_is_as_it_was(world: &mut World) {
 
 /// Runs `spook fork` from `pack` at `round_index` into `fork_dir`, keeping the clock's Unix
 /// seconds when it started and ended.
-async fn run_fork(world: &mut World, pack: &Path, round_index: u64, fork_dir: &Path) {
+async fn run_spook_at_round(world: &mut World, pack: &Path, round_index: u64, fork_dir: &Path) {
     world.fork_dir = fork_dir.to_path_buf();
     let start_unix_secs = spookery_host::read_clock_unix_secs();
     let round_text = round_index.to_string();

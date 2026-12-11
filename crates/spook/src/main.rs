@@ -1,6 +1,6 @@
 //! The `spook` command for one loopback host.
 
-mod new;
+mod create;
 
 use std::fs;
 #[cfg(feature = "client")]
@@ -324,14 +324,14 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let fork = spookery_engine::fork::build(&pack, round_index, now_unix_secs)
                 .map_err(|e| e.to_string())?
                 .ok_or_else(|| format!("round {round_index} is not in the journal"))?;
-            new::write(&dir, &fork.files).map_err(|e| e.to_string())?;
+            create::pack(&dir, &fork.files).map_err(|e| e.to_string())?;
             let dir_text = dir.display();
             println!("forked world at round {} into {dir_text}", fork.round_index);
             println!("edit the rules, run spook migrate in {dir_text}, then spook run {dir_text}");
             Ok(())
         }
         Command::New { dir } => {
-            new::write(&dir, new::FILES).map_err(|e| e.to_string())?;
+            create::starter(&dir).map_err(|e| e.to_string())?;
             let dir_text = dir.display();
             print!("Wrote {dir_text}\nspook check {dir_text}\nspook run {dir_text}\nspook play\n");
             Ok(())
