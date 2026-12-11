@@ -35,10 +35,10 @@ pub(crate) fn commit_then_fast_forward(
 
 /// The host clock's seconds since the Unix epoch, the one read of the host's clock. A clock set
 /// before the epoch reads as 0.
-fn read_clock_unix_secs() -> u64 {
+pub fn read_clock_unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 /// Sent from the game port, the MCP endpoint and the wake timer to the host thread.

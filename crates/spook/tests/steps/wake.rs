@@ -14,7 +14,7 @@ use crate::World;
 use super::host::{self, wait};
 
 /// The docks pack's `round_every_real_seconds`: one wake timer interval.
-const INTERVAL: Duration = Duration::from_secs(300);
+pub(crate) const INTERVAL: Duration = Duration::from_secs(300);
 
 /// The docks save's world time.
 const DOCKS_WORLD_TIME: u64 = 1080;
@@ -42,14 +42,14 @@ async fn queue_rowan_wait(world: &mut World) -> String {
 }
 
 /// Rowan's `wait` with no GM commits its own round.
-async fn commit_rowan_wait(world: &mut World, pack: &Path) {
+pub(crate) async fn commit_rowan_wait(world: &mut World, pack: &Path) {
     let before = list_round_keys(pack).len();
     host::write_actor_line(world, "rowan", "wait");
     host::wait_committed_wait(pack, "rowan", before).await;
 }
 
 /// Advance one interval, then read status so the wake it sent has run.
-async fn advance_and_settle(world: &mut World, by: Duration) {
+pub(crate) async fn advance_and_read_status(world: &mut World, by: Duration) {
     host::advance(world, by).await;
     let _ = host::read_presence(world).await;
 }
@@ -64,14 +64,14 @@ fn write_idle(pack: &Path, value: &str) {
 async fn a_queued_wait_meets_wakes(world: &mut World) {
     let pack = serve_docks(world, "wakes", None).await;
     host::claim_rowan(world, &pack).await;
-    advance_and_settle(world, INTERVAL).await;
+    advance_and_read_status(world, INTERVAL).await;
     host::release_probe_gm(world).await;
     host::claim_gm(world).await;
     let id = queue_rowan_wait(world).await;
-    advance_and_settle(world, INTERVAL).await;
+    advance_and_read_status(world, INTERVAL).await;
     host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
-    advance_and_settle(world, INTERVAL).await;
+    advance_and_read_status(world, INTERVAL).await;
     host::find_live_mut(world).players.clear();
     host::claim_rowan(world, &pack).await;
     let status = host::send_gm_tool_call(world, 4, "status", "{}").await;
@@ -95,7 +95,7 @@ async fn a_committed_wait_wakes_early(world: &mut World) {
     host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     host::release_probe_gm(world).await;
-    advance_and_settle(world, INTERVAL).await;
+    advance_and_read_status(world, INTERVAL).await;
     let now = replay_world(&pack);
     assert_eq!(now.world_time, committed.world_time);
     assert_eq!(now.round_index, committed.round_index);
@@ -111,13 +111,13 @@ async fn a_queued_wait_is_due(world: &mut World) {
     host::release_actor(world, "rowan").await;
     host::wait_players(world, 0).await;
     let _ = host::release_gm(world).await;
-    advance_and_settle(world, INTERVAL).await;
+    advance_and_read_status(world, INTERVAL).await;
     let now = replay_world(&pack);
     assert_eq!(now.round_index, 12);
     assert_eq!(now.world_time, 1800);
     assert_eq!(read_act(&now, "rowan").last_act_round, 1);
     host::release_probe_gm(world).await;
-    advance_and_settle(world, INTERVAL).await;
+    advance_and_read_status(world, INTERVAL).await;
     assert_eq!(replay_world(&pack).round_index, 12);
 }
 
@@ -126,7 +126,7 @@ async fn a_queued_wait_is_due(world: &mut World) {
 #[when(expr = "idle is off and an empty session wakes after {int} seconds")]
 async fn idle_is_off_and_an_empty_session_wakes(world: &mut World, seconds: u64) {
     let pack = serve_docks(world, "idle-off-empty", Some("off")).await;
-    advance_and_settle(world, Duration::from_secs(seconds)).await;
+    advance_and_read_status(world, Duration::from_secs(seconds)).await;
     let opened = host::find_live_mut(world).opened_save.clone();
     let now = fs::read(pack.join("state/save.yaml")).unwrap();
     assert_eq!(now, opened, "the save changed");
@@ -170,7 +170,7 @@ async fn a_session_with_no_claims_and_a_checkpoint_every_round_wakes(world: &mut
     support::set_pack_rounds(&pack, "checkpoint_every", 1);
     world.pack = Some(pack.clone());
     host::serve_in_process(world, &pack).await;
-    advance_and_settle(world, INTERVAL).await;
+    advance_and_read_status(world, INTERVAL).await;
     wait::until("the save to reach round 12", async || {
         let round_index = replay_world(&pack).round_index;
         if round_index == 12 {
@@ -223,7 +223,7 @@ async fn world_yaml_sets_an_idle_round(world: &mut World, seconds: u64, ticks: u
 
 #[when(expr = "the host runs with no player present for {int} real seconds")]
 async fn the_host_runs_with_no_player_present(world: &mut World, seconds: u64) {
-    advance_and_settle(world, Duration::from_secs(seconds)).await;
+    advance_and_read_status(world, Duration::from_secs(seconds)).await;
 }
 
 #[then(expr = "{int} idle rounds have played and written {int} ticks each")]

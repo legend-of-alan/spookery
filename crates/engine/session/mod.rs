@@ -4,7 +4,7 @@
 //! checkpoint and a migrate's line under the pack lock.
 
 mod digest;
-mod play;
+pub(crate) mod play;
 mod speech;
 
 use std::path::{Path, PathBuf};

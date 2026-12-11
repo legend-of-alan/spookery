@@ -1,7 +1,7 @@
 use spookery_engine::testing::{read_position_text, replay_world};
 use spookery_engine::{component, entity};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use cucumber::{given, then, when};
 
@@ -16,7 +16,7 @@ const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/start
 
 #[when(expr = "the operator runs spook new in a fresh directory")]
 async fn the_operator_makes_a_pack_in_a_fresh_directory(world: &mut World) {
-    let pack = build_fresh_path("pack");
+    let pack = support::build_fresh_path("new-pack");
     create_pack(world, &pack).await;
     assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
     world.pack = Some(pack);
@@ -44,14 +44,14 @@ fn stdout_names_the_next_commands(world: &mut World) {
 fn the_written_files_match_the_starter_template(world: &mut World) {
     let pack = host::find_pack(world);
     assert_eq!(
-        read_relative_files(pack),
-        read_relative_files(Path::new(TEMPLATE_DIR))
+        host::read_relative_files(pack),
+        host::read_relative_files(Path::new(TEMPLATE_DIR))
     );
 }
 
 #[given(expr = "a non-empty directory")]
 fn a_non_empty_directory(world: &mut World) {
-    let dir = build_fresh_path("full");
+    let dir = support::build_fresh_path("new-full");
     fs::create_dir(&dir).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(dir.join("keep.txt"), b"keep\n").unwrap();
     world.pack = Some(dir);
@@ -66,7 +66,7 @@ async fn the_operator_makes_a_pack_on_that_directory(world: &mut World) {
 
 #[when(expr = "the operator runs spook new under a missing parent")]
 async fn the_operator_makes_a_pack_under_a_missing_parent(world: &mut World) {
-    let parent = build_fresh_path("missing");
+    let parent = support::build_fresh_path("new-missing");
     let pack = parent.join("pack");
     create_pack(world, &pack).await;
     world.pack = Some(parent);
@@ -87,7 +87,7 @@ fn the_missing_parent_was_not_created(world: &mut World) {
 
 #[when(expr = "the operator runs spook new beside a marker file")]
 async fn the_operator_makes_a_pack_beside_a_marker_file(world: &mut World) {
-    let parent = build_fresh_path("sandbox");
+    let parent = support::build_fresh_path("new-sandbox");
     fs::create_dir(&parent).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(parent.join("keep.txt"), b"keep\n").unwrap();
     world.pack_files_before = host::read_files(Path::new(TEMPLATE_DIR));
@@ -115,8 +115,8 @@ fn the_parent_gained_only_the_pack(world: &mut World) {
     assert_eq!(files, vec!["keep.txt".to_string(), "pack".to_string()]);
     let pack = parent.join("pack");
     assert_eq!(
-        read_relative_files(&pack),
-        read_relative_files(Path::new(TEMPLATE_DIR))
+        host::read_relative_files(&pack),
+        host::read_relative_files(Path::new(TEMPLATE_DIR))
     );
 }
 
@@ -206,26 +206,4 @@ async fn the_keeper_is_in_the_yard(world: &mut World) {
 
 async fn create_pack(world: &mut World, pack: &Path) {
     host::run(world, &["new", pack.to_str().unwrap()]).await;
-}
-
-fn build_fresh_path(label: &str) -> PathBuf {
-    let dir = support::create_fresh_dir(&format!("new-{label}"));
-    fs::remove_dir(&dir).unwrap();
-    dir
-}
-
-fn read_relative_files(root: &Path) -> Vec<(String, Vec<u8>)> {
-    host::read_files(root)
-        .into_iter()
-        .map(|(path, bytes)| {
-            let rel = path
-                .strip_prefix(root)
-                .unwrap()
-                .components()
-                .map(|component| component.as_os_str().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join("/");
-            (rel, bytes)
-        })
-        .collect()
 }
