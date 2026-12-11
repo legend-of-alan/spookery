@@ -24,6 +24,7 @@ Feature: The CLI prints usage
       | check   |
       | new     |
       | fork    |
+      | trace   |
       | verify  |
 
   Scenario Outline: A mistyped or missing command, or a value out of range, is a usage error

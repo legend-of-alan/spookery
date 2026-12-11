@@ -164,6 +164,7 @@ fn build_item_effect(step: &ItemChange) -> Effect {
         },
         actor_id: Some("mira".into()),
         intent_id: "shift-item".to_string(),
+        rule_id: None,
     }
 }
 

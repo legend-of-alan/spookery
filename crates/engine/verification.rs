@@ -5,6 +5,7 @@
 pub mod journal;
 pub mod rounds;
 pub(crate) mod stretch;
+pub mod trace;
 
 /// What `spook verify` found: the `state_rev` the journal reaches, how many change lines it put in,
 /// and the rounds it did not play again.

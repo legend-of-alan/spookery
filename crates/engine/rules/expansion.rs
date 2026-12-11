@@ -35,7 +35,7 @@ pub(crate) struct Expansion {
 }
 
 /// Roll the rule's `let:`, then its `attempt:`, then expand the lists its band picks, rolling
-/// each nested attempt on the way, all on `dice`.
+/// each nested attempt on the way, all on `dice`. Each effect carries the rule's id.
 pub(crate) fn expand(
     context: &Context,
     rule: &Rule,
@@ -50,7 +50,10 @@ pub(crate) fn expand(
     };
     let outcome = rolled.as_ref().map(|out| out.outcome);
     let mut reports = Vec::new();
-    let effects = build_effects(context, rule, outcome, dice, &mut reports)?;
+    let mut effects = build_effects(context, rule, outcome, dice, &mut reports)?;
+    for effect in &mut effects {
+        effect.rule_id = Some(rule.id.clone());
+    }
     Ok(Expansion {
         effects,
         rolled,

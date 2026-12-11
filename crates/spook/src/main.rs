@@ -131,6 +131,18 @@ enum Command {
         #[arg(value_name = "DIR")]
         dir: PathBuf,
     },
+    /// Print past rounds as text, one event on each line, with the rule behind each effect.
+    #[cfg(feature = "host")]
+    Trace {
+        /// Pack directory. It is only read.
+        pack: PathBuf,
+        /// The first round to print.
+        #[arg(value_name = "FROM")]
+        from: u64,
+        /// The last round to print. Defaults to FROM. A round past the tip ends at the tip.
+        #[arg(value_name = "TO")]
+        to: Option<u64>,
+    },
     /// Write a minimal pack and print the next commands.
     New {
         /// Directory to create. An existing non-empty directory is refused.
@@ -171,6 +183,12 @@ fn render_rounds((first, last): (u64, u64)) -> String {
     } else {
         format!("rounds {first}-{last} were")
     }
+}
+
+/// The refusal of a round the journal does not hold.
+#[cfg(feature = "host")]
+fn render_round_outside_journal(round_index: u64) -> String {
+    format!("round {round_index} is not in the journal [NOT_IN_SPEC]")
 }
 
 async fn dispatch(cli: Cli) -> Result<(), String> {
@@ -343,14 +361,37 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let now_unix_secs = spookery_host::read_clock_unix_secs();
             let fork = spookery_engine::fork::build(&pack, round_index, now_unix_secs)
                 .map_err(|e| e.to_string())?
-                .ok_or_else(|| {
-                    format!("round {round_index} is not in the journal [NOT_IN_SPEC]")
-                })?;
+                .ok_or_else(|| render_round_outside_journal(round_index))?;
             create::pack(&dir, &fork.files).map_err(|e| e.to_string())?;
             let dir_text = dir.display();
             println!("forked world at round {} into {dir_text}", fork.round_index);
             println!("edit the rules, run spook migrate in {dir_text}, then spook run {dir_text}");
             Ok(())
+        }
+        #[cfg(feature = "host")]
+        Command::Trace { pack, from, to } => {
+            let to = to.unwrap_or(from);
+            let report = spookery_engine::verification::trace::run(&pack, from, to)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| {
+                    if from == to {
+                        render_round_outside_journal(from)
+                    } else {
+                        format!(
+                            "rounds {from} to {to} are not a span the journal holds [NOT_IN_SPEC]"
+                        )
+                    }
+                })?;
+            for line in &report.lines {
+                println!("{line}");
+            }
+            if let Some(round_span) = report.round_span {
+                eprintln!("{} traced", render_rounds(round_span));
+            }
+            match report.divergence {
+                Some(divergence) => Err(divergence.to_string()),
+                None => Ok(()),
+            }
         }
         Command::New { dir } => {
             create::starter(&dir).map_err(|e| e.to_string())?;

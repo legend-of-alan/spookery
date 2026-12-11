@@ -16,6 +16,7 @@ These are the host options and the commands that touch a save.
 | `spook migrate <pack>` | Brings the save to the current pack files and stores their hash. Before round 1, it builds the starting save again. After round 1, it gives a row to each entity that newly carries a meter and despawns each entity the pack dropped, and the journal records both. |
 | `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, apart from an empty lock file, or bind a port. It takes the read lock, so it runs beside a live host, and a commit waits while it reads. |
 | `spook fork <pack> <round> <dir>` | Writes a new pack at `<dir>` with the pack's files and the world as it stood after `<round>`. It only reads the pack, so it runs beside `spook run`. |
+| `spook trace <pack> <from> [<to>]` | Prints rounds `<from>` to `<to>` as text, one event on each line, with the rule behind each effect. It only reads the pack, so it runs beside `spook run`. |
 
 Each commit that changes the save appends one journal line under `state/journal`, and the first commit stores a replay base there. `verify` prints `replayed <n> lines, state_rev <r>` when the save matches. A fresh copy has never committed, so verify prints `replayed 0 lines, state_rev 0`. A commit waits while verify reads, as it waits for `spook status`, for as long as verify takes to play the rounds since the last pack change. When that pause is too long, stop the host, copy the pack, and verify the copy.
 
@@ -60,6 +61,24 @@ Players reconnect and claim their PCs again, and their scrollback starts empty. 
 ### Back up a live world
 
 `spook fork pack <tip round> backup` while the host runs. The tip round is the round `spook status` shows. The backup has no journal, so it is the smallest copy that opens.
+
+## Trace past rounds
+
+`spook trace <pack> <from> [<to>]` prints rounds `<from>` to `<to>` (`<to>` defaults to `<from>`) so you can search them, as in `spook trace pack 1 9999 | grep lamp_oil`. Every line starts `r<round>@<state_rev>` and one event word:
+
+| Word | What follows |
+| --- | --- |
+| `round` | the time the round was played |
+| `intent` | an intent queued for it, as JSON |
+| `refusal` | a refusal, as JSON |
+| `effect` | the id of the rule that made it, or `-` for the engine, then the effect as JSON |
+| `dice` | a dice line as the round rolled it |
+| `step` | a step off the standard order, as JSON |
+| `row` | a row the journal line changed and its new value |
+| `entry` | a row, the entry of it that changed, and its new value |
+| `note` | why the round's effects, refusals, dice and steps are left out |
+
+A journal line holds `commit_every` rounds, so the range widens to whole lines, its rows print after its last round, and stderr names the rounds it printed. A `<to>` past the tip ends at the tip. The engine plays the rounds since the last pack change again to rebuild what they showed. Rounds before that change, or every round when the pack files changed and were not migrated, print their intents and rows and the `note` `not played again: the pack changed after this round`. When the pack files match but do not load, the rounds since that change print `not played again: the pack does not load` instead. When a round plays differently from the journal, it prints the rounds before that one, and that one as it played again when it finished playing, then the divergence, and exits 1. A `<from>` the journal does not hold, or one after `<to>`, is refused with `NOT_IN_SPEC`. Like `spook status`, it plays the rounds from the last pack change up to the last round it prints, and `--trim-after` bounds that.
 
 ## Game master
 

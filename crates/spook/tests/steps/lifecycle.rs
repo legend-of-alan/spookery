@@ -175,7 +175,7 @@ fn ended(world: &mut World, verb: String) {
 }
 
 /// Plays one round with the named player's `line` queued, and keeps what Rowan saw in it.
-#[when(regex = r#"^(Rowan|Wren) plays "([^"]*)"$"#)]
+#[when(regex = r#"^(Rowan|Wren|Harbormouse) plays "([^"]*)"$"#)]
 fn player_plays(world: &mut World, name: String, line: String) {
     let pack = world.pack.as_ref().unwrap();
     let actor_id = resolve_id(&load_defs(pack), &name);
