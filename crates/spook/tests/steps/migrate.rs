@@ -33,11 +33,15 @@ fn a_pack_file_gains_a_byte(world: &mut World) {
 #[when(expr = "the pack file {word} gains a byte")]
 fn the_pack_file_gains_a_byte(world: &mut World, file: String) {
     let pack = host::find_pack(world);
-    let file_path = pack.join(file);
-    let mut body = fs::read_to_string(&file_path).unwrap();
-    body.push('\n');
-    fs::write(&file_path, body).unwrap();
+    append_newline(&pack.join(file));
     world.now_bytes = fs::read(pack.join("state/save.yaml")).unwrap();
+}
+
+/// Appends one newline to the file at `file_path`.
+pub(crate) fn append_newline(file_path: &std::path::Path) {
+    let mut body = fs::read_to_string(file_path).unwrap();
+    body.push('\n');
+    fs::write(file_path, body).unwrap();
 }
 
 #[given(expr = "one round has committed")]
@@ -118,8 +122,9 @@ fn the_save_is_replaced(world: &mut World) {
 }
 
 #[then(expr = "stderr names {word}")]
-fn stderr_names(world: &mut World, code: String) {
-    assert!(world.stderr.contains(&code), "{}", world.stderr);
+#[then(expr = "stderr names {string}")]
+fn stderr_names(world: &mut World, text: String) {
+    assert!(world.stderr.contains(&text), "{}", world.stderr);
 }
 
 #[then(expr = "the round writes nothing")]

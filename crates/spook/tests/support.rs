@@ -24,6 +24,13 @@ pub(crate) fn edit_meter(
         .unwrap();
 }
 
+/// A fresh path under the temp dir that nothing holds yet.
+pub(crate) fn build_fresh_path(label: &str) -> std::path::PathBuf {
+    let dir = create_fresh_dir(label);
+    std::fs::remove_dir(&dir).unwrap();
+    dir
+}
+
 /// Set `key` in `pack`'s `pack.yaml` to `rounds`, and match the save to the pack.
 pub(crate) fn set_pack_rounds(pack: &Path, key: &str, rounds: u64) {
     add_pack_key(pack, key, rounds);

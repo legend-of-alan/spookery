@@ -23,6 +23,7 @@ Feature: The CLI prints usage
       | migrate |
       | check   |
       | new     |
+      | fork    |
       | verify  |
 
   Scenario Outline: A mistyped or missing command is a usage error

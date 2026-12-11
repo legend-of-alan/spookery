@@ -2,6 +2,7 @@
 
 pub mod check;
 pub mod diagnostic;
+pub mod fork;
 pub(crate) mod game;
 pub(crate) mod hash;
 pub mod intent;

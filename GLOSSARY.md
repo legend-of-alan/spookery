@@ -336,6 +336,10 @@ The **save** the replay starts from. A **meter**'s base is a different concept.
 
 ### Verbs in code
 
+**Fork**:
+Write a new pack directory holding the pack's files and the **save** the world had after an earlier round, with an empty journal, so a rule can change and play go on, or a copy be kept, without touching the original. **Rollback** is the undo inside one round, not this.
+_Avoid_: clone, branch, restore
+
 **Handle**:
 Act on a **message** or event that arrives.
 _Avoid_: on_, receive_

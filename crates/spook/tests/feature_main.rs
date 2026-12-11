@@ -118,6 +118,16 @@ pub struct World {
     pub round_ticks: Vec<u64>,
     /// What `Rowan plays` showed Rowan.
     pub rowan_last_round_changes: Vec<spookery_protocol::ChangeView>,
+    /// The directory the last `spook fork` wrote, or was refused.
+    pub fork_dir: PathBuf,
+    /// What was at the fork's directory before a refused `spook fork`.
+    pub fork_dir_contents_before: Option<Vec<(PathBuf, Vec<u8>)>>,
+    /// The clock's Unix seconds when the last `spook fork` started and when it ended.
+    pub fork_run_unix_secs: (u64, u64),
+    /// Each save text a step remembered, with the round it was taken after.
+    pub remembered_save_texts: Vec<(u64, String)>,
+    /// Where an operator moved the live pack aside before forking it back.
+    pub moved_pack_dir: PathBuf,
 }
 
 impl std::fmt::Debug for World {

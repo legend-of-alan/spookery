@@ -35,6 +35,9 @@ progress and never sees a round or checkpoint halfway written. It does not
 take `state/.pack.lock`.
 Apart from creating an empty `state/.pack.rw.lock` when it is missing, it
 writes nothing under `state/`, and it leaves a running host's commit alone.
+`spook fork` reads the same way, and writes nothing in the pack it reads. The
+new pack it writes holds only the files `pack_rev` covers and one
+`state/save.yaml`, and that save keeps its `world_id`.
 `COMMIT_CONFLICT` means only that the lock is held. A disk that refuses a write,
 a flush, a rename or a read is `STORE_IO`, and a journal line that no longer
 matches the state it should reach is `JOURNAL_DIVERGED`. The connection that sent the line gets that
@@ -49,6 +52,7 @@ Tested in `features/game_port/one_gm_and_three_players.feature`,
 `features/commit/migrate_fits_the_save_after_an_edit.feature`,
 `features/commit/a_crash_leaves_nothing_half_written.feature`,
 `features/commit/status_reads_between_writes.feature`,
+`features/fork/spook_fork_writes_the_world_at_a_round.feature`,
 `features/host/one_writer_per_pack.feature`,
 `features/host/store_failures_name_their_reason.feature`, and
 `features/replay/save_reads_name_their_reason.feature`.

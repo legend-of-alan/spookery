@@ -1,6 +1,6 @@
 //! The `spook` command for one loopback host.
 
-mod new;
+mod create;
 
 use std::fs;
 #[cfg(feature = "client")]
@@ -104,6 +104,18 @@ enum Command {
         rules: bool,
         /// Pack directory.
         pack: PathBuf,
+    },
+    /// Write a new pack holding the pack's files and its world as it stood after a round.
+    #[cfg(feature = "host")]
+    Fork {
+        /// Pack directory. It is only read.
+        pack: PathBuf,
+        /// The round whose world the new pack starts from.
+        #[arg(value_name = "ROUND")]
+        round_index: u64,
+        /// Directory to create, outside the pack. An existing non-empty directory is refused.
+        #[arg(value_name = "DIR")]
+        dir: PathBuf,
     },
     /// Write a minimal pack and print the next commands.
     New {
@@ -301,12 +313,53 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             }
             Ok(())
         }
+        #[cfg(feature = "host")]
+        Command::Fork {
+            pack,
+            round_index,
+            dir,
+        } => {
+            refuse_dir_inside_pack(&pack, &dir)?;
+            let now_unix_secs = spookery_host::read_clock_unix_secs();
+            let fork = spookery_engine::fork::build(&pack, round_index, now_unix_secs)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| {
+                    format!("round {round_index} is not in the journal [NOT_IN_SPEC]")
+                })?;
+            create::pack(&dir, &fork.files).map_err(|e| e.to_string())?;
+            let dir_text = dir.display();
+            println!("forked world at round {} into {dir_text}", fork.round_index);
+            println!("edit the rules, run spook migrate in {dir_text}, then spook run {dir_text}");
+            Ok(())
+        }
         Command::New { dir } => {
-            let next = new::write(&dir).map_err(|e| e.to_string())?;
-            print!("{next}");
+            create::starter(&dir).map_err(|e| e.to_string())?;
+            let dir_text = dir.display();
+            print!("Wrote {dir_text}\nspook check {dir_text}\nspook run {dir_text}\nspook play\n");
             Ok(())
         }
     }
+}
+
+/// Refuses a `dir` at or under `pack`, an existing `dir` by where its links lead, so a fork
+/// never writes into the pack it reads. Returns `Ok` when neither `dir` nor its parent exists.
+#[cfg(feature = "host")]
+fn refuse_dir_inside_pack(pack: &Path, dir: &Path) -> Result<(), String> {
+    let pack_dir = fs::canonicalize(pack).map_err(|err| format!("{}: {err}", pack.display()))?;
+    let new_dir = match fs::canonicalize(dir) {
+        Ok(existing_dir) => existing_dir,
+        Err(_) => {
+            let parent = dir.parent().filter(|parent| !parent.as_os_str().is_empty());
+            let Ok(parent_dir) = fs::canonicalize(parent.unwrap_or(Path::new("."))) else {
+                return Ok(());
+            };
+            parent_dir.join(dir.file_name().unwrap_or_default())
+        }
+    };
+    if new_dir.starts_with(&pack_dir) {
+        return Err(format!("{} is inside {}", dir.display(), pack.display()));
+    }
+    Ok(())
 }
 
 /// Installs the one log subscriber. `spook run`, `spook ai-gm` and `spook play` in its window

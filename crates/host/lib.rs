@@ -10,6 +10,8 @@ mod message_payload;
 mod wake_timer;
 mod ws;
 
+pub use host::read_clock_unix_secs;
+
 use std::future::Future;
 use std::io::{self, Write};
 use std::net::SocketAddr;
