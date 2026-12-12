@@ -154,7 +154,8 @@ impl Rules {
             .collect()
     }
 
-    pub fn list_ids_in_order(&self) -> Vec<&str> {
+    /// Every rule in the order rules fire: scope rank, then file path, then position in the file.
+    pub(crate) fn list_in_order(&self) -> Vec<&Rule> {
         let mut rules: Vec<&Rule> = self.rules.iter().collect();
         rules.sort_by(|left, right| {
             left.scope
@@ -163,6 +164,13 @@ impl Rules {
                 .then(left.file.cmp(&right.file))
                 .then(left.index.cmp(&right.index))
         });
-        rules.into_iter().map(|rule| rule.id.as_str()).collect()
+        rules
+    }
+
+    pub fn list_ids_in_order(&self) -> Vec<&str> {
+        self.list_in_order()
+            .into_iter()
+            .map(|rule| rule.id.as_str())
+            .collect()
     }
 }
