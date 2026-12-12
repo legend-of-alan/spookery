@@ -72,19 +72,19 @@ pub(crate) fn append(root: &Path, mut speech: Line) -> Result<Line, Reason> {
         None => 0,
     };
     speech.seq = last_seq.checked_add(1).ok_or(Reason::OutOfRange)?;
-    let mut text = emit(&speech);
-    if text.is_empty() || text.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
+    let mut stored = emit(&speech);
+    if stored.is_empty() || stored.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
         return Err(Reason::Schema);
     }
-    text.push('\n');
-    if end + text.len() as u64 > MAX_BYTES {
+    stored.push('\n');
+    if end + stored.len() as u64 > MAX_BYTES {
         let from = end.saturating_sub(MAX_BYTES / 2) as usize;
         let start = bytes[from..end as usize]
             .iter()
             .position(|byte| *byte == b'\n')
             .map_or(end as usize, |index| from + index + 1);
         let mut kept = bytes[start..end as usize].to_vec();
-        kept.extend_from_slice(text.as_bytes());
+        kept.extend_from_slice(stored.as_bytes());
         write_atomic(&path, &kept)?;
         return Ok(speech);
     }
@@ -92,7 +92,7 @@ pub(crate) fn append(root: &Path, mut speech: Line) -> Result<Line, Reason> {
         file.set_len(end).map_err(refuse_io)?;
     }
     file.seek(SeekFrom::End(0)).map_err(refuse_io)?;
-    file.write_all(text.as_bytes()).map_err(refuse_io)?;
+    file.write_all(stored.as_bytes()).map_err(refuse_io)?;
     file.sync_all().map_err(refuse_io)?;
     fsync_dir(&state)?;
     Ok(speech)
