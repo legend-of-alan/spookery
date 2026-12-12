@@ -182,7 +182,7 @@ impl HttpModel {
         }
     }
 
-    async fn call_once(&self, messages: &[model::Message]) -> CallOutcome {
+    async fn call_with_timeout(&self, messages: &[model::Message]) -> CallOutcome {
         match tokio::time::timeout(MODEL_CALL_TIMEOUT, self.post_chat_completion(messages)).await {
             Ok(outcome) => outcome,
             Err(_) => CallOutcome::from_failure(TransportFailure::Timeout, ""),
@@ -197,13 +197,13 @@ impl Model for HttpModel {
     ) -> Result<Vec<ToolCall>, CompletionError> {
         let started = Instant::now();
         let mut try_count = 1;
-        let mut outcome = self.call_once(messages).await;
+        let mut outcome = self.call_with_timeout(messages).await;
         if let (true, Err(error)) = (outcome.retry, &outcome.result) {
             let elapsed_ms = started.elapsed().as_millis();
             tracing::warn!(%error, elapsed_ms, "model call failed; retrying once");
             tokio::time::sleep(RETRY_BACKOFF).await;
             try_count = 2;
-            outcome = self.call_once(messages).await;
+            outcome = self.call_with_timeout(messages).await;
         }
         let elapsed_ms = started.elapsed().as_millis();
         let model_id = self.settings.model_id.as_str();

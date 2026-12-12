@@ -9,7 +9,7 @@ use std::thread;
 
 use cucumber::{given, then, when};
 use spookery::agent::{model, CompletionError};
-use spookery::http_model::{HttpModel, Settings, MODEL_CALL_TIMEOUT, RETRY_BACKOFF};
+use spookery_model::http_model::{HttpModel, Settings, MODEL_CALL_TIMEOUT, RETRY_BACKOFF};
 
 use crate::support::{self, copy_pack};
 use crate::World;
