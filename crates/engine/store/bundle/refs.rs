@@ -39,7 +39,7 @@ pub(crate) fn read_latest_checkpoint(
 /// The last line a verification passed, or `None` when none has.
 pub(crate) fn read_verified(
     pack: &Path,
-) -> Result<Option<journal::refs::Verified>, journal::Error> {
+) -> Result<Option<journal::refs::VerifiedRef>, journal::Error> {
     let ref_path = pack.join(journal::refs::VERIFIED_FILE);
     if !ref_path.is_file() {
         return Ok(None);

@@ -298,7 +298,7 @@ impl<Lock> Session<Lock> {
         })
     }
 
-    pub fn read_player_scrollback(&self, actor_id: &ActorId) -> Result<Vec<tape::Record>, Reason> {
+    pub fn read_player_scrollback(&self, actor_id: &ActorId) -> Result<Vec<tape::Line>, Reason> {
         tape::read_recent(&self.root, actor_id.as_str())
     }
 

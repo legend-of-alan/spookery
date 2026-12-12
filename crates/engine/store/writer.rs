@@ -171,7 +171,7 @@ pub(crate) fn commit_migrate(
 /// Record that a verification passed through the line `verified_ref` names, under `write_guard`.
 pub(crate) fn write_verified_ref(
     root: &Path,
-    verified_ref: &journal::refs::Verified,
+    verified_ref: &journal::refs::VerifiedRef,
     _write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let json = serde_json::to_string(verified_ref).map_err(|_| Reason::Schema)?;

@@ -42,7 +42,7 @@ impl<'d, 'a> Context<'d, 'a> {
     }
 
     /// This context with `lets` as the `let:` values its numbers read.
-    pub(crate) fn bind<'b>(&'b self, lets: &'b [LetValue]) -> Context<'d, 'b> {
+    pub(crate) fn with_lets<'b>(&'b self, lets: &'b [LetValue]) -> Context<'d, 'b> {
         Context { lets, ..*self }
     }
 

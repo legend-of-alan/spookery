@@ -17,7 +17,7 @@ pub(super) struct Reply {
     pub(super) payload: HostPayload,
     /// The speech this command put on the tape. The host delivers it, and the GM's copy is
     /// the reply.
-    pub(super) speech: Option<tape::Record>,
+    pub(super) speech: Option<tape::Line>,
     /// The GM claim is released once this reply is sent.
     pub(super) release_claim: bool,
     /// Rounds this command played, commit first.

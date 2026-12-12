@@ -22,7 +22,7 @@ pub struct Verification {
     pub(crate) lines: Vec<line::Line>,
     pub(crate) save: Save,
     pub(crate) defs: Arc<PackDefs>,
-    pub(crate) reached_ref: journal::refs::Verified,
+    pub(crate) reached_ref: journal::refs::VerifiedRef,
 }
 
 impl Verification {
@@ -37,7 +37,7 @@ impl Verification {
 
 /// A verification that has run: the line it reaches, and what it did not reproduce, if anything.
 pub struct Verdict {
-    pub(crate) reached_ref: journal::refs::Verified,
+    pub(crate) reached_ref: journal::refs::VerifiedRef,
     pub(crate) divergence: Option<Divergence>,
 }
 

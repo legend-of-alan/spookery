@@ -19,7 +19,7 @@ use crate::Reason;
 /// its first round compares its presence and time with these. The default position is before a
 /// bundle whose first line has not been read yet: that line states where it starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Position {
+pub(crate) struct BundlePosition {
     pub(crate) state_rev: u64,
     pub(crate) round_index: u64,
     presence_players: u32,
@@ -28,7 +28,7 @@ pub(crate) struct Position {
     has_line: bool,
 }
 
-impl Position {
+impl BundlePosition {
     /// A bundle with no line yet, which starts at `state_rev` and `round_index`.
     pub(crate) fn new(state_rev: u64, round_index: u64) -> Self {
         Self {
@@ -189,7 +189,7 @@ struct DecodedLine<D: Depth> {
 
 /// The stored text of `line`, without a newline, after the one `position` has come to. It moves
 /// `position` past it. A line that does not follow `position` is `SCHEMA`.
-pub(crate) fn encode(line: &line::Line, position: &mut Position) -> Result<String, Reason> {
+pub(crate) fn encode(line: &line::Line, position: &mut BundlePosition) -> Result<String, Reason> {
     let start = (!position.has_line).then_some(Start {
         rules_rev: crate::store::save::RULES_REV,
         state_rev: position.state_rev,
@@ -231,7 +231,7 @@ pub(crate) fn encode(line: &line::Line, position: &mut Position) -> Result<Strin
                 }
             }
             stored.entries = change.diff.entries.clone();
-            *position = Position {
+            *position = BundlePosition {
                 state_rev: change.state_rev_after,
                 ..next
             };
@@ -264,8 +264,8 @@ impl From<&str> for DecodeError {
 }
 
 /// The line `text` stores, after the one `position` has come to. It moves `position` past it. On
-/// `Err`, `position` still names the line, as `Position::name_line` does.
-pub(crate) fn decode(text: &str, position: &mut Position) -> Result<line::Line, DecodeError> {
+/// `Err`, `position` still names the line, as `BundlePosition::name_line` does.
+pub(crate) fn decode(text: &str, position: &mut BundlePosition) -> Result<line::Line, DecodeError> {
     read::<FullDepth>(text, position)
 }
 
@@ -281,13 +281,13 @@ fn name_field_error<D: Depth>(text: &str, err: serde_json::Error) -> String {
 
 /// Move `position` past the stored line `text` as `decode` does, building only the header rows of
 /// its line.
-pub(crate) fn advance(text: &str, position: &mut Position) -> Result<(), DecodeError> {
+pub(crate) fn advance(text: &str, position: &mut BundlePosition) -> Result<(), DecodeError> {
     read::<HeaderDepth>(text, position).map(drop)
 }
 
 /// The line `text` stores to depth `D`, after the one `position` has come to. It moves `position`
 /// past it.
-fn read<D: Depth>(text: &str, position: &mut Position) -> Result<line::Line, DecodeError> {
+fn read<D: Depth>(text: &str, position: &mut BundlePosition) -> Result<line::Line, DecodeError> {
     if !position.has_line && is_other_rules_rev(text) {
         return Err(DecodeError::RulesRev);
     }
@@ -342,7 +342,7 @@ fn read<D: Depth>(text: &str, position: &mut Position) -> Result<line::Line, Dec
                 },
                 ..line::Change::default()
             };
-            *position = Position {
+            *position = BundlePosition {
                 state_rev: state_rev_after,
                 ..next
             };
@@ -369,10 +369,10 @@ fn is_other_rules_rev(text: &str) -> bool {
 }
 
 /// Start `position` at `start` when it has read no line, which only a bundle's first line states.
-fn start_bundle(start: Option<Start>, position: &mut Position) -> Result<(), DecodeError> {
+fn start_bundle(start: Option<Start>, position: &mut BundlePosition) -> Result<(), DecodeError> {
     match (start, position.has_line) {
         (Some(start), false) => {
-            *position = Position::new(start.state_rev, start.round_index);
+            *position = BundlePosition::new(start.state_rev, start.round_index);
             Ok(())
         }
         (None, true) => Ok(()),
@@ -393,7 +393,7 @@ pub(crate) fn is_checkpoint(text: &str) -> bool {
 /// The header rows a line with `rounds` rounds after `position` writes, which its text leaves out
 /// when it holds them: `state_rev` one past the line before per round, or one for a migrate, and
 /// `round_index` past each round.
-fn derive_header(position: &Position, rounds: usize) -> Vec<(&'static str, u64)> {
+fn derive_header(position: &BundlePosition, rounds: usize) -> Vec<(&'static str, u64)> {
     let rounds = rounds as u64;
     let mut derived = vec![("state_rev", position.state_rev + rounds.max(1))];
     if rounds > 0 {
@@ -402,7 +402,7 @@ fn derive_header(position: &Position, rounds: usize) -> Vec<(&'static str, u64)>
     derived
 }
 
-fn encode_round(round: &line::Round, position: &mut Position) -> EncodedRound {
+fn encode_round(round: &line::Round, position: &mut BundlePosition) -> EncodedRound {
     let mut stored = EncodedRound {
         intents: round.intents.clone(),
         fast_forward: round.fast_forward,
@@ -424,7 +424,7 @@ fn encode_round(round: &line::Round, position: &mut Position) -> EncodedRound {
     stored
 }
 
-fn decode_round<D: Depth>(stored: DecodedRound<D>, position: &mut Position) -> line::Round {
+fn decode_round<D: Depth>(stored: DecodedRound<D>, position: &mut BundlePosition) -> line::Round {
     if let Some(players) = stored.presence_players {
         position.presence_players = players;
     }
@@ -448,11 +448,11 @@ fn decode_round<D: Depth>(stored: DecodedRound<D>, position: &mut Position) -> l
 
 /// The position before the line `text`, which starts a bundle.
 #[cfg(feature = "testing")]
-pub(crate) fn read_start(text: &str) -> Option<Position> {
+pub(crate) fn read_start(text: &str) -> Option<BundlePosition> {
     let start = serde_json::from_str::<DecodedLine<HeaderDepth>>(text)
         .ok()?
         .start?;
-    Some(Position::new(start.state_rev, start.round_index))
+    Some(BundlePosition::new(start.state_rev, start.round_index))
 }
 
 /// The text hash of the stored line `text`: the first 16 hex digits of the Blake2s of the line
@@ -471,7 +471,8 @@ mod tests {
             include_str!("../../fixtures/round.jsonl"),
             include_str!("../../fixtures/migrate.json"),
         ] {
-            let (mut decoded, mut header_only) = (Position::default(), Position::default());
+            let (mut decoded, mut header_only) =
+                (BundlePosition::default(), BundlePosition::default());
             let mut encoded = read_start(text.lines().next().unwrap()).unwrap();
             for stored in text.lines() {
                 let line = decode(stored, &mut decoded).unwrap();
@@ -490,7 +491,7 @@ mod tests {
             r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0}}}}"#,
             rev - 1
         );
-        let refused = decode(&older, &mut Position::default()).unwrap_err();
+        let refused = decode(&older, &mut BundlePosition::default()).unwrap_err();
         assert!(matches!(refused, DecodeError::RulesRev), "{older}");
         let start = format!(r#""start":{{"rules_rev":{rev},"state_rev":0,"round_index":0}}"#);
         let stamp = r#""checkpoint":{"round_index":1,"state_rev":0,"state_hash":""}"#;
@@ -498,7 +499,8 @@ mod tests {
             (r#"{"rounds":[{}]}"#.to_string(), "start"),
             (format!("{{{start},{stamp}}}"), "checkpoint"),
         ] {
-            let Err(DecodeError::Diverged(detail)) = decode(&stored, &mut Position::default())
+            let Err(DecodeError::Diverged(detail)) =
+                decode(&stored, &mut BundlePosition::default())
             else {
                 panic!("{stored} read");
             };

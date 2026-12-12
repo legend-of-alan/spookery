@@ -43,7 +43,7 @@ pub(crate) fn expand(
     dice: &mut dyn eval::Dice,
 ) -> Result<Expansion, Reason> {
     let lets = eval::roll_lets(context, &rule.lets, dice)?;
-    let context = &context.bind(&lets);
+    let context = &context.with_lets(&lets);
     let rolled = match &rule.attempt {
         Some(attempt) => Some(attempt.roll(context, dice)?),
         None => None,
@@ -67,7 +67,7 @@ pub(crate) fn expand(
 /// the round rolls.
 pub(crate) fn preview(context: &Context, rule: &Rule) -> Result<Vec<Effect>, Reason> {
     let lets = eval::roll_lets(context, &rule.lets, &mut PreviewDice)?;
-    let context = &context.bind(&lets);
+    let context = &context.with_lets(&lets);
     build_effects(context, rule, None, &mut PreviewDice, &mut Vec::new())
 }
 

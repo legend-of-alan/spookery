@@ -142,7 +142,7 @@ impl Effect {
         presence: &Presence,
         intent: &Intent,
     ) -> Result<(), Reason> {
-        if !matches_viewer(intent, &self) {
+        if !is_intent_actor(intent, &self) {
             return Err(Reason::ViewerMismatch);
         }
         match self.kind {
@@ -249,7 +249,7 @@ pub(crate) fn to_json(effect: &Effect) -> String {
     serde_json::to_string(&fields).expect("effect payload")
 }
 
-fn matches_viewer(intent: &Intent, effect: &Effect) -> bool {
+fn is_intent_actor(intent: &Intent, effect: &Effect) -> bool {
     effect.actor_id == intent.actor_id
 }
 

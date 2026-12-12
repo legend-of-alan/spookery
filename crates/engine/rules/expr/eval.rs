@@ -49,7 +49,7 @@ pub(crate) fn roll_lets(
 ) -> Result<Vec<LetValue>, Reason> {
     let mut values = Vec::new();
     for (id, expr) in lets {
-        let shown = roll_with_label(&context.bind(&values), expr, dice, &format!("{id}: "))?;
+        let shown = roll_with_label(&context.with_lets(&values), expr, dice, &format!("{id}: "))?;
         values.push(LetValue {
             id: id.clone(),
             value: shown.value,

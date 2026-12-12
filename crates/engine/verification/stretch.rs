@@ -43,7 +43,7 @@ pub(crate) fn build_verification(
         line::Line::Change(change) => change.rounds.last(),
         line::Line::Checkpoint(_) => None,
     });
-    let reached_ref = journal::refs::Verified {
+    let reached_ref = journal::refs::VerifiedRef {
         round_index: last_round.map_or(stretch.save.round_index, |round| round.round_index),
         state_rev: tip.state_rev_after,
         pack_rev: pack_rev.to_string(),
@@ -59,13 +59,13 @@ pub(crate) fn build_verification(
 
 /// Whether a stretch starts after `change`: it moved `pack_rev`, or it is the line
 /// `verified_ref` names.
-fn is_boundary(change: &line::Change, verified_ref: Option<&journal::refs::Verified>) -> bool {
+fn is_boundary(change: &line::Change, verified_ref: Option<&journal::refs::VerifiedRef>) -> bool {
     change.get_pack_rev().is_some()
         || verified_ref.is_some_and(|verified_ref| is_verified(change, verified_ref))
 }
 
 /// Whether `change` is the line `verified_ref` names: its `state_rev` and its stored text.
-fn is_verified(change: &line::Change, verified_ref: &journal::refs::Verified) -> bool {
+fn is_verified(change: &line::Change, verified_ref: &journal::refs::VerifiedRef) -> bool {
     verified_ref.state_rev == change.state_rev_after && verified_ref.text_hash == change.text_hash
 }
 
@@ -75,7 +75,7 @@ fn is_verified(change: &line::Change, verified_ref: &journal::refs::Verified) ->
 /// left. It reads the journal backward and stops at that checkpoint.
 pub(crate) fn find(
     root: &Path,
-    verified_ref: Option<&journal::refs::Verified>,
+    verified_ref: Option<&journal::refs::VerifiedRef>,
     base: Option<&[u8]>,
 ) -> Result<Option<Stretch>, divergence::Error> {
     let mut lines: Vec<line::Line> = Vec::new();
@@ -145,7 +145,7 @@ pub(crate) fn find(
 pub(crate) fn find_unverified_rounds(
     lines: &[line::Line],
     base: &Save,
-    verified_ref: Option<&journal::refs::Verified>,
+    verified_ref: Option<&journal::refs::VerifiedRef>,
     pack_rev: &str,
 ) -> Option<(u64, u64)> {
     let mut line_pack_rev = base.pack_rev.as_str();

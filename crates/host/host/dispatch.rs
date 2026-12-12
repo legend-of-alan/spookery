@@ -16,7 +16,7 @@ impl Host {
     /// to each player who hears it. The sender's copy is its reply.
     pub(super) fn notify_recipients(
         &mut self,
-        speech: &tape::Record,
+        speech: &tape::Line,
         sender: Option<(ConnId, Option<String>)>,
     ) {
         let _ = writeln!(self.out, "{}", tape::emit(speech));
