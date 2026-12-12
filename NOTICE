@@ -9,7 +9,8 @@ any later version. The terms are in LICENSE-AGPL.
 
 The spookery-protocol, spookery-agent, spookery-client-net and
 spookery-client-ui crates (crates/protocol, crates/agent, crates/client-net
-and crates/client-ui, with their tests) are licensed under the MIT License. The terms are in LICENSE-MIT.
+and crates/client-ui, with their tests) are licensed under the MIT License.
+The terms are in LICENSE-MIT.
 
 Documentation, schemas, and packs (including packs/demo-d20) are licensed
 under Creative Commons Attribution 4.0 International (CC BY 4.0). The

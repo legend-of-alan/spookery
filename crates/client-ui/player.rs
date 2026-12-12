@@ -1,8 +1,8 @@
 //! The human player: claims a PC, turns typed lines into commands, and shows each message as
 //! lines or in the game window. Quitting releases the PC. A dropped connection opens again and
-//! takes it back by its claim token. Opens a fresh connection after the PC choice, so a slow choice never
-//! trips the first-message deadline. If the host is gone, returns `ExitReason::HostClosed` so the
-//! caller can print `host closed` after the terminal is restored.
+//! takes it back by its claim token. Opens a fresh connection after the PC choice, so a slow
+//! choice never trips the first-message deadline. If the host is gone, returns
+//! `ExitReason::HostClosed` so the caller can print `host closed` after the terminal is restored.
 
 use std::net::SocketAddr;
 

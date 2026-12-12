@@ -17,7 +17,7 @@ pub async fn play(
 ) -> Result<(), spookery_agent::Error> {
     let (connection, _hello) = ws::Connection::open(addr, "gm")
         .await
-        .map_err(|err| spookery_agent::Error::Connection(describe_failure(err)))?;
+        .map_err(|err| spookery_agent::Error::Connection(to_connection_error(err)))?;
     let out = std::sync::Mutex::new(out);
     let report = move |line: &str| {
         let mut out = out.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -35,16 +35,16 @@ impl spookery_agent::Connection for GmConnection {
         connection
             .send_message(&message)
             .await
-            .map_err(describe_failure)
+            .map_err(to_connection_error)
     }
 
     async fn recv(&self) -> Option<Result<HostMessage, connection::Error>> {
         let mut connection = self.0.lock().await;
-        Some(connection.recv().await?.map_err(describe_failure))
+        Some(connection.recv().await?.map_err(to_connection_error))
     }
 }
 
 /// The agent's `connection::Error` for a failed connection, with the line `spook` prints for it.
-fn describe_failure(err: ws::Error) -> connection::Error {
+fn to_connection_error(err: ws::Error) -> connection::Error {
     connection::Error(err.to_string())
 }
