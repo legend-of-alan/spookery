@@ -295,6 +295,9 @@ _Avoid_: record
 One line of speech on the session tape. It is not a journal **line**.
 _Avoid_: record
 
+**Bundle position**:
+Where a reader has come to in a bundle: the `state_rev`, round and presence the next **line** follows. It is not an actor's **position**.
+
 **Change line**:
 A **line** that holds the **rows** its rounds or its migrate changed.
 

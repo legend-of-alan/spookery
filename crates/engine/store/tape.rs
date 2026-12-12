@@ -72,19 +72,19 @@ pub(crate) fn append(root: &Path, mut speech: Line) -> Result<Line, Reason> {
         None => 0,
     };
     speech.seq = last_seq.checked_add(1).ok_or(Reason::OutOfRange)?;
-    let mut line = emit(&speech);
-    if line.is_empty() || line.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
+    let mut text = emit(&speech);
+    if text.is_empty() || text.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
         return Err(Reason::Schema);
     }
-    line.push('\n');
-    if end + line.len() as u64 > MAX_BYTES {
+    text.push('\n');
+    if end + text.len() as u64 > MAX_BYTES {
         let from = end.saturating_sub(MAX_BYTES / 2) as usize;
         let start = bytes[from..end as usize]
             .iter()
             .position(|byte| *byte == b'\n')
             .map_or(end as usize, |index| from + index + 1);
         let mut kept = bytes[start..end as usize].to_vec();
-        kept.extend_from_slice(line.as_bytes());
+        kept.extend_from_slice(text.as_bytes());
         write_atomic(&path, &kept)?;
         return Ok(speech);
     }
@@ -92,7 +92,7 @@ pub(crate) fn append(root: &Path, mut speech: Line) -> Result<Line, Reason> {
         file.set_len(end).map_err(refuse_io)?;
     }
     file.seek(SeekFrom::End(0)).map_err(refuse_io)?;
-    file.write_all(line.as_bytes()).map_err(refuse_io)?;
+    file.write_all(text.as_bytes()).map_err(refuse_io)?;
     file.sync_all().map_err(refuse_io)?;
     fsync_dir(&state)?;
     Ok(speech)
@@ -127,17 +127,17 @@ pub(crate) fn read(root: &Path) -> Result<Vec<Line>, Reason> {
         return Ok(Vec::new());
     };
     let text = std::str::from_utf8(&bytes[..=last_nl]).map_err(|_| Reason::Schema)?;
-    let mut tape_lines = Vec::new();
-    for line in text.split_inclusive('\n') {
-        let line = line.strip_suffix('\n').unwrap_or(line);
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        tape_lines.push(parse(line)?);
+    let mut lines = Vec::new();
+    for stored in text.split_inclusive('\n') {
+        let stored = stored.strip_suffix('\n').unwrap_or(stored);
+        let stored = stored.strip_suffix('\r').unwrap_or(stored);
+        lines.push(parse(stored)?);
     }
-    Ok(tape_lines)
+    Ok(lines)
 }
 
-fn parse(line: &str) -> Result<Line, Reason> {
-    serde_json::from_str(line).map_err(|_| Reason::Schema)
+fn parse(stored: &str) -> Result<Line, Reason> {
+    serde_json::from_str(stored).map_err(|_| Reason::Schema)
 }
 
 #[cfg(test)]
@@ -153,11 +153,11 @@ mod tests {
     #[test]
     fn an_appended_speech_keeps_the_tape_bytes() {
         let root = create_fresh_dir("tape-bytes");
-        let stored = tape::append(&root, build_sample_speech(0, "rowan", "line0")).unwrap();
+        let appended = tape::append(&root, build_sample_speech(0, "rowan", "line0")).unwrap();
         let bytes = fs::read(root.join("state/tape.jsonl")).unwrap();
-        let line = "{\"seq\":1,\"from\":\"gm\",\"to\":{\"actor\":\"rowan\"},\"recipients\":[\"rowan\"],\"text\":\"line0\",\"round_index\":0,\"world_time\":1080}\n";
-        assert_eq!(bytes, line.as_bytes());
-        assert_eq!(tape::parse(line.trim_end()).unwrap(), stored);
+        let stored = "{\"seq\":1,\"from\":\"gm\",\"to\":{\"actor\":\"rowan\"},\"recipients\":[\"rowan\"],\"text\":\"line0\",\"round_index\":0,\"world_time\":1080}\n";
+        assert_eq!(bytes, stored.as_bytes());
+        assert_eq!(tape::parse(stored.trim_end()).unwrap(), appended);
         let _ = fs::remove_dir_all(&root);
     }
 

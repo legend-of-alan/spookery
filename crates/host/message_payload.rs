@@ -16,17 +16,17 @@ pub(super) fn build_refusal(refusal: &engine::Refusal) -> protocol::Refusal {
 }
 
 /// One line of speech as a connection hears it. Only the GM's copy lists the recipients.
-pub(super) fn build_speech(tape: &tape::Line, gm: bool) -> Speech {
+pub(super) fn build_speech(tape_line: &tape::Line, gm: bool) -> Speech {
     Speech {
-        from: tape.from.clone(),
-        from_name: tape.from_name.clone(),
-        to: tape.to.clone(),
+        from: tape_line.from.clone(),
+        from_name: tape_line.from_name.clone(),
+        to: tape_line.to.clone(),
         recipient_ids: if gm {
-            tape.recipient_ids.clone()
+            tape_line.recipient_ids.clone()
         } else {
             Vec::new()
         },
-        text: tape.text.clone(),
+        text: tape_line.text.clone(),
     }
 }
 

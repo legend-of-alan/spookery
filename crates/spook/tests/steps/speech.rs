@@ -143,7 +143,7 @@ fn say_to_aldric_on_an_empty_session(world: &mut World, text: String) {
 fn the_tape_already_holds_a_full_mib(world: &mut World) {
     let mut lines = String::new();
     for seq in 1.. {
-        let mut line = spookery_engine::tape::emit(&spookery_engine::tape::Line {
+        let mut stored = spookery_engine::tape::emit(&spookery_engine::tape::Line {
             seq,
             from: spookery::protocol::Speaker::Gm,
             from_name: String::new(),
@@ -153,11 +153,11 @@ fn the_tape_already_holds_a_full_mib(world: &mut World) {
             round_index: 0,
             world_time: 0,
         });
-        line.push('\n');
-        if lines.len() + line.len() > 1024 * 1024 {
+        stored.push('\n');
+        if lines.len() + stored.len() > 1024 * 1024 {
             break;
         }
-        lines.push_str(&line);
+        lines.push_str(&stored);
     }
     fs::write(host::find_pack(world).join("state/tape.jsonl"), lines)
         .unwrap_or_else(|err| panic!("write tape: {err}"));
