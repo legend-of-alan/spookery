@@ -9,23 +9,18 @@ mod report;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let parsed = match args::parse(std::env::args().skip(1)) {
-        Ok(parsed) => parsed,
-        Err(message) => {
-            eprintln!("{message}");
+    let bench_args = match args::parse(std::env::args().skip(1)) {
+        Ok(bench_args) => bench_args,
+        Err(error) => {
+            eprintln!("{error}");
             return ExitCode::FAILURE;
         }
     };
-    let mut timed = Vec::new();
-    for cell in parsed.tables.iter().flat_map(|table| &table.cells) {
-        match measure::time_cell(cell, parsed.samples) {
-            Ok(samples) => timed.push((*cell, samples)),
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::FAILURE;
-            }
-        }
+    for table in &bench_args.tables {
+        let timings: Vec<report::Timing> = (table.cells.iter())
+            .map(|cell| (*cell, measure::time_cell(cell, bench_args.sample_count)))
+            .collect();
+        report::print_table(table.title, &timings);
     }
-    report::print_tables(&parsed.tables, &timed);
     ExitCode::SUCCESS
 }

@@ -12,8 +12,8 @@ use spookery_protocol::QueueArgs;
 use crate::args::{Cell, Mode, Shape};
 use crate::pack;
 
-/// The NPCs that queue `wait`, in turn.
-const WAITERS: [&str; 4] = ["aldric", "bram", "briar", "mira"];
+/// The NPCs that queue `wait`, in turn. Bram is not one, so his walk is his only intent.
+const WAITERS: [&str; 3] = ["aldric", "briar", "mira"];
 
 /// Who strikes whom, in turn. Each pair shares a place.
 const STRIKES: [(&str, &str); 4] = [
@@ -23,44 +23,50 @@ const STRIKES: [(&str, &str); 4] = [
     ("briar", "harbormouse"),
 ];
 
-/// Play `cell` `samples` times, each on a fresh pack, and return each sample's per-round times.
-/// `Err` names the first round that played differently from its shape.
-pub(crate) fn time_cell(cell: &Cell, samples: usize) -> Result<Vec<Vec<Duration>>, String> {
-    (0..samples).map(|_| time_sample(cell)).collect()
+/// Play `cell` `sample_count` times, each on a fresh pack, and return each sample's per-round times.
+/// Panics, naming the cell and round, when a round plays differently from its shape, and leaves
+/// that sample's pack under the temp dir.
+pub(crate) fn time_cell(cell: &Cell, sample_count: usize) -> Vec<Vec<Duration>> {
+    (0..sample_count).map(|_| time_sample(cell)).collect()
 }
 
-fn time_sample(cell: &Cell) -> Result<Vec<Duration>, String> {
-    let pack = pack::build(cell);
-    let mut session = testing::resume(&pack);
-    let state_before = list_state_files(&pack);
+fn time_sample(cell: &Cell) -> Vec<Duration> {
+    let pack_dir = pack::build(cell);
+    let mut session = testing::resume(&pack_dir);
+    let state_before = list_state_files(&pack_dir);
     let mut times = Vec::new();
-    for round_number in 1..=cell.rounds {
-        for queued in list_intents(cell, round_number) {
-            let queued =
-                session.queue_gm_intent(&Presence::default(), queued, || Err(Reason::Schema));
-            queued.map_err(|reason| format!("{cell:?} round {round_number} queue: {reason}"))?;
+    for round_index in 1..=cell.rounds {
+        let failed_at = format!("{} round {round_index}", cell.render_flags());
+        for intent in build_intents(cell, round_index) {
+            let queue_result =
+                session.queue_gm_intent(&Presence::default(), intent, || Err(Reason::Schema));
+            queue_result.unwrap_or_else(|reason| panic!("{failed_at} queue: {reason}"));
         }
-        let started = Instant::now();
-        let played = session.play(&Presence::default());
-        times.push(started.elapsed());
-        let output = played.map_err(|reason| format!("{cell:?} round {round_number}: {reason}"))?;
-        check_output(cell, round_number, &output)
-            .map_err(|problem| format!("{cell:?} round {round_number}: {problem}"))?;
+        let start = Instant::now();
+        let play_result = session.play(&Presence::default());
+        times.push(start.elapsed());
+        let output = play_result.unwrap_or_else(|reason| panic!("{failed_at}: {reason}"));
+        check_output(cell, round_index, &output)
+            .unwrap_or_else(|problem| panic!("{failed_at}: {problem}"));
     }
-    if cell.mode == Mode::Pending && list_state_files(&pack) != state_before {
-        return Err(format!(
-            "{cell:?}: a file under state/ changed in pending mode"
-        ));
+    if cell.mode == Mode::Pending {
+        let state_after = list_state_files(&pack_dir);
+        assert_eq!(
+            state_after,
+            state_before,
+            "{}: state/ changed in pending mode",
+            cell.render_flags()
+        );
     }
     drop(session);
-    fs::remove_dir_all(&pack).map_err(|err| format!("remove {}: {err}", pack.display()))?;
-    Ok(times)
+    fs::remove_dir_all(&pack_dir).expect("the copied pack is removed");
+    times
 }
 
 /// The GM's intents for one round of `cell`, each with an id of its own.
-fn list_intents(cell: &Cell, round_number: u32) -> Vec<QueueArgs> {
+fn build_intents(cell: &Cell, round_index: u32) -> Vec<QueueArgs> {
     let build = |n: usize, actor_id: &str, verb_id: &str, target: Option<&str>| QueueArgs {
-        id: Some(format!("bench-{round_number}-{n}")),
+        id: Some(format!("bench-{round_index}-{n}")),
         round_index: None,
         actor_id: Some(actor_id.to_string()),
         verb_id: Some(verb_id.to_string()),
@@ -82,60 +88,62 @@ fn list_intents(cell: &Cell, round_number: u32) -> Vec<QueueArgs> {
         .collect()
 }
 
-/// `Err` when the round did not do its shape's work on every intent, or did not commit as its
-/// mode says.
-fn check_output(cell: &Cell, round_number: u32, output: &Output) -> Result<(), String> {
-    let rolled = output
+/// `Err` when the round did not do its shape's work on every intent, or in `disk` mode did not
+/// write its journal line.
+fn check_output(cell: &Cell, round_index: u32, output: &Output) -> Result<(), String> {
+    let refusal_codes: Vec<Reason> = output
         .reports
         .iter()
-        .filter(|report| matches!(report, Report::Rolled { .. }));
-    let refused: Vec<Reason> = (output.reports.iter())
         .filter_map(|report| match report {
             Report::Refused { refusal, .. } => Some(refusal.code),
             Report::Rolled { .. } => None,
         })
         .collect();
-    let expected_refused = match cell.shape {
+    let expected_codes = match cell.shape {
         Shape::Refused => vec![Reason::OutOfRange; cell.intents],
         _ => Vec::new(),
     };
-    if refused != expected_refused {
-        return Err(format!("refused {refused:?}"));
+    if refusal_codes != expected_codes {
+        return Err(format!("refused {refusal_codes:?}"));
     }
-    if cell.shape == Shape::Rolls && rolled.count() != cell.intents {
-        return Err(format!("rolled {:?}", output.reports));
+    if cell.shape == Shape::Rolls {
+        let rolled = output
+            .reports
+            .iter()
+            .filter(|report| matches!(report, Report::Rolled { .. }));
+        if rolled.count() != cell.intents {
+            return Err(format!("rolled {:?}", output.reports));
+        }
     }
-    if cell.shape == Shape::Cascade && round_number > 1 {
-        let changed = |flag_id: &str| {
+    if cell.shape == Shape::Cascade && round_index > 1 {
+        let is_changed = |flag_id: &str| {
             let key = format!("place_flag docks_street {flag_id}");
             output.changed_keys.contains(&key)
         };
-        if !["a", "b", "c"].into_iter().all(changed) {
+        if !["a", "b", "c"].into_iter().all(is_changed) {
             return Err(format!("the street changed {:?}", output.changed_keys));
         }
     }
-    let wrote_journal =
-        (output.commit.as_ref()).is_some_and(|commit| commit.journal_path.is_some());
-    if wrote_journal != (cell.mode == Mode::Disk) {
-        return Err(format!("wrote its journal line: {wrote_journal}"));
+    let commit = output.commit.as_ref();
+    let wrote_journal = commit.is_some_and(|commit| commit.journal_path.is_some());
+    if cell.mode == Mode::Disk && !wrote_journal {
+        return Err("did not write its journal line".to_string());
     }
     Ok(())
 }
 
 /// Every file under the pack's `state/`, with its length and when it last changed.
-fn list_state_files(pack: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
+fn list_state_files(pack_dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     let mut files = Vec::new();
-    let mut dirs = vec![pack.join("state")];
+    let mut dirs = vec![pack_dir.join("state")];
     while let Some(dir) = dirs.pop() {
-        for entry in fs::read_dir(&dir)
-            .expect("state/ reads")
-            .map(|entry| entry.expect("entry"))
-        {
-            let metadata = entry.metadata().expect("metadata reads");
+        for entry in fs::read_dir(&dir).expect("state/ reads") {
+            let entry = entry.expect("the entry reads");
+            let metadata = entry.metadata().expect("its metadata reads");
             if metadata.is_dir() {
                 dirs.push(entry.path());
             } else {
-                let modified = metadata.modified().expect("mtime reads");
+                let modified = metadata.modified().expect("its mtime reads");
                 files.push((entry.path(), metadata.len(), modified));
             }
         }
