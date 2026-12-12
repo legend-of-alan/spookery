@@ -134,21 +134,22 @@ Feature: spook check explains a broken pack
       | a start note to a stranger               | world/world.yaml           | SCHEMA            | notes[1].to[1]: to names 'ghost', which is not a cast member                                                                         |
       | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_ledger_short' is listed twice                                                                                             |
 
-  Scenario Outline: Two problems in two files are both reported
+  Scenario Outline: Two diagnostics are both reported
     Given a docks session
     When the copy is broken by "<first break>"
     And the copy is broken by "<second break>"
     And the operator runs spook check
     Then the command exits 1
-    And the report names "<first file>"
-    And the report names "<second file>"
+    And the report names "<first named text>"
+    And the report names "<second named text>"
     And stdout is empty
     And the pack bytes are unchanged
 
     Examples:
-      | first break          | first file       | second break                     | second file      |
-      | missing when         | rules/verbs.yaml | exit to an unknown place         | world/map.yaml   |
-      | an unknown rule item | rules/verbs.yaml | a start base of an unknown meter | cast/pc-rowan.md |
+      | first break                              | first named text                 | second break                     | second named text           |
+      | missing when                             | rules/verbs.yaml                 | exit to an unknown place         | world/map.yaml              |
+      | an unknown rule item                     | rules/verbs.yaml                 | a start base of an unknown meter | cast/pc-rowan.md            |
+      | two bad meter adds in the wait rule's do | expression '2 *' is not a number | a verb named say                 | 'say' is a built-in command |
 
   Scenario: A broken pack prints JSON diagnostics
     Given a docks session

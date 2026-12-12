@@ -449,6 +449,11 @@ fn break_pack(pack: &Path, breakage: &str) {
             "      verb: wait\n",
             "      verb: look\n",
         ),
+        "two bad meter adds in the wait rule's do" => replace_in_file(
+            &pack.join("rules/verbs.yaml"),
+            "      verb: wait\n    do: []\n",
+            "      verb: wait\n    do:\n      - meter: { of: self, id: vigor, add: \"1 +\" }\n      - meter: { of: self, id: vigor, add: \"2 *\" }\n",
+        ),
         "a verb named say" => replace_in_file(
             &pack.join("rules/verbs.yaml"),
             "      verb: wait\n",
