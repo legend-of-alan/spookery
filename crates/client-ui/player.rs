@@ -1,8 +1,8 @@
 //! The human player: claims a PC, turns typed lines into commands, and shows each message as
 //! lines or in the game window. Quitting releases the PC. A dropped connection opens again and
-//! takes it back by token. Opens a fresh connection after the PC choice, so a slow choice never
-//! trips the first-message deadline. If the host is gone, returns `ExitReason::HostClosed` so the
-//! caller can print `host closed` after the terminal is restored.
+//! takes it back by its claim token. Opens a fresh connection after the PC choice, so a slow
+//! choice never trips the first-message deadline. If the host is gone, returns
+//! `ExitReason::HostClosed` so the caller can print `host closed` after the terminal is restored.
 
 use std::net::SocketAddr;
 
@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 use crate::protocol::{self, HostMessage, HostPayload, Reason, Refusal};
 use crate::terminal::Terminal;
 use crate::text;
-use crate::ws;
 use crate::Error;
+use spookery_client_net::ws;
 
 /// How play exited.
 pub enum ExitReason {
@@ -44,7 +44,7 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
     }
     let mut connection = ws::Connection::open(addr, "player").await?.0;
     let args = json!({ "actor": actor_id });
-    let (mut view, mut token) = claim_pc(&mut connection, args, terminal, None).await?;
+    let (mut view, mut claim_token) = claim_pc(&mut connection, args, terminal, None).await?;
     let ctrl_c = tokio::signal::ctrl_c();
     tokio::pin!(ctrl_c);
     loop {
@@ -57,8 +57,8 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
                     terminal.show(&message, Some(&view))?;
                     continue;
                 }
-                Some(Err(Error::Io(_))) | None => None,
-                Some(Err(err)) => return Err(err),
+                Some(Err(ws::Error::Io(_))) | None => None,
+                Some(Err(err)) => return Err(err.into()),
             },
             _ = &mut ctrl_c => break,
             line = terminal.next_line(Some(&view), &commands) => {
@@ -85,12 +85,12 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
                 }
                 match connection.send(command, args.clone()).await {
                     Ok(_) => continue,
-                    Err(Error::Io(_)) => Some((command.to_string(), args)),
-                    Err(err) => return Err(err),
+                    Err(ws::Error::Io(_)) => Some((command.to_string(), args)),
+                    Err(err) => return Err(err.into()),
                 }
             }
         };
-        if !reconnect(addr, &mut connection, &mut view, &mut token, terminal).await? {
+        if !reconnect(addr, &mut connection, &mut view, &mut claim_token, terminal).await? {
             return Ok(ExitReason::HostClosed);
         }
         if let Some((command, args)) = unsent {
@@ -101,14 +101,14 @@ pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReaso
     Ok(ExitReason::PlayerLeft)
 }
 
-/// Opens a connection again and takes the PC back by its token, after the last `seq` shown.
-/// Replaces the live connection, view and token only when that succeeds. `false` when
+/// Opens a connection again and takes the PC back by its claim token, after the last `seq` shown.
+/// Replaces the live connection, view and claim token only when that succeeds. `false` when
 /// `spook run` is gone, leaving those live values untouched.
 async fn reconnect(
     addr: SocketAddr,
     connection: &mut ws::Connection,
     view: &mut protocol::View,
-    token: &mut String,
+    claim_token: &mut String,
     terminal: &mut Terminal,
 ) -> Result<bool, Error> {
     let mut new_connection = match ws::Connection::open(addr, "player").await {
@@ -118,17 +118,17 @@ async fn reconnect(
             return Ok(false);
         }
     };
-    let args = json!({ "token": token.as_str(), "last_seq": terminal.last_seq() });
-    let (new_view, reconnect_token) =
+    let args = json!({ "token": claim_token.as_str(), "last_seq": terminal.last_seq() });
+    let (new_view, new_claim_token) =
         claim_pc(&mut new_connection, args, terminal, Some(view.clone())).await?;
     *connection = new_connection;
     *view = new_view;
-    *token = reconnect_token;
+    *claim_token = new_claim_token;
     Ok(true)
 }
 
 /// Sends `claim` with `args` and shows its reply, what it missed, and the first view, all
-/// within `ws::CONNECTION_TIMEOUT`. Returns that view and the token. A refusal ends play.
+/// within `ws::CONNECTION_TIMEOUT`. Returns that view and the claim token. A refusal ends play.
 async fn claim_pc(
     connection: &mut ws::Connection,
     args: Value,
@@ -137,7 +137,7 @@ async fn claim_pc(
 ) -> Result<(protocol::View, String), Error> {
     let claiming = async {
         let request_id = connection.send("claim", args).await?;
-        let mut reconnect_token = String::new();
+        let mut claim_token = String::new();
         loop {
             let Some(host_message) = connection.recv().await.transpose()? else {
                 return Err(Error::Message("NOT_IN_SPEC".into()));
@@ -164,8 +164,8 @@ async fn claim_pc(
                 terminal.show(message, view.as_ref())?;
             }
             match host_message.payload {
-                HostPayload::Claimed { token, .. } => reconnect_token = token,
-                HostPayload::View(new_view) => return Ok((*new_view, reconnect_token)),
+                HostPayload::Claimed { token, .. } => claim_token = token,
+                HostPayload::View(new_view) => return Ok((*new_view, claim_token)),
                 _ => {}
             }
         }

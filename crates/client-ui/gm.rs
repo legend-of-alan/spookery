@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 
 use crate::protocol::{HostMessage, HostPayload, Reason, Refusal};
 use crate::text;
-use crate::ws;
 use crate::Error;
+use spookery_client_net::ws;
 
 const HELP: &str = "\
 Commands:
@@ -36,19 +36,19 @@ A command the host does not list, or arguments it cannot read, is not sent.";
 /// Plays the GM on `/gm` at `addr` until the GM claim is released or the host closes it.
 pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
     let (mut connection, hello) = match ws::Connection::open(addr, "gm").await {
-        Err(Error::Refused(refusal)) => {
+        Err(ws::Error::Refused(refusal)) => {
             return Err(Error::Message(text::render_refusal(&refusal, raw)))
         }
         opened => opened?,
     };
     if raw {
-        emit(&hello.to_text());
+        print_line(&hello.to_text());
     }
     let commands = match hello.payload {
         HostPayload::Hello { commands, .. } => commands,
         _ => Vec::new(),
     };
-    emit(HELP);
+    print_line(HELP);
     let mut input = crate::spawn_stdin_reader();
     let ctrl_c = tokio::signal::ctrl_c();
     tokio::pin!(ctrl_c);
@@ -60,26 +60,26 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
                         return Ok(());
                     }
                 }
-                Some(Err(err @ Error::Unreadable(_))) => report(&err.to_string()),
-                Some(Err(err)) => return Err(err),
+                Some(Err(err @ ws::Error::Unreadable(_))) => eprint_line(&err.to_string()),
+                Some(Err(err)) => return Err(err.into()),
                 None => return Ok(()),
             },
-            _ = &mut ctrl_c => return connection.release().await,
+            _ = &mut ctrl_c => return Ok(connection.release().await?),
             line = input.recv() => {
                 let Some(line) = line else {
-                    return connection.release().await;
+                    return Ok(connection.release().await?);
                 };
                 match parse_command(&line) {
                     None => {}
-                    Some(("help", _)) => emit(HELP),
+                    Some(("help", _)) => print_line(HELP),
                     Some((command, _)) if !commands.iter().any(|known| known == command) => {
-                        report(&text::render_refusal(&Refusal::from(Reason::NotInSpec), raw));
+                        eprint_line(&text::render_refusal(&Refusal::from(Reason::NotInSpec), raw));
                     }
                     Some((command, Some(args))) => {
                         connection.send(command, args).await?;
                     }
                     Some((_, None)) => {
-                        report(&text::render_refusal(&Refusal::from(Reason::Schema), raw));
+                        eprint_line(&text::render_refusal(&Refusal::from(Reason::Schema), raw));
                     }
                 }
             }
@@ -91,15 +91,15 @@ pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
 /// stderr. True once the GM claim is released.
 fn show(message: &HostMessage, raw: bool) -> bool {
     if raw {
-        emit(&message.to_text());
+        print_line(&message.to_text());
     }
     match &message.payload {
-        HostPayload::Refused(refusal) => report(&text::render_refusal(refusal, raw)),
+        HostPayload::Refused(refusal) => eprint_line(&text::render_refusal(refusal, raw)),
         HostPayload::Released => return true,
         payload if !raw => {
             let shown = text::render_gm(payload);
             if !shown.is_empty() {
-                emit(&shown);
+                print_line(&shown);
             }
         }
         _ => {}
@@ -107,12 +107,12 @@ fn show(message: &HostMessage, raw: bool) -> bool {
     false
 }
 
-fn emit(line: &str) {
+fn print_line(line: &str) {
     println!("{line}");
     let _ = io::stdout().flush();
 }
 
-fn report(line: &str) {
+fn eprint_line(line: &str) {
     eprintln!("{line}");
     let _ = io::stderr().flush();
 }

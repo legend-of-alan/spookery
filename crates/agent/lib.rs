@@ -31,7 +31,7 @@ pub enum Error {
     Refused(Refusal),
     /// The `status` reply was some other payload.
     Unexpected,
-    /// The connection failed between turns.
+    /// The connection could not be opened, or failed between turns.
     Connection(connection::Error),
     /// `command` was sent and its reply never read, so the host may have applied it.
     Unanswered { command: String },

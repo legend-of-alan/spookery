@@ -678,7 +678,7 @@ mod tests {
         rows.join("\n")
     }
 
-    /// Compares `shown` to the snapshot named `name` in `crates/client/tests/snapshots`.
+    /// Compares `shown` to the snapshot named `name` in `crates/client-ui/tests/snapshots`.
     fn assert_snapshot(name: &str, shown: &str) {
         insta::with_settings!({ snapshot_path => "../tests/snapshots" }, {
             insta::assert_snapshot!(name, shown);

@@ -4,7 +4,7 @@ use std::fs;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery::protocol::{HostMessage, HostPayload};
-use spookery_client::text;
+use spookery_client_ui::text;
 
 use crate::support::{self, copy_pack};
 use crate::World;

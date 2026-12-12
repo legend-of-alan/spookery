@@ -3129,7 +3129,8 @@ dependencies = [
  "serde_json",
  "socket2",
  "spookery-agent",
- "spookery-client",
+ "spookery-client-net",
+ "spookery-client-ui",
  "spookery-engine",
  "spookery-host",
  "spookery-protocol",
@@ -3152,7 +3153,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "spookery-client"
+name = "spookery-client-net"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "serde_json",
+ "spookery-protocol",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "spookery-client-ui"
 version = "0.0.0"
 dependencies = [
  "crossterm",
@@ -3163,9 +3175,9 @@ dependencies = [
  "serde",
  "serde_json",
  "spookery-agent",
+ "spookery-client-net",
  "spookery-protocol",
  "tokio",
- "tokio-tungstenite",
  "tracing",
  "tui-input",
 ]
