@@ -1,16 +1,16 @@
-//! Print the timed cells of a table, with `disk` and `pending` side by side.
+//! Print the timed workloads of a suite, with `disk` and `pending` side by side.
 
 use std::time::Duration;
 
-use crate::cell::{self, Mode};
+use crate::workload::{Mode, Workload};
 
-/// One cell and each sample's per-round times.
-pub(crate) type Timing = (cell::Cell, Vec<Vec<Duration>>);
+/// One workload and each sample's per-round times.
+pub(crate) type Timing = (Workload, Vec<Vec<Duration>>);
 
-/// Print one row per cell with its mode set aside, with each mode's median time per round over
+/// Print one row per workload with its mode set aside, with each mode's median time per round over
 /// every timed round of every sample, and the median time of the last round across samples. In
 /// `disk` mode a last round at a multiple of `checkpoint_every` also commits the checkpoint.
-pub(crate) fn print_table(title: &str, timings: &[Timing]) {
+pub(crate) fn print_suite(title: &str, timings: &[Timing]) {
     println!("\n{title} (µs per round: median, and median of the last round, which in disk mode commits the checkpoint every 100 rounds)");
     print_row([
         "shape",
@@ -22,29 +22,34 @@ pub(crate) fn print_table(title: &str, timings: &[Timing]) {
         "pending",
         "pending last",
     ]);
-    let mut printed_cells: Vec<cell::Cell> = Vec::new();
-    for (cell, _) in timings {
-        let disk_cell = cell::Cell {
+    let mut printed_workloads: Vec<Workload> = Vec::new();
+    for (workload, _) in timings {
+        let disk_workload = Workload {
             mode: Mode::Disk,
-            ..*cell
+            ..*workload
         };
-        if printed_cells.contains(&disk_cell) {
+        if printed_workloads.contains(&disk_workload) {
             continue;
         }
-        printed_cells.push(disk_cell);
+        printed_workloads.push(disk_workload);
         let [disk_medians, pending_medians] = Mode::ALL.map(|mode| {
-            let timing = (timings.iter())
-                .find(|(timed_cell, _)| *timed_cell == cell::Cell { mode, ..disk_cell });
+            let timing = (timings.iter()).find(|(timed_workload, _)| {
+                *timed_workload
+                    == Workload {
+                        mode,
+                        ..disk_workload
+                    }
+            });
             let no_medians = ["-".to_string(), "-".to_string()];
             timing.map_or(no_medians, |(_, samples)| render_medians(samples))
         });
         let [disk, disk_last] = disk_medians;
         let [pending, pending_last] = pending_medians;
         print_row([
-            cell.shape.as_str(),
-            &cell.actors.to_string(),
-            &cell.intents.to_string(),
-            &cell.rounds.to_string(),
+            workload.shape.as_str(),
+            &workload.actors.to_string(),
+            &workload.intents.to_string(),
+            &workload.rounds.to_string(),
             &disk,
             &disk_last,
             &pending,

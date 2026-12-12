@@ -1,4 +1,4 @@
-//! Play a cell's rounds, time each `Session::play`, and check each round played its shape.
+//! Play a workload's rounds, time each `Session::play`, and check each round played its shape.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,8 +9,8 @@ use spookery_engine::round::Output;
 use spookery_engine::{testing, Presence, Reason};
 use spookery_protocol::QueueArgs;
 
-use crate::cell::{self, Mode, Shape};
 use crate::pack;
+use crate::workload::{Mode, Shape, Workload};
 
 /// The NPCs that queue `wait`, in turn. Bram is not one, so his walk is his only intent.
 const WAITERS: [&str; 3] = ["aldric", "briar", "mira"];
@@ -23,21 +23,21 @@ const STRIKES: [(&str, &str); 4] = [
     ("briar", "harbormouse"),
 ];
 
-/// Play `cell` `sample_count` times, each on a fresh pack, and return each sample's per-round times.
-/// Panics, naming the cell and round, when a round plays differently from its shape, and leaves
-/// that sample's pack under the temp dir.
-pub(crate) fn time_cell(cell: &cell::Cell, sample_count: usize) -> Vec<Vec<Duration>> {
-    (0..sample_count).map(|_| time_sample(cell)).collect()
+/// Play `workload` `sample_count` times, each on a fresh pack, and return each sample's per-round
+/// times. Panics, naming the workload and round, when a round plays differently from its shape,
+/// and leaves that sample's pack under the temp dir.
+pub(crate) fn time_workload(workload: &Workload, sample_count: usize) -> Vec<Vec<Duration>> {
+    (0..sample_count).map(|_| time_sample(workload)).collect()
 }
 
-fn time_sample(cell: &cell::Cell) -> Vec<Duration> {
-    let pack_dir = pack::build(cell);
+fn time_sample(workload: &Workload) -> Vec<Duration> {
+    let pack_dir = pack::build(workload);
     let mut session = testing::resume(&pack_dir);
     let state_before = list_state_files(&pack_dir);
     let mut times = Vec::new();
-    for round_number in 1..=cell.rounds {
-        let round_label = || format!("{} round {round_number}", cell.render_flags());
-        for intent in build_intents(cell, round_number) {
+    for round_number in 1..=workload.rounds {
+        let round_label = || format!("{} round {round_number}", workload.render_flags());
+        for intent in build_intents(workload, round_number) {
             let queue_result =
                 session.queue_gm_intent(&Presence::default(), intent, || Err(Reason::Schema));
             queue_result.unwrap_or_else(|reason| panic!("{} queue: {reason}", round_label()));
@@ -46,16 +46,16 @@ fn time_sample(cell: &cell::Cell) -> Vec<Duration> {
         let play_result = session.play(&Presence::default());
         times.push(start.elapsed());
         let output = play_result.unwrap_or_else(|reason| panic!("{}: {reason}", round_label()));
-        check_output(cell, round_number, &output)
+        check_output(workload, round_number, &output)
             .unwrap_or_else(|problem| panic!("{}: {problem}", round_label()));
     }
-    if cell.mode == Mode::Pending {
+    if workload.mode == Mode::Pending {
         let state_after = list_state_files(&pack_dir);
         assert_eq!(
             state_after,
             state_before,
             "{}: state/ changed in pending mode",
-            cell.render_flags()
+            workload.render_flags()
         );
     }
     drop(session);
@@ -63,8 +63,8 @@ fn time_sample(cell: &cell::Cell) -> Vec<Duration> {
     times
 }
 
-/// The GM's intents for one round of `cell`, each with an id of its own.
-fn build_intents(cell: &cell::Cell, round_number: u32) -> Vec<QueueArgs> {
+/// The GM's intents for one round of `workload`, each with an id of its own.
+fn build_intents(workload: &Workload, round_number: u32) -> Vec<QueueArgs> {
     let build = |n: usize, actor_id: &str, verb_id: &str, target: Option<&str>| QueueArgs {
         id: Some(format!("bench-{round_number}-{n}")),
         round_index: None,
@@ -74,8 +74,8 @@ fn build_intents(cell: &cell::Cell, round_number: u32) -> Vec<QueueArgs> {
         message_to: None,
         rationale_code: "bench".to_string(),
     };
-    (0..cell.intents)
-        .map(|n| match cell.shape {
+    (0..workload.intents)
+        .map(|n| match workload.shape {
             Shape::Quiet | Shape::Simple => build(n, WAITERS[n % WAITERS.len()], "wait", None),
             Shape::Rolls => {
                 let (striker, struck) = STRIKES[n % STRIKES.len()];
@@ -90,7 +90,7 @@ fn build_intents(cell: &cell::Cell, round_number: u32) -> Vec<QueueArgs> {
 
 /// `Err` when the round did not do its shape's work on every intent, or in `disk` mode did not
 /// write its journal line.
-fn check_output(cell: &cell::Cell, round_number: u32, output: &Output) -> Result<(), String> {
+fn check_output(workload: &Workload, round_number: u32, output: &Output) -> Result<(), String> {
     let refusal_codes: Vec<Reason> = output
         .reports
         .iter()
@@ -99,23 +99,23 @@ fn check_output(cell: &cell::Cell, round_number: u32, output: &Output) -> Result
             Report::Rolled { .. } => None,
         })
         .collect();
-    let expected_codes = match cell.shape {
-        Shape::Refused => vec![Reason::OutOfRange; cell.intents],
+    let expected_codes = match workload.shape {
+        Shape::Refused => vec![Reason::OutOfRange; workload.intents],
         _ => Vec::new(),
     };
     if refusal_codes != expected_codes {
         return Err(format!("refused {refusal_codes:?}"));
     }
-    if cell.shape == Shape::Rolls {
+    if workload.shape == Shape::Rolls {
         let rolled = output
             .reports
             .iter()
             .filter(|report| matches!(report, Report::Rolled { .. }));
-        if rolled.count() != cell.intents {
+        if rolled.count() != workload.intents {
             return Err(format!("rolled {:?}", output.reports));
         }
     }
-    if cell.shape == Shape::Cascade && round_number > 1 {
+    if workload.shape == Shape::Cascade && round_number > 1 {
         let is_changed = |flag_id: &str| {
             let key = format!("place_flag docks_street {flag_id}");
             output.changed_keys.contains(&key)
@@ -126,7 +126,7 @@ fn check_output(cell: &cell::Cell, round_number: u32, output: &Output) -> Result
     }
     let commit = output.commit.as_ref();
     let wrote_journal = commit.is_some_and(|commit| commit.journal_path.is_some());
-    if cell.mode == Mode::Disk && !wrote_journal {
+    if workload.mode == Mode::Disk && !wrote_journal {
         return Err("did not write its journal line".to_string());
     }
     Ok(())

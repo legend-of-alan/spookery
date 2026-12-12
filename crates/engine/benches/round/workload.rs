@@ -1,4 +1,4 @@
-//! A cell: one docks copy, shaped by its axes, that the bench times.
+//! A workload: the axes of one timed run, and the shapes and modes it takes.
 
 /// How many actors the docks pack has before the bench adds any.
 pub(crate) const DOCKS_ACTOR_COUNT: usize = 7;
@@ -63,7 +63,7 @@ impl Mode {
 /// The axes of one timed run: the docks copy `pack::build` shapes from them, and the `rounds`
 /// rounds one session plays on it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Cell {
+pub(crate) struct Workload {
     pub(crate) intents: usize,
     pub(crate) rounds: u32,
     pub(crate) mode: Mode,
@@ -71,8 +71,8 @@ pub(crate) struct Cell {
     pub(crate) shape: Shape,
 }
 
-impl Cell {
-    /// The flags that run this cell alone.
+impl Workload {
+    /// The flags that run this workload alone.
     pub(crate) fn render_flags(&self) -> String {
         format!(
             "--shape {} --intents {} --rounds {} --mode {} --actors {}",

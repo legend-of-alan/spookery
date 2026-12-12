@@ -1,18 +1,18 @@
-//! A fresh docks copy shaped for one cell.
+//! A fresh docks copy shaped for one workload.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use spookery_engine::testing;
 
-use crate::cell::{self, Mode, Shape, DOCKS_ACTOR_COUNT};
+use crate::workload::{Mode, Shape, Workload, DOCKS_ACTOR_COUNT};
 
 /// The docks NPCs whose idle habits the bench turns off.
 const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];
 
-/// A docks copy with no idle NPCs, the cell's extra actors, its commit mode and its shape's rules,
-/// and a save matched to those files.
-pub(crate) fn build(cell: &cell::Cell) -> PathBuf {
+/// A docks copy with no idle NPCs, the workload's extra actors, its commit mode and its shape's
+/// rules, and a save matched to those files.
+pub(crate) fn build(workload: &Workload) -> PathBuf {
     let pack_dir = testing::copy_pack("docks", "bench");
     for npc_id in IDLE_NPCS {
         let cast_path = pack_dir.join(format!("cast/{npc_id}.md"));
@@ -21,19 +21,19 @@ pub(crate) fn build(cell: &cell::Cell) -> PathBuf {
         assert_ne!(ineligible_text, text, "{npc_id} was already ineligible");
         fs::write(&cast_path, ineligible_text).expect("the cast file writes");
     }
-    for n in DOCKS_ACTOR_COUNT..cell.actors {
+    for n in DOCKS_ACTOR_COUNT..workload.actors {
         let text = format!(
             "---\nschema: cast\nid: extra_{n}\ncontrol_type: npc\nplace: docks_shop\n\
              name: Extra {n}\nidle:\n  eligible: false\n---\nA dock hand.\n"
         );
         fs::write(pack_dir.join(format!("cast/extra_{n}.md")), text).expect("the cast file writes");
     }
-    if cell.mode == Mode::Pending {
-        let past_last = cell.rounds + 1;
+    if workload.mode == Mode::Pending {
+        let past_last = workload.rounds + 1;
         let settings = format!("commit_every: {past_last}\ncheckpoint_every: {past_last}\n");
         testing::append(&pack_dir.join("pack.yaml"), &settings);
     }
-    match cell.shape {
+    match workload.shape {
         Shape::Cascade => add_street_cascade(&pack_dir),
         Shape::Refused => testing::append(&pack_dir.join("rules/verbs.yaml"), OVERREACH),
         Shape::Quiet | Shape::Simple | Shape::Rolls => {}

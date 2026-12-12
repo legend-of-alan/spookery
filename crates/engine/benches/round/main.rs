@@ -2,10 +2,10 @@
 //! flag lists the flags, as in `cargo bench -p spookery-engine -- --help`.
 
 mod args;
-mod cell;
 mod measure;
 mod pack;
 mod report;
+mod workload;
 
 use std::process::ExitCode;
 
@@ -17,11 +17,16 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    for table in &bench_args.tables {
-        let timings: Vec<report::Timing> = (table.cells.iter())
-            .map(|cell| (*cell, measure::time_cell(cell, bench_args.sample_count)))
+    for suite in &bench_args.suites {
+        let timings: Vec<report::Timing> = (suite.workloads.iter())
+            .map(|workload| {
+                (
+                    *workload,
+                    measure::time_workload(workload, bench_args.sample_count),
+                )
+            })
             .collect();
-        report::print_table(table.title, &timings);
+        report::print_suite(suite.title, &timings);
     }
     ExitCode::SUCCESS
 }
