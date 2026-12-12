@@ -1,6 +1,7 @@
 //! The client side of a connection over `/player` or `/gm` on the game port.
 
-use std::io::ErrorKind;
+use std::fmt;
+use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -8,14 +9,41 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::error::ProtocolError;
-use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-use crate::protocol::{ClientMessage, HostMessage, HostPayload};
-use crate::Error;
+use spookery_protocol::{ClientMessage, HostMessage, HostPayload, Refusal};
 
 /// How long opening a connection, or claiming or releasing a PC over it, may take.
-pub(crate) const CONNECTION_TIMEOUT: Duration = Duration::from_secs(10);
+pub const CONNECTION_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// A connection failure: what `Connection` returns to the client that holds it. Display is the
+/// line `spook` prints for it.
+#[derive(Debug)]
+pub enum Error {
+    /// The connection could not be opened: the host could not be dialed, closed it before its
+    /// hello, or took longer than `CONNECTION_TIMEOUT`.
+    Open(io::Error),
+    /// The host refused the connection. Display is the refusal's sentence.
+    Refused(Refusal),
+    /// A message that is no `HostMessage`, with the JSON the host sent.
+    Unreadable(Value),
+    /// The open connection could not be read or written, or a release took longer than
+    /// `CONNECTION_TIMEOUT`.
+    Io(io::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Open(err) | Error::Io(err) => err.fmt(f),
+            Error::Refused(refusal) => refusal.fmt(f),
+            Error::Unreadable(json) => json.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// One open connection: `/player` or `/gm` on the game port.
 pub struct Connection {
@@ -31,7 +59,7 @@ impl Connection {
             let url = format!("ws://{addr}/{endpoint}");
             let (socket, _) = tokio_tungstenite::connect_async(url)
                 .await
-                .map_err(|err| Error::Io(std::io::Error::other(err)))?;
+                .map_err(|err| Error::Open(io::Error::other(err)))?;
             let mut connection = Self { socket, next_id: 1 };
             match connection.recv().await {
                 Some(Ok(HostMessage {
@@ -40,12 +68,17 @@ impl Connection {
                 })) => Err(Error::Refused(refusal)),
                 Some(Ok(hello)) => Ok((connection, hello)),
                 Some(Err(err)) => Err(err),
-                None => Err(Error::Message("NOT_IN_SPEC".into())),
+                None => Err(Error::Open(io::Error::other("NOT_IN_SPEC"))),
             }
         };
         tokio::time::timeout(CONNECTION_TIMEOUT, opening)
             .await
-            .unwrap_or_else(|_| Err(Error::Message("Opening the connection timed out.".into())))
+            .unwrap_or_else(|_| {
+                Err(Error::Open(io::Error::new(
+                    ErrorKind::TimedOut,
+                    "Opening the connection timed out.",
+                )))
+            })
     }
 
     /// Send `command` with `args`, a JSON object, under the next id. Returns that id.
@@ -59,11 +92,11 @@ impl Connection {
 
     /// Send one message as it is.
     pub async fn send_message(&mut self, message: &ClientMessage) -> Result<(), Error> {
-        let text = serde_json::to_string(message).map_err(|err| Error::Message(err.to_string()))?;
+        let text = serde_json::to_string(message).expect("a ClientMessage always serializes");
         self.socket
             .send(Message::text(text))
             .await
-            .map_err(|err| Error::Io(std::io::Error::other(err)))
+            .map_err(|err| Error::Io(io::Error::other(err)))
     }
 
     /// Send `release` and wait for its reply within `CONNECTION_TIMEOUT`, so the claim is released
@@ -81,7 +114,12 @@ impl Connection {
         };
         tokio::time::timeout(CONNECTION_TIMEOUT, releasing)
             .await
-            .map_err(|_| Error::Message("Releasing the character timed out.".into()))
+            .map_err(|_| {
+                Error::Io(io::Error::new(
+                    ErrorKind::TimedOut,
+                    "Releasing the character timed out.",
+                ))
+            })
     }
 
     /// The next message, or the text of one that could not be read as `Error::Unreadable`.
@@ -93,11 +131,11 @@ impl Connection {
                 Ok(Message::Text(text)) => text,
                 Ok(Message::Close(_))
                 | Err(
-                    WsError::ConnectionClosed
-                    | WsError::AlreadyClosed
-                    | WsError::Protocol(ProtocolError::ResetWithoutClosingHandshake),
+                    tungstenite::Error::ConnectionClosed
+                    | tungstenite::Error::AlreadyClosed
+                    | tungstenite::Error::Protocol(ProtocolError::ResetWithoutClosingHandshake),
                 ) => return None,
-                Err(WsError::Io(err))
+                Err(tungstenite::Error::Io(err))
                     if matches!(
                         err.kind(),
                         ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted
@@ -105,7 +143,7 @@ impl Connection {
                 {
                     return None
                 }
-                Err(err) => return Some(Err(Error::Io(std::io::Error::other(err)))),
+                Err(err) => return Some(Err(Error::Io(io::Error::other(err)))),
                 Ok(_) => continue,
             };
             return Some(serde_json::from_str(&text).map_err(|_| {

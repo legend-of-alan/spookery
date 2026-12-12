@@ -1,5 +1,5 @@
 ---
-source: crates/client/terminal/window.rs
+source: crates/client-ui/terminal/window.rs
 expression: shown
 ---
  SPOOKERY                                           Rowan · round 2 · tick 1090
@@ -23,6 +23,6 @@ expression: shown
 │You picked up the Lamp oil.                 ││Vigor: 1/110            ────────│
 ╰────────────────────────────────────────────╯╰F2 F3 F4 switch · same key hides╯
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│› travel stairs                                                               │
+│›                                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  Enter send  Tab complete  ↑↓ history  PgUp PgDn scroll  F1 help  Ctrl+C quit

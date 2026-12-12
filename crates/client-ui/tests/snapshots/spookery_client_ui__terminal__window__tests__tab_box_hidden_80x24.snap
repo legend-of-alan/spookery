@@ -1,5 +1,5 @@
 ---
-source: crates/client/terminal/window.rs
+source: crates/client-ui/terminal/window.rs
 expression: shown
 ---
  SPOOKERY                                           Rowan · round 2 · tick 1090
@@ -14,14 +14,14 @@ expression: shown
 │› exert                                     ││                                │
 │Your action is queued.                      ││                                │
 │◆ Your roll succeeded.                      ││                                │
-│› take lamp_oil                             │╰────────────────────────────────╯
-│Your action is queued.                      │╭ Stats │ Carried │ Known ───────╮
-│You picked up the Lamp oil.                 ││Assassination debt: 2/6 ━━──────│
-│› travel stairs                             ││Health: 8/16            ━━━━────│
-│The stair door is locked. [NO_EXIT]         ││Might: 1/45             ────────│
-│› fly                                       ││Rest: 3/5               ━━━━────│
-│That line is not valid. [SCHEMA]            ││Vigor: 1/110            ────────│
-╰────────────────────────────────────────────╯╰F2 F3 F4 switch · same key hides╯
+│› take lamp_oil                             ││                                │
+│Your action is queued.                      ││                                │
+│You picked up the Lamp oil.                 ││                                │
+│› travel stairs                             ││                                │
+│The stair door is locked. [NO_EXIT]         ││                                │
+│› fly                                       ││                                │
+│That line is not valid. [SCHEMA]            ││                                │
+╰────────────────────────────────────────────╯╰F2 F3 F4 tabs───────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │›                                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯

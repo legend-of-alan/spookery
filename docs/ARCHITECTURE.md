@@ -28,22 +28,23 @@ crates/
   protocol/            spookery-protocol: the message envelope, its payloads, and the command table
   engine/              spookery-engine: world model, rules, rounds, and journal
   agent/               spookery-agent: the reusable GM brain: connection, model, chat_completions, context (the observation), tool, turn and task (the turn graph)
-  client/              spookery-client: player, gm, ai_gm (the three clients), terminal (plain lines or the play window), ws, http_model, text
+  client-net/          spookery-client-net: ws, the WebSocket connection to the game port
+  client-ui/           spookery-client-ui: player and gm (the human clients), terminal (plain lines or the play window), http_model, text
   host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, claims, connections, wake timer
-  spook/               package and binary spook, library spookery
+  spook/               package and binary spook, library spookery, with ai_gm (the AI GM client)
     tests/features/    BDD scenarios
 ```
 
-`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the protocol. `protocol` and `agent` are built so others can write their own clients and GMs against the same host.
+`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the protocol. `protocol`, `agent` and `client-net` are built so others can write their own clients and GMs against the same host.
 
 ## Crates
 
 `.github/workflows/ci.yml` lists every allowed crate edge and feature, and fails any other. Beyond that list:
 
-- `protocol`, `agent` and `client` are MIT licensed, so their dependencies must be permissive.
+- `protocol`, `agent`, `client-net` and `client-ui` are MIT licensed, so their dependencies must be permissive.
 - `engine` is synchronous and depends only on `protocol`. It logs through `tracing`.
 - `agent` is async but runtime-free: it never builds, enters or blocks on a runtime.
-- `client` talks to the host only over the wire.
+- `client-net` and `client-ui` talk to the host only over the wire, and `client-ui` reaches it only through `client-net`.
 - `spook` is the clap binary, and its `host` and `client` features each build alone.
 - Crates other than `spook` keep sources at the crate root (`lib.rs`, not `src/lib.rs`).
 - The host's ports, wire format and MCP setup are in `docs/protocol.md`.

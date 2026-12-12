@@ -1,5 +1,5 @@
 ---
-source: crates/client/terminal/window.rs
+source: crates/client-ui/terminal/window.rs
 expression: "region_text(screen, Some(view), pick_rect)"
 ---
 ╭ Docks Shop ────────────────────╮

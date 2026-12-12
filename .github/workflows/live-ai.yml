@@ -16,7 +16,8 @@ on:
     branches: [main]
     paths:
       - crates/agent/**
-      - crates/client/**
+      - crates/client-net/**
+      - crates/client-ui/**
       - crates/protocol/gm.rs
       - crates/spook/tests/integration/live_round.rs
       - .github/workflows/live-ai.yml
@@ -24,7 +25,8 @@ on:
     branches: [main]
     paths:
       - crates/agent/**
-      - crates/client/**
+      - crates/client-net/**
+      - crates/client-ui/**
       - crates/protocol/gm.rs
       - crates/spook/tests/integration/live_round.rs
       - .github/workflows/live-ai.yml
@@ -132,5 +134,5 @@ jobs:
           SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
           SPOOK_GM_URL: https://api.x.ai/v1
           SPOOK_GM_MODEL: ${{ vars.SPOOK_XAI_MODEL || env.XAI_DEFAULT_MODEL }}
-          RUST_LOG: warn,spookery_client::http_model=info
+          RUST_LOG: warn,spookery_client_ui::http_model=info
         run: cargo test -p spook --test integration "live_round::" --locked -- --ignored --nocapture

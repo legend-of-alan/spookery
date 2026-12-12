@@ -158,7 +158,7 @@ pub struct AiGm {
     /// prints it.
     pub err: Arc<Mutex<String>>,
     advance: tokio::sync::mpsc::UnboundedSender<host::Advance>,
-    pub thread: thread::JoinHandle<Result<(), spookery_client::Error>>,
+    pub thread: thread::JoinHandle<Result<(), spookery::agent::Error>>,
 }
 
 impl AiGm {
