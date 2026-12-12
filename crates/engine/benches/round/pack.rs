@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use spookery_engine::testing;
 
-use crate::args::{Cell, Mode, Shape, DOCKS_ACTOR_COUNT};
+use crate::cell::{Cell, Mode, Shape, DOCKS_ACTOR_COUNT};
 
 /// The docks NPCs whose idle habits the bench turns off.
 const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];

@@ -9,7 +9,7 @@ use spookery_engine::round::Output;
 use spookery_engine::{testing, Presence, Reason};
 use spookery_protocol::QueueArgs;
 
-use crate::args::{Cell, Mode, Shape};
+use crate::cell::{Cell, Mode, Shape};
 use crate::pack;
 
 /// The NPCs that queue `wait`, in turn. Bram is not one, so his walk is his only intent.
@@ -35,19 +35,19 @@ fn time_sample(cell: &Cell) -> Vec<Duration> {
     let mut session = testing::resume(&pack_dir);
     let state_before = list_state_files(&pack_dir);
     let mut times = Vec::new();
-    for round_index in 1..=cell.rounds {
-        let failed_at = format!("{} round {round_index}", cell.render_flags());
-        for intent in build_intents(cell, round_index) {
+    for round_number in 1..=cell.rounds {
+        let round_label = || format!("{} round {round_number}", cell.render_flags());
+        for intent in build_intents(cell, round_number) {
             let queue_result =
                 session.queue_gm_intent(&Presence::default(), intent, || Err(Reason::Schema));
-            queue_result.unwrap_or_else(|reason| panic!("{failed_at} queue: {reason}"));
+            queue_result.unwrap_or_else(|reason| panic!("{} queue: {reason}", round_label()));
         }
         let start = Instant::now();
         let play_result = session.play(&Presence::default());
         times.push(start.elapsed());
-        let output = play_result.unwrap_or_else(|reason| panic!("{failed_at}: {reason}"));
-        check_output(cell, round_index, &output)
-            .unwrap_or_else(|problem| panic!("{failed_at}: {problem}"));
+        let output = play_result.unwrap_or_else(|reason| panic!("{}: {reason}", round_label()));
+        check_output(cell, round_number, &output)
+            .unwrap_or_else(|problem| panic!("{}: {problem}", round_label()));
     }
     if cell.mode == Mode::Pending {
         let state_after = list_state_files(&pack_dir);
@@ -64,9 +64,9 @@ fn time_sample(cell: &Cell) -> Vec<Duration> {
 }
 
 /// The GM's intents for one round of `cell`, each with an id of its own.
-fn build_intents(cell: &Cell, round_index: u32) -> Vec<QueueArgs> {
+fn build_intents(cell: &Cell, round_number: u32) -> Vec<QueueArgs> {
     let build = |n: usize, actor_id: &str, verb_id: &str, target: Option<&str>| QueueArgs {
-        id: Some(format!("bench-{round_index}-{n}")),
+        id: Some(format!("bench-{round_number}-{n}")),
         round_index: None,
         actor_id: Some(actor_id.to_string()),
         verb_id: Some(verb_id.to_string()),
@@ -90,7 +90,7 @@ fn build_intents(cell: &Cell, round_index: u32) -> Vec<QueueArgs> {
 
 /// `Err` when the round did not do its shape's work on every intent, or in `disk` mode did not
 /// write its journal line.
-fn check_output(cell: &Cell, round_index: u32, output: &Output) -> Result<(), String> {
+fn check_output(cell: &Cell, round_number: u32, output: &Output) -> Result<(), String> {
     let refusal_codes: Vec<Reason> = output
         .reports
         .iter()
@@ -115,7 +115,7 @@ fn check_output(cell: &Cell, round_index: u32, output: &Output) -> Result<(), St
             return Err(format!("rolled {:?}", output.reports));
         }
     }
-    if cell.shape == Shape::Cascade && round_index > 1 {
+    if cell.shape == Shape::Cascade && round_number > 1 {
         let is_changed = |flag_id: &str| {
             let key = format!("place_flag docks_street {flag_id}");
             output.changed_keys.contains(&key)

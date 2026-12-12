@@ -2,6 +2,7 @@
 //! flag lists the flags, as in `cargo bench -p spookery-engine -- --help`.
 
 mod args;
+mod cell;
 mod measure;
 mod pack;
 mod report;

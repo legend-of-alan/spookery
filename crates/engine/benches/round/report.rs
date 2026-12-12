@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::args::{Cell, Mode};
+use crate::cell::{Cell, Mode};
 
 /// One cell and each sample's per-round times.
 pub(crate) type Timing = (Cell, Vec<Vec<Duration>>);
@@ -32,14 +32,15 @@ pub(crate) fn print_table(title: &str, timings: &[Timing]) {
         }
         printed_cells.push(disk_cell);
         let [disk_medians, pending_medians] = Mode::ALL.map(|mode| {
-            let timing = (timings.iter()).find(|(other, _)| *other == Cell { mode, ..disk_cell });
+            let timing =
+                (timings.iter()).find(|(timed_cell, _)| *timed_cell == Cell { mode, ..disk_cell });
             let no_medians = ["-".to_string(), "-".to_string()];
             timing.map_or(no_medians, |(_, samples)| render_medians(samples))
         });
         let [disk, disk_last] = disk_medians;
         let [pending, pending_last] = pending_medians;
         print_row([
-            cell.shape.name(),
+            cell.shape.as_str(),
             &cell.actors.to_string(),
             &cell.intents.to_string(),
             &cell.rounds.to_string(),
@@ -51,14 +52,11 @@ pub(crate) fn print_table(title: &str, timings: &[Timing]) {
     }
 }
 
-/// Print 8 columns: the shape left-aligned, then the numbers right-aligned.
+/// Print 8 columns: the shape left-aligned, then the rest right-aligned.
 fn print_row(columns: [&str; 8]) {
-    let [shape, numbers @ ..] = columns;
-    let numbers: Vec<String> = numbers
-        .iter()
-        .map(|number| format!("{number:>13}"))
-        .collect();
-    println!("{shape:<8}{}", numbers.concat());
+    let [shape, rest @ ..] = columns;
+    let rest: Vec<String> = rest.iter().map(|column| format!("{column:>13}")).collect();
+    println!("{shape:<8}{}", rest.concat());
 }
 
 /// The median of every round, then the median of each sample's last round, in microseconds.

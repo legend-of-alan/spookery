@@ -1,5 +1,7 @@
 //! The bench's flags: the cells to run, grouped into tables, and how many samples of each cell.
 
+use crate::cell::{Cell, Mode, Shape, DOCKS_ACTOR_COUNT};
+
 /// Every flag, listed when a flag or value is unknown.
 const USAGE: &str = "flags: --intents 0,1,4,12  --rounds 10,100,1000  --mode disk,pending  \
 --actors 7,50,200  --shape quiet,simple,rolls,cascade,refused  --samples 5";
@@ -8,89 +10,8 @@ const USAGE: &str = "flags: --intents 0,1,4,12  --rounds 10,100,1000  --mode dis
 /// intent past it is refused `BUDGET`.
 const MAX_INTENTS: usize = 12;
 
-/// How many actors the docks pack has before the bench adds any.
-pub(crate) const DOCKS_ACTOR_COUNT: usize = 7;
-
-/// What the intents of a round do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Shape {
-    /// No intents, so the round only advances time and records.
-    Quiet,
-    /// `wait` intents, which do nothing.
-    Simple,
-    /// `strike` intents between actors in one place, each rolling dice.
-    Rolls,
-    /// Bram walks on or off the street, whose change rules set or clear flags `a`, `b` and `c`.
-    Cascade,
-    /// `overreach` intents whose second effect is refused, so each action rolls back.
-    Refused,
-}
-
-impl Shape {
-    /// Every shape, in `--shape` order.
-    const ALL: [Shape; 5] = [
-        Shape::Quiet,
-        Shape::Simple,
-        Shape::Rolls,
-        Shape::Cascade,
-        Shape::Refused,
-    ];
-
-    /// The shape's `--shape` value.
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Shape::Quiet => "quiet",
-            Shape::Simple => "simple",
-            Shape::Rolls => "rolls",
-            Shape::Cascade => "cascade",
-            Shape::Refused => "refused",
-        }
-    }
-}
-
-/// Whether every round writes its journal line, or stays on the in-memory pending line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mode {
-    Disk,
-    Pending,
-}
-
-impl Mode {
-    /// Every mode, in column order.
-    pub(crate) const ALL: [Mode; 2] = [Mode::Disk, Mode::Pending];
-
-    /// The mode's `--mode` value.
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Mode::Disk => "disk",
-            Mode::Pending => "pending",
-        }
-    }
-}
-
-/// One fresh docks copy shaped by these axes, playing `rounds` rounds in one session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Cell {
-    pub(crate) intents: usize,
-    pub(crate) rounds: u32,
-    pub(crate) mode: Mode,
-    pub(crate) actors: usize,
-    pub(crate) shape: Shape,
-}
-
-impl Cell {
-    /// The flags that run this cell alone.
-    pub(crate) fn render_flags(&self) -> String {
-        format!(
-            "--shape {} --intents {} --rounds {} --mode {} --actors {}",
-            self.shape.name(),
-            self.intents,
-            self.rounds,
-            self.mode.name(),
-            self.actors
-        )
-    }
-}
+/// The flags that each set one axis of a cell.
+const AXIS_FLAGS: [&str; 5] = ["--intents", "--rounds", "--mode", "--actors", "--shape"];
 
 /// The cells printed together under one title.
 pub(crate) struct Table {
@@ -121,13 +42,15 @@ pub(crate) fn parse(flags: impl Iterator<Item = String>) -> Result<Args, String>
     let mut sample_count = 5;
     let mut flags = flags.filter(|flag| flag != "--bench");
     while let Some(flag) = flags.next() {
-        let axis_flags = ["--intents", "--rounds", "--mode", "--actors", "--shape"];
-        if flag != "--samples" && !axis_flags.contains(&flag.as_str()) {
+        if flag != "--samples" && !AXIS_FLAGS.contains(&flag.as_str()) {
             return Err(format!("unknown flag {flag}. {USAGE}"));
         }
         let value = (flags.next()).ok_or_else(|| format!("{flag} needs a value. {USAGE}"))?;
         if flag == "--samples" {
-            sample_count = parse_number(&value)?.max(1);
+            let count = parse_number(&value)?;
+            sample_count = (count > 0)
+                .then_some(count)
+                .ok_or_else(|| format!("unknown value {flag} {value}. {USAGE}"))?;
         } else {
             axes.push((flag, value));
         }
@@ -187,9 +110,9 @@ fn build_default_tables() -> Vec<Table> {
 /// Every combination of the axis values in `axes`, without repeats.
 fn build_cross_product(axes: &[(String, String)]) -> Result<Vec<Cell>, String> {
     let mut cells = vec![DEFAULT_CELL];
-    for (flag, list) in axes {
+    for (flag, values) in axes {
         let mut next = Vec::new();
-        for value in list.split(',') {
+        for value in values.split(',') {
             for cell in &cells {
                 next.push(set_axis(*cell, flag, value)?);
             }
@@ -224,13 +147,14 @@ fn set_axis(mut cell: Cell, flag: &str, value: &str) -> Result<Cell, String> {
             cell.actors = actors;
         }
         "--mode" => {
-            let mode = Mode::ALL.into_iter().find(|mode| mode.name() == value);
+            let mode = Mode::ALL.into_iter().find(|mode| mode.as_str() == value);
             cell.mode = mode.ok_or_else(render_unknown)?;
         }
-        _ => {
-            let shape = Shape::ALL.into_iter().find(|shape| shape.name() == value);
+        "--shape" => {
+            let shape = Shape::ALL.into_iter().find(|shape| shape.as_str() == value);
             cell.shape = shape.ok_or_else(render_unknown)?;
         }
+        _ => return Err(format!("unknown flag {flag}. {USAGE}")),
     }
     Ok(cell)
 }
