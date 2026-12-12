@@ -137,6 +137,10 @@ _Avoid_: body
 Who a speaker addresses, as in `to: Audience`: the **session**, a **place** or one **actor**.
 _Avoid_: listener, hearer
 
+**Tape line**:
+The stored form of one speech on the session tape. It is not a journal **line**.
+_Avoid_: record
+
 **Recipient**:
 Who actually gets a **message**, as in `recipient_ids`.
 _Avoid_: audience
@@ -289,10 +293,6 @@ The value that holds a lock until it is dropped.
 
 **Line**:
 One entry of the journal.
-_Avoid_: record
-
-**Tape line**:
-One line of speech on the session tape. It is not a journal **line**.
 _Avoid_: record
 
 **Bundle position**:
