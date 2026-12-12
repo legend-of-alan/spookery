@@ -51,7 +51,7 @@ jobs:
 
       - name: clippy
         # macOS builds the same unix code as Linux, so it skips clippy. Windows keeps it
-        # for the cfg(windows) code in engine/store/durability.rs.
+        # for the cfg(windows) code in engine/storage/durability.rs.
         if: runner.os != 'macOS'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 

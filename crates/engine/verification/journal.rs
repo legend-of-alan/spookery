@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use crate::hash::compute_blake2s_tagged;
 use crate::loader;
-use crate::store::bundle;
-use crate::store::journal::divergence::{self, Divergence};
-use crate::store::journal::line;
-use crate::store::lock;
-use crate::store::save;
+use crate::storage::bundle;
+use crate::storage::journal::divergence::{self, Divergence};
+use crate::storage::journal::line;
+use crate::storage::lock;
+use crate::storage::save;
 use crate::verification::{self, rounds, stretch};
 use crate::Reason;
 

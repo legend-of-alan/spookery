@@ -3,7 +3,7 @@
 //! It does no I/O.
 
 use crate::diagnostic::{self, Diagnostic};
-use crate::store::journal;
+use crate::storage::journal;
 use crate::Reason;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

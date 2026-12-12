@@ -9,13 +9,13 @@ use std::sync::Arc;
 use crate::game::{self, Save};
 use crate::loader;
 use crate::session::{self, Session};
-use crate::store;
-use crate::store::journal::divergence::{self, Divergence};
-use crate::store::journal::line;
-use crate::store::lock;
-use crate::store::lock_guard::PackGuard;
-use crate::store::recovery;
-use crate::store::save;
+use crate::storage;
+use crate::storage::journal::divergence::{self, Divergence};
+use crate::storage::journal::line;
+use crate::storage::lock;
+use crate::storage::lock_guard::PackGuard;
+use crate::storage::recovery;
+use crate::storage::save;
 use crate::verification::{rounds, stretch};
 use crate::Reason;
 
@@ -141,7 +141,7 @@ pub(crate) fn open(root: &Path) -> Result<Session<()>, divergence::Error> {
 /// a round plays differently from its line, it lists the meter rows only.
 fn build_digest(session: &Session<()>) -> Result<String, Reason> {
     let root = session.root();
-    let base = store::bundle::read_base(root)?;
+    let base = storage::bundle::read_base(root)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
         let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
@@ -171,7 +171,7 @@ fn build_digest(session: &Session<()>) -> Result<String, Reason> {
 fn open_tip(root: &Path) -> Result<Session<()>, divergence::Error> {
     let (session, applied) = apply_open_lines(open(root)?)?;
     if applied {
-        let has_round = store::bundle::has_round(root, session.world().round_index)?;
+        let has_round = storage::bundle::has_round(root, session.world().round_index)?;
         save::reconciliation::check(session.defs(), session.world(), has_round)?;
     }
     Ok(session)
@@ -180,8 +180,8 @@ fn open_tip(root: &Path) -> Result<Session<()>, divergence::Error> {
 /// The save in `save.yaml` when it has no dice seed and the journal is still empty. `None` when
 /// it has a seed, or the journal has a checkpoint or an open bundle.
 fn read_unseeded_save(root: &Path) -> Result<Option<Save>, divergence::Error> {
-    if store::bundle::refs::read_latest_checkpoint(root)?.is_some()
-        || store::bundle::find_open(root).is_some()
+    if storage::bundle::refs::read_latest_checkpoint(root)?.is_some()
+        || storage::bundle::find_open(root).is_some()
     {
         return Ok(None);
     }
@@ -201,7 +201,7 @@ fn open_tip_unchecked(root: &Path) -> Result<Session<()>, divergence::Error> {
 /// `session` with the rows of each line in the open bundle past its save put in. The second
 /// value is whether any line was.
 fn apply_open_lines(session: Session<()>) -> Result<(Session<()>, bool), divergence::Error> {
-    let lines = store::bundle::read_open_lines(session.root())?;
+    let lines = storage::bundle::read_open_lines(session.root())?;
     let root = session.root().to_path_buf();
     let (mut replayed_save, defs) = session.into_instance().into_parts();
     let base_rev = replayed_save.state_rev;

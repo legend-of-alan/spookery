@@ -6,11 +6,11 @@ use std::path::Path;
 
 use crate::loader;
 use crate::session::play;
-use crate::store::bundle;
-use crate::store::journal::divergence;
-use crate::store::journal::line;
-use crate::store::lock;
-use crate::store::save;
+use crate::storage::bundle;
+use crate::storage::journal::divergence;
+use crate::storage::journal::line;
+use crate::storage::lock;
+use crate::storage::save;
 use crate::verification::stretch;
 
 /// The files of a new pack, each as its path from the pack root joined by `/` and its bytes,

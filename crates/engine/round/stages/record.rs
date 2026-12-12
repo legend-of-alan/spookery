@@ -1,7 +1,7 @@
 //! Take a round's output and its record off its ledger.
 
 use crate::intent::Intent;
-use crate::store::journal::line;
+use crate::storage::journal::line;
 
 use crate::round;
 use crate::round::stages::advance;

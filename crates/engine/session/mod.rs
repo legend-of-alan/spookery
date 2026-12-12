@@ -24,13 +24,13 @@ use crate::intent::{self, Intent, Source, Target};
 use crate::rules::context::Context;
 use crate::rules::gate;
 use crate::rules::view::text;
-use crate::store;
-use crate::store::journal::divergence::Divergence;
-use crate::store::journal::line;
-use crate::store::lock_guard::PackGuard;
-use crate::store::save;
-use crate::store::tape;
-use crate::store::writer;
+use crate::storage;
+use crate::storage::journal::divergence::Divergence;
+use crate::storage::journal::line;
+use crate::storage::lock_guard::PackGuard;
+use crate::storage::save;
+use crate::storage::tape;
+use crate::storage::writer;
 use crate::verification::rounds;
 use crate::Reason;
 use spookery_protocol::QueuedVerb;
@@ -64,7 +64,7 @@ impl Session {
 
     /// Commit the line this session has not committed yet, if it holds a round.
     pub(crate) fn commit_pending(&mut self) -> Result<(), Reason> {
-        let write_guard = store::lock::take_write(&self.root, &self.lock)?;
+        let write_guard = storage::lock::take_write(&self.root, &self.lock)?;
         let world = self.instance.world();
         writer::commit_pending(&self.root, world, &mut self.pending, &write_guard)
     }
@@ -83,7 +83,7 @@ impl Session {
             self.divergence = Some(divergence.clone());
             return Ok(Some(divergence));
         }
-        let write_guard = store::lock::take_write(&self.root, &self.lock)?;
+        let write_guard = storage::lock::take_write(&self.root, &self.lock)?;
         writer::write_verified_ref(&self.root, &verdict.reached_ref, &write_guard)?;
         tracing::info!(
             round_index = verdict.reached_ref.round_index,
@@ -364,7 +364,7 @@ impl Session<()> {
     /// Write `save.yaml` and the checkpoint file for this session's world when the open bundle
     /// ends in its checkpoint, then close that bundle, under the pack lock `guard` holds.
     pub(crate) fn write_latest_checkpoint(&self, guard: &PackGuard) -> Result<(), Reason> {
-        let write_guard = store::lock::take_write(&self.root, guard)?;
+        let write_guard = storage::lock::take_write(&self.root, guard)?;
         writer::write_latest_checkpoint(&self.root, self.world(), &write_guard)
     }
 
@@ -376,7 +376,7 @@ impl Session<()> {
 
 /// Write `bytes` as `save.yaml`, under the pack lock `guard` holds.
 pub(crate) fn write_save_file(root: &Path, bytes: &[u8], guard: &PackGuard) -> Result<(), Reason> {
-    let _write_guard = store::lock::take_write(root, guard)?;
+    let _write_guard = storage::lock::take_write(root, guard)?;
     save::file::write(root, bytes)
 }
 
@@ -389,7 +389,7 @@ pub(crate) fn commit_migrate(
     restored_save: Option<&[u8]>,
     guard: &PackGuard,
 ) -> Result<(), Reason> {
-    let write_guard = store::lock::take_write(root, guard)?;
+    let write_guard = storage::lock::take_write(root, guard)?;
     writer::commit_migrate(root, world, change, restored_save, &write_guard)
 }
 

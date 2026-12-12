@@ -8,9 +8,9 @@ use crate::game::ecs;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::loader;
-use crate::store::bundle;
-use crate::store::journal::{self, line};
-use crate::store::save::{self, reconciliation};
+use crate::storage::bundle;
+use crate::storage::journal::{self, line};
+use crate::storage::save::{self, reconciliation};
 use crate::Reason;
 
 /// The pack's `save.yaml`: its bytes, the save they hold, and what the journal and the pack files

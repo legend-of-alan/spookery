@@ -4,8 +4,8 @@
 use std::fs::{File, OpenOptions};
 use std::path::Path;
 
-use crate::store::lock_guard::{LockedFile, PackGuard, ReadGuard, WriteGuard};
-use crate::store::recovery::recover;
+use crate::storage::lock_guard::{LockedFile, PackGuard, ReadGuard, WriteGuard};
+use crate::storage::recovery::recover;
 use crate::Reason;
 
 const PACK_LOCK_PATH: &str = "state/.pack.lock";

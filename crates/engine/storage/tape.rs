@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::store::durability::{fsync_dir, refuse_io, write_atomic};
+use crate::storage::durability::{fsync_dir, refuse_io, write_atomic};
 use crate::Reason;
 use spookery_protocol::{Audience, Speaker};
 
@@ -146,7 +146,7 @@ mod tests {
 
     use spookery_protocol::{Audience, Speaker};
 
-    use crate::store::tape;
+    use crate::storage::tape;
     use crate::testing::create_fresh_dir;
     use crate::Reason;
 

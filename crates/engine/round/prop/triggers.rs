@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::game::pack_defs::entity;
 use crate::round::stages;
 use crate::rules::effect;
-use crate::store::journal::line::{self, Step};
+use crate::storage::journal::line::{self, Step};
 use proptest::prelude::*;
 use proptest::test_runner::{TestCaseError, TestRunner};
 

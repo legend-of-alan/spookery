@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::pack_defs::entity::ActorId;
 use crate::intent::Intent;
-use crate::store::journal::line;
-use crate::store::save::diff::{self, Rows};
+use crate::storage::journal::line;
+use crate::storage::save::diff::{self, Rows};
 use crate::Reason;
 
 /// Where a bundle has come to: the line after it starts at this `state_rev` and `round_index`, and
@@ -191,7 +191,7 @@ struct DecodedLine<D: Depth> {
 /// `position` past it. A line that does not follow `position` is `SCHEMA`.
 pub(crate) fn encode(line: &line::Line, position: &mut BundlePosition) -> Result<String, Reason> {
     let start = (!position.has_line).then_some(Start {
-        rules_rev: crate::store::save::RULES_REV,
+        rules_rev: crate::storage::save::RULES_REV,
         state_rev: position.state_rev,
         round_index: position.round_index,
     });
@@ -365,7 +365,7 @@ fn is_other_rules_rev(text: &str) -> bool {
         rules_rev: u64,
     }
     serde_json::from_str::<Probe>(text)
-        .is_ok_and(|probe| crate::store::save::check_rules_rev(probe.start.rules_rev).is_err())
+        .is_ok_and(|probe| crate::storage::save::check_rules_rev(probe.start.rules_rev).is_err())
 }
 
 /// Start `position` at `start` when it has read no line, which only a bundle's first line states.
@@ -486,7 +486,7 @@ mod tests {
 
     #[test]
     fn a_line_from_other_rules_or_out_of_place_in_its_bundle_is_refused() {
-        let rev = crate::store::save::RULES_REV;
+        let rev = crate::storage::save::RULES_REV;
         let older = format!(
             r#"{{"start":{{"rules_rev":{},"state_rev":0,"round_index":0}}}}"#,
             rev - 1

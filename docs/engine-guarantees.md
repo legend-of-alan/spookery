@@ -71,13 +71,13 @@ The journal is a run of bundle files. The first line of a bundle states the
 `state_rev` and `round_index` it starts at, and each later line follows from the
 one before it. Verification refuses a gap or a repeat in `state_rev` across the
 bundles, so a missing or swapped bundle fails. A line removed or reordered
-inside a bundle no longer reaches its state checksum in the open bundle, or the
+inside a bundle no longer reaches its checksum in the open bundle, or the
 checkpoint that ends a closed bundle. The open bundle (`.frames`) stores each line deflated
 against the bundle so far and nothing else, so the format holds no built-in
-dictionary, with a 16-hex state checksum of the line's text hash and the save
+dictionary, with a 16-hex checksum of the line's text hash and the save
 hash it reaches. A line that does not read is named by its number and the
 `state_rev` and round before it. Closed bundles (`.jsonl.gz`) stay as
-gzip-compressed JSONL with no state checksums, and each one is proved by the
+gzip-compressed JSONL with no checksums, and each one is proved by the
 checkpoint that ends it. An open bundle whose checkpoint matches
 `save.yaml` is closed on the next open or the next commit, and the next round starts a new bundle. If `save.yaml` or
 the gzip does not land, the round stays committed and the engine logs a
@@ -105,8 +105,8 @@ what the rounds since the last pack change showed by playing them again, with
 the rule behind each effect, which the hash leaves out. A row or a
 presence value the reader can work out from the line before is left out. A line holds
 `commit_every` rounds (1 when the pack omits it), and a session also commits
-its line when it closes. Replay puts each line's rows in and checks the state
-checksum of each line in the open bundle. It runs no rule, so a journal replays under any pack files.
+its line when it closes. Replay puts each line's rows in and checks each open-bundle
+line's checksum. It runs no rule, so a journal replays under any pack files.
 Full verification (`spook verify`) replays the journal once from the base and
 checks every closed bundle's checkpoint file against its checkpoint record. Quick
 verification (`spook verify --quick`)

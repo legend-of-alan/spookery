@@ -48,7 +48,7 @@ async fn the_player_tries_to_say(world: &mut World, text: String) {
     world.player_text_since_offset = text_since_offset;
 }
 
-/// Rewrites the last line of the open bundle and keeps its stored state checksum, so the bundle
+/// Rewrites the last line of the open bundle and keeps its stored checksum, so the bundle
 /// no longer ends at the line the session last wrote.
 #[when(expr = "the last journal line is changed under the live session")]
 fn the_last_journal_line_is_changed(world: &mut World) {

@@ -28,7 +28,7 @@ use crate::round::stages::triggers;
 use crate::rules::effect::{self, Effect};
 use crate::rules::meter;
 use crate::startup;
-use crate::store::save;
+use crate::storage::save;
 use crate::testing::copy_pack;
 use spookery_protocol::ChangeValue;
 
