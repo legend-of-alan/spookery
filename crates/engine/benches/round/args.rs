@@ -148,30 +148,22 @@ fn build_cross_product(axes: &[(String, String)]) -> Result<Vec<Cell>, String> {
 }
 
 /// `cell` with the axis `flag` set to `value`.
-fn set_axis(cell: Cell, flag: &str, value: &str) -> Result<Cell, String> {
-    Ok(match flag {
-        "--intents" => Cell {
-            intents: read_number(value)?.min(MAX_INTENTS),
-            ..cell
-        },
-        "--rounds" => Cell {
-            rounds: read_number(value)?.try_into().map_err(|_| USAGE)?,
-            ..cell
-        },
-        "--actors" if read_number(value)? >= DOCKS_ACTORS => Cell {
-            actors: read_number(value)?,
-            ..cell
-        },
-        "--mode" => Cell {
-            mode: read_mode(value)?,
-            ..cell
-        },
-        "--shape" => Cell {
-            shape: read_shape(value)?,
-            ..cell
-        },
-        _ => return Err(format!("{flag} {value} is out of range. {USAGE}")),
-    })
+fn set_axis(mut cell: Cell, flag: &str, value: &str) -> Result<Cell, String> {
+    let unknown = || format!("unknown value {flag} {value}. {USAGE}");
+    match (flag, value) {
+        ("--intents", _) => cell.intents = read_number(value)?.min(MAX_INTENTS),
+        ("--rounds", _) => cell.rounds = read_number(value)?.try_into().map_err(|_| unknown())?,
+        ("--actors", _) if read_number(value)? >= DOCKS_ACTORS => cell.actors = read_number(value)?,
+        ("--mode", "disk") => cell.mode = Mode::Disk,
+        ("--mode", "pending") => cell.mode = Mode::Pending,
+        ("--shape", "quiet") => cell.shape = Shape::Quiet,
+        ("--shape", "simple") => cell.shape = Shape::Simple,
+        ("--shape", "rolls") => cell.shape = Shape::Rolls,
+        ("--shape", "cascade") => cell.shape = Shape::Cascade,
+        ("--shape", "refused") => cell.shape = Shape::Refused,
+        _ => return Err(unknown()),
+    }
+    Ok(cell)
 }
 
 /// `cell`, with no intents when its shape queues none.
@@ -186,23 +178,4 @@ fn read_number(value: &str) -> Result<usize, String> {
     value
         .parse()
         .map_err(|_| format!("{value} is not a number. {USAGE}"))
-}
-
-fn read_mode(value: &str) -> Result<Mode, String> {
-    match value {
-        "disk" => Ok(Mode::Disk),
-        "pending" => Ok(Mode::Pending),
-        _ => Err(format!("unknown mode {value}. {USAGE}")),
-    }
-}
-
-fn read_shape(value: &str) -> Result<Shape, String> {
-    match value {
-        "quiet" => Ok(Shape::Quiet),
-        "simple" => Ok(Shape::Simple),
-        "rolls" => Ok(Shape::Rolls),
-        "cascade" => Ok(Shape::Cascade),
-        "refused" => Ok(Shape::Refused),
-        _ => Err(format!("unknown shape {value}. {USAGE}")),
-    }
 }
