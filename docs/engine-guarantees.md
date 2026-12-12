@@ -126,8 +126,8 @@ unchanged, apart from an empty lock file, and a commit waits while it reads.
 Verification also plays the rounds again under the pack files and compares
 the hash of what each round showed and each line's rows with the journal. That covers the
 rounds since the last line that moved `pack_rev`, and runs only while the pack
-files hash to the tip's `pack_rev`. A session runs it when it closes and when it
-opens a pack after a crash, and the host of `spook run` runs one on its own
+files hash to the tip's `pack_rev`. A session runs it when it closes, opening a
+pack runs one a crash missed, and the `spook run` host runs one on the host's
 thread at each checkpoint. A verification that passes records the line it reached in
 `state/journal/verified_ref.json`, and the next one starts after it. One that
 fails prints `verification failed: state_rev S round N` on the host console, or
