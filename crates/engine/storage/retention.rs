@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 
 use crate::diagnostic;
 use crate::hash::compute_blake2s_tagged;
-use crate::store::bundle;
-use crate::store::durability::{self, fsync_dir, write_atomic};
-use crate::store::journal::line;
-use crate::store::lock_guard::WriteGuard;
-use crate::store::save;
+use crate::storage::bundle;
+use crate::storage::durability::{self, fsync_dir, write_atomic};
+use crate::storage::journal::line;
+use crate::storage::lock_guard::WriteGuard;
+use crate::storage::save;
 use crate::Reason;
 
 /// Remove the closed bundles of the pack at `root` that the base already holds, then the oldest

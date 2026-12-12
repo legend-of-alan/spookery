@@ -8,8 +8,8 @@ use crate::game::pack_defs::{self, entity};
 use crate::game::Presence;
 use crate::round;
 use crate::round::stages::record;
-use crate::store;
-use crate::store::writer;
+use crate::storage;
+use crate::storage::writer;
 use crate::Reason;
 
 use super::Session;
@@ -124,7 +124,7 @@ impl Session {
         is_fast_forward: bool,
     ) -> Result<round::Output, Reason> {
         let root = self.root.clone();
-        let write_guard = store::lock::take_write(&root, self.lock())?;
+        let write_guard = storage::lock::take_write(&root, self.lock())?;
         writer::write_latest_checkpoint(&root, self.world(), &write_guard)?;
         let (defs, mut world) = self.instance.split_mut();
         let pending = &mut self.pending;

@@ -9,10 +9,10 @@ use crate::game::pack_defs::PackDefs;
 use crate::game::{self, Presence, Save};
 use crate::round;
 use crate::round::stages::record;
-use crate::store::journal;
-use crate::store::journal::divergence::{self, Divergence};
-use crate::store::journal::line;
-use crate::store::save::diff;
+use crate::storage::journal;
+use crate::storage::journal::divergence::{self, Divergence};
+use crate::storage::journal::line;
+use crate::storage::save::diff;
 use crate::Reason;
 
 /// A verification to run: the lines past the last verified one, the save they start from, the defs

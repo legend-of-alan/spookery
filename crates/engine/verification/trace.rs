@@ -9,11 +9,11 @@ use serde::Serialize;
 
 use super::{rounds, stretch};
 use crate::loader;
-use crate::store::bundle;
-use crate::store::journal::divergence::{self, Divergence};
-use crate::store::journal::line;
-use crate::store::lock;
-use crate::store::save;
+use crate::storage::bundle;
+use crate::storage::journal::divergence::{self, Divergence};
+use crate::storage::journal::line;
+use crate::storage::lock;
+use crate::storage::save;
 
 /// What a trace gives to print: its lines of output in order, the first and last round they hold,
 /// and the divergence that stopped the replay, if one did.

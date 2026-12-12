@@ -9,15 +9,15 @@ use crate::game::ecs;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
-use crate::store;
-use crate::store::bundle::tip;
-use crate::store::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
-use crate::store::journal;
-use crate::store::journal::line;
-use crate::store::lock_guard::WriteGuard;
-use crate::store::recovery::close_checkpointed;
-use crate::store::retention;
-use crate::store::save;
+use crate::storage;
+use crate::storage::bundle::tip;
+use crate::storage::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
+use crate::storage::journal;
+use crate::storage::journal::line;
+use crate::storage::lock_guard::WriteGuard;
+use crate::storage::recovery::close_checkpointed;
+use crate::storage::retention;
+use crate::storage::save;
 use crate::Reason;
 
 pub struct Outcome {
@@ -130,7 +130,7 @@ fn commit_line(
         let end_result = store_checkpoint(root, &save_bytes, committed, write_guard)
             .and_then(|()| close_checkpointed(root, write_guard));
         if warn_if_left_open(end_result) {
-            journal_path = journal_path.replace(store::bundle::OPEN, store::bundle::CLOSED);
+            journal_path = journal_path.replace(storage::bundle::OPEN, storage::bundle::CLOSED);
             if let Some(trim_after) = trim_after {
                 warn_if_untrimmed(retention::trim(root, trim_after, write_guard));
             }
@@ -231,7 +231,7 @@ fn store_checkpoint(
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
     let json = serde_json::to_string(&journal::refs::LatestCheckpoint {
-        rules_rev: crate::store::save::RULES_REV,
+        rules_rev: crate::storage::save::RULES_REV,
         state_rev,
         round_index: checkpoint.round_index,
         state_hash: checkpoint.state_hash.clone(),
@@ -242,7 +242,7 @@ fn store_checkpoint(
         json.as_bytes(),
     )?;
     let save_path = root.join(save::FILE);
-    let base_path = root.join(store::bundle::BASE_FILE);
+    let base_path = root.join(storage::bundle::BASE_FILE);
     if !base_path.is_file() {
         fs::copy(&save_path, &base_path).map_err(refuse_io)?;
         fsync_file(&base_path)?;
@@ -250,7 +250,7 @@ fn store_checkpoint(
             fsync_dir(parent)?;
         }
     }
-    let checkpoint_path = store::bundle::build_checkpoint_path(root, state_rev);
+    let checkpoint_path = storage::bundle::build_checkpoint_path(root, state_rev);
     if let Some(parent) = checkpoint_path.parent() {
         fs::create_dir_all(parent).map_err(refuse_io)?;
     }
@@ -283,10 +283,10 @@ pub(crate) fn write_latest_checkpoint(
     world: &ecs::World<Save>,
     write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
-    let Some(bundle_path) = store::bundle::find_open(root) else {
+    let Some(bundle_path) = storage::bundle::find_open(root) else {
         return Ok(());
     };
-    let Some(checkpoint) = store::bundle::read_trailing_checkpoint(&bundle_path) else {
+    let Some(checkpoint) = storage::bundle::read_trailing_checkpoint(&bundle_path) else {
         return Ok(());
     };
     let save_bytes = save::emit(world)?.into_bytes();
@@ -294,9 +294,9 @@ pub(crate) fn write_latest_checkpoint(
         return Ok(());
     }
     let save_path = root.join(save::FILE);
-    let checkpoint_path = store::bundle::build_checkpoint_path(root, checkpoint.state_rev);
-    let save_matches = store::bundle::hashes_to(&save_path, &checkpoint.state_hash);
-    let checkpoint_matches = store::bundle::hashes_to(&checkpoint_path, &checkpoint.state_hash);
+    let checkpoint_path = storage::bundle::build_checkpoint_path(root, checkpoint.state_rev);
+    let save_matches = storage::bundle::hashes_to(&save_path, &checkpoint.state_hash);
+    let checkpoint_matches = storage::bundle::hashes_to(&checkpoint_path, &checkpoint.state_hash);
     if !save_matches || !checkpoint_matches {
         store_checkpoint(root, &save_bytes, &checkpoint, write_guard)?;
     }
@@ -309,7 +309,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use crate::store::durability;
+    use crate::storage::durability;
     use crate::testing::{copy_pack, play_round};
 
     #[test]
@@ -319,24 +319,25 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         durability::injected_fault::fail_next(&root.join("state/journal/bundle-0000.jsonl.gz.tmp"));
         play_round(&mut session, 1);
-        let open_lines = crate::store::bundle::read_open_lines(&root).unwrap();
+        let open_lines = crate::storage::bundle::read_open_lines(&root).unwrap();
         let round_rev = open_lines.iter().rev().find_map(|line| match line {
-            crate::store::journal::line::Line::Change(change) => Some(change.state_rev_after),
-            crate::store::journal::line::Line::Checkpoint(_) => None,
+            crate::storage::journal::line::Line::Change(change) => Some(change.state_rev_after),
+            crate::storage::journal::line::Line::Checkpoint(_) => None,
         });
-        let checkpoint = crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
+        let checkpoint =
+            crate::storage::journal::line::find_latest_checkpoint(&open_lines).unwrap();
         assert_eq!(session.world().state_rev, round_rev.unwrap());
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
         assert!(root.join("state/journal/bundle-0000.frames").is_file());
         assert!(!root.join("state/journal/bundle-0000.jsonl.gz").is_file());
 
         play_round(&mut session, 2);
-        let bundles = crate::store::bundle::read_lines_by_file(&root).unwrap();
+        let bundles = crate::storage::bundle::read_lines_by_file(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         for (bundle, lines) in &bundles {
             let checkpoints = lines
                 .iter()
-                .filter(|line| matches!(line, crate::store::journal::line::Line::Checkpoint(_)))
+                .filter(|line| matches!(line, crate::storage::journal::line::Line::Checkpoint(_)))
                 .count();
             assert_eq!(checkpoints, 1, "{bundle}");
         }
@@ -355,12 +356,13 @@ mod tests {
 
         durability::injected_fault::fail_next(&root.join("state/save.yaml.tmp"));
         play_round(&mut session, 2);
-        let open_lines = crate::store::bundle::read_open_lines(&root).unwrap();
-        let checkpoint = crate::store::journal::line::find_latest_checkpoint(&open_lines).unwrap();
+        let open_lines = crate::storage::bundle::read_open_lines(&root).unwrap();
+        let checkpoint =
+            crate::storage::journal::line::find_latest_checkpoint(&open_lines).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
         play_round(&mut session, 3);
-        let bundles = crate::store::bundle::read_lines_by_file(&root).unwrap();
+        let bundles = crate::storage::bundle::read_lines_by_file(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         let (first_bundle, first_lines) = &bundles[0];
         let (second_bundle, second_lines) = &bundles[1];
@@ -370,9 +372,9 @@ mod tests {
             .iter()
             .any(|line| { line.round_index() == Some(3) && line.changes_state() }));
         let saved = fs::read(root.join("state/save.yaml")).unwrap();
-        let kept = crate::store::journal::line::find_latest_checkpoint(first_lines).unwrap();
+        let kept = crate::storage::journal::line::find_latest_checkpoint(first_lines).unwrap();
         assert_eq!(crate::hash::compute_blake2s_tagged(&saved), kept.state_hash);
-        let checkpoint_path = crate::store::bundle::build_checkpoint_path(&root, kept.state_rev);
+        let checkpoint_path = crate::storage::bundle::build_checkpoint_path(&root, kept.state_rev);
         assert_eq!(fs::read(checkpoint_path).unwrap(), saved);
         let _ = fs::remove_dir_all(&root);
     }
@@ -383,7 +385,7 @@ mod tests {
         let mut session = crate::testing::resume(&root);
         play_round(&mut session, 1);
         let state_rev = session.world().state_rev;
-        let bundle_path = crate::store::bundle::build_next_path(&root);
+        let bundle_path = crate::storage::bundle::build_next_path(&root);
         let bundle_bytes = fs::read(&bundle_path).unwrap();
 
         durability::injected_fault::fail_next(&bundle_path);
@@ -401,10 +403,10 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    fn count_checkpoints(lines: &[crate::store::journal::line::Line]) -> usize {
+    fn count_checkpoints(lines: &[crate::storage::journal::line::Line]) -> usize {
         lines
             .iter()
-            .filter(|line| matches!(line, crate::store::journal::line::Line::Checkpoint(_)))
+            .filter(|line| matches!(line, crate::storage::journal::line::Line::Checkpoint(_)))
             .count()
     }
 

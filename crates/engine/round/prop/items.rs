@@ -22,7 +22,7 @@ use crate::intent::{self, Intent, Source, Target};
 use crate::rules::effect::{self, Effect};
 use crate::session;
 use crate::startup;
-use crate::store::save;
+use crate::storage::save;
 use crate::testing::copy_pack;
 
 use super::support::{build_runner_config, parse_world, TempPack};

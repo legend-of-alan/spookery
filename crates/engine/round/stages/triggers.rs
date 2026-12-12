@@ -18,7 +18,7 @@ use crate::rules::context::Context;
 use crate::rules::expansion::{self, Cause};
 use crate::rules::gate;
 use crate::rules::meter;
-use crate::store::journal::line::Step;
+use crate::storage::journal::line::Step;
 use spookery_protocol::ChangeValue;
 
 use crate::round;

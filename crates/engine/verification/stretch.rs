@@ -8,11 +8,11 @@ use super::rounds;
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::loader;
-use crate::store::bundle;
-use crate::store::journal;
-use crate::store::journal::divergence;
-use crate::store::journal::line;
-use crate::store::save;
+use crate::storage::bundle;
+use crate::storage::journal;
+use crate::storage::journal::divergence;
+use crate::storage::journal::line;
+use crate::storage::save;
 
 /// The lines verification plays again, oldest first, and the save they start from.
 pub(crate) struct Stretch {

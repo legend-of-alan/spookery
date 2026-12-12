@@ -6,8 +6,8 @@ use std::path::Path;
 use serde::de::DeserializeOwned;
 
 use crate::hash::compute_blake2s_tagged;
-use crate::store::journal;
-use crate::store::save;
+use crate::storage::journal;
+use crate::storage::save;
 use crate::Reason;
 
 pub(crate) fn read_latest_checkpoint(

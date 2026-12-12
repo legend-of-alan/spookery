@@ -13,11 +13,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::hash::compute_blake2s_tagged;
-use crate::store::durability::refuse_io;
-use crate::store::journal;
-use crate::store::journal::encoding::{self, DecodeError};
-use crate::store::journal::line;
-use crate::store::save;
+use crate::storage::durability::refuse_io;
+use crate::storage::journal;
+use crate::storage::journal::encoding::{self, DecodeError};
+use crate::storage::journal::line;
+use crate::storage::save;
 use crate::Reason;
 
 /// The suffix of the open bundle's file, and of a closed one's.
@@ -124,26 +124,26 @@ pub(crate) fn read_lines_by_file(
 }
 
 /// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line with
-/// its text hash, and in an open bundle its state checksum. A torn end is not included.
+/// its text hash, and in an open bundle its checksum. A torn end is not included.
 pub(crate) fn read_one(
     bundle: &str,
     bundle_path: &Path,
 ) -> Result<Vec<line::Line>, journal::Error> {
     let mut position = encoding::BundlePosition::default();
     let mut lines = Vec::new();
-    for (at, (stored, state_checksum)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
+    for (at, (stored, checksum)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
         let stored = stored.trim_end();
         let mut line = decode_line(bundle, at, stored, &mut position)?;
         if let line::Line::Change(change) = &mut line {
             change.text_hash = encoding::hash_text(stored);
-            change.state_checksum = state_checksum;
+            change.checksum = checksum;
         }
         lines.push(line);
     }
     Ok(lines)
 }
 
-/// The stored lines of the bundle `bundle` at `bundle_path`, each with its newline and its state
+/// The stored lines of the bundle `bundle` at `bundle_path`, each with its newline and its
 /// checksum, which is empty in a closed bundle. A torn end is not included.
 pub(crate) fn read_texts(
     bundle: &str,

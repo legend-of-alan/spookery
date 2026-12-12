@@ -1,6 +1,6 @@
 //! Verification: of the journal, which `spook verify` runs, and of the recorded rounds, which a
 //! session runs past the last verified line and `spook verify` runs past the last pack change. Both
-//! report what did not play the same way again as a `store::journal::divergence::Divergence`.
+//! report what did not play the same way again as a `storage::journal::divergence::Divergence`.
 
 pub mod journal;
 pub mod rounds;

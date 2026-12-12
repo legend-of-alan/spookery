@@ -328,8 +328,9 @@ _Avoid_: live bundle, uncompressed, plain
 **Text hash**:
 The 16-hex Blake2s of a **line**'s stored text without its newline.
 
-**State checksum**:
+**Checksum**:
 The 16-hex hash an **open bundle**'s line stores of its text hash and the **save** hash it reaches.
+_Avoid_: state checksum
 
 **Closed bundle**:
 A bundle that ends in a **checkpoint**, gzipped.

@@ -15,7 +15,7 @@ use crate::rules::effect::Effect;
 use crate::rules::roll;
 use crate::rules::travel;
 use crate::rules::view::visibility::{RecipientText, ViewerChanges};
-use crate::store::writer;
+use crate::storage::writer;
 use crate::Reason;
 
 use crate::round::stages::{advance, end, pick, start, triggers};

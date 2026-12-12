@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
-use crate::store;
-use crate::store::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
-use crate::store::journal;
-use crate::store::journal::divergence;
-use crate::store::journal::line;
-use crate::store::lock_guard::WriteGuard;
-use crate::store::save;
-use crate::store::save::diff;
+use crate::storage;
+use crate::storage::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
+use crate::storage::journal;
+use crate::storage::journal::divergence;
+use crate::storage::journal::line;
+use crate::storage::lock_guard::WriteGuard;
+use crate::storage::save;
+use crate::storage::save::diff;
 use crate::Reason;
 
 /// Run by `lock::take` before the writer reads a pack that a crash may have left mid-commit.
@@ -31,7 +31,7 @@ pub(crate) fn recover(root: &Path, write_guard: &WriteGuard) -> Result<(), Reaso
 pub(crate) fn close_checkpointed(root: &Path, _write_guard: &WriteGuard) -> Result<(), Reason> {
     let mut last_error = Ok(());
     for bundle_path in list_open_bundles(root) {
-        let Some(checkpoint) = store::bundle::read_trailing_checkpoint(&bundle_path) else {
+        let Some(checkpoint) = storage::bundle::read_trailing_checkpoint(&bundle_path) else {
             continue;
         };
         if let Err(reason) = close_bundle(root, &bundle_path, &checkpoint) {
@@ -53,17 +53,18 @@ fn close_bundle(
         .unwrap_or_default()
         .to_string_lossy();
     let lines =
-        store::bundle::read_texts(&bundle_file, bundle_path).map_err(|error| error.reason)?;
+        storage::bundle::read_texts(&bundle_file, bundle_path).map_err(|error| error.reason)?;
     let bytes: Vec<u8> = (lines.into_iter())
         .flat_map(|(stored, _)| stored.into_bytes())
         .collect();
-    let closed_path =
-        bundle_path.with_file_name(bundle_file.replace(store::bundle::OPEN, store::bundle::CLOSED));
+    let closed_path = bundle_path
+        .with_file_name(bundle_file.replace(storage::bundle::OPEN, storage::bundle::CLOSED));
     if matches_closed_bundle(&closed_path, &bytes) {
         return remove_open_bundle(bundle_path);
     }
-    let checkpoint_path = store::bundle::build_checkpoint_path(root, checkpoint.state_rev);
-    let is_stored = |file_path: &Path| store::bundle::hashes_to(file_path, &checkpoint.state_hash);
+    let checkpoint_path = storage::bundle::build_checkpoint_path(root, checkpoint.state_rev);
+    let is_stored =
+        |file_path: &Path| storage::bundle::hashes_to(file_path, &checkpoint.state_hash);
     if !is_stored(&root.join(save::FILE)) || !is_stored(&checkpoint_path) {
         return Ok(());
     }
@@ -97,7 +98,7 @@ fn remove_open_bundle(bundle_path: &Path) -> Result<(), Reason> {
 }
 
 fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
-    let dir = root.join(store::bundle::JOURNAL_DIR);
+    let dir = root.join(storage::bundle::JOURNAL_DIR);
     let Ok(entries) = fs::read_dir(&dir) else {
         return Vec::new();
     };
@@ -107,7 +108,7 @@ fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
         let Some(file) = file.to_str() else {
             continue;
         };
-        if file.ends_with(store::bundle::OPEN) && store::bundle::parse_index(file).is_some() {
+        if file.ends_with(storage::bundle::OPEN) && storage::bundle::parse_index(file).is_some() {
             bundle_paths.push(entry.path());
         }
     }
@@ -116,7 +117,7 @@ fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
 }
 
 fn cut_torn_end(root: &Path) -> Result<(), Reason> {
-    let Some(bundle_path) = store::bundle::find_open(root) else {
+    let Some(bundle_path) = storage::bundle::find_open(root) else {
         return Ok(());
     };
     let bundle_file = bundle_path
@@ -124,7 +125,7 @@ fn cut_torn_end(root: &Path) -> Result<(), Reason> {
         .unwrap_or_default()
         .to_string_lossy();
     let len = fs::metadata(&bundle_path).map_err(refuse_io)?.len() as usize;
-    let Ok((_, end)) = store::bundle::read_open_texts(&bundle_file, &bundle_path) else {
+    let Ok((_, end)) = storage::bundle::read_open_texts(&bundle_file, &bundle_path) else {
         return Ok(());
     };
     if end == len {
@@ -167,7 +168,7 @@ fn remove_tmp_files(dir: &Path) {
 /// is in it with the migrate line already written. `None` when the journal has no checkpoint,
 /// `save.yaml` hashes to it, or `save.yaml` is a hand edit, which stays.
 pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, divergence::Error> {
-    let Some(latest_checkpoint_ref) = store::bundle::refs::read_latest_checkpoint(root)? else {
+    let Some(latest_checkpoint_ref) = storage::bundle::refs::read_latest_checkpoint(root)? else {
         return Ok(None);
     };
     match save::file::read_bytes(&root.join(save::FILE)) {
@@ -199,8 +200,8 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, divergen
     if !root.join("pack.yaml").is_file() {
         return Err(Reason::NotInSpec.into());
     }
-    let lines = store::bundle::read_lines(root)?;
-    let base = store::bundle::read_base(root)?;
+    let lines = storage::bundle::read_lines(root)?;
+    let base = storage::bundle::read_base(root)?;
     let report = line::apply_journal(&lines, &base, Some(latest_checkpoint_ref.state_rev))?;
     if compute_blake2s_tagged(&report.replayed_yaml) != latest_checkpoint_ref.state_hash {
         return Err(divergence::build_for_checkpoint(
@@ -219,7 +220,7 @@ pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, divergen
 /// came before it put the checkpoint back. Putting that line's rows in gives the same save from
 /// `text` as from the checkpoint.
 fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, divergence::Error> {
-    let lines = store::bundle::read_lines(root)?;
+    let lines = storage::bundle::read_lines(root)?;
     let migrate_line = lines.iter().find_map(|line| match line {
         line::Line::Change(change)
             if change.state_rev_before == state_rev && change.rounds.is_empty() =>
@@ -231,7 +232,8 @@ fn is_left_by_migrate(root: &Path, text: &str, state_rev: u64) -> Result<bool, d
     let Some(migrate_line) = migrate_line else {
         return Ok(false);
     };
-    let Ok(bytes) = save::file::read_bytes(&store::bundle::build_checkpoint_path(root, state_rev))
+    let Ok(bytes) =
+        save::file::read_bytes(&storage::bundle::build_checkpoint_path(root, state_rev))
     else {
         return Ok(false);
     };

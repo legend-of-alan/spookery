@@ -12,7 +12,7 @@ use crate::rules::gate;
 use crate::rules::roll;
 use crate::rules::travel;
 use crate::rules::travel::exit::Exit;
-use crate::store::journal::line::Step;
+use crate::storage::journal::line::Step;
 use crate::Reason;
 
 use crate::round;

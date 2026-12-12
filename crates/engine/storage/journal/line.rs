@@ -1,6 +1,6 @@
 //! Journal line shapes, the checkpoint among them, the line a session has not committed yet, and
 //! putting lines in again by their rows. A line's stored format is in `encoding`, committing is in
-//! `store::writer`, and the bundle files are in `store::bundle`.
+//! `storage::writer`, and the bundle files are in `storage::bundle`.
 
 use std::collections::BTreeSet;
 
@@ -13,9 +13,9 @@ use crate::hash::compute_blake2s_tagged;
 use crate::intent::Intent;
 use crate::rules::effect::Effect;
 use crate::rules::gate;
-use crate::store::journal::divergence::{self, Divergence};
-use crate::store::save;
-use crate::store::save::diff::{self, Rows};
+use crate::storage::journal::divergence::{self, Divergence};
+use crate::storage::save;
+use crate::storage::save::diff::{self, Rows};
 use crate::Reason;
 
 /// The line a session has not committed yet: the rounds played since the last line, the rows they
@@ -180,7 +180,7 @@ impl Round {
 
 /// One change line: the save rows and entries that changed since the line before it, and the
 /// rounds that changed them, each with its own inputs and the hash of what it showed. A migrate's
-/// line has no rounds. `state_checksum` is the line's stored state checksum, empty on a line of a
+/// line has no rounds. `checksum` is the line's stored checksum, empty on a line of a
 /// closed bundle, and `text_hash` the text hash of its stored text, once it is read or committed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Change {
@@ -188,7 +188,7 @@ pub struct Change {
     pub state_rev_after: u64,
     pub rounds: Vec<Round>,
     pub diff: diff::Diff,
-    pub state_checksum: String,
+    pub checksum: String,
     pub text_hash: String,
 }
 
@@ -245,8 +245,7 @@ impl Line {
     }
 
     /// `save` with this line put in: a change line's rows put in and its `state_rev` checked, and
-    /// on a line of the open bundle its state checksum, or a checkpoint's hash checked. No rule
-    /// runs.
+    /// on a line of the open bundle its checksum, or a checkpoint's hash checked. No rule runs.
     pub(crate) fn apply(&self, save: Save) -> Result<Save, divergence::Error> {
         match self {
             Self::Change(change) => {
@@ -266,12 +265,10 @@ impl Line {
                         .with_replayed_bytes(written)
                         .into());
                 }
-                if !change.state_checksum.is_empty() {
+                if !change.checksum.is_empty() {
                     let written = save::emit(&next_save)?.into_bytes();
                     let state_hash = compute_blake2s_tagged(&written);
-                    if compute_state_checksum(&change.text_hash, &state_hash)
-                        != change.state_checksum
-                    {
+                    if compute_checksum(&change.text_hash, &state_hash) != change.checksum {
                         return Err(change
                             .build_divergence("state_hash differed")
                             .with_replayed_bytes(written)
@@ -297,9 +294,9 @@ impl Line {
     }
 }
 
-/// The state checksum a line of the open bundle stores: the first 8 bytes of the Blake2s of its
+/// The checksum a line of the open bundle stores: the first 8 bytes of the Blake2s of its
 /// text hash and the save's hash once it is put in, as 16 hex digits.
-pub(crate) fn compute_state_checksum(text_hash: &str, state_hash: &str) -> String {
+pub(crate) fn compute_checksum(text_hash: &str, state_hash: &str) -> String {
     let bytes = [text_hash.as_bytes(), &[0], state_hash.as_bytes()].concat();
     crate::hash::compute_blake2s_short_hex(&bytes)
 }

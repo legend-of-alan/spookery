@@ -202,7 +202,7 @@ fn stderr_names_that_unknown_key(world: &mut World) {
     assert!(world.stderr.contains("bundle-"), "{}", world.stderr);
 }
 
-/// Edit the stored journal line that holds round 1, and keep each line's state checksum. `edit`
+/// Edit the stored journal line that holds round 1, and keep each line's checksum. `edit`
 /// gets the line as JSON and the line it reads back as.
 pub(super) fn edit_round_1_line(
     world: &mut World,
@@ -321,7 +321,7 @@ fn name_changed_line(bundle: &str, bundle_path: &std::path::Path, text: &str) ->
     format!("state_rev {} round {round}", change.state_rev_after)
 }
 
-/// Change a row's value in the stored text, not the stored state checksum.
+/// Change a row's value in the stored text, not the stored checksum.
 fn change_payload(text: &str) -> Vec<u8> {
     let needle = "\"world_time\":";
     let at = text
@@ -334,7 +334,7 @@ fn change_payload(text: &str) -> Vec<u8> {
 }
 
 /// Replace the intents of the last round of the open bundle's last line with one `wait`, and keep
-/// the line's state checksum. The rows stay as they were, so only the line's text differs.
+/// the line's checksum. The rows stay as they were, so only the line's text differs.
 #[when(expr = "the intents of the last line in the open bundle are changed")]
 fn the_intents_of_the_last_open_line_are_changed(world: &mut World) {
     let bundle_path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
@@ -371,7 +371,7 @@ fn the_intents_of_the_last_open_line_are_changed(world: &mut World) {
         format!("state_rev {state_rev} round {round_index}: state_hash differed");
 }
 
-/// Remove the open bundle's second line, so the line after it is checked against the state
+/// Remove the open bundle's second line, so the line after it is checked against the
 /// checksum stored at that place.
 #[when(expr = "the second line of the open bundle is removed")]
 fn the_second_line_of_the_open_bundle_is_removed(world: &mut World) {

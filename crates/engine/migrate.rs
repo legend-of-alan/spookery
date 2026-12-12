@@ -12,12 +12,12 @@ use crate::loader;
 use crate::rules::spawn;
 use crate::session;
 use crate::startup::{self, save_file};
-use crate::store::bundle;
-use crate::store::journal::divergence;
-use crate::store::journal::line;
-use crate::store::lock;
-use crate::store::lock_guard::PackGuard;
-use crate::store::save::{self, diff};
+use crate::storage::bundle;
+use crate::storage::journal::divergence;
+use crate::storage::journal::line;
+use crate::storage::lock;
+use crate::storage::lock_guard::PackGuard;
+use crate::storage::save::{self, diff};
 use crate::verification;
 use crate::Reason;
 

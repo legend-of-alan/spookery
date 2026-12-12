@@ -1,6 +1,6 @@
-//! A bundle's bytes. The open bundle holds each line as its length, then the line's state checksum,
+//! A bundle's bytes. The open bundle holds each line as its length, then the line's checksum,
 //! then the line deflated against the bundle text before it. A closed bundle is the gzip of its
-//! lines, without their state checksums, as the checkpoint that ends it proves them.
+//! lines, without their checksums, as the checkpoint that ends it proves them.
 
 use std::io::{Read, Write};
 
@@ -8,21 +8,21 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
 
-use crate::store::journal::encoding;
+use crate::storage::journal::encoding;
 use crate::Reason;
 
 /// How much of the bundle text before a line it deflates against: deflate's whole window.
 const WINDOW: usize = 32 * 1024;
 
-/// `line`, which ends with a newline, as the open bundle holds it: with its `state_checksum`,
+/// `line`, which ends with a newline, as the open bundle holds it: with its `checksum`,
 /// deflated against `text`, the bundle text ahead of it, which `line` then joins. Its length's low
 /// bit marks a checkpoint, so the bundle's end reads without inflating it.
 pub(crate) fn encode_open_line(
     text: &mut Vec<u8>,
     line: &str,
-    state_checksum: &str,
+    checksum: &str,
 ) -> Result<Vec<u8>, Reason> {
-    let state_checksum = parse_state_checksum(state_checksum).ok_or(Reason::Schema)?;
+    let checksum = parse_checksum(checksum).ok_or(Reason::Schema)?;
     let mut deflate = Compress::new(Compression::new(6), false);
     let dictionary = take_window(text);
     if !dictionary.is_empty() {
@@ -42,25 +42,25 @@ pub(crate) fn encode_open_line(
         data.reserve(data.capacity().max(64));
     }
     let mut encoded = Vec::with_capacity(data.len() + 12);
-    let len = (state_checksum.len() + data.len()) as u64;
+    let len = (checksum.len() + data.len()) as u64;
     write_varint(
         &mut encoded,
         len << 1 | u64::from(encoding::is_checkpoint(line)),
     );
-    encoded.extend(state_checksum);
+    encoded.extend(checksum);
     encoded.write_all(&data).map_err(|_| Reason::Schema)?;
     text.extend(line.as_bytes());
     Ok(encoded)
 }
 
-/// The lines of an open bundle's `bytes`, each with its newline and its state checksum, and the
+/// The lines of an open bundle's `bytes`, each with its newline and its checksum, and the
 /// byte length of those that are whole. A torn last line is left out. `Err` says which line does
 /// not read.
 pub(crate) fn decode_open_lines(bytes: &[u8]) -> Result<(Vec<(String, String)>, usize), String> {
     let (mut lines, mut text, mut whole) = (Vec::new(), Vec::new(), 0usize);
     let mut inflater = Decompress::new(false);
     for (mark, payload, end) in split_open_lines(bytes) {
-        let state_checksum: String = payload[..8]
+        let checksum: String = payload[..8]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
@@ -78,7 +78,7 @@ pub(crate) fn decode_open_lines(bytes: &[u8]) -> Result<(Vec<(String, String)>, 
             ));
         }
         text.extend(line.as_bytes());
-        lines.push((line, state_checksum));
+        lines.push((line, checksum));
         whole = end;
     }
     Ok((lines, whole))
@@ -92,7 +92,7 @@ pub(crate) fn ends_with_checkpoint(bytes: &[u8]) -> bool {
 }
 
 /// Each whole line of an open bundle's `bytes`, still deflated: its length and checkpoint mark,
-/// its state checksum and deflated text, and the byte length up to its end. A torn last line is
+/// its checksum and deflated text, and the byte length up to its end. A torn last line is
 /// left out.
 fn split_open_lines(bytes: &[u8]) -> impl Iterator<Item = (u64, &[u8], usize)> {
     let mut at = 0usize;
@@ -151,13 +151,13 @@ fn inflate(inflater: &mut Decompress, dictionary: &[u8], data: &[u8]) -> Option<
     }
 }
 
-fn parse_state_checksum(state_checksum: &str) -> Option<[u8; 8]> {
+fn parse_checksum(checksum: &str) -> Option<[u8; 8]> {
     let mut bytes = [0u8; 8];
-    if state_checksum.len() != 16 {
+    if checksum.len() != 16 {
         return None;
     }
     for (index, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(state_checksum.get(index * 2..index * 2 + 2)?, 16).ok()?;
+        *byte = u8::from_str_radix(checksum.get(index * 2..index * 2 + 2)?, 16).ok()?;
     }
     Some(bytes)
 }

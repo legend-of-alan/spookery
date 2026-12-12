@@ -7,8 +7,8 @@ use std::path::Path;
 
 use crate::diagnostic::Diagnostic;
 use crate::game::Save;
-use crate::store::durability::{refuse_io, write_atomic};
-use crate::store::save;
+use crate::storage::durability::{refuse_io, write_atomic};
+use crate::storage::save;
 use crate::Reason;
 
 /// The pack's `save.yaml`: its bytes and the save they hold.

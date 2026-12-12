@@ -9,7 +9,7 @@ use crate::game::entity::component;
 use crate::game::pack_defs::entity::{self, ActorId};
 use crate::game::{Presence, Save};
 use crate::rules::gate;
-use crate::store::tape;
+use crate::storage::tape;
 use crate::Reason;
 
 use super::Session;

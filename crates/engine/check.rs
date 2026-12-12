@@ -6,7 +6,7 @@ use crate::diagnostic::Diagnostic;
 use crate::game::ecs;
 use crate::loader;
 use crate::startup::save_file;
-use crate::store::save;
+use crate::storage::save;
 
 /// Read the pack and report every loader and lint diagnostic. Writes nothing.
 pub fn run(root: &Path) -> Vec<Diagnostic> {

@@ -7,7 +7,7 @@ use crate::game::ecs;
 use crate::game::entity::component::Position;
 use crate::game::pack_defs::entity;
 use crate::game::{Presence, Save};
-use crate::store::lock_guard::WriteGuard;
+use crate::storage::lock_guard::WriteGuard;
 
 pub use crate::game::entity::component::{Act, PendingAction};
 pub use crate::game::pack_defs::PackDefs;
@@ -17,7 +17,7 @@ pub mod roll {
 }
 
 pub mod injected_fault {
-    pub use crate::store::durability::injected_fault::{fail_next, has_fired};
+    pub use crate::storage::durability::injected_fault::{fail_next, has_fired};
 }
 
 /// The intent id of `actor_id`'s habit `local_id` in round `round_index` of world `world_id`.
@@ -75,10 +75,10 @@ pub fn is_busy(world: &ecs::World<Save>, actor_id: &str) -> bool {
 
 /// The write guard of the pack `session` holds the lock on.
 pub fn lock_write(session: &crate::session::Session) -> Result<WriteGuard, crate::Reason> {
-    crate::store::lock::take_write(session.root(), session.lock())
+    crate::storage::lock::take_write(session.root(), session.lock())
 }
-pub use crate::store::lock::set_read_wait_handler;
-pub use crate::store::save::RULES_REV;
+pub use crate::storage::lock::set_read_wait_handler;
+pub use crate::storage::save::RULES_REV;
 
 /// A second handle on the lock file, like the copy a spawned child holds until it execs.
 pub fn clone_lock_file(session: &crate::session::Session) -> std::fs::File {
@@ -89,18 +89,18 @@ pub mod journal {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use crate::store::bundle;
-    use crate::store::bundle::tip::{self, Tip};
-    use crate::store::journal;
-    use crate::store::journal::line;
+    use crate::storage::bundle;
+    use crate::storage::bundle::tip::{self, Tip};
+    use crate::storage::journal;
+    use crate::storage::journal::line;
     use crate::Reason;
 
     pub use crate::hash::compute_blake2s_tagged;
-    pub use crate::store::bundle::build_open_path as build_open_bundle_path;
-    pub use crate::store::bundle::find_open as find_open_bundle;
-    pub use crate::store::bundle::{list as list_bundles, read_lines};
-    pub use crate::store::journal::compression::{gunzip_bytes, gzip_bytes};
-    pub use crate::store::journal::line::{find_latest_checkpoint, Line};
+    pub use crate::storage::bundle::build_open_path as build_open_bundle_path;
+    pub use crate::storage::bundle::find_open as find_open_bundle;
+    pub use crate::storage::bundle::{list as list_bundles, read_lines};
+    pub use crate::storage::journal::compression::{gunzip_bytes, gzip_bytes};
+    pub use crate::storage::journal::line::{find_latest_checkpoint, Line};
 
     /// Keys of every round line, such as `round-0001`, in order.
     pub fn list_round_keys(pack: &Path) -> Vec<String> {
@@ -198,8 +198,7 @@ pub mod journal {
     }
 
     /// Edit the stored text of the open bundle at `bundle_path`, as JSONL, and encode its lines
-    /// again with the state checksums they had. A line whose text changes keeps its old state
-    /// checksum.
+    /// again with the checksums they had. A line whose text changes keeps its old checksum.
     pub fn edit_open_text(bundle_path: &Path, edit: impl FnOnce(String) -> String) {
         let bundle_file = bundle_path
             .file_name()
@@ -208,14 +207,12 @@ pub mod journal {
             .to_string();
         let lines = bundle::read_texts(&bundle_file, bundle_path)
             .unwrap_or_else(|err| panic!("{}", err.detail));
-        let (text, state_checksums): (Vec<String>, Vec<String>) = lines.into_iter().unzip();
+        let (text, checksums): (Vec<String>, Vec<String>) = lines.into_iter().unzip();
         let edited = edit(text.concat());
         let (mut text, mut encoded) = (Vec::new(), Vec::new());
-        for (stored, state_checksum) in edited.split_inclusive('\n').zip(state_checksums) {
-            let encoded_line = crate::store::journal::compression::encode_open_line(
-                &mut text,
-                stored,
-                &state_checksum,
+        for (stored, checksum) in edited.split_inclusive('\n').zip(checksums) {
+            let encoded_line = crate::storage::journal::compression::encode_open_line(
+                &mut text, stored, &checksum,
             );
             encoded.extend(encoded_line.unwrap());
         }
@@ -223,7 +220,7 @@ pub mod journal {
     }
 
     /// Write the closed bundle at `bundle_path` back as the open bundle beside it, each line with
-    /// the state checksum it was committed with, as a crash before the close left it.
+    /// the checksum it was committed with, as a crash before the close left it.
     pub fn write_closed_as_open(pack: &Path, bundle_path: &Path) -> PathBuf {
         let encoded = commit_bundle_again(pack, bundle_path, |_| {});
         let bundle_file = bundle_path.file_name().unwrap().to_string_lossy();
@@ -248,7 +245,8 @@ pub mod journal {
             .unwrap_or_else(|err| panic!("{}", err.detail));
         let state_hashes = list_state_hashes(pack, &lines);
         let (first, _) = &bundle::read_texts(&bundle_file, bundle_path).unwrap()[0];
-        let start = crate::store::journal::encoding::read_start(first.trim_end()).expect("a start");
+        let start =
+            crate::storage::journal::encoding::read_start(first.trim_end()).expect("a start");
         let mut tip = Tip::new(bundle_path.to_path_buf(), start);
         let mut encoded = Vec::new();
         for (mut line, state_hash) in lines.into_iter().zip(state_hashes) {
@@ -284,15 +282,16 @@ pub mod journal {
     /// The save hash each of `lines` was committed with, by replaying the journal's rows from
     /// the base.
     fn list_state_hashes(pack: &Path, lines: &[line::Line]) -> Vec<String> {
-        let mut save = crate::store::save::parse_bytes(&bundle::read_base(pack).unwrap()).unwrap();
+        let mut save =
+            crate::storage::save::parse_bytes(&bundle::read_base(pack).unwrap()).unwrap();
         let mut by_state_rev = std::collections::BTreeMap::new();
         for line in read_lines(pack).unwrap() {
             if let line::Line::Change(change) = &line {
                 if change.state_rev_after > save.state_rev {
-                    save = crate::store::save::diff::apply(save, &change.diff).unwrap();
+                    save = crate::storage::save::diff::apply(save, &change.diff).unwrap();
                 }
             }
-            let yaml = crate::store::save::emit(&save).unwrap();
+            let yaml = crate::storage::save::emit(&save).unwrap();
             by_state_rev.insert(
                 line.state_rev_after(),
                 compute_blake2s_tagged(yaml.as_bytes()),
@@ -354,10 +353,10 @@ pub fn build_pack_dir(name: &str) -> PathBuf {
 pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
     let pack = create_fresh_dir(label);
     copy_dir(&build_pack_dir(dir), &pack);
-    let text = fs::read_to_string(pack.join(crate::store::save::FILE))
+    let text = fs::read_to_string(pack.join(crate::storage::save::FILE))
         .unwrap_or_else(|err| panic!("read {dir} save: {err}"));
     let mut save =
-        crate::store::save::parse(&text).unwrap_or_else(|err| panic!("load {dir} save: {err:?}"));
+        crate::storage::save::parse(&text).unwrap_or_else(|err| panic!("load {dir} save: {err:?}"));
     save.seed.clone_from(&save.world_id);
     write_save(&pack, &save);
     pack
@@ -366,8 +365,8 @@ pub fn copy_pack(dir: &str, label: &str) -> PathBuf {
 /// The docks test pack's defs, and its save.
 pub fn load_docks() -> (PackDefs, Save) {
     let docks_dir = build_pack_dir("docks");
-    let text = fs::read_to_string(docks_dir.join(crate::store::save::FILE)).expect("the save");
-    let save = crate::store::save::parse(&text).expect("the save reads");
+    let text = fs::read_to_string(docks_dir.join(crate::storage::save::FILE)).expect("the save");
+    let save = crate::storage::save::parse(&text).expect("the save reads");
     (crate::loader::run(&docks_dir).expect("the defs load"), save)
 }
 
@@ -398,10 +397,10 @@ pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
 /// Read the pack's journal and replay all of it.
 pub fn replay_pack(
     pack: &Path,
-) -> Result<crate::store::journal::line::Report, crate::store::journal::divergence::Error> {
-    let lines = crate::store::bundle::read_lines(pack)?;
-    let base = crate::store::bundle::read_base(pack)?;
-    crate::store::journal::line::apply_journal(&lines, &base, None)
+) -> Result<crate::storage::journal::line::Report, crate::storage::journal::divergence::Error> {
+    let lines = crate::storage::bundle::read_lines(pack)?;
+    let base = crate::storage::bundle::read_base(pack)?;
+    crate::storage::journal::line::apply_journal(&lines, &base, None)
 }
 
 /// The pack's defs.
@@ -415,14 +414,14 @@ pub fn replay_world(pack: &Path) -> ecs::World<Save> {
         replay_pack(pack).unwrap_or_else(|err| panic!("replay_pack {}: {err}", pack.display()));
     let yaml = std::str::from_utf8(&report.replayed_yaml)
         .unwrap_or_else(|err| panic!("utf-8 {}: {err}", pack.display()));
-    let save = crate::store::save::parse(yaml)
+    let save = crate::storage::save::parse(yaml)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", pack.display()));
     ecs::World::new(save)
 }
 
 pub fn write_save(pack: &Path, save: &Save) {
-    let path = pack.join(crate::store::save::FILE);
-    let bytes = crate::store::save::emit(save)
+    let path = pack.join(crate::storage::save::FILE);
+    let bytes = crate::storage::save::emit(save)
         .unwrap_or_else(|err| panic!("emit {}: {err}", path.display()));
     fs::write(&path, bytes).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
 }
@@ -445,10 +444,10 @@ pub fn spawn_and_migrate_before_round_1(pack: &Path, world: &mut ecs::Writer<'_,
 /// Edit the pack's save through the writers, with no round open, and write it back stamped with
 /// the pack's revision. Before round 1 the save is brought to the pack's files first.
 pub fn edit_save(pack: &Path, edit: impl FnOnce(&mut ecs::Writer<'_, Save>)) {
-    let path = pack.join(crate::store::save::FILE);
+    let path = pack.join(crate::storage::save::FILE);
     let text =
         fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
-    let save = crate::store::save::parse(&text)
+    let save = crate::storage::save::parse(&text)
         .unwrap_or_else(|err| panic!("load {}: {err:?}", path.display()));
     let mut world = ecs::World::new(save);
     spawn_and_migrate_before_round_1(pack, &mut world.writer());
