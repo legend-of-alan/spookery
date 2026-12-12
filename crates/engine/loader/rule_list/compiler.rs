@@ -134,11 +134,13 @@ fn compile_rule(
             None
         }
     };
-    let do_ = compile_effect_templates(file, &entry.do_)?;
-    let success = compile_effect_templates(file, &entry.success)?;
-    let partial = compile_effect_templates(file, &entry.partial)?;
-    let miss = compile_effect_templates(file, &entry.miss)?;
-    if let Some(kind) = &kind {
+    let do_ = diagnostics.keep(compile_effect_templates(file, &entry.do_));
+    let success = diagnostics.keep(compile_effect_templates(file, &entry.success));
+    let partial = diagnostics.keep(compile_effect_templates(file, &entry.partial));
+    let miss = diagnostics.keep(compile_effect_templates(file, &entry.miss));
+    if let (Some(kind), Some(do_), Some(success), Some(partial), Some(miss)) =
+        (&kind, &do_, &success, &partial, &miss)
+    {
         let has_action_fields = start_cost.is_some()
             || entry.start.is_some()
             || entry.end.is_some()
@@ -151,7 +153,7 @@ fn compile_rule(
             kind,
             has_action_fields,
         ));
-        let outcome_lists = [&success[..], &partial, &miss];
+        let outcome_lists = [success.as_slice(), partial, miss];
         diagnostics.extend(lint::rule::find_outcome_without_attempt(
             &file_text,
             index,
@@ -166,8 +168,10 @@ fn compile_rule(
             attempt.as_ref(),
             outcome_lists,
         ));
-        let own_attempt = attempt.as_ref().map(|attempt| (attempt, &partial[..]));
-        let effect_lists = [&do_[..], &success, &partial, &miss];
+        let own_attempt = attempt
+            .as_ref()
+            .map(|attempt| (attempt, partial.as_slice()));
+        let effect_lists = [do_.as_slice(), success, partial, miss];
         diagnostics.extend(lint::rule::find_broken_partial_band(
             &file_text,
             index,
@@ -176,7 +180,10 @@ fn compile_rule(
             effect_lists,
         ));
     }
-    let kind = diagnostics.into_result(kind)?.expect("kind checked");
+    let parts = diagnostics.into_result((kind, do_, success, partial, miss))?;
+    let (Some(kind), Some(do_), Some(success), Some(partial), Some(miss)) = parts else {
+        unreachable!("a rule with no diagnostic compiled its kind and every effect list");
+    };
     let rule = Rule {
         id: scope.build_id(&local_id),
         local_id,
@@ -438,16 +445,18 @@ fn compile_effect_templates(
     file: &str,
     list: &[EffectYaml],
 ) -> Result<Vec<EffectTemplate>, Vec<Diagnostic>> {
-    let mut out = Vec::new();
-    for effect in list {
-        match compile_effect_template(effect) {
-            Ok(effect) => out.push(effect),
+    let file_text = FileText::without_text(file);
+    let mut diagnostics = Diagnostics::default();
+    let templates = (list.iter())
+        .filter_map(|yaml| match compile_effect_template(yaml) {
+            Ok(template) => Some(template),
             Err(error) => {
-                return Err(vec![FileText::without_text(file).refuse_error("", error)]);
+                diagnostics.push(file_text.refuse_error("", error));
+                None
             }
-        }
-    }
-    Ok(out)
+        })
+        .collect();
+    diagnostics.into_result(templates)
 }
 
 fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileError> {
