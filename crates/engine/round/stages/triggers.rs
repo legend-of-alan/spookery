@@ -149,20 +149,12 @@ struct Trigger<'d> {
 
 /// The change rules that apply, in the order they fire.
 fn list_change_rules<'d>(defs: &'d PackDefs, reader: ecs::Reader<'_, Save>) -> Vec<&'d Rule> {
-    let mut rules: Vec<&Rule> = defs
-        .rules
-        .iter()
+    defs.rules
+        .list_in_order()
+        .into_iter()
         .filter(|rule| rule.scope.exists(reader))
         .filter(|rule| matches!(rule.kind, pack_defs::rule::Kind::Change(_)))
-        .collect();
-    rules.sort_by(|left, right| {
-        left.scope
-            .rank()
-            .cmp(&right.scope.rank())
-            .then(left.file.cmp(&right.file))
-            .then(left.index.cmp(&right.index))
-    });
-    rules
+        .collect()
 }
 
 /// Which rules a batch of changes triggers, and for whom.
