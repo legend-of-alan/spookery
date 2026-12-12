@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::workload::{Mode, Workload};
+use crate::workload::{self, Mode, Workload};
 
 /// One workload and each sample's per-round times.
 pub(crate) type Timing = (Workload, Vec<Vec<Duration>>);
@@ -32,7 +32,7 @@ pub(crate) fn print_suite(title: &str, timings: &[Timing]) {
             continue;
         }
         printed_workloads.push(disk_workload);
-        let [disk_medians, pending_medians] = Mode::ALL.map(|mode| {
+        let [disk_medians, pending_medians] = [Mode::Disk, Mode::Pending].map(|mode| {
             let timing = (timings.iter()).find(|(timed_workload, _)| {
                 *timed_workload
                     == Workload {
@@ -46,7 +46,7 @@ pub(crate) fn print_suite(title: &str, timings: &[Timing]) {
         let [disk, disk_last] = disk_medians;
         let [pending, pending_last] = pending_medians;
         print_row([
-            workload.shape.as_str(),
+            &workload::render_flag_value(workload.shape),
             &workload.actors.to_string(),
             &workload.intents.to_string(),
             &workload.rounds.to_string(),

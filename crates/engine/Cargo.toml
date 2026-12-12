@@ -28,6 +28,7 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+clap = { version = "4", features = ["derive"] }
 cucumber = "0.23"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 spookery-engine = { path = ".", features = ["testing"] }

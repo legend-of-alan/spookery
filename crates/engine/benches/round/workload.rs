@@ -1,10 +1,12 @@
 //! A workload: the axes of one timed run, and the shapes and modes it takes.
 
+use clap::ValueEnum;
+
 /// How many actors the docks pack has before the bench adds any.
 pub(crate) const DOCKS_ACTOR_COUNT: usize = 7;
 
 /// What the intents of a round do.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Shape {
     /// No intents, so the round only advances time and records.
     Quiet,
@@ -18,46 +20,13 @@ pub(crate) enum Shape {
     Refused,
 }
 
-impl Shape {
-    /// Every shape, in `--shape` order.
-    pub(crate) const ALL: [Shape; 5] = [
-        Shape::Quiet,
-        Shape::Simple,
-        Shape::Rolls,
-        Shape::Cascade,
-        Shape::Refused,
-    ];
-
-    /// The shape's `--shape` value.
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Shape::Quiet => "quiet",
-            Shape::Simple => "simple",
-            Shape::Rolls => "rolls",
-            Shape::Cascade => "cascade",
-            Shape::Refused => "refused",
-        }
-    }
-}
-
 /// Whether every round writes its journal line, or stays on the in-memory pending line.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Mode {
+    /// Every round writes its journal line.
     Disk,
+    /// Every round stays on the in-memory pending line.
     Pending,
-}
-
-impl Mode {
-    /// Every mode, in column order.
-    pub(crate) const ALL: [Mode; 2] = [Mode::Disk, Mode::Pending];
-
-    /// The mode's `--mode` value.
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Mode::Disk => "disk",
-            Mode::Pending => "pending",
-        }
-    }
 }
 
 /// The axes of one timed run: the docks copy `pack::build` shapes from them, and the `rounds`
@@ -76,11 +45,18 @@ impl Workload {
     pub(crate) fn render_flags(&self) -> String {
         format!(
             "--shape {} --intents {} --rounds {} --mode {} --actors {}",
-            self.shape.as_str(),
+            render_flag_value(self.shape),
             self.intents,
             self.rounds,
-            self.mode.as_str(),
+            render_flag_value(self.mode),
             self.actors
         )
     }
+}
+
+/// The flag value clap reads as `value`, such as `cascade` or `pending`.
+pub(crate) fn render_flag_value(value: impl ValueEnum) -> String {
+    let possible_value = value.to_possible_value();
+    let possible_value = possible_value.expect("no variant is skipped");
+    possible_value.get_name().to_string()
 }
