@@ -4,7 +4,7 @@
 pub(crate) const DOCKS_ACTOR_COUNT: usize = 7;
 
 /// What the intents of a round do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
     /// No intents, so the round only advances time and records.
     Quiet,
@@ -41,7 +41,7 @@ impl Shape {
 }
 
 /// Whether every round writes its journal line, or stays on the in-memory pending line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     Disk,
     Pending,
@@ -61,7 +61,7 @@ impl Mode {
 }
 
 /// One fresh docks copy shaped by these axes, playing `rounds` rounds in one session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Cell {
     pub(crate) intents: usize,
     pub(crate) rounds: u32,

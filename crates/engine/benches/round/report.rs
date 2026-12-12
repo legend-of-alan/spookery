@@ -55,8 +55,8 @@ pub(crate) fn print_table(title: &str, timings: &[Timing]) {
 /// Print 8 columns: the shape left-aligned, then the rest right-aligned.
 fn print_row(columns: [&str; 8]) {
     let [shape, rest @ ..] = columns;
-    let rest: Vec<String> = rest.iter().map(|column| format!("{column:>13}")).collect();
-    println!("{shape:<8}{}", rest.concat());
+    let padded: Vec<String> = rest.iter().map(|column| format!("{column:>13}")).collect();
+    println!("{shape:<8}{}", padded.concat());
 }
 
 /// The median of every round, then the median of each sample's last round, in microseconds.

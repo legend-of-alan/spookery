@@ -47,10 +47,7 @@ pub(crate) fn parse(flags: impl Iterator<Item = String>) -> Result<Args, String>
         }
         let value = (flags.next()).ok_or_else(|| format!("{flag} needs a value. {USAGE}"))?;
         if flag == "--samples" {
-            let count = parse_number(&value)?;
-            sample_count = (count > 0)
-                .then_some(count)
-                .ok_or_else(|| format!("unknown value {flag} {value}. {USAGE}"))?;
+            sample_count = parse_positive(&flag, &value)?;
         } else {
             axes.push((flag, value));
         }
@@ -134,10 +131,9 @@ fn set_axis(mut cell: Cell, flag: &str, value: &str) -> Result<Cell, String> {
     match flag {
         "--intents" => cell.intents = parse_number(value)?.min(MAX_INTENTS),
         "--rounds" => {
-            let rounds = parse_number(value)?.try_into().ok();
-            cell.rounds = rounds
-                .filter(|&rounds| rounds > 0)
-                .ok_or_else(render_unknown)?;
+            cell.rounds = parse_positive(flag, value)?
+                .try_into()
+                .map_err(|_| render_unknown())?;
         }
         "--actors" => {
             let actors = parse_number(value)?;
@@ -169,6 +165,14 @@ fn fit_to_shape(cell: Cell) -> Cell {
         },
         Shape::Simple | Shape::Rolls | Shape::Refused => cell,
     }
+}
+
+/// `value` as a number above 0.
+fn parse_positive(flag: &str, value: &str) -> Result<usize, String> {
+    let number = parse_number(value)?;
+    (number > 0)
+        .then_some(number)
+        .ok_or_else(|| format!("unknown value {flag} {value}. {USAGE}"))
 }
 
 fn parse_number(value: &str) -> Result<usize, String> {
