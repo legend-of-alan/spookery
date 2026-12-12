@@ -60,7 +60,8 @@ impl Mode {
     }
 }
 
-/// One fresh docks copy shaped by these axes, playing `rounds` rounds in one session.
+/// The axes of one timed run: the docks copy `pack::build` shapes from them, and the `rounds`
+/// rounds one session plays on it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Cell {
     pub(crate) intents: usize,

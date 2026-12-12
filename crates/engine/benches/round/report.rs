@@ -2,15 +2,16 @@
 
 use std::time::Duration;
 
-use crate::cell::{Cell, Mode};
+use crate::cell::{self, Mode};
 
 /// One cell and each sample's per-round times.
-pub(crate) type Timing = (Cell, Vec<Vec<Duration>>);
+pub(crate) type Timing = (cell::Cell, Vec<Vec<Duration>>);
 
 /// Print one row per cell with its mode set aside, with each mode's median time per round over
-/// every timed round of every sample, and the median time of the last round across samples.
+/// every timed round of every sample, and the median time of the last round across samples. In
+/// `disk` mode a last round at a multiple of `checkpoint_every` also commits the checkpoint.
 pub(crate) fn print_table(title: &str, timings: &[Timing]) {
-    println!("\n{title} (µs per round: median, and median of the last round)");
+    println!("\n{title} (µs per round: median, and median of the last round, which in disk mode commits the checkpoint every 100 rounds)");
     print_row([
         "shape",
         "actors",
@@ -21,9 +22,9 @@ pub(crate) fn print_table(title: &str, timings: &[Timing]) {
         "pending",
         "pending last",
     ]);
-    let mut printed_cells: Vec<Cell> = Vec::new();
+    let mut printed_cells: Vec<cell::Cell> = Vec::new();
     for (cell, _) in timings {
-        let disk_cell = Cell {
+        let disk_cell = cell::Cell {
             mode: Mode::Disk,
             ..*cell
         };
@@ -32,8 +33,8 @@ pub(crate) fn print_table(title: &str, timings: &[Timing]) {
         }
         printed_cells.push(disk_cell);
         let [disk_medians, pending_medians] = Mode::ALL.map(|mode| {
-            let timing =
-                (timings.iter()).find(|(timed_cell, _)| *timed_cell == Cell { mode, ..disk_cell });
+            let timing = (timings.iter())
+                .find(|(timed_cell, _)| *timed_cell == cell::Cell { mode, ..disk_cell });
             let no_medians = ["-".to_string(), "-".to_string()];
             timing.map_or(no_medians, |(_, samples)| render_medians(samples))
         });

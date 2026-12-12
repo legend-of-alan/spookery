@@ -5,23 +5,21 @@ use std::path::{Path, PathBuf};
 
 use spookery_engine::testing;
 
-use crate::cell::{Cell, Mode, Shape, DOCKS_ACTOR_COUNT};
+use crate::cell::{self, Mode, Shape, DOCKS_ACTOR_COUNT};
 
 /// The docks NPCs whose idle habits the bench turns off.
 const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];
 
 /// A docks copy with no idle NPCs, the cell's extra actors, its commit mode and its shape's rules,
 /// and a save matched to those files.
-pub(crate) fn build(cell: &Cell) -> PathBuf {
+pub(crate) fn build(cell: &cell::Cell) -> PathBuf {
     let pack_dir = testing::copy_pack("docks", "bench");
     for npc_id in IDLE_NPCS {
         let cast_path = pack_dir.join(format!("cast/{npc_id}.md"));
         let text = fs::read_to_string(&cast_path).expect("the cast file reads");
-        fs::write(
-            &cast_path,
-            text.replace("  eligible: true\n", "  eligible: false\n"),
-        )
-        .expect("the cast file writes");
+        let ineligible_text = text.replace("  eligible: true\n", "  eligible: false\n");
+        assert_ne!(ineligible_text, text, "{npc_id} was already ineligible");
+        fs::write(&cast_path, ineligible_text).expect("the cast file writes");
     }
     for n in DOCKS_ACTOR_COUNT..cell.actors {
         let text = format!(
@@ -84,5 +82,6 @@ fn add_street_cascade(pack_dir: &Path) {
     let street_path = pack_dir.join("world/places/docks_street.md");
     let text = fs::read_to_string(&street_path).expect("the street reads");
     let cascaded_text = text.replacen("\n---\n", &format!("\n{STREET_CASCADE}---\n"), 1);
+    assert_ne!(cascaded_text, text, "the street has no front matter");
     fs::write(&street_path, cascaded_text).expect("the street writes");
 }

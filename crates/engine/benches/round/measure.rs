@@ -9,7 +9,7 @@ use spookery_engine::round::Output;
 use spookery_engine::{testing, Presence, Reason};
 use spookery_protocol::QueueArgs;
 
-use crate::cell::{Cell, Mode, Shape};
+use crate::cell::{self, Mode, Shape};
 use crate::pack;
 
 /// The NPCs that queue `wait`, in turn. Bram is not one, so his walk is his only intent.
@@ -26,11 +26,11 @@ const STRIKES: [(&str, &str); 4] = [
 /// Play `cell` `sample_count` times, each on a fresh pack, and return each sample's per-round times.
 /// Panics, naming the cell and round, when a round plays differently from its shape, and leaves
 /// that sample's pack under the temp dir.
-pub(crate) fn time_cell(cell: &Cell, sample_count: usize) -> Vec<Vec<Duration>> {
+pub(crate) fn time_cell(cell: &cell::Cell, sample_count: usize) -> Vec<Vec<Duration>> {
     (0..sample_count).map(|_| time_sample(cell)).collect()
 }
 
-fn time_sample(cell: &Cell) -> Vec<Duration> {
+fn time_sample(cell: &cell::Cell) -> Vec<Duration> {
     let pack_dir = pack::build(cell);
     let mut session = testing::resume(&pack_dir);
     let state_before = list_state_files(&pack_dir);
@@ -64,7 +64,7 @@ fn time_sample(cell: &Cell) -> Vec<Duration> {
 }
 
 /// The GM's intents for one round of `cell`, each with an id of its own.
-fn build_intents(cell: &Cell, round_number: u32) -> Vec<QueueArgs> {
+fn build_intents(cell: &cell::Cell, round_number: u32) -> Vec<QueueArgs> {
     let build = |n: usize, actor_id: &str, verb_id: &str, target: Option<&str>| QueueArgs {
         id: Some(format!("bench-{round_number}-{n}")),
         round_index: None,
@@ -90,7 +90,7 @@ fn build_intents(cell: &Cell, round_number: u32) -> Vec<QueueArgs> {
 
 /// `Err` when the round did not do its shape's work on every intent, or in `disk` mode did not
 /// write its journal line.
-fn check_output(cell: &Cell, round_number: u32, output: &Output) -> Result<(), String> {
+fn check_output(cell: &cell::Cell, round_number: u32, output: &Output) -> Result<(), String> {
     let refusal_codes: Vec<Reason> = output
         .reports
         .iter()
