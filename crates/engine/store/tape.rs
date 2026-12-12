@@ -20,9 +20,9 @@ const SCROLLBACK_LINES: usize = 256;
 /// Field order is the order of the bytes on disk.
 /// `from` is stored as the `Speaker`'s text, and `to` as the `Audience` is on the wire.
 /// `from_name` is the speaking actor's name, left out when the GM speaks as itself. Any other
-/// missing key is not a record.
+/// missing key is not a tape line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Record {
+pub struct Line {
     pub seq: u64,
     pub from: Speaker,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -37,15 +37,15 @@ pub struct Record {
 }
 
 /// The JSON object written as one tape line, without the trailing newline.
-pub fn emit(record: &Record) -> String {
-    serde_json::to_string(record).expect("tape json")
+pub fn emit(speech: &Line) -> String {
+    serde_json::to_string(speech).expect("tape json")
 }
 
-/// Append one tape record. The pack lock makes the host the only writer.
+/// Append one tape line. The pack lock makes the host the only writer.
 /// `seq` is set one past the last complete line. Drops a trailing partial line and opens no
 /// round. When the line would pass `MAX_BYTES`, the oldest whole lines go first, keeping the
 /// newest half.
-pub(crate) fn append(root: &Path, mut record: Record) -> Result<Record, Reason> {
+pub(crate) fn append(root: &Path, mut speech: Line) -> Result<Line, Reason> {
     let state = root.join("state");
     fs::create_dir_all(&state).map_err(refuse_io)?;
     let path = state.join("tape.jsonl");
@@ -71,8 +71,8 @@ pub(crate) fn append(root: &Path, mut record: Record) -> Result<Record, Reason> 
         }
         None => 0,
     };
-    record.seq = last_seq.checked_add(1).ok_or(Reason::OutOfRange)?;
-    let mut line = emit(&record);
+    speech.seq = last_seq.checked_add(1).ok_or(Reason::OutOfRange)?;
+    let mut line = emit(&speech);
     if line.is_empty() || line.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
         return Err(Reason::Schema);
     }
@@ -86,7 +86,7 @@ pub(crate) fn append(root: &Path, mut record: Record) -> Result<Record, Reason> 
         let mut kept = bytes[start..end as usize].to_vec();
         kept.extend_from_slice(line.as_bytes());
         write_atomic(&path, &kept)?;
-        return Ok(record);
+        return Ok(speech);
     }
     if end != len {
         file.set_len(end).map_err(refuse_io)?;
@@ -95,25 +95,25 @@ pub(crate) fn append(root: &Path, mut record: Record) -> Result<Record, Reason> 
     file.write_all(line.as_bytes()).map_err(refuse_io)?;
     file.sync_all().map_err(refuse_io)?;
     fsync_dir(&state)?;
-    Ok(record)
+    Ok(speech)
 }
 
-/// The newest `SCROLLBACK_LINES` records whose recipients include `player`, oldest first.
+/// The newest `SCROLLBACK_LINES` tape lines whose recipients include `player`, oldest first.
 /// The filter runs before the limit.
-pub(crate) fn read_recent(root: &Path, player: &str) -> Result<Vec<Record>, Reason> {
+pub(crate) fn read_recent(root: &Path, player: &str) -> Result<Vec<Line>, Reason> {
     let mut matched = Vec::new();
-    for record in read(root)? {
-        if record.recipient_ids.iter().any(|id| id == player) {
-            matched.push(record);
+    for speech in read(root)? {
+        if speech.recipient_ids.iter().any(|id| id == player) {
+            matched.push(speech);
         }
     }
     let skip = matched.len().saturating_sub(SCROLLBACK_LINES);
     Ok(matched.split_off(skip))
 }
 
-/// Every complete record, oldest first. A missing file is empty. A trailing partial line is
-/// not a record. A complete line that does not parse is `SCHEMA`. Past 1 MiB is `OUT_OF_RANGE`.
-pub(crate) fn read(root: &Path) -> Result<Vec<Record>, Reason> {
+/// Every complete tape line, oldest first. A missing file is empty. A trailing partial line is
+/// not a tape line. A complete line that does not parse is `SCHEMA`. Past 1 MiB is `OUT_OF_RANGE`.
+pub(crate) fn read(root: &Path) -> Result<Vec<Line>, Reason> {
     let path = root.join("state/tape.jsonl");
     if !path.is_file() {
         return Ok(Vec::new());
@@ -127,16 +127,16 @@ pub(crate) fn read(root: &Path) -> Result<Vec<Record>, Reason> {
         return Ok(Vec::new());
     };
     let text = std::str::from_utf8(&bytes[..=last_nl]).map_err(|_| Reason::Schema)?;
-    let mut records = Vec::new();
+    let mut tape_lines = Vec::new();
     for line in text.split_inclusive('\n') {
         let line = line.strip_suffix('\n').unwrap_or(line);
         let line = line.strip_suffix('\r').unwrap_or(line);
-        records.push(parse(line)?);
+        tape_lines.push(parse(line)?);
     }
-    Ok(records)
+    Ok(tape_lines)
 }
 
-fn parse(line: &str) -> Result<Record, Reason> {
+fn parse(line: &str) -> Result<Line, Reason> {
     serde_json::from_str(line).map_err(|_| Reason::Schema)
 }
 
@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn an_appended_speech_keeps_the_tape_bytes() {
         let root = create_fresh_dir("tape-bytes");
-        let stored = tape::append(&root, build_sample_record(0, "rowan", "line0")).unwrap();
+        let stored = tape::append(&root, build_sample_speech(0, "rowan", "line0")).unwrap();
         let bytes = fs::read(root.join("state/tape.jsonl")).unwrap();
         let line = "{\"seq\":1,\"from\":\"gm\",\"to\":{\"actor\":\"rowan\"},\"recipients\":[\"rowan\"],\"text\":\"line0\",\"round_index\":0,\"world_time\":1080}\n";
         assert_eq!(bytes, line.as_bytes());
@@ -171,8 +171,8 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    fn build_sample_record(seq: u64, player: &str, text: &str) -> tape::Record {
-        tape::Record {
+    fn build_sample_speech(seq: u64, player: &str, text: &str) -> tape::Line {
+        tape::Line {
             seq,
             from: Speaker::Gm,
             from_name: String::new(),

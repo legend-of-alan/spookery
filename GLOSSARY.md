@@ -291,6 +291,10 @@ The value that holds a lock until it is dropped.
 One entry of the journal.
 _Avoid_: record
 
+**Tape line**:
+One line of speech on the session tape. It is not a journal **line**.
+_Avoid_: record
+
 **Change line**:
 A **line** that holds the **rows** its rounds or its migrate changed.
 

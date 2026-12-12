@@ -213,7 +213,7 @@ impl Host {
 fn build_claim_reply(
     world: &engine::ecs::World<engine::Save>,
     claim: &Claim,
-    scrollback: &[tape::Record],
+    scrollback: &[tape::Line],
     last_seq: u64,
 ) -> HostPayload {
     let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq);

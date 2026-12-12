@@ -129,7 +129,7 @@ pub(crate) fn read_one(
     bundle: &str,
     bundle_path: &Path,
 ) -> Result<Vec<line::Line>, journal::Error> {
-    let mut position = encoding::Position::default();
+    let mut position = encoding::BundlePosition::default();
     let mut lines = Vec::new();
     for (at, (stored, state_checksum)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
         let stored = stored.trim_end();
@@ -194,7 +194,7 @@ fn decode_line(
     bundle: &str,
     at: usize,
     stored: &str,
-    position: &mut encoding::Position,
+    position: &mut encoding::BundlePosition,
 ) -> Result<line::Line, journal::Error> {
     encoding::decode(stored, position).map_err(|error| name_line_error(bundle, position, at, error))
 }
@@ -203,7 +203,7 @@ fn decode_line(
 /// read.
 fn name_line_error(
     bundle: &str,
-    position: &encoding::Position,
+    position: &encoding::BundlePosition,
     at: usize,
     error: DecodeError,
 ) -> journal::Error {

@@ -23,7 +23,7 @@ pub(crate) struct LatestCheckpoint {
 /// under, and its text hash.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Verified {
+pub(crate) struct VerifiedRef {
     pub(crate) round_index: u64,
     pub(crate) state_rev: u64,
     pub(crate) pack_rev: String,

@@ -29,7 +29,7 @@ impl Session {
         actor_id: &ActorId,
         audience: &Audience,
         text: &str,
-    ) -> Result<tape::Record, Refusal> {
+    ) -> Result<tape::Line, Refusal> {
         let reader = self.world().reader();
         let entity_id = entity::Id::Actor(actor_id.clone());
         if !reader.get::<component::ControlType>(&entity_id).is_pc() {
@@ -66,7 +66,7 @@ impl Session {
         npc_id: Option<&ActorId>,
         audience: Option<&Audience>,
         text: &str,
-    ) -> Result<tape::Record, Reason> {
+    ) -> Result<tape::Line, Reason> {
         let from = match npc_id {
             None => Speaker::Gm,
             Some(id)
@@ -94,7 +94,7 @@ impl Session {
         speaker_id: Option<&ActorId>,
         audience: Option<&Audience>,
         text: &str,
-    ) -> Result<tape::Record, Reason> {
+    ) -> Result<tape::Line, Reason> {
         let text = check_speech_text(text)?.to_string();
         let reader = self.world().reader();
         let speaker_entity_id = speaker_id.cloned().map(entity::Id::Actor);
@@ -125,7 +125,7 @@ impl Session {
             Some(id) => self.defs().get_name(id.as_str()).ok_or(Reason::UnknownId)?,
             None => "",
         };
-        let record = tape::Record {
+        let speech = tape::Line {
             seq: 0,
             from,
             from_name: from_name.to_string(),
@@ -135,7 +135,7 @@ impl Session {
             round_index: self.world().round_index,
             world_time: self.world().world_time,
         };
-        tape::append(&self.root, record)
+        tape::append(&self.root, speech)
     }
 }
 

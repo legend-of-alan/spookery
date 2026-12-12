@@ -12,7 +12,7 @@ use crate::Reason;
 pub(crate) struct Tip {
     pub(crate) bundle_path: PathBuf,
     text: Vec<u8>,
-    position: encoding::Position,
+    position: encoding::BundlePosition,
     /// The text hash of the open bundle's last line, then the state checksum stored with it.
     /// `None` when the bundle is new.
     last_line_checks: Option<(String, String)>,
@@ -20,7 +20,7 @@ pub(crate) struct Tip {
 
 impl Tip {
     /// The tip of a new bundle at `bundle_path`, whose first line starts at `position`.
-    pub(crate) fn new(bundle_path: PathBuf, position: encoding::Position) -> Self {
+    pub(crate) fn new(bundle_path: PathBuf, position: encoding::BundlePosition) -> Self {
         Self {
             bundle_path,
             text: Vec::new(),
@@ -50,7 +50,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
             .to_string_lossy()
             .to_string();
         let (lines, _) = store::bundle::read_open_texts(&bundle, &bundle_path)?;
-        let mut position = encoding::Position::default();
+        let mut position = encoding::BundlePosition::default();
         let mut text = Vec::new();
         for (at, (stored, _)) in lines.iter().enumerate() {
             encoding::advance(stored.trim_end(), &mut position)
@@ -66,7 +66,7 @@ pub(crate) fn read(pack: &Path, state_rev: u64, round_index: u64) -> Result<Tip,
             });
         }
     }
-    let position = encoding::Position::new(state_rev, round_index);
+    let position = encoding::BundlePosition::new(state_rev, round_index);
     Ok(Tip::new(bundle_path, position))
 }
 
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn a_committed_line_reads_back_with_its_state_checksum_and_a_torn_one_is_left_out() {
         let text = include_str!("../../fixtures/round.jsonl");
-        let mut position = encoding::Position::default();
+        let mut position = encoding::BundlePosition::default();
         let mut decoded: Vec<line::Line> = (text.lines())
             .map(|stored| encoding::decode(stored, &mut position).unwrap())
             .collect();

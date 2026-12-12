@@ -143,7 +143,7 @@ fn say_to_aldric_on_an_empty_session(world: &mut World, text: String) {
 fn the_tape_already_holds_a_full_mib(world: &mut World) {
     let mut lines = String::new();
     for seq in 1.. {
-        let mut line = spookery_engine::tape::emit(&spookery_engine::tape::Record {
+        let mut line = spookery_engine::tape::emit(&spookery_engine::tape::Line {
             seq,
             from: spookery::protocol::Speaker::Gm,
             from_name: String::new(),
