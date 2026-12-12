@@ -1,0 +1,88 @@
+//! A fresh docks copy shaped for one cell.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use spookery_engine::testing;
+
+use crate::args::{Cell, Mode, Shape, DOCKS_ACTORS};
+
+/// The NPCs the docks pack lets idle, which the bench stops so a round plays only its queue.
+const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];
+
+/// A docks copy with no idle NPCs, the cell's extra actors, its commit mode and its shape's rules,
+/// and a save matched to those files.
+pub(crate) fn build(cell: &Cell) -> PathBuf {
+    let pack = testing::copy_pack("docks", "bench");
+    for npc_id in IDLE_NPCS {
+        let path = pack.join(format!("cast/{npc_id}.md"));
+        let text = fs::read_to_string(&path).expect("the cast file reads");
+        fs::write(
+            &path,
+            text.replace("  eligible: true\n", "  eligible: false\n"),
+        )
+        .expect("the cast file writes");
+    }
+    for n in DOCKS_ACTORS..cell.actors {
+        let text = format!(
+            "---\nschema: cast\nid: extra_{n}\ncontrol_type: npc\nplace: docks_shop\n\
+             name: Extra {n}\nidle:\n  eligible: false\n---\nA dock hand.\n"
+        );
+        fs::write(pack.join(format!("cast/extra_{n}.md")), text).expect("the cast file writes");
+    }
+    if cell.mode == Mode::Pending {
+        let past_last = cell.rounds + 1;
+        let settings = format!("commit_every: {past_last}\ncheckpoint_every: {past_last}\n");
+        testing::append(&pack.join("pack.yaml"), &settings);
+    }
+    match cell.shape {
+        Shape::Cascade => add_street_chain(&pack),
+        Shape::Refused => testing::append(&pack.join("rules/verbs.yaml"), OVERREACH),
+        Shape::Quiet | Shape::Simple | Shape::Rolls => {}
+    }
+    testing::match_save_to_pack(&pack);
+    pack
+}
+
+/// Costs 1 rest, adds 5 lamp oil to the shop's 4 and removes 10, which is refused
+/// `OUT_OF_RANGE`, so the action rolls back.
+const OVERREACH: &str = "
+  - id: overreach
+    when:
+      verb: overreach
+    cost: { meters: { rest: 1 } }
+    do:
+      - item: { of: place:docks_shop, id: lamp_oil, add: 5 }
+      - item: { of: place:docks_shop, id: lamp_oil, add: -10 }
+";
+
+/// Bram arriving on the street sets its flag `a`, `a` sets `b` and `b` sets `c`. Bram leaving
+/// clears all three, so the chain fires again on his next arrival.
+const STREET_CHAIN: &str = "rules:
+  - id: arrived
+    when: { change: { arrive: here, subject: bram } }
+    do:
+      - flag: { of: place:docks_street, id: a, value: true }
+  - id: chain_b
+    when: { change: { flag: a, becomes: true } }
+    do:
+      - flag: { of: place:docks_street, id: b, value: true }
+  - id: chain_c
+    when: { change: { flag: b, becomes: true } }
+    do:
+      - flag: { of: place:docks_street, id: c, value: true }
+  - id: left
+    when: { change: { leave: here, subject: bram } }
+    do:
+      - flag: { of: place:docks_street, id: a, value: false }
+      - flag: { of: place:docks_street, id: b, value: false }
+      - flag: { of: place:docks_street, id: c, value: false }
+";
+
+/// Put `STREET_CHAIN` in the street's front matter.
+fn add_street_chain(pack: &Path) {
+    let path = pack.join("world/places/docks_street.md");
+    let text = fs::read_to_string(&path).expect("the street reads");
+    let chained = text.replacen("\n---\n", &format!("\n{STREET_CHAIN}---\n"), 1);
+    fs::write(&path, chained).expect("the street writes");
+}

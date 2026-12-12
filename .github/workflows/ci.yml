@@ -135,8 +135,8 @@ jobs:
               END { exit bad }'
           done
           cargo tree -e normal -p spookery-host --locked | (! grep -E 'reqwest|tracing-subscriber')
-          # Only the `spook play` and `spook gm` terminals print. Library code hands output to a writer.
-          (! grep -rnE '\b(e?print(ln)?!|io::std(out|err)\(\))' crates/{engine,protocol,agent,host,client-net,client-ui,model} --include='*.rs' | grep -vE '^crates/client-ui/(terminal|gm)\.rs:')
+          # Only the `spook play` and `spook gm` terminals and the engine bench print. Library code hands output to a writer.
+          (! grep -rnE '\b(e?print(ln)?!|io::std(out|err)\(\))' crates/{engine,protocol,agent,host,client-net,client-ui,model} --include='*.rs' | grep -vE '^crates/(client-ui/(terminal|gm)\.rs|engine/benches/):')
           # Rust source has no plain comments: only ///, //! and the rule-8 marker on an item's line or
           # the next one (docs/STYLE-GUIDE.md No plain comments).
           git ls-files -z '*.rs' | xargs -0 awk -v item_re="$item_re" 'FNR == 1 { on_item = 0 } { after_item = on_item; on_item = $0 ~ item_re }
