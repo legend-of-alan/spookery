@@ -2,7 +2,6 @@
 //! awaits two adapters the client implements: a `Model` and a `Connection`. It reads the
 //! host's one ordered stream and decides from everything up to the last `seq` it read.
 
-pub mod chat_completions;
 pub mod connection;
 mod context;
 pub mod model;
@@ -22,6 +21,7 @@ pub use crate::connection::Connection;
 use crate::context::ClientState;
 pub use crate::model::{CompletionError, Model, ToolCall};
 use crate::protocol::{ClientMessage, CommitArgs, HostPayload, Refusal};
+pub use crate::tool::TOOLS;
 use crate::turn::Turn;
 
 /// Why `run` stopped before the host closed the connection. Display is the line the client prints.
@@ -296,8 +296,8 @@ mod tests {
         }
     }
 
-    /// A model that answers each call with the next scripted tool calls, read through
-    /// `chat_completions::parse_reply`, and with none once they run out.
+    /// A model that answers each call with the next scripted tool calls, the `index`th with id
+    /// `call_<index>`, and with none once they run out.
     #[derive(Default)]
     struct ScriptedModel {
         replies: Mutex<VecDeque<Vec<(&'static str, &'static str)>>>,
@@ -323,18 +323,17 @@ mod tests {
             messages: &[model::Message],
         ) -> Result<Vec<ToolCall>, CompletionError> {
             self.calls.lock().unwrap().push(messages.to_vec());
-            let tools = self.replies.lock().unwrap().pop_front().unwrap_or_default();
-            let calls: Vec<Value> = tools
+            let reply = self.replies.lock().unwrap().pop_front().unwrap_or_default();
+            let calls = reply
                 .iter()
                 .enumerate()
-                .map(|(index, (tool_id, arguments))| {
-                    json!({"id": format!("call_{index}"), "type": "function",
-                        "function": {"name": tool_id, "arguments": arguments}})
+                .map(|(index, (tool_id, arguments))| ToolCall {
+                    id: format!("call_{index}"),
+                    tool_id: tool_id.to_string(),
+                    arguments: arguments.to_string(),
                 })
                 .collect();
-            let reply =
-                json!({"choices": [{"message": {"role": "assistant", "tool_calls": calls}}]});
-            chat_completions::parse_reply(&reply.to_string()).map(|reply| reply.tool_calls)
+            Ok(calls)
         }
     }
 

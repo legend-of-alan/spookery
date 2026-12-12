@@ -19,7 +19,7 @@ path = "src/main.rs"
 [features]
 default = ["host", "client"]
 host = ["dep:spookery-engine", "dep:spookery-host", "dep:serde_json"]
-client = ["dep:spookery-agent", "dep:spookery-client-net", "dep:spookery-client-ui"]
+client = ["dep:spookery-agent", "dep:spookery-client-net", "dep:spookery-client-ui", "dep:spookery-model"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["now"] }
@@ -30,6 +30,7 @@ spookery-client-net = { path = "../client-net", optional = true }
 spookery-client-ui = { path = "../client-ui", optional = true }
 spookery-engine = { path = "../engine", optional = true }
 spookery-host = { path = "../host", optional = true }
+spookery-model = { path = "../model", optional = true }
 spookery-protocol = { path = "../protocol" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std", "tracing-log"] }

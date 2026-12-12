@@ -1,11 +1,10 @@
 //! The human client end of a claim: messages as text, the `spook play` and `spook gm` terminals,
-//! the `spook play` game window, and the HTTP model the AI GM plays through.
+//! and the `spook play` game window.
 
 use std::fmt;
 use std::io;
 
 pub mod gm;
-pub mod http_model;
 pub mod player;
 use spookery_protocol as protocol;
 pub mod terminal;
@@ -13,7 +12,7 @@ pub mod text;
 
 use spookery_client_net::ws;
 
-/// A client failure: what `player::play`, `gm::play`, the terminals and `HttpModel` return to
+/// A client failure: what `player::play`, `gm::play` and the terminals return to
 /// `spook`. Display is the line `spook` prints for it.
 #[derive(Debug)]
 pub enum Error {

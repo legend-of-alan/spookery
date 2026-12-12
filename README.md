@@ -109,6 +109,6 @@ Run `spook --help` for the full list.
 
 ## License
 
-The engine is open source under AGPL-3.0. Runtime code, its tests, and the repo's tooling and scripts are AGPL-3.0-or-later. The `spookery-protocol`, `spookery-agent`, `spookery-client-net` and `spookery-client-ui` crates are MIT, so a game client can reuse the wire codec, the GM brain, the connection and the terminals freely. Docs, schemas and packs are CC BY 4.0.
+The engine is open source under AGPL-3.0. Runtime code, its tests, and the repo's tooling and scripts are AGPL-3.0-or-later. The `spookery-protocol`, `spookery-agent`, `spookery-client-net`, `spookery-client-ui` and `spookery-model` crates are MIT, so a game client can reuse the wire codec, the GM brain, the connection, the terminals and the model client freely. Docs, schemas and packs are CC BY 4.0.
 
 The copyright and license split are in [NOTICE](NOTICE). The full terms are in [LICENSE-AGPL](LICENSE-AGPL), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-CC-BY](LICENSE-CC-BY). If AGPL doesn't fit your project, open an issue and we can talk.

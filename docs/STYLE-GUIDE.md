@@ -33,7 +33,7 @@ With `RUST_LOG` unset or empty, `spook run` and `spook ai-gm` write Spookery's `
 
 ```sh
 RUST_LOG=warn,spook=debug spook run pack
-RUST_LOG=warn,spookery_client_ui::http_model=info spook ai-gm
+RUST_LOG=warn,spookery_model::http_model=info spook ai-gm
 RUST_LOG=warn,spookery_engine=debug spook verify pack
 RUST_LOG=off spook run pack
 ```

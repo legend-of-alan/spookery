@@ -252,8 +252,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         #[cfg(feature = "client")]
         Command::AiGm => {
             let model = spookery::http_model::Settings::from_env()
-                .and_then(spookery::http_model::HttpModel::new)
-                .map_err(|err| err.to_string())?;
+                .and_then(spookery::http_model::HttpModel::new)?;
             spookery::ai_gm::play(addr, model, std::io::stderr())
                 .await
                 .map_err(|err| err.to_string())
