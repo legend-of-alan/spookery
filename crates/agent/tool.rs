@@ -21,8 +21,9 @@ const COMMAND_TOOLS: [&str; 3] = ["perceive", "say", "queue"];
 /// The tool the agent answers with `commit`.
 const END_TURN: &str = "end_turn";
 
-/// The GM's tools: the `COMMAND_TOOLS`, with parameters from the client schema, and `END_TURN`.
-pub(crate) static TOOLS: LazyLock<Value> = LazyLock::new(|| {
+/// The GM's tools as a chat-completions `tools` list: perceive, say and queue with parameters
+/// from the client schema, and end_turn.
+pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     let schema: Value = serde_json::from_str(CLIENT_SCHEMA).expect("client schema");
     let tool = |tool_id: &str, description: &str, parameters: &Value| {
         json!({

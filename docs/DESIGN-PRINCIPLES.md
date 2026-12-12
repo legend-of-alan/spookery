@@ -24,7 +24,7 @@ How Spookery should be built, for design discussions, refactors and reviews. The
   - **Start and shared fields.** Each def field is a start value, which spawn copies into the save and the save owns from then on, or a shared value, which is read through its id and never copied, never both ([Start and shared fields](pack-reference.md#start-and-shared-fields)).
 - **Data-oriented.** Components in `game/ecs/` are laid out for cache coherence and data locality, stored together and iterated in order. **Say it once.** says where world state lives. Packs are data: loading compiles the pack into `PackDefs`, and spawn copies start values into the save.
 - **Derive only what a use needs.** A type derives or implements a trait, such as `Clone`, `PartialEq`, `Default` or `Serialize`, only when a use needs it. Game-state and authority types, such as `World`, `Save`, `PackDefs` and their `undo::Store`s, have one owner and never implement `Clone`, derived or by hand. Move, borrow, share an immutable value through an `Arc`, or build a fresh one instead. Only small values, such as ids, components, one rule or an effect, may be `Clone`. Reviewers check this.
-- **Libraries are for others too.** `protocol` and `agent` exist so other clients and GMs can be written. They stay their own crates even when this repository has only one consumer.
+- **Libraries are for others too.** `protocol`, `agent`, `client-net` and `model` exist so other clients and GMs can be written. They stay their own crates even when this repository has only one consumer.
 
 ## Testing
 

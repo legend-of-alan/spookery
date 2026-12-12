@@ -8,8 +8,9 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use spookery::agent::{chat_completions, model, CompletionError, Model, ToolCall};
+use spookery::agent::{model, CompletionError, Model, ToolCall};
 use spookery::ai_gm;
+use spookery_model::chat_completions;
 
 use crate::support;
 use crate::World;

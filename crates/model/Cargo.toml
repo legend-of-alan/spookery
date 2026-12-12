@@ -1,0 +1,21 @@
+[package]
+name = "spookery-model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MIT"
+[lib]
+path = "lib.rs"
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+spookery-agent = { path = "../agent" }
+tokio = { version = "1", features = ["time"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+spookery-protocol = { path = "../protocol" }
+
+[lints]
+workspace = true

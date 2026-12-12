@@ -1,14 +1,13 @@
 //! The chat-completions codec: the request body a model call sends, and the tool calls and
-//! token counts its reply brings. A tool call's `function.name` key holds the tool's id. The
-//! key is OpenAI's word, not ours.
+//! token counts its reply brings. A tool call's `function.name` key holds the tool's id.
 
 use serde_json::{json, Value};
 
-use crate::model::{self, CompletionError, ToolCall};
-use crate::tool::TOOLS;
+use spookery_agent::model::{self, CompletionError, ToolCall};
+use spookery_agent::TOOLS;
 
 /// The request body: the turn's conversation as `messages`, `model`, `stream` and the GM's tools.
-pub fn render_request(model: &str, conversation: &[model::Message]) -> Value {
+pub fn render_request(model_id: &str, conversation: &[model::Message]) -> Value {
     let messages: Vec<Value> = conversation
         .iter()
         .map(|message| match message {
@@ -35,13 +34,14 @@ pub fn render_request(model: &str, conversation: &[model::Message]) -> Value {
         .collect();
     json!({
         "messages": messages,
-        "model": model,
+        "model": model_id,
         "stream": false,
         "tools": *TOOLS
     })
 }
 
-/// A chat-completions reply: its tool calls in order, and the token counts it reported.
+/// A chat-completions reply as `http_model` reads it for the agent's `Model` call: its tool
+/// calls in order, and the token counts it reported.
 #[derive(Debug, PartialEq)]
 pub struct Reply {
     pub tool_calls: Vec<ToolCall>,
@@ -117,7 +117,7 @@ pub fn parse_reply(text: &str) -> Result<Reply, CompletionError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::CLIENT_SCHEMA;
+    use spookery_protocol::CLIENT_SCHEMA;
 
     #[test]
     fn the_tools_are_the_gm_commands_and_end_turn_with_schema_parameters() {
