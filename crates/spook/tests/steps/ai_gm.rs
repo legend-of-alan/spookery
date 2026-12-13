@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use cucumber::{given, then, when};
 use spookery::agent::{model, CompletionError};
@@ -128,6 +129,32 @@ fn the_tape_from_is_gm(world: &mut World) {
 
 #[when(expr = "play and the AI GM and a stub run a speech turn and a travel turn")]
 async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World) {
+    run_speech_and_travel_turns(world, None).await;
+}
+
+#[when(
+    regex = r"^play and the AI GM and a stub run a speech turn and a travel turn, with the OTLP endpoint set to (a stub collector|a closed port|a malformed URL)$"
+)]
+async fn play_runs_two_turns_with_an_otlp_endpoint(world: &mut World, endpoint: String) {
+    let endpoint = match endpoint.as_str() {
+        "a stub collector" => {
+            let (port, collector_log) = start_model_stub(std::iter::repeat(Reply::Status(200, "")));
+            world.collector_log = Some(collector_log);
+            format!("http://127.0.0.1:{port}")
+        }
+        "a closed port" => {
+            let (listener, addr) = bind_free_listener();
+            drop(listener);
+            format!("http://{addr}")
+        }
+        _ => "not a url".to_string(),
+    };
+    run_speech_and_travel_turns(world, Some(&endpoint)).await;
+}
+
+/// Runs `spook ai-gm` on a stub model beside a host and `spook play`, plays a speech turn and
+/// a travel turn, then stops the host and waits for the AI GM to exit on its own.
+async fn run_speech_and_travel_turns(world: &mut World, otlp_endpoint: Option<&str>) {
     let pack = copy_pack("docks", "host-stub");
     let (stub_port, stub_log) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
     host::listen(world, &pack).await;
@@ -138,12 +165,16 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
         .current_dir(env!("CARGO_TARGET_TMPDIR"))
         .stdin(Stdio::null());
     apply_model_env(&mut command, None);
+    if let Some(endpoint) = otlp_endpoint {
+        command.env("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint);
+    }
     let mut ai_gm = command
         .env("SPOOK_GM_URL", format!("http://127.0.0.1:{stub_port}"))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap_or_else(|err| panic!("spawn ai-gm: {err}"));
+    world.ai_gm_pid = ai_gm.id();
     let ai_gm_stdout = Arc::new(Mutex::new(String::new()));
     let ai_gm_stderr = Arc::new(Mutex::new(String::new()));
     support::drain(ai_gm.stdout.take().unwrap(), Arc::clone(&ai_gm_stdout));
@@ -169,11 +200,122 @@ async fn play_the_gm_and_a_stub_run_a_speech_and_a_travel_turn(world: &mut World
     wait::text_after(&play.stdout, offset, "Exits:").await;
     world.round_index_after_travel = replay_world(&pack).round_index;
     world.model_posts = stub_log.lock().unwrap().posts.clone();
-    world.ai_gm_stdout = support::read_text(&ai_gm_stdout);
     drop(play_in);
     drop(play);
     host::stop(world);
+    let stopped = Instant::now();
+    let ai_gm = world.children.last_mut().expect("the ai-gm child");
+    let status = wait::until("the AI GM to exit", async || {
+        ai_gm
+            .try_wait()
+            .unwrap_or_else(|err| panic!("wait ai-gm: {err}"))
+            .ok_or("still running")
+    })
+    .await;
+    world.ai_gm_exit_after_stop = stopped.elapsed();
+    world.exit_code = status.code();
+    world.ai_gm_stdout = support::read_text(&ai_gm_stdout);
+    world.stderr = support::read_text(&ai_gm_stderr);
     world.pack = Some(pack);
+}
+
+#[then(expr = "the span file holds a gm_turn span for each turn, each with a chat span inside")]
+fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
+    let lines = fs::read_to_string(find_ai_gm_log(world, ".spans.jsonl"))
+        .unwrap_or_else(|err| panic!("read span file: {err}"));
+    let spans: Vec<serde_json::Value> = lines
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}: {line}")))
+        .collect();
+    let named = |name: &str| -> Vec<&serde_json::Value> {
+        spans
+            .iter()
+            .filter(|line| line["span"]["name"] == name)
+            .collect()
+    };
+    let turns = named("gm_turn");
+    let causes: Vec<&serde_json::Value> = turns
+        .iter()
+        .map(|turn| &turn["span"]["spookery.turn_cause"])
+        .collect();
+    assert_eq!(causes, ["Speech", "QueuedVerb"], "{lines}");
+    for turn in &turns {
+        assert_eq!(turn["span"]["spookery.role"], "gm", "{lines}");
+        assert!(turn["span"]["spookery.world_time"].is_u64(), "{lines}");
+        assert_eq!(turn["span"]["spookery.model_call_count"], 1, "{lines}");
+    }
+    let chats = named("chat");
+    assert_eq!(chats.len(), 2, "{lines}");
+    for chat in chats {
+        let parent_names: Vec<&serde_json::Value> = chat["spans"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no spans list: {lines}"))
+            .iter()
+            .map(|parent| &parent["name"])
+            .collect();
+        assert!(parent_names.contains(&&"gm_turn".into()), "{lines}");
+        assert_eq!(chat["span"]["gen_ai.operation.name"], "chat", "{lines}");
+        assert_eq!(chat["span"]["gen_ai.request.model"], "grok-test", "{lines}");
+        assert_eq!(chat["span"]["gen_ai.usage.input_tokens"], 120, "{lines}");
+        assert_eq!(chat["span"]["gen_ai.usage.output_tokens"], 7, "{lines}");
+    }
+}
+
+#[then(expr = "the AI GM exited on its own within the flush timeout")]
+fn the_gm_exited_on_its_own(world: &mut World) {
+    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
+    assert!(
+        world.ai_gm_exit_after_stop < Duration::from_secs(4),
+        "exited {:?} after the host stopped",
+        world.ai_gm_exit_after_stop
+    );
+}
+
+#[then(expr = "the collector got the gm_turn and chat spans as protobuf")]
+fn the_collector_got_the_spans(world: &mut World) {
+    let collector_log = world.collector_log.as_ref().expect("a stub collector");
+    let posts = collector_log.lock().unwrap().posts.join("\n");
+    assert!(posts.starts_with("POST /v1/traces "), "{posts}");
+    assert!(
+        posts
+            .to_ascii_lowercase()
+            .contains("content-type: application/x-protobuf"),
+        "{posts}"
+    );
+    for name in [
+        "gm_turn",
+        "chat",
+        "spookery.turn_cause",
+        "gen_ai.request.model",
+    ] {
+        assert!(posts.contains(name), "no {name} in {posts}");
+    }
+    let turn_count = posts.matches("spookery.turn_cause").count();
+    assert_eq!(turn_count, 2, "{posts}");
+}
+
+#[then(expr = "the AI GM log holds one warning naming the OTLP endpoint")]
+fn the_log_holds_one_warning(world: &mut World) {
+    let log = fs::read_to_string(find_ai_gm_log(world, ".log"))
+        .unwrap_or_else(|err| panic!("read log: {err}"));
+    let warnings: Vec<&str> = log.lines().filter(|line| line.contains(" WARN ")).collect();
+    assert_eq!(warnings.len(), 1, "{log}");
+    assert!(warnings[0].contains("OTEL_EXPORTER_OTLP_ENDPOINT"), "{log}");
+    assert!(find_ai_gm_log(world, ".spans.jsonl").exists());
+}
+
+/// The AI GM's file under `logs/` whose name ends in its pid and then `suffix`.
+fn find_ai_gm_log(world: &World, suffix: &str) -> PathBuf {
+    let logs_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("logs");
+    let tail = format!("-{}{suffix}", world.ai_gm_pid);
+    fs::read_dir(&logs_dir)
+        .unwrap_or_else(|err| panic!("{}: {err}", logs_dir.display()))
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            name.starts_with("ai-gm-") && name.ends_with(&tail)
+        })
+        .unwrap_or_else(|| panic!("no ai-gm-*{tail} in {}", logs_dir.display()))
 }
 
 #[then(expr = "the speech played no round")]

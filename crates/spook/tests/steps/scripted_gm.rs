@@ -127,7 +127,8 @@ pub(crate) fn render_completion(calls: &[(&str, &str)]) -> String {
         "choices": [{
             "index": 0,
             "message": { "role": "assistant", "content": "prose", "tool_calls": calls }
-        }]
+        }],
+        "usage": { "prompt_tokens": 120, "completion_tokens": 7 }
     })
     .to_string()
 }

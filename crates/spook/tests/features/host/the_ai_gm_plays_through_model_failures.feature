@@ -77,13 +77,26 @@ Feature: The AI GM plays through model failures
     And the model narrated the rolls in the same turn
     And world time moved one round
 
-  Scenario: Through play and a stub model, speech plays no round, travel plays one, and the model is called once per turn
+  Scenario: Through play and a stub model, speech plays no round, travel plays one, the model is called once per turn, and the AI GM writes a span for each turn and model call
     When play and the AI GM and a stub run a speech turn and a travel turn
     Then the speech played no round
     And rowan is in docks_street
     And the travel played one round
     And the model was called once per turn, and each call could end the turn
     And the AI GM printed nothing to stdout
+    And the span file holds a gm_turn span for each turn, each with a chat span inside
+
+  Scenario Outline: With an OTLP endpoint set to <endpoint>, the AI GM plays, exits on its own when the host stops, and <outcome>
+    When play and the AI GM and a stub run a speech turn and a travel turn, with the OTLP endpoint set to <endpoint>
+    Then the travel played one round
+    And the AI GM exited on its own within the flush timeout
+    And <outcome>
+
+    Examples:
+      | endpoint         | outcome                                                                        |
+      | a stub collector | the collector got the gm_turn and chat spans as protobuf                       |
+      | a closed port    | the span file holds a gm_turn span for each turn, each with a chat span inside |
+      | a malformed URL  | the AI GM log holds one warning naming the OTLP endpoint                       |
 
   Scenario: A verb queued while the model answers a player's speech still commits one round
     When a player queues travel while the model answers their say

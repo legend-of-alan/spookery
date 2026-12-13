@@ -72,7 +72,7 @@ jobs:
             | (.dependencies[] | select(.path) | [$n, .name, .kind // "normal", (if .optional then "optional" else "-" end), (.features | join(",") | if . == "" then "-" else . end)]),
               (.features | to_entries[] | [$n, "feature", .key, (.value | join(",") | if . == "" then "-" else . end)])
             | join(" ")' | sort) <<'EOF'
-          spook feature client dep:spookery-agent,dep:spookery-client-net,dep:spookery-client-ui,dep:spookery-model
+          spook feature client dep:spookery-agent,dep:spookery-client-net,dep:spookery-client-ui,dep:spookery-model,dep:opentelemetry,dep:opentelemetry_sdk,dep:opentelemetry-otlp,dep:tracing-opentelemetry
           spook feature default host,client
           spook feature host dep:spookery-engine,dep:spookery-host,dep:serde_json
           spook spookery-agent normal optional -
@@ -97,12 +97,12 @@ jobs:
           spookery-model spookery-protocol dev - -
           spookery-protocol feature schema dep:schemars
           EOF
-          cargo tree -e normal -p spookery-engine --locked | (! grep -E 'tracing-subscriber')
-          cargo tree -e normal -p spookery-client-net --locked | (! grep -E 'spookery-engine|spookery-host|spookery-agent|reqwest|ratatui|rmcp|tracing-subscriber')
-          cargo tree -e normal -p spookery-client-ui --locked | (! grep -E 'spookery-agent|reqwest|rmcp|tracing-subscriber')
-          cargo tree -e normal -p spookery-model --locked | (! grep -E 'spookery-engine|spookery-host|spookery-client-net|spookery-client-ui|ratatui|tungstenite|rmcp')
+          cargo tree -e normal -p spookery-engine --locked | (! grep -E 'tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-client-net --locked | (! grep -E 'spookery-engine|spookery-host|spookery-agent|reqwest|ratatui|rmcp|tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-client-ui --locked | (! grep -E 'spookery-agent|reqwest|rmcp|tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-model --locked | (! grep -E 'spookery-engine|spookery-host|spookery-client-net|spookery-client-ui|ratatui|tungstenite|rmcp|tracing-subscriber|opentelemetry')
           cargo tree -e normal -p spookery-client-ui --locked --depth 1 | (! grep -E 'tokio-tungstenite')
-          cargo tree -e normal -p spookery-agent --locked | (! grep -E 'reqwest|rmcp|socket2|mio|tokio-macros|tracing-subscriber')
+          cargo tree -e normal -p spookery-agent --locked | (! grep -E 'reqwest|rmcp|socket2|mio|tokio-macros|tracing-subscriber|opentelemetry')
           # The agent awaits its adapters on the caller's runtime: it never builds, enters or blocks on one.
           (! grep -rnE 'tokio::runtime|Handle::current|block_on|spawn_blocking' crates/agent --include='*.rs')
           # Naming rule 8: in each Rust file this change touches, no type, trait or function name starts
@@ -134,7 +134,7 @@ jobs:
               }
               END { exit bad }'
           done
-          cargo tree -e normal -p spookery-host --locked | (! grep -E 'reqwest|tracing-subscriber')
+          cargo tree -e normal -p spookery-host --locked | (! grep -E 'reqwest|tracing-subscriber|opentelemetry')
           # Only the `spook play` and `spook gm` terminals and the engine bench print. Library code hands output to a writer.
           (! grep -rnE '\b(e?print(ln)?!|io::std(out|err)\(\))' crates/{engine,protocol,agent,host,client-net,client-ui,model} --include='*.rs' | grep -vE '^crates/(client-ui/(terminal|gm)\.rs|engine/benches/[^:]*):')
           # Rust source has no plain comments: only ///, //! and the rule-8 marker on an item's line or
@@ -142,7 +142,7 @@ jobs:
           git ls-files -z '*.rs' | xargs -0 awk -v item_re="$item_re" 'FNR == 1 { on_item = 0 } { after_item = on_item; on_item = $0 ~ item_re }
             /(^|[[:space:]])(\/\/(\/\/+|[^\/!]|$)|\/\*)/ && !((on_item || after_item) && /\/\/ repeats module: ./) { print FILENAME ":" FNR ": " $0; bad = 1 }
             END { exit bad }'
-          cargo tree -e normal -p spook --no-default-features --features host --locked | (! grep -E 'reqwest')
+          cargo tree -e normal -p spook --no-default-features --features host --locked | (! grep -E 'reqwest|opentelemetry')
           cargo build -p spook --no-default-features --features host --locked
           cargo build -p spook --no-default-features --features client --locked
           cargo build -p spook --locked
