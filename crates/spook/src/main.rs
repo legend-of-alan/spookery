@@ -1,12 +1,16 @@
 //! The `spook` command for one loopback host.
 
 mod create;
+mod telemetry;
 
+#[cfg(feature = "host")]
 use std::fs;
 #[cfg(feature = "client")]
 use std::io::IsTerminal;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+#[cfg(feature = "host")]
+use std::path::Path;
+use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
@@ -194,7 +198,7 @@ fn render_round_outside_journal(round_index: u64) -> String {
 async fn dispatch(cli: Cli) -> Result<(), String> {
     let addr = parse_loopback(&cli.addr)?;
     #[cfg_attr(not(feature = "host"), expect(unused_variables))]
-    let log_path = start_logging(&cli.command)?;
+    let (log_path, _exporter) = init_telemetry(&cli.command)?;
     match cli.command {
         #[cfg(feature = "host")]
         Command::Run {
@@ -422,41 +426,22 @@ fn refuse_dir_inside_pack(pack: &Path, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Installs the one log subscriber. `spook run`, `spook ai-gm` and `spook play` in its window
-/// log to a new file under `logs/`, whose path this returns. Every other command logs to stderr.
-/// A `RUST_LOG` whose directives are all invalid logs warnings.
-fn start_logging(command: &Command) -> Result<Option<PathBuf>, String> {
-    let (command_id, default_directives) = match command {
+/// Installs the subscriber for `command`. `spook run`, `spook ai-gm` and `spook play` in its
+/// window log to a new file under `logs/`, whose path this returns, and `spook ai-gm` writes
+/// its spans beside it. Every other command logs to stderr.
+fn init_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Exporter), String> {
+    let (file_prefix, default_directives, writes_spans) = match command {
         #[cfg(feature = "host")]
-        Command::Run { .. } => (Some("run"), "warn,spook=info"),
+        Command::Run { .. } => (Some("run"), "warn,spook=info", false),
         #[cfg(feature = "client")]
-        Command::AiGm => (Some("ai-gm"), "warn,spook=info"),
+        Command::AiGm => (Some("ai-gm"), "warn,spook=info", true),
         #[cfg(feature = "client")]
-        Command::Play { raw, plain } if is_window_mode(*raw, *plain) => (Some("play"), "warn"),
-        _ => (None, "warn"),
+        Command::Play { raw, plain } if is_window_mode(*raw, *plain) => {
+            (Some("play"), "warn", false)
+        }
+        _ => (None, "warn", false),
     };
-    let directives = std::env::var("RUST_LOG")
-        .ok()
-        .filter(|text| !text.is_empty());
-    let filter = tracing_subscriber::EnvFilter::builder()
-        .with_default_directive(tracing_subscriber::filter::LevelFilter::WARN.into())
-        .parse_lossy(directives.as_deref().unwrap_or(default_directives));
-    let subscriber = tracing_subscriber::fmt().with_env_filter(filter);
-    let Some(command_id) = command_id else {
-        subscriber.with_writer(std::io::stderr).init();
-        return Ok(None);
-    };
-    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
-    let name = format!("{command_id}-{stamp}-{}.log", std::process::id());
-    let path = std::path::absolute(Path::new("logs").join(name)).map_err(|err| err.to_string())?;
-    fs::create_dir_all("logs").map_err(|err| format!("logs: {err}"))?;
-    let file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .map_err(|err| format!("{}: {err}", path.display()))?;
-    subscriber.with_writer(file).init();
-    Ok(Some(path))
+    telemetry::init(file_prefix, default_directives, writes_spans)
 }
 
 /// Whether `spook play` opens its window: at a terminal, without `--raw` or `--plain`.

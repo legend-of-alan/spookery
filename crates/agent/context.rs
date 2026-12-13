@@ -48,13 +48,16 @@ pub(crate) struct ClientState {
     causes: VecDeque<TurnCause>,
     /// The recent tape every observation shows.
     tape_lines: Vec<TapeLine>,
+    /// The world time, as of the last status or round read.
+    pub(crate) world_time_ticks: u64,
 }
 
 impl ClientState {
-    /// Fills the state from the first `status`: the pack, the actors present and the queue,
-    /// which starts a turn when a verb already waits.
+    /// Fills the state from the first `status`: the pack, the world time, the actors present
+    /// and the queue, which starts a turn when a verb already waits.
     pub(crate) fn init(&mut self, status: HostStatus) {
         self.pack = status.pack;
+        self.world_time_ticks = status.world_time;
         self.actors_present = status.presence.actors_present;
         self.queued_verbs = status.queued;
         self.add_queued_verb_cause(VecDeque::push_front);
@@ -62,8 +65,8 @@ impl ClientState {
 
     /// Records what one host message shows about the game: a player's speech starts a turn,
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
-    /// a queued verb joins the queued verbs and starts a turn, a round empties them, and
-    /// presence names the actors present.
+    /// a queued verb joins the queued verbs and starts a turn, a round empties them and moves
+    /// the world time, and presence names the actors present.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
@@ -88,7 +91,8 @@ impl ClientState {
                 });
                 self.add_queued_verb_cause(VecDeque::push_back);
             }
-            HostPayload::Round { .. } => {
+            HostPayload::Round { world_time, .. } => {
+                self.world_time_ticks = *world_time;
                 self.queued_verbs.clear();
                 self.causes.retain(|cause| *cause != TurnCause::QueuedVerb);
             }
