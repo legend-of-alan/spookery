@@ -11,25 +11,38 @@ use crate::workload::{Mode, Shape, Workload, DOCKS_ACTOR_COUNT};
 /// intent past it is refused `BUDGET`.
 const MAX_INTENTS: usize = 12;
 
-/// Time one round through `Session::play` on shaped copies of the docks test pack. With no axis
-/// flag, run the default intents by rounds matrix and stress rows. With any, run the cross product
-/// of the values given, each axis left out taking 4 intents, 100 rounds, disk, 7 actors and simple.
+/// The flags `parse` reads. The help text builds its numbers from the consts that own them.
 #[derive(Parser)]
-#[command(bin_name = "cargo bench -p spookery-engine --bench round --")]
+#[command(
+    bin_name = "cargo bench -p spookery-engine --bench round --",
+    about = format!(
+        "Time one round through `Session::play` on shaped copies of the docks test pack. With no \
+         axis flag, run the default intents by rounds matrix and stress rows. With any, run the \
+         cross product of the values given, each axis left out taking its value from `{}`.",
+        DEFAULT_WORKLOAD.render_flags()
+    )
+)]
 struct Flags {
     /// Accepts the `--bench` that `cargo bench` passes.
     #[arg(long, hide = true)]
     bench: bool,
-    /// Queued intents per round. A value past 12 is cut to 12.
-    #[arg(long, value_delimiter = ',')]
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = format!("Queued intents per round. A value past {MAX_INTENTS} is cut to {MAX_INTENTS}")
+    )]
     intents: Vec<usize>,
     /// Rounds one session plays in a row.
     #[arg(long, value_delimiter = ',', value_parser = RangedU64ValueParser::<u32>::new().range(1..))]
     rounds: Vec<u32>,
     #[arg(long, value_delimiter = ',')]
     mode: Vec<Mode>,
-    /// Actors in the pack: the docks pack's 7, then extra NPCs.
-    #[arg(long, value_delimiter = ',', value_parser = RangedU64ValueParser::<usize>::new().range(DOCKS_ACTOR_COUNT as u64..))]
+    #[arg(
+        long,
+        value_delimiter = ',',
+        value_parser = RangedU64ValueParser::<usize>::new().range(DOCKS_ACTOR_COUNT as u64..),
+        help = format!("Actors in the pack: the docks pack's {DOCKS_ACTOR_COUNT}, then extra NPCs")
+    )]
     actors: Vec<usize>,
     #[arg(long, value_delimiter = ',')]
     shape: Vec<Shape>,

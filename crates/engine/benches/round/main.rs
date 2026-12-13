@@ -1,5 +1,5 @@
-//! Time one round through `Session::play` on shaped copies of the docks test pack.
-//! `cargo bench -p spookery-engine --bench round -- --help` lists the flags.
+//! The round bench. `cargo bench -p spookery-engine --bench round -- --help` says what it times
+//! and lists the flags.
 
 mod args;
 mod measure;
