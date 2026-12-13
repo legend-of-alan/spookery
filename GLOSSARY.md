@@ -295,6 +295,9 @@ A test-only **fault** set to fail the next fsync or removal of a file.
 **Error**:
 The value code returns for a **fault** or a bad input, a Rust `Err` or a **Reason**.
 
+**Span**:
+A `tracing` span: a timed stretch of work that holds the spans and events inside it, written to the span file and exported over OTLP when asked. Its attribute names follow OpenTelemetry where it has one. A run of rounds, lines or ticks is a stretch or a range, not a span.
+
 ### The journal and the save
 
 **Save**:
@@ -365,7 +368,7 @@ Write a new pack directory holding the pack's files and the **save** the world h
 _Avoid_: clone, branch, restore
 
 **Trace**:
-Print what a span of past rounds was given and showed as text, one event per line of output, with the rule that produced each **effect** and the **rows** each round changed. The event words are round, intent, refusal, effect, dice, step, row, entry and note. Trace is output a person asked for, not a log and not the `trace` log level.
+Print what a stretch of past rounds was given and showed as text, one event per line of output, with the rule that produced each **effect** and the **rows** each round changed. The event words are round, intent, refusal, effect, dice, step, row, entry and note. Trace is output a person asked for, not a log and not the `trace` log level.
 _Avoid_: log (a log is what `tracing` writes)
 
 **Handle**:
@@ -385,11 +388,11 @@ Execute our own code, including a **check** or a **verification**.
 _Avoid_: invoke
 
 **Start**:
-The first end of a span, such as a bundle, a round, a file or a timed action.
+The first end of a stretch, such as a bundle, a round, a file or a timed action.
 _Avoid_: begin
 
 **End**:
-The last end of a span, such as a bundle, a round, a file or a timed action.
+The last end of a stretch, such as a bundle, a round, a file or a timed action.
 _Avoid_: finish
 
 **Init**:

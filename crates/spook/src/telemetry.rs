@@ -24,7 +24,7 @@ pub(crate) fn init(
     file_prefix: Option<&str>,
     default_directives: &str,
     writes_spans: bool,
-) -> Result<(Option<PathBuf>, Flush), String> {
+) -> Result<(Option<PathBuf>, Exporter), String> {
     let directives = std::env::var("RUST_LOG")
         .ok()
         .filter(|text| !text.is_empty());
@@ -32,7 +32,7 @@ pub(crate) fn init(
         .with_default_directive(tracing_subscriber::filter::LevelFilter::WARN.into())
         .parse_lossy(directives.as_deref().unwrap_or(default_directives));
     let mut layers = Vec::new();
-    let mut flush = Flush::default();
+    let mut exporter = Exporter::default();
     let mut is_otlp_unusable = false;
     let log_path = match file_prefix {
         None => {
@@ -57,9 +57,9 @@ pub(crate) fn init(
                         .boxed(),
                 );
                 match build_otlp_layer() {
-                    Ok(Some((otlp_layer, otlp_flush))) => {
+                    Ok(Some((otlp_layer, otlp_exporter))) => {
                         layers.push(otlp_layer);
-                        flush = otlp_flush;
+                        exporter = otlp_exporter;
                     }
                     Ok(None) => {}
                     Err(()) => is_otlp_unusable = true,
@@ -75,7 +75,7 @@ pub(crate) fn init(
     if is_otlp_unusable {
         tracing::warn!("OTEL_EXPORTER_OTLP_ENDPOINT or another OTEL_EXPORTER_OTLP variable is unusable; spans are not exported");
     }
-    Ok((log_path, flush))
+    Ok((log_path, exporter))
 }
 
 /// Opens `path` to append to, creating it when missing.
@@ -87,12 +87,12 @@ fn open_append(path: &Path) -> Result<fs::File, String> {
         .map_err(|err| format!("{}: {err}", path.display()))
 }
 
-/// Sends the last OTLP batch and shuts the exporter down when dropped. Holds nothing when no
-/// exporter runs.
+/// The running OTLP exporter, which sends its last batch and shuts down when dropped. Holds
+/// nothing when no exporter runs.
 #[derive(Default)]
-pub(crate) struct Flush(Option<Box<dyn FnOnce() + Send>>);
+pub(crate) struct Exporter(Option<Box<dyn FnOnce() + Send>>);
 
-impl Drop for Flush {
+impl Drop for Exporter {
     fn drop(&mut self) {
         if let Some(shut_down) = self.0.take() {
             shut_down();
@@ -100,23 +100,23 @@ impl Drop for Flush {
     }
 }
 
-/// Builds the OTLP layer over HTTP and protobuf, with its `Flush`, when
+/// Builds the OTLP layer over HTTP and protobuf, with its `Exporter`, when
 /// `OTEL_EXPORTER_OTLP_ENDPOINT` is set and not empty. The layer exports spans only, never the
 /// events inside them. The standard `OTEL_*` variables set the endpoint, headers and timeouts,
 /// and the exporter follows no redirect, so its headers reach only that endpoint.
 #[cfg(feature = "client")]
-fn build_otlp_layer() -> Result<Option<(BoxedLayer, Flush)>, ()> {
+fn build_otlp_layer() -> Result<Option<(BoxedLayer, Exporter)>, ()> {
     use opentelemetry::trace::TracerProvider as _;
     /// The longest the last OTLP batch may hold up the exit.
     const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
     if std::env::var_os("OTEL_EXPORTER_OTLP_ENDPOINT").is_none_or(|endpoint| endpoint.is_empty()) {
         return Ok(None);
     }
-    let exporter = std::thread::spawn(build_otlp_exporter)
+    let span_exporter = std::thread::spawn(build_otlp_exporter)
         .join()
         .map_err(|_| ())??;
     let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
-        .with_batch_exporter(exporter)
+        .with_batch_exporter(span_exporter)
         .with_resource(
             opentelemetry_sdk::Resource::builder()
                 .with_service_name("spook")
@@ -132,7 +132,7 @@ fn build_otlp_layer() -> Result<Option<(BoxedLayer, Flush)>, ()> {
             tracing::warn!("OTLP exporter shutdown failed");
         }
     };
-    Ok(Some((otlp_layer, Flush(Some(Box::new(shut_down))))))
+    Ok(Some((otlp_layer, Exporter(Some(Box::new(shut_down))))))
 }
 
 /// Builds the span exporter on a blocking HTTP client that follows no redirect and times a
@@ -166,6 +166,6 @@ fn build_otlp_exporter() -> Result<opentelemetry_otlp::SpanExporter, ()> {
 
 /// In the host-only build, returns no OTLP layer.
 #[cfg(not(feature = "client"))]
-fn build_otlp_layer() -> Result<Option<(BoxedLayer, Flush)>, ()> {
+fn build_otlp_layer() -> Result<Option<(BoxedLayer, Exporter)>, ()> {
     Ok(None)
 }
