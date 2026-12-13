@@ -165,8 +165,9 @@ async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
     run_three_turns(world, &otlp_env).await;
 }
 
-/// Runs `spook ai-gm` on a stub model beside a host and `spook play`, with `env` set. It plays a speech turn, a travel turn and another
-/// speech turn, then stops the host and waits for the AI GM to exit on its own.
+/// Runs `spook ai-gm` on a stub model beside a host and `spook play`, with `env` set. It
+/// plays a speech turn, a travel turn and another speech turn, then stops the host and waits
+/// for the AI GM to exit on its own.
 async fn run_three_turns(world: &mut World, env: &[(&str, &str)]) {
     let pack = copy_pack("docks", "host-stub");
     let (stub_port, stub_log) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
