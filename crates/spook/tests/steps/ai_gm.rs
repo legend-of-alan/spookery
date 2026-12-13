@@ -134,7 +134,7 @@ async fn play_the_gm_and_a_stub_run_three_turns(world: &mut World) {
 }
 
 #[when(
-    regex = r"^play and the AI GM and a stub run a speech turn, a travel turn and another speech turn, with the OTLP endpoint set to (a stub collector|a collector that never answers|a malformed URL)$"
+    regex = r"^play and the AI GM and a stub run a speech turn, a travel turn and another speech turn, with the OTLP endpoint set to (a stub collector|a collector that never answers|a collector that redirects|a malformed URL)$"
 )]
 async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
     world: &mut World,
@@ -143,8 +143,15 @@ async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
     let reply = match endpoint.as_str() {
         "a stub collector" => Reply::Status(200, ""),
         "a collector that never answers" => Reply::Hang,
+        "a collector that redirects" => {
+            let (target_port, target_log) =
+                start_model_stub(std::iter::repeat(Reply::Status(200, "")));
+            world.redirect_target_log = Some(target_log);
+            Reply::Redirect(target_port)
+        }
         _ => {
-            run_three_turns(world, &[("OTEL_EXPORTER_OTLP_ENDPOINT", "not a url")]).await;
+            let endpoint = "http://otel-user:fake-secret@not a url";
+            run_three_turns(world, &[("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)]).await;
             return;
         }
     };
@@ -158,8 +165,7 @@ async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
     run_three_turns(world, &otlp_env).await;
 }
 
-/// Runs `spook ai-gm` on a stub model beside a host and `spook play`, with `env` set and no
-/// other `OTEL_*` variable or `RUST_LOG`. It plays a speech turn, a travel turn and another
+/// Runs `spook ai-gm` on a stub model beside a host and `spook play`, with `env` set. It plays a speech turn, a travel turn and another
 /// speech turn, then stops the host and waits for the AI GM to exit on its own.
 async fn run_three_turns(world: &mut World, env: &[(&str, &str)]) {
     let pack = copy_pack("docks", "host-stub");
@@ -173,11 +179,6 @@ async fn run_three_turns(world: &mut World, env: &[(&str, &str)]) {
         .current_dir(&world.ai_gm_dir)
         .stdin(Stdio::null());
     apply_model_env(&mut command, None);
-    for var in std::env::vars_os().filter_map(|(var, _)| var.into_string().ok()) {
-        if var == "RUST_LOG" || var.starts_with("OTEL_") {
-            command.env_remove(var);
-        }
-    }
     command.envs(env.iter().copied());
     let mut ai_gm = command
         .env("SPOOK_GM_URL", format!("http://127.0.0.1:{stub_port}"))
@@ -284,7 +285,7 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
     }
 }
 
-#[then(expr = "the collector got the gm_turn and chat spans as protobuf")]
+#[then(expr = "the collector got the gm_turn and chat spans as protobuf, without their events")]
 fn the_collector_got_the_spans(world: &mut World) {
     let collector_log = world.collector_log.as_ref().expect("a stub collector");
     let posts = collector_log.lock().unwrap().posts.join("\n");
@@ -298,10 +299,26 @@ fn the_collector_got_the_spans(world: &mut World) {
     assert!(posts.contains("gm_turn"), "{posts}");
     assert_eq!(posts.matches("spookery.turn_cause").count(), 3, "{posts}");
     assert_eq!(posts.matches("gen_ai.request.model").count(), 3, "{posts}");
+    for event in ["model call answered", "GM turn ended"] {
+        assert!(!posts.contains(event), "{event} in {posts}");
+    }
+}
+
+#[then(expr = "the AI GM did not follow the collector's redirect")]
+fn the_gm_did_not_follow_the_redirect(world: &mut World) {
+    let collector_log = world.collector_log.as_ref().expect("a stub collector");
+    let posts = collector_log.lock().unwrap().posts.join("\n");
+    assert!(posts.starts_with("POST /v1/traces "), "{posts}");
+    let target_log = world
+        .redirect_target_log
+        .as_ref()
+        .expect("a redirect target");
+    let target_posts = &target_log.lock().unwrap().posts;
+    assert!(target_posts.is_empty(), "{target_posts:?}");
 }
 
 #[then(
-    regex = r"^the AI GM log holds one warning (naming the OTLP endpoint beside its span file|that the OTLP exporter shutdown failed)$"
+    regex = r"^the AI GM log holds one warning (naming the OTLP endpoint but not its value, beside its span file|that the OTLP exporter shutdown failed)$"
 )]
 fn the_log_holds_one_warning(world: &mut World, warning: String) {
     let log = fs::read_to_string(find_ai_gm_file(world, ".log"))
@@ -309,10 +326,13 @@ fn the_log_holds_one_warning(world: &mut World, warning: String) {
     let warnings: Vec<&str> = log.lines().filter(|line| line.contains(" WARN ")).collect();
     assert_eq!(warnings.len(), 1, "{log}");
     let expected_text = match warning.as_str() {
-        "naming the OTLP endpoint beside its span file" => "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "naming the OTLP endpoint but not its value, beside its span file" => {
+            "OTEL_EXPORTER_OTLP_ENDPOINT"
+        }
         _ => "OTLP exporter shutdown failed",
     };
     assert!(warnings[0].contains(expected_text), "{log}");
+    assert!(!log.contains("fake-secret"), "{log}");
     if warning.ends_with("beside its span file") {
         find_ai_gm_file(world, ".spans.jsonl");
     }
@@ -635,6 +655,8 @@ enum Reply {
     Hang,
     /// Answer with this HTTP status and body.
     Status(u16, &'static str),
+    /// Answer 307 with a `Location` on this port's `/v1/traces`.
+    Redirect(u16),
     /// Answer 200 with these tool calls, each a name and its arguments.
     Tools(&'static [(&'static str, &'static str)]),
 }
@@ -664,13 +686,18 @@ fn start_model_stub(
                 .push(read_http(&mut stream));
             let answer = match reply {
                 Reply::Hang => None,
-                Reply::Status(status, body) => Some((status, body.to_string())),
-                Reply::Tools(calls) => Some((200, render_completion(calls))),
+                Reply::Status(status, body) => Some((status, String::new(), body.to_string())),
+                Reply::Redirect(port) => Some((
+                    307,
+                    format!("Location: http://127.0.0.1:{port}/v1/traces\r\n"),
+                    String::new(),
+                )),
+                Reply::Tools(calls) => Some((200, String::new(), render_completion(calls))),
             };
-            if let Some((status, body)) = answer {
+            if let Some((status, extra_header, body)) = answer {
                 let reason = if status == 200 { "OK" } else { "Error" };
                 let header = format!(
-                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status} {reason}\r\n{extra_header}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
                 let _ = stream.write_all(header.as_bytes());
@@ -706,7 +733,14 @@ async fn wait_stub(stub_log: &Mutex<StubLog>, posts: usize, close_count: usize) 
     .await;
 }
 
+/// Sets the model variables but `missing`, and clears `RUST_LOG` and every `OTEL_*` variable
+/// the tests run with.
 fn apply_model_env(command: &mut Command, missing: Option<&str>) {
+    for var in std::env::vars_os().filter_map(|(var, _)| var.into_string().ok()) {
+        if var == "RUST_LOG" || var.starts_with("OTEL_") {
+            command.env_remove(var);
+        }
+    }
     for (var, value) in [
         ("SPOOK_GM_KEY", "test-key"),
         ("SPOOK_GM_URL", "http://127.0.0.1:9"),

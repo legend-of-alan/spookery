@@ -92,10 +92,11 @@ Feature: The AI GM plays through model failures
     And <outcome>
 
     Examples:
-      | endpoint                       | outcome                                                                       |
-      | a stub collector               | the collector got the gm_turn and chat spans as protobuf                      |
-      | a collector that never answers | the AI GM log holds one warning that the OTLP exporter shutdown failed        |
-      | a malformed URL                | the AI GM log holds one warning naming the OTLP endpoint beside its span file |
+      | endpoint                       | outcome                                                                                          |
+      | a stub collector               | the collector got the gm_turn and chat spans as protobuf, without their events                   |
+      | a collector that never answers | the AI GM log holds one warning that the OTLP exporter shutdown failed                           |
+      | a collector that redirects     | the AI GM did not follow the collector's redirect                                                |
+      | a malformed URL                | the AI GM log holds one warning naming the OTLP endpoint but not its value, beside its span file |
 
   Scenario: A verb queued while the model answers a player's speech still commits one round
     When a player queues travel while the model answers their say

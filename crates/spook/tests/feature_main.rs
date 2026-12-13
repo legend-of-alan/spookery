@@ -65,6 +65,9 @@ pub struct World {
     /// The requests a stub OTLP collector got, in order.
     #[allow(dead_code, reason = "only features_host runs a stub OTLP collector")]
     pub(crate) collector_log: Option<std::sync::Arc<std::sync::Mutex<scripted_gm::StubLog>>>,
+    /// The requests the stub a collector redirects to got, in order.
+    #[allow(dead_code, reason = "only features_host runs a stub OTLP collector")]
+    pub(crate) redirect_target_log: Option<std::sync::Arc<std::sync::Mutex<scripted_gm::StubLog>>>,
     /// Each pack file's path and bytes, read before a command ran.
     pub pack_files_before: Vec<(PathBuf, Vec<u8>)>,
     /// The exit code of the last command.
