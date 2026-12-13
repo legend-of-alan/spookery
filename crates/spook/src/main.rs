@@ -430,7 +430,7 @@ fn refuse_dir_inside_pack(pack: &Path, dir: &Path) -> Result<(), String> {
 /// window log to a new file under `logs/`, whose path this returns, and `spook ai-gm` writes
 /// its spans beside it. Every other command logs to stderr.
 fn init_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Flush), String> {
-    let (command_id, default_directives, has_spans) = match command {
+    let (file_prefix, default_directives, writes_spans) = match command {
         #[cfg(feature = "host")]
         Command::Run { .. } => (Some("run"), "warn,spook=info", false),
         #[cfg(feature = "client")]
@@ -441,7 +441,7 @@ fn init_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Flus
         }
         _ => (None, "warn", false),
     };
-    telemetry::init(command_id, default_directives, has_spans)
+    telemetry::init(file_prefix, default_directives, writes_spans)
 }
 
 /// Whether `spook play` opens its window: at a terminal, without `--raw` or `--plain`.

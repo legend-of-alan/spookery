@@ -208,17 +208,17 @@ impl Model for HttpModel {
             gen_ai.usage.reasoning.output_tokens = tracing::field::Empty,
         );
         async {
-            let started = Instant::now();
+            let start = Instant::now();
             let mut try_count = 1;
             let mut outcome = self.call_with_timeout(messages).await;
             if let (true, Err(error)) = (outcome.retry, &outcome.result) {
-                let elapsed_ms = started.elapsed().as_millis();
+                let elapsed_ms = start.elapsed().as_millis();
                 tracing::warn!(%error, elapsed_ms, "model call failed; retrying once");
                 tokio::time::sleep(RETRY_BACKOFF).await;
                 try_count = 2;
                 outcome = self.call_with_timeout(messages).await;
             }
-            let elapsed_ms = started.elapsed().as_millis();
+            let elapsed_ms = start.elapsed().as_millis();
             match &outcome.result {
                 Ok(chat_completions::Reply { tool_calls, usage }) => {
                     span.record("gen_ai.usage.input_tokens", usage.prompt_tokens);

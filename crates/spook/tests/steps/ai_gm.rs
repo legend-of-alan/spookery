@@ -136,7 +136,10 @@ async fn play_the_gm_and_a_stub_run_three_turns(world: &mut World) {
 #[when(
     regex = r"^play and the AI GM and a stub run a speech turn, a travel turn and another speech turn, with the OTLP endpoint set to (a stub collector|a collector that never answers|a malformed URL)$"
 )]
-async fn play_runs_three_turns_with_an_otlp_endpoint(world: &mut World, endpoint: String) {
+async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
+    world: &mut World,
+    endpoint: String,
+) {
     let reply = match endpoint.as_str() {
         "a stub collector" => Reply::Status(200, ""),
         "a collector that never answers" => Reply::Hang,
@@ -170,9 +173,7 @@ async fn run_three_turns(world: &mut World, env: &[(&str, &str)]) {
         .current_dir(&world.ai_gm_dir)
         .stdin(Stdio::null());
     apply_model_env(&mut command, None);
-    for (var, _) in
-        std::env::vars_os().filter_map(|(var, value)| Some((var.into_string().ok()?, value)))
-    {
+    for var in std::env::vars_os().filter_map(|(var, _)| var.into_string().ok()) {
         if var == "RUST_LOG" || var.starts_with("OTEL_") {
             command.env_remove(var);
         }
@@ -240,10 +241,10 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}: {line}")))
         .collect();
-    let find_spans_named = |span_id: &str| -> Vec<&serde_json::Value> {
+    let find_spans_named = |span_name: &str| -> Vec<&serde_json::Value> {
         spans
             .iter()
-            .filter(|line| line["span"]["name"] == span_id)
+            .filter(|span| span["span"]["name"] == span_name)
             .collect()
     };
     let turns = find_spans_named("gm_turn");
@@ -252,7 +253,7 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
         .map(|turn| &turn["span"]["spookery.turn_cause"])
         .collect();
     assert_eq!(causes, ["Speech", "QueuedVerb", "Speech"], "{lines}");
-    let world_times: Vec<u64> = turns
+    let start_ticks: Vec<u64> = turns
         .iter()
         .map(|turn| {
             turn["span"]["spookery.world_time"]
@@ -260,8 +261,8 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
                 .unwrap_or_else(|| panic!("{lines}"))
         })
         .collect();
-    assert_eq!(world_times[0], world_times[1], "{lines}");
-    assert!(world_times[2] > world_times[1], "{lines}");
+    assert_eq!(start_ticks[0], start_ticks[1], "{lines}");
+    assert!(start_ticks[2] > start_ticks[1], "{lines}");
     for turn in &turns {
         assert_eq!(turn["span"]["spookery.role"], "gm", "{lines}");
         assert_eq!(turn["span"]["spookery.model_call_count"], 1, "{lines}");
@@ -283,11 +284,6 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
     }
 }
 
-#[then(expr = "the AI GM exited 0 on its own")]
-fn the_gm_exited_on_its_own(world: &mut World) {
-    assert_eq!(world.exit_code, Some(0), "{}", world.stderr);
-}
-
 #[then(expr = "the collector got the gm_turn and chat spans as protobuf")]
 fn the_collector_got_the_spans(world: &mut World) {
     let collector_log = world.collector_log.as_ref().expect("a stub collector");
@@ -305,18 +301,21 @@ fn the_collector_got_the_spans(world: &mut World) {
 }
 
 #[then(
-    regex = r"^the AI GM log holds one warning (naming the OTLP endpoint|that the OTLP exporter shutdown failed)$"
+    regex = r"^the AI GM log holds one warning (naming the OTLP endpoint beside its span file|that the OTLP exporter shutdown failed)$"
 )]
 fn the_log_holds_one_warning(world: &mut World, warning: String) {
     let log = fs::read_to_string(find_ai_gm_file(world, ".log"))
         .unwrap_or_else(|err| panic!("read log: {err}"));
     let warnings: Vec<&str> = log.lines().filter(|line| line.contains(" WARN ")).collect();
     assert_eq!(warnings.len(), 1, "{log}");
-    let text = match warning.as_str() {
-        "naming the OTLP endpoint" => "OTEL_EXPORTER_OTLP_ENDPOINT",
+    let expected_text = match warning.as_str() {
+        "naming the OTLP endpoint beside its span file" => "OTEL_EXPORTER_OTLP_ENDPOINT",
         _ => "OTLP exporter shutdown failed",
     };
-    assert!(warnings[0].contains(text), "{log}");
+    assert!(warnings[0].contains(expected_text), "{log}");
+    if warning.ends_with("beside its span file") {
+        find_ai_gm_file(world, ".spans.jsonl");
+    }
 }
 
 /// The AI GM's one file under `logs/` whose name ends in `suffix`.
@@ -327,9 +326,7 @@ fn find_ai_gm_file(world: &World, suffix: &str) -> PathBuf {
         .map(|entry| entry.unwrap().path())
         .filter(|path| {
             let file_name = path.file_name().unwrap().to_string_lossy();
-            file_name.starts_with("ai-gm-")
-                && file_name.ends_with(suffix)
-                && (suffix != ".log" || !file_name.ends_with(".spans.jsonl"))
+            file_name.starts_with("ai-gm-") && file_name.ends_with(suffix)
         })
         .collect();
     assert_eq!(paths.len(), 1, "{paths:?}");

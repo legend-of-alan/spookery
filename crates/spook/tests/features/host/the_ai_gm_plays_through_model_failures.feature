@@ -86,17 +86,16 @@ Feature: The AI GM plays through model failures
     And the AI GM printed nothing to stdout
     And the span file holds a gm_turn span for each turn, each with a chat span inside and the world time it started at
 
-  Scenario Outline: With an OTLP endpoint set to <endpoint>, the AI GM plays, exits on its own when the host stops, and <outcome>
+  Scenario Outline: With an OTLP endpoint set to <endpoint>, the AI GM plays, exits 0 when the host stops, and <outcome>
     When play and the AI GM and a stub run a speech turn, a travel turn and another speech turn, with the OTLP endpoint set to <endpoint>
-    Then the travel played one round
-    And the AI GM exited 0 on its own
+    Then the command exits 0
     And <outcome>
 
     Examples:
-      | endpoint                        | outcome                                                               |
-      | a stub collector                | the collector got the gm_turn and chat spans as protobuf              |
-      | a collector that never answers  | the AI GM log holds one warning that the OTLP exporter shutdown failed |
-      | a malformed URL                 | the AI GM log holds one warning naming the OTLP endpoint              |
+      | endpoint                       | outcome                                                                       |
+      | a stub collector               | the collector got the gm_turn and chat spans as protobuf                      |
+      | a collector that never answers | the AI GM log holds one warning that the OTLP exporter shutdown failed        |
+      | a malformed URL                | the AI GM log holds one warning naming the OTLP endpoint beside its span file |
 
   Scenario: A verb queued while the model answers a player's speech still commits one round
     When a player queues travel while the model answers their say

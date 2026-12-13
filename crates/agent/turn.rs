@@ -90,13 +90,13 @@ pub(crate) async fn play<M: Model, Conn: Connection>(
         spookery.model_call_count = tracing::field::Empty,
     );
     async {
-        let started = std::time::Instant::now();
+        let start = std::time::Instant::now();
         *agent.turn() = turn;
         let mut session = Session::new_from_task(String::new(), MODEL_CALL);
         graph.execute_session(&mut session).await?;
         let model_call_count: usize = session.context.get(MODEL_CALL_COUNT).unwrap_or_default();
         span.record("spookery.model_call_count", model_call_count);
-        tracing::info!(elapsed_ms = started.elapsed().as_millis(), "GM turn ended");
+        tracing::info!(elapsed_ms = start.elapsed().as_millis(), "GM turn ended");
         Ok(())
     }
     .instrument(span.clone())
