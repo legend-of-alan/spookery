@@ -3187,6 +3187,7 @@ version = "0.0.0"
 dependencies = [
  "blake2",
  "chrono",
+ "clap",
  "cucumber",
  "flate2",
  "proptest",
