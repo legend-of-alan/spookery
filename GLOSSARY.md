@@ -84,6 +84,14 @@ _Avoid_: table
 **Instance**:
 A **session**'s world and the **defs** the world is read against.
 
+**Campaign**:
+One world's play, from its first **save** until that save is removed. It lasts across every **session** and host restart.
+_Avoid_: save (a **save** is the live world file)
+
+**Campaign memory**:
+What the model GM keeps from earlier rounds of one **campaign**, in files the engine never reads. It is not the journal or the session tape, which hold what happened in play.
+_Avoid_: session memory (a **session** ends when its pack closes)
+
 **Rollback**:
 What a world needs from its live state to run a round and undo it: the entity id and kind types, the report type, the **WorldAccess** key, Progress, and the undo histories. The `Save` type is the game's, not the rollback's.
 
@@ -238,8 +246,16 @@ _Avoid_: validate, checker
 One **check** that a pack's files must pass.
 
 **Eval**:
-Resolve live values, then compute or judge a pack's expression or **cond**, as in `roll_number` and `eval_all`.
+Resolve live values, then compute or judge a pack's expression or **cond**, as in `roll_number` and `eval_all`. An **agent eval** is a different concept.
 _Avoid_: evaluate
+
+**Agent eval**:
+Play frozen **cases** through a model agent, such as the model GM, and score what it did, so one agent setup can be compared with another. It is not an **eval**.
+_Avoid_: GM eval (agent evals cover more than the GM)
+
+**Case**:
+One frozen situation that an **agent eval** plays: a world to start from, what the players say, and what the GM must get right.
+_Avoid_: scenario (a scenario is a feature scenario under `crates/*/tests/features`)
 
 **Verification**:
 Replaying the journal against the **save** and its **checkpoints**, and playing its recorded rounds again under the pack files to compare them with the journal. Its verb is verify, as in `spook verify`.
