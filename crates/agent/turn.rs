@@ -29,8 +29,6 @@ pub(crate) const DONE: &str = "done";
 #[derive(Default)]
 pub(crate) struct Turn {
     pub(crate) conversation: Vec<model::Message>,
-    /// The world time the client last read when the turn started.
-    pub(crate) world_time: u64,
 }
 
 impl Turn {
@@ -88,7 +86,7 @@ pub(crate) async fn play<M: Model, Conn: Connection>(
         "gm_turn",
         spookery.role = "gm",
         spookery.turn_cause = ?cause,
-        spookery.world_time = turn.world_time,
+        spookery.world_time = agent.state().world_time_ticks,
         spookery.model_call_count = tracing::field::Empty,
     );
     async {

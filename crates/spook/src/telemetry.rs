@@ -9,40 +9,16 @@ use tracing_subscriber::layer::{Layered, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{fmt, EnvFilter, Layer, Registry};
 
-/// What every layer sits on: the registry under the one `RUST_LOG` filter.
-type Filtered = Layered<EnvFilter, Registry>;
-type BoxedLayer = Box<dyn Layer<Filtered> + Send + Sync>;
-
-/// The longest the last OTLP batch may hold up the exit.
-#[cfg(feature = "client")]
-const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// Sends the last OTLP batch and shuts the exporter down when dropped. Holds nothing when no
-/// exporter runs.
-#[derive(Default)]
-pub(crate) struct Flush {
-    #[cfg(feature = "client")]
-    provider: Option<opentelemetry_sdk::trace::SdkTracerProvider>,
-}
-
-#[cfg(feature = "client")]
-impl Drop for Flush {
-    fn drop(&mut self) {
-        if let Some(provider) = &self.provider {
-            if let Err(error) = provider.shutdown_with_timeout(FLUSH_TIMEOUT) {
-                tracing::warn!(%error, "OTLP exporter shutdown failed");
-            }
-        }
-    }
-}
+/// A layer on the registry under the one `RUST_LOG` filter.
+type BoxedLayer = Box<dyn Layer<Layered<EnvFilter, Registry>> + Send + Sync>;
 
 /// Installs the subscriber. With a `command_id`, logs go to a new
 /// `logs/<command_id>-<time>-<pid>.log`, whose path this returns, and otherwise to stderr.
-/// `has_spans` adds a `.spans.jsonl` file beside the log, one JSON line per closed span, and
-/// the OTLP exporter when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. An exporter that cannot start
-/// logs one warning. `default_directives` stand in for an unset or empty `RUST_LOG`, and a
-/// `RUST_LOG` whose directives are all invalid logs warnings.
-pub(crate) fn start(
+/// With a `command_id`, `has_spans` adds a `.spans.jsonl` file beside the log, one JSON line
+/// per closed span, and the OTLP exporter when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. An
+/// exporter that cannot start logs one warning. `default_directives` stand in for an unset or
+/// empty `RUST_LOG`, and a `RUST_LOG` whose directives are all invalid logs warnings.
+pub(crate) fn init(
     command_id: Option<&str>,
     default_directives: &str,
     has_spans: bool,
@@ -54,10 +30,9 @@ pub(crate) fn start(
         .with_default_directive(tracing_subscriber::filter::LevelFilter::WARN.into())
         .parse_lossy(directives.as_deref().unwrap_or(default_directives));
     let Some(command_id) = command_id else {
-        let log_layer = fmt::layer().with_writer(std::io::stderr).boxed();
         tracing_subscriber::registry()
             .with(filter)
-            .with(log_layer)
+            .with(fmt::layer().with_writer(std::io::stderr))
             .init();
         return Ok((None, Flush::default()));
     };
@@ -100,6 +75,7 @@ pub(crate) fn start(
     Ok((Some(log_path), flush))
 }
 
+/// Opens `path` to append to, creating it when missing.
 fn open_append(path: &Path) -> Result<fs::File, String> {
     fs::OpenOptions::new()
         .create(true)
@@ -108,8 +84,32 @@ fn open_append(path: &Path) -> Result<fs::File, String> {
         .map_err(|err| format!("{}: {err}", path.display()))
 }
 
-/// The OTLP layer over HTTP and protobuf, with its `Flush`, when `OTEL_EXPORTER_OTLP_ENDPOINT`
-/// is set and not empty. The standard `OTEL_*` variables set the endpoint, headers and timeouts.
+/// The longest the last OTLP batch may hold up the exit.
+#[cfg(feature = "client")]
+const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Sends the last OTLP batch and shuts the exporter down when dropped. Holds nothing when no
+/// exporter runs.
+#[derive(Default)]
+pub(crate) struct Flush {
+    #[cfg(feature = "client")]
+    provider: Option<opentelemetry_sdk::trace::SdkTracerProvider>,
+}
+
+#[cfg(feature = "client")]
+impl Drop for Flush {
+    fn drop(&mut self) {
+        if let Some(provider) = &self.provider {
+            if let Err(error) = provider.shutdown_with_timeout(FLUSH_TIMEOUT) {
+                tracing::warn!(%error, "OTLP exporter shutdown failed");
+            }
+        }
+    }
+}
+
+/// Builds the OTLP layer over HTTP and protobuf, with its `Flush`, when
+/// `OTEL_EXPORTER_OTLP_ENDPOINT` is set and not empty. The standard `OTEL_*` variables set the
+/// endpoint, headers and timeouts.
 #[cfg(feature = "client")]
 fn build_otlp_layer() -> Result<Option<(BoxedLayer, Flush)>, String> {
     use opentelemetry::trace::TracerProvider as _;
@@ -139,7 +139,7 @@ fn build_otlp_layer() -> Result<Option<(BoxedLayer, Flush)>, String> {
     )))
 }
 
-/// The host-only build has no OTLP exporter.
+/// Returns no OTLP layer, because the host-only build has no exporter.
 #[cfg(not(feature = "client"))]
 fn build_otlp_layer() -> Result<Option<(BoxedLayer, Flush)>, String> {
     Ok(None)

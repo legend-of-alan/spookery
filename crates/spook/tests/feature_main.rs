@@ -60,12 +60,10 @@ pub struct World {
     pub model_posts: Vec<String>,
     /// What the AI GM process printed to stdout.
     pub ai_gm_stdout: String,
-    /// The pid of the `spook ai-gm` child, which names its files under `logs/`.
-    pub ai_gm_pid: u32,
-    /// How long the `spook ai-gm` child took to exit once the host stopped.
-    pub ai_gm_exit_after_stop: std::time::Duration,
+    /// The directory the `spook ai-gm` child ran in, where it writes its `logs/`.
+    pub ai_gm_dir: PathBuf,
     /// The requests a stub OTLP collector got, in order.
-    pub(crate) collector_log: Option<std::sync::Arc<std::sync::Mutex<scripted_gm::StubLog>>>,
+    pub collector_log: Option<std::sync::Arc<std::sync::Mutex<scripted_gm::StubLog>>>,
     /// Each pack file's path and bytes, read before a command ran.
     pub pack_files_before: Vec<(PathBuf, Vec<u8>)>,
     /// The exit code of the last command.

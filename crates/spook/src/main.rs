@@ -198,7 +198,7 @@ fn render_round_outside_journal(round_index: u64) -> String {
 async fn dispatch(cli: Cli) -> Result<(), String> {
     let addr = parse_loopback(&cli.addr)?;
     #[cfg_attr(not(feature = "host"), expect(unused_variables))]
-    let (log_path, _flush) = start_telemetry(&cli.command)?;
+    let (log_path, _flush) = init_telemetry(&cli.command)?;
     match cli.command {
         #[cfg(feature = "host")]
         Command::Run {
@@ -429,7 +429,7 @@ fn refuse_dir_inside_pack(pack: &Path, dir: &Path) -> Result<(), String> {
 /// Installs the subscriber for `command`. `spook run`, `spook ai-gm` and `spook play` in its
 /// window log to a new file under `logs/`, whose path this returns, and `spook ai-gm` writes
 /// its spans beside it. Every other command logs to stderr.
-fn start_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Flush), String> {
+fn init_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Flush), String> {
     let (command_id, default_directives, has_spans) = match command {
         #[cfg(feature = "host")]
         Command::Run { .. } => (Some("run"), "warn,spook=info", false),
@@ -441,7 +441,7 @@ fn start_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Flu
         }
         _ => (None, "warn", false),
     };
-    telemetry::start(command_id, default_directives, has_spans)
+    telemetry::init(command_id, default_directives, has_spans)
 }
 
 /// Whether `spook play` opens its window: at a terminal, without `--raw` or `--plain`.

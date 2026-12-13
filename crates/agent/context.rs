@@ -49,7 +49,7 @@ pub(crate) struct ClientState {
     /// The recent tape every observation shows.
     tape_lines: Vec<TapeLine>,
     /// The world time, as of the last status or round read.
-    world_time: u64,
+    pub(crate) world_time_ticks: u64,
 }
 
 impl ClientState {
@@ -57,7 +57,7 @@ impl ClientState {
     /// and the queue, which starts a turn when a verb already waits.
     pub(crate) fn init(&mut self, status: HostStatus) {
         self.pack = status.pack;
-        self.world_time = status.world_time;
+        self.world_time_ticks = status.world_time;
         self.actors_present = status.presence.actors_present;
         self.queued_verbs = status.queued;
         self.add_queued_verb_cause(VecDeque::push_front);
@@ -92,7 +92,7 @@ impl ClientState {
                 self.add_queued_verb_cause(VecDeque::push_back);
             }
             HostPayload::Round { world_time, .. } => {
-                self.world_time = *world_time;
+                self.world_time_ticks = *world_time;
                 self.queued_verbs.clear();
                 self.causes.retain(|cause| *cause != TurnCause::QueuedVerb);
             }
@@ -135,11 +135,7 @@ impl ClientState {
             },
             model::Message::User { content: prompt },
         ];
-        let turn = Turn {
-            conversation,
-            world_time: self.world_time,
-        };
-        Some((cause, turn))
+        Some((cause, Turn { conversation }))
     }
 
     /// `GM_INSTRUCTIONS`, then the pack's `gm_notes` after a blank line when it has one.

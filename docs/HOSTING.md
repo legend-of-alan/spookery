@@ -129,7 +129,7 @@ SPOOK_GM_KEY=ollama SPOOK_GM_URL=http://127.0.0.1:11434/v1 SPOOK_GM_MODEL=qwen2.
 
 If the provider refuses a call, stderr shows `model call returned <status>: <text>`. The text is the provider's error on one line, cut to 200 characters, with your key replaced by `[key]`.
 
-Each model call is one line in the `spook ai-gm` log file: the try count, the time it took and the tool call count, after its `chat` span's fields, which name the model and, when the reply has them, its token counts. The `.spans.jsonl` file beside the log holds the same `chat` spans inside their `gm_turn` spans, one JSON line each. Those files are where spend data collects, with no setting to change. To send the spans to an OpenTelemetry viewer, set `OTEL_EXPORTER_OTLP_ENDPOINT`, for example to `http://localhost:4318` ([Spans](STYLE-GUIDE.md#logs-and-output)).
+Each model call is one `info` line in the `spook ai-gm` log file: the try count, the time it took and the tool call count, after the fields of its `gm_turn` and `chat` spans, which name the turn's cause, the model and, when the reply has them, its token counts. The `.spans.jsonl` file beside the log holds the same `chat` spans inside their `gm_turn` spans, one JSON line each. Those files are where spend data collects, with no setting to change. To send the spans to an OpenTelemetry viewer, set `OTEL_EXPORTER_OTLP_ENDPOINT`, for example to `http://localhost:4318` ([Spans](STYLE-GUIDE.md#logs-and-output)).
 
 `crates/spook/tests/integration/live_round.rs` plays one real round against whatever those variables point at. It's ignored by default. CI runs it as described in [Live AI CI](../CONTRIBUTING.md#live-ai-ci).
 
