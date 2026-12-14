@@ -87,7 +87,7 @@ Feature: The GM terminal runs a session
       You are in Mira's Rooms.
 
       Notes:
-      The lamp-oil ledger is short.
+      Sweep the floor before closing.
 
       Meters:
       Health: 8/16

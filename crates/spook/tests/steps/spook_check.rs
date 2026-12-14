@@ -759,7 +759,7 @@ fn break_pack(pack: &Path, breakage: &str) {
         ),
         "a start note listed twice" => support::append(
             &pack.join("world/world.yaml"),
-            "  - id: note_ledger_short\n    to: [mira]\n    text: Again.\n",
+            "  - id: note_closing_chore\n    to: [mira]\n    text: Again.\n",
         ),
         other => panic!("unknown breakage {other}"),
     }
