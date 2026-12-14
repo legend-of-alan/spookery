@@ -45,4 +45,4 @@ rules:
           add: 4
           max: 8
 ---
-Mira keeps the shop neat and the tin out of sight.
+Mira keeps the shop neat and the shelves stocked.

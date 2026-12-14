@@ -1,6 +1,6 @@
 schema: save
 world: docks-001
-pack_rev: blake2s:e97a6a251ece286653c1be6031175fa9737f362ae9f49f656f4ba8767088590d
+pack_rev: blake2s:deb05343ba23df83363a359940146b8cb9dd3f5637043b6a512ce495dc0fd236
 rules_rev: 40
 state_rev: 0
 round_index: 0
@@ -178,7 +178,7 @@ modifiers: {}
 flags: {}
 notes:
   world:
-    note_ledger_short:
+    note_closing_chore:
       to:
         - mira
-      text: The lamp-oil ledger is short.
+      text: Sweep the floor before closing.
