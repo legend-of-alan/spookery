@@ -219,7 +219,7 @@ fn wrens_pick_is_refused(world: &mut World, reason: String) {
 }
 
 #[then(expr = "the next round plays and spook verify passes")]
-fn the_next_roundss_and_verify_passes(world: &mut World) {
+fn the_next_round_plays_and_verify_passes(world: &mut World) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
@@ -231,10 +231,7 @@ fn the_next_roundss_and_verify_passes(world: &mut World) {
             || panic!("the GM chose the id"),
         )
         .unwrap_or_else(|code| panic!("queue: {code}"));
-    session
-        .commit_round(&spookery_engine::Presence::default())
-        .unwrap_or_else(|err| panic!("commit: {err}"));
-    assert_eq!(session.world().round_index, 2);
+    spookery_engine::testing::commit_round(&mut session, 2);
     drop(session);
     spookery_engine::verification::journal::run(pack, None)
         .unwrap_or_else(|err| panic!("verify: {err}"));
@@ -451,7 +448,7 @@ pub(crate) fn count_lamp_oil(ecs_world: &engine::ecs::World<engine::Save>) -> u3
     *items.get("lamp_oil").expect("lamp_oil missing")
 }
 
-/// The GM queues `intents`, then one round plays with a player present as each of
+/// The GM queues `intents`, then one round commits with a player present as each of
 /// `present_actor_ids`.
 pub(crate) fn run_queued(
     pack: &Path,

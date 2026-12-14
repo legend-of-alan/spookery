@@ -18,7 +18,7 @@ use crate::storage::save;
 use crate::storage::save::diff::{self, Rows};
 use crate::Reason;
 
-/// The line a session has not committed yet: the rounds played since the last line, the rows they
+/// The line a session has not committed yet: the rounds committed since the last line, the rows they
 /// changed, and the save's header and `state_rev` where the line starts.
 pub(crate) struct Pending {
     state_rev_before: u64,
@@ -49,7 +49,7 @@ impl Pending {
         &self.rounds
     }
 
-    /// Bump `world`'s `state_rev` and add `round`, which `world` has just played, with the hash of
+    /// Bump `world`'s `state_rev` and add `round`, which `world` has just run, with the hash of
     /// what it showed, its memory lines among it, and the rows it changed. The line keeps the hash,
     /// not the outputs. It reads the stores' histories, so call it before `accept`.
     pub(crate) fn push(
@@ -80,7 +80,7 @@ impl Pending {
         }
     }
 
-    /// The line for `save`, which has played every round of it, and the header the next line
+    /// The line for `save`, which has run every round of it, and the header the next line
     /// starts from. The line is not stamped with a hash.
     pub(crate) fn build_change(&self, save: &Save) -> Result<(Change, Rows), Reason> {
         let (diff, header) = diff::build(save, &self.changed_row_keys, &self.header)?;

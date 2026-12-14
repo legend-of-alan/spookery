@@ -147,7 +147,7 @@ enum Command {
         #[arg(value_name = "TO")]
         to: Option<u64>,
     },
-    /// Play frozen cases through the model GM and keep what it saw and said.
+    /// Run frozen cases through the model GM and keep what it saw and said.
     #[cfg(feature = "agent-eval")]
     #[command(name = "agent-eval", subcommand)]
     AgentEval(AgentEvalCommand),
@@ -163,7 +163,7 @@ enum Command {
 #[cfg(feature = "agent-eval")]
 #[derive(Subcommand)]
 enum AgentEvalCommand {
-    /// Play each case's players' lines through the model GM, and write each trial's transcript
+    /// Run each case's players' lines through the model GM, and write each trial's transcript
     /// and result under DIR.
     Run {
         /// Case folders, each with `case.json` and `seats.jsonl`. They are only read.
@@ -172,7 +172,7 @@ enum AgentEvalCommand {
         /// Out folder to write each trial's folder into.
         #[arg(long = "out", value_name = "DIR")]
         out_dir: PathBuf,
-        /// How many times to play each case.
+        /// How many times to run each case.
         #[arg(long = "trials", value_name = "N", default_value = "3")]
         trial_count: std::num::NonZeroU32,
         /// The longest one trial may take before it ends as timed_out.

@@ -12,7 +12,7 @@ use spookery_engine::{component, entity, loader, Meter, Note, Presence};
 use super::host;
 use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{
-    build_intent, commit_round, edit_save_and_presence, list_seen, set_position, set_present,
+    build_intent, commit_intents, edit_save_and_presence, list_seen, set_position, set_present,
     CommittedRound,
 };
 use crate::support::{self, copy_pack};
@@ -80,15 +80,15 @@ fn build_mira_id() -> entity::Id {
 pub(crate) fn migrate_and_commit(world: &mut World, intents: Vec<spookery::protocol::QueueArgs>) {
     let pack = world.pack.clone().unwrap();
     support::match_or_migrate_save(&pack);
-    let played = commit_round(world, &pack, intents);
-    keep(world, played);
+    let committed = commit_intents(world, &pack, intents);
+    keep(world, committed);
 }
 
 /// Add a round's change keys and texts to what the GM and each viewer have seen so far.
-fn keep(world: &mut World, played: CommittedRound) {
-    world.summary.extend(played.changed_keys);
-    world.seen.extend(played.seen);
-    world.shown_texts.extend(played.shown_texts);
+fn keep(world: &mut World, committed: CommittedRound) {
+    world.summary.extend(committed.changed_keys);
+    world.seen.extend(committed.seen);
+    world.shown_texts.extend(committed.shown_texts);
 }
 
 pub(crate) async fn run_check(world: &mut World) {
@@ -358,8 +358,8 @@ fn both_rules_run_three_rounds(world: &mut World) {
     support::match_or_migrate_save(&pack);
     for round in 1..=3 {
         let take = build_intent(&format!("take-{round}"), "rowan", "take", Some("lamp_oil"));
-        let played = commit_round(world, &pack, vec![take]);
-        keep(world, played);
+        let committed = commit_intents(world, &pack, vec![take]);
+        keep(world, committed);
     }
 }
 

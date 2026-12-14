@@ -84,7 +84,7 @@ pub(crate) fn flatten(bundles: Vec<(String, Vec<line::Line>)>) -> Vec<line::Line
     bundles.into_iter().flat_map(|(_, lines)| lines).collect()
 }
 
-/// Whether the pack has played a round, by the latest checkpoint, the open bundle's lines after
+/// Whether the pack has committed a round, by the latest checkpoint, the open bundle's lines after
 /// it and the save's `round_index`. The save alone answers when the journal was deleted. A journal
 /// that cannot be read is an error even when the save answers.
 pub(crate) fn has_round(pack: &Path, round_index: u64) -> Result<bool, journal::Error> {

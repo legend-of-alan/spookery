@@ -158,7 +158,7 @@ fn the_shop_opens_in_the_morning(world: &mut World) {
 }
 
 #[when(expr = "an empty round plays")]
-fn an_empty_roundss(world: &mut World) {
+fn an_empty_round_plays(world: &mut World) {
     commit_empty_round(world.pack());
 }
 
@@ -271,7 +271,7 @@ fn the_gm_intent_is_not_queued(world: &mut World) {
 }
 
 #[when(expr = "the round plays")]
-fn the_roundss(world: &mut World) {
+fn the_round_plays(world: &mut World) {
     let mut session = world.writer.take().expect("a writer").session;
     let output = session
         .commit_round(&build_rowan_presence())

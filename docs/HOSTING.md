@@ -131,7 +131,7 @@ If the provider refuses a call, stderr shows `model call returned <status>: <tex
 
 Each model call is one `info` line in the `spook ai-gm` log file: the try count, the time it took and the tool call count, after the fields of its `gm_turn` and `chat` spans, which name the turn's cause, the model and, when the reply has them, its token counts. The `.spans.jsonl` file beside the log holds the same `chat` spans inside their `gm_turn` spans, one JSON line each. Those files are where spend data collects, with no setting to change. To send the spans to an OpenTelemetry viewer, set `OTEL_EXPORTER_OTLP_ENDPOINT`, for example to `http://localhost:4318`, and use `https://` for a collector on another machine ([Spans](STYLE-GUIDE.md#logs-and-output)).
 
-`crates/spook/tests/integration/live_round.rs` plays one real round against whatever those variables point at. It's ignored by default. CI runs it as described in [Live AI CI](../CONTRIBUTING.md#live-ai-ci).
+`crates/spook/tests/integration/live_round.rs` runs one real round against whatever those variables point at. It's ignored by default. CI runs it as described in [Live AI CI](../CONTRIBUTING.md#live-ai-ci).
 
 ### Human GM
 

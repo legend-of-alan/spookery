@@ -31,7 +31,7 @@ pub struct Outcome {
     pub checkpoint_committed: bool,
 }
 
-/// Commit the round `world` has just played, as `round`, to the pack at `root` under
+/// Commit the round `world` has just run, as `round`, to the pack at `root` under
 /// `write_guard`: add it to `pending`, then commit `pending`'s line when it holds `commit_every`
 /// rounds or a checkpoint is due, and end that checkpoint, trimming whole bundles while at least
 /// the last `trim_after` rounds stay, when it is set. An `Err` takes the round off `pending`
@@ -90,7 +90,7 @@ pub(crate) fn commit_pending(
     Ok(())
 }
 
-/// Commit `pending`'s line for `world`, which has played every round of it, then, when
+/// Commit `pending`'s line for `world`, which has run every round of it, then, when
 /// `checkpoint` is set, a checkpoint of `world` and its save, then a trim of whole bundles while at
 /// least the last `trim_after` rounds stay, when that is set. Returns the bundle the line went to.
 /// `pending` starts the next line only once the line is appended.

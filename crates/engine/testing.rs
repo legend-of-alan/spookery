@@ -378,11 +378,22 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .unwrap_or_else(|err| panic!("startup::resume {}: {err}", pack.display()))
 }
 
-/// Commit one round with no player in the session.
+/// Commit one round with no player in the session. A failure names the pack's check diagnostics.
 pub fn commit_empty_round(pack: &Path) {
     let mut session = resume(pack);
-    let committed = session.commit_round(&Presence::default());
-    committed.unwrap_or_else(|err| panic!("round {}: {err}", pack.display()));
+    session
+        .commit_round(&Presence::default())
+        .unwrap_or_else(|err| {
+            let diagnostics: Vec<String> = crate::check::run(pack)
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            panic!(
+                "round {}: {err}\n{}",
+                pack.display(),
+                diagnostics.join("\n")
+            )
+        });
 }
 
 /// Commit one round on `session`, with no player in the session, as round `round_index`.

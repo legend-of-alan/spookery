@@ -326,10 +326,10 @@ fn rowans_marks_at_mira_are_played(world: &mut World) {
 
 /// The flags Mira holds after the mark with the given rule shape and success_at.
 fn find_mira_flags(world: &World, outcome_lists: bool, success_at: i64) -> &[String] {
-    let play = (world.mark_rounds.iter())
-        .find(|play| play.outcome_lists == outcome_lists && play.success_at == success_at);
-    let play = play.unwrap_or_else(|| panic!("no such mark: {:?}", world.mark_rounds));
-    &play.mira_flags
+    let mark = (world.mark_rounds.iter())
+        .find(|mark| mark.outcome_lists == outcome_lists && mark.success_at == success_at);
+    let mark = mark.unwrap_or_else(|| panic!("no such mark: {:?}", world.mark_rounds));
+    &mark.mira_flags
 }
 
 #[then(expr = "with a do: list, Mira is flagged {word} at success_at {int} and at {int}")]
@@ -365,7 +365,7 @@ fn the_outcome_lists_flag_mira(
 
 #[then(expr = "each mark's round ends at world_time {int}")]
 fn each_marks_round_ends_at(world: &mut World, world_time: u64) {
-    for play in &world.mark_rounds {
-        assert_eq!(play.world_time, world_time, "{play:?}");
+    for mark in &world.mark_rounds {
+        assert_eq!(mark.world_time, world_time, "{mark:?}");
     }
 }

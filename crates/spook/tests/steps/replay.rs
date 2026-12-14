@@ -56,10 +56,8 @@ async fn the_operator_runs_verify_from_that_copy(world: &mut World) {
 fn a_docks_session_that_has_played_n_rounds(world: &mut World, count: usize) {
     let pack = crate::support::copy_pack("docks", "played");
     let mut session = spookery_engine::testing::resume(&pack);
-    for _ in 0..count {
-        session
-            .commit_round(&spookery_engine::Presence::default())
-            .unwrap_or_else(|err| panic!("round: {err}"));
+    for round_index in 1..=count as u64 {
+        spookery_engine::testing::commit_round(&mut session, round_index);
     }
     world.pack = Some(pack);
 }

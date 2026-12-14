@@ -1,4 +1,4 @@
-//! A scripted model and the AI GM that plays with it, run in this process on a paused clock.
+//! A scripted model and the AI GM that runs on it, run in this process on a paused clock.
 
 use std::collections::VecDeque;
 use std::io::Write;

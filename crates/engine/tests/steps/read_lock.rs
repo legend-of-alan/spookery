@@ -28,15 +28,14 @@ fn find_writer(world: &World) -> &spookery_engine::Session {
         .session
 }
 
-fn commit_round(world: &mut World) {
+fn commit_writer_round(world: &mut World) {
     let session = &mut world
         .writer
         .as_mut()
         .expect("no writer holds the pack")
         .session;
-    session
-        .commit_round(&spookery_engine::Presence::default())
-        .unwrap_or_else(|err| panic!("commit: {err}"));
+    let round_index = session.world().round_index + 1;
+    spookery_engine::testing::commit_round(session, round_index);
 }
 
 fn peek_digest(pack: &Path) -> Result<String, String> {
@@ -117,7 +116,7 @@ fn reader_reads_mid_append(world: &mut World, reader: String) {
     let before = journal::find_open_bundle(&pack)
         .map(|path| fs::read(path).unwrap().len())
         .unwrap_or(0);
-    commit_round(world);
+    commit_writer_round(world);
     let bundle = journal::find_open_bundle(&pack).expect("the round is in an open bundle");
     let full = fs::read(&bundle).unwrap();
     let torn = &full[..before + (full.len() - before) / 2];
@@ -136,7 +135,7 @@ fn reader_reads_mid_checkpoint(world: &mut World, reader: String) {
     let pack = world.pack().to_path_buf();
     let save = pack.join("state/save.yaml");
     let before = fs::read(&save).unwrap();
-    commit_round(world);
+    commit_writer_round(world);
     let snap = pack.join(format!(
         "state/checkpoints/{}.yaml",
         find_writer(world).world().state_rev

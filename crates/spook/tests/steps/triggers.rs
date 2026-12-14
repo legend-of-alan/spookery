@@ -25,7 +25,7 @@ fn nell_travels_via_door(world: &mut World) {
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
-    commit_queued(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-door", "nell", "travel", Some("door"))],
@@ -36,7 +36,7 @@ fn nell_travels_via_door(world: &mut World) {
 #[when(expr = "wren teleports into docks_shop by an author rule")]
 fn wren_teleports_into_the_shop(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    commit_queued(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("wren-blink", "wren", "blink", None)],
@@ -52,7 +52,7 @@ fn briar_has_hp_and_a_downed_rule(world: &mut World, hp: i64, crosses: String) {
 #[when(expr = "an attack removes 4 hp")]
 fn an_attack_removes_4_hp(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    commit_queued(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("hit-briar", "rowan", "hit", Some("briar"))],
@@ -62,7 +62,7 @@ fn an_attack_removes_4_hp(world: &mut World) {
 #[when(expr = "another round passes")]
 fn another_round_passes(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    commit_queued(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nick-briar", "rowan", "nick", Some("briar"))],
@@ -112,7 +112,7 @@ rules:
             .unwrap();
         support::put_meter(now, &entity::Id::World, "tide", 0);
     });
-    commit_queued(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-rooms", "nell", "travel", Some("rooms"))],
@@ -203,7 +203,7 @@ async fn check_warns_of_a_cycle_and_the_round_stops(world: &mut World) {
 
 fn a_round_stops_at_depth_4(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    let (now, _reports) = commit_queued(
+    let (now, _reports) = commit_for_reports(
         world,
         &pack,
         vec![build_intent("raise-sun", "nell", "raise", None)],
@@ -281,7 +281,7 @@ The ground gives.
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
-    let (_now, rolls) = commit_queued(
+    let (_now, rolls) = commit_for_reports(
         world,
         &pack,
         vec![build_intent(
@@ -323,14 +323,14 @@ fn nell_travels_and_the_bell_rings(world: &mut World) {
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
-    let played = commit_round(
+    let committed = commit_intents(
         world,
         &pack,
         vec![build_intent("nell-door", "nell", "travel", Some("door"))],
     );
-    world.summary = played.changed_keys;
-    world.seen = played.seen;
-    world.shown_texts = played.shown_texts;
+    world.summary = committed.changed_keys;
+    world.seen = committed.seen;
+    world.shown_texts = committed.shown_texts;
     world.pack = Some(pack);
 }
 
@@ -389,7 +389,7 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
 #[when(expr = "nell uncovers the trapdoor")]
 fn nell_uncovers_the_trapdoor(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    commit_queued(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-uncover", "nell", "uncover", None)],
@@ -468,7 +468,7 @@ fn rowan_and_nell_are_present(world: &mut World) {
 #[when(expr = "nell sets the tide")]
 fn nell_sets_the_tide(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    commit_queued(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-tide", "nell", "turn_tide", None)],
@@ -727,9 +727,9 @@ fn commit_and_keep_summaries(
     pack: std::path::PathBuf,
     intents: Vec<protocol::QueueArgs>,
 ) {
-    let played = commit_round(world, &pack, intents);
-    world.summary = played.changed_keys;
-    world.seen = played.seen;
+    let committed = commit_intents(world, &pack, intents);
+    world.summary = committed.changed_keys;
+    world.seen = committed.seen;
     world.pack = Some(pack);
 }
 
@@ -894,16 +894,16 @@ pub(crate) struct CommittedRound {
     pub(crate) changes: Vec<(String, Vec<ChangeView>)>,
 }
 
-fn commit_queued(
+fn commit_for_reports(
     world: &mut World,
     pack: &Path,
     intents: Vec<protocol::QueueArgs>,
 ) -> (ecs::World<Save>, Vec<engine::roll::Report>) {
-    let played = commit_round(world, pack, intents);
-    (played.now, played.reports)
+    let committed = commit_intents(world, pack, intents);
+    (committed.now, committed.reports)
 }
 
-pub(crate) fn commit_round(
+pub(crate) fn commit_intents(
     scenario: &mut World,
     pack: &Path,
     intents: Vec<protocol::QueueArgs>,
@@ -915,7 +915,7 @@ pub(crate) fn commit_round(
     }
     let output = session
         .commit_round(&presence)
-        .unwrap_or_else(|err| panic!("play: {err}"));
+        .unwrap_or_else(|err| panic!("commit: {err}"));
     let shown_texts = output
         .texts
         .into_iter()

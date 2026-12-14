@@ -22,7 +22,7 @@ fn build_presence() -> Presence {
     }
 }
 
-fn commit_round(session: &mut spookery_engine::Session) -> spookery_engine::round::Output {
+fn commit_pair_round(session: &mut spookery_engine::Session) -> spookery_engine::round::Output {
     session
         .commit_round(&build_presence())
         .unwrap_or_else(|err| panic!("round: {err}"))
@@ -174,14 +174,14 @@ fn ended(world: &mut World, verb: String) {
     assert!(flags.contains(&done), "{:?}", read_world_flags(&now));
 }
 
-/// Plays one round with the named player's `line` queued, and keeps what Rowan saw in it.
+/// Commits one round with the named player's `line` queued, and keeps what Rowan saw in it.
 #[when(regex = r#"^(Rowan|Wren|Harbormouse) plays "([^"]*)"$"#)]
 fn player_plays(world: &mut World, name: String, line: String) {
     let pack = world.pack.as_ref().unwrap();
     let actor_id = resolve_id(&load_defs(pack), &name);
     let mut session = open(pack);
     queue(&mut session, &actor_id, &line);
-    let output = commit_round(&mut session);
+    let output = commit_pair_round(&mut session);
     let rowan_seen = output
         .seen
         .into_iter()
@@ -194,14 +194,14 @@ fn rowan_plays_both(world: &mut World, first: String, second: String) {
     let mut session = open(world.pack.as_ref().unwrap());
     queue(&mut session, "rowan", &first);
     queue(&mut session, "rowan", &second);
-    commit_round(&mut session);
+    commit_pair_round(&mut session);
 }
 
 #[when(expr = "rounds pass until tick {int}")]
 fn rounds_pass_until(world: &mut World, tick: u64) {
     let mut session = open(world.pack.as_ref().unwrap());
     while session.world().world_time < tick {
-        commit_round(&mut session);
+        commit_pair_round(&mut session);
     }
     assert_eq!(session.world().world_time, tick);
 }
@@ -293,7 +293,7 @@ fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
     {
         Err(refusal) => refusal.code,
         Ok(_) => {
-            let output = commit_round(&mut session);
+            let output = commit_pair_round(&mut session);
             let refused = output.reports.iter().find_map(|report| match report {
                 roll::Report::Refused { actor_id, refusal } if actor_id == "rowan" => {
                     Some(refusal.code)
@@ -320,7 +320,7 @@ fn the_pack_drops_the_rule(world: &mut World, rule_id: String) {
 fn rowans_line_lands(world: &mut World, line: String) {
     let mut session = open(world.pack.as_ref().unwrap());
     queue(&mut session, "rowan", &line);
-    let reports = commit_round(&mut session).reports;
+    let reports = commit_pair_round(&mut session).reports;
     let refused = (reports.iter()).any(|report| matches!(report, roll::Report::Refused { .. }));
     assert!(!refused, "{reports:?}");
 }

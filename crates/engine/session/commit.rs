@@ -1,8 +1,6 @@
 //! Commit rounds on a session: the queued round, the fast-forward after it, and the idle rounds due
 //! while no player is present.
 
-use chrono::{DateTime, SecondsFormat};
-
 use crate::game::entity::component;
 use crate::game::pack_defs::{self, entity};
 use crate::game::Presence;
@@ -10,6 +8,7 @@ use crate::round;
 use crate::round::stages::record;
 use crate::storage;
 use crate::storage::writer;
+use crate::utc;
 use crate::Reason;
 
 use super::Session;
@@ -32,8 +31,8 @@ impl Session {
         presence: &Presence,
         now_unix_secs: u64,
     ) -> Result<Vec<round::Output>, Reason> {
-        let last_round_unix_secs = parse_utc(&self.world().last_round_at).unwrap_or(0);
-        let timestamp_utc = format_utc(now_unix_secs.max(last_round_unix_secs))?;
+        let last_round_unix_secs = utc::parse(&self.world().last_round_at).unwrap_or(0);
+        let timestamp_utc = utc::format(now_unix_secs.max(last_round_unix_secs))?;
         let mut outputs = Vec::new();
         let has_queued_round = !self.queue.is_empty();
         if has_queued_round {
@@ -53,7 +52,7 @@ impl Session {
         &mut self,
         now_unix_secs: u64,
     ) -> Result<Vec<round::Output>, Reason> {
-        let last_round_unix_secs = parse_utc(&self.world().last_round_at).ok_or(Reason::Schema)?;
+        let last_round_unix_secs = utc::parse(&self.world().last_round_at).ok_or(Reason::Schema)?;
         let elapsed_secs = now_unix_secs.saturating_sub(last_round_unix_secs);
         if elapsed_secs < self.defs().world.time.round_every_real_seconds {
             return Ok(Vec::new());
@@ -64,7 +63,7 @@ impl Session {
         } else {
             count_idle_rounds(&self.defs().world.time, downtime_hours)?.max(1)
         };
-        let timestamp_utc = format_utc(now_unix_secs)?;
+        let timestamp_utc = utc::format(now_unix_secs)?;
         let nobody = Presence::default();
         (0..round_count)
             .map(|_| self.commit_round_at(&nobody, &timestamp_utc, false))
@@ -175,23 +174,4 @@ fn count_idle_rounds(time: &pack_defs::world::Time, downtime_hours: u64) -> Resu
     let rounds_by_ticks = max_idle_ticks / idle_ticks;
     let max_rounds = time.idle_catchup_max_rounds;
     Ok(rounds_by_interval.min(max_rounds).min(rounds_by_ticks))
-}
-
-/// `timestamp_utc` as Unix seconds, when it is a time at or after the epoch in exactly the form
-/// `format_utc` writes.
-fn parse_utc(timestamp_utc: &str) -> Option<u64> {
-    DateTime::parse_from_rfc3339(timestamp_utc)
-        .ok()
-        .and_then(|date_time| u64::try_from(date_time.timestamp()).ok())
-        .filter(|&secs| format_utc(secs).as_deref() == Ok(timestamp_utc))
-}
-
-/// `unix_secs` as `last_round_at` stores it: RFC 3339 with whole seconds and `Z`, such as
-/// `2026-01-01T00:00:00Z`. `OUT_OF_RANGE` when it is past the last time chrono can write.
-pub(crate) fn format_utc(unix_secs: u64) -> Result<String, Reason> {
-    let date_time = i64::try_from(unix_secs)
-        .ok()
-        .and_then(|secs| DateTime::from_timestamp(secs, 0))
-        .ok_or(Reason::OutOfRange)?;
-    Ok(date_time.to_rfc3339_opts(SecondsFormat::Secs, true))
 }
