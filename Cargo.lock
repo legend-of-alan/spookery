@@ -3224,7 +3224,9 @@ dependencies = [
  "rmcp",
  "serde_json",
  "socket2",
+ "spook",
  "spookery-agent",
+ "spookery-agent-eval",
  "spookery-client-net",
  "spookery-client-ui",
  "spookery-engine",
@@ -3246,6 +3248,22 @@ dependencies = [
  "graph-flow",
  "serde",
  "serde_json",
+ "spookery-protocol",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "spookery-agent-eval"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "spookery-agent",
+ "spookery-client-net",
+ "spookery-engine",
+ "spookery-host",
+ "spookery-model",
  "spookery-protocol",
  "tokio",
  "tracing",

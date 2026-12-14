@@ -62,6 +62,11 @@ pub struct World {
     pub ai_gm_stdout: String,
     /// The directory the `spook ai-gm` child ran in, where it writes its `logs/`.
     pub ai_gm_dir: PathBuf,
+    /// The directory `spook agent-eval run` ran in: the case folder `docks_greeting`, the
+    /// case's `pack`, the run folder `runs` and the run's `logs/`.
+    pub eval_dir: PathBuf,
+    /// The port of the model stub a scenario's agent eval plays with.
+    pub model_stub_port: u16,
     /// The requests a stub OTLP collector got, in order.
     #[allow(dead_code, reason = "only features_host runs a stub OTLP collector")]
     pub(crate) collector_log: Option<std::sync::Arc<std::sync::Mutex<scripted_gm::StubLog>>>,
@@ -162,7 +167,16 @@ impl std::fmt::Debug for World {
 
 /// The folders under `tests/features` the host program runs. The world program runs everything else there.
 const HOST: &[&str] = &[
-    "cli", "digest", "game_port", "host", "limits", "loopback", "mcp", "new", "speech",
+    "agent_eval",
+    "cli",
+    "digest",
+    "game_port",
+    "host",
+    "limits",
+    "loopback",
+    "mcp",
+    "new",
+    "speech",
 ];
 
 /// The folders and loose feature files under `tests/features` this program runs.

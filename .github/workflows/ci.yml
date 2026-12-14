@@ -72,10 +72,13 @@ jobs:
             | (.dependencies[] | select(.path) | [$n, .name, .kind // "normal", (if .optional then "optional" else "-" end), (.features | join(",") | if . == "" then "-" else . end)]),
               (.features | to_entries[] | [$n, "feature", .key, (.value | join(",") | if . == "" then "-" else . end)])
             | join(" ")' | sort) <<'EOF'
+          spook feature agent-eval host,client,dep:spookery-agent-eval
           spook feature client dep:spookery-agent,dep:spookery-client-net,dep:spookery-client-ui,dep:spookery-model,dep:opentelemetry,dep:opentelemetry_sdk,dep:opentelemetry-otlp,dep:reqwest,dep:tracing-opentelemetry
           spook feature default host,client
           spook feature host dep:spookery-engine,dep:spookery-host,dep:serde_json
+          spook spook dev - agent-eval
           spook spookery-agent normal optional -
+          spook spookery-agent-eval normal optional -
           spook spookery-client-net normal optional -
           spook spookery-client-ui normal optional -
           spook spookery-engine dev - testing
@@ -84,6 +87,12 @@ jobs:
           spook spookery-model normal optional -
           spook spookery-protocol normal - -
           spookery-agent spookery-protocol normal - -
+          spookery-agent-eval spookery-agent normal - -
+          spookery-agent-eval spookery-client-net normal - -
+          spookery-agent-eval spookery-engine normal - -
+          spookery-agent-eval spookery-host normal - -
+          spookery-agent-eval spookery-model normal - -
+          spookery-agent-eval spookery-protocol normal - -
           spookery-client-net spookery-protocol normal - -
           spookery-client-ui spookery-client-net normal - -
           spookery-client-ui spookery-protocol normal - -
@@ -135,8 +144,9 @@ jobs:
               END { exit bad }'
           done
           cargo tree -e normal -p spookery-host --locked | (! grep -E 'reqwest|tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-agent-eval --locked | (! grep -E 'tracing-subscriber|opentelemetry')
           # Only the `spook play` and `spook gm` terminals and the engine bench print. Library code hands output to a writer.
-          (! grep -rnE '\b(e?print(ln)?!|io::std(out|err)\(\))' crates/{engine,protocol,agent,host,client-net,client-ui,model} --include='*.rs' | grep -vE '^crates/(client-ui/(terminal|gm)\.rs|engine/benches/[^:]*):')
+          (! grep -rnE '\b(e?print(ln)?!|io::std(out|err)\(\))' crates/{engine,protocol,agent,agent-eval,host,client-net,client-ui,model} --include='*.rs' | grep -vE '^crates/(client-ui/(terminal|gm)\.rs|engine/benches/[^:]*):')
           # Rust source has no plain comments: only ///, //! and the rule-8 marker on an item's line or
           # the next one (docs/STYLE-GUIDE.md No plain comments).
           git ls-files -z '*.rs' | xargs -0 awk -v item_re="$item_re" 'FNR == 1 { on_item = 0 } { after_item = on_item; on_item = $0 ~ item_re }

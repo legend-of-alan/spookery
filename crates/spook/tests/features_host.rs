@@ -48,6 +48,9 @@ mod digest;
 #[path = "steps/ai_gm.rs"]
 mod ai_gm;
 
+#[path = "steps/agent_eval.rs"]
+mod agent_eval;
+
 #[path = "steps/ai_gm_loop.rs"]
 mod ai_gm_loop;
 

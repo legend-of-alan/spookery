@@ -651,7 +651,7 @@ fn build_http_model(port: u16) -> HttpModel {
 
 /// One answer from the model stub.
 #[derive(Clone, Copy)]
-enum Reply {
+pub(crate) enum Reply {
     /// Read the request and never answer.
     Hang,
     /// Answer with this HTTP status and body.
@@ -664,7 +664,7 @@ enum Reply {
 
 /// A chat-completions endpoint on a free port. Each connection gets the next reply, then
 /// the stub waits for the client to close it. When the replies run out it stops listening.
-fn start_model_stub(
+pub(crate) fn start_model_stub(
     replies: impl IntoIterator<Item = Reply, IntoIter: Send + 'static>,
 ) -> (u16, Arc<Mutex<StubLog>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|err| panic!("bind: {err}"));
@@ -736,7 +736,7 @@ async fn wait_stub(stub_log: &Mutex<StubLog>, posts: usize, close_count: usize) 
 
 /// Sets the model variables but `missing`, and clears `RUST_LOG` and every `OTEL_*` variable
 /// the tests run with.
-fn apply_model_env(command: &mut Command, missing: Option<&str>) {
+pub(crate) fn apply_model_env(command: &mut Command, missing: Option<&str>) {
     for var in std::env::vars_os().filter_map(|(var, _)| var.into_string().ok()) {
         if var == "RUST_LOG" || var.starts_with("OTEL_") {
             command.env_remove(var);

@@ -1,0 +1,25 @@
+[package]
+name = "spookery-agent-eval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+spookery-agent = { path = "../agent" }
+spookery-client-net = { path = "../client-net" }
+spookery-engine = { path = "../engine" }
+spookery-host = { path = "../host" }
+spookery-model = { path = "../model" }
+spookery-protocol = { path = "../protocol" }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true
