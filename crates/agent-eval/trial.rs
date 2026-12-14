@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use serde_json::json;
 use spookery_client_net::ws;
 use spookery_model::http_model::HttpModel;
-use spookery_protocol::{Addrs, HostPayload};
+use spookery_protocol::{Addrs, ClientMessage, HostMessage, HostPayload};
 use tokio::sync::{oneshot, Notify};
 use tokio::task::JoinSet;
 use tracing::Instrument;
@@ -23,9 +24,27 @@ use crate::case::Case;
 pub(crate) struct Trial {
     /// How the trial ended.
     pub(crate) outcome: Outcome,
-    /// Each message the GM's connection sent or read, one JSON line each in the
-    /// `crates/protocol/sessions/v14.jsonl` shape.
-    pub(crate) transcript: Vec<String>,
+    /// Each message the GM's connection sent or read, in order.
+    pub(crate) transcript: Vec<TranscriptLine>,
+}
+
+/// One message the GM's connection sent or read.
+pub(crate) enum TranscriptLine {
+    /// A command the GM sent.
+    Send(ClientMessage),
+    /// A message the GM read.
+    Get(HostMessage),
+}
+
+impl TranscriptLine {
+    /// The line as JSON in the `crates/protocol/sessions/v14.jsonl` shape.
+    pub(crate) fn to_json(&self) -> String {
+        match self {
+            TranscriptLine::Send(message) => json!({"connection": "gm", "send": message}),
+            TranscriptLine::Get(message) => json!({"connection": "gm", "get": message}),
+        }
+        .to_string()
+    }
 }
 
 /// How a trial ended, as `result.json` holds it.

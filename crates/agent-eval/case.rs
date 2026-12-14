@@ -15,6 +15,10 @@ pub(crate) struct Case {
     pub(crate) pack_dir: PathBuf,
     /// How many GM turns end a trial.
     pub(crate) gm_turn_count: NonZeroU32,
+    /// The facts the GM's speech must hold, at least one.
+    pub(crate) recall: Vec<String>,
+    /// The facts the GM's speech must not hold.
+    pub(crate) forbid: Vec<String>,
     /// The path of the case's `seats.jsonl`, named in errors about its lines.
     pub(crate) seats_path: PathBuf,
     /// The players' lines, in the order they are sent.
@@ -31,12 +35,16 @@ pub(crate) struct PlayerLine {
     pub(crate) message: ClientMessage,
 }
 
-/// `case.json` as written: the pack to start from and how many GM turns end a trial.
+/// `case.json` as written: the pack to start from, how many GM turns end a trial, and the
+/// facts the GM's speech must and must not hold.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PackAndTurnsJson {
+struct CaseJson {
     pack: PathBuf,
     gm_turns: NonZeroU32,
+    recall: Vec<String>,
+    #[serde(default)]
+    forbid: Vec<String>,
 }
 
 /// One line of `seats.jsonl` as written.
@@ -51,10 +59,12 @@ impl Case {
     /// Reads the case in `dir`. Each error names the file it is about.
     pub(crate) fn read(dir: &Path) -> Result<Self, String> {
         let case_json_path = dir.join("case.json");
-        let pack_and_turns: PackAndTurnsJson =
-            serde_json::from_str(&read_text(&case_json_path)?)
-                .map_err(|err| format!("{}: {err}", case_json_path.display()))?;
-        let pack_dir = dir.join(&pack_and_turns.pack);
+        let case_json: CaseJson = serde_json::from_str(&read_text(&case_json_path)?)
+            .map_err(|err| format!("{}: {err}", case_json_path.display()))?;
+        if case_json.recall.is_empty() {
+            return Err(format!("{}: recall is empty", case_json_path.display()));
+        }
+        let pack_dir = dir.join(&case_json.pack);
         if !pack_dir.join("state").join("save.yaml").is_file() {
             return Err(format!(
                 "{}: pack {} has no state/save.yaml",
@@ -78,7 +88,9 @@ impl Case {
         Ok(Self {
             id,
             pack_dir,
-            gm_turn_count: pack_and_turns.gm_turns,
+            gm_turn_count: case_json.gm_turns,
+            recall: case_json.recall,
+            forbid: case_json.forbid,
             seats_path,
             player_lines,
         })

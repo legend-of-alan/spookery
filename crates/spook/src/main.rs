@@ -436,8 +436,14 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             }
             let timeout = std::time::Duration::from_secs(timeout_secs.get());
             let report =
-                |case_id: &str, trial_index: u32, outcome: &spookery_agent_eval::trial::Outcome| {
+                |case_id: &str,
+                 trial_index: u32,
+                 outcome: &spookery_agent_eval::trial::Outcome,
+                 failures: &[spookery_agent_eval::check::Failure]| {
                     println!("{case_id} trial {trial_index}: {}", outcome.as_str());
+                    for failure in failures {
+                        println!("  {}: {}", failure.check.as_str(), failure.detail);
+                    }
                 };
             spookery_agent_eval::run(&case_dirs, &out_dir, trial_count, timeout, model, report)
                 .await

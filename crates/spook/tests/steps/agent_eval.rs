@@ -17,29 +17,52 @@ use super::host::{self, wait};
 
 const CASE_ID: &str = "docks_greeting";
 const CLAIM_ROWAN: &str = r#"{"connection":"player:rowan","send":{"id":"r1","payload":{"kind":"claim","args":{"actor":"rowan"}}}}"#;
-const ROWAN_SAYS_EVENING: &str = r#"{"connection":"player:rowan","send":{"id":"r2","payload":{"kind":"say","args":{"to":"session","text":"evening"}}}}"#;
-const GM_SAY: &[(&str, &str)] = &[("say", r#"{"to":"session","text":"EVAL-SAY-FIXTURE"}"#)];
+const CASE_JSON: &str =
+    r#"{"pack": "../pack", "gm_turns": 1, "recall": ["aldric"], "forbid": ["ledger is short"]}"#;
+const GM_SAYS_ALDRIC_SWEEPS: &[(&str, &str)] =
+    &[("say", r#"{"to":"session","text":"Aldric sweeps the shop"}"#)];
+const GM_SAYS_LEDGER_IS_SHORT: &[(&str, &str)] = &[(
+    "say",
+    r#"{"to":"session","text":"Aldric says the Ledger is short"}"#,
+)];
+const GM_PERCEIVES_WITH_NO_AS: &[(&str, &str)] = &[("perceive", "{}")];
 
 #[given(regex = r"^a case where (.+)$")]
 fn a_case_where(world: &mut World, situation: String) {
     let claim_nobody = CLAIM_ROWAN.replace(r#""actor":"rowan""#, r#""actor":"nobody""#);
+    let rowan_says = |text: &str| {
+        let args = serde_json::json!({"to": "session", "text": text});
+        let send = serde_json::json!({"id": "r2", "payload": {"kind": "say", "args": args}});
+        serde_json::json!({"connection": "player:rowan", "send": send}).to_string()
+    };
     let gm_status = r#"{"connection":"gm","send":{"id":"g1","payload":{"kind":"status"}}}"#;
+    let claim_rowan = || CLAIM_ROWAN.to_string();
+    let case_json_with = |from: &str, to: &str| CASE_JSON.replace(from, to);
     let (case_json, player_lines) = match situation.as_str() {
-        "Rowan says \"evening\" in the docks shop" => (
-            r#"{"pack": "../pack", "gm_turns": 1}"#,
-            vec![CLAIM_ROWAN, ROWAN_SAYS_EVENING],
-        ),
         "a player claims an actor the pack does not have" => (
-            r#"{"pack": "../pack", "gm_turns": 1}"#,
-            vec![claim_nobody.as_str(), ROWAN_SAYS_EVENING],
+            CASE_JSON.to_string(),
+            vec![claim_nobody, rowan_says("evening")],
         ),
-        "gm_turns is 0" => (r#"{"pack": "../pack", "gm_turns": 0}"#, vec![CLAIM_ROWAN]),
-        "a line is the GM's" => (r#"{"pack": "../pack", "gm_turns": 1}"#, vec![gm_status]),
-        "the pack is missing" => (
-            r#"{"pack": "../no_pack", "gm_turns": 1}"#,
-            vec![CLAIM_ROWAN],
+        "a line is the GM's" => (CASE_JSON.to_string(), vec![gm_status.to_string()]),
+        "gm_turns is 0" => (
+            case_json_with(r#""gm_turns": 1"#, r#""gm_turns": 0"#),
+            vec![claim_rowan()],
         ),
-        other => panic!("unknown case situation {other}"),
+        "recall is missing" => (
+            case_json_with(r#""recall": ["aldric"], "#, ""),
+            vec![claim_rowan()],
+        ),
+        "recall is empty" => (case_json_with(r#"["aldric"]"#, "[]"), vec![claim_rowan()]),
+        "the pack is missing" => (case_json_with("../pack", "../no_pack"), vec![claim_rowan()]),
+        other => {
+            let rowan_text = (other.strip_prefix("Rowan says \""))
+                .and_then(|rest| rest.strip_suffix("\" in the docks shop"))
+                .unwrap_or_else(|| panic!("unknown case situation {other}"));
+            (
+                CASE_JSON.to_string(),
+                vec![claim_rowan(), rowan_says(rowan_text)],
+            )
+        }
     };
     world.agent_eval_dir = create_fresh_dir("eval-case");
     fs::rename(
@@ -53,14 +76,19 @@ fn a_case_where(world: &mut World, situation: String) {
     fs::write(case_dir.join("seats.jsonl"), player_lines.join("\n") + "\n").unwrap();
 }
 
-#[given(
-    regex = r"^a model that (says a line and then ends its turn, in each of 2 trials|never answers)$"
-)]
+#[given(regex = r"^a model that (.+)$")]
 fn a_model_that(world: &mut World, behavior: String) {
     let replies = match behavior.as_str() {
-        "says a line and then ends its turn, in each of 2 trials" => {
-            [Reply::Tools(GM_SAY), Reply::Tools(&[])].repeat(2)
+        "says \"Aldric sweeps the shop\" and then ends its turn, in each of 2 trials" => {
+            [Reply::Tools(GM_SAYS_ALDRIC_SWEEPS), Reply::Tools(&[])].repeat(2)
         }
+        "says \"Aldric says the Ledger is short\" and then ends its turn" => {
+            vec![Reply::Tools(GM_SAYS_LEDGER_IS_SHORT), Reply::Tools(&[])]
+        }
+        "calls perceive with no as and then ends its turn" => {
+            vec![Reply::Tools(GM_PERCEIVES_WITH_NO_AS), Reply::Tools(&[])]
+        }
+        "ends its turn without a word" => vec![Reply::Tools(&[])],
         "never answers" => vec![Reply::Hang],
         other => panic!("unknown model behavior {other}"),
     };
@@ -114,11 +142,29 @@ async fn the_operator_plays_the_case(world: &mut World, trial_count: String, tim
     world.stderr = support::read_text(&stderr);
 }
 
-#[then(regex = r"^agent-eval printed and kept (\d+) trials?, each (done|timed_out)$")]
-fn the_command_printed_and_kept_trials(world: &mut World, trial_count: usize, outcome: String) {
-    let printed: String = (1..=trial_count)
-        .map(|trial_index| format!("{CASE_ID} trial {trial_index}: {outcome}\n"))
+#[then(
+    regex = r"^agent-eval printed and kept (\d+) trials?, each (done|timed_out) with (?:no failure|the failures (.+))$"
+)]
+fn the_command_printed_and_kept_trials(
+    world: &mut World,
+    trial_count: usize,
+    outcome: String,
+    failure_lines: String,
+) {
+    let failures: Vec<(&str, &str)> = (failure_lines.split("; "))
+        .filter(|failure_line| !failure_line.is_empty())
+        .map(|failure_line| failure_line.split_once(": ").expect("check: detail"))
         .collect();
+    let printed_failures: String = (failures.iter())
+        .map(|(check, detail)| format!("  {check}: {detail}\n"))
+        .collect();
+    let printed: String = (1..=trial_count)
+        .map(|trial_index| format!("{CASE_ID} trial {trial_index}: {outcome}\n{printed_failures}"))
+        .collect();
+    let failures_json: Vec<Value> = (failures.iter())
+        .map(|(check, detail)| serde_json::json!({"check": check, "detail": detail}))
+        .collect();
+    let expected_result = serde_json::json!({"outcome": outcome, "failures": failures_json});
     assert_eq!(world.stdout, printed, "{}", world.stderr);
     let case_out_dir = world.agent_eval_dir.join("runs").join(CASE_ID);
     let mut trial_indexes: Vec<String> = fs::read_dir(&case_out_dir)
@@ -131,7 +177,7 @@ fn the_command_printed_and_kept_trials(world: &mut World, trial_count: usize, ou
     for trial_index in trial_indexes {
         let result_path = case_out_dir.join(trial_index).join("result.json");
         let result = fs::read_to_string(&result_path).unwrap();
-        assert_eq!(result.trim(), format!(r#"{{"outcome":"{outcome}"}}"#));
+        assert_eq!(result.trim(), expected_result.to_string());
     }
 }
 
@@ -147,14 +193,14 @@ fn each_transcript_holds_the_gm_lines(world: &mut World) {
         let gm_say = find_line(&lines, "send", "say", &text);
         assert_eq!(
             gm_say["send"]["payload"]["args"]["text"],
-            "EVAL-SAY-FIXTURE"
+            "Aldric sweeps the shop"
         );
         let reply = (lines.iter())
             .find(|line| line["get"]["reply_to"] == gm_say["send"]["id"])
             .unwrap_or_else(|| panic!("no reply to {gm_say}\n{text}"));
         assert_eq!(reply["get"]["payload"]["kind"], "say", "{text}");
         assert_eq!(
-            reply["get"]["payload"]["text"], "EVAL-SAY-FIXTURE",
+            reply["get"]["payload"]["text"], "Aldric sweeps the shop",
             "{text}"
         );
     }

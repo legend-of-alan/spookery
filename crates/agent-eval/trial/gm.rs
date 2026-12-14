@@ -6,13 +6,13 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde::Serialize;
-use serde_json::json;
 use spookery_agent::{connection, model, CompletionError, ToolCall};
 use spookery_client_net::ws;
 use spookery_model::http_model::HttpModel;
 use spookery_protocol::{ClientMessage, HostMessage};
 use tokio::sync::watch;
+
+use super::TranscriptLine;
 
 /// The GM turns that ended, which `gm::Model` and `gm::Connection` both update. A model reply
 /// with no tool calls, or a failed call, ends its turn. The turn is counted when the agent next
@@ -64,18 +64,18 @@ impl spookery_agent::Model for Model {
 /// It appends each message it sends and reads to the transcript.
 pub(crate) struct Connection {
     connection: tokio::sync::Mutex<ws::Connection>,
-    transcript: Arc<Mutex<Vec<String>>>,
+    transcript: Arc<Mutex<Vec<TranscriptLine>>>,
     /// The id of the message sent last, until its reply is read.
     unanswered_message_id: Mutex<Option<String>>,
     turn_ends: Arc<TurnEnds>,
 }
 
 impl Connection {
-    /// Opens the GM's connection on `game_addr`. Each message goes to `transcript` as one JSON
-    /// line in the `crates/protocol/sessions/v14.jsonl` shape, the host's hello first.
+    /// Opens the GM's connection on `game_addr`. Each message goes to `transcript`, the host's
+    /// hello first.
     pub(crate) async fn open(
         game_addr: SocketAddr,
-        transcript: Arc<Mutex<Vec<String>>>,
+        transcript: Arc<Mutex<Vec<TranscriptLine>>>,
         turn_ends: Arc<TurnEnds>,
     ) -> Result<Self, String> {
         let (ws_connection, hello) = (ws::Connection::open(game_addr, "gm").await)
@@ -86,13 +86,11 @@ impl Connection {
             unanswered_message_id: Mutex::default(),
             turn_ends,
         };
-        connection.append_to_transcript("get", &hello);
+        connection.append_to_transcript(TranscriptLine::Get(hello));
         Ok(connection)
     }
 
-    /// Appends `message` to the transcript under `direction`, `send` or `get`.
-    fn append_to_transcript(&self, direction: &str, message: &impl Serialize) {
-        let line = json!({"connection": "gm", direction: message}).to_string();
+    fn append_to_transcript(&self, line: TranscriptLine) {
         self.transcript.lock().expect("transcript").push(line);
     }
 
@@ -105,7 +103,7 @@ impl Connection {
 
 impl spookery_agent::Connection for Connection {
     async fn send(&self, message: ClientMessage) -> Result<(), connection::Error> {
-        self.append_to_transcript("send", &message);
+        self.append_to_transcript(TranscriptLine::Send(message.clone()));
         self.lock_unanswered_message_id().clone_from(&message.id);
         let mut connection = self.connection.lock().await;
         (connection.send_message(&message).await).map_err(to_connection_error)
@@ -120,7 +118,7 @@ impl spookery_agent::Connection for Connection {
             Ok(message) => message,
             Err(err) => return Some(Err(to_connection_error(err))),
         };
-        self.append_to_transcript("get", &message);
+        self.append_to_transcript(TranscriptLine::Get(message.clone()));
         let mut unanswered_message_id = self.lock_unanswered_message_id();
         if message.reply_to.is_some() && message.reply_to == *unanswered_message_id {
             unanswered_message_id.take();
