@@ -147,11 +147,37 @@ enum Command {
         #[arg(value_name = "TO")]
         to: Option<u64>,
     },
+    /// Play frozen cases through the model GM and keep what it saw and said.
+    #[cfg(feature = "agent-eval")]
+    #[command(name = "agent-eval", subcommand)]
+    AgentEval(AgentEvalCommand),
     /// Write a minimal pack and print the next commands.
     New {
         /// Directory to create. An existing non-empty directory is refused.
         #[arg(value_name = "DIR")]
         dir: PathBuf,
+    },
+}
+
+/// The subcommands of `spook agent-eval`.
+#[cfg(feature = "agent-eval")]
+#[derive(Subcommand)]
+enum AgentEvalCommand {
+    /// Play each case's players' lines through the model GM, and write each trial's transcript
+    /// and result under DIR.
+    Run {
+        /// Case folders, each with `case.json` and `seats.jsonl`. They are only read.
+        #[arg(value_name = "CASE", required = true)]
+        case_dirs: Vec<PathBuf>,
+        /// Out folder to write each trial's folder into.
+        #[arg(long = "out", value_name = "DIR")]
+        out_dir: PathBuf,
+        /// How many times to play each case.
+        #[arg(long = "trials", value_name = "N", default_value = "3")]
+        trial_count: std::num::NonZeroU32,
+        /// The longest one trial may take before it ends as timed_out.
+        #[arg(long = "timeout-secs", value_name = "S", default_value = "120")]
+        timeout_secs: std::num::NonZeroU64,
     },
 }
 
@@ -211,8 +237,8 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let mut session =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
             session.set_trim_after(journal_trim.trim_after);
-            if let Some(path) = &log_path {
-                eprintln!("logging to {}", path.display());
+            if let Some(log_path) = &log_path {
+                eprintln!("logging to {}", log_path.display());
             }
             let mut config = spookery_host::Config::new(addr);
             config.mcp_addr = mcp_addr;
@@ -396,6 +422,26 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 None => Ok(()),
             }
         }
+        #[cfg(feature = "agent-eval")]
+        Command::AgentEval(AgentEvalCommand::Run {
+            case_dirs,
+            out_dir,
+            trial_count,
+            timeout_secs,
+        }) => {
+            let model = spookery_model::http_model::Settings::from_env()
+                .and_then(spookery_model::http_model::HttpModel::new)?;
+            if let Some(log_path) = &log_path {
+                eprintln!("logging to {}", log_path.display());
+            }
+            let timeout = std::time::Duration::from_secs(timeout_secs.get());
+            let report =
+                |case_id: &str, trial_index: u32, outcome: &spookery_agent_eval::trial::Outcome| {
+                    println!("{case_id} trial {trial_index}: {}", outcome.as_str());
+                };
+            spookery_agent_eval::run(&case_dirs, &out_dir, trial_count, timeout, model, report)
+                .await
+        }
         Command::New { dir } => {
             create::starter(&dir).map_err(|e| e.to_string())?;
             let dir_text = dir.display();
@@ -426,15 +472,18 @@ fn refuse_dir_inside_pack(pack: &Path, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Installs the subscriber for `command`. `spook run`, `spook ai-gm` and `spook play` in its
-/// window log to a new file under `logs/`, whose path this returns, and `spook ai-gm` writes
-/// its spans beside it. Every other command logs to stderr.
+/// Installs the subscriber for `command`. `spook run`, `spook ai-gm`, `spook agent-eval` and
+/// `spook play` in its window log to a new file under `logs/`, whose path this returns, and
+/// `spook ai-gm` and `spook agent-eval` write their spans beside it. Every other command logs
+/// to stderr.
 fn init_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Exporter), String> {
     let (file_prefix, default_directives, writes_spans) = match command {
         #[cfg(feature = "host")]
         Command::Run { .. } => (Some("run"), "warn,spook=info", false),
         #[cfg(feature = "client")]
         Command::AiGm => (Some("ai-gm"), "warn,spook=info", true),
+        #[cfg(feature = "agent-eval")]
+        Command::AgentEval(_) => (Some("agent-eval"), "warn,spook=info", true),
         #[cfg(feature = "client")]
         Command::Play { raw, plain } if is_window_mode(*raw, *plain) => {
             (Some("play"), "warn", false)

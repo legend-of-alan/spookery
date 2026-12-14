@@ -28,6 +28,7 @@ crates/
   protocol/            spookery-protocol: the message envelope, its payloads, and the command table
   engine/              spookery-engine: world model, rules, rounds, and journal
   agent/               spookery-agent: the reusable GM brain: connection, model, context (the observation), tool, turn and task (the turn graph)
+  agent-eval/          spookery-agent-eval: the agent eval harness: case (the case folder) and trial (one play of a case on its own host)
   client-net/          spookery-client-net: ws, the WebSocket connection to the game port
   client-ui/           spookery-client-ui: player and gm (the human clients), terminal (plain lines or the play window), text
   model/               spookery-model: http_model (the HTTP client the AI GM plays through) and chat_completions (the request and reply it speaks)
@@ -47,6 +48,7 @@ crates/
 - `agent` is async but runtime-free: it never builds, enters or blocks on a runtime.
 - `client-net` and `client-ui` talk to the host only over the wire, and `client-ui` reaches it only through `client-net`.
 - `model` is the AI GM's `Model` over HTTP chat completions. It never reaches the host.
+- `agent-eval` plays cases through the real host and agent, so it is AGPL like `engine` and `host`. It depends on `agent`, `client-net`, `engine`, `host`, `model` and `protocol`, and only `spook` imports it, behind its `agent-eval` feature, which `default` leaves off.
 - `spook` is the clap binary, and its `host` and `client` features each build alone.
 - Crates other than `spook` keep sources at the crate root (`lib.rs`, not `src/lib.rs`).
 - The host's ports, wire format and MCP setup are in `docs/protocol.md`.

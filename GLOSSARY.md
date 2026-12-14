@@ -257,6 +257,10 @@ _Avoid_: GM eval (agent evals cover more than the GM)
 One frozen situation that an **agent eval** plays: a world to start from, what the players say, and what the GM must get right.
 _Avoid_: scenario (a scenario is a feature scenario under `crates/*/tests/features`)
 
+**Trial**:
+One play of one **case**, one of the N repeats an **agent eval** makes of it, from a fresh copy of the case's pack.
+_Avoid_: run, round, turn (each already means something else)
+
 **Verification**:
 Replaying the journal against the **save** and its **checkpoints**, and playing its recorded rounds again under the pack files to compare them with the journal. Its verb is verify, as in `spook verify`.
 _Avoid_: rules check, re-run

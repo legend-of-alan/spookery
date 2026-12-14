@@ -26,7 +26,9 @@ async fn the_operator_asks_spook_for_help(world: &mut World) {
 
 #[when(expr = "the operator asks the {string} command for help")]
 async fn the_operator_asks_a_command_for_help(world: &mut World, command: String) {
-    host::run(world, &[&command, "--help"]).await;
+    let mut args: Vec<&str> = command.split_whitespace().collect();
+    args.push("--help");
+    host::run(world, &args).await;
 }
 
 #[when(expr = "the operator runs spook with the arguments {string}")]
