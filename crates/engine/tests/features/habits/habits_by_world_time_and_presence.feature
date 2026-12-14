@@ -4,7 +4,7 @@ Feature: Habits by world time and presence
     When the evening round runs with Rowan away
     Then the shop holds 4 lamp oil
     And mira is in mira_rooms
-    And the notes left are "note_ledger_short note_mira_door"
+    And the notes left are "note_closing_chore note_mira_door"
     And the door note is left in docks_shop
 
   Scenario: The morning restock fills the shelf while Mira stays in her rooms
@@ -13,23 +13,23 @@ Feature: Habits by world time and presence
     When an empty round plays
     Then the shop holds 8 lamp oil
     And mira is in mira_rooms
-    And the notes left are "note_ledger_short note_mira_door"
+    And the notes left are "note_closing_chore note_mira_door"
 
   Scenario: Outside shop hours the oil and the notes stay
     When an off-hours round runs with the note already left
     Then the shop holds 4 lamp oil
-    And the notes left are "note_ledger_short note_mira_door"
+    And the notes left are "note_closing_chore note_mira_door"
 
   Scenario: A player in the shop keeps Mira still
     When Rowan stands with Mira during shop hours
     Then the shop holds 4 lamp oil
-    And the notes left are "note_ledger_short note_mira_door"
+    And the notes left are "note_closing_chore note_mira_door"
     And mira has not acted
 
   Scenario: The GM restocks while Rowan is in the shop
     When the GM queues Mira's restock in front of Rowan
     Then the shop holds 8 lamp oil
-    And the notes left are "note_ledger_short note_mira_door"
+    And the notes left are "note_closing_chore note_mira_door"
 
   Scenario: A GM intent whose id equals a habit's is refused when queued, and the other players' moves still land
     Given Mira's restock habit runs in the next round

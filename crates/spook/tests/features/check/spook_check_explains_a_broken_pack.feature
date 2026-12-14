@@ -132,7 +132,7 @@ Feature: spook check explains a broken pack
       | a start base above base_cap              | cast/pc-rowan.md           | SCHEMA            | meter_bases.might: meter_bases sets 'might' to 41, outside min and base_cap                                                          |
       | a start note to nobody                   | world/world.yaml           | SCHEMA            | notes[0]: a note needs id, text, and to                                                                                              |
       | a start note to a stranger               | world/world.yaml           | SCHEMA            | notes[1].to[1]: to names 'ghost', which is not a cast member                                                                         |
-      | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_ledger_short' is listed twice                                                                                             |
+      | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_closing_chore' is listed twice                                                                                            |
 
   Scenario Outline: Two diagnostics are both reported
     Given a docks session

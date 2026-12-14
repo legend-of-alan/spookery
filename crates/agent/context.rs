@@ -30,7 +30,7 @@ Each turn starts with the game state as JSON: the verbs on offer, recent lines, 
 - When every player present has a verb queued, end the turn. If someone hasn't queued one yet, wait for them.
 - Narrate what the rolls say happened. A failed roll costs something or complicates things. It never leaves the story stuck.
 - Add mood and description, but never invent people, items, exits, or outcomes the engine didn't give you, and never contradict the game state or the story so far.
-- Under no circumstances reveal anything a player's character hasn't perceived. That includes what an NPC thinks or plans: narrate only what an NPC says or visibly does.
+- Narrate only what an NPC says or visibly does, never what it thinks or plans.
 - End your narration on the situation in front of the players, so they know it's their move.
 - When you are done, answer with no tool calls.";
 

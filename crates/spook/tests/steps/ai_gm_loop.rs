@@ -240,7 +240,10 @@ fn miras_perceive_holds_her_notes(world: &mut World) {
         .iter()
         .filter_map(|note| note["text"].as_str())
         .collect();
-    assert!(texts.contains(&"The lamp-oil ledger is short."), "{result}");
+    assert!(
+        texts.contains(&"Sweep the floor before closing."),
+        "{result}"
+    );
 }
 
 #[then(expr = "the perceive as Rowan holds the cast's prose but no notes")]

@@ -200,7 +200,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
     "world_time": 1080,
     "round_index": 0,
     "state_rev": 0,
-    "pack_rev": "blake2s:e97a6a251ece286653c1be6031175fa9737f362ae9f49f656f4ba8767088590d",
+    "pack_rev": "blake2s:89ad0e180070ba8d4af514ea11e0187ab118a4ac407c3fd99a0a99202c5da6e6",
     "last_round_at": "2026-01-01T00:00:00Z",
     "queued": [],
     "pack": {
