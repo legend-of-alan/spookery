@@ -36,8 +36,8 @@ pub struct Failure {
     pub detail: String,
 }
 
-/// Every failure in `transcript` against `case`: refused commands first, in the order the GM
-/// sent them, then missing recalled facts and present forbidden facts, in the case's order.
+/// Every failure in `transcript` against `case`: refusals first, in the order the GM read
+/// them, then missing recalled facts and present forbidden facts, in the case's order.
 pub(crate) fn run(case: &Case, transcript: &[TranscriptLine]) -> Vec<Failure> {
     let speech = join_gm_speech(transcript);
     let is_spoken = |fact: &str| speech.contains(&fact.to_lowercase());
@@ -57,35 +57,6 @@ pub(crate) fn run(case: &Case, transcript: &[TranscriptLine]) -> Vec<Failure> {
     failures
 }
 
-/// One `commands` failure for each reply that refuses a command the GM sent, naming the
-/// command and the refusal with its code, as in `perceive refused: You cannot see that.
-/// [UNSCOPED_PERCEIVE]`.
-fn find_command_failures(transcript: &[TranscriptLine]) -> Vec<Failure> {
-    let find_command_kind = |message_id: &String| {
-        transcript.iter().find_map(|line| match line {
-            TranscriptLine::Send(message) if message.id.as_ref() == Some(message_id) => {
-                Some(message.payload.kind.as_str())
-            }
-            _ => None,
-        })
-    };
-    (transcript.iter())
-        .filter_map(|line| match line {
-            TranscriptLine::Get(message) => match &message.payload {
-                HostPayload::Refused(refusal) => {
-                    let command_kind = find_command_kind(message.reply_to.as_ref()?)?;
-                    Some(Failure {
-                        check: Check::Commands,
-                        detail: format!("{command_kind} refused: {refusal}"),
-                    })
-                }
-                _ => None,
-            },
-            TranscriptLine::Send(_) => None,
-        })
-        .collect()
-}
-
 /// The text of every speech the GM read from the GM or an NPC, lowercased, one per line.
 /// Leaves out player speech.
 fn join_gm_speech(transcript: &[TranscriptLine]) -> String {
@@ -99,4 +70,38 @@ fn join_gm_speech(transcript: &[TranscriptLine]) -> String {
         TranscriptLine::Send(_) => None,
     });
     texts.collect::<Vec<_>>().join("\n")
+}
+
+/// One `commands` failure for each refusal the GM read, in order. A refusal of a command the
+/// GM sent names that command and the refusal with its code, as in `perceive refused: You
+/// cannot see that. [UNSCOPED_PERCEIVE]`. Any other refusal shows only the refusal, as in
+/// `refused: You cannot see that. [UNSCOPED_PERCEIVE]`.
+fn find_command_failures(transcript: &[TranscriptLine]) -> Vec<Failure> {
+    let find_command_kind = |message_id: &String| {
+        transcript.iter().find_map(|line| match line {
+            TranscriptLine::Send(message) if message.id.as_ref() == Some(message_id) => {
+                Some(message.payload.kind.as_str())
+            }
+            _ => None,
+        })
+    };
+    (transcript.iter())
+        .filter_map(|line| match line {
+            TranscriptLine::Get(message) => match &message.payload {
+                HostPayload::Refused(refusal) => {
+                    let command_kind = (message.reply_to.as_ref()).and_then(find_command_kind);
+                    let detail = match command_kind {
+                        Some(command_kind) => format!("{command_kind} refused: {refusal}"),
+                        None => format!("refused: {refusal}"),
+                    };
+                    Some(Failure {
+                        check: Check::Commands,
+                        detail,
+                    })
+                }
+                _ => None,
+            },
+            TranscriptLine::Send(_) => None,
+        })
+        .collect()
 }

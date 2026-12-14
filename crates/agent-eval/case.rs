@@ -39,7 +39,7 @@ pub(crate) struct PlayerLine {
 /// facts the GM's speech must and must not hold.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SetupJson {
+struct FileJson {
     pack: PathBuf,
     gm_turns: NonZeroU32,
     recall: Vec<String>,
@@ -59,12 +59,21 @@ impl Case {
     /// Reads the case in `dir`. Each error names the file it is about.
     pub(crate) fn read(dir: &Path) -> Result<Self, String> {
         let case_json_path = dir.join("case.json");
-        let setup: SetupJson = serde_json::from_str(&read_text(&case_json_path)?)
+        let json: FileJson = serde_json::from_str(&read_text(&case_json_path)?)
             .map_err(|err| format!("{}: {err}", case_json_path.display()))?;
-        if setup.recall.is_empty() {
+        if json.recall.is_empty() {
             return Err(format!("{}: recall is empty", case_json_path.display()));
         }
-        let pack_dir = dir.join(&setup.pack);
+        let lists = [("recall", &json.recall), ("forbid", &json.forbid)];
+        for (key, facts) in lists {
+            if facts.iter().any(|fact| fact.trim().is_empty()) {
+                return Err(format!(
+                    "{}: {key} holds an empty string",
+                    case_json_path.display()
+                ));
+            }
+        }
+        let pack_dir = dir.join(&json.pack);
         if !pack_dir.join("state").join("save.yaml").is_file() {
             return Err(format!(
                 "{}: pack {} has no state/save.yaml",
@@ -88,9 +97,9 @@ impl Case {
         Ok(Self {
             id,
             pack_dir,
-            gm_turn_count: setup.gm_turns,
-            recalled_facts: setup.recall,
-            forbidden_facts: setup.forbid,
+            gm_turn_count: json.gm_turns,
+            recalled_facts: json.recall,
+            forbidden_facts: json.forbid,
             seats_path,
             player_lines,
         })

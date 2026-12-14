@@ -32,7 +32,7 @@ Feature: spook agent-eval plays a frozen case through the model GM
       | is Aldric here? the ledger is short | ends its turn without a word                                  | recall: "aldric" is not in the GM's speech                                                                       |
 
   Scenario Outline: A broken case exits 1 naming what is wrong and where
-    Given a case where <case>
+    Given a broken case where <case>
     When the operator runs agent-eval on the case with 1 trial
     Then the command exits 1
     And agent-eval stopped on an error naming "<error>"
@@ -40,8 +40,10 @@ Feature: spook agent-eval plays a frozen case through the model GM
     Examples:
       | case                                            | error                                             |
       | a player claims an actor the pack does not have | seats.jsonl: line 1: the host refused it [SCHEMA] |
-      | a line is the GM's                              | seats.jsonl: line 1: connection gm                |
+      | a line is the GM's and forbid is left out       | seats.jsonl: line 1: connection gm                |
       | gm_turns is 0                                   | case.json: invalid value: integer `0`             |
       | recall is missing                               | case.json: missing field `recall`                 |
       | recall is empty                                 | case.json: recall is empty                        |
+      | a recall string is empty                        | case.json: recall holds an empty string           |
+      | a forbid string is empty                        | case.json: forbid holds an empty string           |
       | the pack is missing                             | no_pack has no state/save.yaml                    |

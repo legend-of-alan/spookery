@@ -27,52 +27,59 @@ const GM_SAYS_LEDGER_IS_SHORT: &[(&str, &str)] = &[(
 )];
 const GM_PERCEIVES_WITH_NO_AS: &[(&str, &str)] = &[("perceive", "{}")];
 
-#[given(regex = r"^a case where (.+)$")]
-fn a_case_where(world: &mut World, situation: String) {
+#[given(regex = r#"^a case where Rowan says "(.+)" in the docks shop$"#)]
+fn a_case_where_rowan_says(world: &mut World, rowan_text: String) {
+    let player_lines = vec![CLAIM_ROWAN.to_string(), build_rowan_say_line(&rowan_text)];
+    write_case(world, CASE_JSON, &player_lines);
+}
+
+#[given(regex = r"^a broken case where (.+)$")]
+fn a_broken_case_where(world: &mut World, situation: String) {
     let claim_nobody = CLAIM_ROWAN.replace(r#""actor":"rowan""#, r#""actor":"nobody""#);
-    let build_rowan_say_line = |text: &str| {
-        let args = serde_json::json!({"to": "session", "text": text});
-        let send = serde_json::json!({"id": "r2", "payload": {"kind": "say", "args": args}});
-        serde_json::json!({"connection": "player:rowan", "send": send}).to_string()
-    };
     let gm_status = r#"{"connection":"gm","send":{"id":"g1","payload":{"kind":"status"}}}"#;
-    let claim_rowan = || CLAIM_ROWAN.to_string();
     let replace_in_case_json = |from: &str, to: &str| CASE_JSON.replace(from, to);
+    let claim_rowan = || vec![CLAIM_ROWAN.to_string()];
     let (case_json, player_lines) = match situation.as_str() {
         "a player claims an actor the pack does not have" => (
             CASE_JSON.to_string(),
             vec![claim_nobody, build_rowan_say_line("evening")],
         ),
-        "a line is the GM's" => (
+        "a line is the GM's and forbid is left out" => (
             replace_in_case_json(r#", "forbid": ["Ledger is short"]"#, ""),
             vec![gm_status.to_string()],
         ),
         "gm_turns is 0" => (
             replace_in_case_json(r#""gm_turns": 1"#, r#""gm_turns": 0"#),
-            vec![claim_rowan()],
+            claim_rowan(),
         ),
         "recall is missing" => (
             replace_in_case_json(r#""recall": ["aldric"], "#, ""),
-            vec![claim_rowan()],
+            claim_rowan(),
         ),
-        "recall is empty" => (
-            replace_in_case_json(r#"["aldric"]"#, "[]"),
-            vec![claim_rowan()],
+        "recall is empty" => (replace_in_case_json(r#"["aldric"]"#, "[]"), claim_rowan()),
+        "a recall string is empty" => (
+            replace_in_case_json(r#"["aldric"]"#, r#"["aldric", ""]"#),
+            claim_rowan(),
         ),
-        "the pack is missing" => (
-            replace_in_case_json("../pack", "../no_pack"),
-            vec![claim_rowan()],
+        "a forbid string is empty" => (
+            replace_in_case_json(r#"["Ledger is short"]"#, r#"[" "]"#),
+            claim_rowan(),
         ),
-        other => {
-            let rowan_text = (other.strip_prefix("Rowan says \""))
-                .and_then(|rest| rest.strip_suffix("\" in the docks shop"))
-                .unwrap_or_else(|| panic!("unknown case situation {other}"));
-            (
-                CASE_JSON.to_string(),
-                vec![claim_rowan(), build_rowan_say_line(rowan_text)],
-            )
-        }
+        "the pack is missing" => (replace_in_case_json("../pack", "../no_pack"), claim_rowan()),
+        other => panic!("unknown broken case {other}"),
     };
+    write_case(world, &case_json, &player_lines);
+}
+
+/// One `seats.jsonl` line where Rowan says `text` to the session.
+fn build_rowan_say_line(text: &str) -> String {
+    let args = serde_json::json!({"to": "session", "text": text});
+    let send = serde_json::json!({"id": "r2", "payload": {"kind": "say", "args": args}});
+    serde_json::json!({"connection": "player:rowan", "send": send}).to_string()
+}
+
+/// Writes the case folder `CASE_ID` beside a copy of the docks pack in a fresh work dir.
+fn write_case(world: &mut World, case_json: &str, player_lines: &[String]) {
     world.agent_eval_dir = create_fresh_dir("eval-case");
     fs::rename(
         copy_pack("docks", "eval-case-pack"),

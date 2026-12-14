@@ -261,6 +261,9 @@ _Avoid_: scenario (a scenario is a feature scenario under `crates/*/tests/featur
 One play of one **case**, one of the N repeats an **agent eval** makes of it, from a fresh copy of the case's pack.
 _Avoid_: run, round, turn (each already means something else)
 
+**Failure**:
+One way a **trial** fell short of its **case** in an **agent eval** check: a **refusal** of a GM **command**, a fact the case recalls that is missing from the GM's speech, or a fact it forbids that is present. It has no **severity**, unlike a **diagnostic**, and it is not a **divergence**.
+
 **Verification**:
 Replaying the journal against the **save** and its **checkpoints**, and playing its recorded rounds again under the pack files to compare them with the journal. Its verb is verify, as in `spook verify`.
 _Avoid_: rules check, re-run
