@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use serde_json::{Map, Value};
 use spookery_engine::{self as engine, tape, ActorId, Presence, Reason};
 
-use super::{build_pc_view, try_parse_args, Host};
+use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
 use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP};
 use crate::message_payload;
@@ -137,7 +137,7 @@ impl Host {
             Ok(taken) => taken,
             Err(code) => return self.reply(conn_id, id, HostPayload::Refused(code.into())),
         };
-        let view = match build_pc_view(&self.session, &self.claims.build_presence(), &actor_id) {
+        let view = match perceive_view(&self.session, &self.claims.build_presence(), &actor_id) {
             Ok(view) => view,
             Err(code) => {
                 if fresh {

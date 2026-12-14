@@ -115,8 +115,8 @@ fn render_scrollback(scrollback: &[Speech]) -> String {
     )
 }
 
-/// Turns the messages of one session into readable text, and owns the blank line that both
-/// the plain surface and the window put between a claim's scrollback and the first live text.
+/// Owns the blank line that both the plain surface and the window put between a claim's
+/// scrollback and the first live text.
 #[derive(Default)]
 pub struct Renderer {
     is_separator_due: bool,

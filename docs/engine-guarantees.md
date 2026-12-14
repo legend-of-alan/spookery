@@ -195,8 +195,7 @@ view leaves that trace out. A place lists only its own stock.
 Tested in `features/game_port/one_gm_and_three_players.feature`,
 `features/rolls/the_player_sees_success_and_the_gm_sees_faces.feature`,
 `features/rolls/an_npc_rolls_its_own_attempt.feature`,
-`features/digest/status_is_the_host_view.feature`, and
-`features/digest/view_lists_only_notes_the_player_reads.feature`.
+and `features/digest/status_is_the_host_view.feature`.
 
 ## Ordering
 

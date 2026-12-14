@@ -325,10 +325,8 @@ impl Host {
                 _ => HostPayload::Refused(Reason::Schema.into()),
             },
             "look" if try_parse_args::<NoArgs>(&args).is_some() => {
-                match self.session.perceive(&presence, actor_id.as_str()) {
-                    Ok(view) => message_payload::build_view(&view),
-                    Err(code) => HostPayload::Refused(code.into()),
-                }
+                perceive_view(&self.session, &presence, &actor_id)
+                    .unwrap_or_else(|code| HostPayload::Refused(code.into()))
             }
             "help" if try_parse_args::<NoArgs>(&args).is_some() => {
                 match self.session.build_help(&presence, &actor_id) {
@@ -490,7 +488,7 @@ impl Host {
                 .iter()
                 .flat_map(|output| message_payload::build_for_attempts(&output.reports, &actor_id))
                 .collect();
-            match build_pc_view(&self.session, &presence, &actor_id) {
+            match perceive_view(&self.session, &presence, &actor_id) {
                 Ok(view) => payloads.push(view),
                 Err(code) => payloads.push(HostPayload::Refused(code.into())),
             }
@@ -572,7 +570,7 @@ fn list_viewer_texts(texts: &[RecipientText], viewer_id: &ActorId) -> Vec<String
     texts_for_viewer
 }
 
-fn build_pc_view(
+fn perceive_view(
     session: &spookery_engine::Session,
     presence: &Presence,
     actor_id: &ActorId,

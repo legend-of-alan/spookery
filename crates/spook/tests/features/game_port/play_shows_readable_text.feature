@@ -34,12 +34,12 @@ Feature: Play shows readable text
       Wren
       """
 
-  Scenario: Raw play shows protocol messages
+  Scenario: Raw play shows the claim's view right after claimed
     Given a docks session
     When play joins the session with raw messages
-    Then play shows protocol messages
+    Then play shows the claim's view right after claimed
 
-  Scenario: A note shows once as a sentence in the claim and in each update
+  Scenario: A note shows once as a sentence after the claim and in the next round's update
     Given a docks session
     When thirteen rounds pass
     And play joins the session on a free loopback address

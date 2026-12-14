@@ -156,8 +156,8 @@ async fn play_error_shows(world: &mut World, text: String) {
     .await;
 }
 
-#[then(expr = "play shows protocol messages")]
-async fn play_shows_protocol_messages(world: &mut World) {
+#[then(expr = "play shows the claim's view right after claimed")]
+async fn play_shows_the_claims_view_right_after_claimed(world: &mut World) {
     wait_play(world, "\"kind\":\"view\"").await;
     let stdout = capture_play_stdout(world);
     let kinds: Vec<String> = stdout
@@ -165,12 +165,12 @@ async fn play_shows_protocol_messages(world: &mut World) {
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .filter_map(|message| message["payload"]["kind"].as_str().map(str::to_string))
         .collect();
-    let claimed = kinds
+    let claimed_index = kinds
         .iter()
         .position(|kind| kind == "claimed")
         .unwrap_or_else(|| panic!("no claimed message\n{stdout}"));
     assert_eq!(
-        kinds.get(claimed + 1).map(String::as_str),
+        kinds.get(claimed_index + 1).map(String::as_str),
         Some("view"),
         "{stdout}"
     );

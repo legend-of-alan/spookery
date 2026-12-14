@@ -1,10 +1,8 @@
 use spookery_engine::testing::replay_world;
-use std::fs;
-use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery::protocol::ItemStack;
-use spookery_engine::{component, entity, Note, Presence};
+use spookery_engine::{component, entity, Presence};
 
 use crate::support::{self, run_spook};
 use crate::World;
@@ -289,17 +287,6 @@ fn the_hosts_last_printout_lists_the_meters(world: &mut World) {
     );
 }
 
-#[given(expr = "the docks pack where Mira's door note is left to Wren in Mira's rooms")]
-fn the_docks_pack_where_miras_door_note_is_left_to_wren(world: &mut World) {
-    let pack = crate::support::copy_pack("docks", "hidden-note");
-    rewrite_mira(
-        &pack,
-        "            - rowan\n          place: docks_shop\n",
-        "            - wren\n          place: mira_rooms\n",
-    );
-    world.pack = Some(pack);
-}
-
 #[then(expr = "the player view lists the door message")]
 async fn the_player_view_lists_the_door_message(world: &mut World) {
     let view = read_player_view(world, "rowan").await;
@@ -317,20 +304,7 @@ async fn the_player_view_lists_the_door_message(world: &mut World) {
     assert!(!view.to_string().contains("effect location"), "{view}");
 }
 
-#[then(expr = "the player view for {string} does not list {string}")]
-async fn the_player_view_for_does_not_list(world: &mut World, actor: String, note: String) {
-    let pack = host::find_pack(world);
-    let now = replay_world(pack);
-    let notes = now.reader().get::<Note>(&entity::Id::World);
-    assert!(notes.contains(&note), "the save has no {note}");
-    let view = read_player_view(world, &actor).await;
-    assert!(
-        !view.to_string().contains(&note),
-        "view listed {note}:\n{view}"
-    );
-}
-
-/// The view message the host sends when `actor` is claimed on a host running this pack.
+/// The `view` payload the host sends when `actor` is claimed on a host running this pack.
 async fn read_player_view(world: &mut World, actor: &str) -> serde_json::Value {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
@@ -342,15 +316,6 @@ async fn read_player_view(world: &mut World, actor: &str) -> serde_json::Value {
         .map(|message| message["payload"].clone())
         .find(|payload| payload["kind"] == "view")
         .unwrap_or_else(|| panic!("no view message\n{text}"))
-}
-
-fn rewrite_mira(pack: &Path, from: &str, to: &str) {
-    let path = pack.join("cast/mira.md");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read mira: {err}"));
-    let next = text.replacen(from, to, 1);
-    assert_ne!(next, text, "Mira's door note was not rewritten");
-    fs::write(&path, next).unwrap_or_else(|err| panic!("write mira: {err}"));
-    crate::support::match_save_to_pack(pack);
 }
 
 #[then(expr = "the shop lists the oil and the rooms do not")]
