@@ -1,6 +1,6 @@
 # Hosting
 
-How to run a host, play the GM, and what a model GM is sent.
+How to run a host, be the GM, and what a model GM is sent.
 
 ## Host options
 
@@ -90,7 +90,7 @@ If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
 ### Model GM
 
-`spook ai-gm` has a model play the GM. It doesn't start the host, so run `spook run` first.
+`spook ai-gm` has a model be the GM. It doesn't start the host, so run `spook run` first.
 
 It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, commits the queued verbs as one round: the AI GM sends `commit` for it.
 

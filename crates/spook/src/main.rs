@@ -68,14 +68,14 @@ enum Command {
         #[arg(long)]
         plain: bool,
     },
-    /// Play the GM.
+    /// Be the GM.
     #[cfg(feature = "client")]
     Gm {
         /// Print each protocol message as one JSON line.
         #[arg(long)]
         raw: bool,
     },
-    /// Play the GM on the game port with the model.
+    /// Have the model be the GM on the game port.
     #[cfg(feature = "client")]
     #[command(name = "ai-gm")]
     AiGm,
