@@ -196,7 +196,7 @@ struct Screen {
     last_round_index: Option<u64>,
     /// The world time after the last round.
     world_time_ticks: u64,
-    scrollback_separator: text::Renderer,
+    renderer: text::Renderer,
     transcript: Transcript,
     tab_box: TabBox,
     /// The last `help` reply as text, shown in a popup until Esc.
@@ -238,7 +238,7 @@ impl Screen {
             pc_picker: None,
             last_round_index: None,
             world_time_ticks: 0,
-            scrollback_separator: text::Renderer::new(),
+            renderer: text::Renderer::new(),
             transcript: Transcript::default(),
             tab_box: TabBox::new(),
             help_text: None,
@@ -255,17 +255,14 @@ impl Screen {
         }
     }
 
-    /// Adds what the message shows to the transcript, after the scrollback separator when one
-    /// is due.
+    /// Adds what the message shows to the transcript, after the scrollback separator when the
+    /// renderer says one is due.
     fn show(&mut self, message: &HostMessage) {
         let payload = &message.payload;
         let first_new_line = self.transcript.line_count();
         self.push_payload(payload, message.reply_to.is_some());
         let has_text = self.transcript.line_count() > first_new_line;
-        if self
-            .scrollback_separator
-            .take_scrollback_separator(payload, has_text)
-        {
+        if self.renderer.take_scrollback_separator(payload, has_text) {
             self.transcript.insert_blank_line(first_new_line);
         }
     }
