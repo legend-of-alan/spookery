@@ -67,7 +67,7 @@ fn a_model_that(world: &mut World, behavior: String) {
 #[when(
     regex = r"^the operator runs agent-eval on the case with (\d+) trials?(?: and (the default timeout|a 1 second timeout))?$"
 )]
-fn the_operator_runs_agent_eval(world: &mut World, trial_count: String, timeout: String) {
+fn the_operator_plays_the_case(world: &mut World, trial_count: String, timeout: String) {
     world.pack_files_before = read_case_files(&world.eval_dir);
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command
