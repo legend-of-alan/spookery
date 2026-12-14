@@ -133,6 +133,9 @@ A hold on a network resource.
 A player character, or the GM, as `Pc` or `Gm`. A player claims a PC.
 _Avoid_: seat
 
+**Play**:
+What a player or the GM does in a game, and the `spook play` command that joins it as a PC. The engine's own work is a **commit** or a **run**, so no engine, host or client function takes this word.
+
 **Message**:
 One wire text.
 _Avoid_: packet, frame
@@ -250,15 +253,15 @@ Resolve live values, then compute or judge a pack's expression or **cond**, as i
 _Avoid_: evaluate
 
 **Agent eval**:
-Play frozen **cases** through a model agent, such as the model GM, and score what it did, so one agent setup can be compared with another. It is not an **eval**.
+Run frozen **cases** through a model agent, such as the model GM, and score what it did, so one agent setup can be compared with another. It is not an **eval**.
 _Avoid_: GM eval (agent evals cover more than the GM)
 
 **Case**:
-One frozen situation that an **agent eval** plays: a world to start from, what the players say, and what the GM must get right.
+One frozen situation that an **agent eval** runs: a world to start from, what the players say, and what the GM must get right.
 _Avoid_: scenario (a scenario is a feature scenario under `crates/*/tests/features`)
 
 **Trial**:
-One play of one **case**, one of the N repeats an **agent eval** makes of it, from a fresh copy of the case's pack.
+One pass of one **case**, one of the N repeats an **agent eval** makes of it, from a fresh copy of the case's pack.
 _Avoid_: run, round, turn (each already means something else)
 
 **Verification**:

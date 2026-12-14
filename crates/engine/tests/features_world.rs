@@ -18,8 +18,8 @@ mod query;
 mod read_lock;
 #[path = "steps/rolls.rs"]
 mod rolls;
-#[path = "steps/round_play.rs"]
-mod round_play;
+#[path = "steps/rounds.rs"]
+mod rounds;
 
 use std::path::{Path, PathBuf};
 
@@ -37,11 +37,11 @@ pub struct World {
     pub save_before: String,
     /// What status printed, or the state_rev verify reached.
     pub reader_text: String,
-    /// Harbormouse's exert roll in each play of the same round: its dice line and total.
+    /// Harbormouse's exert roll in each run of the same round: its dice line and total.
     pub exert_rolls: Vec<(String, i64)>,
     /// Each strike roll the round reported, with the id of the actor who struck.
     pub strike_rolls: Vec<(String, spookery_protocol::Roll)>,
-    /// The error of the round that failed to play, if one did.
+    /// The error of the round that failed to commit, if one did.
     pub round_error: Option<String>,
     /// The meters an actor's view showed, one `id: value` line each.
     pub perceived_meters: String,

@@ -19,9 +19,9 @@ fn build_presence() -> Presence {
     }
 }
 
-/// Queue each `(actor, verb)` in order, then play one round. `refusals` lists the refusals
+/// Queue each `(actor, verb)` in order, then commit one round. `refusals` lists the refusals
 /// the round reported.
-fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
+fn commit_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
     let mut session = open(world.pack.as_ref().unwrap());
     for (actor, verb) in verbs {
         if let Err(refusal) =
@@ -31,7 +31,7 @@ fn play_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
         }
     }
     let output = session
-        .play(&build_presence())
+        .commit_round(&build_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
     world.refusals = super::items::list_refusals(&output.reports);
 }
@@ -92,7 +92,7 @@ fn a_bell_on_the_cellar_door(world: &mut World) {
 
 #[when(expr = "Rowan opens the door, Wren closes it and Harbormouse opens it in the same round")]
 fn open_close_open(world: &mut World) {
-    play_in_one_round(
+    commit_in_one_round(
         world,
         &[
             ("rowan", "open_cellar"),
@@ -121,7 +121,7 @@ fn a_gate_that_locks(world: &mut World) {
 
 #[when(expr = "Rowan plays {string} and Wren plays {string} in the same round")]
 fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
-    play_in_one_round(world, &[("rowan", &rowan), ("wren", &wren)]);
+    commit_in_one_round(world, &[("rowan", &rowan), ("wren", &wren)]);
 }
 
 #[then(expr = "Wren is refused because the gate is locked")]

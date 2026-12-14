@@ -360,7 +360,7 @@ fn harbormouse_walks_to(world: &mut World, place_id: String) {
     let queued = session.queue_player_verb(&presence, &harbormouse, "travel", Some(&place_id));
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
     for _ in 0..10 {
-        session.play(&presence).unwrap();
+        session.commit_round(&presence).unwrap();
         if read_position_text(session.world(), "harbormouse") == place_id {
             return;
         }

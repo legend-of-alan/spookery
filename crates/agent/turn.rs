@@ -1,4 +1,4 @@
-//! One GM turn and the graph that plays it: `model_call` for tool calls, `tool_result` for
+//! One GM turn and the graph that runs it: `model_call` for tool calls, `tool_result` for
 //! each one, and `turn_end`. The graph owns every transition inside a turn; its context
 //! holds only what the edges read.
 
@@ -74,9 +74,9 @@ pub(crate) fn build_graph<M: Model, Conn: Connection>(agent: &Arc<Agent<M, Conn>
         .expect("turn graph")
 }
 
-/// Plays `turn`, which `cause` started, through `graph` to its end, inside a `gm_turn` span
+/// Runs `turn`, which `cause` started, through `graph` to its end, inside a `gm_turn` span
 /// that holds the turn's model calls.
-pub(crate) async fn play<M: Model, Conn: Connection>(
+pub(crate) async fn run<M: Model, Conn: Connection>(
     graph: &Graph,
     agent: &Agent<M, Conn>,
     turn: Turn,

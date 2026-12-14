@@ -1,6 +1,6 @@
 name: Live AI
 
-# Plays one real `spook ai-gm` round against live chat-completions providers.
+# Runs one real `spook ai-gm` round against live chat-completions providers.
 # The round itself is crates/spook/tests/integration/live_round.rs (ignored by default).
 #
 # - ollama: a tiny local model on the runner. No key, no cost. Runs on PRs and
@@ -92,7 +92,7 @@ jobs:
           ~/.ollama-bin/bin/ollama pull "$OLLAMA_MODEL" 2>&1 | tail -n 2
           ~/.ollama-bin/bin/ollama list
 
-      - name: Play one round against Ollama
+      - name: Run one round against Ollama
         env:
           SPOOK_GM_KEY: ollama
           SPOOK_GM_URL: http://127.0.0.1:11434/v1
@@ -130,7 +130,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: steps.key.outputs.present == 'true'
 
-      - name: Play one round against xAI
+      - name: Run one round against xAI
         if: steps.key.outputs.present == 'true'
         env:
           SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}

@@ -8,13 +8,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use spookery_engine::testing::{
-    self as support, match_save_to_pack, play_empty_round, read_act, replay_world, resume,
+    self as support, commit_empty_round, match_save_to_pack, read_act, replay_world, resume,
     write_save,
 };
 use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save, Source};
 
 use super::pack_copy::{read_files, write_text};
-use super::round_play::{build_intent, count_lamp_oil, list_refusals, run_queued};
+use super::rounds::{build_intent, count_lamp_oil, list_refusals, run_queued};
 use crate::{build_rowan_presence, World, Writer};
 
 fn build_door_note() -> Note {
@@ -145,7 +145,7 @@ last_round_at: \"{last_round_at}\"
 #[when(expr = "the evening round runs with Rowan away")]
 fn the_evening_round_runs(world: &mut World) {
     let pack = support::copy_pack("docks", "evening");
-    play_empty_round(&pack);
+    commit_empty_round(&pack);
     world.pack = Some(pack);
 }
 
@@ -159,7 +159,7 @@ fn the_shop_opens_in_the_morning(world: &mut World) {
 
 #[when(expr = "an empty round plays")]
 fn an_empty_round_plays(world: &mut World) {
-    play_empty_round(world.pack());
+    commit_empty_round(world.pack());
 }
 
 #[when(expr = "the morning round runs and the shelf already holds 6 lamp oil")]
@@ -173,7 +173,7 @@ fn the_morning_round_caps_the_shelf(world: &mut World) {
             .shift("lamp_oil", 6 - count, None)
             .unwrap();
     });
-    play_empty_round(&pack);
+    commit_empty_round(&pack);
     world.pack = Some(pack);
 }
 
@@ -185,7 +185,7 @@ fn an_off_hours_round_runs(world: &mut World) {
         leave_door_note(&mut ecs_world.writer());
         write_save(&pack, &ecs_world);
     }
-    play_empty_round(&pack);
+    commit_empty_round(&pack);
     world.pack = Some(pack);
 }
 
@@ -196,7 +196,7 @@ fn rowan_stands_with_mira(world: &mut World) {
     });
     let mut session = resume(&pack);
     session
-        .play(&build_rowan_presence())
+        .commit_round(&build_rowan_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
     drop(session);
     world.pack = Some(pack);
@@ -209,7 +209,7 @@ fn the_gm_queues_miras_restock(world: &mut World) {
     });
     let mut session = resume(&pack);
     queue_gm_intent(&mut session, "gm-1", "mira", "restock_lamp_oil");
-    session.play(&build_rowan_presence()).unwrap();
+    session.commit_round(&build_rowan_presence()).unwrap();
     drop(session);
     world.pack = Some(pack);
 }
@@ -274,7 +274,7 @@ fn the_gm_intent_is_not_queued(world: &mut World) {
 fn the_round_plays(world: &mut World) {
     let mut session = world.writer.take().expect("a writer").session;
     let output = session
-        .play(&build_rowan_presence())
+        .commit_round(&build_rowan_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
     world.refusals = list_refusals(&output.reports);
 }
@@ -306,7 +306,7 @@ fn the_gm_queues_the_door_note(world: &mut World) {
         queue_gm_intent(&mut session, &format!("gm-{index}"), "aldric", "wait");
     }
     queue_gm_intent(&mut session, "gm-13", "mira", "leave_door_note");
-    session.play(&build_rowan_presence()).unwrap();
+    session.commit_round(&build_rowan_presence()).unwrap();
     drop(session);
     world.pack = Some(pack);
 }
@@ -319,7 +319,7 @@ fn mira_is_busy(world: &mut World) {
             .unwrap();
         set_position(writer, "rowan", "docks_street");
     });
-    play_empty_round(&pack);
+    commit_empty_round(&pack);
     world.pack = Some(pack);
 }
 
@@ -354,7 +354,7 @@ rules:
         &cast_files,
         "2026-01-01T00:00:00Z",
     );
-    play_empty_round(&pack);
+    commit_empty_round(&pack);
     world.pack = Some(pack);
 }
 
@@ -477,13 +477,13 @@ fn a_player_verb_commits_at(world: &mut World, timestamp_utc: String) {
 #[when(expr = "the session wakes at {string}")]
 fn the_session_wakes_at(world: &mut World, timestamp_utc: String) {
     resume(world.pack())
-        .play_if_due(parse_utc(&timestamp_utc))
+        .commit_due_idle_rounds(parse_utc(&timestamp_utc))
         .unwrap_or_else(|err| panic!("catch-up: {err}"));
 }
 
 #[then(expr = "a wake at {string} is refused {word}")]
 fn a_wake_is_refused(world: &mut World, timestamp_utc: String, code: String) {
-    let refusal = resume(world.pack()).play_if_due(parse_utc(&timestamp_utc));
+    let refusal = resume(world.pack()).commit_due_idle_rounds(parse_utc(&timestamp_utc));
     assert_eq!(
         refusal.err().map(|reason| reason.as_str()),
         Some(code.as_str())
@@ -565,7 +565,7 @@ rules:
 #[when(expr = "twelve empty rounds pass")]
 fn twelve_empty_rounds_pass(world: &mut World) {
     for _ in 1..=12 {
-        play_empty_round(world.pack());
+        commit_empty_round(world.pack());
     }
 }
 

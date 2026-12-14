@@ -9,7 +9,7 @@ use super::pack_copy::read_files;
 use crate::{build_rowan_presence, World};
 
 /// One round in which the GM has Mira play `verb` at `target`.
-fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
+fn commit_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
@@ -28,8 +28,8 @@ fn play_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
         })
         .unwrap_or_else(|code| panic!("queue: {code}"));
     session
-        .play(&build_rowan_presence())
-        .unwrap_or_else(|err| panic!("play: {err}"));
+        .commit_round(&build_rowan_presence())
+        .unwrap_or_else(|err| panic!("commit: {err}"));
 }
 
 /// The path ids of the exits Mira's map lists for the Docks Shop.
@@ -62,7 +62,7 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
     do:
       - flag: { of: self, id: found_trapdoor, value: true }";
     for place in ["docks_shop", "docks_street"] {
-        super::round_play::add_place_rules(&pack, place, dig);
+        super::rounds::add_place_rules(&pack, place, dig);
     }
     let path = pack.join("cast/mira.md");
     let text = fs::read_to_string(&path).unwrap();
@@ -82,8 +82,8 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
 
 #[given(expr = "Mira has visited the shop and left for the street")]
 fn mira_has_visited_the_shop_and_left(world: &mut World) {
-    play_as_mira(world.pack(), "wait", None);
-    play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
+    commit_as_mira(world.pack(), "wait", None);
+    commit_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
     let session = spookery_engine::peek(world.pack()).unwrap();
     assert_eq!(
         support::read_position_text(session.world(), "mira"),
@@ -93,13 +93,13 @@ fn mira_has_visited_the_shop_and_left(world: &mut World) {
 
 #[given(expr = "Mira is standing in the shop")]
 fn mira_is_standing_in_the_shop(world: &mut World) {
-    play_as_mira(world.pack(), "wait", None);
+    commit_as_mira(world.pack(), "wait", None);
     assert!(!list_shop_exits_mira_knows(world.pack()).contains(&"trapdoor".to_string()));
 }
 
 #[when(expr = "Mira finds the trapdoor on the street")]
 fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
-    play_as_mira(world.pack(), "dig", None);
+    commit_as_mira(world.pack(), "dig", None);
     let session = spookery_engine::peek(world.pack()).unwrap();
     let (ecs_world, mira) = (session.world(), entity::Id::Actor("mira".into()));
     assert_eq!(
@@ -112,7 +112,7 @@ fn mira_finds_the_trapdoor_on_the_street(world: &mut World) {
 
 #[when(expr = "Mira finds the trapdoor")]
 fn mira_finds_the_trapdoor(world: &mut World) {
-    play_as_mira(world.pack(), "dig", None);
+    commit_as_mira(world.pack(), "dig", None);
     let session = spookery_engine::peek(world.pack()).unwrap();
     assert_eq!(
         support::read_position_text(session.world(), "mira"),
@@ -122,7 +122,7 @@ fn mira_finds_the_trapdoor(world: &mut World) {
 
 #[when(expr = "Mira walks back to the shop")]
 fn mira_walks_back(world: &mut World) {
-    play_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
+    commit_as_mira(world.pack(), "travel", Some("docks_shop.docks_street"));
     let session = spookery_engine::peek(world.pack()).unwrap();
     assert_eq!(
         support::read_position_text(session.world(), "mira"),

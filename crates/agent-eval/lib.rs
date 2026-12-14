@@ -1,4 +1,4 @@
-//! The agent eval harness: play frozen cases through the model GM and keep what it saw and said.
+//! The agent eval harness: run frozen cases through the model GM and keep what it saw and said.
 //!
 //! A case folder holds two files. `case.json` is `{"pack": "<pack folder>", "gm_turns": <N>}`,
 //! where the pack folder is a path from the case folder to a pack with its own
@@ -7,7 +7,7 @@
 //! `crates/protocol/sessions/v14.jsonl` shape: `send` lines only, each with an `id` and a
 //! `connection` of `player:<actor>`. Each line is sent after the reply to the one before.
 //!
-//! Each trial plays on a fresh copy of the pack in a temp folder, so the case and its pack are
+//! Each trial runs on a fresh copy of the pack in a temp folder, so the case and its pack are
 //! never written and every trial starts from the same bytes. The out folder holds one folder per
 //! trial, `<case_id>/<trial_index>/`, counted from 1, where `case_id` is the case folder's name.
 //! It holds `transcript.jsonl`, each message the GM's connection sent and read in the
@@ -26,9 +26,9 @@ use std::time::Duration;
 use spookery_model::http_model::HttpModel;
 use tracing::Instrument;
 
-/// Plays each case in `case_dirs` `trial_count` times through `http_model`, each trial within
+/// Runs each case in `case_dirs` `trial_count` times through `http_model`, each trial within
 /// `timeout`, and writes each trial's folder under `out_dir`. Every case is read before any
-/// plays, and two cases with the same folder name are an error. `report` gets each trial's
+/// runs, and two cases with the same folder name are an error. `report` gets each trial's
 /// case id, index and outcome once its folder is written.
 /// An error is a problem with a case or the harness, and stops the agent eval.
 pub async fn run(
@@ -52,7 +52,7 @@ pub async fn run(
         let span = tracing::info_span!("eval_case", spookery.case_id = case.id.as_str());
         async {
             for trial_index in 1..=trial_count.get() {
-                let trial = trial::play(case, trial_index, &http_model, timeout).await?;
+                let trial = trial::run(case, trial_index, &http_model, timeout).await?;
                 let trial_dir = out_dir.join(&case.id).join(trial_index.to_string());
                 write_trial(&trial_dir, &trial)?;
                 report(&case.id, trial_index, &trial.outcome);

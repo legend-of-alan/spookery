@@ -1,4 +1,4 @@
-//! A scripted model and the AI GM that plays with it, run in this process on a paused clock.
+//! A scripted model and the AI GM that runs on it, run in this process on a paused clock.
 
 use std::collections::VecDeque;
 use std::io::Write;
@@ -152,7 +152,7 @@ pub(crate) struct StubLog {
     pub(crate) close_count: usize,
 }
 
-/// `ai_gm::play` on its own thread, on a current-thread runtime whose clock starts paused.
+/// `ai_gm::run` on its own thread, on a current-thread runtime whose clock starts paused.
 /// A blocking task that stays open for the run keeps tokio from auto-advancing, so paused time moves
 /// only on `advance`.
 pub struct AiGm {
@@ -195,12 +195,12 @@ pub(crate) async fn start_ai_gm(world: &World, model: impl Model) -> AiGm {
         let result = runtime.block_on(async {
             let (_tx, rx) = std::sync::mpsc::channel::<()>();
             tokio::task::spawn_blocking(move || rx.recv());
-            let play = ai_gm::play(addr, model, report);
-            tokio::pin!(play);
+            let gm = ai_gm::run(addr, model, report);
+            tokio::pin!(gm);
             loop {
                 tokio::select! {
                     biased;
-                    result = &mut play => break result,
+                    result = &mut gm => break result,
                     Some((by, ack)) = advances.recv() => {
                         tokio::time::advance(by).await;
                         let _ = ack.send(());

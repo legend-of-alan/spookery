@@ -8,7 +8,7 @@ use crate::{resolve_id, World};
 
 #[when(expr = "Harbormouse plays {string}")]
 fn harbormouse_plays(world: &mut World, line: String) {
-    play(world, "harbormouse", &line);
+    commit_line(world, "harbormouse", &line);
 }
 
 #[given(regex = r#"^(?P<actor>\S+) is in (?P<place>\S+|"[^"]+")$"#)]
@@ -28,7 +28,7 @@ fn the_wait_lands_with_nothing_refused(world: &mut World) {
     assert_eq!(support::read_act(&now, "harbormouse").last_act_round, 1);
 }
 
-fn play(world: &mut World, actor: &str, line: &str) {
+fn commit_line(world: &mut World, actor: &str, line: &str) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
@@ -48,7 +48,7 @@ fn play(world: &mut World, actor: &str, line: &str) {
         )
         .unwrap_or_else(|err| panic!("{line}: {err}"));
     let reports = outputs.iter().flat_map(|output| &output.reports);
-    world.refusals = super::round_play::list_refusals(reports);
+    world.refusals = super::rounds::list_refusals(reports);
 }
 
 /// The first word of `line`, and the rest of it when there is any.

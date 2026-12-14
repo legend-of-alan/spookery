@@ -25,7 +25,7 @@ fn nell_travels_via_door(world: &mut World) {
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
-    play(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-door", "nell", "travel", Some("door"))],
@@ -36,7 +36,7 @@ fn nell_travels_via_door(world: &mut World) {
 #[when(expr = "wren teleports into docks_shop by an author rule")]
 fn wren_teleports_into_the_shop(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    play(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("wren-blink", "wren", "blink", None)],
@@ -52,7 +52,7 @@ fn briar_has_hp_and_a_downed_rule(world: &mut World, hp: i64, crosses: String) {
 #[when(expr = "an attack removes 4 hp")]
 fn an_attack_removes_4_hp(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    play(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("hit-briar", "rowan", "hit", Some("briar"))],
@@ -62,7 +62,7 @@ fn an_attack_removes_4_hp(world: &mut World) {
 #[when(expr = "another round passes")]
 fn another_round_passes(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    play(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nick-briar", "rowan", "nick", Some("briar"))],
@@ -112,7 +112,7 @@ rules:
             .unwrap();
         support::put_meter(now, &entity::Id::World, "tide", 0);
     });
-    play(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-rooms", "nell", "travel", Some("rooms"))],
@@ -203,7 +203,7 @@ async fn check_warns_of_a_cycle_and_the_round_stops(world: &mut World) {
 
 fn a_round_stops_at_depth_4(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    let (now, _reports) = play(
+    let (now, _reports) = commit_for_reports(
         world,
         &pack,
         vec![build_intent("raise-sun", "nell", "raise", None)],
@@ -281,7 +281,7 @@ The ground gives.
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
-    let (_now, rolls) = play(
+    let (_now, rolls) = commit_for_reports(
         world,
         &pack,
         vec![build_intent(
@@ -323,14 +323,14 @@ fn nell_travels_and_the_bell_rings(world: &mut World) {
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
-    let played = play_round(
+    let committed = commit_intents(
         world,
         &pack,
         vec![build_intent("nell-door", "nell", "travel", Some("door"))],
     );
-    world.summary = played.changed_keys;
-    world.seen = played.seen;
-    world.shown_texts = played.shown_texts;
+    world.summary = committed.changed_keys;
+    world.seen = committed.seen;
+    world.shown_texts = committed.shown_texts;
     world.pack = Some(pack);
 }
 
@@ -389,7 +389,7 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
 #[when(expr = "nell uncovers the trapdoor")]
 fn nell_uncovers_the_trapdoor(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    play(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-uncover", "nell", "uncover", None)],
@@ -468,7 +468,7 @@ fn rowan_and_nell_are_present(world: &mut World) {
 #[when(expr = "nell sets the tide")]
 fn nell_sets_the_tide(world: &mut World) {
     let pack = world.pack.as_ref().unwrap().clone();
-    play(
+    commit_for_reports(
         world,
         &pack,
         vec![build_intent("nell-tide", "nell", "turn_tide", None)],
@@ -522,7 +522,7 @@ fn a_round_runs(world: &mut World) {
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
     });
-    play_and_keep_summaries(world, pack, Vec::new());
+    commit_and_keep_summaries(world, pack, Vec::new());
 }
 
 #[then(expr = "the GM summary lists a round counter change")]
@@ -549,7 +549,7 @@ fn an_item_is_taken_from_the_shop(world: &mut World) {
     edit_save_and_presence(world, &pack, |_, presence| {
         set_present(presence, &["rowan"]);
     });
-    play_and_keep_summaries(
+    commit_and_keep_summaries(
         world,
         pack,
         vec![build_intent(
@@ -569,7 +569,7 @@ fn rowan_takes_an_item_beside_nell(world: &mut World) {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_shop");
         set_present(presence, &["rowan", "nell", "wren"]);
     });
-    play_and_keep_summaries(
+    commit_and_keep_summaries(
         world,
         pack,
         vec![build_intent(
@@ -607,7 +607,7 @@ fn rowan_and_wren_are_present_with_mira(world: &mut World) {
 #[when(expr = "the GM queues Mira's {string} habit and commits")]
 fn the_gm_queues_miras_habit(world: &mut World, habit: String) {
     let pack = world.pack.clone().unwrap();
-    play_and_keep_summaries(
+    commit_and_keep_summaries(
         world,
         pack,
         vec![build_intent("gm-habit", "mira", &habit, None)],
@@ -617,7 +617,7 @@ fn the_gm_queues_miras_habit(world: &mut World, habit: String) {
 #[when(expr = "an empty round passes")]
 fn an_empty_round_passes(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    play_and_keep_summaries(world, pack, Vec::new());
+    commit_and_keep_summaries(world, pack, Vec::new());
 }
 
 #[then(expr = "no place has a {string} meter")]
@@ -637,7 +637,7 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
         set_position(now, "harbormouse", "mira_rooms");
         set_present(presence, &["nell"]);
     });
-    play_and_keep_summaries(
+    commit_and_keep_summaries(
         world,
         pack,
         vec![build_intent(
@@ -661,7 +661,7 @@ fn a_message_hidden_from_wren_is_written(world: &mut World) {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
         set_present(presence, &["nell", "wren"]);
     });
-    play_and_keep_summaries(
+    commit_and_keep_summaries(
         world,
         pack,
         vec![build_intent("nell-word", "nell", "pass_word", None)],
@@ -685,16 +685,18 @@ fn a_rule_shows_rowan_text_with_no_player_then_with_rowan(world: &mut World) {
     edit_save_and_presence(world, &pack, |_, _| {});
     let mut session = spookery_engine::testing::resume(&pack);
     queue(&mut session, build_intent("quiet", "rowan", "quiet", None));
-    let quiet = session.play(&Presence::default()).unwrap_or_else(|err| {
-        panic!("quiet: {err}");
-    });
+    let quiet = session
+        .commit_round(&Presence::default())
+        .unwrap_or_else(|err| {
+            panic!("quiet: {err}");
+        });
     let rowan = Presence {
         players: 1,
         actors_present: vec!["rowan".into()],
     };
     queue(&mut session, build_intent("back", "rowan", "back", None));
     let back = session
-        .play(&rowan)
+        .commit_round(&rowan)
         .unwrap_or_else(|err| panic!("back: {err}"));
     world.shown_texts = quiet
         .texts
@@ -720,14 +722,14 @@ fn is_act_counter(key: &str) -> bool {
         || key.starts_with("actor_live_acts_this_window ")
 }
 
-fn play_and_keep_summaries(
+fn commit_and_keep_summaries(
     world: &mut World,
     pack: std::path::PathBuf,
     intents: Vec<protocol::QueueArgs>,
 ) {
-    let played = play_round(world, &pack, intents);
-    world.summary = played.changed_keys;
-    world.seen = played.seen;
+    let committed = commit_intents(world, &pack, intents);
+    world.summary = committed.changed_keys;
+    world.seen = committed.seen;
     world.pack = Some(pack);
 }
 
@@ -882,7 +884,7 @@ fn get_presence(world: &World, pack: &Path) -> Option<Presence> {
         .map(|(_, presence)| presence.clone())
 }
 
-pub(crate) struct PlayedRound {
+pub(crate) struct CommittedRound {
     now: ecs::World<Save>,
     reports: Vec<engine::roll::Report>,
     pub(crate) changed_keys: Vec<String>,
@@ -892,28 +894,28 @@ pub(crate) struct PlayedRound {
     pub(crate) changes: Vec<(String, Vec<ChangeView>)>,
 }
 
-fn play(
+fn commit_for_reports(
     world: &mut World,
     pack: &Path,
     intents: Vec<protocol::QueueArgs>,
 ) -> (ecs::World<Save>, Vec<engine::roll::Report>) {
-    let played = play_round(world, pack, intents);
-    (played.now, played.reports)
+    let committed = commit_intents(world, pack, intents);
+    (committed.now, committed.reports)
 }
 
-pub(crate) fn play_round(
+pub(crate) fn commit_intents(
     scenario: &mut World,
     pack: &Path,
     intents: Vec<protocol::QueueArgs>,
-) -> PlayedRound {
+) -> CommittedRound {
     let mut session = super::save::open(pack);
     let presence = get_presence(scenario, pack).unwrap_or_default();
     for intent in intents {
         queue(&mut session, intent);
     }
     let output = session
-        .play(&presence)
-        .unwrap_or_else(|err| panic!("play: {err}"));
+        .commit_round(&presence)
+        .unwrap_or_else(|err| panic!("commit: {err}"));
     let shown_texts = output
         .texts
         .into_iter()
@@ -939,7 +941,7 @@ pub(crate) fn play_round(
             )
         })
         .collect();
-    PlayedRound {
+    CommittedRound {
         now: replay_world(pack),
         reports: output.reports,
         changed_keys: output.changed_keys,

@@ -40,14 +40,10 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use spookery_engine::{testing, Presence};
+    use spookery_engine::testing;
     use tokio::sync::watch;
 
     use super::Host;
-
-    fn play_round(host: &mut Host) {
-        host.session.play(&Presence::default()).unwrap();
-    }
 
     fn read_verified_state_rev(pack: &Path) -> Option<u64> {
         let text = fs::read_to_string(pack.join("state/journal/verified_ref.json")).ok()?;
@@ -66,8 +62,8 @@ mod tests {
             wake_timer_restart_tx,
             Box::new(std::io::sink()),
         );
-        for _ in 0..2 {
-            play_round(&mut host);
+        for round_index in 1..=2 {
+            testing::commit_round(&mut host.session, round_index);
             host.verify();
             let state_rev = host.session.world().state_rev;
             assert_eq!(read_verified_state_rev(&pack), Some(state_rev));

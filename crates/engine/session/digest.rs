@@ -1,4 +1,4 @@
-//! The host's digest text: rows for the effects of played or journaled rounds, then meter rows.
+//! The host's digest text: rows for the effects of committed or journaled rounds, then meter rows.
 
 use crate::game::entity::component;
 use crate::game::pack_defs::entity;

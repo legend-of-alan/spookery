@@ -7,7 +7,7 @@ use cucumber::{given, then, when};
 use spookery_engine::testing::{read_position_text, replay_world};
 use spookery_engine::{component, entity, Presence};
 
-use super::meters::migrate_and_play;
+use super::meters::migrate_and_commit;
 use super::pack_copy::{add_verb, format_meter_entry};
 use super::triggers::{build_intent, edit_save_and_presence, list_seen, set_position, set_present};
 use crate::support::copy_pack;
@@ -150,7 +150,7 @@ fn a_shared_rule_sets(world: &mut World, id: String, of: String) {
 #[when(expr = "the rule runs")]
 fn the_rule_runs(world: &mut World) {
     let take = build_intent("take", "rowan", "take", Some("lamp_oil"));
-    migrate_and_play(world, vec![take]);
+    migrate_and_commit(world, vec![take]);
 }
 
 #[then(expr = "the GM sees dread change on the ending story")]
@@ -185,7 +185,7 @@ fn a_rule_tests_the_flag(world: &mut World, id: String, of: String) {
             build_flag_effect("world", "mark_seen")
         ),
     );
-    migrate_and_play(
+    migrate_and_commit(
         world,
         vec![build_intent("test", "rowan", "test_mark", None)],
     );
@@ -231,7 +231,7 @@ fn a_rule_adds_light_and_draft(world: &mut World, of: String) {
     edit_save_and_presence(world, &pack, |_, presence| {
         set_present(presence, &["rowan"])
     });
-    migrate_and_play(world, vec![build_intent("air", "rowan", "air_out", None)]);
+    migrate_and_commit(world, vec![build_intent("air", "rowan", "air_out", None)]);
 }
 
 #[when(expr = "a rule sets flag {word} of {string} to true")]
@@ -241,7 +241,7 @@ fn a_verb_sets_and_runs(world: &mut World, id: String, of: String) {
     edit_save_and_presence(world, &pack, |_, presence| {
         set_present(presence, &["rowan"])
     });
-    migrate_and_play(
+    migrate_and_commit(
         world,
         vec![build_intent("light", "rowan", "light_lamp", None)],
     );
@@ -287,7 +287,7 @@ fn a_rule_gives_lamp_oil(world: &mut World, of: String) {
 "
     );
     add_verb_doing(find_pack(world), "stash", &effect);
-    migrate_and_play(world, vec![build_intent("stash", "rowan", "stash", None)]);
+    migrate_and_commit(world, vec![build_intent("stash", "rowan", "stash", None)]);
 }
 
 #[then(expr = "the attic holds 1 lamp_oil")]
@@ -314,9 +314,9 @@ fn a_rule_leaves_a_note_in_the_attic(world: &mut World) {
     add_verb_doing(&pack, "scrawl", effect);
     let hatch = "  - path: docks_shop -> attic\n    id: hatch\n";
     crate::support::append(&pack.join("world/map.yaml"), hatch);
-    migrate_and_play(world, vec![build_intent("scrawl", "mira", "scrawl", None)]);
+    migrate_and_commit(world, vec![build_intent("scrawl", "mira", "scrawl", None)]);
     let climb = build_intent("climb", "rowan", "travel", Some("hatch"));
-    migrate_and_play(world, vec![climb]);
+    migrate_and_commit(world, vec![climb]);
 }
 
 #[then(expr = "rowan, standing in the attic, perceives the note")]

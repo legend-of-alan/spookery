@@ -56,10 +56,8 @@ async fn the_operator_runs_verify_from_that_copy(world: &mut World) {
 fn a_docks_session_that_has_played_n_rounds(world: &mut World, count: usize) {
     let pack = crate::support::copy_pack("docks", "played");
     let mut session = spookery_engine::testing::resume(&pack);
-    for _ in 0..count {
-        session
-            .play(&spookery_engine::Presence::default())
-            .unwrap_or_else(|err| panic!("round: {err}"));
+    for round_index in 1..=count as u64 {
+        spookery_engine::testing::commit_round(&mut session, round_index);
     }
     world.pack = Some(pack);
 }
@@ -438,7 +436,7 @@ fn the_middle_closed_bundle_is_swapped(world: &mut World) {
         }
         let presence = if round_index == 3 { &rowan } else { &nobody };
         session
-            .play(presence)
+            .commit_round(presence)
             .unwrap_or_else(|err| panic!("round: {err}"));
     }
     spookery_engine::startup::close(&mut session).unwrap_or_else(|err| panic!("close: {err}"));

@@ -79,7 +79,7 @@ enum Command {
     #[cfg(feature = "client")]
     #[command(name = "ai-gm")]
     AiGm,
-    /// Play one round on the pack.
+    /// Commit one round on the pack.
     #[cfg(feature = "host")]
     Round {
         /// Pack directory.
@@ -147,7 +147,7 @@ enum Command {
         #[arg(value_name = "TO")]
         to: Option<u64>,
     },
-    /// Play frozen cases through the model GM and keep what it saw and said.
+    /// Run frozen cases through the model GM and keep what it saw and said.
     #[cfg(feature = "agent-eval")]
     #[command(name = "agent-eval", subcommand)]
     AgentEval(AgentEvalCommand),
@@ -163,7 +163,7 @@ enum Command {
 #[cfg(feature = "agent-eval")]
 #[derive(Subcommand)]
 enum AgentEvalCommand {
-    /// Play each case's players' lines through the model GM, and write each trial's transcript
+    /// Run each case's players' lines through the model GM, and write each trial's transcript
     /// and result under DIR.
     Run {
         /// Case folders, each with `case.json` and `seats.jsonl`. They are only read.
@@ -172,7 +172,7 @@ enum AgentEvalCommand {
         /// Out folder to write each trial's folder into.
         #[arg(long = "out", value_name = "DIR")]
         out_dir: PathBuf,
-        /// How many times to play each case.
+        /// How many times to run each case.
         #[arg(long = "trials", value_name = "N", default_value = "3")]
         trial_count: std::num::NonZeroU32,
         /// The longest one trial may take before it ends as timed_out.
@@ -268,22 +268,22 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             } else {
                 spookery::terminal::Terminal::plain(raw)
             };
-            let play_result = spookery::player::play(addr, &mut terminal).await;
+            let run_result = spookery::player::run(addr, &mut terminal).await;
             drop(terminal);
-            if let Ok(spookery::player::ExitReason::HostClosed) = play_result {
+            if let Ok(spookery::player::ExitReason::HostClosed) = run_result {
                 eprintln!("host closed");
             }
-            play_result.map(drop).map_err(|err| err.to_string())
+            run_result.map(drop).map_err(|err| err.to_string())
         }
         #[cfg(feature = "client")]
-        Command::Gm { raw } => spookery::gm::play(addr, raw)
+        Command::Gm { raw } => spookery::gm::run(addr, raw)
             .await
             .map_err(|err| err.to_string()),
         #[cfg(feature = "client")]
         Command::AiGm => {
             let model = spookery_model::http_model::Settings::from_env()
                 .and_then(spookery_model::http_model::HttpModel::new)?;
-            spookery::ai_gm::play(addr, model, std::io::stderr())
+            spookery::ai_gm::run(addr, model, std::io::stderr())
                 .await
                 .map_err(|err| err.to_string())
         }
@@ -297,7 +297,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 println!("{}", divergence.render_live_report());
             }
             let presence = spookery_engine::Presence::default();
-            (session.play(&presence)).map_err(|e| e.to_string())?;
+            (session.commit_round(&presence)).map_err(|e| e.to_string())?;
             let close_divergence =
                 spookery_engine::startup::close(&mut session).map_err(|e| e.to_string())?;
             if let Some(divergence) = close_divergence {

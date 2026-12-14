@@ -33,8 +33,8 @@ Commands:
       Show these commands.
 A command the host does not list, or arguments it cannot read, is not sent.";
 
-/// Plays the GM on `/gm` at `addr` until the GM claim is released or the host closes it.
-pub async fn play(addr: SocketAddr, raw: bool) -> Result<(), Error> {
+/// Runs the human GM client on `/gm` at `addr` until the GM claim is released or the host closes it.
+pub async fn run(addr: SocketAddr, raw: bool) -> Result<(), Error> {
     let (mut connection, hello) = match ws::Connection::open(addr, "gm").await {
         Err(ws::Error::Refused(refusal)) => {
             return Err(Error::Message(text::render_refusal(&refusal, raw)))

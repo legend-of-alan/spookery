@@ -14,16 +14,16 @@ use crate::text;
 use crate::Error;
 use spookery_client_net::ws;
 
-/// How play exited.
+/// How the player client exited.
 pub enum ExitReason {
     /// The player left, releasing their PC if they held one.
     PlayerLeft,
-    /// `spook run` was gone when play opened a connection again.
+    /// `spook run` was gone when the client opened a connection again.
     HostClosed,
 }
 
-/// Connects, claims a PC, and plays until the player leaves or the host closes.
-pub async fn play(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason, Error> {
+/// Connects, claims a PC, and runs until the player leaves or the host closes.
+pub async fn run(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason, Error> {
     let (connection, hello) = ws::Connection::open(addr, "player").await?;
     let commands = match &hello.payload {
         HostPayload::Hello { commands, .. } => commands
@@ -128,7 +128,7 @@ async fn reconnect(
 }
 
 /// Sends `claim` with `args` and shows its reply, what it missed, and the first view, all
-/// within `ws::CONNECTION_TIMEOUT`. Returns that view and the claim token. A refusal ends play.
+/// within `ws::CONNECTION_TIMEOUT`. Returns that view and the claim token. A refusal ends the run.
 async fn claim_pc(
     connection: &mut ws::Connection,
     args: Value,

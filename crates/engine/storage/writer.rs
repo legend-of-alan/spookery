@@ -31,7 +31,7 @@ pub struct Outcome {
     pub checkpoint_committed: bool,
 }
 
-/// Commit the round `world` has just played, as `round`, to the pack at `root` under
+/// Commit the round `world` has just run, as `round`, to the pack at `root` under
 /// `write_guard`: add it to `pending`, then commit `pending`'s line when it holds `commit_every`
 /// rounds or a checkpoint is due, and end that checkpoint, trimming whole bundles while at least
 /// the last `trim_after` rounds stay, when it is set. An `Err` takes the round off `pending`
@@ -90,7 +90,7 @@ pub(crate) fn commit_pending(
     Ok(())
 }
 
-/// Commit `pending`'s line for `world`, which has played every round of it, then, when
+/// Commit `pending`'s line for `world`, which has run every round of it, then, when
 /// `checkpoint` is set, a checkpoint of `world` and its save, then a trim of whole bundles while at
 /// least the last `trim_after` rounds stay, when that is set. Returns the bundle the line went to.
 /// `pending` starts the next line only once the line is appended.
@@ -310,7 +310,7 @@ mod tests {
     use std::path::Path;
 
     use crate::storage::durability;
-    use crate::testing::{copy_pack, play_round};
+    use crate::testing::{commit_round, copy_pack};
 
     #[test]
     fn a_failed_gzip_keeps_the_round_and_the_next_commit_starts_a_bundle() {
@@ -318,7 +318,7 @@ mod tests {
         set_checkpoint_every(&root, 1);
         let mut session = crate::testing::resume(&root);
         durability::injected_fault::fail_next(&root.join("state/journal/bundle-0000.jsonl.gz.tmp"));
-        play_round(&mut session, 1);
+        commit_round(&mut session, 1);
         let open_lines = crate::storage::bundle::read_open_lines(&root).unwrap();
         let round_rev = open_lines.iter().rev().find_map(|line| match line {
             crate::storage::journal::line::Line::Change(change) => Some(change.state_rev_after),
@@ -331,7 +331,7 @@ mod tests {
         assert!(root.join("state/journal/bundle-0000.frames").is_file());
         assert!(!root.join("state/journal/bundle-0000.jsonl.gz").is_file());
 
-        play_round(&mut session, 2);
+        commit_round(&mut session, 2);
         let bundles = crate::storage::bundle::read_lines_by_file(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         for (bundle, lines) in &bundles {
@@ -352,16 +352,16 @@ mod tests {
         let root = copy_pack("docks", "save-fail");
         set_checkpoint_every(&root, 2);
         let mut session = crate::testing::resume(&root);
-        play_round(&mut session, 1);
+        commit_round(&mut session, 1);
 
         durability::injected_fault::fail_next(&root.join("state/save.yaml.tmp"));
-        play_round(&mut session, 2);
+        commit_round(&mut session, 2);
         let open_lines = crate::storage::bundle::read_open_lines(&root).unwrap();
         let checkpoint =
             crate::storage::journal::line::find_latest_checkpoint(&open_lines).unwrap();
         assert_eq!(session.world().state_rev, checkpoint.state_rev);
 
-        play_round(&mut session, 3);
+        commit_round(&mut session, 3);
         let bundles = crate::storage::bundle::read_lines_by_file(&root).unwrap();
         assert_eq!(bundles.len(), 2, "{bundles:?}");
         let (first_bundle, first_lines) = &bundles[0];
@@ -383,18 +383,18 @@ mod tests {
     fn a_failed_bundle_sync_leaves_the_bundle_unchanged_and_the_pack_reopens_and_verifies() {
         let root = copy_pack("docks", "bundle-sync-fail");
         let mut session = crate::testing::resume(&root);
-        play_round(&mut session, 1);
+        commit_round(&mut session, 1);
         let state_rev = session.world().state_rev;
         let bundle_path = crate::storage::bundle::build_next_path(&root);
         let bundle_bytes = fs::read(&bundle_path).unwrap();
 
         durability::injected_fault::fail_next(&bundle_path);
-        let played = session.play(&crate::Presence::default());
-        assert_eq!(played.err(), Some(crate::Reason::StoreIo));
+        let committed = session.commit_round(&crate::Presence::default());
+        assert_eq!(committed.err(), Some(crate::Reason::StoreIo));
         assert_eq!(session.world().state_rev, state_rev);
         assert_eq!(fs::read(&bundle_path).unwrap(), bundle_bytes);
 
-        play_round(&mut session, 2);
+        commit_round(&mut session, 2);
         drop(session);
         let resumed = crate::testing::resume(&root);
         assert_eq!(resumed.world().round_index, 2);

@@ -129,7 +129,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let mut runner = TestRunner::new(build_runner_config());
     runner
         .run(&prop::collection::vec(pick_step(), 1..40), |steps| {
-            play_steps(&start_save, &defs, &steps)
+            run_steps(&start_save, &defs, &steps)
         })
         .unwrap_or_else(|err| panic!("rollback property failed: {err}"));
 }
@@ -140,7 +140,7 @@ struct OpenSavepoint {
     saved: String,
 }
 
-fn play_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), TestCaseError> {
+fn run_steps(start_save: &str, defs: &PackDefs, steps: &[Step]) -> Result<(), TestCaseError> {
     let nobody = Presence::default();
     let mut world = parse_world(start_save);
     let mut world = world.writer();

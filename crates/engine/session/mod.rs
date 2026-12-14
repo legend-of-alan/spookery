@@ -1,10 +1,10 @@
 //! An open pack: its root, world and defs, the verbs its clients queue and the journal line it has
-//! not committed yet. Playing rounds, speech and the digest are in its child modules, and opening
+//! not committed yet. Committing rounds, speech and the digest are in its child modules, and opening
 //! one at the journal tip is in `startup`. It also writes `save.yaml`, the latest
 //! checkpoint and a migrate's line under the pack lock.
 
+pub(crate) mod commit;
 mod digest;
-pub(crate) mod play;
 mod speech;
 
 use std::num::NonZeroU64;

@@ -37,7 +37,7 @@ struct Call {
 
 #[test]
 #[ignore = "needs a live provider: set SPOOK_GM_KEY, SPOOK_GM_URL, SPOOK_GM_MODEL"]
-fn a_live_model_plays_one_round() {
+fn a_live_model_commits_one_round() {
     let key = read_env_var("SPOOK_GM_KEY");
     let upstream = read_env_var("SPOOK_GM_URL")
         .trim_end_matches('/')

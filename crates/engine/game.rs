@@ -343,7 +343,7 @@ impl ecs::Writer<'_, Save> {
         save.world_time = world_time;
     }
 
-    /// Set the round the world is on, and when it was played.
+    /// Set the round the world is on, and when it ran.
     pub(crate) fn set_round(&mut self, round_index: u64, last_round_at: &str) {
         let (save, _) = self.split_mut(WORLD_ACCESS);
         save.round_index = round_index;

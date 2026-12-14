@@ -8,9 +8,9 @@ use spookery_client_net::ws;
 use spookery_protocol::{ClientMessage, HostMessage};
 use tokio::sync::Mutex;
 
-/// Connect as the GM on the game port at `addr` and play each turn through `model` until
+/// Connect as the GM on the game port at `addr` and run each turn through `model` until
 /// the host closes the connection. `listening` and each warning go to `out`, one line each.
-pub async fn play(
+pub async fn run(
     addr: SocketAddr,
     model: impl Model,
     out: impl Write + Send + 'static,

@@ -12,7 +12,7 @@ These are the host options and the commands that touch a save.
 | `--mcp-addr 127.0.0.1:<port>` | Sets the MCP endpoint's address. By default it's the game port plus one, so `127.0.0.1:9738`. |
 | `--trim-after <rounds>` | On `spook run` and `spook round`, keeps at least the last `<rounds>` rounds in the journal and removes older whole bundles at each checkpoint. The journal then holds at most about `<rounds>` plus one bundle of closed rounds, plus the open bundle, and disk holds about `<rounds>` divided by `checkpoint_every`, plus four, full saves, plus the journal lines. At 300 seconds per idle round, 5,000 rounds is about 17 days. A bundle goes only whole, and the newest closed bundle always stays. Zero is refused before the pack opens. Without it every round is kept. |
 | `spook status <pack>` | Prints the host digest. It doesn't write the pack. |
-| `spook round <pack>` | Plays one round and writes `state/`. |
+| `spook round <pack>` | Commits one round and writes `state/`. |
 | `spook migrate <pack>` | Brings the save to the current pack files and stores their hash. Before round 1, it builds the starting save again. After round 1, it gives a row to each entity that newly carries a meter and despawns each entity the pack dropped, and the journal records both. |
 | `spook verify <pack>` | Replays the journal and checks the save byte for byte. It does not write the pack, apart from an empty lock file, or bind a port. It takes the read lock, so it runs beside a live host, and a commit waits while it reads. |
 | `spook fork <pack> <round> <dir>` | Writes a new pack at `<dir>` with the pack's files and the world as it stood after `<round>`. It only reads the pack, so it runs beside `spook run`. |
@@ -92,7 +92,7 @@ If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
 `spook ai-gm` has a model play the GM. It doesn't start the host, so run `spook run` first.
 
-It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, plays the round: the AI GM sends `commit` for it.
+It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, commits the queued verbs as one round: the AI GM sends `commit` for it.
 
 Each turn is a loop. A player's speech or a queued verb starts it. The model calls tools, and each call goes to the host as it is. The host's reply comes back as that call's result, refusals included, so the model can look around first, try again after a refusal, and queue verbs for several NPCs before it ends the turn. After `end_turn` it gets the rolls and can say what happened. The turn ends when the model answers with no tool calls.
 
@@ -131,7 +131,7 @@ If the provider refuses a call, stderr shows `model call returned <status>: <tex
 
 Each model call is one `info` line in the `spook ai-gm` log file: the try count, the time it took and the tool call count, after the fields of its `gm_turn` and `chat` spans, which name the turn's cause, the model and, when the reply has them, its token counts. The `.spans.jsonl` file beside the log holds the same `chat` spans inside their `gm_turn` spans, one JSON line each. Those files are where spend data collects, with no setting to change. To send the spans to an OpenTelemetry viewer, set `OTEL_EXPORTER_OTLP_ENDPOINT`, for example to `http://localhost:4318`, and use `https://` for a collector on another machine ([Spans](STYLE-GUIDE.md#logs-and-output)).
 
-`crates/spook/tests/integration/live_round.rs` plays one real round against whatever those variables point at. It's ignored by default. CI runs it as described in [Live AI CI](../CONTRIBUTING.md#live-ai-ci).
+`crates/spook/tests/integration/live_round.rs` runs one real round against whatever those variables point at. It's ignored by default. CI runs it as described in [Live AI CI](../CONTRIBUTING.md#live-ai-ci).
 
 ### Human GM
 

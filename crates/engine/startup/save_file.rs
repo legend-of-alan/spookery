@@ -34,7 +34,7 @@ pub(crate) struct JournalFacts {
     pub(crate) has_later_line: Result<bool, journal::Error>,
     /// The save claims the latest checkpoint's `state_rev` but not its bytes.
     pub(crate) is_edit_of_latest_checkpoint: Result<bool, journal::Error>,
-    /// The pack has played a round.
+    /// The pack has committed a round.
     pub(crate) has_round: Result<bool, journal::Error>,
 }
 

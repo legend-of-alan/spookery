@@ -1,4 +1,4 @@
-//! One trial: a case played once, on a fresh copy of its pack, through the model GM.
+//! One trial: a case run once, on a fresh copy of its pack, through the model GM.
 
 mod gm;
 
@@ -49,10 +49,10 @@ impl Outcome {
     }
 }
 
-/// Plays `case` once through `http_model` on a copy of its pack, inside an `eval_trial` span,
+/// Runs `case` once through `http_model` on a copy of its pack, inside an `eval_trial` span,
 /// and removes the copy after. An error is a problem with the case or the harness, not with
 /// the GM.
-pub(crate) async fn play(
+pub(crate) async fn run(
     case: &Case,
     index: u32,
     http_model: &Arc<HttpModel>,
@@ -66,7 +66,7 @@ pub(crate) async fn play(
     let pack_dir = create_temp_dir(&case.id)?;
     let trial = async {
         copy_dir(&case.pack_dir, &pack_dir)?;
-        let trial = play_hosted(case, &pack_dir, http_model, timeout).await?;
+        let trial = run_hosted(case, &pack_dir, http_model, timeout).await?;
         tracing::Span::current().record("spookery.outcome", trial.outcome.as_str());
         Ok::<_, String>(trial)
     }
@@ -112,9 +112,9 @@ fn copy_dir(from_dir: &Path, to_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Hosts the pack at `pack_dir` in this process on port 0, plays the trial against it, then
+/// Hosts the pack at `pack_dir` in this process on port 0, runs the trial against it, then
 /// stops the host and waits for it to let the pack go.
-async fn play_hosted(
+async fn run_hosted(
     case: &Case,
     pack_dir: &Path,
     http_model: &Arc<HttpModel>,
@@ -132,7 +132,7 @@ async fn play_hosted(
     }));
     let trial = async {
         let game_addr = read_game_addr(addrs_reader).await?;
-        play_with_gm(case, game_addr, http_model, timeout).await
+        run_gm_turns(case, game_addr, http_model, timeout).await
     }
     .await;
     let _ = stop_tx.send(());
@@ -163,7 +163,7 @@ async fn read_game_addr(reader: io::PipeReader) -> Result<SocketAddr, String> {
 
 /// Connects the agent as the GM on `game_addr`, sends the players' lines once it listens, and
 /// waits for the case's GM turns to end or for `timeout`. The agent is dropped, not awaited.
-async fn play_with_gm(
+async fn run_gm_turns(
     case: &Case,
     game_addr: SocketAddr,
     http_model: &Arc<HttpModel>,
@@ -196,7 +196,7 @@ async fn play_with_gm(
         (ended_turn_count
             .wait_for(|count| *count >= case.gm_turn_count.get())
             .await)
-            .expect("play_with_gm holds the turn count's sender");
+            .expect("run_gm_turns holds the turn count's sender");
         Ok::<(), String>(())
     };
     let outcome = tokio::select! {

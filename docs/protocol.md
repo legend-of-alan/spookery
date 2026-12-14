@@ -73,7 +73,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | `status` | GM | `NoArgs` | `status` |
 | `perceive` | GM | `PerceiveArgs`: `as` | `view` |
 | `queue` | GM | `QueueArgs`: `actor`, `verb`, `id`, `target`, `to`, `round_index`, `rationale_code` | `queued` |
-| `commit` | GM | `CommitArgs`: `include_round`, `session` | a `round` for each round played, then `committed` |
+| `commit` | GM | `CommitArgs`: `include_round`, `session` | a `round` for each round committed, then `committed` |
 
 ### claim and release
 
@@ -308,7 +308,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 ### commit
 
-`include_round: true` plays the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. Every claim gets one `round` for each round played, and the GM's reply comes after them.
+`include_round: true` commits the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. Every claim gets one `round` for each round committed, and the GM's reply comes after them.
 
 <!-- example: gm-commit -->
 ```json

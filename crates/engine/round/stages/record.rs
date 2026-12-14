@@ -22,7 +22,7 @@ pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
     output
 }
 
-/// What `round` showed after playing `queue`, and its `line::Round` for the caller to commit.
+/// What `round` showed after running `queue`, and its `line::Round` for the caller to commit.
 pub(crate) fn run(
     round: &mut round::Round<'_>,
     time: advance::Time,
@@ -34,7 +34,7 @@ pub(crate) fn run(
     (output, line_round)
 }
 
-/// The `line::Round` of `round`, which played `queue`, its ledger taken. Its memory lines are
+/// The `line::Round` of `round`, which ran `queue`, its ledger taken. Its memory lines are
 /// read when it joins a line.
 pub(crate) fn take(
     round: &mut round::Round<'_>,

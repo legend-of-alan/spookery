@@ -1,4 +1,4 @@
-//! A case folder: `case.json` and `seats.jsonl`, read and checked before any trial plays it.
+//! A case folder: `case.json` and `seats.jsonl`, read and checked before any trial runs it.
 
 use std::fs;
 use std::num::NonZeroU32;
