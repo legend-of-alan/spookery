@@ -1,5 +1,5 @@
 //! `spook agent-eval run` on a case folder built in a temp dir from the docks pack, against the
-//! model stub: what it prints, the run folder and span file it writes, and the case it leaves.
+//! model stub: what it prints, the out folder and span file it writes, and the case it leaves.
 
 use std::fs;
 use std::path::{Path, PathBuf};

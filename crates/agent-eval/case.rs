@@ -34,7 +34,7 @@ pub(crate) struct PlayerLine {
 /// `case.json` as written: the pack to start from and how many GM turns end a trial.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Setup {
+struct PackAndTurnsJson {
     pack: PathBuf,
     gm_turns: NonZeroU32,
 }
@@ -50,14 +50,15 @@ struct PlayerLineJson {
 impl Case {
     /// Reads the case in `dir`. Each error names the file it is about.
     pub(crate) fn read(dir: &Path) -> Result<Self, String> {
-        let setup_path = dir.join("case.json");
-        let setup: Setup = serde_json::from_str(&read_text(&setup_path)?)
-            .map_err(|err| format!("{}: {err}", setup_path.display()))?;
-        let pack_dir = dir.join(&setup.pack);
+        let case_json_path = dir.join("case.json");
+        let pack_and_turns: PackAndTurnsJson =
+            serde_json::from_str(&read_text(&case_json_path)?)
+                .map_err(|err| format!("{}: {err}", case_json_path.display()))?;
+        let pack_dir = dir.join(&pack_and_turns.pack);
         if !pack_dir.join("state").join("save.yaml").is_file() {
             return Err(format!(
                 "{}: pack {} has no state/save.yaml",
-                setup_path.display(),
+                case_json_path.display(),
                 pack_dir.display()
             ));
         }
@@ -77,7 +78,7 @@ impl Case {
         Ok(Self {
             id,
             pack_dir,
-            gm_turn_count: setup.gm_turns,
+            gm_turn_count: pack_and_turns.gm_turns,
             seats_path,
             player_lines,
         })

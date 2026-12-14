@@ -63,7 +63,7 @@ pub struct World {
     /// The directory the `spook ai-gm` child ran in, where it writes its `logs/`.
     pub ai_gm_dir: PathBuf,
     /// The directory `spook agent-eval run` ran in: the case folder `docks_greeting`, the
-    /// case's `pack`, the run folder `runs` and the run's `logs/`.
+    /// case's `pack`, the out folder `runs` and the command's `logs/`.
     pub agent_eval_dir: PathBuf,
     /// Each file of the case folder and its pack, with its bytes, read before an agent eval.
     pub case_files_before: Vec<(PathBuf, Vec<u8>)>,

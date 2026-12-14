@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
 use spookery_client_net::ws;
 use spookery_model::http_model::HttpModel;
 use spookery_protocol::{Addrs, HostPayload};
@@ -30,8 +29,6 @@ pub(crate) struct Trial {
 }
 
 /// How a trial ended, as `result.json` holds it.
-#[derive(Serialize)]
-#[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
     /// The GM ended the case's GM turns.
     Done,
@@ -224,7 +221,8 @@ async fn play_with_gm(
 
 /// Sends each of the case's player lines on its PC's connection, opened at its first line,
 /// and reads until the line's reply before the next. Returns the open connections, keyed by
-/// actor id, which the caller keeps reading so the host never drops a player. A refused line is an error naming `seats.jsonl`, its line and the refusal code.
+/// actor id, which the caller keeps reading so the host never drops a player. A refused line
+/// is an error naming `seats.jsonl`, its line and the refusal code.
 async fn send_player_lines(
     case: &Case,
     game_addr: SocketAddr,
