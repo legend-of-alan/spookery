@@ -27,8 +27,7 @@ pub(crate) struct PlayerLine {
     pub(crate) line_number: usize,
     /// The PC whose connection sends it, the `<actor>` in `player:<actor>`.
     pub(crate) actor_id: String,
-    /// The message's own `id`, which its reply names in `reply_to`.
-    pub(crate) message_id: String,
+    /// The message to send. Its `id` is always set, and its reply names it in `reply_to`.
     pub(crate) message: ClientMessage,
 }
 
@@ -106,12 +105,12 @@ fn parse_player_line(
                 player_line_json.connection
             ))
         })?;
-    let message_id =
-        (player_line_json.send.id.clone()).ok_or_else(|| line_error("the send has no id"))?;
+    if player_line_json.send.id.is_none() {
+        return Err(line_error("the send has no id"));
+    }
     Ok(PlayerLine {
         line_number,
         actor_id: actor_id.to_string(),
-        message_id,
         message: player_line_json.send,
     })
 }

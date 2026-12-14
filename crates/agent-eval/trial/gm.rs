@@ -38,8 +38,8 @@ impl TurnEnds {
     }
 }
 
-/// Sent from the agent to `HttpModel`: each call passed through, with the turn ends it shows
-/// noted in `TurnEnds`.
+/// Passes the agent's model calls to `HttpModel`, noting in `TurnEnds` the turn ends each
+/// reply shows.
 pub(crate) struct Model {
     pub(crate) http_model: Arc<HttpModel>,
     pub(crate) turn_ends: Arc<TurnEnds>,
@@ -71,24 +71,23 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    /// Opens the GM's connection on `game_addr`, with the host's hello as the transcript's first
-    /// line. Returns it and the transcript, one JSON line for each message in the
-    /// `crates/protocol/sessions/v14.jsonl` shape.
+    /// Opens the GM's connection on `game_addr`. Each message goes to `transcript` as one JSON
+    /// line in the `crates/protocol/sessions/v14.jsonl` shape, the host's hello first.
     pub(crate) async fn open(
         game_addr: SocketAddr,
+        transcript: Arc<Mutex<Vec<String>>>,
         turn_ends: Arc<TurnEnds>,
-    ) -> Result<(Self, Arc<Mutex<Vec<String>>>), String> {
-        let (connection, hello) = (ws::Connection::open(game_addr, "gm").await)
+    ) -> Result<Self, String> {
+        let (ws_connection, hello) = (ws::Connection::open(game_addr, "gm").await)
             .map_err(|err| format!("the GM could not connect: {err}"))?;
-        let transcript = Arc::new(Mutex::new(Vec::new()));
-        let gm_connection = Self {
-            connection: tokio::sync::Mutex::new(connection),
-            transcript: Arc::clone(&transcript),
+        let connection = Self {
+            connection: tokio::sync::Mutex::new(ws_connection),
+            transcript,
             unanswered_message_id: Mutex::default(),
             turn_ends,
         };
-        gm_connection.append_to_transcript("get", &hello);
-        Ok((gm_connection, transcript))
+        connection.append_to_transcript("get", &hello);
+        Ok(connection)
     }
 
     /// Appends `message` to the transcript under `direction`, `send` or `get`.

@@ -5,24 +5,24 @@ Feature: spook agent-eval plays a frozen case through the model GM
     And a model that says a line and then ends its turn, in each of 2 trials
     When the operator runs agent-eval on the case with 2 trials
     Then the command exits 0
-    And the run printed and kept 2 trials, each done
+    And agent-eval printed and kept 2 trials, each done
     And each trial's transcript holds Rowan's speech, the GM's say and the host's reply to it
     And the case and its pack are byte for byte as they were
-    And the run's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial
+    And agent-eval's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial
 
-  Scenario: A model that never answers times the trial out, and the run exits 0
+  Scenario: A model that never answers times the trial out while the model is still asked, and agent-eval exits 0
     Given a case where Rowan says "evening" in the docks shop
     And a model that never answers
-    When the operator runs agent-eval on the case with 1 trial and a 1 second timeout
+    When the operator runs agent-eval on the case with 1 trial and a 5 second timeout
     Then the command exits 0
-    And the run printed and kept 1 trial, each timed_out
+    And agent-eval printed and kept 1 trial, each timed_out
     And the model was asked once, and the trial's transcript holds Rowan's speech and no GM say
 
-  Scenario Outline: A broken case exits 1 naming the file and line at fault
+  Scenario Outline: A broken case exits 1 naming what is wrong and where
     Given a case where <case>
     When the operator runs agent-eval on the case with 1 trial
     Then the command exits 1
-    And the run stopped on an error naming "<error>"
+    And agent-eval stopped on an error naming "<error>"
 
     Examples:
       | case                                            | error                                         |

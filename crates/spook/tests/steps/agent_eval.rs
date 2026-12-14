@@ -54,14 +54,13 @@ fn a_case_where(world: &mut World, situation: String) {
 }
 
 #[given(
-    regex = r"^a model that (says a line and then ends its turn, in each of 2 trials|ends its turn|never answers)$"
+    regex = r"^a model that (says a line and then ends its turn, in each of 2 trials|never answers)$"
 )]
 fn a_model_that(world: &mut World, behavior: String) {
     let replies = match behavior.as_str() {
         "says a line and then ends its turn, in each of 2 trials" => {
             [Reply::Tools(GM_SAY), Reply::Tools(&[])].repeat(2)
         }
-        "ends its turn" => vec![Reply::Tools(&[])],
         "never answers" => vec![Reply::Hang],
         other => panic!("unknown model behavior {other}"),
     };
@@ -71,7 +70,7 @@ fn a_model_that(world: &mut World, behavior: String) {
 }
 
 #[when(
-    regex = r"^the operator runs agent-eval on the case with (\d+) trials?(?: and (the default timeout|a 1 second timeout))?$"
+    regex = r"^the operator runs agent-eval on the case with (\d+) trials?(?: and (a 5 second timeout))?$"
 )]
 async fn the_operator_plays_the_case(world: &mut World, trial_count: String, timeout: String) {
     world.case_files_before = read_case_files(&world.agent_eval_dir);
@@ -83,8 +82,8 @@ async fn the_operator_plays_the_case(world: &mut World, trial_count: String, tim
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if timeout == "a 1 second timeout" {
-        command.args(["--timeout-secs", "1"]);
+    if timeout == "a 5 second timeout" {
+        command.args(["--timeout-secs", "5"]);
     }
     apply_model_env(&mut command, None);
     let model_url = format!("http://127.0.0.1:{}", world.model_stub_port);
@@ -115,8 +114,8 @@ async fn the_operator_plays_the_case(world: &mut World, trial_count: String, tim
     world.stderr = support::read_text(&stderr);
 }
 
-#[then(regex = r"^the run printed and kept (\d+) trials?, each (done|timed_out)$")]
-fn the_run_printed_and_kept_trials(world: &mut World, trial_count: usize, outcome: String) {
+#[then(regex = r"^agent-eval printed and kept (\d+) trials?, each (done|timed_out)$")]
+fn the_command_printed_and_kept_trials(world: &mut World, trial_count: usize, outcome: String) {
     let printed: String = (1..=trial_count)
         .map(|trial_index| format!("{CASE_ID} trial {trial_index}: {outcome}\n"))
         .collect();
@@ -212,14 +211,14 @@ fn the_case_and_its_pack_are_unchanged(world: &mut World) {
 }
 
 /// Each file of the case folder and its pack, with its bytes.
-fn read_case_files(agent_eval_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut files = host::read_files(&agent_eval_dir.join(CASE_ID));
-    files.extend(host::read_files(&agent_eval_dir.join("pack")));
+fn read_case_files(work_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = host::read_files(&work_dir.join(CASE_ID));
+    files.extend(host::read_files(&work_dir.join("pack")));
     files
 }
 
 #[then(
-    expr = "the run's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial"
+    expr = "agent-eval's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial"
 )]
 fn the_span_file_holds_the_eval_spans(world: &mut World) {
     let logs_dir = world.agent_eval_dir.join("logs");
@@ -258,16 +257,21 @@ fn the_span_file_holds_the_eval_spans(world: &mut World) {
         assert_eq!(trial["span"]["spookery.outcome"], "done", "{text}");
         assert!(has_parent(trial, "eval_case"), "{text}");
     }
-    let turns = find_spans_named("gm_turn");
-    assert_eq!(turns.len(), 2, "{text}");
-    assert!(
-        turns.iter().all(|turn| has_parent(turn, "eval_trial")),
-        "{text}"
-    );
+    let turn_trial_indexes: Vec<&Value> = find_spans_named("gm_turn")
+        .into_iter()
+        .map(|turn| {
+            let parents = turn["spans"].as_array().expect("a gm_turn's parents");
+            let trial = (parents.iter())
+                .find(|parent| parent["name"] == "eval_trial")
+                .unwrap_or_else(|| panic!("a gm_turn outside a trial\n{text}"));
+            &trial["spookery.trial_index"]
+        })
+        .collect();
+    assert_eq!(turn_trial_indexes, [1, 2], "{text}");
 }
 
-#[then(expr = "the run stopped on an error naming {string}")]
-fn the_run_stopped_on_an_error_naming(world: &mut World, text: String) {
+#[then(expr = "agent-eval stopped on an error naming {string}")]
+fn the_command_stopped_on_an_error_naming(world: &mut World, text: String) {
     let error_line = world.stderr.lines().last().unwrap_or_default();
     assert!(error_line.contains(&text), "{}", world.stderr);
     assert!(world.stdout.is_empty(), "{}", world.stdout);

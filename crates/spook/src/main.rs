@@ -169,9 +169,9 @@ enum AgentEvalCommand {
         /// Case folders, each with `case.json` and `seats.jsonl`. They are only read.
         #[arg(value_name = "CASE", required = true)]
         case_dirs: Vec<PathBuf>,
-        /// Run folder to write each trial's folder into.
+        /// Out folder to write each trial's folder into.
         #[arg(long = "out", value_name = "DIR")]
-        run_dir: PathBuf,
+        out_dir: PathBuf,
         /// How many times to play each case.
         #[arg(long = "trials", value_name = "N", default_value = "3")]
         trial_count: std::num::NonZeroU32,
@@ -425,7 +425,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         #[cfg(feature = "agent-eval")]
         Command::AgentEval(AgentEvalCommand::Run {
             case_dirs,
-            run_dir,
+            out_dir,
             trial_count,
             timeout_secs,
         }) => {
@@ -439,7 +439,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 |case_id: &str, trial_index: u32, outcome: &spookery_agent_eval::trial::Outcome| {
                     println!("{case_id} trial {trial_index}: {}", outcome.as_str());
                 };
-            spookery_agent_eval::run(&case_dirs, &run_dir, trial_count, timeout, model, report)
+            spookery_agent_eval::run(&case_dirs, &out_dir, trial_count, timeout, model, report)
                 .await
         }
         Command::New { dir } => {

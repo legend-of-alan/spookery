@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{self, BufRead, BufReader};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -15,12 +15,14 @@ use spookery_client_net::ws;
 use spookery_model::http_model::HttpModel;
 use spookery_protocol::{Addrs, HostPayload};
 use tokio::sync::{oneshot, Notify};
+use tokio::task::JoinSet;
 use tracing::Instrument;
 
 use crate::case::Case;
 
 /// What one trial left: how it ended, and the GM connection's lines.
 pub(crate) struct Trial {
+    /// How the trial ended.
     pub(crate) outcome: Outcome,
     /// Each message the GM's connection sent or read, one JSON line each in the
     /// `crates/protocol/sessions/v14.jsonl` shape.
@@ -65,15 +67,14 @@ pub(crate) async fn play(
         spookery.outcome = tracing::field::Empty,
     );
     let pack_dir = create_temp_dir(&case.id)?;
-    let trial = match copy_dir(&case.pack_dir, &pack_dir) {
-        Ok(()) => (play_hosted(case, &pack_dir, http_model, timeout))
-            .instrument(span.clone())
-            .await
-            .inspect(|trial| {
-                span.record("spookery.outcome", trial.outcome.as_str());
-            }),
-        Err(err) => Err(err),
-    };
+    let trial = async {
+        copy_dir(&case.pack_dir, &pack_dir)?;
+        let trial = play_hosted(case, &pack_dir, http_model, timeout).await?;
+        tracing::Span::current().record("spookery.outcome", trial.outcome.as_str());
+        Ok::<_, String>(trial)
+    }
+    .instrument(span)
+    .await;
     let removal =
         fs::remove_dir_all(&pack_dir).map_err(|err| format!("{}: {err}", pack_dir.display()));
     let trial = trial?;
@@ -132,10 +133,11 @@ async fn play_hosted(
     let host = tokio::spawn(spookery_host::serve(session, config, async {
         let _ = stop_rx.await;
     }));
-    let trial = match read_game_addr(addrs_reader).await {
-        Ok(game_addr) => play_with_gm(case, game_addr, http_model, timeout).await,
-        Err(err) => Err(err),
-    };
+    let trial = async {
+        let game_addr = read_game_addr(addrs_reader).await?;
+        play_with_gm(case, game_addr, http_model, timeout).await
+    }
+    .await;
     let _ = stop_tx.send(());
     match host.await {
         Ok(host_end) => host_end.map_err(|err| err.to_string())?,
@@ -171,8 +173,9 @@ async fn play_with_gm(
     timeout: Duration,
 ) -> Result<Trial, String> {
     let turn_ends = Arc::new(gm::TurnEnds::default());
-    let (gm_connection, transcript) =
-        gm::Connection::open(game_addr, Arc::clone(&turn_ends)).await?;
+    let transcript = Arc::new(Mutex::new(Vec::new()));
+    let gm_connection =
+        gm::Connection::open(game_addr, Arc::clone(&transcript), Arc::clone(&turn_ends)).await?;
     let gm_model = gm::Model {
         http_model: Arc::clone(http_model),
         turn_ends: Arc::clone(&turn_ends),
@@ -189,7 +192,10 @@ async fn play_with_gm(
     let mut ended_turn_count = turn_ends.subscribe();
     let players = async {
         listening.notified().await;
-        let _connections = send_player_lines(case, game_addr).await?;
+        let mut drains = JoinSet::new();
+        for (_, mut connection) in send_player_lines(case, game_addr).await? {
+            drains.spawn(async move { while let Some(Ok(_)) = connection.recv().await {} });
+        }
         (ended_turn_count
             .wait_for(|count| *count >= case.gm_turn_count.get())
             .await)
@@ -218,7 +224,7 @@ async fn play_with_gm(
 
 /// Sends each of the case's player lines on its PC's connection, opened at its first line,
 /// and reads until the line's reply before the next. Returns the open connections, keyed by
-/// actor id. A refused line is an error naming `seats.jsonl`, its line and the refusal code.
+/// actor id, which the caller keeps reading so the host never drops a player. A refused line is an error naming `seats.jsonl`, its line and the refusal code.
 async fn send_player_lines(
     case: &Case,
     game_addr: SocketAddr,
@@ -244,7 +250,7 @@ async fn send_player_lines(
             let message = (connection.recv().await)
                 .ok_or_else(|| line_error("the host closed the connection".to_string()))?
                 .map_err(|err| line_error(err.to_string()))?;
-            if message.reply_to.as_deref() != Some(player_line.message_id.as_str()) {
+            if message.reply_to != player_line.message.id {
                 continue;
             }
             if let HostPayload::Refused(refusal) = message.payload {
