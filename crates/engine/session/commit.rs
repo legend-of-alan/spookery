@@ -1,5 +1,5 @@
-//! Play rounds on a session: commit them live, fast-forward, catch up while nobody plays, or
-//! replay a journal round.
+//! Commit rounds on a session: the queued round, the fast-forward after it, and the idle rounds due
+//! while no player is present.
 
 use chrono::{DateTime, SecondsFormat};
 
@@ -15,11 +15,11 @@ use crate::Reason;
 use super::Session;
 
 impl Session {
-    /// Play the queue with the PCs in `presence` present, and commit the round. The round keeps
-    /// the world's `last_round_at`.
-    pub fn play(&mut self, presence: &Presence) -> Result<round::Output, Reason> {
+    /// Commit the queue as one round with the PCs in `presence` present. The round keeps the
+    /// world's `last_round_at`.
+    pub fn commit_round(&mut self, presence: &Presence) -> Result<round::Output, Reason> {
         let timestamp_utc = self.world().last_round_at.clone();
-        self.commit_round(presence, &timestamp_utc, false)
+        self.commit_round_at(presence, &timestamp_utc, false)
     }
 
     /// Commit a queued round, then fast-forward while every present PC is busy, each round with
@@ -37,19 +37,22 @@ impl Session {
         let mut outputs = Vec::new();
         let has_queued_round = !self.queue.is_empty();
         if has_queued_round {
-            outputs.push(self.commit_round(presence, &timestamp_utc, false)?);
+            outputs.push(self.commit_round_at(presence, &timestamp_utc, false)?);
         }
-        let rounds_played = u32::from(has_queued_round);
-        outputs.extend(self.fast_forward(presence, &timestamp_utc, rounds_played));
+        let rounds_committed = u32::from(has_queued_round);
+        outputs.extend(self.fast_forward(presence, &timestamp_utc, rounds_committed));
         Ok(outputs)
     }
 
-    /// Play the idle rounds due at `now_unix_secs`, with no player present, each with
+    /// Commit the idle rounds due at `now_unix_secs`, with no player present, each with
     /// `last_round_at` set to that time. None are due until `round_every_real_seconds` have passed since
-    /// `last_round_at`. Then a downtime under an hour plays one round, and a longer one the
-    /// rounds its whole hours earn. The first round plays any intents still queued. `SCHEMA` when
+    /// `last_round_at`. Then a downtime under an hour commits one round, and a longer one the
+    /// rounds its whole hours earn. The first round commits any intents still queued. `SCHEMA` when
     /// `last_round_at` is not a time at or after the epoch in exactly the form a round writes.
-    pub fn play_if_due(&mut self, now_unix_secs: u64) -> Result<Vec<round::Output>, Reason> {
+    pub fn commit_due_idle_rounds(
+        &mut self,
+        now_unix_secs: u64,
+    ) -> Result<Vec<round::Output>, Reason> {
         let last_round_unix_secs = parse_utc(&self.world().last_round_at).ok_or(Reason::Schema)?;
         let elapsed_secs = now_unix_secs.saturating_sub(last_round_unix_secs);
         if elapsed_secs < self.defs().world.time.round_every_real_seconds {
@@ -64,19 +67,19 @@ impl Session {
         let timestamp_utc = format_utc(now_unix_secs)?;
         let nobody = Presence::default();
         (0..round_count)
-            .map(|_| self.commit_round(&nobody, &timestamp_utc, false))
+            .map(|_| self.commit_round_at(&nobody, &timestamp_utc, false))
             .collect()
     }
 
-    /// Keep playing while a present PC is still busy. It starts only when every
-    /// present PC is busy, and stops at `max_fastforward_rounds`, counting the `rounds_played`
+    /// Keep committing rounds while a present PC is still busy. It starts only when every
+    /// present PC is busy, and stops at `max_fastforward_rounds`, counting the `rounds_committed`
     /// before this call. A round that fails is rolled back and ends the fast-forward. The rounds
     /// before it stay committed.
     fn fast_forward(
         &mut self,
         presence: &Presence,
         timestamp_utc: &str,
-        mut rounds_played: u32,
+        mut rounds_committed: u32,
     ) -> Vec<round::Output> {
         let max_rounds = self.defs().world.time.max_fastforward_rounds;
         let busy_states = self.list_busy_states(presence);
@@ -84,11 +87,11 @@ impl Session {
             return Vec::new();
         }
         let mut outputs = Vec::new();
-        while u64::from(rounds_played) < max_rounds
+        while u64::from(rounds_committed) < max_rounds
             && self.list_busy_states(presence).contains(&true)
             && self.queue.is_empty()
         {
-            match self.commit_round(presence, timestamp_utc, true) {
+            match self.commit_round_at(presence, timestamp_utc, true) {
                 Ok(output) => outputs.push(output),
                 Err(reason) => {
                     let round_index = self.world().round_index + 1;
@@ -96,7 +99,7 @@ impl Session {
                     break;
                 }
             }
-            rounds_played += 1;
+            rounds_committed += 1;
         }
         outputs
     }
@@ -114,10 +117,10 @@ impl Session {
             .collect()
     }
 
-    /// Play the queue as `round::play` does and commit the round, with `last_round_at` set to
+    /// Run the queue with `round::run` and commit the round, with `last_round_at` set to
     /// `timestamp_utc`. `Ok` clears the queue. A failure leaves the world and the queue as they
     /// were. Only this writes the session's world.
-    fn commit_round(
+    fn commit_round_at(
         &mut self,
         presence: &Presence,
         timestamp_utc: &str,
@@ -129,7 +132,7 @@ impl Session {
         let (defs, mut world) = self.instance.split_mut();
         let pending = &mut self.pending;
         let trim_after = self.trim_after;
-        let played = round::play(
+        let committed = round::run(
             defs,
             &mut world,
             presence,
@@ -149,10 +152,10 @@ impl Session {
                 Ok(output)
             },
         );
-        if played.is_ok() {
+        if committed.is_ok() {
             self.queue.clear();
         }
-        played
+        committed
     }
 }
 

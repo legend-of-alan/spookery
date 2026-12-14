@@ -106,7 +106,7 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
         )
         .unwrap_or_else(|refusal| panic!("ask aldric: {refusal:?}"));
     for round in 1..=6 {
-        let output = session.play(&build_rowan_presence());
+        let output = session.commit_round(&build_rowan_presence());
         output.unwrap_or_else(|err| panic!("round {round}: {err}"));
         let ecs_world = session.world();
         if !support::is_busy(ecs_world, "rowan") {
@@ -159,7 +159,7 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
         .queue_player_verb(&build_rowan_presence(), &"rowan".into(), "haul", None)
         .unwrap_or_else(|refusal| panic!("haul: {refusal:?}"));
     for round in 1..=6 {
-        match session.play(&build_rowan_presence()) {
+        match session.commit_round(&build_rowan_presence()) {
             Ok(output) => world.refusals.push_str(&list_refusals(&output.reports)),
             Err(err) => {
                 world.round_error = Some(format!("round {round} failed: {err}"));
@@ -219,7 +219,7 @@ fn wrens_pick_is_refused(world: &mut World, reason: String) {
 }
 
 #[then(expr = "the next round plays and spook verify passes")]
-fn the_next_round_plays_and_verify_passes(world: &mut World) {
+fn the_next_roundss_and_verify_passes(world: &mut World) {
     let pack = world.pack();
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
@@ -232,8 +232,8 @@ fn the_next_round_plays_and_verify_passes(world: &mut World) {
         )
         .unwrap_or_else(|code| panic!("queue: {code}"));
     session
-        .play(&spookery_engine::Presence::default())
-        .unwrap_or_else(|err| panic!("play: {err}"));
+        .commit_round(&spookery_engine::Presence::default())
+        .unwrap_or_else(|err| panic!("commit: {err}"));
     assert_eq!(session.world().round_index, 2);
     drop(session);
     spookery_engine::verification::journal::run(pack, None)
@@ -473,8 +473,8 @@ pub(crate) fn run_queued(
             .unwrap_or_else(|code| panic!("queue: {code}"));
     }
     let output = session
-        .play(&presence)
-        .unwrap_or_else(|err| panic!("play: {err}"));
+        .commit_round(&presence)
+        .unwrap_or_else(|err| panic!("commit: {err}"));
     (support::replay_world(pack), output)
 }
 
@@ -512,7 +512,7 @@ fn make_mira_ineligible(pack: &Path) {
 )]
 fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
-    support::play_empty_round(&pack);
+    support::commit_empty_round(&pack);
     fs::write(
         pack.join("cast/pc-nell.md"),
         "---\nschema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",

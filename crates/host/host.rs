@@ -345,7 +345,7 @@ impl Host {
             "release" | "look" | "help" | "map" => HostPayload::Refused(Reason::Schema.into()),
             _ => match try_parse_args::<VerbArgs>(&args) {
                 Some(verb_args) => {
-                    return self.play_verb(conn_id, id, &actor_id, &command, verb_args.target)
+                    return self.handle_verb(conn_id, id, &actor_id, &command, verb_args.target)
                 }
                 None => HostPayload::Refused(Reason::Schema.into()),
             },
@@ -369,9 +369,9 @@ impl Host {
     }
 
     /// With the GM role claimed, a verb waits for `commit`, and the GM hears it queued. Without
-    /// one it commits its own round, and a busy PC's verb plays the rounds its action still
+    /// one it commits its own round, and a busy PC's verb commits the rounds its action still
     /// needs. Either way the reply follows what the verb wrote.
-    fn play_verb(
+    fn handle_verb(
         &mut self,
         conn_id: ConnId,
         id: Option<String>,
@@ -443,14 +443,16 @@ impl Host {
         let _ = self.out.flush();
     }
 
-    /// Plays the idle rounds due while nobody holds a claim. When one played, the wake timer
+    /// Commits the idle rounds due while nobody holds a claim. When one committed, the wake timer
     /// restarts, and a verification runs when one of them committed a checkpoint. A claim whose
     /// connection dropped still holds its PC.
     fn wake(&mut self) -> Result<(), Reason> {
         if !self.claims.pc_claims.is_empty() || self.claims.gm_conn_id.is_some() {
             return Ok(());
         }
-        let outputs = self.session.play_if_due(read_clock_unix_secs())?;
+        let outputs = self
+            .session
+            .commit_due_idle_rounds(read_clock_unix_secs())?;
         self.restart_wake_timer_and_verify(&outputs);
         Ok(())
     }

@@ -58,7 +58,7 @@ fn a_docks_session_that_has_played_n_rounds(world: &mut World, count: usize) {
     let mut session = spookery_engine::testing::resume(&pack);
     for _ in 0..count {
         session
-            .play(&spookery_engine::Presence::default())
+            .commit_round(&spookery_engine::Presence::default())
             .unwrap_or_else(|err| panic!("round: {err}"));
     }
     world.pack = Some(pack);
@@ -438,7 +438,7 @@ fn the_middle_closed_bundle_is_swapped(world: &mut World) {
         }
         let presence = if round_index == 3 { &rowan } else { &nobody };
         session
-            .play(presence)
+            .commit_round(presence)
             .unwrap_or_else(|err| panic!("round: {err}"));
     }
     spookery_engine::startup::close(&mut session).unwrap_or_else(|err| panic!("close: {err}"));

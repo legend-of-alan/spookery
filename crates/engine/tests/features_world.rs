@@ -18,8 +18,8 @@ mod query;
 mod read_lock;
 #[path = "steps/rolls.rs"]
 mod rolls;
-#[path = "steps/round_play.rs"]
-mod round_play;
+#[path = "steps/rounds.rs"]
+mod rounds;
 
 use std::path::{Path, PathBuf};
 

@@ -35,8 +35,8 @@ fn commit_round(world: &mut World) {
         .expect("no writer holds the pack")
         .session;
     session
-        .play(&spookery_engine::Presence::default())
-        .unwrap_or_else(|err| panic!("play: {err}"));
+        .commit_round(&spookery_engine::Presence::default())
+        .unwrap_or_else(|err| panic!("commit: {err}"));
 }
 
 fn peek_digest(pack: &Path) -> Result<String, String> {

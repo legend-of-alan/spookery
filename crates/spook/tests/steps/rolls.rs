@@ -170,7 +170,7 @@ fn an_engine_habit_attempts_for_mira(world: &mut World) {
     world.pack = Some(pack.clone());
     insert_brace_habit(&pack);
     support::match_save_to_pack(&pack);
-    spookery_engine::testing::play_empty_round(&pack);
+    spookery_engine::testing::commit_empty_round(&pack);
 }
 
 #[when(expr = "the player sends a line with a player prefix")]

@@ -5,12 +5,12 @@ use cucumber::{given, then, when};
 use spookery_engine::testing as support;
 use spookery_engine::{component, entity, Presence};
 
-use super::round_play;
+use super::rounds;
 use crate::World;
 
 /// One round in which the GM has `actor` play `verb` at `target`, keeping the keys the GM sees
 /// change. With Rowan present, the round is a short one.
-fn play_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
+fn commit_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
     let pack = world.pack().to_path_buf();
     let lock = spookery_engine::lock::take(&pack).unwrap();
     let mut session =
@@ -31,8 +31,8 @@ fn play_verb(world: &mut World, actor: &str, verb: &str, target: Option<&str>) {
         })
         .unwrap_or_else(|code| panic!("queue: {code}"));
     let output = session
-        .play(&crate::build_rowan_presence())
-        .unwrap_or_else(|err| panic!("play: {err}"));
+        .commit_round(&crate::build_rowan_presence())
+        .unwrap_or_else(|err| panic!("commit: {err}"));
     world.summary_lines = output.changed_keys;
 }
 
@@ -64,7 +64,7 @@ fn the_stair_door_needs_the_key(world: &mut World) {
     when: { change: { flag: open, becomes: true } }
     do:
       - flag: { of: world, id: creaked, value: true }";
-    round_play::add_place_rules(&pack, "docks_shop", bolt);
+    rounds::add_place_rules(&pack, "docks_shop", bolt);
     let cast_file = pack.join("cast/mira.md");
     let text = fs::read_to_string(&cast_file).unwrap();
     fs::write(
@@ -98,13 +98,13 @@ fn mira_has_the_key_in_her_rooms(world: &mut World) {
 
 #[when(expr = "Aldric waits a round")]
 fn aldric_waits_a_round(world: &mut World) {
-    play_verb(world, "aldric", "wait", None);
+    commit_verb(world, "aldric", "wait", None);
 }
 
 #[when(expr = "Mira arrives at the shop holding brass_key")]
 fn mira_arrives_with_the_key(world: &mut World) {
     assert!(!is_stairs_open(world.pack()));
-    play_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
+    commit_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
     assert_eq!(read_saved_position_text(world.pack(), "mira"), "docks_shop");
 }
 
@@ -112,7 +112,7 @@ fn mira_arrives_with_the_key(world: &mut World) {
 fn mira_opened_the_door(world: &mut World) {
     the_stair_door_needs_the_key(world);
     mira_arrives_with_the_key(world);
-    play_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
+    commit_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
     assert_eq!(
         read_saved_position_text(world.pack(), "mira"),
         "docks_street"
@@ -138,7 +138,7 @@ fn the_gm_sees_both_change(world: &mut World, door: String, place: String) {
 
 #[when(expr = "Mira drops brass_key")]
 fn mira_drops_the_key(world: &mut World) {
-    play_verb(world, "mira", "drop", Some("brass_key"));
+    commit_verb(world, "mira", "drop", Some("brass_key"));
     let session = spookery_engine::peek(world.pack()).unwrap();
     let mira = entity::Id::Actor("mira".into());
     let items = session.world().reader().get::<component::Item>(&mira);
@@ -147,7 +147,7 @@ fn mira_drops_the_key(world: &mut World) {
 
 #[then(expr = "Mira can still take the stairs")]
 fn mira_takes_the_stairs(world: &mut World) {
-    play_verb(world, "mira", "travel", Some("stairs"));
+    commit_verb(world, "mira", "travel", Some("stairs"));
     assert_eq!(read_saved_position_text(world.pack(), "mira"), "mira_rooms");
 }
 
@@ -171,7 +171,7 @@ fn aldric_takes_the_stairs(world: &mut World) {
     let items = session.world().reader().get::<component::Item>(&aldric);
     assert!(!items.contains("brass_key"));
     drop(session);
-    play_verb(world, "aldric", "travel", Some("stairs"));
+    commit_verb(world, "aldric", "travel", Some("stairs"));
 }
 
 #[then(expr = "Aldric reaches Mira's rooms")]
@@ -186,7 +186,7 @@ fn aldric_reaches_the_rooms(world: &mut World) {
     expr = "Aldric bolts the stairs, whose flag effect on its target sets open on path:stairs to false"
 )]
 fn a_rule_locks_the_door(world: &mut World) {
-    play_verb(world, "aldric", "bolt", Some("stairs"));
+    commit_verb(world, "aldric", "bolt", Some("stairs"));
     assert!(!is_stairs_open(world.pack()));
 }
 
@@ -217,12 +217,12 @@ fn the_door_refuses_aldric(world: &mut World) {
 
 #[then(expr = "it opens again only when someone holding brass_key is in the shop")]
 fn it_opens_again_with_the_key(world: &mut World) {
-    play_verb(world, "aldric", "wait", None);
+    commit_verb(world, "aldric", "wait", None);
     assert!(
         !is_stairs_open(world.pack()),
         "a round with no key opened it"
     );
-    play_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
+    commit_verb(world, "mira", "travel", Some("docks_shop.docks_street"));
     assert!(is_stairs_open(world.pack()));
 }
 

@@ -21,23 +21,22 @@ fn mira_restocks_lamp_oil_all_day(world: &mut World) {
 
 #[when(expr = "a session plays {int} round(s) and is killed")]
 fn a_session_plays_rounds_and_is_killed(world: &mut World, count: usize) {
-    let session = play_rounds(world, count);
+    let session = commit_rounds(world, count);
     drop(session);
 }
 
 #[when(expr = "a session plays {int} rounds and closes")]
 fn a_session_plays_rounds_and_closes(world: &mut World, round_count: usize) {
-    let mut session = play_rounds(world, round_count);
+    let mut session = commit_rounds(world, round_count);
     spookery_engine::startup::close(&mut session).unwrap_or_else(|err| panic!("close: {err}"));
 }
 
-/// A session on the pack that has played `count` empty rounds and is still open.
-fn play_rounds(world: &World, count: usize) -> spookery_engine::Session {
+/// A session on the pack that has committed `count` empty rounds and is still open.
+fn commit_rounds(world: &World, count: usize) -> spookery_engine::Session {
     let mut session = spookery_engine::testing::resume(host::find_pack(world));
     for _ in 0..count {
-        session
-            .play(&spookery_engine::Presence::default())
-            .unwrap_or_else(|err| panic!("round: {err}"));
+        let round_index = session.world().round_index + 1;
+        spookery_engine::testing::commit_round(&mut session, round_index);
     }
     session
 }

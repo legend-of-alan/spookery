@@ -1,4 +1,4 @@
-//! Play a workload's rounds, time each `Session::play`, and check each round played its shape.
+//! Commit a workload's rounds, time each `Session::commit_round`, and check each round has its shape.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,8 +23,8 @@ const STRIKES: [(&str, &str); 4] = [
     ("briar", "harbormouse"),
 ];
 
-/// Play `workload` `sample_count` times, each on a fresh pack, and return each sample's per-round
-/// times. Panics, naming the workload and round, when a round plays differently from its shape,
+/// Commit `workload` `sample_count` times, each on a fresh pack, and return each sample's per-round
+/// times. Panics, naming the workload and round, when a round commits differently from its shape,
 /// and leaves that sample's pack under the temp dir.
 pub(crate) fn time_workload(workload: &Workload, sample_count: usize) -> Vec<Vec<Duration>> {
     (0..sample_count).map(|_| time_sample(workload)).collect()
@@ -43,9 +43,9 @@ fn time_sample(workload: &Workload) -> Vec<Duration> {
             queue_result.unwrap_or_else(|reason| panic!("{} queue: {reason}", round_label()));
         }
         let start = Instant::now();
-        let play_result = session.play(&Presence::default());
+        let commit_result = session.commit_round(&Presence::default());
         times.push(start.elapsed());
-        let output = play_result.unwrap_or_else(|reason| panic!("{}: {reason}", round_label()));
+        let output = commit_result.unwrap_or_else(|reason| panic!("{}: {reason}", round_label()));
         check_output(workload, round_number, &output)
             .unwrap_or_else(|problem| panic!("{}: {problem}", round_label()));
     }

@@ -11,8 +11,8 @@ use spookery_protocol::ChangeValue;
 use super::meters::{assert_refused, run_check};
 use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{
-    build_intent, edit_save_and_presence, list_seen, play_round, set_position, set_present,
-    PlayedRound,
+    build_intent, commit_round, edit_save_and_presence, list_seen, set_position, set_present,
+    CommittedRound,
 };
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -56,7 +56,7 @@ fn add_timed_verb(pack: &Path, verb: &str, to: &str, applies: &[(&str, i64)], ti
     match_save_to_pack(pack);
 }
 
-/// Play one round of these `(actor, verb)` pairs, each aimed at rowan.
+/// Commit one round of these `(actor, verb)` pairs, each aimed at rowan.
 fn hit_rowan(world: &mut World, verbs: &[(&str, &str)]) {
     let pack = world.pack.clone().unwrap();
     let intents = verbs
@@ -64,13 +64,13 @@ fn hit_rowan(world: &mut World, verbs: &[(&str, &str)]) {
         .enumerate()
         .map(|(n, (actor, verb))| build_intent(&format!("hit-{n}"), actor, verb, Some("rowan")))
         .collect();
-    let played = play_round(world, &pack, intents);
+    let played = commit_round(world, &pack, intents);
     keep_seen_changes(world, played);
 }
 
 /// Keep the keys the GM and each player saw change in `played`, and rowan's vigor before and
 /// after it as rowan reads it.
-fn keep_seen_changes(world: &mut World, played: PlayedRound) {
+fn keep_seen_changes(world: &mut World, played: CommittedRound) {
     let rowan_vigor = (played.changes.iter())
         .filter(|(viewer, _)| viewer == "rowan")
         .flat_map(|(_, changes)| changes)
@@ -240,11 +240,11 @@ fn ticks_pass(world: &mut World, id: String, ticks: u64) {
     let pack = world.pack.clone().unwrap();
     let stack_count = read_stacks(&pack, &id).len();
     for _ in 1..ticks {
-        play_round(world, &pack, Vec::new());
+        commit_round(world, &pack, Vec::new());
     }
     let left = read_stacks(&pack, &id).len();
     assert_eq!(left, stack_count, "it expired a round early");
-    let played = play_round(world, &pack, Vec::new());
+    let played = commit_round(world, &pack, Vec::new());
     keep_seen_changes(world, played);
 }
 
@@ -259,7 +259,7 @@ fn rowan_is_hit_later(world: &mut World, first: String, later: u64, second: Stri
     let pack = world.pack.clone().unwrap();
     hit_rowan(world, &[("wren", &first)]);
     for _ in 1..later {
-        play_round(world, &pack, Vec::new());
+        commit_round(world, &pack, Vec::new());
     }
     hit_rowan(world, &[("wren", &second)]);
 }
@@ -274,7 +274,7 @@ fn rowan_is_soaked_twice(world: &mut World) {
 #[when(expr = "rowan stands in rain and fog")]
 fn rowan_stands_in_the_weather(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    play_round(
+    commit_round(
         world,
         &pack,
         vec![build_intent("weather", "rowan", "weather", None)],
@@ -501,7 +501,7 @@ fn rowan_pays_one_vigor(world: &mut World) {
         "\n  - id: brace\n    when:\n      verb: brace\n    cost:\n      meters:\n        vigor: 1\n    do: []\n",
     );
     match_save_to_pack(&pack);
-    let played = play_round(
+    let played = commit_round(
         world,
         &pack,
         vec![build_intent("brace", "rowan", "brace", None)],

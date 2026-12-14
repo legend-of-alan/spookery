@@ -20,7 +20,7 @@ pub(super) struct Reply {
     pub(super) speech: Option<tape::Line>,
     /// The GM claim is released once this reply is sent.
     pub(super) release_claim: bool,
-    /// Rounds this command played, commit first.
+    /// Rounds this command committed, the queued round first.
     pub(super) outputs: Vec<spookery_engine::round::Output>,
 }
 
@@ -117,7 +117,7 @@ fn release(arguments: Option<&Map<String, Value>>) -> Result<Reply, Reason> {
     })
 }
 
-/// Without `include_round` only an empty queue commits, and it plays nothing.
+/// Without `include_round` only an empty queue commits, and it commits no round.
 fn commit(
     session: &mut spookery_engine::Session,
     presence: &Presence,

@@ -370,7 +370,7 @@ pub fn load_docks() -> (PackDefs, Save) {
     (crate::loader::run(&docks_dir).expect("the defs load"), save)
 }
 
-/// Lock the pack and open its save, for a test that plays rounds on it.
+/// Lock the pack and open its save, for a test that commits rounds on it.
 pub fn resume(pack: &Path) -> crate::session::Session {
     let lock = crate::lock::take(pack)
         .unwrap_or_else(|err| panic!("lock::take {}: {err}", pack.display()));
@@ -378,18 +378,18 @@ pub fn resume(pack: &Path) -> crate::session::Session {
         .unwrap_or_else(|err| panic!("startup::resume {}: {err}", pack.display()))
 }
 
-/// Play one round with no player in the session.
-pub fn play_empty_round(pack: &Path) {
+/// Commit one round with no player in the session.
+pub fn commit_empty_round(pack: &Path) {
     let mut session = resume(pack);
-    let played = session.play(&Presence::default());
-    played.unwrap_or_else(|err| panic!("round {}: {err}", pack.display()));
+    let committed = session.commit_round(&Presence::default());
+    committed.unwrap_or_else(|err| panic!("round {}: {err}", pack.display()));
 }
 
-/// Play one round on `session`, with no player in the session, which must commit as round `round_index`.
-pub fn play_round(session: &mut crate::session::Session, round_index: u64) {
-    let played = session.play(&Presence::default()).unwrap();
+/// Commit one round on `session`, with no player in the session, as round `round_index`.
+pub fn commit_round(session: &mut crate::session::Session, round_index: u64) {
+    let committed = session.commit_round(&Presence::default()).unwrap();
     assert_eq!(
-        played.commit.map(|outcome| outcome.round_index),
+        committed.commit.map(|outcome| outcome.round_index),
         Some(round_index)
     );
 }

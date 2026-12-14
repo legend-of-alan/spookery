@@ -9,7 +9,7 @@ use spookery_engine::ecs;
 use spookery_engine::testing::resume;
 
 use super::pack_copy::{read_files, write_text};
-use super::round_play::count_lamp_oil;
+use super::rounds::count_lamp_oil;
 use crate::{build_rowan_presence, World};
 
 #[when(expr = "a player queues take lamp_oil and the host stops before a round")]

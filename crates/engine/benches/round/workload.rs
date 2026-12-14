@@ -30,7 +30,7 @@ pub(crate) enum Mode {
 }
 
 /// The axes of one timed run: the docks copy `pack::build` shapes from them, and the `rounds`
-/// rounds one session plays on it.
+/// rounds one session commits on it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Workload {
     pub(crate) intents: usize,

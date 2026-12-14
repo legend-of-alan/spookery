@@ -301,7 +301,7 @@ fn rowan_tries_the_new_path_and_walks(world: &mut World) {
         .to_string();
     let queued = session.queue_player_verb(&presence, &rowan, "travel", Some("docks_street"));
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    session.play(&presence).unwrap();
+    session.commit_round(&presence).unwrap();
 }
 
 #[then(
@@ -409,10 +409,10 @@ fn rounds_never_shorten(_world: &mut World) {
         players: 1,
         actors_present: Vec::new(),
     };
-    one_pc_session.play(&one_human).unwrap();
+    one_pc_session.commit_round(&one_human).unwrap();
     drop(one_pc_session);
     let idle = copy_pack("docks", "idle-length");
-    spookery_engine::testing::play_empty_round(&idle);
+    spookery_engine::testing::commit_empty_round(&idle);
     let start = replay_world(&copy_pack("docks", "start-time")).world_time;
     assert_eq!(replay_world(&one_pc_pack).world_time - start, 5);
     assert_eq!(replay_world(&idle).world_time - start, 60);

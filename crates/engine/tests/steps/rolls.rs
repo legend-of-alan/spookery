@@ -7,7 +7,7 @@ use cucumber::{given, then, when};
 use spookery_engine::testing::{self as support, match_save_to_pack, replay_world, resume, roll};
 use spookery_engine::{self as engine, component, ecs, entity, Save};
 
-use super::round_play::{build_intent, count_roll_reports, run_queued};
+use super::rounds::{build_intent, count_roll_reports, run_queued};
 use crate::{build_rowan_presence, World};
 
 #[given(expr = "a round where Harbormouse rolls exert")]
@@ -42,7 +42,7 @@ fn ten_exert_intents_in_one_round(world: &mut World) {
         .map(|index| build_intent(&format!("exert-{index}"), "rowan", "exert", None))
         .collect();
     let (_state, output) = run_queued(&pack, &[], intents);
-    world.refusals = super::round_play::list_refusals(&output.reports);
+    world.refusals = super::rounds::list_refusals(&output.reports);
     world.rowan_roll_count = count_roll_reports(&output.reports, "rowan");
     world.pack = Some(pack);
 }
@@ -259,8 +259,8 @@ fn put_mira_in_the_shop(pack: &Path) {
     });
 }
 
-/// Rowan marks Mira, and the session plays.
-fn play_mark(pack: &Path) -> ecs::World<Save> {
+/// Rowan marks Mira, and the session commits the round.
+fn commit_mark(pack: &Path) -> ecs::World<Save> {
     let mut session = resume(pack);
     session
         .queue_player_verb(
@@ -313,7 +313,7 @@ fn rowans_marks_at_mira_are_played(world: &mut World) {
         );
         put_mira_in_the_shop(&pack);
         match_save_to_pack(&pack);
-        let ecs_world = play_mark(&pack);
+        let ecs_world = commit_mark(&pack);
         world.mark_rounds.push(MarkRound {
             outcome_lists,
             success_at,

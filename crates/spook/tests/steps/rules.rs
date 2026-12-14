@@ -349,28 +349,13 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
             .unwrap();
         count_3_idle_acts(now, mira);
     });
-    play_an_empty_round(&pack);
+    spookery_engine::testing::commit_empty_round(&pack);
 }
 
 fn count_3_idle_acts(now: &mut ecs::Writer<'_, Save>, actor_id: &entity::Id) {
     for _ in 0..3 {
         now.get_mut::<component::Act>(actor_id).count(0, 0).unwrap();
     }
-}
-
-fn play_an_empty_round(pack: &Path) {
-    let mut session = open(pack);
-    session.play(&Presence::default()).unwrap_or_else(|err| {
-        panic!(
-            "empty round {}: {}",
-            err.as_str(),
-            spookery_engine::check::run(pack)
-                .iter()
-                .map(|diagnostic| diagnostic.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        )
-    });
 }
 
 #[then(expr = "docks_shop lamp_oil increases by 4")]
@@ -407,7 +392,7 @@ fn a_round_with_rowan_present_runs(world: &mut World) {
     };
     let mut session = open(&pack);
     session
-        .play(&rowan)
+        .commit_round(&rowan)
         .unwrap_or_else(|err| panic!("round with rowan present: {}", err.as_str()));
 }
 
@@ -879,7 +864,7 @@ fn harbormouse_in_the_yard_plays(world: &mut World, line: String) {
     for actor in ["harbormouse", "briar"] {
         assert_eq!(read_position_text(&now, actor), "gate_yard");
     }
-    play_harbormouse_line(world, &line);
+    commit_harbormouse_line(world, &line);
 }
 
 #[when(regex = r"^harbormouse, alone in the yard, plays (.+)$")]
@@ -893,7 +878,7 @@ fn harbormouse_alone_plays(world: &mut World, line: String) {
         yard.map(|(id, _)| id.to_string()).collect::<Vec<_>>(),
         ["harbormouse"]
     );
-    play_harbormouse_line(world, &line);
+    commit_harbormouse_line(world, &line);
 }
 
 #[then(expr = "the verb is refused NOT_IN_SPEC before the round and the save is unchanged")]
@@ -907,9 +892,9 @@ fn the_verb_is_refused_before_the_round(world: &mut World) {
     );
 }
 
-/// Harbormouse plays `line` claimed, keeping the pack's bytes from before. A queued line plays its
+/// Harbormouse plays `line` claimed, keeping the pack's bytes from before. A queued line commits its
 /// round and keeps the texts it showed, else `refusals` holds the refusal code.
-fn play_harbormouse_line(world: &mut World, line: &str) {
+fn commit_harbormouse_line(world: &mut World, line: &str) {
     let pack = world.pack.clone().unwrap();
     world.pack_files_before = host::read_files(&pack);
     let (verb, target) = split_line(line);
@@ -920,7 +905,7 @@ fn play_harbormouse_line(world: &mut World, line: &str) {
         return;
     }
     let output = session
-        .play(&presence)
+        .commit_round(&presence)
         .unwrap_or_else(|err| panic!("{line}: {err}"));
     let texts = output.texts.into_iter();
     world.shown_texts = texts

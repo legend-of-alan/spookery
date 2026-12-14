@@ -133,6 +133,9 @@ A hold on a network resource.
 A player character, or the GM, as `Pc` or `Gm`. A player claims a PC.
 _Avoid_: seat
 
+**Play**:
+What a player or the GM does in a game, and the `spook play` command that joins it as a PC. The engine's own work is a **commit** or a **run**, so no function takes this word.
+
 **Message**:
 One wire text.
 _Avoid_: packet, frame
@@ -258,7 +261,7 @@ One frozen situation that an **agent eval** plays: a world to start from, what t
 _Avoid_: scenario (a scenario is a feature scenario under `crates/*/tests/features`)
 
 **Trial**:
-One play of one **case**, one of the N repeats an **agent eval** makes of it, from a fresh copy of the case's pack.
+One pass of one **case**, one of the N repeats an **agent eval** makes of it, from a fresh copy of the case's pack.
 _Avoid_: run, round, turn (each already means something else)
 
 **Verification**:

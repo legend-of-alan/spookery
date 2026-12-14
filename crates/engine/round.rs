@@ -1,4 +1,4 @@
-//! The stages of one round, played in order on a world with a round open.
+//! The stages of one round, run in order on a world with a round open.
 
 pub(crate) mod dice;
 pub(crate) mod ledger;
@@ -49,10 +49,10 @@ impl Output {
     }
 }
 
-/// Open a round on `world`, play its stages on `queue` with the PCs in `presence` present at
+/// Open a round on `world`, run its stages on `queue` with the PCs in `presence` present at
 /// `last_round_at`, and pass the round, its time and the queue to `record_stage`. `Err` rolls the world
 /// back to where the round opened, clock included. Either way the round closes.
-pub(crate) fn play<T>(
+pub(crate) fn run<T>(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
     presence: &Presence,
@@ -62,13 +62,13 @@ pub(crate) fn play<T>(
 ) -> Result<T, Reason> {
     world.open_round();
     let savepoint = world.build_savepoint();
-    let played = run_stages(defs, world, presence, last_round_at, queue)
+    let result = run_stages(defs, world, presence, last_round_at, queue)
         .and_then(|(mut round, time)| record_stage(&mut round, time, queue));
-    if played.is_err() {
+    if result.is_err() {
         world.rollback(savepoint);
     }
     world.accept();
-    played
+    result
 }
 
 /// Run the stages before `record`, in order, on `world`, which has a round open on it. Returns

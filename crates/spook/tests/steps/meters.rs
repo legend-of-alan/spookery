@@ -12,8 +12,8 @@ use spookery_engine::{component, entity, loader, Meter, Note, Presence};
 use super::host;
 use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{
-    build_intent, edit_save_and_presence, list_seen, play_round, set_position, set_present,
-    PlayedRound,
+    build_intent, commit_round, edit_save_and_presence, list_seen, set_position, set_present,
+    CommittedRound,
 };
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -76,16 +76,16 @@ fn build_mira_id() -> entity::Id {
     entity::Id::Actor("mira".into())
 }
 
-/// Give the save the meters the pack now declares, then play one round.
-pub(crate) fn migrate_and_play(world: &mut World, intents: Vec<spookery::protocol::QueueArgs>) {
+/// Give the save the meters the pack now declares, then commit one round.
+pub(crate) fn migrate_and_commit(world: &mut World, intents: Vec<spookery::protocol::QueueArgs>) {
     let pack = world.pack.clone().unwrap();
     support::match_or_migrate_save(&pack);
-    let played = play_round(world, &pack, intents);
+    let played = commit_round(world, &pack, intents);
     keep(world, played);
 }
 
 /// Add a round's change keys and texts to what the GM and each viewer have seen so far.
-fn keep(world: &mut World, played: PlayedRound) {
+fn keep(world: &mut World, played: CommittedRound) {
     world.summary.extend(played.changed_keys);
     world.seen.extend(played.seen);
     world.shown_texts.extend(played.shown_texts);
@@ -158,7 +158,7 @@ fn miras_habit_reads_and_resets(world: &mut World) {
         "          text: Back at dusk. Oil on the shelf.\n      - meter:\n          of: self\n          id: shop_day\n          set: 0\n",
     );
     edit_save_and_presence(world, &pack, |_, _| {});
-    migrate_and_play(world, Vec::new());
+    migrate_and_commit(world, Vec::new());
 }
 
 #[then(expr = "the habit runs as it did when shop_day was a clock")]
@@ -210,7 +210,7 @@ fn rowan_and_mira_stand_in_the_shop(world: &mut World) {
 #[when(expr = "Mira's habit adds 1 to her shop_day")]
 fn miras_habit_adds_to_shop_day(world: &mut World) {
     let queued = build_intent("gm-bump", "mira", "bump_shop_day", None);
-    migrate_and_play(world, vec![queued]);
+    migrate_and_commit(world, vec![queued]);
     assert_eq!(
         read_replayed_value(find_pack(world), &build_mira_id(), "shop_day"),
         Some(1)
@@ -247,12 +247,12 @@ fn rowan_has_vigor_verbs(world: &mut World) {
 
 #[when(expr = "rowan adds 2 to her vigor")]
 fn rowan_adds_to_her_vigor(world: &mut World) {
-    migrate_and_play(world, vec![build_intent("lift", "rowan", "lift", None)]);
+    migrate_and_commit(world, vec![build_intent("lift", "rowan", "lift", None)]);
 }
 
 #[when(expr = "rowan takes 2 from her vigor")]
 fn rowan_takes_from_her_vigor(world: &mut World) {
-    migrate_and_play(world, vec![build_intent("lower", "rowan", "lower", None)]);
+    migrate_and_commit(world, vec![build_intent("lower", "rowan", "lower", None)]);
 }
 
 #[then(expr = "the save lists an act row for {word}")]
@@ -284,7 +284,7 @@ fn rowan_stands_in_the_shop(world: &mut World) {
 #[when(expr = "a rule sets the world flag {string}")]
 fn a_rule_sets_the_world_flag(world: &mut World, flag: String) {
     assert_eq!(flag, "bells_rung");
-    migrate_and_play(
+    migrate_and_commit(
         world,
         vec![build_intent("ring", "rowan", "ring_bells", None)],
     );
@@ -293,7 +293,7 @@ fn a_rule_sets_the_world_flag(world: &mut World, flag: String) {
 #[when(expr = "a rule sets Mira's flag {string}")]
 fn a_rule_sets_miras_flag(world: &mut World, flag: String) {
     assert_eq!(flag, "shop_open");
-    migrate_and_play(
+    migrate_and_commit(
         world,
         vec![build_intent("open", "rowan", "open_shop", None)],
     );
@@ -358,7 +358,7 @@ fn both_rules_run_three_rounds(world: &mut World) {
     support::match_or_migrate_save(&pack);
     for round in 1..=3 {
         let take = build_intent(&format!("take-{round}"), "rowan", "take", Some("lamp_oil"));
-        let played = play_round(world, &pack, vec![take]);
+        let played = commit_round(world, &pack, vec![take]);
         keep(world, played);
     }
 }
@@ -444,7 +444,7 @@ fn a_rule_adds_to_dawn(world: &mut World, of: String) {
 "
         ),
     );
-    migrate_and_play(
+    migrate_and_commit(
         world,
         vec![build_intent("dawn", "rowan", "dawn_falls", None)],
     );
@@ -460,7 +460,7 @@ fn a_habit_adds_to_dawn(world: &mut World, of: String) {
 "
     );
     add_mira_habit(find_pack(world), "dawn_falls", &effect);
-    migrate_and_play(world, Vec::new());
+    migrate_and_commit(world, Vec::new());
 }
 
 #[then(expr = "rowan and nell are each shown {string} once")]
@@ -488,7 +488,7 @@ fn mira_declares_her_own(world: &mut World, key: String, base: i64) {
 
 #[when(expr = "one round runs")]
 fn one_round_runs(world: &mut World) {
-    migrate_and_play(world, Vec::new());
+    migrate_and_commit(world, Vec::new());
 }
 
 #[then(expr = "Mira's dawn is {int}")]
@@ -532,7 +532,7 @@ fn a_rule_darkens_dawn_and_doom(world: &mut World, first: String, second: String
     edit_save_and_presence(world, &pack, |_, presence| {
         set_present(presence, &["rowan"])
     });
-    migrate_and_play(world, vec![build_intent("darken", "rowan", "darken", None)]);
+    migrate_and_commit(world, vec![build_intent("darken", "rowan", "darken", None)]);
 }
 
 #[then(expr = "rowan's change line shows dawn and not doom")]

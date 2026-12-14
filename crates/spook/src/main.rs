@@ -79,7 +79,7 @@ enum Command {
     #[cfg(feature = "client")]
     #[command(name = "ai-gm")]
     AiGm,
-    /// Play one round on the pack.
+    /// Commit one round on the pack.
     #[cfg(feature = "host")]
     Round {
         /// Pack directory.
@@ -268,22 +268,22 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             } else {
                 spookery::terminal::Terminal::plain(raw)
             };
-            let play_result = spookery::player::play(addr, &mut terminal).await;
+            let run_result = spookery::player::run(addr, &mut terminal).await;
             drop(terminal);
-            if let Ok(spookery::player::ExitReason::HostClosed) = play_result {
+            if let Ok(spookery::player::ExitReason::HostClosed) = run_result {
                 eprintln!("host closed");
             }
-            play_result.map(drop).map_err(|err| err.to_string())
+            run_result.map(drop).map_err(|err| err.to_string())
         }
         #[cfg(feature = "client")]
-        Command::Gm { raw } => spookery::gm::play(addr, raw)
+        Command::Gm { raw } => spookery::gm::run(addr, raw)
             .await
             .map_err(|err| err.to_string()),
         #[cfg(feature = "client")]
         Command::AiGm => {
             let model = spookery_model::http_model::Settings::from_env()
                 .and_then(spookery_model::http_model::HttpModel::new)?;
-            spookery::ai_gm::play(addr, model, std::io::stderr())
+            spookery::ai_gm::run(addr, model, std::io::stderr())
                 .await
                 .map_err(|err| err.to_string())
         }
@@ -297,7 +297,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 println!("{}", divergence.render_live_report());
             }
             let presence = spookery_engine::Presence::default();
-            (session.play(&presence)).map_err(|e| e.to_string())?;
+            (session.commit_round(&presence)).map_err(|e| e.to_string())?;
             let close_divergence =
                 spookery_engine::startup::close(&mut session).map_err(|e| e.to_string())?;
             if let Some(divergence) = close_divergence {

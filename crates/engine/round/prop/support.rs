@@ -79,9 +79,9 @@ fn pick_verb() -> impl Strategy<Value = VerbPlan> {
     })
 }
 
-/// Queue the verbs the gate accepts, then play the round. Habits are gathered with them. Closing
+/// Queue the verbs the gate accepts, then commit the round. Habits are gathered with them. Closing
 /// the session at the end commits the rounds its last line still holds.
-pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
+pub(crate) fn commit_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
     add_exert_success(pack)?;
     let lock = crate::lock::take(pack).map_err(|err| err.to_string())?;
     let mut session = crate::startup::resume(pack, lock).map_err(|err| err.to_string())?;
@@ -105,8 +105,8 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
             );
         }
         session
-            .play(&Presence::default())
-            .map_err(|err| format!("round {} refused to play: {err}", index + 1))?;
+            .commit_round(&Presence::default())
+            .map_err(|err| format!("round {} refused to commit: {err}", index + 1))?;
     }
     match crate::startup::close(&mut session) {
         Ok(None) => Ok(()),
@@ -116,7 +116,7 @@ pub(crate) fn play_rounds(pack: &Path, rounds: &[Plan]) -> Result<(), String> {
 }
 
 /// Set how many rounds a journal line holds at most, `commit_every`, and how often a checkpoint
-/// is taken, `checkpoint_every`, in the pack's `pack.yaml`. `play_rounds` stamps the save after.
+/// is taken, `checkpoint_every`, in the pack's `pack.yaml`. `commit_rounds` stamps the save after.
 pub(crate) fn set_line_rounds(
     pack: &Path,
     commit_every: u64,

@@ -1,4 +1,4 @@
-//! The wake timer, which wakes an idle host to play a round.
+//! The wake timer, which wakes an idle host to commit a round.
 
 use std::sync::mpsc::Sender;
 use std::time::Duration;

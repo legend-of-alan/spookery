@@ -1,4 +1,4 @@
-//! The Spookery AI GM. `run` connects as the GM and plays each turn through a graph that
+//! The Spookery AI GM. `run` connects as the GM and runs each turn through a graph that
 //! awaits two adapters the client implements: a `Model` and a `Connection`. It reads the
 //! host's one ordered stream and decides from everything up to the last `seq` it read.
 
@@ -58,7 +58,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Connects as the GM and plays turns until the host closes the connection. `report` gets "listening"
+/// Connects as the GM and runs turns until the host closes the connection. `report` gets "listening"
 /// and each warning, one line each.
 pub async fn run<M: Model, Conn: Connection>(
     model: M,
@@ -87,7 +87,7 @@ pub async fn run<M: Model, Conn: Connection>(
         let turn = agent.state().start_turn();
         match turn {
             Some((cause, turn)) => {
-                if let Err(err) = turn::play(&graph, &agent, turn, cause).await {
+                if let Err(err) = turn::run(&graph, &agent, turn, cause).await {
                     return agent.end_run(err);
                 }
             }
@@ -101,7 +101,7 @@ pub async fn run<M: Model, Conn: Connection>(
 }
 
 /// The AI GM on one connection: the adapters, the client state read so far, the turn being
-/// played, and the command in flight. `run` and the turn graph's tasks hold it in an `Arc`.
+/// run, and the command in flight. `run` and the turn graph's tasks hold it in an `Arc`.
 struct Agent<M, Conn> {
     model: M,
     connection: Conn,
@@ -337,14 +337,6 @@ mod tests {
         }
     }
 
-    /// Runs the agent until the scripted host closes the connection.
-    async fn play(
-        model: &Arc<ScriptedModel>,
-        connection: &Arc<ScriptedConnection>,
-    ) -> Result<(), Error> {
-        run(Arc::clone(model), Arc::clone(connection), |_| {}).await
-    }
-
     #[tokio::test(start_paused = true)]
     async fn every_call_in_a_reply_is_answered_before_the_next_ask() {
         let model = ScriptedModel::new(vec![vec![
@@ -355,7 +347,10 @@ mod tests {
         ]]);
         let connection =
             ScriptedConnection::new(vec![status_then_player_say(), answer("perceive", &[VIEW])]);
-        assert_eq!(play(&model, &connection).await, Ok(()));
+        assert_eq!(
+            run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
+            Ok(())
+        );
         let calls = model.calls();
         assert_eq!(calls.len(), 2);
         let results: Vec<(&str, &str)> = calls[1]
@@ -378,13 +373,16 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_round_the_agent_did_not_play_drops_the_queued_move_cause() {
+    async fn a_round_the_agent_did_not_commit_drops_the_queued_move_cause() {
         let model = ScriptedModel::new(vec![vec![SAY]]);
         let connection = ScriptedConnection::new(vec![
             status_then_player_say(),
             answer("say", &[QUEUED, ROUND, GM_SAY]),
         ]);
-        assert_eq!(play(&model, &connection).await, Ok(()));
+        assert_eq!(
+            run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
+            Ok(())
+        );
         assert_eq!(model.calls().len(), 2);
         assert_eq!(connection.commands(), ["status", "say"]);
     }
@@ -399,7 +397,7 @@ mod tests {
                 answer("perceive", &[lost, VIEW]),
             ]);
             let command = "perceive".to_string();
-            let result = play(&model, &connection).await;
+            let result = run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await;
             assert_eq!(result, Err(Error::Unanswered { command }), "{lost}");
             assert_eq!(connection.commands(), ["status", "perceive"], "{lost}");
         }

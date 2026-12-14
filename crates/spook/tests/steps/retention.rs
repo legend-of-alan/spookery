@@ -27,7 +27,7 @@ fn the_session_has_played_and_been_verified(world: &mut World, count: u64) {
     let pack = pack.as_path();
     let mut session = resume(pack);
     for _ in 0..count {
-        play(&mut session);
+        commit_and_read_checkpoint(&mut session);
     }
     drop(session);
     let session = resume(pack);
@@ -41,7 +41,7 @@ fn the_session_plays_n_rounds_trimming(world: &mut World, count: u64, trim_after
     let mut session = resume(&pack);
     session.set_trim_after(NonZeroU64::new(trim_after));
     for _ in 0..count {
-        let is_checkpoint = play(&mut session);
+        let is_checkpoint = commit_and_read_checkpoint(&mut session);
         if is_checkpoint {
             world.journals_at_checkpoints.push(JournalAtCheckpoint {
                 round_index: session.world().round_index,
@@ -53,10 +53,10 @@ fn the_session_plays_n_rounds_trimming(world: &mut World, count: u64, trim_after
     }
 }
 
-/// Play a round with no player present. Returns whether it ended at a checkpoint.
-fn play(session: &mut spookery_engine::Session) -> bool {
+/// Commit a round with no player present. Returns whether it ended at a checkpoint.
+fn commit_and_read_checkpoint(session: &mut spookery_engine::Session) -> bool {
     let output = session
-        .play(&spookery_engine::Presence::default())
+        .commit_round(&spookery_engine::Presence::default())
         .unwrap_or_else(|err| panic!("round: {err}"));
     output
         .commit

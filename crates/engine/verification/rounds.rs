@@ -125,7 +125,7 @@ fn verify_round(
     };
     let last_round_at = &recorded.last_round_at;
     let (mut effect_count, mut refusal_count) = (0, 0);
-    let played = round::play(
+    let result = round::run(
         defs,
         &mut world,
         &presence,
@@ -138,7 +138,7 @@ fn verify_round(
             pending.push(&mut round.world, replayed)
         },
     );
-    played.map_err(|code: Reason| code.to_string())?;
+    result.map_err(|code: Reason| code.to_string())?;
     let replayed = pending.rounds().last().expect("the round joined the line");
     let shown_hash = replayed.shown_hash.clone();
     if shown_hash == recorded.shown_hash {

@@ -29,7 +29,7 @@
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
 
 use super::support::{
-    arb_rounds, build_runner_config, play_rounds, set_line_rounds, verify_every_round, TempPack,
+    arb_rounds, build_runner_config, commit_rounds, set_line_rounds, verify_every_round, TempPack,
     CASES,
 };
 use crate::testing::copy_pack;
@@ -50,7 +50,7 @@ fn random_play_passes_verification_however_many_rounds_a_line_holds() {
                 let pack = TempPack(copy_pack("docks", "prop-replay"));
                 set_line_rounds(&pack.0, commit_every, checkpoint_every)
                     .map_err(TestCaseError::fail)?;
-                play_rounds(&pack.0, &rounds).map_err(TestCaseError::fail)?;
+                commit_rounds(&pack.0, &rounds).map_err(TestCaseError::fail)?;
                 verify_every_round(&pack.0, rounds.len()).map(drop)
             })
             .unwrap_or_else(|err| {

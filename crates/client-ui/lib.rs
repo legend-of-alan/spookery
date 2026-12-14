@@ -12,7 +12,7 @@ pub mod text;
 
 use spookery_client_net::ws;
 
-/// A client failure: what `player::play`, `gm::play` and the terminals return to
+/// A client failure: what `player::run`, `gm::run` and the terminals return to
 /// `spook`. Display is the line `spook` prints for it.
 #[derive(Debug)]
 pub enum Error {

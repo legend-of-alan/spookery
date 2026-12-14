@@ -16,7 +16,7 @@ const MAX_INTENTS: usize = 12;
 #[command(
     bin_name = "cargo bench -p spookery-engine --bench round --",
     about = format!(
-        "Time one round through `Session::play` on shaped copies of the docks test pack. With no \
+        "Time one round through `Session::commit_round` on shaped copies of the docks test pack. With no \
          axis flag, run the default intents by rounds matrix and stress rows. With any, run the \
          cross product of the values given, each axis left out taking its value from `{}`.",
         DEFAULT_WORKLOAD.render_flags()
@@ -32,7 +32,7 @@ struct Flags {
         help = format!("Queued intents per round. A value past {MAX_INTENTS} is cut to {MAX_INTENTS}")
     )]
     intents: Vec<usize>,
-    /// Rounds one session plays in a row.
+    /// Rounds one session commits in a row.
     #[arg(long, value_delimiter = ',', value_parser = RangedU64ValueParser::<u32>::new().range(1..))]
     rounds: Vec<u32>,
     #[arg(long, value_delimiter = ',')]

@@ -47,12 +47,12 @@ pub fn close(session: &mut Session) -> Result<Option<Divergence>, Reason> {
 /// A read guard waits out a write in progress and drops once the session is built.
 /// A crash the writer has not recovered is read as it stands.
 ///
-/// A peeked session holds no lock, so it cannot play a round:
+/// A peeked session holds no lock, so it cannot commit a round:
 ///
 /// ```compile_fail
 /// # let root = std::path::Path::new("pack");
 /// let presence = spookery_engine::Presence::default();
-/// spookery_engine::peek(root).unwrap().play(&presence);
+/// spookery_engine::peek(root).unwrap().commit_round(&presence);
 /// ```
 pub fn peek(root: &Path) -> Result<Session<()>, Reason> {
     let _read = lock::take_read(root)?;
