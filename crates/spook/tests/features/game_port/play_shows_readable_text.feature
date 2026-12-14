@@ -5,7 +5,6 @@ Feature: Play shows readable text
     When play joins the session with --plain
     Then play shows "You are in Docks Shop."
     And play shows "Here: Aldric, You"
-    And play does not show "While you were away:"
     And play shows no protocol JSON
 
   Scenario: Speech is the speaker and the text
@@ -40,30 +39,13 @@ Feature: Play shows readable text
     When play joins the session with raw messages
     Then play shows protocol messages
 
-  Scenario: The resume shows the door note as a sentence
+  Scenario: A note shows once as a sentence in the claim and in each update
     Given a docks session
     When thirteen rounds pass
     And play joins the session on a free loopback address
-    Then play shows the door note as a sentence
+    Then play shows the door note once as a sentence
     And play shows no protocol JSON
-
-  Scenario: Raw play keeps the resume as the raw digest
-    Given a docks session
-    When thirteen rounds pass
-    And play joins the session with raw messages
-    Then play shows the raw resume digest
-
-  Scenario: A round with the PC claimed shows no away heading
-    Given a docks session
-    When play joins the session on a free loopback address
-    And play types "wait"
-    Then the round shows no away heading
-
-  Scenario: A note shows once per update after rejoin
-    Given a docks session
-    When thirteen rounds pass
-    And play joins the session on a free loopback address
-    And play types "wait"
+    When play types "wait"
     Then the round's update shows the door note only under Notes
 
   Scenario: Rejoining shows earlier speech under one heading

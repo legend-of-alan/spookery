@@ -190,13 +190,13 @@ the player no roll line. Host status shows the host-only trace. The journal
 keeps a hash of each round's effects, not the effects, so status plays the
 rounds since the last line that moved `pack_rev` again to list them, and lists
 none while the pack files differ from the tip's `pack_rev`. The player's
-resume leaves that trace out. The resume digest shows only notes the view shows. A place lists only its own stock.
+view leaves that trace out. A place lists only its own stock.
 
 Tested in `features/game_port/one_gm_and_three_players.feature`,
 `features/rolls/the_player_sees_success_and_the_gm_sees_faces.feature`,
 `features/rolls/an_npc_rolls_its_own_attempt.feature`,
 `features/digest/status_is_the_host_view.feature`, and
-`features/digest/resume_follows_the_view.feature`.
+`features/digest/view_lists_only_notes_the_player_reads.feature`.
 
 ## Ordering
 

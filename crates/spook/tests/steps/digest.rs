@@ -300,51 +300,38 @@ fn the_docks_pack_where_miras_door_note_is_left_to_wren(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[then(expr = "the player resume lists the door message")]
-async fn the_player_resume_lists_the_door_message(world: &mut World) {
-    let resume = read_player_resume(world, "rowan").await;
+#[then(expr = "the player view lists the door message")]
+async fn the_player_view_lists_the_door_message(world: &mut World) {
+    let view = read_player_view(world, "rowan").await;
     assert_eq!(
-        resume,
-        serde_json::json!({
-            "kind": "resume",
-            "notes": [
-                {
-                    "id": "note_mira_door",
-                    "to": ["rowan"],
-                    "place": "docks_shop",
-                    "text": "Back at dusk. Oil on the shelf."
-                }
-            ]
-        })
-        .to_string()
+        view["notes"],
+        serde_json::json!([
+            {
+                "id": "note_mira_door",
+                "to": ["rowan"],
+                "place": "docks_shop",
+                "text": "Back at dusk. Oil on the shelf."
+            }
+        ])
     );
-    assert!(!resume.contains("effect location"));
-    assert!(!resume.contains("lamp_oil"));
+    assert!(!view.to_string().contains("effect location"), "{view}");
 }
 
-#[then(expr = "the player resume for {string} does not list {string}")]
-async fn the_player_resume_for_does_not_list(world: &mut World, actor: String, note: String) {
+#[then(expr = "the player view for {string} does not list {string}")]
+async fn the_player_view_for_does_not_list(world: &mut World, actor: String, note: String) {
     let pack = host::find_pack(world);
     let now = replay_world(pack);
     let notes = now.reader().get::<Note>(&entity::Id::World);
     assert!(notes.contains(&note), "the save has no {note}");
-    let resume = read_player_resume(world, &actor).await;
-    assert!(!resume.contains(&note), "resume listed {note}:\n{resume}");
-}
-
-#[then(expr = "the perceive view for {string} does not list {string}")]
-fn the_perceive_view_for_does_not_list(world: &mut World, actor: String, note: String) {
-    let pack = host::find_pack(world);
-    let opened = spookery_engine::peek(pack).unwrap();
-    let view = opened.perceive(&Presence::default(), &actor).unwrap();
+    let view = read_player_view(world, &actor).await;
     assert!(
-        view.notes.iter().all(|message| message.id != note),
-        "view listed {note}"
+        !view.to_string().contains(&note),
+        "view listed {note}:\n{view}"
     );
 }
 
-/// The resume message the host sends when `actor` is claimed on a host running this pack.
-async fn read_player_resume(world: &mut World, actor: &str) -> String {
+/// The view message the host sends when `actor` is claimed on a host running this pack.
+async fn read_player_view(world: &mut World, actor: &str) -> serde_json::Value {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::claim_actor(world, &pack, actor).await;
@@ -353,9 +340,8 @@ async fn read_player_resume(world: &mut World, actor: &str) -> String {
     text.lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .map(|message| message["payload"].clone())
-        .find(|payload| payload["kind"] == "resume")
-        .unwrap_or_else(|| panic!("no resume message\n{text}"))
-        .to_string()
+        .find(|payload| payload["kind"] == "view")
+        .unwrap_or_else(|| panic!("no view message\n{text}"))
 }
 
 fn rewrite_mira(pack: &Path, from: &str, to: &str) {

@@ -266,7 +266,7 @@ rules:
 #[when(expr = "Harbormouse saps Bram")]
 async fn harbormouse_saps_bram(world: &mut World) {
     let (offset, text_since_offset) =
-        host::send_player_line(world, "sap", "\"kind\":\"resume\"").await;
+        host::send_player_line(world, "sap", "\"kind\":\"view\"").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }

@@ -61,17 +61,6 @@ fn list_rolls<'a>(
     })
 }
 
-pub(super) fn build_resume(view: &engine::View) -> HostPayload {
-    let actor_id = &view.viewer_id;
-    let notes = view
-        .notes
-        .iter()
-        .filter(|note| note.to_ids.iter().any(|to_id| to_id == actor_id.as_str()))
-        .cloned()
-        .collect();
-    HostPayload::Resume { notes }
-}
-
 pub(super) fn build_view(view: &engine::View) -> HostPayload {
     HostPayload::View(Box::new(protocol::View {
         viewer_id: view.viewer_id.to_string(),

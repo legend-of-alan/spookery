@@ -71,7 +71,6 @@ pub fn render(payload: &HostPayload) -> String {
             Outcome::Partial => "Your roll partly succeeded.".to_string(),
             Outcome::Miss => "Your roll missed.".to_string(),
         },
-        HostPayload::Resume { notes } => render_resume(notes),
         HostPayload::Text { text } => text.clone(),
         HostPayload::Changes { viewer_id, changes } => render_changes(viewer_id, changes),
         HostPayload::Refused(refusal) => refusal.to_string(),
@@ -120,7 +119,6 @@ fn render_scrollback(scrollback: &[Speech]) -> String {
 /// the plain surface and the window put between a claim's scrollback and the first live text.
 #[derive(Default)]
 pub struct Renderer {
-    seen_resume: bool,
     is_separator_due: bool,
 }
 
@@ -132,21 +130,11 @@ impl Renderer {
     /// Text for this payload. Empty means print nothing.
     /// A leading newline is the blank line between the scrollback and the first live text.
     pub fn render(&mut self, payload: &HostPayload) -> String {
-        let text = self.render_without_separator(payload);
+        let text = render(payload);
         if self.take_scrollback_separator(payload, !text.is_empty()) {
             return format!("\n{text}");
         }
         text
-    }
-
-    /// Text for this payload without the scrollback separator, and nothing for a repeated resume.
-    pub(crate) fn render_without_separator(&mut self, payload: &HostPayload) -> String {
-        if matches!(payload, HostPayload::Resume { .. })
-            && std::mem::replace(&mut self.seen_resume, true)
-        {
-            return String::new();
-        }
-        render(payload)
     }
 
     /// Whether a blank line goes before this payload's text: true once, for the first payload that
@@ -162,19 +150,6 @@ impl Renderer {
             return false;
         }
         has_text && std::mem::take(&mut self.is_separator_due)
-    }
-}
-
-fn render_resume(notes: &[NoteView]) -> String {
-    let lines: Vec<&str> = notes
-        .iter()
-        .map(|note| note.text.trim())
-        .filter(|text| !text.is_empty())
-        .collect();
-    if lines.is_empty() {
-        String::new()
-    } else {
-        format!("While you were away:\n{}", lines.join("\n"))
     }
 }
 
@@ -517,7 +492,6 @@ pub fn render_gm(payload: &HostPayload) -> String {
         | HostPayload::Refused(_)
         | HostPayload::Round { .. }
         | HostPayload::AttemptOutcome { .. }
-        | HostPayload::Resume { .. }
         | HostPayload::Text { .. }
         | HostPayload::Changes { .. }
         | HostPayload::Help { .. }

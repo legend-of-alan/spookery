@@ -14,5 +14,5 @@ Feature: A round returns its output
     And both players are travelling
     When "rowan" sends a verb
     Then "rowan" gets a refused line with code BUSY
-    And each player then gets a resume line and a perceive line
+    And each player then gets one view after the refusal
     And the host prints its status once

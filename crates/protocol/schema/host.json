@@ -299,24 +299,6 @@
           ]
         },
         {
-          "type": "object",
-          "properties": {
-            "notes": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/NoteView"
-              }
-            },
-            "kind": {
-              "type": "string",
-              "const": "resume"
-            }
-          },
-          "required": [
-            "kind"
-          ]
-        },
-        {
           "description": "One text a rule shows this player. The client decides how to present it.",
           "type": "object",
           "properties": {

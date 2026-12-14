@@ -128,7 +128,7 @@ async fn the_player_is_refused(world: &mut World, actor: String, code: String) {
     assert!(added.contains(&format!("\"code\":\"{code}\"")), "{added}");
 }
 
-#[then(expr = "each player then gets a resume line and a perceive line")]
+#[then(expr = "each player then gets one view after the refusal")]
 async fn each_player_gets_one_refresh(world: &mut World) {
     let rowan = host::wait_actor_from(
         world,
@@ -140,18 +140,13 @@ async fn each_player_gets_one_refresh(world: &mut World) {
     let busy = rowan
         .find("\"code\":\"BUSY\"")
         .unwrap_or_else(|| panic!("no refusal\n{rowan}"));
-    let resume = rowan
-        .find("\"kind\":\"resume\"")
-        .unwrap_or_else(|| panic!("no resume\n{rowan}"));
-    let perceive = rowan
+    let view = rowan
         .find("\"kind\":\"view\"")
-        .unwrap_or_else(|| panic!("no perceive\n{rowan}"));
-    assert!(busy < resume && resume < perceive, "{rowan}");
-    assert_eq!(rowan.matches("\"kind\":\"resume\"").count(), 1, "{rowan}");
+        .unwrap_or_else(|| panic!("no view\n{rowan}"));
+    assert!(busy < view, "{rowan}");
     assert_eq!(rowan.matches("\"kind\":\"view\"").count(), 1, "{rowan}");
     let wren_text_offset = world.wren_text_offset;
     let wren = host::wait_actor_from(world, "wren", wren_text_offset, "\"kind\":\"view\"").await;
-    assert_eq!(wren.matches("\"kind\":\"resume\"").count(), 1, "{wren}");
     assert_eq!(wren.matches("\"kind\":\"view\"").count(), 1, "{wren}");
 }
 
