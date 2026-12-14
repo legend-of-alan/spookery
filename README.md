@@ -46,7 +46,7 @@ Leave that running. Open a second terminal in the same folder, join, and pick Co
 
 You're in the Yard. Daylight is running out. Press Ctrl+C in the host terminal when you're done. It saves and quits.
 
-Want a model to play the GM? Set three env vars and run `spook ai-gm`. See [Model GM](docs/HOSTING.md#model-gm).
+Want a model to be the GM? Set three env vars and run `spook ai-gm`. See [Model GM](docs/HOSTING.md#model-gm).
 
 ## Build from source
 
@@ -93,8 +93,8 @@ Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and 
 | `spook trace <pack> <from> [<to>]` | Prints past rounds as text, with the rule behind each effect |
 | `spook check <pack>` | Reports pack problems without writing anything |
 | `spook verify <pack>` | Replays the journal and checks that it rebuilds the save |
-| `spook gm` | Plays the GM |
-| `spook ai-gm` | Has a model play the GM |
+| `spook gm` | Lets you be the GM |
+| `spook ai-gm` | Has a model be the GM |
 
 Run `spook --help` for the full list.
 
