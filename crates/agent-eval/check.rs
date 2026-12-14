@@ -61,7 +61,7 @@ pub(crate) fn run(case: &Case, transcript: &[TranscriptLine]) -> Vec<Failure> {
 /// command and the refusal with its code, as in `perceive refused: You cannot see that.
 /// [UNSCOPED_PERCEIVE]`.
 fn find_command_failures(transcript: &[TranscriptLine]) -> Vec<Failure> {
-    let find_command_id = |message_id: &String| {
+    let find_command_kind = |message_id: &String| {
         transcript.iter().find_map(|line| match line {
             TranscriptLine::Send(message) if message.id.as_ref() == Some(message_id) => {
                 Some(message.payload.kind.as_str())
@@ -73,10 +73,10 @@ fn find_command_failures(transcript: &[TranscriptLine]) -> Vec<Failure> {
         .filter_map(|line| match line {
             TranscriptLine::Get(message) => match &message.payload {
                 HostPayload::Refused(refusal) => {
-                    let command_id = find_command_id(message.reply_to.as_ref()?)?;
+                    let command_kind = find_command_kind(message.reply_to.as_ref()?)?;
                     Some(Failure {
                         check: Check::Commands,
-                        detail: format!("{command_id} refused: {refusal}"),
+                        detail: format!("{command_kind} refused: {refusal}"),
                     })
                 }
                 _ => None,
