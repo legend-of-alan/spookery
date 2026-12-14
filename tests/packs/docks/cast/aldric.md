@@ -7,4 +7,4 @@ name: Aldric
 idle:
   eligible: false
 ---
-Aldric sweeps the shop and does not keep the books.
+Aldric sweeps the shop and greets the dock hands.

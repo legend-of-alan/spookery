@@ -1,6 +1,6 @@
 schema: save
 world: docks-001
-pack_rev: blake2s:89ad0e180070ba8d4af514ea11e0187ab118a4ac407c3fd99a0a99202c5da6e6
+pack_rev: blake2s:deb05343ba23df83363a359940146b8cb9dd3f5637043b6a512ce495dc0fd236
 rules_rev: 40
 state_rev: 0
 round_index: 0

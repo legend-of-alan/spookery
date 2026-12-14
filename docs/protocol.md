@@ -200,7 +200,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
     "world_time": 1080,
     "round_index": 0,
     "state_rev": 0,
-    "pack_rev": "blake2s:89ad0e180070ba8d4af514ea11e0187ab118a4ac407c3fd99a0a99202c5da6e6",
+    "pack_rev": "blake2s:deb05343ba23df83363a359940146b8cb9dd3f5637043b6a512ce495dc0fd236",
     "last_round_at": "2026-01-01T00:00:00Z",
     "queued": [],
     "pack": {
@@ -275,11 +275,11 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
         "wheel_shed": "The shed smells of grease. A nail by the door holds a wooden chock.\n"
       },
       "cast": {
-        "aldric": "Aldric sweeps the shop and does not keep the books.\n",
+        "aldric": "Aldric sweeps the shop and greets the dock hands.\n",
         "bram": "Bram walks the night watch between the street and the shop.\n",
         "briar": "Briar blocks the yard and does not step aside.\n",
         "harbormouse": "Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n",
-        "mira": "Mira keeps the shop neat and the tin out of sight.\n",
+        "mira": "Mira keeps the shop neat and the shelves stocked.\n",
         "rowan": "Rowan keeps the shop and walks the street.\n",
         "wren": "Wren mends nets on the street and keeps the tide chart in their head.\n"
       }
