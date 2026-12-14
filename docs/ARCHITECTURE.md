@@ -28,7 +28,7 @@ crates/
   protocol/            spookery-protocol: the message envelope, its payloads, and the command table
   engine/              spookery-engine: world model, rules, rounds, and journal
   agent/               spookery-agent: the reusable GM brain: connection, model, context (the observation), tool, turn and task (the turn graph)
-  agent-eval/          spookery-agent-eval: the agent eval harness: case (the case folder) and trial (one play of a case on its own host)
+  agent-eval/          spookery-agent-eval: the agent eval harness: case (the case folder), trial (one play of a case on its own host) and check (the checks a trial's transcript must pass)
   client-net/          spookery-client-net: ws, the WebSocket connection to the game port
   client-ui/           spookery-client-ui: player and gm (the human clients), terminal (plain lines or the play window), text
   model/               spookery-model: http_model (the HTTP client the AI GM plays through) and chat_completions (the request and reply it speaks)

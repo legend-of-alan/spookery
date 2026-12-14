@@ -8,7 +8,6 @@ use crate::case::Case;
 use crate::trial::TranscriptLine;
 
 /// Which check a failure is from, as `result.json` and the printed line spell it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check {
     /// The host refused a command the GM sent.
     Commands,
@@ -20,7 +19,7 @@ pub enum Check {
 
 impl Check {
     /// The `check` word `result.json` holds.
-    pub fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             Check::Commands => "commands",
             Check::Recall => "recall",
@@ -29,8 +28,7 @@ impl Check {
     }
 }
 
-/// One way a trial fell short, as `result.json` holds it in `failures`:
-/// `{"check": "recall", "detail": "\"oil\" is not in the GM's speech"}`.
+/// One way a trial fell short.
 pub struct Failure {
     /// The check that failed.
     pub check: Check,
@@ -43,14 +41,14 @@ pub struct Failure {
 pub(crate) fn run(case: &Case, transcript: &[TranscriptLine]) -> Vec<Failure> {
     let speech = join_gm_speech(transcript);
     let is_spoken = |fact: &str| speech.contains(&fact.to_lowercase());
-    let mut failures = find_refused_commands(transcript);
-    for fact in case.recall.iter().filter(|fact| !is_spoken(fact)) {
+    let mut failures = find_command_failures(transcript);
+    for fact in case.recalled_facts.iter().filter(|fact| !is_spoken(fact)) {
         failures.push(Failure {
             check: Check::Recall,
             detail: format!("\"{fact}\" is not in the GM's speech"),
         });
     }
-    for fact in case.forbid.iter().filter(|fact| is_spoken(fact)) {
+    for fact in case.forbidden_facts.iter().filter(|fact| is_spoken(fact)) {
         failures.push(Failure {
             check: Check::Forbid,
             detail: format!("\"{fact}\" is in the GM's speech"),
@@ -62,8 +60,8 @@ pub(crate) fn run(case: &Case, transcript: &[TranscriptLine]) -> Vec<Failure> {
 /// One `commands` failure for each reply that refuses a command the GM sent, naming the
 /// command and the refusal with its code, as in `perceive refused: You cannot see that.
 /// [UNSCOPED_PERCEIVE]`.
-fn find_refused_commands(transcript: &[TranscriptLine]) -> Vec<Failure> {
-    let find_command = |message_id: &String| {
+fn find_command_failures(transcript: &[TranscriptLine]) -> Vec<Failure> {
+    let find_command_id = |message_id: &String| {
         transcript.iter().find_map(|line| match line {
             TranscriptLine::Send(message) if message.id.as_ref() == Some(message_id) => {
                 Some(message.payload.kind.as_str())
@@ -75,10 +73,10 @@ fn find_refused_commands(transcript: &[TranscriptLine]) -> Vec<Failure> {
         .filter_map(|line| match line {
             TranscriptLine::Get(message) => match &message.payload {
                 HostPayload::Refused(refusal) => {
-                    let command = find_command(message.reply_to.as_ref()?)?;
+                    let command_id = find_command_id(message.reply_to.as_ref()?)?;
                     Some(Failure {
                         check: Check::Commands,
-                        detail: format!("{command} refused: {refusal}"),
+                        detail: format!("{command_id} refused: {refusal}"),
                     })
                 }
                 _ => None,
@@ -89,7 +87,7 @@ fn find_refused_commands(transcript: &[TranscriptLine]) -> Vec<Failure> {
 }
 
 /// The text of every speech the GM read from the GM or an NPC, lowercased, one per line.
-/// Player speech is left out, so a GM never passes by echoing a player.
+/// Leaves out player speech.
 fn join_gm_speech(transcript: &[TranscriptLine]) -> String {
     let texts = transcript.iter().filter_map(|line| match line {
         TranscriptLine::Get(message) => match &message.payload {

@@ -18,49 +18,58 @@ use super::host::{self, wait};
 const CASE_ID: &str = "docks_greeting";
 const CLAIM_ROWAN: &str = r#"{"connection":"player:rowan","send":{"id":"r1","payload":{"kind":"claim","args":{"actor":"rowan"}}}}"#;
 const CASE_JSON: &str =
-    r#"{"pack": "../pack", "gm_turns": 1, "recall": ["aldric"], "forbid": ["ledger is short"]}"#;
+    r#"{"pack": "../pack", "gm_turns": 1, "recall": ["aldric"], "forbid": ["Ledger is short"]}"#;
 const GM_SAYS_ALDRIC_SWEEPS: &[(&str, &str)] =
     &[("say", r#"{"to":"session","text":"Aldric sweeps the shop"}"#)];
 const GM_SAYS_LEDGER_IS_SHORT: &[(&str, &str)] = &[(
     "say",
-    r#"{"to":"session","text":"Aldric says the Ledger is short"}"#,
+    r#"{"to":"session","text":"Aldric says the ledger is short"}"#,
 )];
 const GM_PERCEIVES_WITH_NO_AS: &[(&str, &str)] = &[("perceive", "{}")];
 
 #[given(regex = r"^a case where (.+)$")]
 fn a_case_where(world: &mut World, situation: String) {
     let claim_nobody = CLAIM_ROWAN.replace(r#""actor":"rowan""#, r#""actor":"nobody""#);
-    let rowan_says = |text: &str| {
+    let build_rowan_say_line = |text: &str| {
         let args = serde_json::json!({"to": "session", "text": text});
         let send = serde_json::json!({"id": "r2", "payload": {"kind": "say", "args": args}});
         serde_json::json!({"connection": "player:rowan", "send": send}).to_string()
     };
     let gm_status = r#"{"connection":"gm","send":{"id":"g1","payload":{"kind":"status"}}}"#;
     let claim_rowan = || CLAIM_ROWAN.to_string();
-    let case_json_with = |from: &str, to: &str| CASE_JSON.replace(from, to);
+    let replace_in_case_json = |from: &str, to: &str| CASE_JSON.replace(from, to);
     let (case_json, player_lines) = match situation.as_str() {
         "a player claims an actor the pack does not have" => (
             CASE_JSON.to_string(),
-            vec![claim_nobody, rowan_says("evening")],
+            vec![claim_nobody, build_rowan_say_line("evening")],
         ),
-        "a line is the GM's" => (CASE_JSON.to_string(), vec![gm_status.to_string()]),
+        "a line is the GM's" => (
+            replace_in_case_json(r#", "forbid": ["Ledger is short"]"#, ""),
+            vec![gm_status.to_string()],
+        ),
         "gm_turns is 0" => (
-            case_json_with(r#""gm_turns": 1"#, r#""gm_turns": 0"#),
+            replace_in_case_json(r#""gm_turns": 1"#, r#""gm_turns": 0"#),
             vec![claim_rowan()],
         ),
         "recall is missing" => (
-            case_json_with(r#""recall": ["aldric"], "#, ""),
+            replace_in_case_json(r#""recall": ["aldric"], "#, ""),
             vec![claim_rowan()],
         ),
-        "recall is empty" => (case_json_with(r#"["aldric"]"#, "[]"), vec![claim_rowan()]),
-        "the pack is missing" => (case_json_with("../pack", "../no_pack"), vec![claim_rowan()]),
+        "recall is empty" => (
+            replace_in_case_json(r#"["aldric"]"#, "[]"),
+            vec![claim_rowan()],
+        ),
+        "the pack is missing" => (
+            replace_in_case_json("../pack", "../no_pack"),
+            vec![claim_rowan()],
+        ),
         other => {
             let rowan_text = (other.strip_prefix("Rowan says \""))
                 .and_then(|rest| rest.strip_suffix("\" in the docks shop"))
                 .unwrap_or_else(|| panic!("unknown case situation {other}"));
             (
                 CASE_JSON.to_string(),
-                vec![claim_rowan(), rowan_says(rowan_text)],
+                vec![claim_rowan(), build_rowan_say_line(rowan_text)],
             )
         }
     };
@@ -82,14 +91,16 @@ fn a_model_that(world: &mut World, behavior: String) {
         "says \"Aldric sweeps the shop\" and then ends its turn, in each of 2 trials" => {
             [Reply::Tools(GM_SAYS_ALDRIC_SWEEPS), Reply::Tools(&[])].repeat(2)
         }
-        "says \"Aldric says the Ledger is short\" and then ends its turn" => {
+        "says \"Aldric says the ledger is short\" and then ends its turn" => {
             vec![Reply::Tools(GM_SAYS_LEDGER_IS_SHORT), Reply::Tools(&[])]
         }
         "calls perceive with no as and then ends its turn" => {
             vec![Reply::Tools(GM_PERCEIVES_WITH_NO_AS), Reply::Tools(&[])]
         }
         "ends its turn without a word" => vec![Reply::Tools(&[])],
-        "never answers" => vec![Reply::Hang],
+        "says \"Aldric says the ledger is short\" and then never answers" => {
+            vec![Reply::Tools(GM_SAYS_LEDGER_IS_SHORT), Reply::Hang]
+        }
         other => panic!("unknown model behavior {other}"),
     };
     let (port, stub_log) = start_model_stub(replies);
@@ -207,18 +218,19 @@ fn each_transcript_holds_the_gm_lines(world: &mut World) {
 }
 
 #[then(
-    expr = "the model was asked once, and the trial's transcript holds Rowan's speech and no GM say"
+    expr = "the model was asked twice, and the trial's transcript holds Rowan's speech and the GM's say"
 )]
-fn the_model_was_asked_once(world: &mut World) {
+fn the_model_was_asked_twice(world: &mut World) {
     let stub_log = world.model_stub_log.as_ref().expect("a model stub");
-    assert_eq!(stub_log.lock().unwrap().posts.len(), 1);
+    assert_eq!(stub_log.lock().unwrap().posts.len(), 2);
     let (lines, text) = read_transcript(world, 1);
     let speech = find_line(&lines, "get", "say", &text);
     assert_eq!(speech["get"]["payload"]["text"], "evening", "{text}");
-    let gm_sends = lines
-        .iter()
-        .filter(|line| line["send"]["payload"]["kind"] == "say");
-    assert_eq!(gm_sends.count(), 0, "{text}");
+    let gm_say = find_line(&lines, "send", "say", &text);
+    assert_eq!(
+        gm_say["send"]["payload"]["args"]["text"], "Aldric says the ledger is short",
+        "{text}"
+    );
 }
 
 /// Trial `trial_index`'s transcript lines, and its text for failure messages.

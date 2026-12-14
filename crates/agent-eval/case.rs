@@ -16,9 +16,9 @@ pub(crate) struct Case {
     /// How many GM turns end a trial.
     pub(crate) gm_turn_count: NonZeroU32,
     /// The facts the GM's speech must hold, at least one.
-    pub(crate) recall: Vec<String>,
+    pub(crate) recalled_facts: Vec<String>,
     /// The facts the GM's speech must not hold.
-    pub(crate) forbid: Vec<String>,
+    pub(crate) forbidden_facts: Vec<String>,
     /// The path of the case's `seats.jsonl`, named in errors about its lines.
     pub(crate) seats_path: PathBuf,
     /// The players' lines, in the order they are sent.
@@ -39,7 +39,7 @@ pub(crate) struct PlayerLine {
 /// facts the GM's speech must and must not hold.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PackTurnsAndFactsJson {
+struct FileJson {
     pack: PathBuf,
     gm_turns: NonZeroU32,
     recall: Vec<String>,
@@ -59,13 +59,12 @@ impl Case {
     /// Reads the case in `dir`. Each error names the file it is about.
     pub(crate) fn read(dir: &Path) -> Result<Self, String> {
         let case_json_path = dir.join("case.json");
-        let pack_turns_and_facts: PackTurnsAndFactsJson =
-            serde_json::from_str(&read_text(&case_json_path)?)
-                .map_err(|err| format!("{}: {err}", case_json_path.display()))?;
-        if pack_turns_and_facts.recall.is_empty() {
+        let case_file: FileJson = serde_json::from_str(&read_text(&case_json_path)?)
+            .map_err(|err| format!("{}: {err}", case_json_path.display()))?;
+        if case_file.recall.is_empty() {
             return Err(format!("{}: recall is empty", case_json_path.display()));
         }
-        let pack_dir = dir.join(&pack_turns_and_facts.pack);
+        let pack_dir = dir.join(&case_file.pack);
         if !pack_dir.join("state").join("save.yaml").is_file() {
             return Err(format!(
                 "{}: pack {} has no state/save.yaml",
@@ -89,9 +88,9 @@ impl Case {
         Ok(Self {
             id,
             pack_dir,
-            gm_turn_count: pack_turns_and_facts.gm_turns,
-            recall: pack_turns_and_facts.recall,
-            forbid: pack_turns_and_facts.forbid,
+            gm_turn_count: case_file.gm_turns,
+            recalled_facts: case_file.recall,
+            forbidden_facts: case_file.forbid,
             seats_path,
             player_lines,
         })

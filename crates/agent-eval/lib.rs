@@ -4,9 +4,10 @@
 //! "recall": [...], "forbid": [...]}`, where the pack folder is a path from the case folder to a
 //! pack with its own `state/save.yaml`, `gm_turns`, at least 1, is how many GM turns end a
 //! trial, `recall`, at least one string, lists the facts the GM's speech must hold, and the
-//! optional `forbid` lists the facts it must not hold. Unknown keys are an error. `seats.jsonl` holds the players' lines in the
-//! `crates/protocol/sessions/v14.jsonl` shape: `send` lines only, each with an `id` and a
-//! `connection` of `player:<actor>`. Each line is sent after the reply to the one before.
+//! optional `forbid` lists the facts it must not hold. Unknown keys are an error.
+//! `seats.jsonl` holds the players' lines in the `crates/protocol/sessions/v14.jsonl` shape:
+//! `send` lines only, each with an `id` and a `connection` of `player:<actor>`. Each line is
+//! sent after the reply to the one before.
 //!
 //! Each trial plays on a fresh copy of the pack in a temp folder, so the case and its pack are
 //! never written and every trial starts from the same bytes. The out folder holds one folder per
@@ -88,9 +89,9 @@ fn write_trial(
     if let trial::Outcome::AgentFailed { error } = &trial.outcome {
         result["error"] = serde_json::Value::from(error.as_str());
     }
-    let failures = failures.iter().map(
+    let failures_json = failures.iter().map(
         |failure| serde_json::json!({"check": failure.check.as_str(), "detail": failure.detail}),
     );
-    result["failures"] = serde_json::Value::from_iter(failures);
+    result["failures"] = serde_json::Value::from_iter(failures_json);
     write("result.json", format!("{result}\n"))
 }
