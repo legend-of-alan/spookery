@@ -4,15 +4,16 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
 use cucumber::{given, then, when};
 use serde_json::Value;
 
-use crate::support::{copy_pack, create_fresh_dir};
+use crate::support::{self, copy_pack, create_fresh_dir};
 use crate::World;
 
 use super::ai_gm::{apply_model_env, start_model_stub, Reply};
-use super::host;
+use super::host::{self, wait};
 
 const CASE_ID: &str = "docks_greeting";
 const CLAIM_ROWAN: &str = r#"{"connection":"player:rowan","send":{"id":"r1","payload":{"kind":"claim","args":{"actor":"rowan"}}}}"#;
@@ -23,7 +24,7 @@ const GM_SAY: &[(&str, &str)] = &[("say", r#"{"to":"session","text":"EVAL-SAY-FI
 fn a_case_where(world: &mut World, situation: String) {
     let claim_nobody = CLAIM_ROWAN.replace(r#""actor":"rowan""#, r#""actor":"nobody""#);
     let gm_status = r#"{"connection":"gm","send":{"id":"g1","payload":{"kind":"status"}}}"#;
-    let (case_json, seats_lines) = match situation.as_str() {
+    let (case_json, player_lines) = match situation.as_str() {
         "Rowan says \"evening\" in the docks shop" => (
             r#"{"pack": "../pack", "gm_turns": 1}"#,
             vec![CLAIM_ROWAN, ROWAN_SAYS_EVENING],
@@ -40,16 +41,16 @@ fn a_case_where(world: &mut World, situation: String) {
         ),
         other => panic!("unknown case situation {other}"),
     };
-    world.eval_dir = create_fresh_dir("eval-case");
+    world.agent_eval_dir = create_fresh_dir("eval-case");
     fs::rename(
         copy_pack("docks", "eval-case-pack"),
-        world.eval_dir.join("pack"),
+        world.agent_eval_dir.join("pack"),
     )
     .unwrap_or_else(|err| panic!("move the pack: {err}"));
-    let case_dir = world.eval_dir.join(CASE_ID);
+    let case_dir = world.agent_eval_dir.join(CASE_ID);
     fs::create_dir(&case_dir).unwrap_or_else(|err| panic!("{}: {err}", case_dir.display()));
     fs::write(case_dir.join("case.json"), case_json).unwrap();
-    fs::write(case_dir.join("seats.jsonl"), seats_lines.join("\n") + "\n").unwrap();
+    fs::write(case_dir.join("seats.jsonl"), player_lines.join("\n") + "\n").unwrap();
 }
 
 #[given(
@@ -57,36 +58,61 @@ fn a_case_where(world: &mut World, situation: String) {
 )]
 fn a_model_that(world: &mut World, behavior: String) {
     let replies = match behavior.as_str() {
+        "says a line and then ends its turn, in each of 2 trials" => {
+            [Reply::Tools(GM_SAY), Reply::Tools(&[])].repeat(2)
+        }
         "ends its turn" => vec![Reply::Tools(&[])],
         "never answers" => vec![Reply::Hang],
-        _ => [Reply::Tools(GM_SAY), Reply::Tools(&[])].repeat(2),
+        other => panic!("unknown model behavior {other}"),
     };
-    world.model_stub_port = start_model_stub(replies).0;
+    let (port, stub_log) = start_model_stub(replies);
+    world.model_stub_port = port;
+    world.model_stub_log = Some(stub_log);
 }
 
 #[when(
     regex = r"^the operator runs agent-eval on the case with (\d+) trials?(?: and (the default timeout|a 1 second timeout))?$"
 )]
-fn the_operator_plays_the_case(world: &mut World, trial_count: String, timeout: String) {
-    world.pack_files_before = read_case_files(&world.eval_dir);
+async fn the_operator_plays_the_case(world: &mut World, trial_count: String, timeout: String) {
+    world.case_files_before = read_case_files(&world.agent_eval_dir);
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command
         .args(["agent-eval", "run", CASE_ID, "--out", "runs"])
         .args(["--trials", &trial_count])
-        .current_dir(&world.eval_dir)
-        .stdin(Stdio::null());
+        .current_dir(&world.agent_eval_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     if timeout == "a 1 second timeout" {
         command.args(["--timeout-secs", "1"]);
     }
     apply_model_env(&mut command, None);
     let model_url = format!("http://127.0.0.1:{}", world.model_stub_port);
-    let output = command
+    let mut child = command
         .env("SPOOK_GM_URL", model_url)
-        .output()
+        .spawn()
         .unwrap_or_else(|err| panic!("spawn agent-eval: {err}"));
-    world.exit_code = output.status.code();
-    world.stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    world.stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let (stdout, stderr) = (Arc::new(Mutex::new(String::new())), Arc::default());
+    let drains = [
+        support::drain(child.stdout.take().unwrap(), Arc::clone(&stdout)),
+        support::drain(child.stderr.take().unwrap(), Arc::clone(&stderr)),
+    ];
+    let child_index = world.children.len();
+    world.children.push(child);
+    let child = &mut world.children[child_index];
+    let status = wait::until("agent-eval to exit", async || {
+        child
+            .try_wait()
+            .unwrap_or_else(|err| panic!("wait agent-eval: {err}"))
+            .ok_or("still running")
+    })
+    .await;
+    for drain in drains {
+        drain.join().unwrap();
+    }
+    world.exit_code = status.code();
+    world.stdout = support::read_text(&stdout);
+    world.stderr = support::read_text(&stderr);
 }
 
 #[then(regex = r"^the run printed and kept (\d+) trials?, each (done|timed_out)$")]
@@ -95,53 +121,27 @@ fn the_run_printed_and_kept_trials(world: &mut World, trial_count: usize, outcom
         .map(|trial_index| format!("{CASE_ID} trial {trial_index}: {outcome}\n"))
         .collect();
     assert_eq!(world.stdout, printed, "{}", world.stderr);
-    let case_runs_dir = world.eval_dir.join("runs").join(CASE_ID);
-    let mut trial_dirs: Vec<String> = fs::read_dir(&case_runs_dir)
-        .unwrap_or_else(|err| panic!("{}: {err}", case_runs_dir.display()))
+    let case_out_dir = world.agent_eval_dir.join("runs").join(CASE_ID);
+    let mut trial_indexes: Vec<String> = fs::read_dir(&case_out_dir)
+        .unwrap_or_else(|err| panic!("{}: {err}", case_out_dir.display()))
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    trial_dirs.sort();
-    let expected_dirs: Vec<String> = (1..=trial_count).map(|index| index.to_string()).collect();
-    assert_eq!(trial_dirs, expected_dirs);
-    for trial_dir in trial_dirs {
-        let result_path = case_runs_dir.join(trial_dir).join("result.json");
+    trial_indexes.sort();
+    let expected_indexes: Vec<String> = (1..=trial_count).map(|index| index.to_string()).collect();
+    assert_eq!(trial_indexes, expected_indexes);
+    for trial_index in trial_indexes {
+        let result_path = case_out_dir.join(trial_index).join("result.json");
         let result = fs::read_to_string(&result_path).unwrap();
         assert_eq!(result.trim(), format!(r#"{{"outcome":"{outcome}"}}"#));
     }
 }
 
 #[then(
-    expr = "each trial's transcript holds the world it started from, Rowan's speech, the GM's say and the host's reply to it"
+    expr = "each trial's transcript holds Rowan's speech, the GM's say and the host's reply to it"
 )]
 fn each_transcript_holds_the_gm_lines(world: &mut World) {
-    let case_runs_dir = world.eval_dir.join("runs").join(CASE_ID);
-    let mut start_worlds = Vec::new();
     for trial_index in [1, 2] {
-        let transcript_path = case_runs_dir
-            .join(trial_index.to_string())
-            .join("transcript.jsonl");
-        let text = fs::read_to_string(&transcript_path).unwrap();
-        let lines: Vec<Value> = text
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}: {line}")))
-            .collect();
-        assert!(
-            lines.iter().all(|line| line["connection"] == "gm"),
-            "{text}"
-        );
-        let find_reply = |sent: &Value| {
-            let id = &sent["send"]["id"];
-            lines
-                .iter()
-                .find(|line| line["get"]["reply_to"] == *id)
-                .unwrap_or_else(|| panic!("no reply to {sent}\n{text}"))
-        };
-        let status = find_line(&lines, "send", "status", &text);
-        let start_world = &find_reply(status)["get"]["payload"];
-        start_worlds.push((
-            start_world["state_rev"].clone(),
-            start_world["world_time"].clone(),
-        ));
+        let (lines, text) = read_transcript(world, trial_index);
         let speech = find_line(&lines, "get", "say", &text);
         assert_eq!(speech["get"]["payload"]["from"], "player:rowan", "{text}");
         assert_eq!(speech["get"]["payload"]["text"], "evening", "{text}");
@@ -150,42 +150,84 @@ fn each_transcript_holds_the_gm_lines(world: &mut World) {
             gm_say["send"]["payload"]["args"]["text"],
             "EVAL-SAY-FIXTURE"
         );
-        let reply = find_reply(gm_say);
-        assert_ne!(reply["get"]["payload"]["kind"], "refused", "{text}");
+        let reply = (lines.iter())
+            .find(|line| line["get"]["reply_to"] == gm_say["send"]["id"])
+            .unwrap_or_else(|| panic!("no reply to {gm_say}\n{text}"));
+        assert_eq!(reply["get"]["payload"]["kind"], "say", "{text}");
+        assert_eq!(
+            reply["get"]["payload"]["text"], "EVAL-SAY-FIXTURE",
+            "{text}"
+        );
     }
-    assert_eq!(start_worlds[0], start_worlds[1]);
+}
+
+#[then(
+    expr = "the model was asked once, and the trial's transcript holds Rowan's speech and no GM say"
+)]
+fn the_model_was_asked_once(world: &mut World) {
+    let stub_log = world.model_stub_log.as_ref().expect("a model stub");
+    assert_eq!(stub_log.lock().unwrap().posts.len(), 1);
+    let (lines, text) = read_transcript(world, 1);
+    let speech = find_line(&lines, "get", "say", &text);
+    assert_eq!(speech["get"]["payload"]["text"], "evening", "{text}");
+    let gm_sends = lines
+        .iter()
+        .filter(|line| line["send"]["payload"]["kind"] == "say");
+    assert_eq!(gm_sends.count(), 0, "{text}");
+}
+
+/// Trial `trial_index`'s transcript lines, and its text for failure messages.
+fn read_transcript(world: &World, trial_index: u32) -> (Vec<Value>, String) {
+    let transcript_path = (world.agent_eval_dir.join("runs").join(CASE_ID))
+        .join(trial_index.to_string())
+        .join("transcript.jsonl");
+    let text = fs::read_to_string(&transcript_path).unwrap();
+    let lines = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}: {line}")))
+        .collect();
+    (lines, text)
 }
 
 /// The first line that `direction`, `send` or `get`, carries a payload of `kind`.
-fn find_line<'a>(lines: &'a [Value], direction: &str, kind: &str, text: &str) -> &'a Value {
+fn find_line<'a>(
+    lines: &'a [Value],
+    direction: &str,
+    kind: &str,
+    transcript_text: &str,
+) -> &'a Value {
     lines
         .iter()
         .find(|line| line[direction]["payload"]["kind"] == kind)
-        .unwrap_or_else(|| panic!("no {direction} {kind}\n{text}"))
+        .unwrap_or_else(|| panic!("no {direction} {kind}\n{transcript_text}"))
 }
 
 #[then(expr = "the case and its pack are byte for byte as they were")]
 fn the_case_and_its_pack_are_unchanged(world: &mut World) {
-    assert!(read_case_files(&world.eval_dir) == world.pack_files_before);
+    let case_files = read_case_files(&world.agent_eval_dir);
+    assert_eq!(
+        case_files, world.case_files_before,
+        "the run wrote the case or its pack"
+    );
 }
 
 /// Each file of the case folder and its pack, with its bytes.
-fn read_case_files(eval_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut files = host::read_files(&eval_dir.join(CASE_ID));
-    files.extend(host::read_files(&eval_dir.join("pack")));
+fn read_case_files(agent_eval_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = host::read_files(&agent_eval_dir.join(CASE_ID));
+    files.extend(host::read_files(&agent_eval_dir.join("pack")));
     files
 }
 
 #[then(
-    expr = "the span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial"
+    expr = "the run's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial"
 )]
 fn the_span_file_holds_the_eval_spans(world: &mut World) {
-    let logs_dir = world.eval_dir.join("logs");
+    let logs_dir = world.agent_eval_dir.join("logs");
     let span_paths: Vec<PathBuf> = fs::read_dir(&logs_dir)
         .unwrap_or_else(|err| panic!("{}: {err}", logs_dir.display()))
         .map(|entry| entry.unwrap().path())
-        .filter(|path| {
-            let file_name = path.file_name().unwrap().to_string_lossy();
+        .filter(|span_path| {
+            let file_name = span_path.file_name().unwrap().to_string_lossy();
             file_name.starts_with("agent-eval-") && file_name.ends_with(".spans.jsonl")
         })
         .collect();

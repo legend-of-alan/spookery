@@ -14,8 +14,8 @@ pub(crate) struct Case {
     /// The pack each trial starts from a copy of.
     pub(crate) pack_dir: PathBuf,
     /// How many GM turns end a trial.
-    pub(crate) gm_turns: NonZeroU32,
-    /// The case's `seats.jsonl`, which errors about its lines name.
+    pub(crate) gm_turn_count: NonZeroU32,
+    /// The path of the case's `seats.jsonl`, named in errors about its lines.
     pub(crate) seats_path: PathBuf,
     /// The players' lines, in the order they are sent.
     pub(crate) player_lines: Vec<PlayerLine>,
@@ -43,35 +43,34 @@ struct Setup {
 /// One line of `seats.jsonl` as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SeatsFileLine {
+struct PlayerLineJson {
     connection: String,
     send: ClientMessage,
 }
 
 impl Case {
-    /// Reads the case in `case_dir`. Each error names the file it is about.
-    pub(crate) fn read(case_dir: &Path) -> Result<Self, String> {
-        let case_path = case_dir.join("case.json");
-        let setup: Setup = serde_json::from_str(&read_text(&case_path)?)
-            .map_err(|err| format!("{}: {err}", case_path.display()))?;
-        let pack_dir = case_dir.join(&setup.pack);
+    /// Reads the case in `dir`. Each error names the file it is about.
+    pub(crate) fn read(dir: &Path) -> Result<Self, String> {
+        let setup_path = dir.join("case.json");
+        let setup: Setup = serde_json::from_str(&read_text(&setup_path)?)
+            .map_err(|err| format!("{}: {err}", setup_path.display()))?;
+        let pack_dir = dir.join(&setup.pack);
         if !pack_dir.join("state").join("save.yaml").is_file() {
             return Err(format!(
                 "{}: pack {} has no state/save.yaml",
-                case_path.display(),
+                setup_path.display(),
                 pack_dir.display()
             ));
         }
-        let seats_path = case_dir.join("seats.jsonl");
+        let seats_path = dir.join("seats.jsonl");
         let player_lines = read_text(&seats_path)?
             .lines()
             .enumerate()
             .filter(|(_, line)| !line.trim().is_empty())
             .map(|(index, line)| parse_player_line(&seats_path, index + 1, line))
             .collect::<Result<_, _>>()?;
-        let full_case_dir =
-            fs::canonicalize(case_dir).map_err(|err| format!("{}: {err}", case_dir.display()))?;
-        let id = full_case_dir
+        let full_dir = fs::canonicalize(dir).map_err(|err| format!("{}: {err}", dir.display()))?;
+        let id = full_dir
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
@@ -79,7 +78,7 @@ impl Case {
         Ok(Self {
             id,
             pack_dir,
-            gm_turns: setup.gm_turns,
+            gm_turn_count: setup.gm_turns,
             seats_path,
             player_lines,
         })
@@ -96,22 +95,23 @@ fn parse_player_line(
     line_number: usize,
     line: &str,
 ) -> Result<PlayerLine, String> {
-    let fail = |detail: &str| format!("{}: line {line_number}: {detail}", seats_path.display());
-    let seats_file_line: SeatsFileLine =
-        serde_json::from_str(line).map_err(|err| fail(&err.to_string()))?;
-    let actor_id = (seats_file_line.connection.strip_prefix("player:"))
+    let line_error = |cause: &str| format!("{}: line {line_number}: {cause}", seats_path.display());
+    let player_line_json: PlayerLineJson =
+        serde_json::from_str(line).map_err(|err| line_error(&err.to_string()))?;
+    let actor_id = (player_line_json.connection.strip_prefix("player:"))
         .filter(|actor_id| !actor_id.is_empty())
         .ok_or_else(|| {
-            fail(&format!(
+            line_error(&format!(
                 "connection {} is not player:<actor>",
-                seats_file_line.connection
+                player_line_json.connection
             ))
         })?;
-    let message_id = (seats_file_line.send.id.clone()).ok_or_else(|| fail("the send has no id"))?;
+    let message_id =
+        (player_line_json.send.id.clone()).ok_or_else(|| line_error("the send has no id"))?;
     Ok(PlayerLine {
         line_number,
         actor_id: actor_id.to_string(),
         message_id,
-        message: seats_file_line.send,
+        message: player_line_json.send,
     })
 }

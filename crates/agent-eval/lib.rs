@@ -26,28 +26,34 @@ use std::time::Duration;
 use spookery_model::http_model::HttpModel;
 use tracing::Instrument;
 
-/// Plays each case in `case_dirs` `trial_count` times through `model`, each trial within
-/// `timeout`, and writes each trial's folder under `out_dir`. Every case is read before any
-/// plays. `report` gets each trial's case id, index and outcome once its folder is written.
+/// Plays each case in `case_dirs` `trial_count` times through `http_model`, each trial within
+/// `timeout`, and writes each trial's folder under `run_dir`. Every case is read before any
+/// plays, and two cases with the same folder name are an error. `report` gets each trial's
+/// case id, index and outcome once its folder is written.
 /// An error is a problem with a case or the harness, and stops the run.
 pub async fn run(
     case_dirs: &[PathBuf],
-    out_dir: &Path,
+    run_dir: &Path,
     trial_count: NonZeroU32,
     timeout: Duration,
-    model: HttpModel,
+    http_model: HttpModel,
     mut report: impl FnMut(&str, u32, &trial::Outcome),
 ) -> Result<(), String> {
     let cases = (case_dirs.iter())
         .map(|case_dir| case::Case::read(case_dir))
         .collect::<Result<Vec<_>, _>>()?;
-    let model = Arc::new(model);
+    for (index, case) in cases.iter().enumerate() {
+        if cases[..index].iter().any(|earlier| earlier.id == case.id) {
+            return Err(format!("two cases are named {}", case.id));
+        }
+    }
+    let http_model = Arc::new(http_model);
     for case in &cases {
         let span = tracing::info_span!("eval_case", spookery.case_id = case.id.as_str());
         async {
             for trial_index in 1..=trial_count.get() {
-                let trial = trial::play(case, trial_index, &model, timeout).await?;
-                let trial_dir = out_dir.join(&case.id).join(trial_index.to_string());
+                let trial = trial::play(case, trial_index, &http_model, timeout).await?;
+                let trial_dir = run_dir.join(&case.id).join(trial_index.to_string());
                 write_trial(&trial_dir, &trial)?;
                 report(&case.id, trial_index, &trial.outcome);
             }

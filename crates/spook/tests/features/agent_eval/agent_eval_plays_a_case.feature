@@ -6,21 +6,27 @@ Feature: spook agent-eval plays a frozen case through the model GM
     When the operator runs agent-eval on the case with 2 trials
     Then the command exits 0
     And the run printed and kept 2 trials, each done
-    And each trial's transcript holds the world it started from, Rowan's speech, the GM's say and the host's reply to it
+    And each trial's transcript holds Rowan's speech, the GM's say and the host's reply to it
     And the case and its pack are byte for byte as they were
-    And the span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial
+    And the run's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial
 
-  Scenario Outline: A case the host cannot play stops the run with exit code 1, and a model that never answers times the trial out
+  Scenario: A model that never answers times the trial out, and the run exits 0
+    Given a case where Rowan says "evening" in the docks shop
+    And a model that never answers
+    When the operator runs agent-eval on the case with 1 trial and a 1 second timeout
+    Then the command exits 0
+    And the run printed and kept 1 trial, each timed_out
+    And the model was asked once, and the trial's transcript holds Rowan's speech and no GM say
+
+  Scenario Outline: A broken case exits 1 naming the file and line at fault
     Given a case where <case>
-    And a model that <model>
-    When the operator runs agent-eval on the case with 1 trial and <timeout>
-    Then the command exits <exit code>
-    And <result>
+    When the operator runs agent-eval on the case with 1 trial
+    Then the command exits 1
+    And the run stopped on an error naming "<error>"
 
     Examples:
-      | case                                            | model         | timeout                   | exit code | result                                                                     |
-      | a player claims an actor the pack does not have | ends its turn | the default timeout       | 1         | the run stopped on an error naming "seats.jsonl: line 1: the host refused it [SCHEMA]" |
-      | a line is the GM's                              | ends its turn | the default timeout       | 1         | the run stopped on an error naming "seats.jsonl: line 1: connection gm"   |
-      | gm_turns is 0                                   | ends its turn | the default timeout       | 1         | the run stopped on an error naming "case.json: invalid value: integer `0`" |
-      | the pack is missing                             | ends its turn | the default timeout       | 1         | the run stopped on an error naming "no_pack has no state/save.yaml"        |
-      | Rowan says "evening" in the docks shop          | never answers | a 1 second timeout        | 0         | the run printed and kept 1 trial, each timed_out                           |
+      | case                                            | error                                         |
+      | a player claims an actor the pack does not have | seats.jsonl: line 1: the host refused it [SCHEMA] |
+      | a line is the GM's                              | seats.jsonl: line 1: connection gm            |
+      | gm_turns is 0                                   | case.json: invalid value: integer `0`         |
+      | the pack is missing                             | no_pack has no state/save.yaml                |

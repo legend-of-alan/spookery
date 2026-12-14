@@ -171,7 +171,7 @@ enum AgentEvalCommand {
         case_dirs: Vec<PathBuf>,
         /// Run folder to write each trial's folder into.
         #[arg(long = "out", value_name = "DIR")]
-        out_dir: PathBuf,
+        run_dir: PathBuf,
         /// How many times to play each case.
         #[arg(long = "trials", value_name = "N", default_value = "3")]
         trial_count: std::num::NonZeroU32,
@@ -237,8 +237,8 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             let mut session =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
             session.set_trim_after(journal_trim.trim_after);
-            if let Some(path) = &log_path {
-                eprintln!("logging to {}", path.display());
+            if let Some(log_path) = &log_path {
+                eprintln!("logging to {}", log_path.display());
             }
             let mut config = spookery_host::Config::new(addr);
             config.mcp_addr = mcp_addr;
@@ -425,21 +425,21 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
         #[cfg(feature = "agent-eval")]
         Command::AgentEval(AgentEvalCommand::Run {
             case_dirs,
-            out_dir,
+            run_dir,
             trial_count,
             timeout_secs,
         }) => {
             let model = spookery_model::http_model::Settings::from_env()
                 .and_then(spookery_model::http_model::HttpModel::new)?;
-            if let Some(path) = &log_path {
-                eprintln!("logging to {}", path.display());
+            if let Some(log_path) = &log_path {
+                eprintln!("logging to {}", log_path.display());
             }
             let timeout = std::time::Duration::from_secs(timeout_secs.get());
             let report =
                 |case_id: &str, trial_index: u32, outcome: &spookery_agent_eval::trial::Outcome| {
-                    println!("{case_id} trial {trial_index}: {outcome}");
+                    println!("{case_id} trial {trial_index}: {}", outcome.as_str());
                 };
-            spookery_agent_eval::run(&case_dirs, &out_dir, trial_count, timeout, model, report)
+            spookery_agent_eval::run(&case_dirs, &run_dir, trial_count, timeout, model, report)
                 .await
         }
         Command::New { dir } => {
