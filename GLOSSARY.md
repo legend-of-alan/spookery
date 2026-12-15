@@ -257,7 +257,7 @@ Run frozen **cases** through a model agent, such as the model GM, and score what
 _Avoid_: GM eval (agent evals cover more than the GM)
 
 **Case**:
-One frozen situation that an **agent eval** runs: a world to start from, what the players say, and what the GM must get right.
+One frozen situation that an **agent eval** runs: a world to start from and what the players say. It holds no expected answer.
 _Avoid_: scenario (a scenario is a feature scenario under `crates/*/tests/features`)
 
 **Trial**:

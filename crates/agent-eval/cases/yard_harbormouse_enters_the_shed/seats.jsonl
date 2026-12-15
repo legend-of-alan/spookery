@@ -1,0 +1,2 @@
+{"connection":"player:harbormouse","send":{"id":"h1","payload":{"kind":"claim","args":{"actor":"harbormouse"}}}}
+{"connection":"player:harbormouse","send":{"id":"h2","payload":{"kind":"travel","args":{"target":"gate_yard.wheel_shed"}}}}

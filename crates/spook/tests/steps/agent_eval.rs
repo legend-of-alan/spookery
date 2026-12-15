@@ -1,5 +1,6 @@
-//! `spook agent-eval run` on a case folder built in a temp dir from the docks pack, against the
-//! model stub: what it prints, the out folder and span file it writes, and the case it leaves.
+//! `spook agent-eval run` against the model stub: on a case folder built in a temp dir from the
+//! docks pack, what it prints, the out folder and span file it writes, and the case it leaves, and
+//! on every case shipped in `crates/agent-eval/cases`, that each runs to done.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -54,17 +55,17 @@ fn a_case_where(world: &mut World, situation: String) {
 }
 
 #[given(
-    regex = r"^a model that (says a line and then ends its turn, in each of 2 trials|never answers)$"
+    regex = r"^a model that (says a line and then ends its turn, in each of 2 trials|never answers|ends every turn at once)$"
 )]
 fn a_model_that(world: &mut World, behavior: String) {
-    let replies = match behavior.as_str() {
+    let (port, stub_log) = match behavior.as_str() {
         "says a line and then ends its turn, in each of 2 trials" => {
-            [Reply::Tools(GM_SAY), Reply::Tools(&[])].repeat(2)
+            start_model_stub([Reply::Tools(GM_SAY), Reply::Tools(&[])].repeat(2))
         }
-        "never answers" => vec![Reply::Hang],
+        "never answers" => start_model_stub([Reply::Hang]),
+        "ends every turn at once" => start_model_stub(std::iter::repeat(Reply::Tools(&[]))),
         other => panic!("unknown model behavior {other}"),
     };
-    let (port, stub_log) = start_model_stub(replies);
     world.model_stub_port = port;
     world.model_stub_log = Some(stub_log);
 }
@@ -72,18 +73,52 @@ fn a_model_that(world: &mut World, behavior: String) {
 #[when(
     regex = r"^the operator runs agent-eval on the case with (\d+) trials?(?: and (a 5 second timeout))?$"
 )]
-async fn the_operator_plays_the_case(world: &mut World, trial_count: String, timeout: String) {
+async fn the_operator_runs_the_case(world: &mut World, trial_count: String, timeout: String) {
     world.case_files_before = read_case_files(&world.agent_eval_dir);
+    let timeout_secs = (timeout == "a 5 second timeout").then_some("5");
+    run_cases(world, &[PathBuf::from(CASE_ID)], &trial_count, timeout_secs).await;
+}
+
+#[when(expr = "the operator runs agent-eval on every shipped case with 1 trial")]
+async fn the_operator_runs_every_shipped_case(world: &mut World) {
+    world.agent_eval_dir = create_fresh_dir("eval-shipped");
+    run_cases(world, &read_shipped_case_dirs(), "1", Some("10")).await;
+}
+
+/// The folder of every case in `crates/agent-eval/cases`, sorted by name.
+fn read_shipped_case_dirs() -> Vec<PathBuf> {
+    let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let cases_dir = crates_dir.join("agent-eval").join("cases");
+    let mut case_dirs: Vec<PathBuf> = fs::read_dir(&cases_dir)
+        .unwrap_or_else(|err| panic!("{}: {err}", cases_dir.display()))
+        .map(|entry| entry.unwrap().path())
+        .filter(|case_dir| case_dir.is_dir())
+        .collect();
+    case_dirs.sort();
+    case_dirs
+}
+
+/// Runs `spook agent-eval run` on `case_dirs` in the eval folder with `trial_count` trials,
+/// `timeout_secs` if given, the model stub and `runs` as the out folder, and keeps its exit code
+/// and output. Each wait is for the next trial line or the exit, so a long list of cases
+/// gets the wait limit once per trial.
+async fn run_cases(
+    world: &mut World,
+    case_dirs: &[PathBuf],
+    trial_count: &str,
+    timeout_secs: Option<&str>,
+) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command
-        .args(["agent-eval", "run", CASE_ID, "--out", "runs"])
-        .args(["--trials", &trial_count])
+        .args(["agent-eval", "run"])
+        .args(case_dirs)
+        .args(["--out", "runs", "--trials", trial_count])
         .current_dir(&world.agent_eval_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if timeout == "a 5 second timeout" {
-        command.args(["--timeout-secs", "5"]);
+    if let Some(timeout_secs) = timeout_secs {
+        command.args(["--timeout-secs", timeout_secs]);
     }
     apply_model_env(&mut command, None);
     let model_url = format!("http://127.0.0.1:{}", world.model_stub_port);
@@ -99,13 +134,26 @@ async fn the_operator_plays_the_case(world: &mut World, trial_count: String, tim
     let child_index = world.children.len();
     world.children.push(child);
     let child = &mut world.children[child_index];
-    let status = wait::until("agent-eval to exit", async || {
-        child
-            .try_wait()
-            .unwrap_or_else(|err| panic!("wait agent-eval: {err}"))
-            .ok_or("still running")
-    })
-    .await;
+    let mut printed_line_count = 0;
+    let status = loop {
+        let progress = wait::until("agent-eval to print a trial line or exit", async || {
+            let exit = (child.try_wait()).unwrap_or_else(|err| panic!("wait agent-eval: {err}"));
+            if let Some(status) = exit {
+                return Ok(Ok(status));
+            }
+            let line_count = support::read_text(&stdout).matches('\n').count();
+            if line_count > printed_line_count {
+                Ok(Err(line_count))
+            } else {
+                Err("still running")
+            }
+        })
+        .await;
+        match progress {
+            Ok(status) => break status,
+            Err(line_count) => printed_line_count = line_count,
+        }
+    };
     for drain in drains {
         drain.join().unwrap();
     }
@@ -114,24 +162,48 @@ async fn the_operator_plays_the_case(world: &mut World, trial_count: String, tim
     world.stderr = support::read_text(&stderr);
 }
 
-#[then(regex = r"^agent-eval printed and kept (\d+) trials?, each (done|timed_out)$")]
-fn the_command_printed_and_kept_trials(world: &mut World, trial_count: usize, outcome: String) {
-    let printed: String = (1..=trial_count)
-        .map(|trial_index| format!("{CASE_ID} trial {trial_index}: {outcome}\n"))
+#[then(
+    regex = r"^agent-eval printed and kept (\d+) trials?(?: of (every shipped case))?, each (done|timed_out)$"
+)]
+fn the_command_printed_and_kept_trials(
+    world: &mut World,
+    trial_count: usize,
+    shipped: String,
+    outcome: String,
+) {
+    let case_ids: Vec<String> = if shipped.is_empty() {
+        vec![CASE_ID.to_string()]
+    } else {
+        (read_shipped_case_dirs().iter())
+            .map(|case_dir| case_dir.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+    let printed: String = (case_ids.iter())
+        .flat_map(|case_id| {
+            let outcome = &outcome;
+            (1..=trial_count)
+                .map(move |trial_index| format!("{case_id} trial {trial_index}: {outcome}\n"))
+        })
         .collect();
     assert_eq!(world.stdout, printed, "{}", world.stderr);
-    let case_out_dir = world.agent_eval_dir.join("runs").join(CASE_ID);
-    let mut trial_indexes: Vec<String> = fs::read_dir(&case_out_dir)
-        .unwrap_or_else(|err| panic!("{}: {err}", case_out_dir.display()))
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    trial_indexes.sort();
     let expected_indexes: Vec<String> = (1..=trial_count).map(|index| index.to_string()).collect();
-    assert_eq!(trial_indexes, expected_indexes);
-    for trial_index in trial_indexes {
-        let result_path = case_out_dir.join(trial_index).join("result.json");
-        let result = fs::read_to_string(&result_path).unwrap();
-        assert_eq!(result.trim(), format!(r#"{{"outcome":"{outcome}"}}"#));
+    for case_id in &case_ids {
+        let case_out_dir = world.agent_eval_dir.join("runs").join(case_id);
+        let mut trial_indexes: Vec<String> = fs::read_dir(&case_out_dir)
+            .unwrap_or_else(|err| panic!("{}: {err}", case_out_dir.display()))
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        trial_indexes.sort();
+        assert_eq!(trial_indexes, expected_indexes, "{case_id}");
+        for trial_index in trial_indexes {
+            let result_path = case_out_dir.join(trial_index).join("result.json");
+            let result = fs::read_to_string(&result_path).unwrap();
+            assert_eq!(
+                result.trim(),
+                format!(r#"{{"outcome":"{outcome}"}}"#),
+                "{case_id}"
+            );
+        }
     }
 }
 
