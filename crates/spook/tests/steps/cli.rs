@@ -156,37 +156,34 @@ async fn play_error_shows(world: &mut World, text: String) {
     .await;
 }
 
-#[then(expr = "play shows protocol messages")]
-async fn play_shows_protocol_messages(world: &mut World) {
+#[then(expr = "play shows the claim's view right after claimed")]
+async fn play_shows_the_claims_view_right_after_claimed(world: &mut World) {
     wait_play(world, "\"kind\":\"view\"").await;
     let stdout = capture_play_stdout(world);
-    assert!(stdout.contains("\"kind\":\"resume\""), "{stdout}");
-    assert!(stdout.contains('{'), "{stdout}");
+    let kinds: Vec<String> = stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|message| message["payload"]["kind"].as_str().map(str::to_string))
+        .collect();
+    let claimed_index = kinds
+        .iter()
+        .position(|kind| kind == "claimed")
+        .unwrap_or_else(|| panic!("no claimed message\n{stdout}"));
+    assert_eq!(
+        kinds.get(claimed_index + 1).map(String::as_str),
+        Some("view"),
+        "{stdout}"
+    );
 }
 
-#[then(expr = "play shows the door note as a sentence")]
-async fn play_shows_the_readable_resume(world: &mut World) {
-    let away = "\
-While you were away:
-Back at dusk. Oil on the shelf.
-";
-    wait_play(world, away).await;
+#[then(expr = "play shows the door note once as a sentence")]
+async fn play_shows_the_door_note_once_as_a_sentence(world: &mut World) {
+    let note = "Back at dusk. Oil on the shelf.";
+    wait_play(world, &format!("Notes:\n{note}")).await;
     let stdout = capture_play_stdout(world);
+    assert_eq!(stdout.matches(note).count(), 1, "{stdout}");
     assert!(!stdout.contains("note_mira_door"), "{stdout}");
     assert!(!stdout.contains("note "), "{stdout}");
-}
-
-#[then(expr = "the round shows no away heading")]
-async fn the_round_shows_no_away_heading(world: &mut World) {
-    wait_play_until(
-        world,
-        |stdout| stdout.matches("You are in").count() >= 2,
-        "a second You are in",
-    )
-    .await;
-    let stdout = capture_play_stdout(world);
-    let after = stdout.split_once("You are in").unwrap().1;
-    assert!(!after.contains("While you were away:"), "{stdout}");
 }
 
 #[then(expr = "the round's update shows the door note only under Notes")]
@@ -233,24 +230,6 @@ You: hello Briar
     assert_eq!(stdout.matches("You: hello Briar").count(), 1, "{stdout}");
     let live = &stdout[earlier.len()..];
     assert!(live.starts_with("You are in Docks Shop."), "{stdout}");
-}
-
-#[then(expr = "play shows the raw resume digest")]
-async fn play_shows_the_raw_resume_digest(world: &mut World) {
-    wait_play(world, "\"kind\":\"view\"").await;
-    let stdout = capture_play_stdout(world);
-    let resume = stdout
-        .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .map(|message| message["payload"].clone())
-        .find(|payload| payload["kind"] == "resume")
-        .unwrap_or_else(|| panic!("no resume message\n{stdout}"));
-    assert_eq!(resume["notes"][0]["id"], "note_mira_door", "{stdout}");
-    assert_eq!(
-        resume["notes"][0]["text"], "Back at dusk. Oil on the shelf.",
-        "{stdout}"
-    );
-    assert!(!stdout.contains("While you were away"), "{stdout}");
 }
 
 #[then(expr = "stderr shows {string}")]

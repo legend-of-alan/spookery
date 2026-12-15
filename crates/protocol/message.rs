@@ -7,11 +7,11 @@ use serde_json::{Map, Value};
 
 use crate::{
     Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage, HostStatus,
-    NoteView, Outcome, PlaceView, Refusal, Speaker, View,
+    Outcome, PlaceView, Refusal, Speaker, View,
 };
 
 /// The wire version the hello announces.
-pub const VERSION: u32 = 14;
+pub const VERSION: u32 = 15;
 
 /// One message on a connection's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
@@ -126,10 +126,6 @@ pub enum HostPayload {
     /// The GM's reply to `status`.
     Status(Box<HostStatus>),
     View(Box<View>),
-    Resume {
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        notes: Vec<NoteView>,
-    },
     /// One text a rule shows this player. The client decides how to present it.
     Text {
         text: String,
@@ -381,7 +377,7 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"payload":{"kind":"hello","version":14,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"payload":{"kind":"hello","version":15,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

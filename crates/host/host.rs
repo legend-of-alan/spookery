@@ -325,10 +325,8 @@ impl Host {
                 _ => HostPayload::Refused(Reason::Schema.into()),
             },
             "look" if try_parse_args::<NoArgs>(&args).is_some() => {
-                match self.session.perceive(&presence, actor_id.as_str()) {
-                    Ok(view) => message_payload::build_view(&view),
-                    Err(code) => HostPayload::Refused(code.into()),
-                }
+                perceive_view(&self.session, &presence, &actor_id)
+                    .unwrap_or_else(|code| HostPayload::Refused(code.into()))
             }
             "help" if try_parse_args::<NoArgs>(&args).is_some() => {
                 match self.session.build_help(&presence, &actor_id) {
@@ -458,7 +456,7 @@ impl Host {
     }
 
     /// The one order after rounds: a `round` to every claim, then each player's attempt
-    /// outcomes, resume, view and texts, then the digest, then the wake timer restarts, and a
+    /// outcomes, view and texts, then the digest, then the wake timer restarts, and a
     /// verification runs when a round committed a checkpoint.
     fn notify_after_rounds(&mut self, outputs: &[spookery_engine::round::Output]) {
         if outputs.is_empty() {
@@ -490,8 +488,8 @@ impl Host {
                 .iter()
                 .flat_map(|output| message_payload::build_for_attempts(&output.reports, &actor_id))
                 .collect();
-            match build_resume_and_view(&self.session, &presence, &actor_id) {
-                Ok([resume, view]) => payloads.extend([resume, view]),
+            match perceive_view(&self.session, &presence, &actor_id) {
+                Ok(view) => payloads.push(view),
                 Err(code) => payloads.push(HostPayload::Refused(code.into())),
             }
             for output in outputs {
@@ -572,14 +570,11 @@ fn list_viewer_texts(texts: &[RecipientText], viewer_id: &ActorId) -> Vec<String
     texts_for_viewer
 }
 
-fn build_resume_and_view(
+fn perceive_view(
     session: &spookery_engine::Session,
     presence: &Presence,
     actor_id: &ActorId,
-) -> Result<[HostPayload; 2], Reason> {
+) -> Result<HostPayload, Reason> {
     let view = session.perceive(presence, actor_id.as_str())?;
-    Ok([
-        message_payload::build_resume(&view),
-        message_payload::build_view(&view),
-    ])
+    Ok(message_payload::build_view(&view))
 }

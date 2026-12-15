@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`host.json`](../crates/protocol/schema/host.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v14.jsonl`](../crates/protocol/sessions/v14.jsonl), a player and a GM recorded against version 14. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`v15.jsonl`](../crates/protocol/sessions/v15.jsonl), a player and a GM recorded against version 15. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -46,12 +46,12 @@ The host speaks first, with `version`, the `commands` this connection may send, 
 
 <!-- example: player-hello -->
 ```json
-{"payload":{"kind":"hello","version":14,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
+{"payload":{"kind":"hello","version":15,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
 ```
 
 <!-- example: gm-hello -->
 ```json
-{"payload":{"kind":"hello","version":14,"commands":["status","perceive","queue","say","commit","release"]}}
+{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release"]}}
 ```
 
 One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` gets one `refused` with `GM_TAKEN`, and the connection closes.
@@ -62,7 +62,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 
 | Command | Role | `args` | Reply |
 |---|---|---|---|
-| `claim` | player | `ClaimArgs`: `actor`, or `token` and `last_seq` | `claimed`, then a `resume` and a `view` |
+| `claim` | player | `ClaimArgs`: `actor`, or `token` and `last_seq` | `claimed`, then a `view` |
 | `release` | both | `NoArgs` | `released` |
 | `say` | both | `SayArgs`: `to` and `text`, and for the GM `as` | the sender's own `say` |
 | `look` | player | `NoArgs` | `view` |
@@ -81,7 +81,7 @@ A player claims one PC, and the host holds three claims at most. A command other
 
 <!-- example: player-choose-pc -->
 ```json
-{"seq":5,"reply_to":"c1","payload":{"kind":"refused","code":"CHOOSE_PC"}}
+{"seq":4,"reply_to":"c1","payload":{"kind":"refused","code":"CHOOSE_PC"}}
 ```
 
 `actor` names the PC by id or by name, ignoring case and outer spaces. A PC another claim holds is `PC_TAKEN`, a fourth claim is `SESSION_FULL`, a name two PCs share is `AMBIGUOUS_NAME`, and anything that names no live PC is `SCHEMA`. A refused claim leaves the connection up.
@@ -90,10 +90,10 @@ Only `release` ends a claim. A connection that closes or is dropped leaves its P
 
 <!-- example: gm-presence -->
 ```json
-{"seq":4,"payload":{"kind":"presence","actors_present":["rowan"]}}
+{"seq":3,"payload":{"kind":"presence","actors_present":["rowan"]}}
 ```
 
-`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `resume` and `view` after it are current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`.
+`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`.
 
 <!-- example: player-claim-token -->
 ```json
@@ -102,7 +102,7 @@ Only `release` ends a claim. A connection that closes or is dropped leaves its P
 
 <!-- example: player-claimed-token -->
 ```json
-{"seq":24,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":23,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
+{"seq":22,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":21,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
 ```
 
 A new claim's `claimed` carries `scrollback` instead, the speech this PC heard before, oldest first.
@@ -120,12 +120,12 @@ A GM's `release` releases the GM claim before its reply. A later command on that
 
 <!-- example: player-said -->
 ```json
-{"seq":6,"reply_to":"c2","payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","text":"evening"}}
+{"seq":5,"reply_to":"c2","payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","text":"evening"}}
 ```
 
 <!-- example: gm-heard -->
 ```json
-{"seq":6,"payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","recipients":["rowan"],"text":"evening"}}
+{"seq":5,"payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","recipients":["rowan"],"text":"evening"}}
 ```
 
 ### Verbs
@@ -139,7 +139,7 @@ A pack verb is a command of its own, its target in `target`. The target is an id
 
 <!-- example: player-queued -->
 ```json
-{"seq":9,"reply_to":"c3","payload":{"kind":"queued","intent":"150ad41608eafe8bfb76d88485e665c77021363782bbb8bc1f5eafb2345ac8b6","actor":"rowan","verb":"exert"}}
+{"seq":8,"reply_to":"c3","payload":{"kind":"queued","intent":"150ad41608eafe8bfb76d88485e665c77021363782bbb8bc1f5eafb2345ac8b6","actor":"rowan","verb":"exert"}}
 ```
 
 `cancel` is a verb too, and a busy player may send it. It drops the PC's own action under way when its rule says `cancellable`, with no refund, and the action never ends. A walk is never cancelled. With nothing to cancel, or an action whose rule does not allow it, `cancel` is refused `INELIGIBLE` and the action still lands.
@@ -148,14 +148,14 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 <!-- example: player-no-exit -->
 ```json
-{"seq":22,"reply_to":"c5","payload":{"kind":"refused","code":"NO_EXIT","detail":"The stair door is locked."}}
+{"seq":20,"reply_to":"c5","payload":{"kind":"refused","code":"NO_EXIT","detail":"The stair door is locked."}}
 ```
 
 `look` takes no round and answers with a fresh `view`. `help` and `map` take none either, and answer with data the client prints. `help` lists the player commands but `claim`, then each pack verb this PC can use here and now. Each command has its `id`, as the player types it, and a `target`: `none`, `actor`, `place`, `path` or `item`. `names` lists what the PC can name for it now, by the names the player reads: the exits from here, the actors or items it may name, or the places it visited. A cast member's or item's verb carries that `scope` id, and its name as its one name, so it reads as `ask Briar`, and it shows only while they are in sight. A verb whose `if` fails now is left out, but cost is not checked. The exits and the busy line are in the `view`, not in `help`.
 
 <!-- example: player-help -->
 ```json
-{"seq":31,"reply_to":"c3","payload":{"kind":"help","commands":[
+{"seq":28,"reply_to":"c3","payload":{"kind":"help","commands":[
   {"id":"release","target":"none"},
   {"id":"say","target":"none"},
   {"id":"look","target":"none"},
@@ -177,7 +177,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 <!-- example: player-map -->
 ```json
-{"seq":32,"reply_to":"c4","payload":{"kind":"map","places":[{"place":"docks_shop","name":"Docks Shop","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","ticks":0,"locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","ticks":2,"locked":true}]}]}}
+{"seq":29,"reply_to":"c4","payload":{"kind":"map","places":[{"place":"docks_shop","name":"Docks Shop","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","ticks":0,"locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","ticks":2,"locked":true}]}]}}
 ```
 
 ### status
@@ -187,7 +187,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 <!-- example: gm-status -->
 ```json
 {
-  "seq": 7,
+  "seq": 6,
   "reply_to": "c1",
   "payload": {
     "kind": "status",
@@ -303,7 +303,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 <!-- example: gm-queued -->
 ```json
-{"seq":8,"reply_to":"c2","payload":{"kind":"queued","intent":"gm-wait","actor":"aldric","verb":"wait"}}
+{"seq":7,"reply_to":"c2","payload":{"kind":"queued","intent":"gm-wait","actor":"aldric","verb":"wait"}}
 ```
 
 ### commit
@@ -317,12 +317,12 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 <!-- example: gm-round -->
 ```json
-{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1085}}
+{"seq":9,"payload":{"kind":"round","round_index":1,"world_time":1085}}
 ```
 
 <!-- example: gm-committed -->
 ```json
-{"seq":15,"reply_to":"c3","payload":{"kind":"committed","state_rev":1,"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"journal_path":"state/journal/bundle-0000.frames","rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}
+{"seq":13,"reply_to":"c3","payload":{"kind":"committed","state_rev":1,"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"journal_path":"state/journal/bundle-0000.frames","rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}
 ```
 
 `changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `place`, `path`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and a door opening is `path_flag <path> open`. The keys are:
@@ -354,25 +354,19 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `committed` | the GM | the reply to `commit` |
 | `status` | the GM | the reply to `status` |
 | `view` | a player, or the GM on `perceive` | what one actor can see |
-| `resume` | a player | the `notes` addressed to that PC |
 | `text` | a player | `text`: one text a rule shows that player |
 | `changes` | a player | `viewer` and `changes`: the changes one round showed that player |
 | `help` | the asking player | `commands`, each with `id`, `target`, `names` and `scope` |
 | `map` | the asking player | `places`, each with `place`, `name` and `exits` |
 
-### view and resume
+### view
 
 `viewer` is the bare actor id. `position` is where the viewer is, shaped like a `map` place: its `place`, the pack's `name` for it and the `exits` the viewer sees there. A walker's `position` is `path:<id>`, and its `name` is the path's. `actor_names` and each item's `name` are the pack's names, and `description` is the place prose. Each exit has the `path` of the path it walks, the `name` a player reads for it, and where it goes as `place` and `place_name`. `notes` are the notes left to the viewer and those lying in their place. Each note has its `id`, the actor ids it addresses as `to`, an optional `place`, and `text`. `items` lie in the viewer's place. `items_carried` are the items the viewer holds, and `wielded_item` is the one of them they wield. Each is left out when there is none. `meters` are the viewer's own, without hidden ones, and each has the pack's `name` when its row gives one. `world_meters` are the world's meters whose pack row says `hidden: false`, at their current values, so a player who comes back sees them. `position.exits` is left out when the place has none. `nearby` holds the places those exits go to that the viewer's `map` knows, each as a `map` place with the exits seen there, and is left out when there is none. `busy` says what keeps the viewer busy and until when, and is left out when they are free: `on the stairs until tick 1300` on a walk, `chanting until tick 1300` on any other timed action, read from its verb, and `recovering until tick 1300` in a cooldown. A busy player may still send a verb, and it is refused `BUSY`, except `cancel` (see [Verbs](#verbs)).
-
-<!-- example: player-resume -->
-```json
-{"seq":2,"payload":{"kind":"resume"}}
-```
 
 <!-- example: player-view -->
 ```json
 {
-  "seq": 3,
+  "seq": 2,
   "payload": {
     "kind": "view",
     "viewer": "rowan",
@@ -450,24 +444,24 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 
 ### After a round
 
-Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `resume` and `view`, a `text` for each text a rule shows them, and a last `changes` with every change that player may know. A player is told their own meter changes and the world's shown ones, not another actor's, even in the same place, and never a flag change. They are also told the items, place and wielded item of each actor in their place and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
+Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `view`, a `text` for each text a rule shows them, and a last `changes` with every change that player may know. A player is told their own meter changes and the world's shown ones, not another actor's, even in the same place, and never a flag change. They are also told the items, place and wielded item of each actor in their place and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
 
 `changes` holds one object per change, in key order, not the order the round made them, and the client writes the sentence. `component` names what changed, as an open set: `meter`, `item`, `place`, `wielded_item` and `note` today, and a client ignores one it does not know. `entity` is whose it is as a rule's `of` names it: an actor id, `place:<id>`, `story:<id>` or `world`. `entity_name` is that actor's, place's or story's name, and is left out for the world. `entry` is which one of the entity's, such as the meter or item id, and is left out when the entity holds one, as with `place`. `entry_name` is the item's name for `item`, the meter's name for a `meter` whose row gives one, or for `place` the name of the place moved to, or for a walker the name of the exit toward the end they head for, and is left out otherwise. `before` and `after` are the values as JSON writes them: a number for a meter or an item count, text for a place or a wielded item and `true` for a note. Either is left out when there was none, as with a meter that did not read. When an item moves between an actor and a place, both counts are in `changes`, so `spook play` reads the take below as `You picked up the Lamp oil.` `spook play` words only meters, items and places, so a move reads like `Your place is now Docks Street.`, and prints nothing for the rest. An NPC's roll or refused habit sends no player message.
 
 <!-- example: player-round -->
 ```json
-{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1085}}
+{"seq":9,"payload":{"kind":"round","round_index":1,"world_time":1085}}
 ```
 
 <!-- example: player-roll -->
 ```json
-{"seq":11,"payload":{"kind":"attempt_outcome","outcome":"success"}}
+{"seq":10,"payload":{"kind":"attempt_outcome","outcome":"success"}}
 ```
 
 <!-- example: player-changes -->
 ```json
 {
-  "seq": 20,
+  "seq": 18,
   "payload": {
     "kind": "changes",
     "viewer": "rowan",
@@ -492,14 +486,14 @@ The result's `structuredContent` is `messages`: every message the command sent t
 
 <!-- example: mcp-result -->
 ```json
-{"messages":[{"seq":28,"reply_to":"1","payload":{"kind":"queued","intent":"mcp-wait","actor":"aldric","verb":"wait"}}]}
+{"messages":[{"seq":25,"reply_to":"1","payload":{"kind":"queued","intent":"mcp-wait","actor":"aldric","verb":"wait"}}]}
 ```
 
 Every other message the host sends this GM, the hello first, comes as a `spook/event` notification whose params are the message:
 
 <!-- example: mcp-event -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"seq":29,"payload":{"kind":"queued","intent":"d32e26ecab93720f81c493ca1330c145246d058f0b2d692bfe8500621c8ce1de","actor":"rowan","verb":"exert"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"seq":26,"payload":{"kind":"queued","intent":"d32e26ecab93720f81c493ca1330c145246d058f0b2d692bfe8500621c8ce1de","actor":"rowan","verb":"exert"}}}
 ```
 
 An `initialize` opens a session and is never refused, even when the GM role is claimed. POST it with `Accept` listing both `application/json` and `text/event-stream` and with `Content-Type: application/json`. Keep the `mcp-session-id` response header, and send the negotiated `protocolVersion` as `MCP-Protocol-Version` on every later request.
@@ -508,7 +502,7 @@ The session's `GET /mcp` event stream claims the GM role, and its first event is
 
 <!-- example: mcp-gm-taken -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"seq":30,"payload":{"kind":"refused","code":"GM_TAKEN"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"seq":27,"payload":{"kind":"refused","code":"GM_TAKEN"}}}
 ```
 
 ## Coding agent clients
@@ -667,5 +661,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 12 broke version 11 once, on purpose, so the wire says claim, role, scope and position, not seat, owner or place: `SEAT_TAKEN` became `PC_TAKEN`, the `SESSION_EMPTY` sentence "Nobody is seated." became "No player is in the session.", a `help` command's `owner` became `scope`, a `status` cast entry's `control_type` `pc_template` became `pc`, and a `view`'s `place` became `position`. It also names a change version 11 made without a bump: the changed key `actor_place <id>` became `actor_position <id>`. There is no alias for an old value, key or code. The session recorded against version 11 was replaced by one recorded against version 12, whose lines name their `connection`, not their `seat`.
 - Version 13 broke version 12 once, on purpose, so the wire names what a rule's `show` sends as text: the body `lines` became `text`. Its `text` field did not change. There is no alias for the old kind. The session recorded against version 12 was replaced by one recorded against version 13.
 - Version 14 broke version 13 once, on purpose, so the wire says payload and description, as the glossary does: every message's `body` became `payload`, a `view`'s `body` became `description`, the published `server.json` became `host.json`, and a GM refused because another GM holds the GM role gets the new `GM_TAKEN`, not `SESSION_FULL`. There is no alias for an old key or code. The session recorded against version 13 was replaced by one recorded against version 14.
+- Version 15 broke version 14 once, on purpose, so the `view` is the one message that carries a note's text: the `resume` a player got before each `view` left the wire, since every note in it was already in that `view`. There is no alias for the old kind. The session recorded against version 14 was replaced by one recorded against version 15.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

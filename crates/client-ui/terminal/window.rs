@@ -310,7 +310,7 @@ impl Screen {
                     Outcome::Partial => EMBER,
                     Outcome::Miss => SCARLET,
                 };
-                let sentence = self.renderer.render_without_separator(payload);
+                let sentence = text::render(payload);
                 let line = Line::styled(format!("◆ {sentence}"), palette.style(color));
                 self.transcript.push(line);
             }
@@ -318,13 +318,13 @@ impl Screen {
                 self.push_text(&text::render_refusal(refusal, false), ROSE);
             }
             HostPayload::Changes { .. } | HostPayload::Queued { .. } => {
-                let content = self.renderer.render_without_separator(payload);
+                let content = text::render(payload);
                 self.push_text(&content, ASH);
             }
             HostPayload::Help { commands } => self.help_text = Some(text::render_help(commands)),
             HostPayload::Map { places } => self.push_text(&text::render_map(places), PARCHMENT),
-            HostPayload::Claimed { .. } | HostPayload::Resume { .. } | HostPayload::Text { .. } => {
-                let content = self.renderer.render_without_separator(payload);
+            HostPayload::Claimed { .. } | HostPayload::Text { .. } => {
+                let content = text::render(payload);
                 self.push_text(&content, PARCHMENT);
             }
             HostPayload::Released
@@ -580,7 +580,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v14.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v15.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)

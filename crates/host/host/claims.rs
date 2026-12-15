@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use serde_json::{Map, Value};
 use spookery_engine::{self as engine, tape, ActorId, Presence, Reason};
 
-use super::{build_resume_and_view, try_parse_args, Host};
+use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
 use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP};
 use crate::message_payload;
@@ -123,7 +123,7 @@ impl Claim {
 
 impl Host {
     /// A claim takes a free PC, or by its token takes back one this player held. The reply
-    /// is `claimed`, then a resume and a view.
+    /// is `claimed`, then a view.
     pub(super) fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
         let claim_args =
             try_parse_args::<ClaimArgs>(args).filter(|_| self.claims.get_claim(conn_id).is_none());
@@ -137,22 +137,20 @@ impl Host {
             Ok(taken) => taken,
             Err(code) => return self.reply(conn_id, id, HostPayload::Refused(code.into())),
         };
-        let [resume, view] =
-            match build_resume_and_view(&self.session, &self.claims.build_presence(), &actor_id) {
-                Ok(payloads) => payloads,
-                Err(code) => {
-                    if fresh {
-                        self.claims.pc_claims.retain(|claim| claim.token != token);
-                    }
-                    return self.reply(conn_id, id, HostPayload::Refused(code.into()));
+        let view = match perceive_view(&self.session, &self.claims.build_presence(), &actor_id) {
+            Ok(view) => view,
+            Err(code) => {
+                if fresh {
+                    self.claims.pc_claims.retain(|claim| claim.token != token);
                 }
-            };
+                return self.reply(conn_id, id, HostPayload::Refused(code.into()));
+            }
+        };
         self.reply(conn_id, id, claim_reply);
         tracing::info!(conn_id = %conn_id, actor_id = %actor_id, by_token = !fresh, "PC claimed");
         if let Some(claim) = self.claims.get_actor_claim_mut(&actor_id) {
             claim.conn_id = Some(conn_id);
         }
-        self.notify(conn_id, resume);
         self.notify(conn_id, view);
         if fresh {
             self.announce_presence();
