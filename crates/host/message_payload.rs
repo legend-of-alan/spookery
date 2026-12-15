@@ -85,17 +85,15 @@ pub(super) fn build_view(view: &engine::View) -> HostPayload {
     }))
 }
 
-/// The GM's reply to a commit, over every round it played. `state_rev` and `journal_path` are
-/// the last round's that wrote the journal, or `world_state_rev` and none when no round did.
+/// The GM's reply to a commit, over every round it played. `journal_path` is the last round's
+/// that wrote the journal, or none when no round did.
 pub(super) fn build_committed(
-    world_state_rev: u64,
+    state_rev: u64,
     actors_present: &[ActorId],
     outputs: &[engine::round::Output],
 ) -> HostPayload {
-    let last_outcome = outputs
-        .iter()
-        .rev()
-        .find_map(|output| output.commit.as_ref());
+    let journal_path =
+        (outputs.iter().rev()).find_map(|output| output.commit.as_ref()?.journal_path.clone());
     let mut changed_keys: Vec<String> = Vec::new();
     for key in outputs.iter().flat_map(|output| &output.changed_keys) {
         if !changed_keys.contains(key) {
@@ -104,21 +102,21 @@ pub(super) fn build_committed(
     }
     let reports = outputs.iter().flat_map(|output| &output.reports);
     HostPayload::Committed(CommitPayload {
-        state_rev: last_outcome.map_or(world_state_rev, |outcome| outcome.state_rev),
+        state_rev,
         changed_keys,
-        journal_path: last_outcome.and_then(|outcome| outcome.journal_path.clone()),
+        journal_path,
         rolls: list_rolls(reports.clone()).cloned().collect(),
         dice: (outputs.iter())
             .flat_map(|output| output.dice.iter().cloned())
             .collect(),
-        shown: (outputs.iter())
+        shown_texts: (outputs.iter())
             .flat_map(|output| list_shown(&output.texts, actors_present))
             .collect(),
-        refused: reports.filter_map(build_refused_verb).collect(),
+        refused_verbs: reports.filter_map(build_refused_verb).collect(),
     })
 }
 
-/// One round's lines that reached a claimed actor, each once with everyone who got it, in the
+/// One round's texts that reached a claimed actor, each once with everyone who got it, in the
 /// order they were first shown.
 fn list_shown(texts: &[engine::RecipientText], actors_present: &[ActorId]) -> Vec<ShownText> {
     let mut shown: Vec<ShownText> = Vec::new();
@@ -139,7 +137,7 @@ fn list_shown(texts: &[engine::RecipientText], actors_present: &[ActorId]) -> Ve
 }
 
 /// The texts one round showed `viewer_id`, each once, in the order shown. These are the
-/// `text` messages that player gets, and `list_shown` lists the same lines for the GM.
+/// `text` messages that player gets, and `list_shown` lists the same texts for the GM.
 pub(super) fn list_viewer_texts(
     texts: &[engine::RecipientText],
     viewer_id: &ActorId,

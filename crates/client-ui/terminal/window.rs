@@ -289,7 +289,7 @@ impl Screen {
                 self.transcript.push_round_divider(divider);
             }
             HostPayload::View(view) => {
-                if self.renderer.take_view_print(view, answers_own_command) {
+                if self.renderer.record_view(view, answers_own_command) {
                     self.push_place(view);
                 }
             }
@@ -318,6 +318,9 @@ impl Screen {
             HostPayload::Help { commands } => self.help_text = Some(text::render_help(commands)),
             HostPayload::Map { places } => self.push_text(&text::render_map(places), PARCHMENT),
             HostPayload::Claimed { .. } | HostPayload::Text { .. } => {
+                if matches!(payload, HostPayload::Claimed { .. }) {
+                    self.renderer.forget_view();
+                }
                 let content = text::render(payload);
                 self.push_text(&content, PARCHMENT);
             }

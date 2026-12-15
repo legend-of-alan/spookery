@@ -56,7 +56,9 @@ impl pack_defs::rule::Attempt {
 }
 
 /// What the round did with a verb: the roll, or a refusal and its reason. Returned from the
-/// engine's round to the host, which turns it into `attempt_outcome` and `refused` messages.
+/// engine's round to the host, which turns it into `attempt_outcome` and `refused` messages and
+/// into the GM's `committed` reply. A refusal is reported only for an intent a player or the GM
+/// queued.
 /// Neither the save nor the journal stores it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Report {

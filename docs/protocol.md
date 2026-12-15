@@ -334,7 +334,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 - `story_flag` and `story_meter`;
 - `world_flag`, `world_meter`, and `world_note` under the note's id.
 
-`changed_keys` lists each key once, in the order the rounds first changed it. `state_rev` and `journal_path` are the last round's that wrote the journal. `journal_path` is null when no round wrote one, and with no round `state_rev` is the world's. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
+`changed_keys` lists each key once, in the order the rounds first changed it. `state_rev` is the world's after the commit. `journal_path` is the last round's that wrote the journal, and null when no round wrote one. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
 
 `shown` holds each line the rounds showed claimed players, once per round with the claimed actors who got it as `recipients`, in round order. These are the `text` messages the players got. `refused` holds each verb a player or the GM queued that the rounds refused, with its `actor`, `verb`, `code` and, when the refusal names something, `detail`. A habit the engine picked is not listed. Both are left out when empty, like `dice`:
 

@@ -123,7 +123,7 @@ pub struct QueuedVerb {
     pub verb_id: String,
 }
 
-/// One line a commit's rounds showed, and the claimed actors who got it. Part of
+/// One text a commit's rounds showed, and the claimed actors who got it. Part of
 /// `CommitPayload`, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -157,9 +157,11 @@ pub struct CommitPayload {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dice: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub shown: Vec<ShownText>,
+    #[serde(rename = "shown")]
+    pub shown_texts: Vec<ShownText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub refused: Vec<RefusedVerb>,
+    #[serde(rename = "refused")]
+    pub refused_verbs: Vec<RefusedVerb>,
 }
 
 /// One roll in `CommitPayload`, sent from the host to a GM client. Its dice are in the

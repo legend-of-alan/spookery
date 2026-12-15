@@ -100,7 +100,7 @@ async fn the_player_sends_a_verb(world: &mut World, actor_id: String) {
     host::write_actor_line(world, &actor_id, "wait");
 }
 
-/// Rowan stands in the gate yard beside Harbormouse, and `hail` shows a line to everyone
+/// Rowan stands in the gate yard beside Harbormouse, and `hail` shows a text to everyone
 /// there.
 #[given(
     expr = "a docks session with a stub GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone"
@@ -152,10 +152,10 @@ async fn start_docks_with_wren_walking_and_briar_whistling(world: &mut World) {
 async fn the_gm_queues_a_verb_at(
     world: &mut World,
     verb_id: String,
-    target: String,
+    target_id: String,
     actor_id: String,
 ) {
-    queue_verb(world, &actor_id, &verb_id, Some(&target)).await;
+    queue_verb(world, &actor_id, &verb_id, Some(&target_id)).await;
 }
 
 /// `recipient_ids` are the ids who got `text`, joined by `, `.
@@ -195,20 +195,28 @@ fn the_commit_reply_refuses(world: &mut World, refused: String) {
 
 /// A commit reply's `refused` verbs, each as `actor verb CODE`, joined by `, `.
 pub(super) fn list_refused_verbs(payload: &Value) -> String {
-    let rows = payload["refused"].as_array().cloned().unwrap_or_default();
-    let field = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_string();
-    let listed: Vec<String> = rows
+    let refused_verbs = payload["refused"].as_array().cloned().unwrap_or_default();
+    let field = |refused_verb: &Value, key: &str| {
+        refused_verb[key].as_str().unwrap_or_default().to_string()
+    };
+    let listed: Vec<String> = refused_verbs
         .iter()
-        .map(|row| {
+        .map(|refused_verb| {
             format!(
                 "{} {} {}",
-                field(row, "actor"),
-                field(row, "verb"),
-                field(row, "code")
+                field(refused_verb, "actor"),
+                field(refused_verb, "verb"),
+                field(refused_verb, "code")
             )
         })
         .collect();
     listed.join(", ")
+}
+
+#[then(expr = "the commit reply names the last round's journal file")]
+fn the_commit_reply_names_the_journal_file(world: &mut World) {
+    let payload = read_commit_payload(world);
+    assert!(payload["journal_path"].is_string(), "{}", world.last_reply);
 }
 
 #[then(expr = "the commit reply changes {string}")]
@@ -296,17 +304,17 @@ async fn the_host_prints_its_status_once(world: &mut World) {
 
 const STATUS_LINE: &str = "meter mira shop_day 1 1";
 
-async fn queue_verb(world: &mut World, actor: &str, verb_id: &str, place: Option<&str>) {
-    let target = match place {
-        Some(place) => format!(r#","target":"{place}""#),
+async fn queue_verb(world: &mut World, actor_id: &str, verb_id: &str, target_id: Option<&str>) {
+    let target_arg = match target_id {
+        Some(target_id) => format!(r#","target":"{target_id}""#),
         None => String::new(),
     };
-    let args = format!(r#"{{"actor":"{actor}","verb":"{verb_id}"{target}}}"#);
+    let args = format!(r#"{{"actor":"{actor_id}","verb":"{verb_id}"{target_arg}}}"#);
     let text = host::send_gm_tool_call(world, 4, "queue", &args).await;
     assert_eq!(
         host::read_reply(&text)["kind"],
         "queued",
-        "queue {verb_id} for {actor}\n{text}"
+        "queue {verb_id} for {actor_id}\n{text}"
     );
 }
 
@@ -314,14 +322,18 @@ fn read_commit_payload(world: &World) -> Value {
     host::read_reply(&world.last_reply)
 }
 
-/// The recipients of each `shown` line that reads `text`, joined by `, `.
+/// The recipients of each `shown` text that reads `text`, joined by `, `.
 fn read_shown_recipient_ids(world: &World, text: &str) -> Vec<String> {
     let payload = read_commit_payload(world);
-    let rows = payload["shown"].as_array().cloned().unwrap_or_default();
-    rows.iter()
-        .filter(|row| row["text"] == text)
-        .map(|row| {
-            let recipient_ids = row["recipients"].as_array().cloned().unwrap_or_default();
+    let shown_texts = payload["shown"].as_array().cloned().unwrap_or_default();
+    shown_texts
+        .iter()
+        .filter(|shown_text| shown_text["text"] == text)
+        .map(|shown_text| {
+            let recipient_ids = shown_text["recipients"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             let recipient_ids: Vec<&str> = recipient_ids.iter().filter_map(Value::as_str).collect();
             recipient_ids.join(", ")
         })

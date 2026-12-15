@@ -50,9 +50,9 @@ pub(crate) struct ClientState {
     tape_lines: Vec<TapeLine>,
     /// The world time, as of the last status or round read.
     pub(crate) world_time_ticks: u64,
-    /// The last `committed` reply read, until the model reads it in a tool result or an
-    /// observation.
-    last_commit: Option<CommitPayload>,
+    /// The `committed` reply of a commit the turn's end made, until the next observation shows
+    /// it.
+    pub(crate) last_commit: Option<CommitPayload>,
 }
 
 impl ClientState {
@@ -69,7 +69,7 @@ impl ClientState {
     /// Records what one host message shows about the game: a player's speech starts a turn,
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
     /// a queued verb joins the queued verbs and starts a turn, a round empties them and moves
-    /// the world time, a commit reply becomes `last_commit`, and presence names the actors
+    /// the world time, and presence names the actors
     /// present.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
@@ -100,18 +100,11 @@ impl ClientState {
                 self.queued_verbs.clear();
                 self.causes.retain(|cause| *cause != TurnCause::QueuedVerb);
             }
-            HostPayload::Committed(commit) => self.last_commit = Some(commit.clone()),
             HostPayload::Presence { actors_present } => {
                 self.actors_present = actors_present.clone();
             }
             _ => {}
         }
-    }
-
-    /// Drops `last_commit` once the model read it in an `end_turn` result, so no observation
-    /// repeats it.
-    pub(crate) fn mark_commit_read(&mut self) {
-        self.last_commit = None;
     }
 
     /// Adds the queued-verb turn cause with `push` when a verb is queued and no queued-verb

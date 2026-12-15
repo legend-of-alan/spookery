@@ -25,7 +25,7 @@ pub(crate) fn split_line(line: &str) -> (&str, Option<&str>) {
 /// The yard's `pry` needs the world flag `crowbar_found`, which nothing sets.
 #[given(expr = "a docks session where the yard's pry needs a world flag nobody set")]
 fn the_yards_pry_needs_an_unset_flag(world: &mut World) {
-    let pack = copy_pack("docks", "failed-condition");
+    let pack = copy_pack("docks", "unset-flag-pry");
     let yard_path = pack.join("world/places/gate_yard.md");
     let text = fs::read_to_string(&yard_path).unwrap_or_else(|err| panic!("read yard: {err}"));
     let pry = "rules:\n  - id: pry\n    when: { verb: pry }\n    if:\n      - flag: { of: world, id: crowbar_found, is: true }\n    do: []\n";

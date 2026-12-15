@@ -138,8 +138,12 @@ impl Renderer {
     pub fn render(&mut self, message: &HostMessage) -> String {
         let payload = &message.payload;
         let text = match payload {
-            HostPayload::View(view) if !self.take_view_print(view, message.reply_to.is_some()) => {
+            HostPayload::View(view) if !self.record_view(view, message.reply_to.is_some()) => {
                 String::new()
+            }
+            HostPayload::Claimed { .. } => {
+                self.forget_view();
+                render(payload)
             }
             _ => render(payload),
         };
@@ -149,13 +153,9 @@ impl Renderer {
         text
     }
 
-    /// Whether this view prints: its place or busy text differs from the last view's, or it
-    /// answers the player's own command. Records its place and busy text either way.
-    pub(crate) fn take_view_print(
-        &mut self,
-        view: &protocol::View,
-        answers_own_command: bool,
-    ) -> bool {
+    /// Records this view's place and busy text, and returns whether it prints: its place or busy
+    /// text differs from the last view's, or it answers the player's own command.
+    pub(crate) fn record_view(&mut self, view: &protocol::View, answers_own_command: bool) -> bool {
         let is_new_place = view.position.place_id != self.last_place_id;
         let is_new_busy_text = view.busy != self.last_busy_text;
         self.last_place_id.clone_from(&view.position.place_id);
@@ -163,9 +163,15 @@ impl Renderer {
         is_new_place || is_new_busy_text || answers_own_command
     }
 
+    /// Forgets the last view after a claim, so the view after it prints.
+    pub(crate) fn forget_view(&mut self) {
+        self.last_place_id.clear();
+        self.last_busy_text.clear();
+    }
+
     /// Whether a blank line goes before this payload's text: true once, for the first payload that
     /// shows text after a claim that carried scrollback. `has_text` says whether this payload
-    /// shows any. A claim also forgets the last view, so the view after it prints.
+    /// shows any.
     pub(crate) fn take_scrollback_separator(
         &mut self,
         payload: &HostPayload,
@@ -173,8 +179,6 @@ impl Renderer {
     ) -> bool {
         if let HostPayload::Claimed { scrollback, .. } = payload {
             self.is_separator_due = !scrollback.is_empty();
-            self.last_place_id.clear();
-            self.last_busy_text.clear();
             return false;
         }
         has_text && std::mem::take(&mut self.is_separator_due)
@@ -471,8 +475,8 @@ pub fn render_status(status: &HostStatus) -> String {
     format!("{claimed}\n{queued}")
 }
 
-/// What a commit changed, then each roll and dice line, each line it showed and each verb it
-/// refused. The reply is the one place a GM sees this commit's rolls, lines and refusals.
+/// What a commit changed, then each roll and dice line, each text it showed and each verb it
+/// refused. The reply is the one place a GM sees this commit's rolls, texts and refusals.
 fn render_commit(commit: &CommitPayload) -> String {
     let mut lines = vec![if commit.changed_keys.is_empty() {
         "Nothing changed.".to_string()
@@ -481,11 +485,13 @@ fn render_commit(commit: &CommitPayload) -> String {
     }];
     lines.extend(commit.rolls.iter().map(render_roll));
     lines.extend(commit.dice.iter().map(|line| format!("dice {line}")));
-    lines.extend(commit.shown.iter().map(|shown| {
-        let names: Vec<String> = shown.recipient_ids.iter().map(|id| humanize(id)).collect();
-        format!("Shown to {}: {}", names.join(", "), shown.text)
+    lines.extend(commit.shown_texts.iter().map(|shown_text| {
+        let recipients: Vec<String> = (shown_text.recipient_ids.iter())
+            .map(|id| humanize(id))
+            .collect();
+        format!("Shown to {}: {}", recipients.join(", "), shown_text.text)
     }));
-    lines.extend(commit.refused.iter().map(render_refused_verb));
+    lines.extend(commit.refused_verbs.iter().map(render_refused_verb));
     lines.join("\n")
 }
 

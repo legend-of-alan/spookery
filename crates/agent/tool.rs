@@ -15,7 +15,7 @@ use crate::{Agent, Connection, Model, ToolCall};
 /// How much of a place's or a cast member's prose a perceive result keeps, in characters.
 const PERCEIVE_BODY_CHARS: usize = 800;
 
-/// The tools that send the GM command of the same name.
+/// The ids of the tools that each send the host command of the same id.
 const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
 
 /// The tool the agent answers with `commit`.
@@ -51,7 +51,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         tool(
             END_TURN,
-            "Commit the queued verbs as one round: the engine resolves every one and answers with the rolls, the lines players were shown, and any refused verbs.",
+            "Commit the queued verbs as one round: the engine runs every one and answers with the rolls, the lines players were shown, and any refused verbs.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])
@@ -73,10 +73,7 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
             agent.send_command(tool_id, args).await?
         }
         (END_TURN, Some(_)) => match agent.commit_queued_verbs().await? {
-            Some(payload) => {
-                agent.state().mark_commit_read();
-                payload
-            }
+            Some(payload) => payload,
             None => return Ok("nothing is queued, so there is no round to commit".into()),
         },
         _ => HostPayload::Refused(Reason::Schema.into()),
