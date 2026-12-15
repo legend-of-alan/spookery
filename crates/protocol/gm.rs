@@ -157,11 +157,9 @@ pub struct CommitPayload {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dice: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[serde(rename = "shown")]
-    pub shown_texts: Vec<ShownText>,
+    pub shown: Vec<ShownText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[serde(rename = "refused")]
-    pub refused_verbs: Vec<RefusedVerb>,
+    pub refused: Vec<RefusedVerb>,
 }
 
 /// One roll in `CommitPayload`, sent from the host to a GM client. Its dice are in the

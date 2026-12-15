@@ -213,7 +213,7 @@ pub(super) fn list_refused_verbs(payload: &Value) -> String {
     listed.join(", ")
 }
 
-#[then(expr = "the commit reply names the last round's journal file")]
+#[then(expr = "the commit reply names a journal file")]
 fn the_commit_reply_names_the_journal_file(world: &mut World) {
     let payload = read_commit_payload(world);
     assert!(payload["journal_path"].is_string(), "{}", world.last_reply);

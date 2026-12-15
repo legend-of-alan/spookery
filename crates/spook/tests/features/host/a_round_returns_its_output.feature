@@ -41,5 +41,5 @@ Feature: A round returns its output
     When the GM commits the round
     Then the commit reply changes "actor_position wren"
     And the commit reply changes "actor_last_act_round briar"
-    And the commit reply names the last round's journal file
+    And the commit reply names a journal file
     And the commit reply shows "Briar whistles." to "wren" once for each round it played

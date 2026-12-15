@@ -255,6 +255,9 @@ impl Screen {
     /// Adds what the message shows to the transcript, after the scrollback separator when the
     /// renderer says one is due.
     fn show(&mut self, message: &HostMessage) {
+        if !self.renderer.should_print(message) {
+            return;
+        }
         let payload = &message.payload;
         let first_new_line = self.transcript.line_count();
         self.push_payload(payload, message.reply_to.is_some());
@@ -288,11 +291,7 @@ impl Screen {
                 let divider = Line::styled(divider, palette.style(MULBERRY));
                 self.transcript.push_round_divider(divider);
             }
-            HostPayload::View(view) => {
-                if self.renderer.record_view(view, answers_own_command) {
-                    self.push_place(view);
-                }
-            }
+            HostPayload::View(view) => self.push_place(view),
             HostPayload::Say(_) if answers_own_command => {}
             HostPayload::Say(speech) => {
                 let line = self.render_speech(speech);
@@ -318,9 +317,6 @@ impl Screen {
             HostPayload::Help { commands } => self.help_text = Some(text::render_help(commands)),
             HostPayload::Map { places } => self.push_text(&text::render_map(places), PARCHMENT),
             HostPayload::Claimed { .. } | HostPayload::Text { .. } => {
-                if matches!(payload, HostPayload::Claimed { .. }) {
-                    self.renderer.forget_view();
-                }
                 let content = text::render(payload);
                 self.push_text(&content, PARCHMENT);
             }

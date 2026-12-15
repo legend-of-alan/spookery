@@ -109,10 +109,10 @@ pub(super) fn build_committed(
         dice: (outputs.iter())
             .flat_map(|output| output.dice.iter().cloned())
             .collect(),
-        shown_texts: (outputs.iter())
+        shown: (outputs.iter())
             .flat_map(|output| list_shown(&output.texts, actors_present))
             .collect(),
-        refused_verbs: reports.filter_map(build_refused_verb).collect(),
+        refused: reports.filter_map(build_refused_verb).collect(),
     })
 }
 
