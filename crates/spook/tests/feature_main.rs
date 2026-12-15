@@ -65,6 +65,8 @@ pub struct World {
     /// The directory `spook agent-eval run` ran in: the out folder `runs`, the command's
     /// `logs/`, and for a case built in the scenario, its folder `docks_greeting` and its `pack`.
     pub agent_eval_dir: PathBuf,
+    /// The id of each case `spook agent-eval run` ran, in the order it ran them.
+    pub agent_eval_case_ids: Vec<String>,
     /// Each file of the case folder and its pack, with its bytes, read before an agent eval.
     pub case_files_before: Vec<(PathBuf, Vec<u8>)>,
     /// The port of the model stub a scenario's agent eval plays with.

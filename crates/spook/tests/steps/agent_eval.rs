@@ -3,6 +3,7 @@
 //! on every case shipped in `crates/agent-eval/cases`, that each runs to done.
 
 use std::fs;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -71,18 +72,25 @@ fn a_model_that(world: &mut World, behavior: String) {
 }
 
 #[when(
-    regex = r"^the operator runs agent-eval on the case with (\d+) trials?(?: and (a 5 second timeout))?$"
+    regex = r"^the operator runs agent-eval on the case with (\d+) trials?(?: and a (\d+) second timeout)?$"
 )]
-async fn the_operator_runs_the_case(world: &mut World, trial_count: String, timeout: String) {
+async fn the_operator_runs_the_case(world: &mut World, trial_count: String, timeout_secs: String) {
     world.case_files_before = read_case_files(&world.agent_eval_dir);
-    let timeout_secs = (timeout == "a 5 second timeout").then_some("5");
-    run_cases(world, &[PathBuf::from(CASE_ID)], &trial_count, timeout_secs).await;
+    run_cases(
+        world,
+        &[PathBuf::from(CASE_ID)],
+        &trial_count,
+        &timeout_secs,
+    )
+    .await;
 }
 
-#[when(expr = "the operator runs agent-eval on every shipped case with 1 trial")]
-async fn the_operator_runs_every_shipped_case(world: &mut World) {
-    world.agent_eval_dir = create_fresh_dir("eval-shipped");
-    run_cases(world, &read_shipped_case_dirs(), "1", Some("10")).await;
+#[when(
+    regex = r"^the operator runs agent-eval on every shipped case with 1 trial and a (\d+) second timeout$"
+)]
+async fn the_operator_runs_every_shipped_case(world: &mut World, timeout_secs: String) {
+    world.agent_eval_dir = create_fresh_dir("agent-eval-shipped");
+    run_cases(world, &read_shipped_case_dirs(), "1", &timeout_secs).await;
 }
 
 /// The folder of every case in `crates/agent-eval/cases`, sorted by name.
@@ -98,16 +106,19 @@ fn read_shipped_case_dirs() -> Vec<PathBuf> {
     case_dirs
 }
 
-/// Runs `spook agent-eval run` on `case_dirs` in the eval folder with `trial_count` trials,
-/// `timeout_secs` if given, the model stub and `runs` as the out folder, and keeps its exit code
-/// and output. Each wait is for the next trial line or the exit, so a long list of cases
-/// gets the wait limit once per trial.
+/// Runs `spook agent-eval run` on `case_dirs` in the agent eval folder with `trial_count`
+/// trials, `timeout_secs` unless empty, the model stub and `runs` as the out folder, and keeps
+/// the case ids, its exit code and its output. It waits up to the wait limit for each trial
+/// line, and again for the exit.
 async fn run_cases(
     world: &mut World,
     case_dirs: &[PathBuf],
     trial_count: &str,
-    timeout_secs: Option<&str>,
+    timeout_secs: &str,
 ) {
+    world.agent_eval_case_ids = (case_dirs.iter())
+        .map(|case_dir| case_dir.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command
         .args(["agent-eval", "run"])
@@ -117,7 +128,7 @@ async fn run_cases(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(timeout_secs) = timeout_secs {
+    if !timeout_secs.is_empty() {
         command.args(["--timeout-secs", timeout_secs]);
     }
     apply_model_env(&mut command, None);
@@ -137,21 +148,23 @@ async fn run_cases(
     let mut printed_line_count = 0;
     let status = loop {
         let progress = wait::until("agent-eval to print a trial line or exit", async || {
-            let exit = (child.try_wait()).unwrap_or_else(|err| panic!("wait agent-eval: {err}"));
-            if let Some(status) = exit {
-                return Ok(Ok(status));
+            let exit_status =
+                (child.try_wait()).unwrap_or_else(|err| panic!("wait agent-eval: {err}"));
+            if let Some(status) = exit_status {
+                return Ok(ControlFlow::Break(status));
             }
-            let line_count = support::read_text(&stdout).matches('\n').count();
+            let printed = support::read_text(&stdout);
+            let line_count = printed.matches('\n').count();
             if line_count > printed_line_count {
-                Ok(Err(line_count))
+                Ok(ControlFlow::Continue(line_count))
             } else {
-                Err("still running")
+                Err(printed)
             }
         })
         .await;
         match progress {
-            Ok(status) => break status,
-            Err(line_count) => printed_line_count = line_count,
+            ControlFlow::Break(status) => break status,
+            ControlFlow::Continue(line_count) => printed_line_count = line_count,
         }
     };
     for drain in drains {
@@ -162,22 +175,9 @@ async fn run_cases(
     world.stderr = support::read_text(&stderr);
 }
 
-#[then(
-    regex = r"^agent-eval printed and kept (\d+) trials?(?: of (every shipped case))?, each (done|timed_out)$"
-)]
-fn the_command_printed_and_kept_trials(
-    world: &mut World,
-    trial_count: usize,
-    shipped: String,
-    outcome: String,
-) {
-    let case_ids: Vec<String> = if shipped.is_empty() {
-        vec![CASE_ID.to_string()]
-    } else {
-        (read_shipped_case_dirs().iter())
-            .map(|case_dir| case_dir.file_name().unwrap().to_string_lossy().into_owned())
-            .collect()
-    };
+#[then(regex = r"^agent-eval printed and kept (\d+) trials? of each case, each (done|timed_out)$")]
+fn the_command_printed_and_kept_trials(world: &mut World, trial_count: usize, outcome: String) {
+    let case_ids = &world.agent_eval_case_ids;
     let printed: String = (case_ids.iter())
         .flat_map(|case_id| {
             let outcome = &outcome;
@@ -187,7 +187,7 @@ fn the_command_printed_and_kept_trials(
         .collect();
     assert_eq!(world.stdout, printed, "{}", world.stderr);
     let expected_indexes: Vec<String> = (1..=trial_count).map(|index| index.to_string()).collect();
-    for case_id in &case_ids {
+    for case_id in case_ids {
         let case_out_dir = world.agent_eval_dir.join("runs").join(case_id);
         let mut trial_indexes: Vec<String> = fs::read_dir(&case_out_dir)
             .unwrap_or_else(|err| panic!("{}: {err}", case_out_dir.display()))

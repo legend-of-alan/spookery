@@ -1,6 +1,6 @@
 # Agent eval cases
 
-Each folder here is one case: a `case.json` that starts the docks pack (`tests/packs/docks`) at its saved start for one GM turn, and a `seats.jsonl` with one player's claim and one line for the GM to answer. The format is in `crates/agent-eval/lib.rs`. A case carries no expected answer: a trial is scored from the game's output in its transcript.
+Each folder here is one case: a `case.json` that starts from the docks pack's save (`tests/packs/docks`) for one GM turn, and a `seats.jsonl` with one player's claim and one line for the GM to answer. The format is in `crates/agent-eval/lib.rs`. A trial is scored from the game's output in its transcript.
 
 Each trial is scored on coherence, fun and immersion, and challenge. A case's group says which of the three it leans on:
 
@@ -14,7 +14,7 @@ The variety set is four cases that run with 3 trials each, so a case's trials ca
 
 1. Copy a case's two files into a new folder named with a short form of the start place, the actor's id, then what they do, such as `street_wren_mends_nets`.
 2. Change the actor in both lines and the second line's payload. Keep exactly one line that starts a GM turn: one `say` or one verb after the claim.
-3. Use only lines the host accepts, since a refused line stops `spook agent-eval run` with an error. To try a locked path, the player says they take it, since a `travel` along it is refused.
+3. Use only lines the host accepts, since a refused line stops `spook agent-eval run` with an error (`crates/agent-eval/trial.rs`). To try a locked path, the player says they take it, since a `travel` along it is refused.
 4. Run the one case with `spook agent-eval run <CASE> --out <DIR> --trials 1`, and add it to a group above.
 
-Every case starts from `tests/packs/docks`, so an edit to that pack changes every case's start. The scenario in `crates/spook/tests/features/agent_eval/the_shipped_cases_are_playable.feature` runs every case, and names any line the host refuses and any case whose GM turn never ends.
+An edit to `tests/packs/docks` changes every case's start. The scenario in `crates/spook/tests/features/agent_eval/the_shipped_cases_are_playable.feature` runs every case, and names any line the host refuses and any case whose GM turn never ends.
