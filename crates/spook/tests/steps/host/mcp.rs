@@ -165,13 +165,19 @@ pub(crate) async fn call_gm_tool(world: &mut World, tool_id: &str, arguments: &s
 
 /// The payload of the reply in a tool call's result line: the last message.
 pub(crate) fn read_reply(line: &str) -> Value {
+    let messages = read_messages(line);
+    messages
+        .last()
+        .map(|reply| reply["payload"].clone())
+        .unwrap_or_else(|| panic!("no reply\n{line}"))
+}
+
+/// Every message a tool result holds, the reply last.
+pub(crate) fn read_messages(line: &str) -> Vec<Value> {
     let value: Value =
         serde_json::from_str(line).unwrap_or_else(|err| panic!("result json: {err}\n{line}"));
     let messages = value["result"]["structuredContent"]["messages"].as_array();
-    messages
-        .and_then(|messages| messages.last())
-        .map(|reply| reply["payload"].clone())
-        .unwrap_or_else(|| panic!("no reply\n{line}"))
+    messages.cloned().unwrap_or_default()
 }
 
 pub(crate) async fn wait_players(world: &mut World, expected: u32) {

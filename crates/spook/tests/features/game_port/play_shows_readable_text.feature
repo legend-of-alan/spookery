@@ -112,3 +112,29 @@ Feature: Play shows readable text
     Then play shows "You: done"
     And play does not show "Briar's hp"
     And play does not show "the sealed name"
+
+  Scenario: A round does not reprint a room that did not change
+    Given a docks session
+    When play joins the session as "harbormouse"
+    And play types "use Bitter tonic"
+    And play says "done"
+    Then play shows "You: done"
+    And play shows "Your Bitter tonic was used up. Your Health is now 12."
+    And play shows "You are in Gate Yard." 1 time
+    When play types "look"
+    Then play shows "You are in Gate Yard." 2 times
+    When play types "travel Loft"
+    And play says "there"
+    Then play shows "You: there"
+    And play shows "You are in Loft." 1 time
+
+  Scenario: A timed action reprints the room once
+    Given a docks session where a chant takes 20 ticks
+    When play joins the session as "harbormouse"
+    And another player holds rowan
+    And play types "chant"
+    Then play shows "chanting until tick" 1 time
+    When rowan waits
+    And play says "awake"
+    Then play shows "You: awake"
+    And play shows "chanting until tick" 1 time

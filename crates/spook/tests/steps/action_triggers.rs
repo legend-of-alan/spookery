@@ -126,7 +126,7 @@ fn rowan_and_wren_play(world: &mut World, rowan: String, wren: String) {
 
 #[then(expr = "Wren is refused because the gate is locked")]
 fn wren_is_refused(world: &mut World) {
-    assert_eq!(world.refusals, "wren NOT_IN_SPEC");
+    assert_eq!(world.refusals, "wren INELIGIBLE");
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(
         crate::support::read_position_text(&now, "rowan"),

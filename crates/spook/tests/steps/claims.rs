@@ -36,6 +36,12 @@ async fn a_player_holds_rowan(world: &mut World) {
     });
 }
 
+#[given(expr = "rowan looks and says {string}")]
+async fn rowan_looks_and_says(world: &mut World, text: String) {
+    host::send_actor_line(world, "rowan", "look", "\"kind\":\"view\"").await;
+    host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
+}
+
 #[when(expr = "the connection drops without release")]
 fn the_connection_drops(world: &mut World) {
     host::find_live_mut(world)
@@ -94,6 +100,21 @@ async fn it_holds_rowan_and_catches_up(world: &mut World) {
     let id = player.connection.send("look", json!({}));
     let looked = parse(&player.connection.wait_reply(&id).await);
     assert_eq!(looked["payload"]["kind"], "view", "{looked}");
+}
+
+#[then(expr = "the catch-up holds no view and no reply to rowan's own commands")]
+fn the_catch_up_holds_no_view_or_reply(world: &mut World) {
+    let missed = read_missed_messages(world, false);
+    assert!(
+        missed
+            .iter()
+            .any(|message| message["payload"]["kind"] == "round"),
+        "{missed:?}"
+    );
+    for message in &missed {
+        assert_ne!(message["payload"]["kind"], "view", "{missed:?}");
+        assert!(message.get("reply_to").is_none(), "{missed:?}");
+    }
 }
 
 /// The pick and the claim by token each name the round and tick the host was at then.

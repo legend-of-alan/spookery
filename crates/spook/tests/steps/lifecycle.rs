@@ -295,9 +295,9 @@ fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
         Ok(_) => {
             let output = commit_pair_round(&mut session);
             let refused = output.reports.iter().find_map(|report| match report {
-                roll::Report::Refused { actor_id, refusal } if actor_id == "rowan" => {
-                    Some(refusal.code)
-                }
+                roll::Report::Refused {
+                    actor_id, refusal, ..
+                } if actor_id == "rowan" => Some(refusal.code),
                 _ => None,
             });
             refused.unwrap_or_else(|| panic!("{line} was not refused"))

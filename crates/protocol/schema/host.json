@@ -574,12 +574,69 @@
           "items": {
             "type": "string"
           }
+        },
+        "shown": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShownText"
+          }
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RefusedVerb"
+          }
         }
       },
       "required": [
         "state_rev",
         "changed_keys",
         "rolls"
+      ]
+    },
+    "ShownText": {
+      "description": "One line a commit's rounds showed, and the claimed actors who got it. Part of\n`CommitPayload`, sent from the host to a GM client.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "recipients": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "recipients"
+      ]
+    },
+    "RefusedVerb": {
+      "description": "One queued verb a commit's rounds refused. Part of `CommitPayload`, sent from the host to\na GM client.",
+      "type": "object",
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "verb": {
+          "type": "string"
+        },
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "actor",
+        "verb",
+        "code"
       ]
     },
     "StatusPresence": {

@@ -58,6 +58,8 @@ pub struct World {
     pub round_index_after_travel: u64,
     /// The requests the model stub got, in order.
     pub model_posts: Vec<String>,
+    /// The observation of the model call a step read last.
+    pub last_observation: serde_json::Value,
     /// What the AI GM process printed to stdout.
     pub ai_gm_stdout: String,
     /// The directory the `spook ai-gm` child ran in, where it writes its `logs/`.

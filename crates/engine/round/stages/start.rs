@@ -1,9 +1,9 @@
 //! Start each action: gate it again, pay for it, and end it now or leave it pending.
 
 use crate::game::entity::component::{self, PendingAction};
-use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::pack_defs::entity;
 use crate::game::pack_defs::rule::Rule;
-use crate::intent::Intent;
+use crate::intent::{Intent, Source};
 use crate::rules::context::Context;
 use crate::rules::cost;
 use crate::rules::effect::{self, Effect};
@@ -245,19 +245,13 @@ pub(crate) fn land(
     Landing::Landed
 }
 
-/// Add the refusal to the ledger, and report it to the actor when that is a player.
+/// Add the refusal to the ledger, and report it when a player or the GM queued the intent.
 pub(crate) fn refuse(round: &mut round::Round<'_>, intent: &Intent, refusal: gate::Refusal) {
-    let is_pc = |id: &ActorId| {
-        let entity_id = entity::Id::Actor(id.clone());
-        (round
-            .world
-            .reader()
-            .get::<component::ControlType>(&entity_id))
-        .is_pc()
-    };
-    if let Some(actor_id) = intent.actor_id.as_ref().filter(|id| is_pc(id)) {
+    let actor_id = intent.actor_id.as_ref();
+    if let Some(actor_id) = actor_id.filter(|_| intent.source != Source::Engine) {
         round.ledger.reports.push(roll::Report::Refused {
             actor_id: actor_id.clone(),
+            verb_id: intent.verb_id.clone(),
             refusal: refusal.clone(),
         });
     }

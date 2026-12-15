@@ -269,6 +269,29 @@ fn harbormouses_might_is_40(world: &mut World) {
     });
 }
 
+#[given(expr = "a docks session where a chant takes 20 ticks")]
+fn a_chant_takes_20_ticks(world: &mut World) {
+    a_docks_session(world);
+    let pack = host::find_pack(world).to_path_buf();
+    add_verb(
+        &pack,
+        "  - id: chant\n    when:\n      verb: chant\n    cost:\n      ticks: 20\n    do: []\n",
+    );
+    match_save_to_pack(&pack);
+}
+
+#[when(expr = "another player holds rowan")]
+async fn another_player_holds_rowan(world: &mut World) {
+    let pack = host::find_pack(world).to_path_buf();
+    host::claim_actor(world, &pack, "rowan").await;
+}
+
+/// Rowan's wait plays one round, and Rowan reads its view.
+#[when(expr = "rowan waits")]
+async fn rowan_waits(world: &mut World) {
+    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"view\"").await;
+}
+
 #[given(expr = "a docks session where hp has no name")]
 fn hp_has_no_name(world: &mut World) {
     a_docks_session(world);

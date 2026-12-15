@@ -126,8 +126,7 @@ fn commit(
     let include_round = parse_args::<CommitArgs>(arguments)
         .map_err(|_| Reason::Schema)?
         .include_round;
-    let committed = !session.queued_intents().is_empty();
-    if committed && !include_round {
+    if !session.queued_intents().is_empty() && !include_round {
         return Err(Reason::NotInSpec);
     }
     let outputs = if include_round {
@@ -135,22 +134,11 @@ fn commit(
     } else {
         Vec::new()
     };
-    let (state_rev, changed_keys, journal_path) = match committed.then(|| &outputs[0]) {
-        Some(output) => {
-            let outcome = output
-                .commit
-                .as_ref()
-                .expect("a flush round writes the journal");
-            let journal_path = outcome.journal_path.as_deref();
-            (
-                outcome.state_rev,
-                output.changed_keys.as_slice(),
-                journal_path,
-            )
-        }
-        None => (session.world().state_rev, &[][..], None),
-    };
-    let payload = message_payload::build_committed(state_rev, changed_keys, journal_path, &outputs);
+    let payload = message_payload::build_committed(
+        session.world().state_rev,
+        &presence.actors_present,
+        &outputs,
+    );
     Ok(Reply {
         outputs,
         ..Reply::new(payload)

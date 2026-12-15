@@ -66,6 +66,7 @@ pub enum Report {
     },
     Refused {
         actor_id: ActorId,
+        verb_id: String,
         refusal: gate::Refusal,
     },
 }

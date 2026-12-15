@@ -106,7 +106,7 @@ impl Plain {
                 return;
             }
             _ if self.is_raw => message.to_text(),
-            _ => self.renderer.render(payload),
+            _ => self.renderer.render(message),
         };
         if !content.is_empty() {
             println!("{content}");

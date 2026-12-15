@@ -254,7 +254,9 @@ A shown text reaches each actor it names. An actor in another place does not
 see a text addressed to the place. An exit a flag reveals shows up for an actor
 once that actor carries the flag, and for everyone once the world does. A world
 flag can be set, and a rule that watches it fires once. Each viewer gets their
-own change summary. The GM sees every change. Tick counters stay with the GM. An
+own change summary. The GM sees every change. The GM also reads, in its commit
+reply, every line a commit showed players, with who got it, and every verb a
+player or the GM queued that the commit refused. Tick counters stay with the GM. An
 item change in a place is seen by the players there. A message is seen only by the people allowed to see it.
 Entering and leaving are seen by the players in the place left, the players in
 the place entered, and the mover. Another actor's busy status, items, or
@@ -264,8 +266,10 @@ rules.
 
 Tested in `features/rules/triggers.feature`,
 `features/rules/change_rules_fire_after_each_action.feature`,
-`features/rules/trigger_recipient_filter.feature`, and
-`features/rules/a_world_change_rule_runs_once.feature`.
+`features/rules/trigger_recipient_filter.feature`,
+`features/rules/a_world_change_rule_runs_once.feature`,
+`features/host/a_round_returns_its_output.feature`, and
+`features/host/a_commit_shows_the_gm_what_changed.feature`.
 
 ## Meters
 
@@ -426,8 +430,9 @@ one whose connection dropped. `ACTOR_MISMATCH` is a GM intent for a PC a player 
 is a message over 8 KiB, and the connection stays up. `SCHEMA` is a command the
 hello did not list. `NOT_IN_SPEC` is a full rule id used as a verb, an address
 that is not loopback, or a verb no rule matches, which is refused before the
-round so the turn is kept. `INELIGIBLE` is an NPC's habit in a round
-where an intent the GM queued for that NPC already landed. `NO_EXIT` is a missing exit.
+round so the turn is kept. `INELIGIBLE` is a verb whose rule's `if` does not
+hold, or an NPC's habit in a round where an intent the GM queued for that NPC
+already landed. `NO_EXIT` is a missing exit.
 `BUSY` is an intent from a busy actor.
 
 Check's codes for a broken pack are `SCHEMA`, `NOT_IN_SPEC`,
@@ -445,8 +450,9 @@ Tested in `features/rules/rules_live_with_their_scope.feature`,
 `features/loopback/only_loopback_binds.feature`,
 `features/replay/verify_names_a_malformed_record.feature`,
 `features/travel/travel_follows_the_map.feature`,
-`features/check/spook_check_explains_a_broken_pack.feature`, and
-`features/rules/rule_versions.feature`.
+`features/check/spook_check_explains_a_broken_pack.feature`,
+`features/rules/rule_versions.feature`, and
+`features/rules/a_failed_condition_says_the_player_cannot_do_it_now.feature`.
 
 ## Bounds
 

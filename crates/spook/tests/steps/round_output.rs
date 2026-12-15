@@ -1,5 +1,7 @@
 use spookery_engine::testing::{is_busy, replay_world};
+use spookery_engine::{component, entity};
 use std::fs;
+use std::path::Path;
 
 use cucumber::{given, then, when};
 use serde_json::Value;
@@ -99,6 +101,147 @@ async fn the_player_sends_a_verb(world: &mut World, actor_id: String) {
     host::write_actor_line(world, &actor_id, "wait");
 }
 
+/// Rowan stands in the gate yard beside Harbormouse, and `hail` shows a line to everyone
+/// there.
+#[given(
+    expr = "a docks session with a stub GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone"
+)]
+async fn start_docks_with_two_players_in_the_yard(world: &mut World) {
+    let pack = copy_pack("docks", "shown-twice");
+    support::append(
+        &pack.join("rules/verbs.yaml"),
+        "\n  - id: hail\n    when:\n      verb: hail\n    do:\n      - show:\n          to: here\n          text: A hail rings across the yard.\n",
+    );
+    edit_save(&pack, |now| {
+        (now.get_mut::<component::Position>(&entity::Id::Actor("rowan".into())))
+            .set("gate_yard")
+            .unwrap();
+    });
+    host::listen(world, &pack).await;
+    host::claim_gm(world).await;
+    host::claim_actor(world, &pack, "harbormouse").await;
+    host::claim_actor(world, &pack, "rowan").await;
+    world.pack = Some(pack);
+}
+
+/// Wren walks the stairs for two rounds while Briar, as her habit, whistles to her each round.
+#[given(
+    expr = "a docks session with a GM and wren claimed on a two-round walk while Briar whistles to her"
+)]
+async fn start_docks_with_wren_walking_and_briar_whistling(world: &mut World) {
+    let pack = copy_pack("docks", "fast-forward");
+    let briar_path = pack.join("cast/briar.md");
+    let briar = fs::read_to_string(&briar_path).unwrap_or_else(|err| panic!("read briar: {err}"));
+    let whistle = "rules:\n  - id: whistle\n    when: habit\n    do:\n      - show:\n          to: wren\n          text: Briar whistles.\n";
+    let next = briar.replacen("rules:\n", whistle, 1);
+    assert_ne!(briar, next, "the whistle was not added");
+    fs::write(&briar_path, next).unwrap_or_else(|err| panic!("write briar: {err}"));
+    support::match_save_to_pack(&pack);
+    start_two_round_walk(&pack);
+    host::listen(world, &pack).await;
+    host::claim_gm(world).await;
+    host::claim_actor(world, &pack, "wren").await;
+    world.pack = Some(pack);
+}
+
+/// Wren is two rounds into the stairs from the shop, so a commit fast-forwards to her arrival.
+pub(super) fn start_two_round_walk(pack: &Path) {
+    let defs = support::load_defs(pack);
+    edit_save(pack, |writer| {
+        let until_ticks = writer.world_time + 10;
+        start_walk(&defs, writer, "wren", until_ticks, "docks_shop", "stairs");
+    });
+}
+
+#[when(expr = "the GM queues {string} at {string} for {string}")]
+async fn the_gm_queues_a_verb_at(
+    world: &mut World,
+    verb_id: String,
+    target: String,
+    actor_id: String,
+) {
+    queue_verb(world, &actor_id, &verb_id, Some(&target)).await;
+}
+
+/// `recipient_ids` are the ids who got `text`, joined by `, `.
+#[then(expr = "the commit reply shows {string} once to {string}")]
+fn the_commit_reply_shows_a_line(world: &mut World, text: String, recipient_ids: String) {
+    let shown = read_shown(world, &text);
+    assert_eq!(shown, [recipient_ids], "{}", world.last_reply);
+}
+
+#[then(expr = "the commit reply shows {string} to {string} once for each round it played")]
+fn the_commit_reply_shows_a_line_each_round(world: &mut World, text: String, recipient_id: String) {
+    let round_count = host::read_messages(&world.last_reply)
+        .iter()
+        .filter(|message| message["payload"]["kind"] == "round")
+        .count();
+    assert!(round_count > 1, "not a fast-forward\n{}", world.last_reply);
+    let shown = read_shown(world, &text);
+    assert_eq!(
+        shown,
+        vec![recipient_id; round_count],
+        "{}",
+        world.last_reply
+    );
+}
+
+/// `refused` lists each refused verb as `actor verb CODE`, joined by `, `.
+#[then(expr = "the commit reply refuses {string}")]
+fn the_commit_reply_refuses(world: &mut World, refused: String) {
+    let payload = read_commit_payload(world);
+    assert_eq!(render_refused(&payload), refused, "{}", world.last_reply);
+}
+
+/// A commit reply's `refused` verbs, each as `actor verb CODE`, joined by `, `.
+pub(super) fn render_refused(payload: &Value) -> String {
+    let rows = payload["refused"].as_array().cloned().unwrap_or_default();
+    let field = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_string();
+    let listed: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{} {} {}",
+                field(row, "actor"),
+                field(row, "verb"),
+                field(row, "code")
+            )
+        })
+        .collect();
+    listed.join(", ")
+}
+
+#[then(expr = "the commit reply changes {string}")]
+fn the_commit_reply_changes(world: &mut World, key: String) {
+    let payload = read_commit_payload(world);
+    let keys = payload["changed_keys"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(
+        keys.iter()
+            .filter(|listed| listed.as_str() == Some(key.as_str()))
+            .count(),
+        1,
+        "{}",
+        world.last_reply
+    );
+}
+
+#[then(expr = "{string} and {string} each got {string} once")]
+async fn each_player_got_the_text_once(
+    world: &mut World,
+    first_id: String,
+    second_id: String,
+    text: String,
+) {
+    let line = format!("\"text\":\"{text}\"");
+    for actor_id in [first_id, second_id] {
+        let added = host::wait_actor_from(world, &actor_id, 0, &line).await;
+        assert_eq!(added.matches(&line).count(), 1, "{actor_id}\n{added}");
+    }
+}
+
 #[then(expr = "the commit reply lists one roll")]
 fn the_commit_reply_lists_one_roll(world: &mut World) {
     let payload = read_commit_payload(world);
@@ -183,4 +326,18 @@ async fn queue_verb(world: &mut World, actor: &str, verb_id: &str, place: Option
 
 fn read_commit_payload(world: &World) -> Value {
     host::read_reply(&world.last_reply)
+}
+
+/// The recipients of each `shown` line that reads `text`, joined by `, `.
+fn read_shown(world: &World, text: &str) -> Vec<String> {
+    let payload = read_commit_payload(world);
+    let rows = payload["shown"].as_array().cloned().unwrap_or_default();
+    rows.iter()
+        .filter(|row| row["text"] == text)
+        .map(|row| {
+            let recipient_ids = row["recipients"].as_array().cloned().unwrap_or_default();
+            let recipient_ids: Vec<&str> = recipient_ids.iter().filter_map(Value::as_str).collect();
+            recipient_ids.join(", ")
+        })
+        .collect()
 }

@@ -66,6 +66,14 @@ async fn start_docks_session_with_mira(world: &mut World, notes: Option<&str>) {
     world.pack = Some(pack);
 }
 
+#[given(expr = "a docks session with Harbormouse claimed beside Briar")]
+async fn a_docks_session_with_harbormouse_beside_briar(world: &mut World) {
+    let pack = copy_pack("docks", "ai-gm-commit");
+    host::listen(world, &pack).await;
+    host::claim_actor(world, &pack, "harbormouse").await;
+    world.pack = Some(pack);
+}
+
 #[given(expr = "a docks session with a claimed PC who has queued a verb")]
 async fn a_docks_session_with_a_queued_verb(world: &mut World) {
     let (pack, _) = super::ai_gm::queue_travel(world, "ai-gm-stuck").await;
@@ -124,6 +132,23 @@ fn a_model_that_queues_two_npcs(world: &mut World) {
     world.model.push(&[("say", &say)]);
 }
 
+#[given(expr = "a scripted model that ends the turn, then says a line")]
+fn a_model_that_ends_the_turn_then_says(world: &mut World) {
+    world.model.push(&[END_TURN]);
+    let say = format!(r#"{{"to":"session","text":"{NARRATION}"}}"#);
+    world.model.push(&[("say", &say)]);
+}
+
+#[given(
+    expr = "a scripted model that queues Briar's strike on Harbormouse and answers with no tool call"
+)]
+fn a_model_that_queues_a_strike_and_stops(world: &mut World) {
+    world.model.push(&[(
+        "queue",
+        r#"{"actor":"briar","verb":"strike","target":"harbormouse"}"#,
+    )]);
+}
+
 #[given(expr = "a scripted model that only ever calls perceive")]
 fn a_model_that_only_perceives(world: &mut World) {
     world.model.repeat(&[("perceive", r#"{"as":"rowan"}"#)]);
@@ -157,10 +182,27 @@ async fn say_as_player(world: &mut World, text: &str) {
 
 #[when(expr = "the player queues travel")]
 async fn the_player_queues_travel(world: &mut World) {
+    queue_as_player(world, "travel docks_street").await;
+}
+
+#[when(expr = "the player queues {string} for the AI GM")]
+async fn the_player_queues_for_the_ai_gm(world: &mut World, line: String) {
+    queue_as_player(world, &line).await;
+}
+
+/// Starts the AI GM, has the player queue `line`, and waits until the turn it started is done.
+async fn queue_as_player(world: &mut World, line: &str) {
     start_ai_gm_once(world).await;
     world.player_text_offset = host::read_player_text_offset(world);
-    host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
+    host::send_player_line(world, line, "\"kind\":\"queued\"").await;
     world.model.wait_past_script().await;
+}
+
+/// The player says `text`, and the model's call that shows it is read.
+#[when(expr = "the player then says {string}")]
+async fn the_player_then_says(world: &mut World, text: String) {
+    host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
+    world.last_observation = wait_observation_with(world, &text).await;
 }
 
 #[when(expr = "the GM's turn runs")]
@@ -181,6 +223,56 @@ async fn the_session_stays_quiet(world: &mut World) {
 fn read_last_results(world: &World) -> Vec<String> {
     let calls = world.model.calls();
     read_tool_results(calls.last().expect("a model call"))
+}
+
+#[then(expr = "the end_turn result shows {string} to {string}")]
+fn the_end_turn_result_shows(world: &mut World, text: String, recipient_id: String) {
+    let results = read_last_results(world);
+    let committed = results
+        .iter()
+        .filter_map(|result| serde_json::from_str::<Value>(result).ok())
+        .find(|result| result["kind"] == "committed")
+        .unwrap_or_else(|| panic!("no end_turn result\n{results:?}"));
+    let shown = serde_json::json!([{ "text": text, "recipients": [recipient_id] }]);
+    assert_eq!(committed["shown"], shown, "{committed}");
+}
+
+#[then(expr = "the round has committed")]
+async fn the_round_has_committed(world: &mut World) {
+    host::wait_rounds_to_view(world, world.player_text_offset).await;
+}
+
+#[then(expr = "that observation holds no last_commit")]
+fn that_observation_holds_no_last_commit(world: &mut World) {
+    let observation = &world.last_observation;
+    assert!(observation.get("last_commit").is_none(), "{observation}");
+}
+
+#[then(expr = "that observation's last_commit refuses {string}")]
+fn that_observation_refuses(world: &mut World, refused: String) {
+    let observation = &world.last_observation;
+    let listed = super::round_output::render_refused(&observation["last_commit"]);
+    assert_eq!(listed, refused, "{observation}");
+}
+
+/// The observation of the first model call whose new player lines hold `text`.
+async fn wait_observation_with(world: &World, text: &str) -> Value {
+    wait::until(&format!("a model call that shows {text}"), async || {
+        let calls = world.model.calls();
+        let observation = calls.iter().find_map(|call| {
+            let observation = call.iter().find_map(|message| match message {
+                model::Message::User { content } => serde_json::from_str::<Value>(content).ok(),
+                _ => None,
+            })?;
+            let lines = observation["new_player_lines"].as_array()?;
+            lines
+                .iter()
+                .any(|line| line["text"] == text)
+                .then_some(observation)
+        });
+        observation.ok_or_else(|| format!("{calls:?}"))
+    })
+    .await
 }
 
 #[then(expr = "every model call carries the pack's gm_notes {string}")]

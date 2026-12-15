@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use crate::protocol::{
-    self, ChangeValue, ChangeView, CommandView, CommitPayload, ExitView, HostPayload, HostStatus,
-    ItemStack, MeterView, NoteView, Outcome, PlaceView, Roll, Speaker, Speech,
+    self, ChangeValue, ChangeView, CommandView, CommitPayload, ExitView, HostMessage, HostPayload,
+    HostStatus, ItemStack, MeterView, NoteView, Outcome, PlaceView, RefusedVerb, Roll, Speaker,
+    Speech,
 };
 
 /// The PC picker's heading.
@@ -115,12 +116,15 @@ fn render_scrollback(scrollback: &[Speech]) -> String {
     )
 }
 
-/// Turns the messages of one session into readable text for the plain surface, and owns the
-/// blank line that both the plain surface and the window put between a claim's scrollback and
-/// the first live text.
+/// Turns the messages of one session into readable text for the plain surface. It owns two
+/// rules both the plain surface and the window follow: the blank line between a claim's
+/// scrollback and the first live text, and when a view prints.
 #[derive(Default)]
 pub struct Renderer {
     is_separator_due: bool,
+    /// The place and busy text of the last view, to tell when a view is news.
+    last_place_id: String,
+    last_busy: String,
 }
 
 impl Renderer {
@@ -128,14 +132,30 @@ impl Renderer {
         Self::default()
     }
 
-    /// Text for this payload. Empty means print nothing.
+    /// Text for this message. Empty means print nothing.
     /// A leading newline is the blank line between the scrollback and the first live text.
-    pub fn render(&mut self, payload: &HostPayload) -> String {
-        let text = render(payload);
+    pub fn render(&mut self, message: &HostMessage) -> String {
+        let payload = &message.payload;
+        let text = match payload {
+            HostPayload::View(view) if !self.record_view(view, message.reply_to.is_some()) => {
+                String::new()
+            }
+            _ => render(payload),
+        };
         if self.take_scrollback_separator(payload, !text.is_empty()) {
             return format!("\n{text}");
         }
         text
+    }
+
+    /// Whether this view prints: its place or busy text differs from the last view's, or it
+    /// answers the player's own command. Records its place and busy text either way.
+    pub(crate) fn record_view(&mut self, view: &protocol::View, answers_own_command: bool) -> bool {
+        let is_new_place = view.position.place_id != self.last_place_id;
+        let is_new_busy = view.busy != self.last_busy;
+        self.last_place_id.clone_from(&view.position.place_id);
+        self.last_busy.clone_from(&view.busy);
+        is_new_place || is_new_busy || answers_own_command
     }
 
     /// Whether a blank line goes before this payload's text: true once, for the first payload that
@@ -444,8 +464,8 @@ pub fn render_status(status: &HostStatus) -> String {
     format!("{claimed}\n{queued}")
 }
 
-/// What a commit changed, then each roll and dice line. The reply is the one place a GM sees
-/// this commit's rolls.
+/// What a commit changed, then each roll and dice line, each line it showed and each verb it
+/// refused. The reply is the one place a GM sees this commit's rolls, lines and refusals.
 fn render_commit(commit: &CommitPayload) -> String {
     let mut lines = vec![if commit.changed_keys.is_empty() {
         "Nothing changed.".to_string()
@@ -454,7 +474,30 @@ fn render_commit(commit: &CommitPayload) -> String {
     }];
     lines.extend(commit.rolls.iter().map(render_roll));
     lines.extend(commit.dice.iter().map(|line| format!("dice {line}")));
+    lines.extend(commit.shown.iter().map(|shown| {
+        let names: Vec<String> = shown.recipient_ids.iter().map(|id| humanize(id)).collect();
+        format!("Shown to {}: {}", names.join(", "), shown.text)
+    }));
+    lines.extend(commit.refused.iter().map(render_refused_verb));
     lines.join("\n")
+}
+
+/// `Refused: Harbormouse strike, NOT_IN_SPEC`, with the detail after another comma.
+fn render_refused_verb(refused: &RefusedVerb) -> String {
+    let RefusedVerb {
+        actor_id,
+        verb_id,
+        refusal,
+    } = refused;
+    let mut line = format!(
+        "Refused: {} {verb_id}, {}",
+        humanize(actor_id),
+        refusal.code.as_str()
+    );
+    if let Some(detail) = &refusal.detail {
+        line.push_str(&format!(", {detail}"));
+    }
+    line
 }
 
 /// What a refusal prints on stderr: the code in raw mode, the sentence in text mode.

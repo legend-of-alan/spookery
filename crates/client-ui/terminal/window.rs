@@ -201,8 +201,6 @@ struct Screen {
     tab_box: TabBox,
     /// The last `help` reply as text, shown in a popup until Esc.
     help_text: Option<String>,
-    /// The place whose name and prose the transcript showed last.
-    last_place_id: String,
     input_line: InputLine,
 }
 
@@ -242,7 +240,6 @@ impl Screen {
             transcript: Transcript::default(),
             tab_box: TabBox::new(),
             help_text: None,
-            last_place_id: String::new(),
             input_line: InputLine::default(),
         }
     }
@@ -292,14 +289,11 @@ impl Screen {
                 self.transcript.push_round_divider(divider);
             }
             HostPayload::View(view) => {
-                let is_new_place = view.position.place_id != self.last_place_id;
-                if is_new_place {
-                    self.last_place_id = view.position.place_id.clone();
-                }
-                if is_new_place || answers_own_command {
+                if self.renderer.record_view(view, answers_own_command) {
                     self.push_place(view);
                 }
             }
+            HostPayload::Say(_) if answers_own_command => {}
             HostPayload::Say(speech) => {
                 let line = self.render_speech(speech);
                 self.transcript.push(line);
@@ -880,6 +874,20 @@ mod tests {
         let mut screen = Screen::new(true);
         let (view, _) = replay_until(&mut screen, "release");
         assert_screen("refused", &mut screen, view.as_ref());
+    }
+
+    /// A unit test, since the window draws to a terminal buffer no scenario reads.
+    #[test]
+    fn a_say_reply_to_the_players_own_command_adds_no_second_line() {
+        let mut screen = Screen::new(true);
+        let (view, commands) = replay_until(&mut screen, "release");
+        type_text(&mut screen, "say good night", &commands);
+        press(&mut screen, KeyCode::Enter, &commands);
+        let reply = r#"{"seq":90,"reply_to":"c9","payload":{"kind":"say","from":"player:rowan","to":"session","text":"good night"}}"#;
+        screen.show(&serde_json::from_str(reply).unwrap());
+        let transcript_rect = |areas: &ScreenAreas| Some(areas.transcript_rect);
+        let transcript = render_region_text(&mut screen, Some(&view.unwrap()), transcript_rect);
+        assert_eq!(transcript.matches("good night").count(), 1, "{transcript}");
     }
 
     #[test]

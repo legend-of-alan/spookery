@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use crate::model;
 use crate::protocol::{
-    Audience, HostMessage, HostPayload, HostStatus, MenuRow, PackSummary, QueuedVerb, Speaker,
-    Speech,
+    Audience, CommitPayload, HostMessage, HostPayload, HostStatus, MenuRow, PackSummary,
+    QueuedVerb, Speaker, Speech,
 };
 use crate::turn::Turn;
 
@@ -22,14 +22,14 @@ You are the game master. You can't change the game state. Only the engine change
 
 Your goal is to keep the players engaged and fairly challenged. Don't help them or make things easier unless they seem stuck with no way forward. Make the world feel alive and a little unpredictable: NPCs have their own aims and act on them, and small surprises happen. Keep it believable, never chaotic.
 
-Each turn starts with the game state as JSON: the verbs on offer, recent lines, what players just said, the verbs queued so far, what started the turn, and who is present.
+Each turn starts with the game state as JSON: the verbs on offer, recent lines, what players just said, the verbs queued so far, the lines the last round showed and the verbs it refused, what started the turn, and who is present.
 
 - Look through the eyes of a player's character or an NPC before you describe their surroundings, and act on what you see.
 - Narrate, and speak for NPCs. You can't move or speak for a player's character, so don't narrate their thoughts, words, or actions either. Describe only what they actually did.
-- Propose verbs for NPCs from the verbs on offer. A refused verb did not happen.
+- Propose verbs for NPCs from the verbs on offer. A refused verb did not happen: narrate its reason in the world, never as a success.
 - When every player present has a verb queued, end the turn. If someone hasn't queued one yet, wait for them.
 - Narrate what the rolls say happened. A failed roll costs something or complicates things. It never leaves the story stuck.
-- Add mood and description, but never invent people, items, exits, or outcomes the engine didn't give you, and never contradict the game state or the story so far.
+- Add mood and description, but never invent people, items, exits, or outcomes the engine didn't give you, and never contradict the game state, the lines players were shown, or the story so far. Build on shown lines instead of repeating them.
 - Narrate only what an NPC says or visibly does, never what it thinks or plans.
 - End your narration on the situation in front of the players, so they know it's their move.
 - When you are done, answer with no tool calls.";
@@ -50,6 +50,9 @@ pub(crate) struct ClientState {
     tape_lines: Vec<TapeLine>,
     /// The world time, as of the last status or round read.
     pub(crate) world_time_ticks: u64,
+    /// The last `committed` reply read, until the model reads it in a tool result or an
+    /// observation.
+    pub(crate) last_commit: Option<CommitPayload>,
 }
 
 impl ClientState {
@@ -66,7 +69,8 @@ impl ClientState {
     /// Records what one host message shows about the game: a player's speech starts a turn,
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
     /// a queued verb joins the queued verbs and starts a turn, a round empties them and moves
-    /// the world time, and presence names the actors present.
+    /// the world time, a commit reply becomes `last_commit`, and presence names the actors
+    /// present.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
@@ -96,6 +100,7 @@ impl ClientState {
                 self.queued_verbs.clear();
                 self.causes.retain(|cause| *cause != TurnCause::QueuedVerb);
             }
+            HostPayload::Committed(commit) => self.last_commit = Some(commit.clone()),
             HostPayload::Presence { actors_present } => {
                 self.actors_present = actors_present.clone();
             }
@@ -112,8 +117,9 @@ impl ClientState {
     }
 
     /// The next turn and its cause, when a turn cause waits: it opens with the system message,
-    /// then the observation, which shows the new player lines. Those then join `tape_lines`, and
-    /// a speech the model has now read starts no turn.
+    /// then the observation, which shows the new player lines and `last_commit`. Those lines then
+    /// join `tape_lines`, `last_commit` is taken, and a speech the model has now read starts no
+    /// turn.
     pub(crate) fn start_turn(&mut self) -> Option<(TurnCause, Turn)> {
         let cause = self.causes.pop_front()?;
         let prompt = serde_json::to_string(&Observation {
@@ -121,6 +127,7 @@ impl ClientState {
             tape_lines: &self.tape_lines,
             new_player_lines: &self.new_player_lines,
             queued_verbs: &self.queued_verbs,
+            last_commit: self.last_commit.take().as_ref(),
             cause: &cause,
             actors_present: &self.actors_present,
         })
@@ -188,14 +195,16 @@ fn push_recent(tape_lines: &mut Vec<TapeLine>, line: TapeLine) {
 }
 
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
-/// every model call: the menu, the recent tape, the new player lines, the queued verbs, what
-/// started the turn and the actors present.
+/// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
+/// last commit reply the model has not read, what started the turn and the actors present.
 #[derive(Serialize)]
 struct Observation<'a> {
     menu: &'a [MenuRow],
     tape_lines: &'a [TapeLine],
     new_player_lines: &'a [TapeLine],
     queued_verbs: &'a [QueuedVerb],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_commit: Option<&'a CommitPayload>,
     cause: &'a TurnCause,
     actors_present: &'a [String],
 }

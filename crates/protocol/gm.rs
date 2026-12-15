@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{HostMessage, Outcome};
+use crate::{HostMessage, Outcome, Refusal};
 
 /// Deserialize a tool's arguments. `None` is `{}`; the argument types decide what is required.
 pub fn parse_args<T: DeserializeOwned>(
@@ -123,6 +123,29 @@ pub struct QueuedVerb {
     pub verb_id: String,
 }
 
+/// One line a commit's rounds showed, and the claimed actors who got it. Part of
+/// `CommitPayload`, sent from the host to a GM client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ShownText {
+    pub text: String,
+    #[serde(rename = "recipients")]
+    pub recipient_ids: Vec<String>,
+}
+
+/// One queued verb a commit's rounds refused. Part of `CommitPayload`, sent from the host to
+/// a GM client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RefusedVerb {
+    #[serde(rename = "actor")]
+    pub actor_id: String,
+    #[serde(rename = "verb")]
+    pub verb_id: String,
+    #[serde(flatten)]
+    pub refusal: Refusal,
+}
+
 /// The payload of the GM's `committed` reply, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -133,6 +156,10 @@ pub struct CommitPayload {
     pub rolls: Vec<Roll>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dice: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown: Vec<ShownText>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<RefusedVerb>,
 }
 
 /// One roll in `CommitPayload`, sent from the host to a GM client. Its dice are in the

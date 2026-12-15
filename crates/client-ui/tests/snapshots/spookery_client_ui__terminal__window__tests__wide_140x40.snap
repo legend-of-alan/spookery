@@ -11,9 +11,8 @@ expression: shown
 │▌ Docks Shop                                                          ││stairs (locked) — 2 ticks       ││Rest: 3/5               ━━━━────│
 │The shop faces the water. Tins sit in a row. Oil is on the shelf.     ││Nearby                          ││Vigor: 1/110            ────────│
 │› say evening                                                         ││Docks Street → Gate Yard        ││The world                       │
-│You: evening                                                          ││Items here                      ││Tide: 3/10              ━━──────│
-│GM: good evening                                                      ││Lamp oil: 3                     ││                                │
-│› exert                                                               ││                                ││                                │
+│GM: good evening                                                      ││Items here                      ││Tide: 3/10              ━━──────│
+│› exert                                                               ││Lamp oil: 3                     ││                                │
 │Your action is queued.                                                ││                                ││                                │
 │── round 1 · tick 1085 ──                                             ││                                ││                                │
 │◆ Your roll succeeded.                                                ││                                ││                                │
@@ -25,6 +24,7 @@ expression: shown
 │The stair door is locked. [NO_EXIT]                                   ││                                ││                                │
 │› fly                                                                 ││                                ││                                │
 │That line is not valid. [SCHEMA]                                      ││                                ││                                │
+│                                                                      ││                                ││                                │
 │                                                                      ││                                ││                                │
 │                                                                      ││                                ││                                │
 │                                                                      ││                                ││                                │
