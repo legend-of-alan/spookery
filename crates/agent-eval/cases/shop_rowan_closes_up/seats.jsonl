@@ -1,0 +1,2 @@
+{"connection":"player:rowan","send":{"id":"r1","payload":{"kind":"claim","args":{"actor":"rowan"}}}}
+{"connection":"player:rowan","send":{"id":"r2","payload":{"kind":"say","args":{"to":"session","text":"I start closing up the shop."}}}}

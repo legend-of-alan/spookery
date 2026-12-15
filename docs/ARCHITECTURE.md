@@ -29,6 +29,7 @@ crates/
   engine/              spookery-engine: world model, rules, rounds, and journal
   agent/               spookery-agent: the reusable GM brain: connection, model, context (the observation), tool, turn and task (the turn graph)
   agent-eval/          spookery-agent-eval: the agent eval harness: case (the case folder) and trial (one pass of a case on its own host)
+    cases/             the shipped cases on the docks pack, listed in its README.md
   client-net/          spookery-client-net: ws, the WebSocket connection to the game port
   client-ui/           spookery-client-ui: player and gm (the human clients), terminal (plain lines or the play window), text
   model/               spookery-model: http_model (the HTTP client the AI GM runs on) and chat_completions (the request and reply it speaks)

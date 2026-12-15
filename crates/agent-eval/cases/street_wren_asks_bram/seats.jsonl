@@ -1,0 +1,2 @@
+{"connection":"player:wren","send":{"id":"w1","payload":{"kind":"claim","args":{"actor":"wren"}}}}
+{"connection":"player:wren","send":{"id":"w2","payload":{"kind":"say","args":{"to":{"actor":"bram"},"text":"Anything on the night watch, Bram?"}}}}

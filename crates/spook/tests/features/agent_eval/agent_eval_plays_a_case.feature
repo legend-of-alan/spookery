@@ -5,7 +5,7 @@ Feature: spook agent-eval plays a frozen case through the model GM
     And a model that says a line and then ends its turn, in each of 2 trials
     When the operator runs agent-eval on the case with 2 trials
     Then the command exits 0
-    And agent-eval printed and kept 2 trials, each done
+    And agent-eval printed and kept 2 trials of each case, each done
     And each trial's transcript holds Rowan's speech, the GM's say and the host's reply to it
     And the case and its pack are byte for byte as they were
     And agent-eval's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial
@@ -15,7 +15,7 @@ Feature: spook agent-eval plays a frozen case through the model GM
     And a model that never answers
     When the operator runs agent-eval on the case with 1 trial and a 5 second timeout
     Then the command exits 0
-    And agent-eval printed and kept 1 trial, each timed_out
+    And agent-eval printed and kept 1 trial of each case, each timed_out
     And the model was asked once, and the trial's transcript holds Rowan's speech and no GM say
 
   Scenario Outline: A broken case exits 1 naming what is wrong and where
