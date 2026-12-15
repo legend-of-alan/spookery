@@ -186,8 +186,8 @@ async fn play_shows_the_door_note_once_as_a_sentence(world: &mut World) {
     assert!(!stdout.contains("note "), "{stdout}");
 }
 
-#[then(expr = "the round's update shows the door note only under Notes")]
-async fn the_rounds_update_shows_the_door_note_only_under_notes(world: &mut World) {
+#[then(expr = "the next view shows the door note only under Notes")]
+async fn the_next_view_shows_the_door_note_only_under_notes(world: &mut World) {
     let note = "Back at dusk. Oil on the shelf.";
     wait_play_until(
         world,

@@ -132,13 +132,6 @@ fn a_model_that_queues_two_npcs(world: &mut World) {
     world.model.push(&[("say", &say)]);
 }
 
-#[given(expr = "a scripted model that ends the turn, then says a line")]
-fn a_model_that_ends_the_turn_then_says(world: &mut World) {
-    world.model.push(&[END_TURN]);
-    let say = format!(r#"{{"to":"session","text":"{NARRATION}"}}"#);
-    world.model.push(&[("say", &say)]);
-}
-
 #[given(
     expr = "a scripted model that queues Briar's strike on Harbormouse and answers with no tool call"
 )]
@@ -237,11 +230,6 @@ fn the_end_turn_result_shows(world: &mut World, text: String, recipient_id: Stri
     assert_eq!(committed["shown"], shown, "{committed}");
 }
 
-#[then(expr = "the round has committed")]
-async fn the_round_has_committed(world: &mut World) {
-    host::wait_rounds_to_view(world, world.player_text_offset).await;
-}
-
 #[then(expr = "that observation holds no last_commit")]
 fn that_observation_holds_no_last_commit(world: &mut World) {
     let observation = &world.last_observation;
@@ -251,7 +239,7 @@ fn that_observation_holds_no_last_commit(world: &mut World) {
 #[then(expr = "that observation's last_commit refuses {string}")]
 fn that_observation_refuses(world: &mut World, refused: String) {
     let observation = &world.last_observation;
-    let listed = super::round_output::render_refused(&observation["last_commit"]);
+    let listed = super::round_output::list_refused_verbs(&observation["last_commit"]);
     assert_eq!(listed, refused, "{observation}");
 }
 

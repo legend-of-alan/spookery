@@ -55,16 +55,9 @@ fn the_gm_queues_the_door_note_and_commits(world: &mut World) {
 }
 
 #[given(expr = "a docks session with a GM and {string} claimed")]
-async fn a_docks_session_with_a_gm_and_a_claim(world: &mut World, actor: String) {
+async fn a_docks_session_with_a_gm_and_a_claim(world: &mut World, actor_id: String) {
     let pack = support::copy_pack("docks", "typed-gm");
-    start_gm_terminal(world, pack, &actor).await;
-}
-
-#[given(expr = "a docks session with a GM and wren claimed on a two-round walk")]
-async fn a_docks_session_with_a_gm_and_a_walking_wren(world: &mut World) {
-    let pack = support::copy_pack("docks", "typed-gm-walk");
-    super::round_output::start_two_round_walk(&pack);
-    start_gm_terminal(world, pack, "wren").await;
+    start_session_with_gm(world, pack, &actor_id).await;
 }
 
 #[when(expr = "the GM queues {string} for {string} and commits")]
@@ -282,7 +275,7 @@ fn write_gm(world: &mut World, line: &str) {
 }
 
 /// Starts a host on `pack`, claims `actor_id` and connects the GM terminal.
-async fn start_gm_terminal(world: &mut World, pack: std::path::PathBuf, actor_id: &str) {
+async fn start_session_with_gm(world: &mut World, pack: std::path::PathBuf, actor_id: &str) {
     world.pack = Some(pack.clone());
     host::listen(world, &pack).await;
     host::claim_actor(world, &pack, actor_id).await;

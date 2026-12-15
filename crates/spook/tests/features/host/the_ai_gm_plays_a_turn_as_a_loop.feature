@@ -51,19 +51,19 @@ Feature: The AI GM plays a turn as a loop
     When the player says "evening" in the shop
     Then every model call carries the pack's gm_notes "Keep it grim."
 
-  Scenario: The GM reads what its own commit showed in the end_turn result
+  Scenario: The GM reads what its own commit showed once, in the end_turn result
     Given a docks session with Harbormouse claimed beside Briar
-    And a scripted model that ends the turn, then says a line
+    And a scripted model that ends the turn, then says the roll lands
     When the player queues "ask briar" for the AI GM
     Then the end_turn result shows "Briar steps aside." to "harbormouse"
     When the player then says "thanks"
     Then that observation holds no last_commit
 
-  Scenario: The GM reads a turn-end commit in its next observation
+  Scenario: The GM reads a turn-end commit once, in its next observation
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that queues Briar's strike on Harbormouse and answers with no tool call
     When the player queues "travel wheel_shed" for the AI GM
-    Then the round has committed
+    Then one round is committed
     When the player then says "thanks"
     Then that observation's last_commit refuses "briar strike NOT_IN_SPEC"
     When the player then says "again"

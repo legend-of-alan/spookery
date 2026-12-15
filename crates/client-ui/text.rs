@@ -116,15 +116,16 @@ fn render_scrollback(scrollback: &[Speech]) -> String {
     )
 }
 
-/// Turns the messages of one session into readable text for the plain surface. It owns two
-/// rules both the plain surface and the window follow: the blank line between a claim's
+/// Turns the messages of one session into readable text for the plain surface. It decides two
+/// things for both the plain surface and the window: the blank line between a claim's
 /// scrollback and the first live text, and when a view prints.
 #[derive(Default)]
 pub struct Renderer {
     is_separator_due: bool,
-    /// The place and busy text of the last view, to tell when a view is news.
+    /// The place of the last view, to tell when a view is news.
     last_place_id: String,
-    last_busy: String,
+    /// The busy text of the last view, to tell when a view is news.
+    last_busy_text: String,
 }
 
 impl Renderer {
@@ -137,7 +138,7 @@ impl Renderer {
     pub fn render(&mut self, message: &HostMessage) -> String {
         let payload = &message.payload;
         let text = match payload {
-            HostPayload::View(view) if !self.record_view(view, message.reply_to.is_some()) => {
+            HostPayload::View(view) if !self.take_view_print(view, message.reply_to.is_some()) => {
                 String::new()
             }
             _ => render(payload),
@@ -150,17 +151,21 @@ impl Renderer {
 
     /// Whether this view prints: its place or busy text differs from the last view's, or it
     /// answers the player's own command. Records its place and busy text either way.
-    pub(crate) fn record_view(&mut self, view: &protocol::View, answers_own_command: bool) -> bool {
+    pub(crate) fn take_view_print(
+        &mut self,
+        view: &protocol::View,
+        answers_own_command: bool,
+    ) -> bool {
         let is_new_place = view.position.place_id != self.last_place_id;
-        let is_new_busy = view.busy != self.last_busy;
+        let is_new_busy_text = view.busy != self.last_busy_text;
         self.last_place_id.clone_from(&view.position.place_id);
-        self.last_busy.clone_from(&view.busy);
-        is_new_place || is_new_busy || answers_own_command
+        self.last_busy_text.clone_from(&view.busy);
+        is_new_place || is_new_busy_text || answers_own_command
     }
 
     /// Whether a blank line goes before this payload's text: true once, for the first payload that
     /// shows text after a claim that carried scrollback. `has_text` says whether this payload
-    /// shows any.
+    /// shows any. A claim also forgets the last view, so the view after it prints.
     pub(crate) fn take_scrollback_separator(
         &mut self,
         payload: &HostPayload,
@@ -168,6 +173,8 @@ impl Renderer {
     ) -> bool {
         if let HostPayload::Claimed { scrollback, .. } = payload {
             self.is_separator_due = !scrollback.is_empty();
+            self.last_place_id.clear();
+            self.last_busy_text.clear();
             return false;
         }
         has_text && std::mem::take(&mut self.is_separator_due)

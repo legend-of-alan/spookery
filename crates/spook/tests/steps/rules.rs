@@ -26,12 +26,12 @@ pub(crate) fn split_line(line: &str) -> (&str, Option<&str>) {
 #[given(expr = "a docks session where the yard's pry needs a world flag nobody set")]
 fn the_yards_pry_needs_an_unset_flag(world: &mut World) {
     let pack = copy_pack("docks", "failed-condition");
-    let path = pack.join("world/places/gate_yard.md");
-    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read yard: {err}"));
+    let yard_path = pack.join("world/places/gate_yard.md");
+    let text = fs::read_to_string(&yard_path).unwrap_or_else(|err| panic!("read yard: {err}"));
     let pry = "rules:\n  - id: pry\n    when: { verb: pry }\n    if:\n      - flag: { of: world, id: crowbar_found, is: true }\n    do: []\n";
     let next = text.replacen("rules:\n", pry, 1);
     assert_ne!(text, next, "pry was not added");
-    fs::write(&path, next).unwrap_or_else(|err| panic!("write yard: {err}"));
+    fs::write(&yard_path, next).unwrap_or_else(|err| panic!("write yard: {err}"));
     edit_save(&pack, |_| {});
     world.pack = Some(pack);
 }

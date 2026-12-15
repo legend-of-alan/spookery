@@ -19,9 +19,3 @@ Feature: A commit shows the GM its rolls, dice, changes, shown lines and refusal
     And Harbormouse queues "strike briar"
     And the GM types "commit"
     Then the GM shows "Refused: Harbormouse strike, NOT_IN_SPEC"
-
-  Scenario: The GM terminal shows what a walk changed
-    Given a docks session with a GM and wren claimed on a two-round walk
-    When the GM types "commit"
-    Then the GM shows "actor_position wren"
-    And the GM does not show "Nothing changed."

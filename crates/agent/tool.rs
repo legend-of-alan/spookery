@@ -16,7 +16,7 @@ use crate::{Agent, Connection, Model, ToolCall};
 const PERCEIVE_BODY_CHARS: usize = 800;
 
 /// The tools that send the GM command of the same name.
-const COMMAND_TOOLS: [&str; 3] = ["perceive", "say", "queue"];
+const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
 
 /// The tool the agent answers with `commit`.
 const END_TURN: &str = "end_turn";
@@ -32,7 +32,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         })
     };
     let args = |type_id: &str| &schema["$defs"][type_id];
-    let [perceive, say, queue] = COMMAND_TOOLS;
+    let [perceive, say, queue] = HOST_COMMAND_IDS;
     json!([
         tool(
             perceive,
@@ -69,12 +69,12 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
         text => serde_json::from_str(text).ok().filter(Value::is_object),
     };
     let payload = match (tool_call.tool_id.as_str(), args) {
-        (tool_id, Some(args)) if COMMAND_TOOLS.contains(&tool_id) => {
+        (tool_id, Some(args)) if HOST_COMMAND_IDS.contains(&tool_id) => {
             agent.send_command(tool_id, args).await?
         }
         (END_TURN, Some(_)) => match agent.commit_queued_verbs().await? {
             Some(payload) => {
-                agent.state().last_commit = None;
+                agent.state().mark_commit_read();
                 payload
             }
             None => return Ok("nothing is queued, so there is no round to commit".into()),

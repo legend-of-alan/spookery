@@ -92,7 +92,7 @@ pub(super) fn build_committed(
     actors_present: &[ActorId],
     outputs: &[engine::round::Output],
 ) -> HostPayload {
-    let last_commit = outputs
+    let last_outcome = outputs
         .iter()
         .rev()
         .find_map(|output| output.commit.as_ref());
@@ -104,9 +104,9 @@ pub(super) fn build_committed(
     }
     let reports = outputs.iter().flat_map(|output| &output.reports);
     HostPayload::Committed(CommitPayload {
-        state_rev: last_commit.map_or(world_state_rev, |commit| commit.state_rev),
+        state_rev: last_outcome.map_or(world_state_rev, |outcome| outcome.state_rev),
         changed_keys,
-        journal_path: last_commit.and_then(|commit| commit.journal_path.clone()),
+        journal_path: last_outcome.and_then(|outcome| outcome.journal_path.clone()),
         rolls: list_rolls(reports.clone()).cloned().collect(),
         dice: (outputs.iter())
             .flat_map(|output| output.dice.iter().cloned())
@@ -122,20 +122,35 @@ pub(super) fn build_committed(
 /// order they were first shown.
 fn list_shown(texts: &[engine::RecipientText], actors_present: &[ActorId]) -> Vec<ShownText> {
     let mut shown: Vec<ShownText> = Vec::new();
-    for text in texts
-        .iter()
-        .filter(|text| actors_present.contains(&text.actor_id))
-    {
-        let recipient_id = text.actor_id.to_string();
-        match shown.iter_mut().find(|line| line.text == text.text) {
-            Some(line) => line.recipient_ids.push(recipient_id),
+    let claimed_texts =
+        (texts.iter()).filter(|recipient_text| actors_present.contains(&recipient_text.actor_id));
+    for recipient_text in claimed_texts {
+        let recipient_id = recipient_text.actor_id.to_string();
+        match (shown.iter_mut()).find(|shown_text| shown_text.text == recipient_text.text) {
+            Some(shown_text) if shown_text.recipient_ids.contains(&recipient_id) => {}
+            Some(shown_text) => shown_text.recipient_ids.push(recipient_id),
             None => shown.push(ShownText {
-                text: text.text.clone(),
+                text: recipient_text.text.clone(),
                 recipient_ids: vec![recipient_id],
             }),
         }
     }
     shown
+}
+
+/// The texts one round showed `viewer_id`, each once, in the order shown. These are the
+/// `text` messages that player gets, and `list_shown` lists the same lines for the GM.
+pub(super) fn list_viewer_texts(
+    texts: &[engine::RecipientText],
+    viewer_id: &ActorId,
+) -> Vec<String> {
+    let mut texts_for_viewer = Vec::new();
+    for engine::RecipientText { actor_id, text } in texts {
+        if actor_id == viewer_id && !texts_for_viewer.contains(text) {
+            texts_for_viewer.push(text.clone());
+        }
+    }
+    texts_for_viewer
 }
 
 fn build_refused_verb(report: &engine::roll::Report) -> Option<RefusedVerb> {

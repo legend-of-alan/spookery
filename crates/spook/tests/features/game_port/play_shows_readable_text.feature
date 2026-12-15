@@ -39,14 +39,14 @@ Feature: Play shows readable text
     When play joins the session with raw messages
     Then play shows the claim's view right after claimed
 
-  Scenario: A note shows once as a sentence after the claim and in the next round's update
+  Scenario: A note shows once as a sentence after the claim and in the next view
     Given a docks session
     When thirteen rounds pass
     And play joins the session on a free loopback address
     Then play shows the door note once as a sentence
     And play shows no protocol JSON
-    When play types "wait"
-    Then the round's update shows the door note only under Notes
+    When play types "look"
+    Then the next view shows the door note only under Notes
 
   Scenario: Rejoining shows earlier speech under one heading
     Given a docks session
@@ -113,7 +113,7 @@ Feature: Play shows readable text
     And play does not show "Briar's hp"
     And play does not show "the sealed name"
 
-  Scenario: A round does not reprint a room that did not change
+  Scenario: The room prints on arrival and on look, not after every round
     Given a docks session
     When play joins the session as "harbormouse"
     And play types "use Bitter tonic"

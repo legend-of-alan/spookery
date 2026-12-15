@@ -52,7 +52,7 @@ pub(crate) struct ClientState {
     pub(crate) world_time_ticks: u64,
     /// The last `committed` reply read, until the model reads it in a tool result or an
     /// observation.
-    pub(crate) last_commit: Option<CommitPayload>,
+    last_commit: Option<CommitPayload>,
 }
 
 impl ClientState {
@@ -106,6 +106,12 @@ impl ClientState {
             }
             _ => {}
         }
+    }
+
+    /// Drops `last_commit` once the model read it in an `end_turn` result, so no observation
+    /// repeats it.
+    pub(crate) fn mark_commit_read(&mut self) {
+        self.last_commit = None;
     }
 
     /// Adds the queued-verb turn cause with `push` when a verb is queued and no queued-verb
