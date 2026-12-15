@@ -595,7 +595,7 @@
       ]
     },
     "ShownText": {
-      "description": "One line a commit's rounds showed, and the claimed actors who got it. Part of\n`CommitPayload`, sent from the host to a GM client.",
+      "description": "One text a commit's rounds showed, and the claimed actors who got it. Part of\n`CommitPayload`, sent from the host to a GM client.",
       "type": "object",
       "properties": {
         "text": {
