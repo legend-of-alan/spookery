@@ -97,7 +97,7 @@ fn show(message: &HostMessage, raw: bool) -> bool {
         HostPayload::Refused(refusal) => eprint_line(&text::render_refusal(refusal, raw)),
         HostPayload::Released => return true,
         payload if !raw => {
-            let shown = text::render_gm(payload);
+            let shown = text::gm::render(payload);
             if !shown.is_empty() {
                 print_line(&shown);
             }

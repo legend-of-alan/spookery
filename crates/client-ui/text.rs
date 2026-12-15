@@ -1,66 +1,12 @@
-//! Readable text for player and GM messages, the picker, and the status and commit replies.
-
-use std::collections::BTreeMap;
+//! Readable text for player messages, and the pieces the GM text and the window share.
 
 use crate::protocol::{
-    self, ChangeValue, ChangeView, CommandView, CommitPayload, ExitView, HostMessage, HostPayload,
-    HostStatus, ItemStack, MeterView, NoteView, Outcome, PlaceView, RefusedVerb, Roll, ShownText,
-    Speaker, Speech,
+    self, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload, ItemStack,
+    MeterView, NoteView, Outcome, PlaceView, Speaker, Speech,
 };
 
-/// The PC picker's heading.
-pub(crate) const PC_PICKER_HEADING: &str = "Choose a character";
-
-/// The line under the picker when every PC is held.
-pub(crate) const PC_PICKER_NONE_OPEN: &str = "None is free.";
-
-/// One PC of the PC picker: its name as the hello gives it, and its id while nobody holds it.
-pub(crate) struct PcPickerRow {
-    pub(crate) name: String,
-    pub(crate) open_id: Option<String>,
-}
-
-impl PcPickerRow {
-    /// `Rowan`, or `Rowan (in use)` for a PC someone holds.
-    pub(crate) fn render_label(&self) -> String {
-        match self.open_id {
-            Some(_) => self.name.clone(),
-            None => format!("{} (in use)", self.name),
-        }
-    }
-}
-
-/// Every PC a hello lists, open and taken, sorted by label.
-pub(crate) fn build_pc_picker_rows(
-    open: &[String],
-    taken: &[String],
-    pc_names: &BTreeMap<String, String>,
-) -> Vec<PcPickerRow> {
-    let name = |id: &String| pc_names.get(id).cloned().unwrap_or_default();
-    let open = open.iter().map(|id| PcPickerRow {
-        name: name(id),
-        open_id: Some(id.clone()),
-    });
-    let taken = taken.iter().map(|id| PcPickerRow {
-        name: name(id),
-        open_id: None,
-    });
-    let mut rows: Vec<PcPickerRow> = open.chain(taken).collect();
-    rows.sort_by_key(PcPickerRow::render_label);
-    rows
-}
-
-/// The PC picker as the plain surface prints it: the heading, each row, and `None is free.` when every
-/// PC is held.
-pub(crate) fn render_pc_picker(rows: &[PcPickerRow]) -> String {
-    let labels: Vec<String> = rows.iter().map(PcPickerRow::render_label).collect();
-    let mut text = format!("{PC_PICKER_HEADING}:\n{}", labels.join("\n"));
-    if rows.iter().all(|row| row.open_id.is_none()) {
-        text.push('\n');
-        text.push_str(PC_PICKER_NONE_OPEN);
-    }
-    text
-}
+pub mod gm;
+pub(crate) mod pc_picker;
 
 /// Readable text for one player payload. Empty means print nothing.
 pub fn render(payload: &HostPayload) -> String {
@@ -450,70 +396,12 @@ pub(crate) fn humanize(id: &str) -> String {
     titled
 }
 
-pub fn render_status(status: &HostStatus) -> String {
-    let present = &status.presence.actors_present;
-    let claimed = if present.is_empty() {
-        "Claimed PCs: none".to_string()
-    } else {
-        let names = present
-            .iter()
-            .map(|id| humanize(id))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("Claimed PCs: {names}")
-    };
-    let queued = if status.queued.is_empty() {
-        "Queue: empty".to_string()
-    } else {
-        let lines = status
-            .queued
-            .iter()
-            .map(|row| format!("{}: {}", humanize(&row.actor_id), row.verb_id))
-            .collect::<Vec<_>>()
-            .join("\n");
-        format!("Queue:\n{lines}")
-    };
-    format!("{claimed}\n{queued}")
-}
-
-/// What a commit changed, then each roll and dice line, each text it showed and each verb it
-/// refused. The reply is the one place a GM sees this commit's rolls, texts and refusals.
-fn render_commit(commit: &CommitPayload) -> String {
-    let mut lines = vec![if commit.changed_keys.is_empty() {
-        "Nothing changed.".to_string()
-    } else {
-        format!("Changed:\n{}", commit.changed_keys.join("\n"))
-    }];
-    lines.extend(commit.rolls.iter().map(render_roll));
-    lines.extend(commit.dice.iter().map(|line| format!("dice {line}")));
-    lines.extend(commit.shown.iter().map(render_shown_text));
-    lines.extend(commit.refused.iter().map(render_refused_verb));
-    lines.join("\n")
-}
-
-/// `Shown to Harbormouse, Rowan: A hail rings across the yard.`
-fn render_shown_text(shown_text: &ShownText) -> String {
-    let recipients: Vec<String> = shown_text
-        .recipient_ids
-        .iter()
-        .map(|id| humanize(id))
-        .collect();
-    format!("Shown to {}: {}", recipients.join(", "), shown_text.text)
-}
-
-/// `Refused: Harbormouse strike, NOT_IN_SPEC`, with the detail after another comma.
-fn render_refused_verb(refused_verb: &RefusedVerb) -> String {
-    let RefusedVerb {
-        actor_id,
-        verb_id,
-        refusal,
-    } = refused_verb;
-    let detail = (refusal.detail.as_ref()).map_or(String::new(), |detail| format!(", {detail}"));
-    let actor_name = humanize(actor_id);
-    format!(
-        "Refused: {actor_name} {verb_id}, {}{detail}",
-        refusal.code.as_str()
-    )
+/// The name speech shows for who spoke: `GM`, or the speaking actor's name.
+fn render_speaker_name(speech: &Speech) -> &str {
+    match speech.from {
+        Speaker::Gm => "GM",
+        Speaker::Player(_) | Speaker::Npc(_) => &speech.from_name,
+    }
 }
 
 /// What a refusal prints on stderr: the code in raw mode, the sentence in text mode.
@@ -523,47 +411,4 @@ pub(crate) fn render_refusal(refusal: &protocol::Refusal, raw: bool) -> String {
     } else {
         refusal.to_string()
     }
-}
-
-/// The name speech shows for who spoke: `GM`, or the speaking actor's name.
-fn render_speaker_name(speech: &Speech) -> &str {
-    match speech.from {
-        Speaker::Gm => "GM",
-        Speaker::Player(_) | Speaker::Npc(_) => &speech.from_name,
-    }
-}
-
-/// Readable text for one GM payload. Empty means print nothing.
-pub fn render_gm(payload: &HostPayload) -> String {
-    match payload {
-        HostPayload::Say(speech) => format!("{}: {}", render_speaker_name(speech), speech.text),
-        HostPayload::Queued {
-            actor_id, verb_id, ..
-        } => {
-            format!("{} queued: {verb_id}", humanize(actor_id))
-        }
-        HostPayload::Status(status) => render_status(status),
-        HostPayload::View(view) => render_view(view),
-        HostPayload::Committed(commit) => render_commit(commit),
-        HostPayload::Hello { .. }
-        | HostPayload::Claimed { .. }
-        | HostPayload::Released
-        | HostPayload::Presence { .. }
-        | HostPayload::Refused(_)
-        | HostPayload::Round { .. }
-        | HostPayload::AttemptOutcome { .. }
-        | HostPayload::Text { .. }
-        | HostPayload::Changes { .. }
-        | HostPayload::Help { .. }
-        | HostPayload::Map { .. } => String::new(),
-    }
-}
-
-pub fn render_roll(roll: &Roll) -> String {
-    let Roll {
-        total,
-        success_at,
-        outcome,
-    } = roll;
-    format!("Roll: {total} vs {success_at}, {}", outcome.as_str())
 }

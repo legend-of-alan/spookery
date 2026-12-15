@@ -4,6 +4,7 @@
 
 mod input_line;
 mod layout;
+mod palette;
 mod place_panel;
 mod tab_box;
 mod transcript;
@@ -11,9 +12,9 @@ mod transcript;
 use crossterm::event::{Event, EventStream, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use futures_util::StreamExt;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::style::{Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 
 use crate::protocol::{self, HostMessage, HostPayload, Outcome, Speaker, Speech};
@@ -21,88 +22,12 @@ use crate::text;
 use crate::Error;
 use input_line::InputLine;
 use layout::ScreenAreas;
+use palette::{
+    Palette, AMBER, ASH, BERRY, DUSK, EMBER, FLAME, GOLD, MULBERRY, ORANGE, PARCHMENT, PLUM, ROSE,
+    SCARLET, TANGERINE, TITLE_LETTERS, VOID,
+};
 use tab_box::{Tab, TabBox};
 use transcript::Transcript;
-
-/// One color of the palette: its truecolor value and its 256-color fallback.
-#[derive(Clone, Copy)]
-struct PaletteColor {
-    rgb: u32,
-    ansi_index: u8,
-}
-
-impl PaletteColor {
-    const fn new(rgb: u32, ansi_index: u8) -> Self {
-        Self { rgb, ansi_index }
-    }
-}
-
-const VOID: PaletteColor = PaletteColor::new(0x000000, 16);
-const GOLD: PaletteColor = PaletteColor::new(0xffca51, 221);
-const AMBER: PaletteColor = PaletteColor::new(0xffb43d, 215);
-const ORANGE: PaletteColor = PaletteColor::new(0xff9d35, 208);
-const TANGERINE: PaletteColor = PaletteColor::new(0xf98835, 209);
-const EMBER: PaletteColor = PaletteColor::new(0xf27539, 202);
-const FLAME: PaletteColor = PaletteColor::new(0xe76648, 203);
-const SCARLET: PaletteColor = PaletteColor::new(0xd85b5b, 167);
-const ROSE: PaletteColor = PaletteColor::new(0xce4f6d, 168);
-const BERRY: PaletteColor = PaletteColor::new(0xca3a7d, 162);
-const PLUM: PaletteColor = PaletteColor::new(0xb7308b, 163);
-const MULBERRY: PaletteColor = PaletteColor::new(0xa21d85, 126);
-const PARCHMENT: PaletteColor = PaletteColor::new(0xd9c79f, 187);
-const ASH: PaletteColor = PaletteColor::new(0x8c8270, 101);
-const DUSK: PaletteColor = PaletteColor::new(0x1e0f21, 234);
-
-/// The title bar's letters, one gradient band each, gold to plum.
-const TITLE_LETTERS: [(char, PaletteColor); 8] = [
-    ('S', GOLD),
-    ('P', AMBER),
-    ('O', ORANGE),
-    ('O', TANGERINE),
-    ('K', FLAME),
-    ('E', SCARLET),
-    ('R', BERRY),
-    ('Y', PLUM),
-];
-
-/// How the window paints a palette color: as its truecolor value, or as its 256-color fallback.
-#[derive(Clone, Copy)]
-struct Palette {
-    is_truecolor: bool,
-}
-
-impl Palette {
-    fn color(self, color: PaletteColor) -> Color {
-        if self.is_truecolor {
-            let [_, r, g, b] = color.rgb.to_be_bytes();
-            Color::Rgb(r, g, b)
-        } else {
-            Color::Indexed(color.ansi_index)
-        }
-    }
-
-    fn style(self, color: PaletteColor) -> Style {
-        Style::new().fg(self.color(color))
-    }
-
-    fn span(self, content: impl Into<String>, color: PaletteColor) -> Span<'static> {
-        Span::styled(content.into(), self.style(color))
-    }
-
-    /// A rounded border with `title` on it: plum with an amber title when `is_highlighted`, else
-    /// mulberry with a tangerine title.
-    fn build_titled_border(self, title: &str, is_highlighted: bool) -> Block<'static> {
-        let (border_color, title_color) = if is_highlighted {
-            (PLUM, AMBER)
-        } else {
-            (MULBERRY, TANGERINE)
-        };
-        Block::bordered()
-            .border_type(BorderType::Rounded)
-            .border_style(self.style(border_color))
-            .title(self.span(format!(" {title} "), title_color))
-    }
-}
 
 /// The terminal in raw mode on the alternate screen, its event stream and the screen drawn on
 /// it. Dropping it restores the terminal.
@@ -206,7 +131,7 @@ struct Screen {
 
 /// Every PC the hello lists, and the open one Enter would choose.
 struct PcPicker {
-    rows: Vec<text::PcPickerRow>,
+    rows: Vec<text::pc_picker::Row>,
     list_state: ListState,
 }
 
@@ -245,7 +170,7 @@ impl Screen {
     }
 
     /// Adds each line of `content` to the transcript in `color`.
-    fn push_text(&mut self, content: &str, color: PaletteColor) {
+    fn push_text(&mut self, content: &str, color: palette::Color) {
         for line in content.lines() {
             let line = Line::styled(line.to_string(), self.palette.style(color));
             self.transcript.push(line);
@@ -276,7 +201,7 @@ impl Screen {
                 pc_names,
                 ..
             } => {
-                let rows = text::build_pc_picker_rows(open, taken, pc_names);
+                let rows = text::pc_picker::build_rows(open, taken, pc_names);
                 let first_open_index = rows.iter().position(|row| row.open_id.is_some());
                 let list_state = ListState::default().with_selected(first_open_index);
                 self.pc_picker = Some(PcPicker { rows, list_state });
@@ -502,7 +427,7 @@ impl Screen {
 
     fn draw_pc_picker(&mut self, frame: &mut Frame, area: Rect) {
         let palette = self.palette;
-        let border = palette.build_titled_border(text::PC_PICKER_HEADING, true);
+        let border = palette.build_titled_border(text::pc_picker::HEADING, true);
         let highlight_style = palette.style(GOLD).add_modifier(Modifier::BOLD);
         let (open_style, taken_style) = (palette.style(PARCHMENT), palette.style(ASH));
         let Some(pc_picker) = &mut self.pc_picker else {
@@ -521,7 +446,7 @@ impl Screen {
             })
             .collect();
         if pc_picker.list_state.selected().is_none() {
-            pc_list_items.push(ListItem::new(text::PC_PICKER_NONE_OPEN).style(taken_style));
+            pc_list_items.push(ListItem::new(text::pc_picker::NONE_OPEN).style(taken_style));
         }
         let pc_list = List::new(pc_list_items)
             .block(border)
