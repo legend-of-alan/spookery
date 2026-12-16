@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use tokio::time::Instant;
+use tokio::time;
 
 /// The longest client message the host reads. A longer one is `LINE_TOO_LONG`.
 pub(super) const CLIENT_MESSAGE_CAP_BYTES: usize = 8 * 1024;
@@ -59,7 +59,7 @@ pub(super) struct TokenBucket {
     rate_per_sec: u128,
     burst: u128,
     tokens: u128,
-    updated: Instant,
+    updated: time::Instant,
 }
 
 impl TokenBucket {
@@ -69,12 +69,12 @@ impl TokenBucket {
             rate_per_sec: u128::from(rate_per_sec),
             burst,
             tokens: burst * MILLITOKENS_PER_TOKEN,
-            updated: Instant::now(),
+            updated: time::Instant::now(),
         }
     }
 
     /// Spends one token when one is available.
-    pub(super) fn try_take(&mut self, now: Instant) -> bool {
+    pub(super) fn try_take(&mut self, now: time::Instant) -> bool {
         self.refill(now);
         if self.tokens >= MILLITOKENS_PER_TOKEN {
             self.tokens -= MILLITOKENS_PER_TOKEN;
@@ -85,7 +85,7 @@ impl TokenBucket {
     }
 
     /// How long until one line token is available. Zero means one is ready.
-    pub(super) fn measure_token_wait(&mut self, now: Instant) -> Duration {
+    pub(super) fn measure_token_wait(&mut self, now: time::Instant) -> Duration {
         self.refill(now);
         if self.tokens >= MILLITOKENS_PER_TOKEN {
             return Duration::ZERO;
@@ -101,7 +101,7 @@ impl TokenBucket {
         Duration::from_nanos(u64::try_from(ns).unwrap_or(u64::MAX))
     }
 
-    fn refill(&mut self, now: Instant) {
+    fn refill(&mut self, now: time::Instant) {
         let cap = self.burst.saturating_mul(MILLITOKENS_PER_TOKEN);
         if self.rate_per_sec == 0 || self.tokens >= cap {
             self.updated = now;
@@ -129,7 +129,7 @@ pub(super) async fn wait_for_token(
         if cancel.has_changed().is_err() {
             return false;
         }
-        let delay = bucket.measure_token_wait(Instant::now());
+        let delay = bucket.measure_token_wait(time::Instant::now());
         if delay.is_zero() {
             return true;
         }
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn a_bucket_allows_the_burst_then_refuses() {
-        let start = Instant::now();
+        let start = time::Instant::now();
         let mut bucket = TokenBucket::new(RATE_PER_SEC, BURST);
         for _ in 0..BURST {
             assert!(bucket.try_take(start));
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn a_bucket_refills_and_a_refusal_does_not_spend_a_token() {
-        let start = Instant::now();
+        let start = time::Instant::now();
         let mut bucket = TokenBucket::new(5, 10);
         for _ in 0..10 {
             assert!(bucket.try_take(start));
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn a_bucket_does_not_refill_from_an_earlier_instant() {
-        let start = Instant::now();
+        let start = time::Instant::now();
         let mut bucket = TokenBucket::new(5, 1);
         assert!(bucket.try_take(start + Duration::from_secs(1)));
         assert!(!bucket.try_take(start));
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn a_bucket_keeps_time_that_did_not_fill_a_millitoken() {
-        let start = Instant::now();
+        let start = time::Instant::now();
         let mut bucket = TokenBucket::new(5, 1);
         assert!(bucket.try_take(start));
         assert!(!bucket.try_take(start));
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn a_bucket_waits_only_for_the_missing_token() {
-        let start = Instant::now();
+        let start = time::Instant::now();
         let mut bucket = TokenBucket::new(5, 1);
         assert!(bucket.try_take(start));
         let full = bucket.measure_token_wait(start);
@@ -218,7 +218,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_dropped_connection_ends_the_wait_for_a_token_at_once() {
-        let start = Instant::now();
+        let start = time::Instant::now();
         let mut bucket = TokenBucket::new(5, 1);
         assert!(bucket.try_take(start));
         let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(());
@@ -228,6 +228,6 @@ mod tests {
         assert!(!waited);
         let mut ready = TokenBucket::new(5, 1);
         assert!(!wait_for_token(&mut ready, &mut cancel_rx).await);
-        assert_eq!(Instant::now(), start);
+        assert_eq!(time::Instant::now(), start);
     }
 }

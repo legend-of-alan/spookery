@@ -428,8 +428,8 @@ verb the actor does not have. `SESSION_FULL` is a fourth player, and `GM_TAKEN`
 a second GM. `PC_TAKEN` is a claim for a PC another claim holds, even one whose
 connection dropped less than five minutes ago. `ACTOR_MISMATCH` is a GM intent
 for a PC a player holds. `UNKNOWN_ID` is a claim by a token no claim holds, such
-as one the player released or the host released after its connection stayed
-gone for five minutes. `LINE_TOO_LONG`
+as the token of a claim the player released, or of one the host released after
+its connection stayed gone for five minutes. `LINE_TOO_LONG`
 is a message over 8 KiB, and the connection stays up. `SCHEMA` is a command the
 hello did not list. `NOT_IN_SPEC` is a full rule id used as a verb, an address
 that is not loopback, or a verb no rule matches, which is refused before the

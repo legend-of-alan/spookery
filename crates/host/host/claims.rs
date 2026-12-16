@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use serde_json::{Map, Value};
 use spookery_engine::{self as engine, tape, ActorId, Presence, Reason};
-use tokio::time::Instant;
+use tokio::time;
 
 use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
@@ -83,8 +83,8 @@ pub(super) struct Claim {
     pub(super) actor_id: ActorId,
     /// The connection that drives it, while one does.
     pub(super) conn_id: Option<ConnId>,
-    /// When its last connection dropped. `None` while a connection drives it.
-    pub(super) dropped_at: Option<Instant>,
+    /// When its latest connection dropped. `None` while a connection drives it.
+    pub(super) dropped_at: Option<time::Instant>,
     /// The newest `MISSED_MESSAGE_CAP` messages sent to this claim, oldest first.
     kept: VecDeque<HostMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
@@ -215,9 +215,9 @@ impl Host {
     }
 
     /// Releases each claim whose connection has been gone for `HELD_CLAIM_GRACE`, judged by its
-    /// latest drop, and announces presence once if any went.
+    /// latest drop, and announces presence once if it released any.
     pub(super) fn release_lapsed_claims(&mut self) {
-        let now = Instant::now();
+        let now = time::Instant::now();
         let claim_count = self.claims.pc_claims.len();
         self.claims.pc_claims.retain(|claim| {
             let is_lapsed = claim
