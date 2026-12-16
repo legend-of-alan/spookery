@@ -93,7 +93,7 @@ Only `release` ends a claim. A connection that closes or is dropped leaves its P
 {"seq":3,"payload":{"kind":"presence","actors_present":["rowan"]}}
 ```
 
-`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`.
+`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A claim keeps no `view` and no reply to a command its player sent, so the speech, texts and changes the player missed come back, then one current `view`. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`.
 
 <!-- example: player-claim-token -->
 ```json
@@ -308,7 +308,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 ### commit
 
-`include_round: true` commits the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. Every claim gets one `round` for each round committed, and the GM's reply comes after them.
+`include_round: true` commits the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. Every claim gets one `round` for each round committed, and the GM's reply comes after them. `committed` covers every round the commit played.
 
 <!-- example: gm-commit -->
 ```json
@@ -334,7 +334,13 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 - `story_flag` and `story_meter`;
 - `world_flag`, `world_meter`, and `world_note` under the note's id.
 
-`journal_path` is the round's journal file, or null when the round wrote none. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
+`changed_keys` lists each key once, in the order the rounds first changed it. `state_rev` is the world's after the commit. `journal_path` is the last round's that wrote the journal, and null when no round wrote one. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
+
+`show_effects` holds each text a rule's `show` effect sent to claimed players, once per round, in round order, with the claimed players who got it as `text` messages under `recipients`. The client decides how to present them. `refused` holds each verb a player or the GM queued that the rounds refused, with its `actor`, `verb`, `code` and, when the refusal names something, `detail`. A habit the engine picked is not listed. Both are left out when empty, like `dice`:
+
+```json
+"show_effects":[{"text":"Briar steps aside.","recipients":["harbormouse"]}],"refused":[{"actor":"harbormouse","verb":"strike","code":"NOT_IN_SPEC"}]
+```
 
 ## Payloads
 
@@ -351,7 +357,7 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `say` | every claim that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
 | `round` | every claim | `round_index` and `world_time` of one committed round |
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
-| `committed` | the GM | the reply to `commit` |
+| `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
 | `status` | the GM | the reply to `status` |
 | `view` | a player, or the GM on `perceive` | what one actor can see |
 | `text` | a player | `text`: one text a rule shows that player |
@@ -616,7 +622,7 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 | `NO_EXIT`, `CANT_AFFORD`, `MISSING_ITEM`, `NOT_A_WEAPON`, `BUSY` | The verb was not queued. `BUSY` clears when the character is free. |
 | `AMBIGUOUS_NAME` | Two things in sight, or two PCs, share that name. Name one by an id `detail` lists. |
 | `UNKNOWN_VERB`, `UNKNOWN_ID` | That verb or id is not in the world, or the token is no claim's. |
-| `INELIGIBLE`, `OUT_OF_RANGE`, `BUDGET`, `VIEWER_MISMATCH`, `SESSION_EMPTY` | The rules refused the change, and nothing of it was kept. |
+| `INELIGIBLE`, `OUT_OF_RANGE`, `BUDGET`, `VIEWER_MISMATCH`, `SESSION_EMPTY` | The rules refused the change, and nothing of it was kept. `INELIGIBLE` is also a verb whose rule's `if` does not hold. |
 | `COMMIT_CONFLICT` | Another process holds the pack. Stop. |
 | `HAND_EDIT` | The save was edited by hand. Stop until it is migrated. |
 | `JOURNAL_DIVERGED` | The journal no longer replays. `spook verify` names the record. Stop. |
@@ -662,5 +668,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 13 broke version 12 once, on purpose, so the wire names what a rule's `show` sends as text: the body `lines` became `text`. Its `text` field did not change. There is no alias for the old kind. The session recorded against version 12 was replaced by one recorded against version 13.
 - Version 14 broke version 13 once, on purpose, so the wire says payload and description, as the glossary does: every message's `body` became `payload`, a `view`'s `body` became `description`, the published `server.json` became `host.json`, and a GM refused because another GM holds the GM role gets the new `GM_TAKEN`, not `SESSION_FULL`. There is no alias for an old key or code. The session recorded against version 13 was replaced by one recorded against version 14.
 - Version 15 broke version 14 once, on purpose, so the `view` is the one message that carries a note's text: the `resume` a player got before each `view` left the wire, since every note in it was already in that `view`. There is no alias for the old kind. The session recorded against version 14 was replaced by one recorded against version 15.
+- Version 15 added `show_effects` and `refused` to `committed`, and the version stayed 15 because each only adds.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

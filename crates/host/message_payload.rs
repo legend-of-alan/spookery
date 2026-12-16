@@ -1,8 +1,8 @@
 //! Engine output as message payloads. The one place a `protocol::Refusal` is built.
 
 use crate::protocol::{
-    self, CommitPayload, HostPayload, HostStatus, PackSummary, QueuedVerb, Roll, Speech,
-    StatusPresence,
+    self, CommitPayload, HostPayload, HostStatus, PackSummary, QueuedVerb, RefusedVerb, Roll,
+    ShowEffect, Speech, StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -46,6 +46,7 @@ pub(super) fn build_for_attempts(
             engine::roll::Report::Refused {
                 actor_id: id,
                 refusal,
+                ..
             } if id == actor_id => Some(HostPayload::Refused(build_refusal(refusal))),
             _ => None,
         })
@@ -84,25 +85,88 @@ pub(super) fn build_view(view: &engine::View) -> HostPayload {
     }))
 }
 
+/// The GM's reply to a commit, over every round it played. `journal_path` is the last round's
+/// that wrote the journal, or none when no round did.
 pub(super) fn build_committed(
     state_rev: u64,
-    changed_keys: &[String],
-    journal_path: Option<&str>,
+    actors_present: &[ActorId],
     outputs: &[engine::round::Output],
 ) -> HostPayload {
-    let dice = outputs
-        .iter()
-        .flat_map(|output| output.dice.iter().cloned())
-        .collect();
+    let journal_path =
+        (outputs.iter().rev()).find_map(|output| output.commit.as_ref()?.journal_path.clone());
+    let mut changed_keys: Vec<String> = Vec::new();
+    for key in outputs.iter().flat_map(|output| &output.changed_keys) {
+        if !changed_keys.contains(key) {
+            changed_keys.push(key.clone());
+        }
+    }
+    let reports = outputs.iter().flat_map(|output| &output.reports);
     HostPayload::Committed(CommitPayload {
         state_rev,
-        changed_keys: changed_keys.to_vec(),
-        journal_path: journal_path.map(str::to_string),
-        rolls: list_rolls(outputs.iter().flat_map(|output| &output.reports))
-            .cloned()
+        changed_keys,
+        journal_path,
+        rolls: list_rolls(reports.clone()).cloned().collect(),
+        dice: (outputs.iter())
+            .flat_map(|output| output.dice.iter().cloned())
             .collect(),
-        dice,
+        show_effects: (outputs.iter())
+            .flat_map(|output| list_show_effects(&output.texts, actors_present))
+            .collect(),
+        refused: reports.filter_map(build_refused_verb).collect(),
     })
+}
+
+/// One round's `show` effects that reached a claimed actor, each once with everyone who got
+/// it, in the order they were first shown.
+fn list_show_effects(
+    texts: &[engine::RecipientText],
+    actors_present: &[ActorId],
+) -> Vec<ShowEffect> {
+    let mut show_effects: Vec<ShowEffect> = Vec::new();
+    let claimed_texts =
+        (texts.iter()).filter(|recipient_text| actors_present.contains(&recipient_text.actor_id));
+    for recipient_text in claimed_texts {
+        let recipient_id = recipient_text.actor_id.to_string();
+        match (show_effects.iter_mut()).find(|effect| effect.text == recipient_text.text) {
+            Some(effect) if effect.recipient_ids.contains(&recipient_id) => {}
+            Some(effect) => effect.recipient_ids.push(recipient_id),
+            None => show_effects.push(ShowEffect {
+                text: recipient_text.text.clone(),
+                recipient_ids: vec![recipient_id],
+            }),
+        }
+    }
+    show_effects
+}
+
+/// The texts one round showed `viewer_id`, each once, in the order shown. These are the
+/// `text` messages that player gets, and `list_show_effects` lists the same texts for the GM.
+pub(super) fn list_viewer_texts(
+    texts: &[engine::RecipientText],
+    viewer_id: &ActorId,
+) -> Vec<String> {
+    let mut texts_for_viewer = Vec::new();
+    for engine::RecipientText { actor_id, text } in texts {
+        if actor_id == viewer_id && !texts_for_viewer.contains(text) {
+            texts_for_viewer.push(text.clone());
+        }
+    }
+    texts_for_viewer
+}
+
+fn build_refused_verb(report: &engine::roll::Report) -> Option<RefusedVerb> {
+    match report {
+        engine::roll::Report::Refused {
+            actor_id,
+            verb_id,
+            refusal,
+        } => Some(RefusedVerb {
+            actor_id: actor_id.to_string(),
+            verb_id: verb_id.clone(),
+            refusal: build_refusal(refusal),
+        }),
+        engine::roll::Report::Rolled { .. } => None,
+    }
 }
 
 pub(super) fn build_status(

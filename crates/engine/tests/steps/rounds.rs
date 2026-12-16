@@ -427,9 +427,9 @@ pub(crate) fn list_refusals<'r>(
     reports: impl IntoIterator<Item = &'r engine::roll::Report>,
 ) -> String {
     let refused = reports.into_iter().filter_map(|report| match report {
-        engine::roll::Report::Refused { actor_id, refusal } => {
-            Some(format!("{actor_id} {}", refusal.code))
-        }
+        engine::roll::Report::Refused {
+            actor_id, refusal, ..
+        } => Some(format!("{actor_id} {}", refusal.code)),
         engine::roll::Report::Rolled { .. } => None,
     });
     refused.collect::<Vec<_>>().join(", ")

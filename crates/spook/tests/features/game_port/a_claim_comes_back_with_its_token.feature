@@ -3,10 +3,12 @@ Feature: A claim comes back with its token
   Scenario: A player who drops takes rowan back and catches up
     Given a docks session with a GM
     And a player claimed rowan and got token t1
+    And rowan looks and says "back soon"
     When the connection drops without release and 100 host messages pass
     And the GM commits a round of Aldric's wait
     And the player reconnects with token t1
     Then it holds rowan again and receives the messages after its last seq
+    And the catch-up holds no view and no reply to rowan's own commands
     And the pick said round 0 at tick 1080 and the token claim round 1 at tick 1085
     And a GM intent for rowan is refused while it is held
 

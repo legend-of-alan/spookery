@@ -100,13 +100,13 @@ impl Plain {
                 taken,
                 pc_names,
                 ..
-            } => text::render_pc_picker(&text::build_pc_picker_rows(open, taken, pc_names)),
+            } => text::pc_picker::render(&text::pc_picker::build_rows(open, taken, pc_names)),
             HostPayload::Refused(refusal) => {
                 eprintln!("{}", text::render_refusal(refusal, self.is_raw));
                 return;
             }
             _ if self.is_raw => message.to_text(),
-            _ => self.renderer.render(payload),
+            _ => self.renderer.render(message),
         };
         if !content.is_empty() {
             println!("{content}");

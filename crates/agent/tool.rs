@@ -15,8 +15,8 @@ use crate::{Agent, Connection, Model, ToolCall};
 /// How much of a place's or a cast member's prose a perceive result keeps, in characters.
 const PERCEIVE_BODY_CHARS: usize = 800;
 
-/// The tools that send the GM command of the same name.
-const COMMAND_TOOLS: [&str; 3] = ["perceive", "say", "queue"];
+/// The ids of the tools that each send the host command of the same id.
+const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
 
 /// The tool the agent answers with `commit`.
 const END_TURN: &str = "end_turn";
@@ -32,7 +32,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         })
     };
     let args = |type_id: &str| &schema["$defs"][type_id];
-    let [perceive, say, queue] = COMMAND_TOOLS;
+    let [perceive, say, queue] = HOST_COMMAND_IDS;
     json!([
         tool(
             perceive,
@@ -51,7 +51,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         tool(
             END_TURN,
-            "Commit the queued verbs as one round: the engine resolves every one and answers with the rolls.",
+            "Commit the queued verbs as one round: the engine runs every one and answers with the rolls, the text rules showed players, and any refused verbs.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])
@@ -69,7 +69,7 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
         text => serde_json::from_str(text).ok().filter(Value::is_object),
     };
     let payload = match (tool_call.tool_id.as_str(), args) {
-        (tool_id, Some(args)) if COMMAND_TOOLS.contains(&tool_id) => {
+        (tool_id, Some(args)) if HOST_COMMAND_IDS.contains(&tool_id) => {
             agent.send_command(tool_id, args).await?
         }
         (END_TURN, Some(_)) => match agent.commit_queued_verbs().await? {

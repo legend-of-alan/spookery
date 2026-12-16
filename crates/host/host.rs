@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
-use spookery_engine::{startup, ActorId, Presence, Reason, RecipientText};
+use spookery_engine::{startup, ActorId, Presence, Reason};
 use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
@@ -493,7 +493,7 @@ impl Host {
                 Err(code) => payloads.push(HostPayload::Refused(code.into())),
             }
             for output in outputs {
-                for text in list_viewer_texts(&output.texts, &actor_id) {
+                for text in message_payload::list_viewer_texts(&output.texts, &actor_id) {
                     payloads.push(HostPayload::Text { text });
                 }
                 for viewer_changes in &output.seen {
@@ -558,16 +558,6 @@ impl Host {
 /// A command's arguments, or `None` when they do not fit its type.
 fn try_parse_args<T: serde::de::DeserializeOwned>(args: &Map<String, Value>) -> Option<T> {
     parse_args(Some(args)).ok()
-}
-
-fn list_viewer_texts(texts: &[RecipientText], viewer_id: &ActorId) -> Vec<String> {
-    let mut texts_for_viewer = Vec::new();
-    for RecipientText { actor_id, text } in texts {
-        if actor_id == viewer_id && !texts_for_viewer.contains(text) {
-            texts_for_viewer.push(text.clone());
-        }
-    }
-    texts_for_viewer
 }
 
 fn perceive_view(

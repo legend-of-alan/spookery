@@ -39,14 +39,14 @@ Feature: Play shows readable text
     When play joins the session with raw messages
     Then play shows the claim's view right after claimed
 
-  Scenario: A note shows once as a sentence after the claim and in the next round's update
+  Scenario: A note shows once as a sentence after the claim and in the next view
     Given a docks session
     When thirteen rounds pass
     And play joins the session on a free loopback address
     Then play shows the door note once as a sentence
     And play shows no protocol JSON
-    When play types "wait"
-    Then the round's update shows the door note only under Notes
+    When play types "look"
+    Then the next view shows the door note only under Notes
 
   Scenario: Rejoining shows earlier speech under one heading
     Given a docks session
@@ -112,3 +112,29 @@ Feature: Play shows readable text
     Then play shows "You: done"
     And play does not show "Briar's hp"
     And play does not show "the sealed name"
+
+  Scenario: The room prints on arrival and on look, not after every round
+    Given a docks session
+    When play joins the session as "harbormouse"
+    And play types "use Bitter tonic"
+    And play says "done"
+    Then play shows "You: done"
+    And play shows "Your Bitter tonic was used up. Your Health is now 12."
+    And play shows "You are in Gate Yard." 1 time
+    When play types "look"
+    Then play shows "You are in Gate Yard." 2 times
+    When play types "travel Loft"
+    And play says "there"
+    Then play shows "You: there"
+    And play shows "You are in Loft." 1 time
+
+  Scenario: A timed action reprints the room once
+    Given a docks session where a chant takes 20 ticks
+    When play joins the session as "harbormouse"
+    And another player holds rowan
+    And play types "chant"
+    Then play shows "chanting until tick" 1 time
+    When rowan waits
+    And play says "awake"
+    Then play shows "You: awake"
+    And play shows "chanting until tick" 1 time

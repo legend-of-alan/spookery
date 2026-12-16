@@ -112,6 +112,24 @@ async fn play_shows(world: &mut World, text: String) {
     wait_play(world, &text).await;
 }
 
+/// Waits until play's stdout holds `text` `count` times, and fails on more.
+#[then(expr = "play shows {string} {int} time(s)")]
+async fn play_shows_count(world: &mut World, text: String, count: usize) {
+    let label = format!("{text} {count} times");
+    wait_play_until(
+        world,
+        |stdout| stdout.matches(&text).count() >= count,
+        &label,
+    )
+    .await;
+    assert_eq!(
+        world.stdout.matches(&text).count(),
+        count,
+        "{}",
+        world.stdout
+    );
+}
+
 #[then(expr = "play shows no protocol JSON")]
 fn play_shows_no_protocol_json(world: &mut World) {
     let stdout = capture_play_stdout(world);

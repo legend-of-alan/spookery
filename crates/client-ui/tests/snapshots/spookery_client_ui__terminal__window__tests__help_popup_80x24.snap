@@ -5,11 +5,11 @@ expression: shown
  SPOOKERY                                           Rowan · round 2 · tick 1090
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ╭ Transcript ────────────────────────────────╮╭ Docks Shop ────────────────────╮
-│▌ Docks Shop                                ││Here: Aldric, You               │
-│The shop faces the water. Tins sit in a row.││Exits                           │
-│Oil is on the shelf.                        ││Docks Street — 0 ticks          │
-│› say evening                               ││stairs (locked) — 2 ticks       │
-│You: evening                                ││Items here                      │
+│› look                                      ││Here: Aldric, You               │
+│▌ Docks Shop                                ││Exits                           │
+│The shop faces the water. Tins sit in a row.││Docks Street — 0 ticks          │
+│Oil is on the shelf.                        ││stairs (locked) — 2 ticks       │
+│› say evening                               ││Items here                      │
 │GM: good evening                            ││Lamp oil: 3                     │
 │› exert  ╭ Help ────────────────────────────────────────────────────╮         │
 │Your acti│look                                                      │─────────╯

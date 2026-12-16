@@ -1,4 +1,4 @@
-Feature: A commit shows the GM its rolls, dice and changes
+Feature: A commit shows the GM its rolls, dice, changes, show effects and refusals
 
   Scenario: The GM view shows a commit's rolls, dice and changes
     Given a docks session with a GM and "wren" claimed
@@ -9,3 +9,13 @@ Feature: A commit shows the GM its rolls, dice and changes
     And the GM shows "dice 2d6 → 5, 2 = 7 + 1"
     When the GM types "commit"
     Then the GM shows "Nothing changed."
+
+  Scenario: The GM terminal shows what a commit showed and refused
+    Given a docks session with a GM and "harbormouse" claimed
+    When Harbormouse queues "ask briar"
+    And the GM types "commit"
+    Then the GM shows "Shown to Harbormouse: Briar steps aside."
+    When Harbormouse queues "travel wheel_shed"
+    And Harbormouse queues "strike briar"
+    And the GM types "commit"
+    Then the GM shows "Refused: Harbormouse strike, NOT_IN_SPEC"

@@ -574,12 +574,69 @@
           "items": {
             "type": "string"
           }
+        },
+        "show_effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShowEffect"
+          }
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RefusedVerb"
+          }
         }
       },
       "required": [
         "state_rev",
         "changed_keys",
         "rolls"
+      ]
+    },
+    "ShowEffect": {
+      "description": "One text a rule's `show` effect sent to claimed players in a round, with every claimed player\nwho got it as a `text` message. The client decides how to present it. Part of\n`CommitPayload`, sent from the host to a GM client.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "recipients": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "recipients"
+      ]
+    },
+    "RefusedVerb": {
+      "description": "One queued verb a commit's rounds refused. Part of `CommitPayload`, sent from the host to\na GM client.",
+      "type": "object",
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "verb": {
+          "type": "string"
+        },
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "actor",
+        "verb",
+        "code"
       ]
     },
     "StatusPresence": {

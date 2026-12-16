@@ -49,12 +49,7 @@ pub(crate) fn eval_if(
 fn classify_refusal(cond: &Cond) -> Reason {
     match cond {
         Cond::HasItem { .. } => Reason::MissingItem,
-        Cond::All(inner) | Cond::Any(inner) => inner
-            .first()
-            .map(classify_refusal)
-            .unwrap_or(Reason::NotInSpec),
-        Cond::Not(inner) => classify_refusal(inner),
-        _ => Reason::NotInSpec,
+        _ => Reason::Ineligible,
     }
 }
 

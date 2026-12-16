@@ -55,11 +55,11 @@ fn the_gm_queues_the_door_note_and_commits(world: &mut World) {
 }
 
 #[given(expr = "a docks session with a GM and {string} claimed")]
-async fn a_docks_session_with_a_gm_and_a_claim(world: &mut World, actor: String) {
+async fn a_docks_session_with_a_gm_and_a_claim(world: &mut World, actor_id: String) {
     let pack = support::copy_pack("docks", "typed-gm");
     world.pack = Some(pack.clone());
     host::listen(world, &pack).await;
-    host::claim_actor(world, &pack, &actor).await;
+    host::claim_actor(world, &pack, &actor_id).await;
     let addr = host::read_game_addr(world);
     world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
     wait_gm(world, "Commands:").await;

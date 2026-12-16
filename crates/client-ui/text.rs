@@ -1,65 +1,12 @@
-//! Readable text for player and GM messages, the picker, and the status and commit replies.
-
-use std::collections::BTreeMap;
+//! Readable text for player messages, and the pieces the GM text and the window share.
 
 use crate::protocol::{
-    self, ChangeValue, ChangeView, CommandView, CommitPayload, ExitView, HostPayload, HostStatus,
-    ItemStack, MeterView, NoteView, Outcome, PlaceView, Roll, Speaker, Speech,
+    self, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload, ItemStack,
+    MeterView, NoteView, Outcome, PlaceView, Speaker, Speech,
 };
 
-/// The PC picker's heading.
-pub(crate) const PC_PICKER_HEADING: &str = "Choose a character";
-
-/// The line under the picker when every PC is held.
-pub(crate) const PC_PICKER_NONE_OPEN: &str = "None is free.";
-
-/// One PC of the PC picker: its name as the hello gives it, and its id while nobody holds it.
-pub(crate) struct PcPickerRow {
-    pub(crate) name: String,
-    pub(crate) open_id: Option<String>,
-}
-
-impl PcPickerRow {
-    /// `Rowan`, or `Rowan (in use)` for a PC someone holds.
-    pub(crate) fn render_label(&self) -> String {
-        match self.open_id {
-            Some(_) => self.name.clone(),
-            None => format!("{} (in use)", self.name),
-        }
-    }
-}
-
-/// Every PC a hello lists, open and taken, sorted by label.
-pub(crate) fn build_pc_picker_rows(
-    open: &[String],
-    taken: &[String],
-    pc_names: &BTreeMap<String, String>,
-) -> Vec<PcPickerRow> {
-    let name = |id: &String| pc_names.get(id).cloned().unwrap_or_default();
-    let open = open.iter().map(|id| PcPickerRow {
-        name: name(id),
-        open_id: Some(id.clone()),
-    });
-    let taken = taken.iter().map(|id| PcPickerRow {
-        name: name(id),
-        open_id: None,
-    });
-    let mut rows: Vec<PcPickerRow> = open.chain(taken).collect();
-    rows.sort_by_key(PcPickerRow::render_label);
-    rows
-}
-
-/// The PC picker as the plain surface prints it: the heading, each row, and `None is free.` when every
-/// PC is held.
-pub(crate) fn render_pc_picker(rows: &[PcPickerRow]) -> String {
-    let labels: Vec<String> = rows.iter().map(PcPickerRow::render_label).collect();
-    let mut text = format!("{PC_PICKER_HEADING}:\n{}", labels.join("\n"));
-    if rows.iter().all(|row| row.open_id.is_none()) {
-        text.push('\n');
-        text.push_str(PC_PICKER_NONE_OPEN);
-    }
-    text
-}
+pub mod gm;
+pub(crate) mod pc_picker;
 
 /// Readable text for one player payload. Empty means print nothing.
 pub fn render(payload: &HostPayload) -> String {
@@ -115,12 +62,16 @@ fn render_scrollback(scrollback: &[Speech]) -> String {
     )
 }
 
-/// Turns the messages of one session into readable text for the plain surface, and owns the
-/// blank line that both the plain surface and the window put between a claim's scrollback and
-/// the first live text.
+/// Turns the messages of one session into readable text for the plain surface. It decides two
+/// things for both the plain surface and the window: the blank line between a claim's
+/// scrollback and the first live text, and when a view prints.
 #[derive(Default)]
 pub struct Renderer {
     is_separator_due: bool,
+    /// The place of the last view, to tell when a view is news.
+    last_place_id: String,
+    /// The busy text of the last view, to tell when a view is news.
+    last_busy_text: String,
 }
 
 impl Renderer {
@@ -128,14 +79,41 @@ impl Renderer {
         Self::default()
     }
 
-    /// Text for this payload. Empty means print nothing.
+    /// Text for this message. Empty means print nothing.
     /// A leading newline is the blank line between the scrollback and the first live text.
-    pub fn render(&mut self, payload: &HostPayload) -> String {
-        let text = render(payload);
+    pub fn render(&mut self, message: &HostMessage) -> String {
+        let payload = &message.payload;
+        let text = if self.should_print(message) {
+            render(payload)
+        } else {
+            String::new()
+        };
         if self.take_scrollback_separator(payload, !text.is_empty()) {
             return format!("\n{text}");
         }
         text
+    }
+
+    /// Whether this message prints. A view prints when its place or busy text differs from the
+    /// last view's, or it answers the player's own command, and every other message prints. It
+    /// remembers each view's place and busy text, and forgets them on a claim, so the view after
+    /// a claim prints.
+    pub(crate) fn should_print(&mut self, message: &HostMessage) -> bool {
+        match &message.payload {
+            HostPayload::View(view) => {
+                let is_new_place = view.position.place_id != self.last_place_id;
+                let is_new_busy_text = view.busy != self.last_busy_text;
+                self.last_place_id.clone_from(&view.position.place_id);
+                self.last_busy_text.clone_from(&view.busy);
+                is_new_place || is_new_busy_text || message.reply_to.is_some()
+            }
+            HostPayload::Claimed { .. } => {
+                self.last_place_id.clear();
+                self.last_busy_text.clear();
+                true
+            }
+            _ => true,
+        }
     }
 
     /// Whether a blank line goes before this payload's text: true once, for the first payload that
@@ -418,43 +396,12 @@ pub(crate) fn humanize(id: &str) -> String {
     titled
 }
 
-pub fn render_status(status: &HostStatus) -> String {
-    let present = &status.presence.actors_present;
-    let claimed = if present.is_empty() {
-        "Claimed PCs: none".to_string()
-    } else {
-        let names = present
-            .iter()
-            .map(|id| humanize(id))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("Claimed PCs: {names}")
-    };
-    let queued = if status.queued.is_empty() {
-        "Queue: empty".to_string()
-    } else {
-        let lines = status
-            .queued
-            .iter()
-            .map(|row| format!("{}: {}", humanize(&row.actor_id), row.verb_id))
-            .collect::<Vec<_>>()
-            .join("\n");
-        format!("Queue:\n{lines}")
-    };
-    format!("{claimed}\n{queued}")
-}
-
-/// What a commit changed, then each roll and dice line. The reply is the one place a GM sees
-/// this commit's rolls.
-fn render_commit(commit: &CommitPayload) -> String {
-    let mut lines = vec![if commit.changed_keys.is_empty() {
-        "Nothing changed.".to_string()
-    } else {
-        format!("Changed:\n{}", commit.changed_keys.join("\n"))
-    }];
-    lines.extend(commit.rolls.iter().map(render_roll));
-    lines.extend(commit.dice.iter().map(|line| format!("dice {line}")));
-    lines.join("\n")
+/// The name speech shows for who spoke: `GM`, or the speaking actor's name.
+fn render_speaker_name(speech: &Speech) -> &str {
+    match speech.from {
+        Speaker::Gm => "GM",
+        Speaker::Player(_) | Speaker::Npc(_) => &speech.from_name,
+    }
 }
 
 /// What a refusal prints on stderr: the code in raw mode, the sentence in text mode.
@@ -464,47 +411,4 @@ pub(crate) fn render_refusal(refusal: &protocol::Refusal, raw: bool) -> String {
     } else {
         refusal.to_string()
     }
-}
-
-/// The name speech shows for who spoke: `GM`, or the speaking actor's name.
-fn render_speaker_name(speech: &Speech) -> &str {
-    match speech.from {
-        Speaker::Gm => "GM",
-        Speaker::Player(_) | Speaker::Npc(_) => &speech.from_name,
-    }
-}
-
-/// Readable text for one GM payload. Empty means print nothing.
-pub fn render_gm(payload: &HostPayload) -> String {
-    match payload {
-        HostPayload::Say(speech) => format!("{}: {}", render_speaker_name(speech), speech.text),
-        HostPayload::Queued {
-            actor_id, verb_id, ..
-        } => {
-            format!("{} queued: {verb_id}", humanize(actor_id))
-        }
-        HostPayload::Status(status) => render_status(status),
-        HostPayload::View(view) => render_view(view),
-        HostPayload::Committed(commit) => render_commit(commit),
-        HostPayload::Hello { .. }
-        | HostPayload::Claimed { .. }
-        | HostPayload::Released
-        | HostPayload::Presence { .. }
-        | HostPayload::Refused(_)
-        | HostPayload::Round { .. }
-        | HostPayload::AttemptOutcome { .. }
-        | HostPayload::Text { .. }
-        | HostPayload::Changes { .. }
-        | HostPayload::Help { .. }
-        | HostPayload::Map { .. } => String::new(),
-    }
-}
-
-pub fn render_roll(roll: &Roll) -> String {
-    let Roll {
-        total,
-        success_at,
-        outcome,
-    } = roll;
-    format!("Roll: {total} vs {success_at}, {}", outcome.as_str())
 }

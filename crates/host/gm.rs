@@ -126,8 +126,7 @@ fn commit(
     let include_round = parse_args::<CommitArgs>(arguments)
         .map_err(|_| Reason::Schema)?
         .include_round;
-    let committed = !session.queued_intents().is_empty();
-    if committed && !include_round {
+    if !session.queued_intents().is_empty() && !include_round {
         return Err(Reason::NotInSpec);
     }
     let outputs = if include_round {
@@ -135,22 +134,11 @@ fn commit(
     } else {
         Vec::new()
     };
-    let (state_rev, changed_keys, journal_path) = match committed.then(|| &outputs[0]) {
-        Some(output) => {
-            let outcome = output
-                .commit
-                .as_ref()
-                .expect("a flush round writes the journal");
-            let journal_path = outcome.journal_path.as_deref();
-            (
-                outcome.state_rev,
-                output.changed_keys.as_slice(),
-                journal_path,
-            )
-        }
-        None => (session.world().state_rev, &[][..], None),
-    };
-    let payload = message_payload::build_committed(state_rev, changed_keys, journal_path, &outputs);
+    let payload = message_payload::build_committed(
+        session.world().state_rev,
+        &presence.actors_present,
+        &outputs,
+    );
     Ok(Reply {
         outputs,
         ..Reply::new(payload)
@@ -222,7 +210,7 @@ mod tests {
     /// `gm::run` runs each GM command the hello lists: well-formed arguments are not
     /// `SCHEMA`, and a command that is not one is.
     #[test]
-    fn each_gm_command_runs() {
+    fn each_command_runs() {
         let pack = copy_pack("docks", "gm_commands");
         let mut session = spookery_engine::testing::resume(&pack);
         let calls = [
@@ -259,7 +247,7 @@ mod tests {
     /// Every GM command the hello lists has a tool description and schema. A command that is not
     /// a GM command has none.
     #[test]
-    fn each_gm_command_is_described() {
+    fn each_command_is_described() {
         for command in COMMANDS.iter().filter(|command| command.role == Role::Gm) {
             assert!(gm::describe(command.id).is_some(), "{}", command.id);
         }

@@ -99,8 +99,12 @@ impl Claim {
         }
     }
 
-    /// Keeps `message` for a reconnect. The oldest is dropped past `MISSED_MESSAGE_CAP`.
+    /// Keeps `message` for a reconnect, unless it is a view or answers the player's own
+    /// command. The oldest is dropped past `MISSED_MESSAGE_CAP`.
     pub(super) fn keep(&mut self, message: &HostMessage) {
+        if message.reply_to.is_some() || matches!(message.payload, HostPayload::View(_)) {
+            return;
+        }
         if self.kept.len() == MISSED_MESSAGE_CAP {
             if let Some(lost) = self.kept.pop_front() {
                 self.last_lost_seq = lost.seq.unwrap_or(self.last_lost_seq);

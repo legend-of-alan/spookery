@@ -22,6 +22,48 @@ pub(crate) fn split_line(line: &str) -> (&str, Option<&str>) {
         .map_or((line, None), |(head, rest)| (head, Some(rest)))
 }
 
+const UNSET_FLAG: &str = "flag: { of: world, id: crowbar_found, is: true }";
+const IN_YARD: &str = "at: { subject: self, place: gate_yard }";
+
+/// The yard's `pry` needs the world flag `crowbar_found`, which nothing sets.
+#[given(expr = "a docks session where the yard's pry needs a world flag nobody set")]
+fn the_yards_pry_needs_an_unset_flag(world: &mut World) {
+    add_yard_pry(world, "unset-flag-pry", UNSET_FLAG);
+}
+
+/// `condition` joins being in the yard and the unset world flag `crowbar_found` with
+/// `all`, `any` or `not`. Harbormouse starts in the yard.
+#[given(expr = "a docks session where the yard's pry needs {string}")]
+fn the_yards_pry_needs(world: &mut World, condition: String) {
+    let condition_yaml = match condition.as_str() {
+        "all of being in the yard and the unset flag" => {
+            format!("all:\n          - {IN_YARD}\n          - {UNSET_FLAG}")
+        }
+        "any of being in the yard and the unset flag" => {
+            format!("any:\n          - {IN_YARD}\n          - {UNSET_FLAG}")
+        }
+        "not the unset flag" => format!("not:\n          {UNSET_FLAG}"),
+        "not being in the yard" => format!("not:\n          {IN_YARD}"),
+        other => panic!("unknown pry condition {other}"),
+    };
+    add_yard_pry(world, "combined-if-pry", &condition_yaml);
+}
+
+/// Adds a `pry` verb to the gate yard whose `if` is the one `condition_yaml`.
+fn add_yard_pry(world: &mut World, label: &str, condition_yaml: &str) {
+    let pack = copy_pack("docks", label);
+    let yard_path = pack.join("world/places/gate_yard.md");
+    let text = fs::read_to_string(&yard_path).unwrap_or_else(|err| panic!("read yard: {err}"));
+    let pry = format!(
+        "rules:\n  - id: pry\n    when: {{ verb: pry }}\n    if:\n      - {condition_yaml}\n    do: []\n"
+    );
+    let next = text.replacen("rules:\n", &pry, 1);
+    assert_ne!(text, next, "pry was not added");
+    fs::write(&yard_path, next).unwrap_or_else(|err| panic!("write yard: {err}"));
+    edit_save(&pack, |_| {});
+    world.pack = Some(pack);
+}
+
 #[given(expr = "a save from older rules")]
 fn a_save_from_an_older_revision(world: &mut World) {
     let rev = spookery_engine::testing::RULES_REV;
