@@ -161,8 +161,8 @@ async fn the_gm_queues_a_verb_at(
 /// `recipient_ids` are the ids who got `text`, joined by `, `.
 #[then(expr = "the commit reply shows {string} once to {string}")]
 fn the_commit_reply_shows_a_line(world: &mut World, text: String, recipient_ids: String) {
-    let shown = list_show_effects(world, &text);
-    assert_eq!(shown, [recipient_ids], "{}", world.last_reply);
+    let recipient_lists = read_recipient_ids(world, &text);
+    assert_eq!(recipient_lists, [recipient_ids], "{}", world.last_reply);
 }
 
 #[then(expr = "the commit reply shows {string} to {string} once for each round it played")]
@@ -172,9 +172,9 @@ fn the_commit_reply_shows_a_line_each_round(world: &mut World, text: String, rec
         .filter(|message| message["payload"]["kind"] == "round")
         .count();
     assert!(round_count > 1, "not a fast-forward\n{}", world.last_reply);
-    let shown = list_show_effects(world, &text);
+    let recipient_lists = read_recipient_ids(world, &text);
     assert_eq!(
-        shown,
+        recipient_lists,
         vec![recipient_id; round_count],
         "{}",
         world.last_reply
@@ -323,7 +323,7 @@ fn read_commit_payload(world: &World) -> Value {
 }
 
 /// The recipients of each `show_effects` entry whose text reads `text`, joined by `, `.
-fn list_show_effects(world: &World, text: &str) -> Vec<String> {
+fn read_recipient_ids(world: &World, text: &str) -> Vec<String> {
     let payload = read_commit_payload(world);
     let show_effects = payload["show_effects"]
         .as_array()

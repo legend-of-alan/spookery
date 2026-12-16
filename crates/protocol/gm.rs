@@ -123,9 +123,9 @@ pub struct QueuedVerb {
     pub verb_id: String,
 }
 
-/// The text of a rule's `show` effect, and the claimed players who got it as `text` messages.
-/// The client decides how to present it. Part of `CommitPayload`, sent from the host to a GM
-/// client.
+/// One text a rule's `show` effect sent to claimed players in a round, with every claimed player
+/// who got it as a `text` message. The client decides how to present it. Part of
+/// `CommitPayload`, sent from the host to a GM client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ShowEffect {
