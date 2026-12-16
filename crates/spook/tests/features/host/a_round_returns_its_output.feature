@@ -17,13 +17,19 @@ Feature: A round returns its output
     And each player then gets one view after the refusal
     And the host prints its status once
 
-  Scenario: The status names who the round waits for, the GM's own commit does not wait for them, and a line shown to two players appears once in its reply
+  Scenario: A line shown to two players appears once in the commit reply
+    Given a docks session with a stub GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone
+    When Harbormouse queues "hail"
+    And the GM commits the round
+    Then the commit reply shows "A hail rings across the yard." once to "harbormouse, rowan"
+
+  Scenario: The status names who the round waits for, and the GM's own commit does not wait for them
     Given a docks session with a stub GM, Harbormouse and Rowan claimed in the yard where a hail shows to everyone
     Then the status waits on "harbormouse, rowan"
-    When Harbormouse queues "hail"
+    When Harbormouse queues "wait"
     Then the status waits on "rowan"
     When the GM commits the round
-    Then the commit reply shows "A hail rings across the yard." once to "harbormouse, rowan"
+    Then the commit reply changes "actor_last_act_round harbormouse"
 
   Scenario: The status waits on no one while every claimed PC is busy
     Given a GM is in the session and both PCs are busy

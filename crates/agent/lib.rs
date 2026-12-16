@@ -267,8 +267,8 @@ mod tests {
         }
     }
 
-    /// A status whose round waits for the PC, so no commit follows it.
-    fn answer_status() -> Answer {
+    /// A status whose `waiting_on` names the PC, so the round waits and no commit follows it.
+    fn answer_waiting_status() -> Answer {
         answer("status", &[STATUS])
     }
 
@@ -397,8 +397,8 @@ mod tests {
         ]]);
         let connection = ScriptedConnection::new(vec![
             status_then_player_say(),
-            answer_status(),
-            answer_status(),
+            answer_waiting_status(),
+            answer_waiting_status(),
             answer("perceive", &[VIEW]),
             answer("commit", &[COMMITTED]),
         ]);
@@ -432,10 +432,10 @@ mod tests {
         let model = ScriptedModel::new(vec![vec![SAY]]);
         let connection = ScriptedConnection::new(vec![
             status_then_player_say(),
-            answer_status(),
-            answer_status(),
+            answer_waiting_status(),
+            answer_waiting_status(),
             answer("say", &[QUEUED, ROUND, GM_SAY]),
-            answer_status(),
+            answer_waiting_status(),
         ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
@@ -452,8 +452,8 @@ mod tests {
             let model = ScriptedModel::new(vec![vec![PERCEIVE, SAY]]);
             let connection = ScriptedConnection::new(vec![
                 status_then_player_say(),
-                answer_status(),
-                answer_status(),
+                answer_waiting_status(),
+                answer_waiting_status(),
                 answer("perceive", &[lost, VIEW]),
             ]);
             let command = "perceive".to_string();

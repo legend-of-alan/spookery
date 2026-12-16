@@ -111,7 +111,10 @@ impl ClientState {
             HostPayload::Presence { actors_present } => {
                 self.actors_present = actors_present.clone();
             }
-            HostPayload::Status(status) => self.waiting_on = status.waiting_on.clone(),
+            HostPayload::Status(status) => {
+                self.world_time_ticks = status.world_time;
+                self.waiting_on = status.waiting_on.clone();
+            }
             HostPayload::Committed(_) => self.is_committed_this_turn = true,
             _ => {}
         }

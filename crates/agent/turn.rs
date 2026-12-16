@@ -75,7 +75,7 @@ pub(crate) fn build_graph<M: Model, Conn: Connection>(agent: &Arc<Agent<M, Conn>
 }
 
 /// Runs `turn`, which `cause` started, through `graph` to its end, inside a `gm_turn` span
-/// that holds the turn's model calls.
+/// that holds the turn's model calls and records their count, even for a turn that fails.
 pub(crate) async fn run<M: Model, Conn: Connection>(
     graph: &Graph,
     agent: &Agent<M, Conn>,
@@ -93,9 +93,10 @@ pub(crate) async fn run<M: Model, Conn: Connection>(
         let start = std::time::Instant::now();
         *agent.turn() = turn;
         let mut session = Session::new_from_task(String::new(), MODEL_CALL);
-        graph.execute_session(&mut session).await?;
+        let result = graph.execute_session(&mut session).await;
         let model_call_count: usize = session.context.get(MODEL_CALL_COUNT).unwrap_or_default();
         span.record("spookery.model_call_count", model_call_count);
+        result?;
         tracing::info!(elapsed_ms = start.elapsed().as_millis(), "GM turn ended");
         Ok(())
     }

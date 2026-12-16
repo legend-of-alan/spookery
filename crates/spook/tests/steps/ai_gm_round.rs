@@ -97,14 +97,21 @@ async fn the_ai_gm_connects(world: &mut World) {
 /// The first turn whose observation has the cause `commit`.
 #[when(expr = "the commit starts a narration turn")]
 async fn the_commit_starts_a_narration_turn(world: &mut World) {
-    world.last_observation = wait::until("a turn caused by a commit", async || {
+    let observations = wait_commit_turn(world).await;
+    let narration = (observations.into_iter()).find(|observation| observation["cause"] == "commit");
+    world.last_observation = narration.expect("a turn caused by a commit");
+}
+
+/// Every turn's observation so far, read once a commit has started a turn.
+async fn wait_commit_turn(world: &World) -> Vec<Value> {
+    wait::until("a turn caused by a commit", async || {
         let observations = list_turn_observations(world);
-        (observations.iter())
-            .find(|observation| observation["cause"] == "commit")
-            .cloned()
+        let has_commit = (observations.iter()).any(|observation| observation["cause"] == "commit");
+        has_commit
+            .then_some(observations.clone())
             .ok_or_else(|| format!("{observations:?}"))
     })
-    .await;
+    .await
 }
 
 #[then(expr = "that observation's last_commit changes {string}")]
@@ -131,14 +138,7 @@ async fn one_round_plays_three_verbs(world: &mut World) {
 /// `causes` are the causes of every turn so far, joined by `, `, read once a commit started one.
 #[then(expr = "the model's turns were caused by {string}")]
 async fn the_turns_were_caused_by(world: &mut World, causes: String) {
-    let observations = wait::until("a turn caused by a commit", async || {
-        let observations = list_turn_observations(world);
-        let has_commit = (observations.iter()).any(|observation| observation["cause"] == "commit");
-        has_commit
-            .then_some(observations.clone())
-            .ok_or_else(|| format!("{observations:?}"))
-    })
-    .await;
+    let observations = wait_commit_turn(world).await;
     let turn_causes: Vec<&str> = (observations.iter())
         .filter_map(|observation| observation["cause"].as_str())
         .collect();
