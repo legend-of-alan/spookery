@@ -195,10 +195,9 @@ impl Host {
         let claim = self
             .claims
             .pc_claims
-            .iter_mut()
+            .iter()
             .find(|claim| claim.token == token)
             .ok_or(Reason::UnknownId)?;
-        claim.conn_id = None;
         let claim_reply = build_claim_reply(self.session.world(), claim, &[], last_seq);
         Ok((token.to_string(), claim.actor_id.clone(), claim_reply))
     }

@@ -55,17 +55,17 @@ async fn a_docks_session_with_a_gm_served_in_this_process(world: &mut World) {
 
 #[when(expr = "the connection drops without release")]
 async fn the_connection_drops_without_release(world: &mut World) {
-    hang_up_rowan(world).await;
+    close_rowan(world).await;
 }
 
-/// Rowan's connection hangs up, and the host lets go of it.
-async fn hang_up_rowan(world: &mut World) {
+/// Rowan's connection closes, and the host lets go of it.
+async fn close_rowan(world: &mut World) {
     let players = &mut host::find_live_mut(world).players;
     let index = players
         .iter()
         .position(|player| player.actor_id == "rowan")
         .unwrap_or_else(|| panic!("no rowan connection"));
-    players.remove(index).connection.hang_up().await;
+    players.remove(index).connection.close().await;
 }
 
 #[when(expr = "{int} seconds pass on the host's clock")]
@@ -98,7 +98,7 @@ async fn the_gm_commits_aldrics_wait(world: &mut World) {
 #[when(expr = "the player releases rowan")]
 async fn the_player_releases_rowan(world: &mut World) {
     host::release_actor(world, "rowan").await;
-    hang_up_rowan(world).await;
+    close_rowan(world).await;
 }
 
 /// A new connection claims by token, after the last `seq` the old one read. The reply
