@@ -226,8 +226,8 @@ fn the_end_turn_result_shows(world: &mut World, text: String, recipient_id: Stri
         .filter_map(|result| serde_json::from_str::<Value>(result).ok())
         .find(|result| result["kind"] == "committed")
         .unwrap_or_else(|| panic!("no end_turn result\n{results:?}"));
-    let shown = serde_json::json!([{ "text": text, "recipients": [recipient_id] }]);
-    assert_eq!(committed["shown"], shown, "{committed}");
+    let show_effects = serde_json::json!([{ "text": text, "recipients": [recipient_id] }]);
+    assert_eq!(committed["show_effects"], show_effects, "{committed}");
 }
 
 #[then(expr = "that observation holds no last_commit")]

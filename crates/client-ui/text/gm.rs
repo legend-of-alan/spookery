@@ -1,7 +1,7 @@
 //! Readable text for the GM: its payloads, the status reply and the commit reply.
 
 use super::{humanize, render_speaker_name, render_view};
-use crate::protocol::{CommitPayload, HostPayload, HostStatus, RefusedVerb, Roll, ShownText};
+use crate::protocol::{CommitPayload, HostPayload, HostStatus, RefusedVerb, Roll, ShowEffect};
 
 pub fn render_status(status: &HostStatus) -> String {
     let present = &status.presence.actors_present;
@@ -45,19 +45,19 @@ fn render_commit(commit: &CommitPayload) -> String {
     }];
     lines.extend(commit.rolls.iter().map(render_roll));
     lines.extend(commit.dice.iter().map(|line| format!("dice {line}")));
-    lines.extend(commit.shown.iter().map(render_shown_text));
+    lines.extend(commit.show_effects.iter().map(render_show_effect));
     lines.extend(commit.refused.iter().map(render_refused_verb));
     lines.join("\n")
 }
 
 /// `Shown to Harbormouse, Rowan: A hail rings across the yard.`
-fn render_shown_text(shown_text: &ShownText) -> String {
-    let recipients: Vec<String> = shown_text
+fn render_show_effect(show_effect: &ShowEffect) -> String {
+    let recipients: Vec<String> = show_effect
         .recipient_ids
         .iter()
         .map(|id| humanize(id))
         .collect();
-    format!("Shown to {}: {}", recipients.join(", "), shown_text.text)
+    format!("Shown to {}: {}", recipients.join(", "), show_effect.text)
 }
 
 /// `Refused: Harbormouse strike, NOT_IN_SPEC`, with the detail after another comma.

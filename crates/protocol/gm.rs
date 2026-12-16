@@ -123,11 +123,12 @@ pub struct QueuedVerb {
     pub verb_id: String,
 }
 
-/// One text a commit's rounds showed, and the claimed actors who got it. Part of
-/// `CommitPayload`, sent from the host to a GM client.
+/// The text of a rule's `show` effect, and the claimed players who got it as `text` messages.
+/// The client decides how to present it. Part of `CommitPayload`, sent from the host to a GM
+/// client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct ShownText {
+pub struct ShowEffect {
     pub text: String,
     #[serde(rename = "recipients")]
     pub recipient_ids: Vec<String>,
@@ -157,7 +158,7 @@ pub struct CommitPayload {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dice: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub shown: Vec<ShownText>,
+    pub show_effects: Vec<ShowEffect>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<RefusedVerb>,
 }

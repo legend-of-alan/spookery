@@ -336,10 +336,10 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 `changed_keys` lists each key once, in the order the rounds first changed it. `state_rev` is the world's after the commit. `journal_path` is the last round's that wrote the journal, and null when no round wrote one. `rolls` holds each attempt's roll: its `total`, the `success_at` it was held to, and its `outcome`. `dice` holds one line for each number that rolled dice, an attempt's `total` among them, in the order rolled. Faces go to the GM only.
 
-`shown` holds each text the rounds showed claimed players, once per round with the claimed actors who got it as `recipients`, in round order. These are the `text` messages the players got. `refused` holds each verb a player or the GM queued that the rounds refused, with its `actor`, `verb`, `code` and, when the refusal names something, `detail`. A habit the engine picked is not listed. Both are left out when empty, like `dice`:
+`show_effects` holds each rule's `show` effect the rounds ran, once per round, in round order: its `text` and the claimed players who got it as `text` messages, as `recipients`. The client decides how to present them. `refused` holds each verb a player or the GM queued that the rounds refused, with its `actor`, `verb`, `code` and, when the refusal names something, `detail`. A habit the engine picked is not listed. Both are left out when empty, like `dice`:
 
 ```json
-"shown":[{"text":"Briar steps aside.","recipients":["harbormouse"]}],"refused":[{"actor":"harbormouse","verb":"strike","code":"NOT_IN_SPEC"}]
+"show_effects":[{"text":"Briar steps aside.","recipients":["harbormouse"]}],"refused":[{"actor":"harbormouse","verb":"strike","code":"NOT_IN_SPEC"}]
 ```
 
 ## Payloads
@@ -357,7 +357,7 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `say` | every claim that hears it | `from`, `from_name`, `to`, `text`, and for the GM `recipients` |
 | `round` | every claim | `round_index` and `world_time` of one committed round |
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
-| `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `shown` and `refused` |
+| `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
 | `status` | the GM | the reply to `status` |
 | `view` | a player, or the GM on `perceive` | what one actor can see |
 | `text` | a player | `text`: one text a rule shows that player |
@@ -668,6 +668,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 13 broke version 12 once, on purpose, so the wire names what a rule's `show` sends as text: the body `lines` became `text`. Its `text` field did not change. There is no alias for the old kind. The session recorded against version 12 was replaced by one recorded against version 13.
 - Version 14 broke version 13 once, on purpose, so the wire says payload and description, as the glossary does: every message's `body` became `payload`, a `view`'s `body` became `description`, the published `server.json` became `host.json`, and a GM refused because another GM holds the GM role gets the new `GM_TAKEN`, not `SESSION_FULL`. There is no alias for an old key or code. The session recorded against version 13 was replaced by one recorded against version 14.
 - Version 15 broke version 14 once, on purpose, so the `view` is the one message that carries a note's text: the `resume` a player got before each `view` left the wire, since every note in it was already in that `view`. There is no alias for the old kind. The session recorded against version 14 was replaced by one recorded against version 15.
-- Version 15 added `shown` and `refused` to `committed`, and the version stayed 15 because each only adds.
+- Version 15 added `show_effects` and `refused` to `committed`, and the version stayed 15 because each only adds.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

@@ -1,4 +1,4 @@
-Feature: A commit shows the GM its rolls, dice, changes, shown lines and refusals
+Feature: A commit shows the GM its rolls, dice, changes, show effects and refusals
 
   Scenario: The GM view shows a commit's rolls, dice and changes
     Given a docks session with a GM and "wren" claimed

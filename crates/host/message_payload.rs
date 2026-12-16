@@ -2,7 +2,7 @@
 
 use crate::protocol::{
     self, CommitPayload, HostPayload, HostStatus, PackSummary, QueuedVerb, RefusedVerb, Roll,
-    ShownText, Speech, StatusPresence,
+    ShowEffect, Speech, StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -109,35 +109,38 @@ pub(super) fn build_committed(
         dice: (outputs.iter())
             .flat_map(|output| output.dice.iter().cloned())
             .collect(),
-        shown: (outputs.iter())
-            .flat_map(|output| list_shown(&output.texts, actors_present))
+        show_effects: (outputs.iter())
+            .flat_map(|output| list_show_effects(&output.texts, actors_present))
             .collect(),
         refused: reports.filter_map(build_refused_verb).collect(),
     })
 }
 
-/// One round's texts that reached a claimed actor, each once with everyone who got it, in the
-/// order they were first shown.
-fn list_shown(texts: &[engine::RecipientText], actors_present: &[ActorId]) -> Vec<ShownText> {
-    let mut shown: Vec<ShownText> = Vec::new();
+/// One round's `show` effects that reached a claimed actor, each once with everyone who got
+/// it, in the order they were first shown.
+fn list_show_effects(
+    texts: &[engine::RecipientText],
+    actors_present: &[ActorId],
+) -> Vec<ShowEffect> {
+    let mut show_effects: Vec<ShowEffect> = Vec::new();
     let claimed_texts =
         (texts.iter()).filter(|recipient_text| actors_present.contains(&recipient_text.actor_id));
     for recipient_text in claimed_texts {
         let recipient_id = recipient_text.actor_id.to_string();
-        match (shown.iter_mut()).find(|shown_text| shown_text.text == recipient_text.text) {
-            Some(shown_text) if shown_text.recipient_ids.contains(&recipient_id) => {}
-            Some(shown_text) => shown_text.recipient_ids.push(recipient_id),
-            None => shown.push(ShownText {
+        match (show_effects.iter_mut()).find(|effect| effect.text == recipient_text.text) {
+            Some(effect) if effect.recipient_ids.contains(&recipient_id) => {}
+            Some(effect) => effect.recipient_ids.push(recipient_id),
+            None => show_effects.push(ShowEffect {
                 text: recipient_text.text.clone(),
                 recipient_ids: vec![recipient_id],
             }),
         }
     }
-    shown
+    show_effects
 }
 
 /// The texts one round showed `viewer_id`, each once, in the order shown. These are the
-/// `text` messages that player gets, and `list_shown` lists the same texts for the GM.
+/// `text` messages that player gets, and `list_show_effects` lists the same texts for the GM.
 pub(super) fn list_viewer_texts(
     texts: &[engine::RecipientText],
     viewer_id: &ActorId,

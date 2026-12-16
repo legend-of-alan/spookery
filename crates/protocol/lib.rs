@@ -32,7 +32,7 @@ impl Outcome {
 
 pub use gm::{
     parse_args, Audience, CommitArgs, CommitPayload, ControlType, HostStatus, MenuRow, PackSummary,
-    PerceiveArgs, QueueArgs, QueuedVerb, RefusedVerb, Roll, SayArgs, ShownText, StatusPresence,
+    PerceiveArgs, QueueArgs, QueuedVerb, RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence,
     ToolResult,
 };
 #[cfg(feature = "schema")]

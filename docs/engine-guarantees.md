@@ -255,7 +255,8 @@ see a text addressed to the place. An exit a flag reveals shows up for an actor
 once that actor carries the flag, and for everyone once the world does. A world
 flag can be set, and a rule that watches it fires once. Each viewer gets their
 own change summary. The GM sees every change. The GM also reads, in its commit
-reply, every text a commit showed players, with who got it, and every verb a
+reply, the text of each rule's `show` effect a commit ran, with the claimed
+players who got it as text, for its client to present, and every verb a
 player or the GM queued that the commit refused. Tick counters stay with the GM. An
 item change in a place is seen by the players there. A message is seen only by the people allowed to see it.
 Entering and leaving are seen by the players in the place left, the players in

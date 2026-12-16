@@ -575,10 +575,10 @@
             "type": "string"
           }
         },
-        "shown": {
+        "show_effects": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/ShownText"
+            "$ref": "#/$defs/ShowEffect"
           }
         },
         "refused": {
@@ -594,8 +594,8 @@
         "rolls"
       ]
     },
-    "ShownText": {
-      "description": "One text a commit's rounds showed, and the claimed actors who got it. Part of\n`CommitPayload`, sent from the host to a GM client.",
+    "ShowEffect": {
+      "description": "The text of a rule's `show` effect, and the claimed players who got it as `text` messages.\nThe client decides how to present it. Part of `CommitPayload`, sent from the host to a GM\nclient.",
       "type": "object",
       "properties": {
         "text": {

@@ -51,7 +51,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         tool(
             END_TURN,
-            "Commit the queued verbs as one round: the engine runs every one and answers with the rolls, the lines players were shown, and any refused verbs.",
+            "Commit the queued verbs as one round: the engine runs every one and answers with the rolls, the text rules showed players, and any refused verbs.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])

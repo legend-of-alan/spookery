@@ -161,7 +161,7 @@ async fn the_gm_queues_a_verb_at(
 /// `recipient_ids` are the ids who got `text`, joined by `, `.
 #[then(expr = "the commit reply shows {string} once to {string}")]
 fn the_commit_reply_shows_a_line(world: &mut World, text: String, recipient_ids: String) {
-    let shown = read_shown_recipient_ids(world, &text);
+    let shown = list_show_effects(world, &text);
     assert_eq!(shown, [recipient_ids], "{}", world.last_reply);
 }
 
@@ -172,7 +172,7 @@ fn the_commit_reply_shows_a_line_each_round(world: &mut World, text: String, rec
         .filter(|message| message["payload"]["kind"] == "round")
         .count();
     assert!(round_count > 1, "not a fast-forward\n{}", world.last_reply);
-    let shown = read_shown_recipient_ids(world, &text);
+    let shown = list_show_effects(world, &text);
     assert_eq!(
         shown,
         vec![recipient_id; round_count],
@@ -322,15 +322,18 @@ fn read_commit_payload(world: &World) -> Value {
     host::read_reply(&world.last_reply)
 }
 
-/// The recipients of each `shown` text that reads `text`, joined by `, `.
-fn read_shown_recipient_ids(world: &World, text: &str) -> Vec<String> {
+/// The recipients of each `show_effects` entry whose text reads `text`, joined by `, `.
+fn list_show_effects(world: &World, text: &str) -> Vec<String> {
     let payload = read_commit_payload(world);
-    let shown_texts = payload["shown"].as_array().cloned().unwrap_or_default();
-    shown_texts
+    let show_effects = payload["show_effects"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    show_effects
         .iter()
-        .filter(|shown_text| shown_text["text"] == text)
-        .map(|shown_text| {
-            let recipient_ids = shown_text["recipients"]
+        .filter(|show_effect| show_effect["text"] == text)
+        .map(|show_effect| {
+            let recipient_ids = show_effect["recipients"]
                 .as_array()
                 .cloned()
                 .unwrap_or_default();
