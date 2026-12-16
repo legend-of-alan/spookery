@@ -218,7 +218,7 @@ impl Host {
     /// latest drop, and announces presence once if any went.
     pub(super) fn release_lapsed_claims(&mut self) {
         let now = Instant::now();
-        let held_count = self.claims.pc_claims.len();
+        let claim_count = self.claims.pc_claims.len();
         self.claims.pc_claims.retain(|claim| {
             let is_lapsed = claim
                 .dropped_at
@@ -228,7 +228,7 @@ impl Host {
             }
             !is_lapsed
         });
-        if self.claims.pc_claims.len() < held_count {
+        if self.claims.pc_claims.len() < claim_count {
             self.announce_presence();
         }
     }

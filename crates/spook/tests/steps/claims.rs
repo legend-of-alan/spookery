@@ -55,7 +55,7 @@ async fn a_docks_session_with_a_gm_served_in_this_process(world: &mut World) {
 
 /// Rowan's connection hangs up without `release`, and the host lets go of it.
 #[when(expr = "the connection drops without release")]
-async fn the_connection_drops(world: &mut World) {
+async fn the_connection_drops_without_release(world: &mut World) {
     let players = &mut host::find_live_mut(world).players;
     let index = players
         .iter()
@@ -71,7 +71,7 @@ async fn seconds_pass_on_the_hosts_clock(world: &mut World, seconds: u64) {
 
 #[when(expr = "the connection drops without release and {int} host messages pass")]
 async fn the_connection_drops_and_messages_pass(world: &mut World, count: usize) {
-    the_connection_drops(world).await;
+    the_connection_drops_without_release(world).await;
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
@@ -94,7 +94,7 @@ async fn the_gm_commits_aldrics_wait(world: &mut World) {
 #[when(expr = "the player releases rowan")]
 async fn the_player_releases_rowan(world: &mut World) {
     host::release_actor(world, "rowan").await;
-    the_connection_drops(world).await;
+    the_connection_drops_without_release(world).await;
 }
 
 /// A new connection claims by token, after the last `seq` the old one read. The reply
@@ -188,7 +188,17 @@ async fn a_second_player_is_refused(world: &mut World, code: String) {
 
 #[then(expr = "the GM heard a presence without rowan")]
 async fn the_gm_heard_a_presence_without_rowan(world: &mut World) {
-    host::wait_gm(world, r#""kind":"presence","actors_present":[]"#).await;
+    wait::until("a presence without rowan", async || {
+        let text = host::drain_gm_text(world);
+        let presences = text
+            .lines()
+            .filter(|line| line.contains(r#""kind":"presence""#));
+        match presences.last() {
+            Some(presence) if !presence.contains("rowan") => Ok(()),
+            _ => Err(text),
+        }
+    })
+    .await;
 }
 
 #[then(expr = "the reconnect is refused with {string}")]

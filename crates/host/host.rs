@@ -42,7 +42,8 @@ pub fn read_clock_unix_secs() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Sent from the game port, the MCP endpoint and the wake timer to the host thread.
+/// Sent from the game port, the MCP endpoint, the wake timer and a claim's grace timer to the
+/// host thread.
 pub(super) enum Request {
     /// A new connection for `role`. A GM connection claims the one GM role.
     Open {

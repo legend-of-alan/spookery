@@ -425,10 +425,11 @@ there, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
 pass below zero from a count above zero, and the rest of that rule is not kept.
 `NOT_A_WEAPON` is wielding an item that is not a weapon. `UNKNOWN_VERB` is a
 verb the actor does not have. `SESSION_FULL` is a fourth player, and `GM_TAKEN`
-a second GM. `PC_TAKEN` is a claim for a PC another claim holds, even
-one whose connection dropped less than five minutes ago. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
-`UNKNOWN_ID` is a claim by a token no claim holds, such as one the player released or the
-host released after its connection stayed gone for five minutes. `LINE_TOO_LONG`
+a second GM. `PC_TAKEN` is a claim for a PC another claim holds, even one whose
+connection dropped less than five minutes ago. `ACTOR_MISMATCH` is a GM intent
+for a PC a player holds. `UNKNOWN_ID` is a claim by a token no claim holds, such
+as one the player released or the host released after its connection stayed
+gone for five minutes. `LINE_TOO_LONG`
 is a message over 8 KiB, and the connection stays up. `SCHEMA` is a command the
 hello did not list. `NOT_IN_SPEC` is a full rule id used as a verb, an address
 that is not loopback, or a verb no rule matches, which is refused before the
