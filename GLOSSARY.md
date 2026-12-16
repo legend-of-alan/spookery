@@ -131,6 +131,7 @@ A hold on a network resource.
 
 **Reconnect window**:
 How long the **host** holds a **claim** after its **connection** drops, so the player can come back with its token.
+_Avoid_: grace period
 
 **Role**:
 A player character, or the GM, as `Pc` or `Gm`. A player claims a PC.
