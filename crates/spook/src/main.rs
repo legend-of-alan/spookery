@@ -179,6 +179,19 @@ enum AgentEvalCommand {
         #[arg(long = "timeout-secs", value_name = "S", default_value = "120")]
         timeout_secs: std::num::NonZeroU64,
     },
+    /// Have the judge model pick the better GM of two runs on each trial both hold, in both
+    /// orders, print the counts and write them to FILE.
+    Compare {
+        /// The first run's out folder, side A. It is only read.
+        #[arg(value_name = "A_DIR")]
+        a_dir: PathBuf,
+        /// The second run's out folder, side B. It is only read.
+        #[arg(value_name = "B_DIR")]
+        b_dir: PathBuf,
+        /// The JSON report to write.
+        #[arg(long = "out", value_name = "FILE")]
+        out_path: PathBuf,
+    },
 }
 
 #[tokio::main]
@@ -441,6 +454,24 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 };
             spookery_agent_eval::run(&case_dirs, &out_dir, trial_count, timeout, model, report)
                 .await
+        }
+        #[cfg(feature = "agent-eval")]
+        Command::AgentEval(AgentEvalCommand::Compare {
+            a_dir,
+            b_dir,
+            out_path,
+        }) => {
+            let model = spookery_model::http_model::Settings::from_env()
+                .and_then(spookery_model::http_model::HttpModel::new)?;
+            if let Some(log_path) = &log_path {
+                eprintln!("logging to {}", log_path.display());
+            }
+            let report_warning = |line: &str| eprintln!("{line}");
+            let report =
+                spookery_agent_eval::compare::run(&a_dir, &b_dir, &out_path, model, report_warning)
+                    .await?;
+            print!("{report}");
+            Ok(())
         }
         Command::New { dir } => {
             create::starter(&dir).map_err(|e| e.to_string())?;

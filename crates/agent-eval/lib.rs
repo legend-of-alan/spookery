@@ -13,8 +13,15 @@
 //! It holds `transcript.jsonl`, each message the GM's connection sent and read in the
 //! `v15.jsonl` shape, and `result.json`: `{"outcome": "done"}`, `{"outcome": "timed_out"}` or
 //! `{"outcome": "agent_failed", "error": "..."}`.
+//!
+//! `compare::run` reads two such out folders and has a judge model pick the better GM on each
+//! trial both hold, and on each case's set of trials, in both orders. `judge` owns the
+//! dimensions, the `record_verdict` tool and the rubric, and `compare` owns the pairing and the
+//! report.
 
 mod case;
+pub mod compare;
+mod judge;
 pub mod trial;
 
 use std::fs;

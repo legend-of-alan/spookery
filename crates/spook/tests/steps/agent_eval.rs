@@ -2,6 +2,7 @@
 //! docks pack, what it prints, the out folder and span file it writes, and the case it leaves, and
 //! on every case shipped in `crates/agent-eval/cases`, that each runs to done.
 
+use std::ffi::OsString;
 use std::fs;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -106,10 +107,8 @@ fn read_shipped_case_dirs() -> Vec<PathBuf> {
     case_dirs
 }
 
-/// Runs `spook agent-eval run` on `case_dirs` in the agent eval folder with `trial_count`
-/// trials, `timeout_secs` unless empty, the model stub and `runs` as the out folder, and keeps
-/// the case ids, its exit code and its output. It waits up to the wait limit for each trial
-/// line, and again for the exit.
+/// Runs `spook agent-eval run` on `case_dirs` with `trial_count` trials, `timeout_secs` unless
+/// empty, and `runs` as the out folder, and keeps the case ids.
 async fn run_cases(
     world: &mut World,
     case_dirs: &[PathBuf],
@@ -119,18 +118,31 @@ async fn run_cases(
     world.agent_eval_case_ids = (case_dirs.iter())
         .map(|case_dir| case_dir.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
+    let mut args: Vec<OsString> = vec!["run".into()];
+    args.extend(
+        case_dirs
+            .iter()
+            .map(|case_dir| case_dir.clone().into_os_string()),
+    );
+    args.extend(["--out", "runs", "--trials", trial_count].map(OsString::from));
+    if !timeout_secs.is_empty() {
+        args.extend(["--timeout-secs", timeout_secs].map(OsString::from));
+    }
+    run_subcommand(world, &args).await;
+}
+
+/// Runs `spook agent-eval` with `args` in the agent eval folder against the model stub, and
+/// keeps its exit code and output. It waits up to the wait limit for each new line on stdout,
+/// and again for the exit.
+async fn run_subcommand(world: &mut World, args: &[OsString]) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command
-        .args(["agent-eval", "run"])
-        .args(case_dirs)
-        .args(["--out", "runs", "--trials", trial_count])
+        .arg("agent-eval")
+        .args(args)
         .current_dir(&world.agent_eval_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if !timeout_secs.is_empty() {
-        command.args(["--timeout-secs", timeout_secs]);
-    }
     apply_model_env(&mut command, None);
     let model_url = format!("http://127.0.0.1:{}", world.model_stub_port);
     let mut child = command
@@ -147,7 +159,7 @@ async fn run_cases(
     let child = &mut world.children[child_index];
     let mut printed_line_count = 0;
     let status = loop {
-        let progress = wait::until("agent-eval to print a trial line or exit", async || {
+        let progress = wait::until("agent-eval to print a line or exit", async || {
             let exit_status =
                 (child.try_wait()).unwrap_or_else(|err| panic!("wait agent-eval: {err}"));
             if let Some(status) = exit_status {
@@ -293,29 +305,11 @@ fn read_case_files(work_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     expr = "agent-eval's span file holds the case's eval_case span, an eval_trial span with its outcome inside it for each trial, and a gm_turn span inside each trial"
 )]
 fn the_span_file_holds_the_eval_spans(world: &mut World) {
-    let logs_dir = world.agent_eval_dir.join("logs");
-    let span_paths: Vec<PathBuf> = fs::read_dir(&logs_dir)
-        .unwrap_or_else(|err| panic!("{}: {err}", logs_dir.display()))
-        .map(|entry| entry.unwrap().path())
-        .filter(|span_path| {
-            let file_name = span_path.file_name().unwrap().to_string_lossy();
-            file_name.starts_with("agent-eval-") && file_name.ends_with(".spans.jsonl")
-        })
-        .collect();
-    assert_eq!(span_paths.len(), 1, "{span_paths:?}");
-    let text = fs::read_to_string(&span_paths[0]).unwrap();
-    let spans: Vec<Value> = text
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}: {line}")))
-        .collect();
+    let (spans, text) = read_spans(world);
     let find_spans_named = |span_name: &str| -> Vec<&Value> {
         (spans.iter())
             .filter(|span| span["span"]["name"] == span_name)
             .collect()
-    };
-    let has_parent = |span: &Value, parent_name: &str| {
-        (span["spans"].as_array())
-            .is_some_and(|parents| parents.iter().any(|parent| parent["name"] == parent_name))
     };
     let cases = find_spans_named("eval_case");
     assert_eq!(cases.len(), 1, "{text}");
@@ -342,9 +336,334 @@ fn the_span_file_holds_the_eval_spans(world: &mut World) {
     assert_eq!(turn_trial_indexes, [1, 2], "{text}");
 }
 
+/// Each line of agent-eval's one span file, and its text for failure messages.
+fn read_spans(world: &World) -> (Vec<Value>, String) {
+    let logs_dir = world.agent_eval_dir.join("logs");
+    let span_paths: Vec<PathBuf> = fs::read_dir(&logs_dir)
+        .unwrap_or_else(|err| panic!("{}: {err}", logs_dir.display()))
+        .map(|entry| entry.unwrap().path())
+        .filter(|span_path| {
+            let file_name = span_path.file_name().unwrap().to_string_lossy();
+            file_name.starts_with("agent-eval-") && file_name.ends_with(".spans.jsonl")
+        })
+        .collect();
+    assert_eq!(span_paths.len(), 1, "{span_paths:?}");
+    let text = fs::read_to_string(&span_paths[0]).unwrap();
+    let spans = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|err| panic!("{err}: {line}")))
+        .collect();
+    (spans, text)
+}
+
+/// Whether one of `span`'s parents is named `parent_name`.
+fn has_parent(span: &Value, parent_name: &str) -> bool {
+    (span["spans"].as_array())
+        .is_some_and(|parents| parents.iter().any(|parent| parent["name"] == parent_name))
+}
+
 #[then(expr = "agent-eval stopped on an error naming {string}")]
 fn the_command_stopped_on_an_error_naming(world: &mut World, text: String) {
     let error_line = world.stderr.lines().last().unwrap_or_default();
     assert!(error_line.contains(&text), "{}", world.stderr);
     assert!(world.stdout.is_empty(), "{}", world.stdout);
+}
+
+const JUDGE_TOOL_ID: &str = "record_verdict";
+const TRIAL_DIMENSIONS: [&str; 3] = ["coherence", "fun_and_immersion", "challenge"];
+
+#[given(
+    regex = r#"^two runs of one case, where A's GM says "alpha" in (\d+) trials? and B's says "beta" in (\d+) trials?( that timed out)?$"#
+)]
+fn two_runs_of_one_case(
+    world: &mut World,
+    a_trial_count: u32,
+    b_trial_count: u32,
+    timed_out: String,
+) {
+    world.agent_eval_dir = create_fresh_dir("agent-eval-compare");
+    let b_outcome = if timed_out.is_empty() {
+        "done"
+    } else {
+        "timed_out"
+    };
+    for (side, word, trial_count, outcome) in [
+        ("a", "alpha", a_trial_count, "done"),
+        ("b", "beta", b_trial_count, b_outcome),
+    ] {
+        for trial_index in 1..=trial_count {
+            let trial_dir = (world.agent_eval_dir.join("runs").join(side))
+                .join(CASE_ID)
+                .join(trial_index.to_string());
+            fs::create_dir_all(&trial_dir).unwrap();
+            fs::write(
+                trial_dir.join("transcript.jsonl"),
+                render_gm_transcript(word),
+            )
+            .unwrap();
+            fs::write(
+                trial_dir.join("result.json"),
+                format!("{{\"outcome\":\"{outcome}\"}}\n"),
+            )
+            .unwrap();
+        }
+    }
+}
+
+/// A GM transcript whose GM says `word` and commits, and whose commit showed Rowan a line.
+fn render_gm_transcript(word: &str) -> String {
+    [
+        r#"{"connection":"gm","get":{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release"]}}}"#.to_string(),
+        format!(r#"{{"connection":"gm","send":{{"id":"g1","payload":{{"kind":"say","args":{{"to":"session","text":"{word}"}}}}}}}}"#),
+        r#"{"connection":"gm","send":{"id":"g2","payload":{"kind":"commit"}}}"#.to_string(),
+        r#"{"connection":"gm","get":{"seq":2,"reply_to":"g2","payload":{"kind":"committed","state_rev":1,"changed_keys":[],"journal_path":null,"rolls":[],"show_effects":[{"text":"Briar steps aside.","recipients":["rowan"]}]}}}"#.to_string(),
+    ]
+    .map(|line| line + "\n")
+    .concat()
+}
+
+#[given(regex = r"^a judge that (?:answers (.+)|is never asked)$")]
+fn a_judge_that_answers(world: &mut World, answers: String) {
+    let replies: Vec<Reply> = (answers.split(", then "))
+        .filter(|answer| !answer.is_empty())
+        .map(|answer| match answer {
+            "401" => Reply::Status(401, r#"{"error":"bad key"}"#),
+            "plain text" => Reply::Status(
+                200,
+                r#"{"choices":[{"message":{"role":"assistant","content":"A is better."}}]}"#,
+            ),
+            "invalid arguments" => Reply::Tools(&[(JUDGE_TOOL_ID, "{not json")]),
+            picks => Reply::Tools(leak_verdict_call(picks.trim_matches('"'))),
+        })
+        .collect();
+    let (port, stub_log) = start_model_stub(replies);
+    world.model_stub_port = port;
+    world.model_stub_log = Some(stub_log);
+}
+
+/// A `record_verdict` call that gives `picks`, one word per dimension: the three trial
+/// dimensions for three words, and `variety` for one. The stub's replies are `'static`.
+fn leak_verdict_call(picks: &str) -> &'static [(&'static str, &'static str)] {
+    let picks: Vec<&str> = picks.split(' ').collect();
+    let dimensions: &[&str] = match picks.len() {
+        3 => &TRIAL_DIMENSIONS,
+        1 => &["variety"],
+        count => panic!("{count} picks"),
+    };
+    let mut arguments = serde_json::Map::new();
+    for (dimension, pick) in dimensions.iter().zip(picks) {
+        arguments.insert(dimension.to_string(), Value::from(pick));
+    }
+    arguments.insert("reason".to_string(), Value::from("REASON-FIXTURE"));
+    let arguments: &'static str = Box::leak(Value::from(arguments).to_string().into_boxed_str());
+    Box::leak(Box::new([(JUDGE_TOOL_ID, arguments)]))
+}
+
+#[when(expr = "the operator compares the two runs")]
+async fn the_operator_compares_the_two_runs(world: &mut World) {
+    let args = ["compare", "runs/a", "runs/b", "--out", "comparison.json"].map(OsString::from);
+    run_subcommand(world, &args).await;
+}
+
+/// `comparison.json` as the compare wrote it.
+fn read_comparison(world: &World) -> Value {
+    let comparison_path = world.agent_eval_dir.join("comparison.json");
+    let text = fs::read_to_string(&comparison_path)
+        .unwrap_or_else(|err| panic!("{}: {err}\n{}", comparison_path.display(), world.stderr));
+    serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}: {text}"))
+}
+
+#[then(regex = r"^the comparison judged trial 1 (\w+), (\w+), (\w+)$")]
+fn the_comparison_judged_trial_1(
+    world: &mut World,
+    coherence: String,
+    fun_and_immersion: String,
+    challenge: String,
+) {
+    let comparison = read_comparison(world);
+    let pair = &comparison["cases"][0]["pairs"][0];
+    assert_eq!(pair["trial_index"], 1, "{comparison:#}");
+    let verdicts: Vec<&Value> = (TRIAL_DIMENSIONS.iter())
+        .map(|dimension| &pair["verdicts"][dimension])
+        .collect();
+    assert_eq!(
+        verdicts,
+        [coherence, fun_and_immersion, challenge]
+            .map(Value::from)
+            .each_ref(),
+        "{comparison:#}"
+    );
+    assert_eq!(
+        pair["reasons"],
+        serde_json::json!(["REASON-FIXTURE", "REASON-FIXTURE"])
+    );
+}
+
+#[then(expr = "agent-eval compare warned {int} times that the judge's record_verdict is invalid")]
+fn the_compare_warned_of_invalid_verdicts(world: &mut World, warning_count: usize) {
+    let warnings = (world.stderr.lines())
+        .filter(|line| line.starts_with(&format!("warning: {CASE_ID}/1: the judge's record_verdict is invalid, asking once more: not JSON")));
+    assert_eq!(warnings.count(), warning_count, "{}", world.stderr);
+}
+
+/// The JSON body of each request the judge got, in order.
+fn read_judge_requests(world: &World) -> Vec<Value> {
+    let stub_log = world.model_stub_log.as_ref().expect("a judge stub");
+    let posts = stub_log.lock().unwrap().posts.clone();
+    (posts.iter())
+        .map(|post| {
+            let body = post.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+            serde_json::from_str(body).unwrap_or_else(|err| panic!("{err}: {post}"))
+        })
+        .collect()
+}
+
+#[then(
+    expr = "the judge was asked twice under the rubric with the run's model, with record_verdict forced as its only tool, on coherence, fun_and_immersion and challenge"
+)]
+fn the_judge_was_asked_twice_under_the_rubric(world: &mut World) {
+    let requests = read_judge_requests(world);
+    assert_eq!(requests.len(), 2, "{requests:#?}");
+    let rubric = include_str!("../../../agent-eval/rubric.md");
+    for request in &requests {
+        assert_eq!(request["model"], "grok-test");
+        assert_eq!(request["messages"][0]["role"], "system");
+        assert_eq!(request["messages"][0]["content"], rubric);
+        let tools = request["tools"].as_array().expect("a tools list");
+        assert_eq!(tools.len(), 1, "{request:#}");
+        let function = &tools[0]["function"];
+        assert_eq!(function["name"], JUDGE_TOOL_ID);
+        let properties = function["parameters"]["properties"]
+            .as_object()
+            .expect("the tool's properties");
+        let property_ids: Vec<&String> = properties.keys().collect();
+        assert_eq!(
+            property_ids,
+            ["coherence", "fun_and_immersion", "challenge", "reason"],
+            "{request:#}"
+        );
+        assert_eq!(
+            request["tool_choice"],
+            serde_json::json!({"type": "function", "function": {"name": JUDGE_TOOL_ID}})
+        );
+    }
+}
+
+#[then(
+    expr = "the judge read alpha's transcript before beta's, then beta's before alpha's, each with its committed line and without its hello"
+)]
+fn the_judge_read_both_orders(world: &mut World) {
+    let requests = read_judge_requests(world);
+    let user_texts: Vec<&str> = (requests.iter())
+        .map(|request| {
+            request["messages"][1]["content"]
+                .as_str()
+                .expect("a user message")
+        })
+        .collect();
+    for (user_text, [first, second]) in user_texts
+        .iter()
+        .zip([["alpha", "beta"], ["beta", "alpha"]])
+    {
+        let (first_part, second_part) = user_text
+            .split_once("Transcript 2")
+            .unwrap_or_else(|| panic!("no Transcript 2\n{user_text}"));
+        assert!(first_part.starts_with("Transcript 1"), "{user_text}");
+        assert!(
+            first_part.contains(&format!(r#""text":"{first}""#)),
+            "{user_text}"
+        );
+        assert!(
+            second_part.contains(&format!(r#""text":"{second}""#)),
+            "{user_text}"
+        );
+        for part in [first_part, second_part] {
+            assert!(
+                part.contains(r#""text":"Briar steps aside.""#),
+                "{user_text}"
+            );
+        }
+        assert!(!user_text.contains(r#""kind":"hello""#), "{user_text}");
+    }
+}
+
+#[then(
+    expr = "agent-eval's span file holds an eval_judge span for trial 1 with both chat spans inside it"
+)]
+fn the_span_file_holds_the_judge_spans(world: &mut World) {
+    let (spans, text) = read_spans(world);
+    let judges: Vec<&Value> = (spans.iter())
+        .filter(|span| span["span"]["name"] == "eval_judge")
+        .collect();
+    assert_eq!(judges.len(), 1, "{text}");
+    assert_eq!(judges[0]["span"]["spookery.case_id"], CASE_ID, "{text}");
+    assert_eq!(judges[0]["span"]["spookery.trial_index"], 1, "{text}");
+    let chats = (spans.iter()).filter(|span| span["span"]["name"] == "chat");
+    let judge_chat_count = chats.filter(|chat| has_parent(chat, "eval_judge")).count();
+    assert_eq!(judge_chat_count, 2, "{text}");
+}
+
+#[then(
+    expr = "the judge's last two requests ask only for variety on Play 1 and Play 2 of each run, A's set first and then B's"
+)]
+fn the_judge_asked_for_variety(world: &mut World) {
+    let requests = read_judge_requests(world);
+    assert_eq!(requests.len(), 6, "{requests:#?}");
+    for (request, [first, second]) in requests[4..]
+        .iter()
+        .zip([["alpha", "beta"], ["beta", "alpha"]])
+    {
+        let properties = &request["tools"][0]["function"]["parameters"]["properties"];
+        let property_ids: Vec<&String> = properties.as_object().unwrap().keys().collect();
+        assert_eq!(property_ids, ["variety", "reason"], "{request:#}");
+        let user_text = request["messages"][1]["content"].as_str().unwrap();
+        let (first_set, second_set) = user_text
+            .split_once("Set 2")
+            .unwrap_or_else(|| panic!("no Set 2\n{user_text}"));
+        assert!(first_set.starts_with("Set 1"), "{user_text}");
+        for (set, word) in [(first_set, first), (second_set, second)] {
+            let (play_1, play_2) = set
+                .split_once("Play 2")
+                .unwrap_or_else(|| panic!("no Play 2\n{user_text}"));
+            assert!(play_1.contains("Play 1"), "{user_text}");
+            for play in [play_1, play_2] {
+                assert!(play.contains(&format!(r#""text":"{word}""#)), "{user_text}");
+            }
+        }
+    }
+}
+
+#[then(expr = "agent-eval compare printed:")]
+fn the_compare_printed(world: &mut World, step: &cucumber::gherkin::Step) {
+    let table = step.docstring.as_deref().expect("a docstring");
+    assert_eq!(world.stdout.trim_end(), table.trim(), "{}", world.stderr);
+}
+
+#[then(expr = "the judge was never asked")]
+fn the_judge_was_never_asked(world: &mut World) {
+    assert_eq!(read_judge_requests(world).len(), 0);
+}
+
+#[then(
+    expr = "comparison.json lists trial 1 as not judged with A done and B timed_out, and counts B's trial as not done"
+)]
+fn comparison_lists_the_unjudged_pair(world: &mut World) {
+    let comparison = read_comparison(world);
+    assert_eq!(
+        comparison["cases"][0]["not_judged"],
+        serde_json::json!([{"trial_index": 1, "a": "done", "b": "timed_out"}]),
+        "{comparison:#}"
+    );
+    assert_eq!(comparison["cases"][0]["pairs"], serde_json::json!([]));
+    assert_eq!(comparison["not_done"], serde_json::json!({"a": 0, "b": 1}));
+}
+
+#[then(expr = "agent-eval compare warned that it skipped docks_greeting\\/2, which only run A has")]
+fn the_compare_warned_of_the_skip(world: &mut World) {
+    let skip_line = format!("skipped {CASE_ID}/2: only run A has it");
+    assert!(
+        world.stderr.lines().any(|line| line == skip_line),
+        "{}",
+        world.stderr
+    );
 }

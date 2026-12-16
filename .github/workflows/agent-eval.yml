@@ -1,0 +1,139 @@
+name: Agent eval
+
+# Plays the same agent eval cases with the spook built from two refs against xAI, then has
+# the judge compare the two runs with `spook agent-eval compare`.
+# On demand only, never on pull requests: every case and trial is two GM trials and two
+# judge calls, plus two variety calls per case played twice or more, all on xAI credit.
+# Skips with a notice when the XAI_API_KEY repo secret is not set.
+
+on:
+  workflow_dispatch:
+    inputs:
+      a_ref:
+        description: Side A's git ref
+        default: main
+        type: string
+      b_ref:
+        description: Side B's git ref. Empty means the ref this run was started on.
+        default: ""
+        type: string
+      cases:
+        description: Case folders or globs, such as crates/agent-eval/cases/yard_*/
+        required: true
+        type: string
+      trials:
+        description: Trials of each case on each side
+        default: "1"
+        type: string
+      model:
+        description: The GM and judge model. Empty means SPOOK_XAI_MODEL or the default.
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  XAI_DEFAULT_MODEL: grok-4.20-0309-non-reasoning
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check for the XAI_API_KEY secret
+        id: key
+        env:
+          SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
+        run: |
+          if [ -z "$SPOOK_GM_KEY" ]; then
+            echo "::notice title=Agent eval skipped::The XAI_API_KEY repo secret is not set. Add it to run the agent eval."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out side A
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.a_ref }}
+          path: a
+
+      - name: Check out side B
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.b_ref || github.ref }}
+          path: b
+
+      - if: steps.key.outputs.present == 'true'
+        working-directory: b
+        run: rustup toolchain install && rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.key.outputs.present == 'true'
+        with:
+          workspaces: |
+            a
+            b
+
+      - name: Build both sides
+        if: steps.key.outputs.present == 'true'
+        run: |
+          for side in a b; do
+            (cd "$side" && cargo build -p spook --features agent-eval --locked)
+          done
+
+      - name: Play the cases with each side
+        if: steps.key.outputs.present == 'true'
+        working-directory: b
+        env:
+          SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
+          SPOOK_GM_URL: https://api.x.ai/v1
+          SPOOK_GM_MODEL: ${{ inputs.model || vars.SPOOK_XAI_MODEL || env.XAI_DEFAULT_MODEL }}
+          CASES: ${{ inputs.cases }}
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          for side in a b; do
+            "../$side/target/debug/spook" agent-eval run $CASES --out "runs/$side" --trials "$TRIALS"
+          done
+
+      - name: Compare the two runs
+        if: steps.key.outputs.present == 'true'
+        working-directory: b
+        env:
+          SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
+          SPOOK_GM_URL: https://api.x.ai/v1
+          SPOOK_GM_MODEL: ${{ inputs.model || vars.SPOOK_XAI_MODEL || env.XAI_DEFAULT_MODEL }}
+        run: |
+          target/debug/spook agent-eval compare runs/a runs/b --out comparison.json | tee comparison.txt
+          {
+            echo '```text'
+            cat comparison.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Total tokens
+        if: steps.key.outputs.present == 'true' && always()
+        working-directory: b
+        run: |
+          cat logs/*.spans.jsonl | jq -s '[.[] | select(.span.name == "chat") | .span] | {
+            input_tokens: (map(.["gen_ai.usage.input_tokens"] // 0) | add),
+            output_tokens: (map(.["gen_ai.usage.output_tokens"] // 0) | add)
+          }' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the runs, the comparison and the logs
+        if: steps.key.outputs.present == 'true' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-eval
+          path: |
+            b/runs
+            b/comparison.json
+            b/logs
+          if-no-files-found: ignore

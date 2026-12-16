@@ -2,7 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use spookery_agent::{model, CompletionError, Model, ToolCall};
+use serde_json::Value;
+use spookery_agent::{model, CompletionError, Model, ToolCall, TOOLS};
 use tracing::Instrument;
 
 use crate::chat_completions;
@@ -148,8 +149,70 @@ impl HttpModel {
         Ok(Self { settings, client })
     }
 
-    async fn post_chat_completion(&self, messages: &[model::Message]) -> CallOutcome {
-        let body = chat_completions::render_request(&self.settings.model_id, messages);
+    /// Calls the model with `tools`, forcing the one named `forced_tool` when given, inside a
+    /// `chat` span that names the model and, once it answers, the reply's token counts. A try
+    /// that fails in a way worth retrying is retried once.
+    pub async fn request_with_tools(
+        &self,
+        messages: &[model::Message],
+        tools: &Value,
+        forced_tool: Option<&str>,
+    ) -> Result<Vec<ToolCall>, CompletionError> {
+        let span = tracing::info_span!(
+            "chat",
+            gen_ai.operation.name = "chat",
+            gen_ai.request.model = self.settings.model_id.as_str(),
+            gen_ai.usage.input_tokens = tracing::field::Empty,
+            gen_ai.usage.output_tokens = tracing::field::Empty,
+            gen_ai.usage.cache_read.input_tokens = tracing::field::Empty,
+            gen_ai.usage.reasoning.output_tokens = tracing::field::Empty,
+        );
+        async {
+            let start = Instant::now();
+            let mut try_count = 1;
+            let mut outcome = self.call_with_timeout(messages, tools, forced_tool).await;
+            if let (true, Err(error)) = (outcome.retry, &outcome.result) {
+                let elapsed_ms = start.elapsed().as_millis();
+                tracing::warn!(%error, elapsed_ms, "model call failed; retrying once");
+                tokio::time::sleep(RETRY_BACKOFF).await;
+                try_count = 2;
+                outcome = self.call_with_timeout(messages, tools, forced_tool).await;
+            }
+            let elapsed_ms = start.elapsed().as_millis();
+            match &outcome.result {
+                Ok(chat_completions::Reply { tool_calls, usage }) => {
+                    span.record("gen_ai.usage.input_tokens", usage.prompt_tokens);
+                    span.record("gen_ai.usage.output_tokens", usage.completion_tokens);
+                    span.record("gen_ai.usage.cache_read.input_tokens", usage.cached_tokens);
+                    span.record(
+                        "gen_ai.usage.reasoning.output_tokens",
+                        usage.reasoning_tokens,
+                    );
+                    tracing::info!(
+                        try_count,
+                        elapsed_ms,
+                        tool_call_count = tool_calls.len(),
+                        "model call answered"
+                    );
+                }
+                Err(error) => {
+                    tracing::info!(try_count, elapsed_ms, %error, "model call failed");
+                }
+            }
+            outcome.result.map(|reply| reply.tool_calls)
+        }
+        .instrument(span.clone())
+        .await
+    }
+
+    async fn post_chat_completion(
+        &self,
+        messages: &[model::Message],
+        tools: &Value,
+        forced_tool: Option<&str>,
+    ) -> CallOutcome {
+        let body =
+            chat_completions::render_request(&self.settings.model_id, messages, tools, forced_tool);
         let url = format!("{}/chat/completions", self.settings.url);
         let response = match self
             .client
@@ -183,8 +246,14 @@ impl HttpModel {
         }
     }
 
-    async fn call_with_timeout(&self, messages: &[model::Message]) -> CallOutcome {
-        match tokio::time::timeout(MODEL_CALL_TIMEOUT, self.post_chat_completion(messages)).await {
+    async fn call_with_timeout(
+        &self,
+        messages: &[model::Message],
+        tools: &Value,
+        forced_tool: Option<&str>,
+    ) -> CallOutcome {
+        let call = self.post_chat_completion(messages, tools, forced_tool);
+        match tokio::time::timeout(MODEL_CALL_TIMEOUT, call).await {
             Ok(outcome) => outcome,
             Err(_) => CallOutcome::from_failure(TransportFailure::Timeout, ""),
         }
@@ -192,57 +261,12 @@ impl HttpModel {
 }
 
 impl Model for HttpModel {
-    /// Calls the model inside a `chat` span that names the model and, once it answers, the
-    /// reply's token counts.
+    /// Calls the model with the GM's tools, none forced.
     async fn request_tool_calls(
         &self,
         messages: &[model::Message],
     ) -> Result<Vec<ToolCall>, CompletionError> {
-        let span = tracing::info_span!(
-            "chat",
-            gen_ai.operation.name = "chat",
-            gen_ai.request.model = self.settings.model_id.as_str(),
-            gen_ai.usage.input_tokens = tracing::field::Empty,
-            gen_ai.usage.output_tokens = tracing::field::Empty,
-            gen_ai.usage.cache_read.input_tokens = tracing::field::Empty,
-            gen_ai.usage.reasoning.output_tokens = tracing::field::Empty,
-        );
-        async {
-            let start = Instant::now();
-            let mut try_count = 1;
-            let mut outcome = self.call_with_timeout(messages).await;
-            if let (true, Err(error)) = (outcome.retry, &outcome.result) {
-                let elapsed_ms = start.elapsed().as_millis();
-                tracing::warn!(%error, elapsed_ms, "model call failed; retrying once");
-                tokio::time::sleep(RETRY_BACKOFF).await;
-                try_count = 2;
-                outcome = self.call_with_timeout(messages).await;
-            }
-            let elapsed_ms = start.elapsed().as_millis();
-            match &outcome.result {
-                Ok(chat_completions::Reply { tool_calls, usage }) => {
-                    span.record("gen_ai.usage.input_tokens", usage.prompt_tokens);
-                    span.record("gen_ai.usage.output_tokens", usage.completion_tokens);
-                    span.record("gen_ai.usage.cache_read.input_tokens", usage.cached_tokens);
-                    span.record(
-                        "gen_ai.usage.reasoning.output_tokens",
-                        usage.reasoning_tokens,
-                    );
-                    tracing::info!(
-                        try_count,
-                        elapsed_ms,
-                        tool_call_count = tool_calls.len(),
-                        "model call answered"
-                    );
-                }
-                Err(error) => {
-                    tracing::info!(try_count, elapsed_ms, %error, "model call failed");
-                }
-            }
-            outcome.result.map(|reply| reply.tool_calls)
-        }
-        .instrument(span.clone())
-        .await
+        self.request_with_tools(messages, &TOOLS, None).await
     }
 }
 
