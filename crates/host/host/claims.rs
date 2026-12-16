@@ -131,7 +131,8 @@ impl Claim {
 
 impl Host {
     /// A claim takes a free PC, or by its token takes back one this player held. The reply
-    /// is `claimed`, then a view.
+    /// is `claimed`, then a view. On success the claim moves to this connection, so any
+    /// connection that held it lets go.
     pub(super) fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
         let claim_args =
             try_parse_args::<ClaimArgs>(args).filter(|_| self.claims.get_claim(conn_id).is_none());
@@ -185,8 +186,7 @@ impl Host {
         Ok((token, actor_id, claim_reply))
     }
 
-    /// The held claim `token` names, with what was sent to it after `last_seq`. A connection
-    /// that still drives it lets go.
+    /// The held claim `token` names, with what was sent to it after `last_seq`.
     fn claim_by_token(
         &mut self,
         token: &str,
