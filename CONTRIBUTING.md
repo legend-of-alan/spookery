@@ -37,15 +37,4 @@ The `Live AI` workflow runs the live round test (`crates/spook/tests/integration
 
 ## Agent evals
 
-`spook agent-eval` is behind the `agent-eval` feature. It reads the model's `SPOOK_GM_KEY`, `SPOOK_GM_URL` and `SPOOK_GM_MODEL` like `spook ai-gm`. To compare two GM setups, such as a prompt before and after a change, play the same cases with each into its own out folder and compare the two:
-
-```sh
-cargo build -p spook --features agent-eval --locked
-target/debug/spook agent-eval run crates/agent-eval/cases/*/ --out runs/a --trials 3
-target/debug/spook agent-eval run crates/agent-eval/cases/*/ --out runs/b --trials 3
-target/debug/spook agent-eval compare runs/a runs/b --out comparison.json
-```
-
-`compare` has the judge model, the one `SPOOK_GM_MODEL` names, pick the better side of each pair on coherence, fun and immersion, and challenge, and of each case with 2 or more judged pairs on variety, in both orders. A pair is judged when both of its trials ended `done`. It makes no GM calls, so after a change to `crates/agent-eval/rubric.md` a rebuild and a second `compare` judge the same out folders again.
-
-The `Agent eval` workflow (`.github/workflows/agent-eval.yml`) runs the same steps for two git refs. It runs only when dispatched by hand, never on pull requests, and spends xAI credit through the `XAI_API_KEY` repo secret: each case and trial is two GM trials and two judge calls, plus two variety calls per case with 2 or more judged pairs. Without the secret it skips with a notice.
+The `Agent eval` workflow (`.github/workflows/agent-eval.yml`) plays the same agent eval cases with the `spook` built from two git refs against xAI, and has the judge compare the two. It runs only when dispatched by hand, never on pull requests, and spends xAI credit through the `XAI_API_KEY` repo secret: each case and trial is two GM trials and two judge calls, plus two variety calls per case with 2 or more judged pairs. Without the secret it skips with a notice. [Agent evals](docs/agent-evals.md) covers running evals locally and adding cases.

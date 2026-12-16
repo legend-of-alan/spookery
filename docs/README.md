@@ -15,6 +15,7 @@ Start with the [README](../README.md) to build and play. This page points at eve
 | [Architecture](ARCHITECTURE.md) | Product principles, repo layout and crate boundaries. |
 | [Engine architecture](ENGINE-ARCHITECTURE.md) | Engine layers and the invariants of a round. |
 | [CONTRIBUTING](../CONTRIBUTING.md) | Issue rules, PR titles and CI. |
+| [Agent evals](agent-evals.md) | Running and comparing agent evals of the model GM, and adding a case. |
 | [Design principles](DESIGN-PRINCIPLES.md) | How Spookery should be built. |
 | [Style guide](STYLE-GUIDE.md) | Naming, comments, logs and output. |
 | [Testing principles](TESTING-PRINCIPLES.md) | What belongs in a test. |
