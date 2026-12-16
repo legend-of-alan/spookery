@@ -18,7 +18,7 @@ pub(crate) const SET_DIMENSIONS: &[&str] = &["variety"];
 
 /// The judge's verdict on one dimension: the side both orders picked, a tie both orders
 /// gave, or `Unsure` when the two orders disagree.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Verdict {
     A,
@@ -36,8 +36,13 @@ pub(crate) struct Decision {
     pub(crate) reasons: [String; 2],
 }
 
-/// Which of the two shown first one call picked for one dimension.
-#[derive(Clone, Copy, PartialEq)]
+/// How the user message heads each side: one transcript, or a set of a case's transcripts.
+pub(crate) enum Heading {
+    Transcript,
+    Set,
+}
+
+/// Which of the two shown one call picked for one dimension.
 enum Pick {
     First,
     Second,
@@ -51,19 +56,27 @@ struct Answer {
 }
 
 /// Judges side `a` against side `b` on `dimensions` in two calls, one after the other: A
-/// shown first, then B shown first. A side is one trial's transcript for a trial pair, and
-/// each of its trials' transcripts for a set. `subject` names the pair or set in each retry warning sent to
-/// `report_warning`. An error is a judge error and stops the comparison.
+/// shown first, then B shown first. A side holds one transcript under `Heading::Transcript`,
+/// and each of a case's transcripts under `Heading::Set`. `subject` names the pair or set in
+/// each retry warning sent to `report_warning` and in the error. An error is a judge error and
+/// stops the comparison.
 pub(crate) async fn decide(
     http_model: &HttpModel,
     dimensions: &'static [&'static str],
-    a: &[String],
-    b: &[String],
+    heading: Heading,
+    [a, b]: [&[&str]; 2],
     subject: &str,
     report_warning: &mut impl FnMut(&str),
 ) -> Result<Decision, String> {
-    let a_first = ask(http_model, dimensions, a, b, subject, report_warning).await?;
-    let b_first = ask(http_model, dimensions, b, a, subject, report_warning).await?;
+    let mut answers = Vec::new();
+    for (first, second) in [(a, b), (b, a)] {
+        let user_text = render_sides(&heading, first, second);
+        let answer = call_judge(http_model, dimensions, user_text, subject, report_warning)
+            .await
+            .map_err(|error| format!("{subject}: {error}"))?;
+        answers.push(answer);
+    }
+    let [a_first, b_first]: [Answer; 2] = answers.try_into().ok().expect("two calls");
     let verdicts = (dimensions
         .iter()
         .zip(a_first.picks.iter().zip(&b_first.picks)))
@@ -83,13 +96,12 @@ pub(crate) async fn decide(
     })
 }
 
-/// One call with `first` shown before `second`. Arguments that are not a valid answer get one
-/// retry with the error sent back as the tool result.
-async fn ask(
+/// One judge call on `user_text`. Arguments that are not a valid answer get one retry with
+/// the error sent back as the tool result.
+async fn call_judge(
     http_model: &HttpModel,
     dimensions: &[&str],
-    first: &[String],
-    second: &[String],
+    user_text: String,
     subject: &str,
     report_warning: &mut impl FnMut(&str),
 ) -> Result<Answer, String> {
@@ -98,9 +110,7 @@ async fn ask(
         model::Message::System {
             content: RUBRIC.to_string(),
         },
-        model::Message::User {
-            content: render_sides(first, second),
-        },
+        model::Message::User { content: user_text },
     ];
     let mut is_retry = false;
     loop {
@@ -110,7 +120,7 @@ async fn ask(
         let call = (tool_calls.into_iter())
             .find(|call| call.tool_id == TOOL_ID)
             .ok_or_else(|| format!("the judge replied without a {TOOL_ID} call"))?;
-        let error = match read_answer(&call.arguments, dimensions) {
+        let error = match parse_answer(&call.arguments, dimensions) {
             Ok(answer) => return Ok(answer),
             Err(error) if is_retry => {
                 return Err(format!("the judge's {TOOL_ID} is still invalid: {error}"))
@@ -118,7 +128,7 @@ async fn ask(
             Err(error) => error,
         };
         report_warning(&format!(
-            "warning: {subject}: the judge's {TOOL_ID} is invalid, asking once more: {error}"
+            "{subject}: the judge's {TOOL_ID} is invalid, asking once more: {error}"
         ));
         is_retry = true;
         let tool_call_id = call.id.clone();
@@ -156,14 +166,13 @@ fn build_tool(dimensions: &[&str]) -> Value {
     })
 }
 
-/// The user message: `first` under number 1 and `second` under number 2. A trial pair's
-/// transcripts are headed `Transcript`, and a set's are headed `Set` with each play under
-/// `Play`.
-fn render_sides(first: &[String], second: &[String]) -> String {
-    let render_side = |number: u32, side: &[String]| match side {
-        [transcript] => format!("Transcript {number}\n\n{transcript}"),
-        transcripts => {
-            let plays = (transcripts.iter().zip(1..))
+/// The user message: `first` under number 1 and `second` under number 2. A set's
+/// transcripts are each headed `Play` and its number.
+fn render_sides(heading: &Heading, first: &[&str], second: &[&str]) -> String {
+    let render_side = |number: u32, side: &[&str]| match heading {
+        Heading::Transcript => format!("Transcript {number}\n\n{}", side.concat()),
+        Heading::Set => {
+            let plays = (side.iter().zip(1..))
                 .map(|(transcript, play_number)| format!("Play {play_number}\n\n{transcript}"));
             format!("Set {number}\n\n{}", plays.collect::<Vec<_>>().join("\n"))
         }
@@ -171,9 +180,10 @@ fn render_sides(first: &[String], second: &[String]) -> String {
     format!("{}\n{}", render_side(1, first), render_side(2, second))
 }
 
-/// Reads a `record_verdict` call's arguments: valid JSON with each of `dimensions` set to
-/// `first`, `second` or `tie`. The error says what is wrong, for the judge to fix.
-fn read_answer(arguments: &str, dimensions: &[&str]) -> Result<Answer, String> {
+/// Parses a `record_verdict` call's arguments: valid JSON with each of `dimensions` set to
+/// `first`, `second` or `tie`, and a `reason` string. The error says what is wrong, for the
+/// judge to fix.
+fn parse_answer(arguments: &str, dimensions: &[&str]) -> Result<Answer, String> {
     let value: Value = serde_json::from_str(arguments).map_err(|err| format!("not JSON: {err}"))?;
     let picks = (dimensions.iter())
         .map(
@@ -186,9 +196,11 @@ fn read_answer(arguments: &str, dimensions: &[&str]) -> Result<Answer, String> {
         )
         .collect::<Result<_, _>>()?;
     let reason = (value.get("reason").and_then(Value::as_str))
-        .unwrap_or_default()
-        .to_string();
-    Ok(Answer { picks, reason })
+        .ok_or_else(|| "reason must be a string".to_string())?;
+    Ok(Answer {
+        picks,
+        reason: reason.to_string(),
+    })
 }
 
 /// Writes each dimension and its verdict as one JSON object, in order.

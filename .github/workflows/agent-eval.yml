@@ -1,7 +1,8 @@
 name: Agent eval
 
-# Plays the same agent eval cases with the spook built from two refs against xAI, then has
-# the judge compare the two runs with `spook agent-eval compare`.
+# Plays the same agent eval cases with the spook built from each of two refs against xAI, then
+# has the judge compare the two out folders with `spook agent-eval compare`. Token totals are
+# grouped by the top span: eval_case for the GM's calls and eval_judge for the judge's.
 # On demand only, never on pull requests: every case and trial is two GM trials and two
 # judge calls, plus two variety calls per case played twice or more, all on xAI credit.
 # Skips with a notice when the XAI_API_KEY repo secret is not set.
@@ -26,13 +27,14 @@ on:
         default: "1"
         type: string
       model:
-        description: The GM and judge model. Empty means SPOOK_XAI_MODEL or the default.
+        description: The GM and judge model. Empty means the SPOOK_XAI_MODEL repo variable, or the default.
         default: ""
         type: string
 
 permissions:
   contents: read
 
+# One comparison per ref at a time. A later dispatch waits, and a third replaces the waiting one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -71,9 +73,12 @@ jobs:
           ref: ${{ inputs.b_ref || github.ref }}
           path: b
 
-      - if: steps.key.outputs.present == 'true'
-        working-directory: b
-        run: rustup toolchain install && rustc --version
+      - name: Install each side's toolchain
+        if: steps.key.outputs.present == 'true'
+        run: |
+          for side in a b; do
+            (cd "$side" && rustup toolchain install && rustc --version)
+          done
 
       - uses: Swatinem/rust-cache@v2
         if: steps.key.outputs.present == 'true'
@@ -103,9 +108,10 @@ jobs:
             "../$side/target/debug/spook" agent-eval run $CASES --out "runs/$side" --trials "$TRIALS"
           done
 
-      - name: Compare the two runs
+      - name: Compare the two out folders
         if: steps.key.outputs.present == 'true'
         working-directory: b
+        shell: bash
         env:
           SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
           SPOOK_GM_URL: https://api.x.ai/v1
@@ -121,13 +127,24 @@ jobs:
       - name: Total tokens
         if: steps.key.outputs.present == 'true' && always()
         working-directory: b
+        shell: bash
         run: |
-          cat logs/*.spans.jsonl | jq -s '[.[] | select(.span.name == "chat") | .span] | {
-            input_tokens: (map(.["gen_ai.usage.input_tokens"] // 0) | add),
-            output_tokens: (map(.["gen_ai.usage.output_tokens"] // 0) | add)
-          }' | tee -a "$GITHUB_STEP_SUMMARY"
+          compgen -G 'logs/*.spans.jsonl' > /dev/null || exit 0
+          {
+            echo '```json'
+            cat logs/*.spans.jsonl | jq -s 'map(select(.span.name == "chat"))
+              | group_by(.spans[0].name)
+              | map({
+                  (.[0].spans[0].name): {
+                    input_tokens: (map(.span["gen_ai.usage.input_tokens"] // 0) | add // 0),
+                    output_tokens: (map(.span["gen_ai.usage.output_tokens"] // 0) | add // 0)
+                  }
+                })
+              | add // {}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Keep the runs, the comparison and the logs
+      - name: Keep the out folders, the comparison and the logs
         if: steps.key.outputs.present == 'true' && always()
         uses: actions/upload-artifact@v4
         with:

@@ -15,7 +15,7 @@
 //! `{"outcome": "agent_failed", "error": "..."}`.
 //!
 //! `compare::run` reads two such out folders and has a judge model pick the better GM on each
-//! trial both hold, and on each case's set of trials, in both orders. `judge` owns the
+//! trial both hold, and on each case's two sets of trials, in both orders. `judge` owns the
 //! dimensions, the `record_verdict` tool and the rubric, and `compare` owns the pairing and the
 //! report.
 
@@ -24,6 +24,7 @@ pub mod compare;
 mod judge;
 pub mod trial;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -86,4 +87,62 @@ fn write_trial(trial_dir: &Path, trial: &trial::Trial) -> Result<(), String> {
         result["error"] = serde_json::Value::from(error.as_str());
     }
     write("result.json", format!("{result}\n"))
+}
+
+/// Every trial folder in `out_dir`, read back by `read_trial`, by case id and trial index.
+/// Files beside the folders are skipped.
+pub(crate) fn read_out_dir(
+    out_dir: &Path,
+) -> Result<BTreeMap<String, BTreeMap<u32, trial::Trial>>, String> {
+    let read_dirs = |dir: &Path| -> Result<Vec<PathBuf>, String> {
+        let render_error = |err: std::io::Error| format!("{}: {err}", dir.display());
+        let mut dirs = Vec::new();
+        for entry in fs::read_dir(dir).map_err(render_error)? {
+            let entry_path = entry.map_err(render_error)?.path();
+            if entry_path.is_dir() {
+                dirs.push(entry_path);
+            }
+        }
+        Ok(dirs)
+    };
+    let mut cases = BTreeMap::new();
+    for case_dir in read_dirs(out_dir)? {
+        let mut trials = BTreeMap::new();
+        for trial_dir in read_dirs(&case_dir)? {
+            let trial_index = (trial_dir.file_name().and_then(|name| name.to_str()))
+                .and_then(|name| name.parse::<u32>().ok())
+                .ok_or_else(|| format!("{} is not a trial folder", trial_dir.display()))?;
+            trials.insert(trial_index, read_trial(&trial_dir)?);
+        }
+        let case_id = case_dir.file_name().unwrap_or_default().to_string_lossy();
+        cases.insert(case_id.into_owned(), trials);
+    }
+    Ok(cases)
+}
+
+/// Reads back the `result.json` and `transcript.jsonl` that `write_trial` wrote in `trial_dir`.
+fn read_trial(trial_dir: &Path) -> Result<trial::Trial, String> {
+    let read = |file_name: &str| {
+        let file_path = trial_dir.join(file_name);
+        fs::read_to_string(&file_path).map_err(|err| format!("{}: {err}", file_path.display()))
+    };
+    let result_path = trial_dir.join("result.json");
+    let result: serde_json::Value = serde_json::from_str(&read("result.json")?)
+        .map_err(|err| format!("{}: {err}", result_path.display()))?;
+    let outcome = match result["outcome"].as_str() {
+        Some("done") => trial::Outcome::Done,
+        Some("timed_out") => trial::Outcome::TimedOut,
+        Some("agent_failed") => trial::Outcome::AgentFailed {
+            error: result["error"].as_str().unwrap_or_default().to_string(),
+        },
+        _ => return Err(format!("{} has no known outcome", result_path.display())),
+    };
+    let transcript = read("transcript.jsonl")?
+        .lines()
+        .map(str::to_string)
+        .collect();
+    Ok(trial::Trial {
+        outcome,
+        transcript,
+    })
 }

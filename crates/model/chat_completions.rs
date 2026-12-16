@@ -49,8 +49,8 @@ pub fn render_request(
     body
 }
 
-/// A chat-completions reply as `http_model` reads it for the agent's `Model` call: its tool
-/// calls in order, and the token counts it reported.
+/// A chat-completions reply as `http_model` reads it for a model call: its tool calls in
+/// order, and the token counts it reported.
 #[derive(Debug, PartialEq)]
 pub struct Reply {
     pub tool_calls: Vec<ToolCall>,

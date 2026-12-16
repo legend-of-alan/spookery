@@ -37,7 +37,7 @@ The `Live AI` workflow runs the live round test (`crates/spook/tests/integration
 
 ## Agent evals
 
-`spook agent-eval` is behind the `agent-eval` feature. It reads the model's `SPOOK_GM_KEY`, `SPOOK_GM_URL` and `SPOOK_GM_MODEL` like `spook ai-gm`. To compare two GM setups, such as a prompt before and after a change, play the same cases with each and compare the two out folders:
+`spook agent-eval` is behind the `agent-eval` feature. It reads the model's `SPOOK_GM_KEY`, `SPOOK_GM_URL` and `SPOOK_GM_MODEL` like `spook ai-gm`. To compare two GM setups, such as a prompt before and after a change, play the same cases with each into its own out folder and compare the two:
 
 ```sh
 cargo build -p spook --features agent-eval --locked

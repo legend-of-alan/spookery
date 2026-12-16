@@ -149,6 +149,60 @@ impl HttpModel {
         Ok(Self { settings, client })
     }
 
+    async fn post_chat_completion(
+        &self,
+        messages: &[model::Message],
+        tools: &Value,
+        forced_tool: Option<&str>,
+    ) -> CallOutcome {
+        let body =
+            chat_completions::render_request(&self.settings.model_id, messages, tools, forced_tool);
+        let url = format!("{}/chat/completions", self.settings.url);
+        let response = match self
+            .client
+            .post(url)
+            .bearer_auth(&self.settings.api_key)
+            .json(&body)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(err) => {
+                return CallOutcome::from_failure(TransportFailure::from(&err), &err.to_string())
+            }
+        };
+        let status = response.status();
+        if !status.is_success() {
+            let failure = TransportFailure::Status(status.as_u16());
+            let body = response.text().await.unwrap_or_default();
+            let detail = redact_error_body(&body, &self.settings.api_key);
+            return CallOutcome::from_failure(failure, &detail);
+        }
+        let text = match response.text().await {
+            Ok(text) => text,
+            Err(err) => {
+                return CallOutcome::from_failure(TransportFailure::from(&err), &err.to_string())
+            }
+        };
+        CallOutcome {
+            retry: false,
+            result: chat_completions::parse_reply(&text),
+        }
+    }
+
+    async fn call_with_timeout(
+        &self,
+        messages: &[model::Message],
+        tools: &Value,
+        forced_tool: Option<&str>,
+    ) -> CallOutcome {
+        let call = self.post_chat_completion(messages, tools, forced_tool);
+        match tokio::time::timeout(MODEL_CALL_TIMEOUT, call).await {
+            Ok(outcome) => outcome,
+            Err(_) => CallOutcome::from_failure(TransportFailure::Timeout, ""),
+        }
+    }
+
     /// Calls the model with `tools`, forcing the one named `forced_tool` when given, inside a
     /// `chat` span that names the model and, once it answers, the reply's token counts. A try
     /// that fails in a way worth retrying is retried once.
@@ -203,60 +257,6 @@ impl HttpModel {
         }
         .instrument(span.clone())
         .await
-    }
-
-    async fn post_chat_completion(
-        &self,
-        messages: &[model::Message],
-        tools: &Value,
-        forced_tool: Option<&str>,
-    ) -> CallOutcome {
-        let body =
-            chat_completions::render_request(&self.settings.model_id, messages, tools, forced_tool);
-        let url = format!("{}/chat/completions", self.settings.url);
-        let response = match self
-            .client
-            .post(url)
-            .bearer_auth(&self.settings.api_key)
-            .json(&body)
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(err) => {
-                return CallOutcome::from_failure(TransportFailure::from(&err), &err.to_string())
-            }
-        };
-        let status = response.status();
-        if !status.is_success() {
-            let failure = TransportFailure::Status(status.as_u16());
-            let body = response.text().await.unwrap_or_default();
-            let detail = redact_error_body(&body, &self.settings.api_key);
-            return CallOutcome::from_failure(failure, &detail);
-        }
-        let text = match response.text().await {
-            Ok(text) => text,
-            Err(err) => {
-                return CallOutcome::from_failure(TransportFailure::from(&err), &err.to_string())
-            }
-        };
-        CallOutcome {
-            retry: false,
-            result: chat_completions::parse_reply(&text),
-        }
-    }
-
-    async fn call_with_timeout(
-        &self,
-        messages: &[model::Message],
-        tools: &Value,
-        forced_tool: Option<&str>,
-    ) -> CallOutcome {
-        let call = self.post_chat_completion(messages, tools, forced_tool);
-        match tokio::time::timeout(MODEL_CALL_TIMEOUT, call).await {
-            Ok(outcome) => outcome,
-            Err(_) => CallOutcome::from_failure(TransportFailure::Timeout, ""),
-        }
     }
 }
 

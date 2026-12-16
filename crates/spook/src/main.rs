@@ -179,13 +179,14 @@ enum AgentEvalCommand {
         #[arg(long = "timeout-secs", value_name = "S", default_value = "120")]
         timeout_secs: std::num::NonZeroU64,
     },
-    /// Have the judge model pick the better GM of two runs on each trial both hold, in both
-    /// orders, print the counts and write them to FILE.
+    /// Have the judge model pick the better GM of two out folders on each trial both hold and
+    /// on each case's two sets of trials, in both orders, print the table and write the report
+    /// to FILE.
     Compare {
-        /// The first run's out folder, side A. It is only read.
+        /// Side A's out folder from `agent-eval run`. It is only read.
         #[arg(value_name = "A_DIR")]
         a_dir: PathBuf,
-        /// The second run's out folder, side B. It is only read.
+        /// Side B's out folder from `agent-eval run`. It is only read.
         #[arg(value_name = "B_DIR")]
         b_dir: PathBuf,
         /// The JSON report to write.
@@ -436,17 +437,36 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             }
         }
         #[cfg(feature = "agent-eval")]
-        Command::AgentEval(AgentEvalCommand::Run {
-            case_dirs,
-            out_dir,
-            trial_count,
-            timeout_secs,
-        }) => {
+        Command::AgentEval(command) => {
             let model = spookery_model::http_model::Settings::from_env()
                 .and_then(spookery_model::http_model::HttpModel::new)?;
             if let Some(log_path) = &log_path {
                 eprintln!("logging to {}", log_path.display());
             }
+            run_agent_eval(command, model).await
+        }
+        Command::New { dir } => {
+            create::starter(&dir).map_err(|e| e.to_string())?;
+            let dir_text = dir.display();
+            print!("Wrote {dir_text}\nspook check {dir_text}\nspook run {dir_text}\nspook play\n");
+            Ok(())
+        }
+    }
+}
+
+/// Runs one `spook agent-eval` subcommand on `model` and prints its lines.
+#[cfg(feature = "agent-eval")]
+async fn run_agent_eval(
+    command: AgentEvalCommand,
+    model: spookery_model::http_model::HttpModel,
+) -> Result<(), String> {
+    match command {
+        AgentEvalCommand::Run {
+            case_dirs,
+            out_dir,
+            trial_count,
+            timeout_secs,
+        } => {
             let timeout = std::time::Duration::from_secs(timeout_secs.get());
             let report =
                 |case_id: &str, trial_index: u32, outcome: &spookery_agent_eval::trial::Outcome| {
@@ -455,28 +475,16 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             spookery_agent_eval::run(&case_dirs, &out_dir, trial_count, timeout, model, report)
                 .await
         }
-        #[cfg(feature = "agent-eval")]
-        Command::AgentEval(AgentEvalCommand::Compare {
+        AgentEvalCommand::Compare {
             a_dir,
             b_dir,
             out_path,
-        }) => {
-            let model = spookery_model::http_model::Settings::from_env()
-                .and_then(spookery_model::http_model::HttpModel::new)?;
-            if let Some(log_path) = &log_path {
-                eprintln!("logging to {}", log_path.display());
-            }
-            let report_warning = |line: &str| eprintln!("{line}");
+        } => {
+            let report_warning = |line: &str| eprintln!("warning: {line}");
             let report =
                 spookery_agent_eval::compare::run(&a_dir, &b_dir, &out_path, model, report_warning)
                     .await?;
             print!("{report}");
-            Ok(())
-        }
-        Command::New { dir } => {
-            create::starter(&dir).map_err(|e| e.to_string())?;
-            let dir_text = dir.display();
-            print!("Wrote {dir_text}\nspook check {dir_text}\nspook run {dir_text}\nspook play\n");
             Ok(())
         }
     }

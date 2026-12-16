@@ -371,96 +371,110 @@ fn the_command_stopped_on_an_error_naming(world: &mut World, text: String) {
 
 const JUDGE_TOOL_ID: &str = "record_verdict";
 const TRIAL_DIMENSIONS: [&str; 3] = ["coherence", "fun_and_immersion", "challenge"];
+const SECOND_CASE_ID: &str = "docks_parting";
 
 #[given(
-    regex = r#"^two runs of one case, where A's GM says "alpha" in (\d+) trials? and B's says "beta" in (\d+) trials?( that timed out)?$"#
+    regex = r#"^two out folders of one case, where A's GM says "alpha" in (\d+) trials? and B's says "beta" in (\d+) trials?(, the first of which timed out)?$"#
 )]
-fn two_runs_of_one_case(
+fn two_out_folders_of_one_case(
     world: &mut World,
     a_trial_count: u32,
     b_trial_count: u32,
-    timed_out: String,
+    first_timed_out: String,
 ) {
     world.agent_eval_dir = create_fresh_dir("agent-eval-compare");
-    let b_outcome = if timed_out.is_empty() {
-        "done"
-    } else {
-        "timed_out"
-    };
-    for (side, word, trial_count, outcome) in [
-        ("a", "alpha", a_trial_count, "done"),
-        ("b", "beta", b_trial_count, b_outcome),
-    ] {
-        for trial_index in 1..=trial_count {
-            let trial_dir = (world.agent_eval_dir.join("runs").join(side))
-                .join(CASE_ID)
-                .join(trial_index.to_string());
-            fs::create_dir_all(&trial_dir).unwrap();
-            fs::write(
-                trial_dir.join("transcript.jsonl"),
-                render_gm_transcript(word),
-            )
-            .unwrap();
-            fs::write(
-                trial_dir.join("result.json"),
-                format!("{{\"outcome\":\"{outcome}\"}}\n"),
-            )
-            .unwrap();
-        }
+    for trial_index in 1..=a_trial_count {
+        write_trial(world, "a", CASE_ID, trial_index, "alpha", "done");
+    }
+    for trial_index in 1..=b_trial_count {
+        let is_timed_out = trial_index == 1 && !first_timed_out.is_empty();
+        let outcome = if is_timed_out { "timed_out" } else { "done" };
+        write_trial(world, "b", CASE_ID, trial_index, "beta", outcome);
     }
 }
 
-/// A GM transcript whose GM says `word` and commits, and whose commit showed Rowan a line.
-fn render_gm_transcript(word: &str) -> String {
-    [
+#[given(expr = "a second case each side played once")]
+fn a_second_case_each_side_played_once(world: &mut World) {
+    write_trial(world, "a", SECOND_CASE_ID, 1, "alpha", "done");
+    write_trial(world, "b", SECOND_CASE_ID, 1, "beta", "done");
+}
+
+#[given(expr = "side B's out folder is missing")]
+fn side_b_out_folder_is_missing(world: &mut World) {
+    let b_dir = world.agent_eval_dir.join("runs").join("b");
+    fs::remove_dir_all(&b_dir).unwrap_or_else(|err| panic!("{}: {err}", b_dir.display()));
+}
+
+/// Writes one trial's folder under `runs/<side>` as `agent-eval run` does: a GM transcript
+/// whose GM says `word` and commits, where the commit showed Rowan a line, and `outcome`.
+fn write_trial(
+    world: &World,
+    side: &str,
+    case_id: &str,
+    trial_index: u32,
+    word: &str,
+    outcome: &str,
+) {
+    let trial_dir = (world.agent_eval_dir.join("runs").join(side))
+        .join(case_id)
+        .join(trial_index.to_string());
+    fs::create_dir_all(&trial_dir).unwrap();
+    let transcript = [
         r#"{"connection":"gm","get":{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release"]}}}"#.to_string(),
         format!(r#"{{"connection":"gm","send":{{"id":"g1","payload":{{"kind":"say","args":{{"to":"session","text":"{word}"}}}}}}}}"#),
         r#"{"connection":"gm","send":{"id":"g2","payload":{"kind":"commit"}}}"#.to_string(),
         r#"{"connection":"gm","get":{"seq":2,"reply_to":"g2","payload":{"kind":"committed","state_rev":1,"changed_keys":[],"journal_path":null,"rolls":[],"show_effects":[{"text":"Briar steps aside.","recipients":["rowan"]}]}}}"#.to_string(),
     ]
     .map(|line| line + "\n")
-    .concat()
+    .concat();
+    fs::write(trial_dir.join("transcript.jsonl"), transcript).unwrap();
+    let result = format!("{{\"outcome\":\"{outcome}\"}}\n");
+    fs::write(trial_dir.join("result.json"), result).unwrap();
 }
 
 #[given(regex = r"^a judge that (?:answers (.+)|is never asked)$")]
 fn a_judge_that_answers(world: &mut World, answers: String) {
-    let replies: Vec<Reply> = (answers.split(", then "))
-        .filter(|answer| !answer.is_empty())
-        .map(|answer| match answer {
-            "401" => Reply::Status(401, r#"{"error":"bad key"}"#),
-            "plain text" => Reply::Status(
-                200,
-                r#"{"choices":[{"message":{"role":"assistant","content":"A is better."}}]}"#,
-            ),
-            "invalid arguments" => Reply::Tools(&[(JUDGE_TOOL_ID, "{not json")]),
-            picks => Reply::Tools(leak_verdict_call(picks.trim_matches('"'))),
-        })
-        .collect();
+    let replies: Vec<Reply> = if answers.is_empty() {
+        vec![Reply::Status(401, r#"{"error":"asked"}"#)]
+    } else {
+        (answers.split(", then "))
+            .map(|answer| match answer {
+                "401" => Reply::Status(401, r#"{"error":"bad key"}"#),
+                "plain text" => Reply::Status(
+                    200,
+                    r#"{"choices":[{"message":{"role":"assistant","content":"A is better."}}]}"#,
+                ),
+                "invalid arguments" => Reply::Tools(&[(JUDGE_TOOL_ID, "{not json")]),
+                picks => Reply::Tools(leak_verdict_call(picks.trim_matches('"'))),
+            })
+            .collect()
+    };
     let (port, stub_log) = start_model_stub(replies);
     world.model_stub_port = port;
     world.model_stub_log = Some(stub_log);
 }
 
 /// A `record_verdict` call that gives `picks`, one word per dimension: the three trial
-/// dimensions for three words, and `variety` for one. The stub's replies are `'static`.
+/// dimensions for three words, and `variety` for one. Its `reason` is `picks`. The stub's
+/// replies are `'static`.
 fn leak_verdict_call(picks: &str) -> &'static [(&'static str, &'static str)] {
-    let picks: Vec<&str> = picks.split(' ').collect();
-    let dimensions: &[&str] = match picks.len() {
+    let pick_words: Vec<&str> = picks.split(' ').collect();
+    let dimensions: &[&str] = match pick_words.len() {
         3 => &TRIAL_DIMENSIONS,
         1 => &["variety"],
         count => panic!("{count} picks"),
     };
     let mut arguments = serde_json::Map::new();
-    for (dimension, pick) in dimensions.iter().zip(picks) {
+    for (dimension, pick) in dimensions.iter().zip(pick_words) {
         arguments.insert(dimension.to_string(), Value::from(pick));
     }
-    arguments.insert("reason".to_string(), Value::from("REASON-FIXTURE"));
+    arguments.insert("reason".to_string(), Value::from(picks));
     let arguments: &'static str = Box::leak(Value::from(arguments).to_string().into_boxed_str());
     Box::leak(Box::new([(JUDGE_TOOL_ID, arguments)]))
 }
 
-#[when(expr = "the operator compares the two runs")]
-async fn the_operator_compares_the_two_runs(world: &mut World) {
+#[when(expr = "the operator compares the two out folders")]
+async fn the_operator_compares_the_two_out_folders(world: &mut World) {
     let args = ["compare", "runs/a", "runs/b", "--out", "comparison.json"].map(OsString::from);
     run_subcommand(world, &args).await;
 }
@@ -493,16 +507,14 @@ fn the_comparison_judged_trial_1(
             .each_ref(),
         "{comparison:#}"
     );
-    assert_eq!(
-        pair["reasons"],
-        serde_json::json!(["REASON-FIXTURE", "REASON-FIXTURE"])
-    );
 }
 
-#[then(expr = "agent-eval compare warned {int} times that the judge's record_verdict is invalid")]
+#[then(expr = "agent-eval compare warned {int} time(s) that the judge's record_verdict is invalid")]
 fn the_compare_warned_of_invalid_verdicts(world: &mut World, warning_count: usize) {
-    let warnings = (world.stderr.lines())
-        .filter(|line| line.starts_with(&format!("warning: {CASE_ID}/1: the judge's record_verdict is invalid, asking once more: not JSON")));
+    let warning = format!(
+        "warning: {CASE_ID}/1: the judge's record_verdict is invalid, asking once more: not JSON"
+    );
+    let warnings = (world.stderr.lines()).filter(|line| line.starts_with(&warning));
     assert_eq!(warnings.count(), warning_count, "{}", world.stderr);
 }
 
@@ -519,11 +531,11 @@ fn read_judge_requests(world: &World) -> Vec<Value> {
 }
 
 #[then(
-    expr = "the judge was asked twice under the rubric with the run's model, with record_verdict forced as its only tool, on coherence, fun_and_immersion and challenge"
+    expr = "the judge was asked under the rubric with the run's model, with record_verdict forced as its only tool, on coherence, fun_and_immersion and challenge"
 )]
-fn the_judge_was_asked_twice_under_the_rubric(world: &mut World) {
+fn the_judge_was_asked_under_the_rubric(world: &mut World) {
     let requests = read_judge_requests(world);
-    assert_eq!(requests.len(), 2, "{requests:#?}");
+    assert_eq!(requests.len(), 3, "{requests:#?}");
     let rubric = include_str!("../../../agent-eval/rubric.md");
     for request in &requests {
         assert_eq!(request["model"], "grok-test");
@@ -550,6 +562,23 @@ fn the_judge_was_asked_twice_under_the_rubric(world: &mut World) {
 }
 
 #[then(
+    expr = "the judge was asked once more after its invalid record_verdict, with its call and the error as the tool's answer"
+)]
+fn the_judge_was_asked_once_more(world: &mut World) {
+    let requests = read_judge_requests(world);
+    let [first, retry] = [0, 1].map(|index| requests[index]["messages"].as_array().unwrap());
+    assert_eq!(retry[..2], first[..], "{retry:#?}");
+    assert_eq!(retry[2]["role"], "assistant", "{retry:#?}");
+    let call = &retry[2]["tool_calls"][0];
+    assert_eq!(call["function"]["name"], JUDGE_TOOL_ID, "{retry:#?}");
+    assert_eq!(call["function"]["arguments"], "{not json", "{retry:#?}");
+    assert_eq!(retry[3]["role"], "tool", "{retry:#?}");
+    assert_eq!(retry[3]["tool_call_id"], call["id"], "{retry:#?}");
+    let error = retry[3]["content"].as_str().unwrap_or_default();
+    assert!(error.starts_with("not JSON"), "{retry:#?}");
+}
+
+#[then(
     expr = "the judge read alpha's transcript before beta's, then beta's before alpha's, each with its committed line and without its hello"
 )]
 fn the_judge_read_both_orders(world: &mut World) {
@@ -561,22 +590,20 @@ fn the_judge_read_both_orders(world: &mut World) {
                 .expect("a user message")
         })
         .collect();
-    for (user_text, [first, second]) in user_texts
-        .iter()
-        .zip([["alpha", "beta"], ["beta", "alpha"]])
+    assert_eq!(
+        user_texts[0], user_texts[1],
+        "the retry changed the question"
+    );
+    for (user_text, [first, second]) in
+        (user_texts[1..].iter()).zip([["alpha", "beta"], ["beta", "alpha"]])
     {
         let (first_part, second_part) = user_text
             .split_once("Transcript 2")
             .unwrap_or_else(|| panic!("no Transcript 2\n{user_text}"));
         assert!(first_part.starts_with("Transcript 1"), "{user_text}");
-        assert!(
-            first_part.contains(&format!(r#""text":"{first}""#)),
-            "{user_text}"
-        );
-        assert!(
-            second_part.contains(&format!(r#""text":"{second}""#)),
-            "{user_text}"
-        );
+        let says = |word: &str| format!(r#""text":"{word}""#);
+        assert!(first_part.contains(&says(first)), "{user_text}");
+        assert!(second_part.contains(&says(second)), "{user_text}");
         for part in [first_part, second_part] {
             assert!(
                 part.contains(r#""text":"Briar steps aside.""#),
@@ -587,8 +614,18 @@ fn the_judge_read_both_orders(world: &mut World) {
     }
 }
 
+#[then(expr = "the comparison kept the reason of each order's answer, A first and then B first")]
+fn the_comparison_kept_the_reasons(world: &mut World) {
+    let comparison = read_comparison(world);
+    assert_eq!(
+        comparison["cases"][0]["pairs"][0]["reasons"],
+        serde_json::json!(["first first tie", "second second tie"]),
+        "{comparison:#}"
+    );
+}
+
 #[then(
-    expr = "agent-eval's span file holds an eval_judge span for trial 1 with both chat spans inside it"
+    expr = "agent-eval's span file holds an eval_judge span for trial 1 with its three chat spans inside it"
 )]
 fn the_span_file_holds_the_judge_spans(world: &mut World) {
     let (spans, text) = read_spans(world);
@@ -600,18 +637,17 @@ fn the_span_file_holds_the_judge_spans(world: &mut World) {
     assert_eq!(judges[0]["span"]["spookery.trial_index"], 1, "{text}");
     let chats = (spans.iter()).filter(|span| span["span"]["name"] == "chat");
     let judge_chat_count = chats.filter(|chat| has_parent(chat, "eval_judge")).count();
-    assert_eq!(judge_chat_count, 2, "{text}");
+    assert_eq!(judge_chat_count, 3, "{text}");
 }
 
 #[then(
-    expr = "the judge's last two requests ask only for variety on Play 1 and Play 2 of each run, A's set first and then B's"
+    expr = "the judge's 5th and 6th requests ask only for variety on Play 1 and Play 2 of each side, A's set first and then B's"
 )]
 fn the_judge_asked_for_variety(world: &mut World) {
     let requests = read_judge_requests(world);
-    assert_eq!(requests.len(), 6, "{requests:#?}");
-    for (request, [first, second]) in requests[4..]
-        .iter()
-        .zip([["alpha", "beta"], ["beta", "alpha"]])
+    assert_eq!(requests.len(), 8, "{requests:#?}");
+    for (request, [first, second]) in
+        (requests[4..6].iter()).zip([["alpha", "beta"], ["beta", "alpha"]])
     {
         let properties = &request["tools"][0]["function"]["parameters"]["properties"];
         let property_ids: Vec<&String> = properties.as_object().unwrap().keys().collect();
@@ -639,9 +675,10 @@ fn the_compare_printed(world: &mut World, step: &cucumber::gherkin::Step) {
     assert_eq!(world.stdout.trim_end(), table.trim(), "{}", world.stderr);
 }
 
-#[then(expr = "the judge was never asked")]
-fn the_judge_was_never_asked(world: &mut World) {
-    assert_eq!(read_judge_requests(world).len(), 0);
+#[then(expr = "the judge was asked {int} time(s)")]
+fn the_judge_was_asked(world: &mut World, request_count: usize) {
+    let requests = read_judge_requests(world);
+    assert_eq!(requests.len(), request_count, "{requests:#?}");
 }
 
 #[then(
@@ -650,17 +687,21 @@ fn the_judge_was_never_asked(world: &mut World) {
 fn comparison_lists_the_unjudged_pair(world: &mut World) {
     let comparison = read_comparison(world);
     assert_eq!(
-        comparison["cases"][0]["not_judged"],
+        comparison["cases"][0]["unjudged_pairs"],
         serde_json::json!([{"trial_index": 1, "a": "done", "b": "timed_out"}]),
         "{comparison:#}"
     );
-    assert_eq!(comparison["cases"][0]["pairs"], serde_json::json!([]));
-    assert_eq!(comparison["not_done"], serde_json::json!({"a": 0, "b": 1}));
+    assert_eq!(
+        comparison["not_done_counts"],
+        serde_json::json!({"a": 0, "b": 1})
+    );
 }
 
-#[then(expr = "agent-eval compare warned that it skipped docks_greeting\\/2, which only run A has")]
+#[then(
+    expr = "agent-eval compare warned that it skipped docks_greeting\\/3, which only side A has"
+)]
 fn the_compare_warned_of_the_skip(world: &mut World) {
-    let skip_line = format!("skipped {CASE_ID}/2: only run A has it");
+    let skip_line = format!("warning: skipped {CASE_ID}/3: only side A has it");
     assert!(
         world.stderr.lines().any(|line| line == skip_line),
         "{}",
