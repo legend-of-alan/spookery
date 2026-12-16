@@ -66,7 +66,7 @@ fn build_http_config() -> StreamableHttpServerConfig {
 
 /// rmcp's local sessions. A session's `GET /mcp` event stream claims the GM role, and
 /// closing the session answers only after the host has freed it. A session ends on
-/// DELETE or when the GM's event stream hangs up, never on rmcp's keep-alive timeout.
+/// DELETE or when the GM's event stream closes, never on rmcp's keep-alive timeout.
 struct GmSessions {
     inner: LocalSessionManager,
     tx: Sender<Request>,
@@ -466,7 +466,7 @@ mod tests {
 
     /// Opens the session's event stream, which claims the GM role, and leaves it
     /// open. Returns the socket and the stream through its first event.
-    /// Dropping the socket hangs up, like a GM process that dies.
+    /// Dropping the socket closes it, like a GM process that dies.
     async fn open_event_stream(
         port: u16,
         session: &str,

@@ -93,9 +93,9 @@ pub async fn serve(
             first_wait,
         ));
     }
-    let request_tx = tx.clone();
+    let grace_timer_tx = tx.clone();
     let mut host_task = tokio::task::spawn_blocking(move || {
-        Host::new(session, wake_timer_restart_tx, request_tx, config.out).run(rx)
+        Host::new(session, wake_timer_restart_tx, grace_timer_tx, config.out).run(rx)
     });
     let done = tokio::select! {
         done = &mut host_task => done,

@@ -108,8 +108,8 @@ pub(crate) struct Host {
     verb_ids: Vec<String>,
     /// Each send restarts the wake timer.
     wake_timer_restart_tx: watch::Sender<u64>,
-    /// The host's own request queue, for the grace timer of a claim whose connection dropped.
-    request_tx: Sender<Request>,
+    /// A claim's grace timer sends `Request::ReleaseLapsedClaims` through it.
+    grace_timer_tx: Sender<Request>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<HostMessage>)>,
     out: Box<dyn Write>,
@@ -119,7 +119,7 @@ impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
         wake_timer_restart_tx: watch::Sender<u64>,
-        request_tx: Sender<Request>,
+        grace_timer_tx: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
         let verb_ids = session.list_verb_ids();
@@ -129,7 +129,7 @@ impl Host {
             seq: 0,
             verb_ids,
             wake_timer_restart_tx,
-            request_tx,
+            grace_timer_tx,
             tool_call: None,
             out,
         }
@@ -554,10 +554,10 @@ impl Host {
             let dropped_at = tokio::time::Instant::now();
             claim.conn_id = None;
             claim.dropped_at = Some(dropped_at);
-            let request_tx = self.request_tx.clone();
+            let grace_timer_tx = self.grace_timer_tx.clone();
             tokio::spawn(async move {
                 tokio::time::sleep_until(dropped_at + HELD_CLAIM_GRACE).await;
-                let _ = request_tx.send(Request::ReleaseLapsedClaims);
+                let _ = grace_timer_tx.send(Request::ReleaseLapsedClaims);
             });
         }
         self.claims.take_connection(conn_id);
