@@ -1,6 +1,6 @@
 //! The AI GM's turn loop against a real host: perceive first, carry the pack's gm_notes,
-//! recover from a refusal, queue several NPCs, stop at the model call limit, and outwait
-//! the graph's task timeout.
+//! recover from a refusal, queue several NPCs, stop at the model call limit, outwait the
+//! graph's task timeout, and read each commit once.
 
 use spookery_engine::{component, entity};
 use std::time::Duration;
@@ -142,6 +142,11 @@ fn a_model_that_queues_a_strike_and_stops(world: &mut World) {
     )]);
 }
 
+#[given(expr = "a scripted model that ends the turn")]
+fn a_model_that_ends_the_turn(world: &mut World) {
+    world.model.push(&[END_TURN]);
+}
+
 #[given(expr = "a scripted model that only ever calls perceive")]
 fn a_model_that_only_perceives(world: &mut World) {
     world.model.repeat(&[("perceive", r#"{"as":"rowan"}"#)]);
@@ -175,19 +180,31 @@ async fn say_as_player(world: &mut World, text: &str) {
 
 #[when(expr = "the player queues travel")]
 async fn the_player_queues_travel(world: &mut World) {
-    queue_as_player(world, "travel docks_street").await;
+    let actor_id = host::find_first_player(world).actor_id.clone();
+    queue_as_player(world, &actor_id, "travel docks_street").await;
 }
 
 #[when(expr = "the player queues {string} for the AI GM")]
 async fn the_player_queues_for_the_ai_gm(world: &mut World, line: String) {
-    queue_as_player(world, &line).await;
+    let actor_id = host::find_first_player(world).actor_id.clone();
+    queue_as_player(world, &actor_id, &line).await;
 }
 
-/// Starts the AI GM, has the player queue `line`, and waits until the turn it started is done.
-async fn queue_as_player(world: &mut World, line: &str) {
+#[when(expr = "{word} queues {string} for the AI GM")]
+async fn a_player_queues_for_the_ai_gm(world: &mut World, actor_name: String, line: String) {
+    let defs = crate::support::load_defs(host::find_pack(world));
+    let actor_id = super::save::resolve_id(&defs, &actor_name);
+    queue_as_player(world, &actor_id, &line).await;
+}
+
+/// Starts the AI GM, has `actor_id`'s player queue `line`, and waits until the model was called
+/// past its script. The first player's text offset is kept from the first queue on.
+async fn queue_as_player(world: &mut World, actor_id: &str, line: &str) {
+    if world.ai_gm.is_none() {
+        world.player_text_offset = host::read_player_text_offset(world);
+    }
     start_ai_gm_once(world).await;
-    world.player_text_offset = host::read_player_text_offset(world);
-    host::send_player_line(world, line, "\"kind\":\"queued\"").await;
+    host::send_actor_line(world, actor_id, line, "\"kind\":\"queued\"").await;
     world.model.wait_past_script().await;
 }
 
@@ -230,6 +247,24 @@ fn the_end_turn_result_shows(world: &mut World, text: String, recipient_id: Stri
     assert_eq!(committed["show_effects"], show_effects, "{committed}");
 }
 
+/// The observation each turn opened with, in turn order: the observation of the first call of
+/// each turn.
+pub(super) fn list_turn_observations(world: &World) -> Vec<Value> {
+    let calls = world.model.calls();
+    let parse_turn_observation = |call: &Vec<model::Message>| {
+        let is_follow_up_call = call
+            .iter()
+            .any(|message| matches!(message, model::Message::Assistant { .. }));
+        (!is_follow_up_call).then(|| {
+            call.iter().find_map(|message| match message {
+                model::Message::User { content } => serde_json::from_str::<Value>(content).ok(),
+                _ => None,
+            })
+        })?
+    };
+    calls.iter().filter_map(parse_turn_observation).collect()
+}
+
 #[then(expr = "that observation holds no last_commit")]
 fn that_observation_holds_no_last_commit(world: &mut World) {
     let observation = &world.last_observation;
@@ -243,22 +278,15 @@ fn that_observation_refuses(world: &mut World, refused: String) {
     assert_eq!(listed, refused, "{observation}");
 }
 
-/// The observation of the first model call whose new player lines hold `text`.
-async fn wait_observation_with(world: &World, text: &str) -> Value {
+/// The observation of the first turn whose new player lines hold `text`.
+pub(super) async fn wait_observation_with(world: &World, text: &str) -> Value {
     wait::until(&format!("a model call that shows {text}"), async || {
-        let calls = world.model.calls();
-        let observation = calls.iter().find_map(|call| {
-            let observation = call.iter().find_map(|message| match message {
-                model::Message::User { content } => serde_json::from_str::<Value>(content).ok(),
-                _ => None,
-            })?;
-            let lines = observation["new_player_lines"].as_array()?;
-            lines
-                .iter()
-                .any(|line| line["text"] == text)
-                .then_some(observation)
-        });
-        observation.ok_or_else(|| format!("{calls:?}"))
+        let observations = list_turn_observations(world);
+        let shows_text = |observation: &&Value| {
+            let lines = observation["new_player_lines"].as_array();
+            lines.is_some_and(|lines| lines.iter().any(|line| line["text"] == text))
+        };
+        (observations.iter().find(shows_text).cloned()).ok_or_else(|| format!("{observations:?}"))
     })
     .await
 }
@@ -395,19 +423,17 @@ async fn one_round_is_committed(world: &mut World) {
 
 #[then(expr = "the round resolves the player's, Mira's and Aldric's verbs together")]
 async fn the_round_resolves_three_verbs(world: &mut World) {
-    assert_eq!(
-        host::wait_rounds_to_view(world, world.player_text_offset)
-            .await
-            .len(),
-        1
-    );
+    assert_one_round_plays(world, &["rowan", "mira", "aldric"]).await;
+}
+
+/// The first player hears one round, and each of `actor_ids` acted in the last round played.
+pub(super) async fn assert_one_round_plays(world: &World, actor_ids: &[&str]) {
+    let rounds = host::wait_rounds_to_view(world, world.player_text_offset).await;
+    assert_eq!(rounds.len(), 1, "{rounds:?}");
     let now = replay_world(host::find_pack(world));
-    for actor in ["rowan", "mira", "aldric"] {
-        assert_eq!(
-            read_act(&now, actor).last_act_round,
-            now.round_index,
-            "{actor}"
-        );
+    for actor_id in actor_ids {
+        let last_act_round = read_act(&now, actor_id).last_act_round;
+        assert_eq!(last_act_round, now.round_index, "{actor_id}");
     }
 }
 

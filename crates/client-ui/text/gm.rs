@@ -32,7 +32,11 @@ pub fn render_status(status: &HostStatus) -> String {
             .join("\n");
         format!("Queue:\n{lines}")
     };
-    format!("{claimed}\n{queued}")
+    if status.waiting_on.is_empty() {
+        return format!("{claimed}\n{queued}");
+    }
+    let names: Vec<String> = status.waiting_on.iter().map(|id| humanize(id)).collect();
+    format!("{claimed}\n{queued}\nWaiting on: {}", names.join(", "))
 }
 
 /// What a commit changed, then each roll and dice line, each text it showed and each verb it

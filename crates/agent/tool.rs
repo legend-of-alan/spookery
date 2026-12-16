@@ -51,7 +51,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         tool(
             END_TURN,
-            "Commit the queued verbs as one round: the engine runs every one and answers with the rolls, the text rules showed players, and any refused verbs.",
+            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one and answers with the rolls, the text rules showed players, and any refused verbs.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])
@@ -72,10 +72,7 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
         (tool_id, Some(args)) if HOST_COMMAND_IDS.contains(&tool_id) => {
             agent.send_command(tool_id, args).await?
         }
-        (END_TURN, Some(_)) => match agent.commit_queued_verbs().await? {
-            Some(payload) => payload,
-            None => return Ok("nothing is queued, so there is no round to commit".into()),
-        },
+        (END_TURN, Some(_)) => agent.commit().await?,
         _ => HostPayload::Refused(Reason::Schema.into()),
     };
     Ok(render_result(&agent.state().pack, payload))

@@ -192,3 +192,12 @@ pub(crate) fn append_gm_notes(pack: &Path, notes: &str) {
     .unwrap();
     spookery_engine::testing::match_save_to_pack(pack);
 }
+
+/// The ids in `ids`, a JSON list that must be there, joined by `, `.
+pub(crate) fn join_ids(ids: &serde_json::Value) -> String {
+    let ids = ids
+        .as_array()
+        .unwrap_or_else(|| panic!("not a list: {ids}"));
+    let ids: Vec<&str> = ids.iter().filter_map(serde_json::Value::as_str).collect();
+    ids.join(", ")
+}

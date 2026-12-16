@@ -36,7 +36,7 @@ pub(crate) async fn claim_actor(world: &mut World, pack: &Path, actor_id: &str) 
 }
 
 /// The first player.
-fn find_first_player(world: &World) -> &PlayerClient {
+pub(crate) fn find_first_player(world: &World) -> &PlayerClient {
     find_live(world)
         .players
         .first()

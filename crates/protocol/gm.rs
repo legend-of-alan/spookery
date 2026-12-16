@@ -101,6 +101,9 @@ pub struct HostStatus {
     pub pack_rev: String,
     pub last_round_at: String,
     pub queued: Vec<QueuedVerb>,
+    /// The actor ids the round waits for, in `actors_present` order: each claimed PC that is not
+    /// busy and has no verb queued.
+    pub waiting_on: Vec<String>,
     pub pack: PackSummary,
 }
 

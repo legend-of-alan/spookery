@@ -83,19 +83,36 @@ pub async fn run<M: Model, Conn: Connection>(
         Err(err) => return agent.end_run(err),
     }
     (agent.report)("listening");
+    let has_queued_verbs = !agent.state().queued_verbs.is_empty();
+    if !has_queued_verbs {
+        if let Err(err) = agent.commit_if_ready().await {
+            return agent.end_run(err);
+        }
+    }
     loop {
-        let turn = agent.state().start_turn();
-        match turn {
-            Some((cause, turn)) => {
+        let is_turn_due = agent.state().is_turn_due();
+        if is_turn_due {
+            if let Err(err) = agent.send_command("status", json!({})).await {
+                return agent.end_run(err);
+            }
+            let turn = agent.state().start_turn();
+            if let Some((cause, turn)) = turn {
                 if let Err(err) = turn::run(&graph, &agent, turn, cause).await {
                     return agent.end_run(err);
                 }
             }
-            None => match agent.connection.recv().await {
-                Some(Ok(message)) => agent.state().record_message(&message),
-                Some(Err(err)) => return Err(Error::Connection(err)),
-                None => return Ok(()),
-            },
+            continue;
+        }
+        let message = match agent.connection.recv().await {
+            Some(Ok(message)) => message,
+            Some(Err(err)) => return Err(Error::Connection(err)),
+            None => return Ok(()),
+        };
+        agent.state().record_message(&message);
+        if matches!(message.payload, HostPayload::Presence { .. }) {
+            if let Err(err) = agent.commit_if_ready().await {
+                return agent.end_run(err);
+            }
         }
     }
 }
@@ -157,16 +174,37 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
         }
     }
 
-    /// Commits the queued verbs with their round: the reply, or `None` when no verb is queued.
-    async fn commit_queued_verbs(&self) -> graph_flow::Result<Option<HostPayload>> {
-        if self.state().queued_verbs.is_empty() {
-            return Ok(None);
-        }
+    /// Commits whatever is queued with its round, an empty queue included: the host's reply.
+    async fn commit(&self) -> graph_flow::Result<HostPayload> {
         let args = json!(CommitArgs {
             include_round: true,
             session_id: None
         });
-        self.send_command("commit", args).await.map(Some)
+        self.send_command("commit", args).await
+    }
+
+    /// Commits once the round waits for no one: while a PC is present, reads `status`, and when
+    /// its `waiting_on` is empty commits and keeps the `committed` reply for the next
+    /// observation. A commit that moved the world time adds the commit turn cause, so the model
+    /// narrates it. With no PC present nothing commits, and the world waits for a player.
+    async fn commit_if_ready(&self) -> graph_flow::Result<()> {
+        if self.state().actors_present.is_empty() {
+            return Ok(());
+        }
+        self.send_command("status", json!({})).await?;
+        if !self.state().waiting_on.is_empty() {
+            return Ok(());
+        }
+        let world_time_ticks = self.state().world_time_ticks;
+        let reply = self.commit().await?;
+        let mut state = self.state();
+        if let HostPayload::Committed(commit) = reply {
+            state.last_commit = Some(commit);
+        }
+        if state.world_time_ticks != world_time_ticks {
+            state.add_commit_cause();
+        }
+        Ok(())
     }
 
     /// How `run` ends once the connection or the graph stopped with `detail`: quietly when
@@ -189,11 +227,13 @@ mod tests {
     use super::*;
     use crate::protocol::HostMessage;
 
-    const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}}}"#;
+    const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}}}"#;
     const VIEW: &str = r#"{"kind":"view","viewer":"pc","position":{"place":"docks","name":"Docks"},"visible_actors":["pc"],"notes":[],"items":[],"habits":[]}"#;
     const ROUND: &str = r#"{"kind":"round","round_index":1,"world_time":5}"#;
     const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
     const PLAYER_SAY: &str = r#"{"kind":"say","from":"player:pc","to":"session","text":"ok"}"#;
+    const COMMITTED: &str =
+        r#"{"kind":"committed","state_rev":1,"changed_keys":[],"journal_path":null,"rolls":[]}"#;
     const GM_SAY: &str = r#"{"kind":"say","from":"gm","to":"session","text":"ok"}"#;
     /// Read as a failed read rather than as a payload.
     const BROKEN: &str = "broken";
@@ -227,6 +267,11 @@ mod tests {
         }
     }
 
+    /// A status whose round waits for the PC, so no commit follows it.
+    fn answer_status() -> Answer {
+        answer("status", &[STATUS])
+    }
+
     /// A host that answers each command in the order scripted, and closes once nothing is
     /// left to read.
     #[derive(Default)]
@@ -258,8 +303,13 @@ mod tests {
             });
         }
 
+        /// The commands sent, but the `status` reads the agent makes on its own.
         fn commands(&self) -> Vec<String> {
-            self.commands.lock().unwrap().clone()
+            let commands = self.commands.lock().unwrap();
+            (commands.iter())
+                .filter(|command| *command != "status")
+                .cloned()
+                .collect()
         }
     }
 
@@ -345,8 +395,13 @@ mod tests {
             ("say", "[1]"),
             ("end_turn", "{}"),
         ]]);
-        let connection =
-            ScriptedConnection::new(vec![status_then_player_say(), answer("perceive", &[VIEW])]);
+        let connection = ScriptedConnection::new(vec![
+            status_then_player_say(),
+            answer_status(),
+            answer_status(),
+            answer("perceive", &[VIEW]),
+            answer("commit", &[COMMITTED]),
+        ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
             Ok(())
@@ -368,8 +423,8 @@ mod tests {
         assert!(results[0].1.contains("\"viewer\":\"pc\""), "{results:?}");
         let refused = r#"{"kind":"refused","code":"SCHEMA"}"#;
         assert_eq!([results[1].1, results[2].1], [refused, refused]);
-        assert!(results[3].1.contains("nothing is queued"), "{results:?}");
-        assert_eq!(connection.commands(), ["status", "perceive"]);
+        assert_eq!(results[3].1, COMMITTED);
+        assert_eq!(connection.commands(), ["perceive", "commit"]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -377,14 +432,17 @@ mod tests {
         let model = ScriptedModel::new(vec![vec![SAY]]);
         let connection = ScriptedConnection::new(vec![
             status_then_player_say(),
+            answer_status(),
+            answer_status(),
             answer("say", &[QUEUED, ROUND, GM_SAY]),
+            answer_status(),
         ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
             Ok(())
         );
         assert_eq!(model.calls().len(), 2);
-        assert_eq!(connection.commands(), ["status", "say"]);
+        assert_eq!(connection.commands(), ["say"]);
     }
 
     /// A read that fails, and a read the graph's task timeout cuts off.
@@ -394,12 +452,14 @@ mod tests {
             let model = ScriptedModel::new(vec![vec![PERCEIVE, SAY]]);
             let connection = ScriptedConnection::new(vec![
                 status_then_player_say(),
+                answer_status(),
+                answer_status(),
                 answer("perceive", &[lost, VIEW]),
             ]);
             let command = "perceive".to_string();
             let result = run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await;
             assert_eq!(result, Err(Error::Unanswered { command }), "{lost}");
-            assert_eq!(connection.commands(), ["status", "perceive"], "{lost}");
+            assert_eq!(connection.commands(), ["perceive"], "{lost}");
         }
     }
 }

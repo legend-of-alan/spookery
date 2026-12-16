@@ -127,16 +127,16 @@ fn the_tape_from_is_gm(world: &mut World) {
 }
 
 #[when(
-    expr = "play and the AI GM and a stub run a speech turn, a travel turn and another speech turn"
+    expr = "play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn"
 )]
-async fn play_the_gm_and_a_stub_run_three_turns(world: &mut World) {
-    run_three_turns(world, &[]).await;
+async fn play_the_gm_and_a_stub_run_four_turns(world: &mut World) {
+    run_four_turns(world, &[]).await;
 }
 
 #[when(
-    regex = r"^play and the AI GM and a stub run a speech turn, a travel turn and another speech turn, with the OTLP endpoint set to (a stub collector|a collector that never answers|a collector that redirects|a malformed URL)$"
+    regex = r"^play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn, with the OTLP endpoint set to (a stub collector|a collector that never answers|a collector that redirects|a malformed URL)$"
 )]
-async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
+async fn play_the_gm_and_a_stub_run_four_turns_with_an_otlp_endpoint(
     world: &mut World,
     endpoint: String,
 ) {
@@ -151,7 +151,7 @@ async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
         }
         _ => {
             let endpoint = "http://otel-user:fake-secret@not a url";
-            run_three_turns(world, &[("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)]).await;
+            run_four_turns(world, &[("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)]).await;
             return;
         }
     };
@@ -162,13 +162,13 @@ async fn play_the_gm_and_a_stub_run_three_turns_with_an_otlp_endpoint(
         ("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint.as_str()),
         ("OTEL_EXPORTER_OTLP_TIMEOUT", "60000"),
     ];
-    run_three_turns(world, &otlp_env).await;
+    run_four_turns(world, &otlp_env).await;
 }
 
-/// Runs `spook ai-gm` on a stub model beside a host and `spook play`, with `env` set. It
-/// runs a speech turn, a travel turn and another speech turn, then stops the host and waits
-/// for the AI GM to exit on its own.
-async fn run_three_turns(world: &mut World, env: &[(&str, &str)]) {
+/// Runs `spook ai-gm` on a stub model beside a host and `spook play`, with `env` set. It runs a
+/// speech turn, a travel turn with its narration turn, and another speech turn, then stops the
+/// host and waits for the AI GM to exit on its own.
+async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     let pack = copy_pack("docks", "host-stub");
     let (stub_port, stub_log) = start_model_stub(std::iter::repeat(Reply::Tools(&[])));
     host::listen(world, &pack).await;
@@ -214,7 +214,7 @@ async fn run_three_turns(world: &mut World, env: &[(&str, &str)]) {
     world.round_index_after_travel = replay_world(&pack).round_index;
     writeln!(play_in, "say goodbye").unwrap();
     play_in.flush().unwrap();
-    wait_stub(&stub_log, 3, 0).await;
+    wait_stub(&stub_log, 4, 0).await;
     world.model_posts = stub_log.lock().unwrap().posts.clone();
     drop(play_in);
     drop(play);
@@ -254,7 +254,11 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
         .iter()
         .map(|turn| &turn["span"]["spookery.turn_cause"])
         .collect();
-    assert_eq!(causes, ["Speech", "QueuedVerb", "Speech"], "{lines}");
+    assert_eq!(
+        causes,
+        ["Speech", "QueuedVerb", "Commit", "Speech"],
+        "{lines}"
+    );
     let start_ticks: Vec<u64> = turns
         .iter()
         .map(|turn| {
@@ -265,12 +269,13 @@ fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
         .collect();
     assert_eq!(start_ticks[0], start_ticks[1], "{lines}");
     assert!(start_ticks[2] > start_ticks[1], "{lines}");
+    assert_eq!(start_ticks[3], start_ticks[2], "{lines}");
     for turn in &turns {
         assert_eq!(turn["span"]["spookery.role"], "gm", "{lines}");
         assert_eq!(turn["span"]["spookery.model_call_count"], 1, "{lines}");
     }
     let chats = find_spans_named("chat");
-    assert_eq!(chats.len(), 3, "{lines}");
+    assert_eq!(chats.len(), 4, "{lines}");
     for chat in chats {
         let parents = chat["spans"]
             .as_array()
@@ -298,8 +303,8 @@ fn the_collector_got_the_spans(world: &mut World) {
         "{posts}"
     );
     assert!(posts.contains("gm_turn"), "{posts}");
-    assert_eq!(posts.matches("spookery.turn_cause").count(), 3, "{posts}");
-    assert_eq!(posts.matches("gen_ai.request.model").count(), 3, "{posts}");
+    assert_eq!(posts.matches("spookery.turn_cause").count(), 4, "{posts}");
+    assert_eq!(posts.matches("gen_ai.request.model").count(), 4, "{posts}");
     for event in ["model call answered", "GM turn ended"] {
         assert!(!posts.contains(event), "{event} in {posts}");
     }
@@ -374,7 +379,7 @@ fn stdout_stayed_empty(world: &mut World) {
 
 #[then(expr = "the model was called once per turn, and each call could end the turn")]
 fn the_model_was_called_once_per_turn(world: &mut World) {
-    assert_eq!(world.model_posts.len(), 3, "{:?}", world.model_posts);
+    assert_eq!(world.model_posts.len(), 4, "{:?}", world.model_posts);
     for post in &world.model_posts {
         assert!(post.contains("end_turn"), "{post}");
         assert_chat_post(post);

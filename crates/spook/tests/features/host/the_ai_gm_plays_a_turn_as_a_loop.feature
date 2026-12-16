@@ -59,12 +59,60 @@ Feature: The AI GM plays a turn as a loop
     When the player then says "thanks"
     Then that observation holds no last_commit
 
-  Scenario: The GM reads a turn-end commit once, in its next observation
+  Scenario: The GM reads a turn-end commit once, in the narration turn the commit starts
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that queues Briar's strike on Harbormouse and answers with no tool call
     When the player queues "travel wheel_shed" for the AI GM
     Then one round is committed
-    When the player then says "thanks"
+    When the commit starts a narration turn
     Then that observation's last_commit refuses "briar strike NOT_IN_SPEC"
-    When the player then says "again"
+    When the player then says "thanks"
     Then that observation holds no last_commit
+
+  Scenario: A player who can act and has not queued keeps the round open, and the GM's own queue starts no turn
+    Given a docks session with Harbormouse and Rowan claimed
+    And a scripted model that queues Briar's wait and answers with no tool call
+    When Harbormouse queues "ask briar" for the AI GM
+    And Rowan queues "wait" for the AI GM
+    Then one round plays Harbormouse's, Briar's and Rowan's verbs together
+    And the model's turns were caused by "queued_verb, queued_verb, commit"
+
+  Scenario: end_turn commits with a player still to act, whom the observation names
+    Given a docks session with Harbormouse and Rowan claimed
+    And a scripted model that ends the turn
+    When Harbormouse queues "ask briar" for the AI GM
+    Then one round is committed
+    And the first observation waits on "rowan"
+
+  Scenario: A player who releases wakes the check, and the commit starts a narration turn
+    Given a docks session with Harbormouse and Rowan claimed
+    When Harbormouse queues "ask briar" for the AI GM
+    And Rowan releases the claim
+    Then one round is committed
+    When the commit starts a narration turn
+    Then that observation's last_commit changes "actor_last_act_round harbormouse"
+
+  Scenario: With no PC claimed, the NPC verbs the GM queued wait for a player
+    Given a docks session with Harbormouse claimed beside Briar
+    And a scripted model that queues Briar's wait and answers with no tool call
+    When the player says "evening" in the shop
+    And Harbormouse releases the claim
+    And Rowan claims and says "hello"
+    Then no turn before that observation narrated a commit
+    And round index is 0
+    And that observation's queued verbs hold "briar wait"
+
+  Scenario: A model GM that connects while every PC is walking plays the walk to its end
+    Given a docks session with Rowan claimed on a three-round walk to Mira's rooms, one round per fast-forward
+    When the AI GM connects
+    Then Rowan arrives in Mira's rooms with no player input
+    When the player then says "home"
+    Then the model narrated 3 commits, each in a turn of its own
+
+  Scenario: A turn that called end_turn does not commit again at its end
+    Given a docks session with Rowan claimed beside a two-round walk to the street, one round per fast-forward
+    And a scripted model that ends the turn
+    When the player queues "travel docks_shop.docks_street" for the AI GM
+    And the player then says "thanks"
+    Then that observation holds no last_commit
+    And no turn before that observation narrated a commit

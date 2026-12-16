@@ -166,6 +166,7 @@ fn status(
         session.world(),
         presence,
         session.queued_intents(),
+        &session.list_waiting_actors(presence),
         session.build_pack_summary(),
     )))
 }
