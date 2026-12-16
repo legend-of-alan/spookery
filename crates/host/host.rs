@@ -16,6 +16,7 @@ use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
+use super::limits::HELD_CLAIM_GRACE;
 use super::message_payload;
 use super::Error;
 use crate::protocol::{
@@ -69,6 +70,9 @@ pub(super) enum Request {
         reply: oneshot::Sender<Vec<HostMessage>>,
     },
     Wake,
+    /// Sent by a claim's grace timer: release each claim whose connection stayed gone for
+    /// `HELD_CLAIM_GRACE`.
+    ReleaseLapsedClaims,
     Stop,
 }
 
@@ -103,6 +107,8 @@ pub(crate) struct Host {
     verb_ids: Vec<String>,
     /// Each send restarts the wake timer.
     wake_timer_restart_tx: watch::Sender<u64>,
+    /// The host's own request queue, for the grace timer of a claim whose connection dropped.
+    request_tx: Sender<Request>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<HostMessage>)>,
     out: Box<dyn Write>,
@@ -112,6 +118,7 @@ impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
         wake_timer_restart_tx: watch::Sender<u64>,
+        request_tx: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
         let verb_ids = session.list_verb_ids();
@@ -121,6 +128,7 @@ impl Host {
             seq: 0,
             verb_ids,
             wake_timer_restart_tx,
+            request_tx,
             tool_call: None,
             out,
         }
@@ -176,6 +184,7 @@ impl Host {
                     let _ = reply.send(messages.unwrap_or_default());
                 }
                 Request::Wake => handled = self.wake(),
+                Request::ReleaseLapsedClaims => self.release_lapsed_claims(),
                 Request::Stop => {
                     self.claims = Claims::default();
                     return self.close();
@@ -443,7 +452,7 @@ impl Host {
 
     /// Commits the idle rounds due while nobody holds a claim. When one committed, the wake timer
     /// restarts, and a verification runs when one of them committed a checkpoint. A claim whose
-    /// connection dropped still holds its PC.
+    /// connection dropped holds its PC until the host releases it.
     fn wake(&mut self) -> Result<(), Reason> {
         if !self.claims.pc_claims.is_empty() || self.claims.gm_conn_id.is_some() {
             return Ok(());
@@ -533,15 +542,22 @@ impl Host {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    /// Drops a connection. Dropping it cancels its socket. A claim it drove is held
-    /// for its token, and a GM claim it held is released.
+    /// Drops a connection. Dropping it cancels its socket. A claim it drove is held for its
+    /// token for `HELD_CLAIM_GRACE`, then released, and a GM claim it held is released.
     fn drop_connection(&mut self, conn_id: ConnId) {
         tracing::debug!(conn_id = %conn_id, "connection closed");
         if self.claims.gm_conn_id == Some(conn_id) {
             self.release_gm();
         }
         if let Some(claim) = self.claims.get_claim_mut(conn_id) {
+            let dropped_at = tokio::time::Instant::now();
             claim.conn_id = None;
+            claim.dropped_at = Some(dropped_at);
+            let request_tx = self.request_tx.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep_until(dropped_at + HELD_CLAIM_GRACE).await;
+                let _ = request_tx.send(Request::ReleaseLapsedClaims);
+            });
         }
         self.claims.take_connection(conn_id);
     }

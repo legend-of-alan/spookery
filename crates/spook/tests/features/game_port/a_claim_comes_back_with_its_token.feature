@@ -19,6 +19,27 @@ Feature: A claim comes back with its token
     Then another player's claim on rowan is refused with "PC_TAKEN"
     And status shows players 1 and actors_present "rowan"
 
+  Scenario: A claim whose connection stayed gone past the grace period is released
+    Given a docks session with a GM, served in this process
+    And a player claimed rowan and got token t1
+    When the connection drops without release
+    And 300 seconds pass on the host's clock
+    And the player reconnects with token t1
+    Then the GM heard a presence without rowan
+    And the reconnect is refused with "UNKNOWN_ID"
+    And a new player can claim rowan
+    And round index is 0
+
+  Scenario: A reconnect inside the grace period keeps the claim
+    Given a docks session with a GM, served in this process
+    And a player claimed rowan and got token t1
+    When the connection drops without release and 100 host messages pass
+    And 299 seconds pass on the host's clock
+    And the player reconnects with token t1
+    And 2 seconds pass on the host's clock
+    Then it holds rowan again and receives the messages after its last seq
+    And status shows players 1 and actors_present "rowan"
+
   Scenario: A released claim's token takes nothing back
     Given a docks session
     And a player claimed rowan and got token t1

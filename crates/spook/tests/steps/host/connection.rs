@@ -107,6 +107,16 @@ impl Connection {
         writer.send(message)
     }
 
+    /// Hangs up the sending half, and waits until the host has let go of the connection and
+    /// closed it.
+    pub async fn hang_up(self) {
+        {
+            let writer = self.writer.lock().unwrap_or_else(|err| err.into_inner());
+            let _ = writer.get_ref().shutdown(std::net::Shutdown::Write);
+        }
+        self.wait_closed().await;
+    }
+
     /// Waits until the host has closed this connection.
     pub async fn wait_closed(&self) {
         wait::until("the host to close the connection", async || {

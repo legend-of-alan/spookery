@@ -86,14 +86,14 @@ A player claims one PC, and the host holds three claims at most. A command other
 
 `actor` names the PC by id or by name, ignoring case and outer spaces. A PC another claim holds is `PC_TAKEN`, a fourth claim is `SESSION_FULL`, a name two PCs share is `AMBIGUOUS_NAME`, and anything that names no live PC is `SCHEMA`. A refused claim leaves the connection up.
 
-Only `release` ends a claim. A connection that closes or is dropped leaves its PC held and present, so no other player can claim it, the GM cannot queue for it, and rounds still count it. The claim lasts until a `release` or until `spook run` stops. Presence is kept in memory and does not bump `state_rev`. The GM hears a `presence` whenever a claim starts or ends:
+A connection that closes or is dropped leaves its PC held and present, so no other player can claim it, the GM cannot queue for it, and rounds still count it. The claim lasts until a `release`, until its connection has been gone for five minutes, or until `spook run` stops. The host commits no round when it releases a claim. Presence is kept in memory and does not bump `state_rev`. The GM hears a `presence` whenever a claim starts or ends:
 
 <!-- example: gm-presence -->
 ```json
 {"seq":3,"payload":{"kind":"presence","actors_present":["rowan"]}}
 ```
 
-`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A claim keeps no `view` and no reply to a command its player sent, so the speech, texts and changes the player missed come back, then one current `view`. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`.
+`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A claim keeps no `view` and no reply to a command its player sent, so the speech, texts and changes the player missed come back, then one current `view`. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`, and so is the token of a claim the host released after five minutes without its connection.
 
 <!-- example: player-claim-token -->
 ```json
@@ -105,7 +105,7 @@ Only `release` ends a claim. A connection that closes or is dropped leaves its P
 {"seq":22,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":21,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
 ```
 
-A new claim's `claimed` carries `scrollback` instead, the speech this PC heard before, oldest first.
+A new claim's `claimed` carries `scrollback` instead, the newest 20 lines of speech this PC heard before, oldest first.
 
 A GM's `release` releases the GM claim before its reply. A later command on that connection is `NOT_IN_SPEC`. With no GM claim held, each player verb commits its own round.
 
@@ -603,6 +603,7 @@ A client may ignore `spook/event` notifications. `release` answers after the GM 
 - A connection that sends nothing for 10 seconds after the hello is closed.
 - A player connection may send 5 messages a second, bursting to 10. A message past that waits on its own connection, and other connections are not slowed.
 - Each connection queues at most 256 messages and 64 KiB for sending. A client that stops reading is dropped like any closed connection, and other connections keep their messages.
+- A claim whose connection stays gone for five minutes is released, and the GM hears a `presence` without it.
 
 ## Errors
 
