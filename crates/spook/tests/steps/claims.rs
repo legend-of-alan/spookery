@@ -47,7 +47,7 @@ async fn rowan_looks_and_says(world: &mut World, text: String) {
 /// Serves a docks copy from a host in this process, on a paused clock, and claims the GM.
 #[given(expr = "a docks session with a GM, served in this process")]
 async fn a_docks_session_with_a_gm_served_in_this_process(world: &mut World) {
-    let pack = support::copy_pack("docks", "claim-grace");
+    let pack = support::copy_pack("docks", "claim-reconnect");
     world.pack = Some(pack.clone());
     host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;

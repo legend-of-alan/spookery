@@ -16,7 +16,7 @@ use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
-use super::limits::HELD_CLAIM_GRACE;
+use super::limits::RECONNECT_WINDOW;
 use super::message_payload;
 use super::Error;
 use crate::protocol::{
@@ -42,8 +42,8 @@ pub fn read_clock_unix_secs() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Sent from the game port, the MCP endpoint, the wake timer and a claim's grace timer to the
-/// host thread.
+/// Sent from the game port, the MCP endpoint, the wake timer and a claim's reconnect timer to
+/// the host thread.
 pub(super) enum Request {
     /// A new connection for `role`. A GM connection claims the one GM role.
     Open {
@@ -71,8 +71,8 @@ pub(super) enum Request {
         reply: oneshot::Sender<Vec<HostMessage>>,
     },
     Wake,
-    /// Sent by a claim's grace timer: release each claim whose connection stayed gone for
-    /// `HELD_CLAIM_GRACE`.
+    /// Sent by a claim's reconnect timer: release each claim whose connection stayed gone past
+    /// the reconnect window.
     ReleaseLapsedClaims,
     Stop,
 }
@@ -108,8 +108,8 @@ pub(crate) struct Host {
     verb_ids: Vec<String>,
     /// Each send restarts the wake timer.
     wake_timer_restart_tx: watch::Sender<u64>,
-    /// A claim's grace timer sends `Request::ReleaseLapsedClaims` through it.
-    grace_timer_tx: Sender<Request>,
+    /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
+    reconnect_timer_tx: Sender<Request>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<HostMessage>)>,
     out: Box<dyn Write>,
@@ -119,7 +119,7 @@ impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
         wake_timer_restart_tx: watch::Sender<u64>,
-        grace_timer_tx: Sender<Request>,
+        reconnect_timer_tx: Sender<Request>,
         out: Box<dyn Write>,
     ) -> Self {
         let verb_ids = session.list_verb_ids();
@@ -129,7 +129,7 @@ impl Host {
             seq: 0,
             verb_ids,
             wake_timer_restart_tx,
-            grace_timer_tx,
+            reconnect_timer_tx,
             tool_call: None,
             out,
         }
@@ -544,7 +544,7 @@ impl Host {
     }
 
     /// Drops a connection. Dropping it cancels its socket. A claim it drove is held for its
-    /// token for `HELD_CLAIM_GRACE`, then released, and a GM claim it held is released.
+    /// token through the reconnect window, then released, and a GM claim it held is released.
     fn drop_connection(&mut self, conn_id: ConnId) {
         tracing::debug!(conn_id = %conn_id, "connection closed");
         if self.claims.gm_conn_id == Some(conn_id) {
@@ -554,10 +554,10 @@ impl Host {
             let dropped_at = tokio::time::Instant::now();
             claim.conn_id = None;
             claim.dropped_at = Some(dropped_at);
-            let grace_timer_tx = self.grace_timer_tx.clone();
+            let reconnect_timer_tx = self.reconnect_timer_tx.clone();
             tokio::spawn(async move {
-                tokio::time::sleep_until(dropped_at + HELD_CLAIM_GRACE).await;
-                let _ = grace_timer_tx.send(Request::ReleaseLapsedClaims);
+                tokio::time::sleep_until(dropped_at + RECONNECT_WINDOW).await;
+                let _ = reconnect_timer_tx.send(Request::ReleaseLapsedClaims);
             });
         }
         self.claims.take_connection(conn_id);

@@ -30,8 +30,9 @@ pub(super) const PLAYER_CAP: usize = 3;
 /// `claimed` reply says `is_missed_truncated`.
 pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 
-/// How long a claim whose connection is gone is held before the host releases it.
-pub(super) const HELD_CLAIM_GRACE: Duration = Duration::from_secs(5 * 60);
+/// The reconnect window: how long the host holds a claim after its connection drops, so the
+/// player can come back with its token.
+pub(super) const RECONNECT_WINDOW: Duration = Duration::from_secs(5 * 60);
 
 /// Bytes queued toward one socket before that socket is dropped.
 /// A 256-message queue of long speech fills the tape before a large TCP

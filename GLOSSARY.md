@@ -129,6 +129,9 @@ _Avoid_: seat, table
 **Connection**:
 A hold on a network resource.
 
+**Reconnect window**:
+How long the **host** holds a **claim** after its **connection** drops, so the player can come back with its token.
+
 **Role**:
 A player character, or the GM, as `Pc` or `Gm`. A player claims a PC.
 _Avoid_: seat

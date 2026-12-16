@@ -9,7 +9,7 @@ use tokio::time;
 
 use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
-use crate::limits::{HELD_CLAIM_GRACE, MISSED_MESSAGE_CAP, PLAYER_CAP};
+use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP, RECONNECT_WINDOW};
 use crate::message_payload;
 use crate::protocol::{ClaimArgs, HostMessage, HostPayload};
 
@@ -76,8 +76,8 @@ impl Claims {
     }
 }
 
-/// One player's hold on a PC. It ends on `release`, or when its connection stays gone for
-/// `HELD_CLAIM_GRACE`. A claim by its `token` takes it back, with the messages it kept.
+/// One player's hold on a PC. It ends on `release`, or when its connection stays gone past
+/// the reconnect window. A claim by its `token` takes it back, with the messages it kept.
 pub(super) struct Claim {
     token: String,
     pub(super) actor_id: ActorId,
@@ -213,15 +213,15 @@ impl Host {
         self.announce_presence();
     }
 
-    /// Releases each claim whose connection has been gone for `HELD_CLAIM_GRACE`, judged by its
-    /// latest drop, and announces presence once if it released any.
+    /// Releases each claim whose connection has been gone for the reconnect window, judged by
+    /// its latest drop, and announces presence once if it released any.
     pub(super) fn release_lapsed_claims(&mut self) {
         let now = time::Instant::now();
         let claim_count = self.claims.pc_claims.len();
         self.claims.pc_claims.retain(|claim| {
             let is_lapsed = claim
                 .dropped_at
-                .is_some_and(|dropped_at| now.duration_since(dropped_at) >= HELD_CLAIM_GRACE);
+                .is_some_and(|dropped_at| now.duration_since(dropped_at) >= RECONNECT_WINDOW);
             if is_lapsed {
                 tracing::info!(actor_id = %claim.actor_id, "PC released after its connection was gone");
             }
