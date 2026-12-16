@@ -54,6 +54,9 @@ mod agent_eval;
 #[path = "steps/ai_gm_loop.rs"]
 mod ai_gm_loop;
 
+#[path = "steps/ai_gm_round.rs"]
+mod ai_gm_round;
+
 #[path = "steps/scripted_gm.rs"]
 mod scripted_gm;
 

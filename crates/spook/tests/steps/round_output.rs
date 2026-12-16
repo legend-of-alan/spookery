@@ -181,6 +181,14 @@ fn the_commit_reply_shows_a_line_each_round(world: &mut World, text: String, rec
     );
 }
 
+/// `actor_ids` are the ids the GM's `status` lists in `waiting_on`, joined by `, `.
+#[then(expr = "the status waits on {string}")]
+async fn the_status_waits_on(world: &mut World, actor_ids: String) {
+    let status = host::call_status(world).await;
+    let waiting_on = host::join_ids(&status["waiting_on"]);
+    assert_eq!(waiting_on, actor_ids, "{status}");
+}
+
 /// `refused` lists each refused verb as `actor verb CODE`, joined by `, `.
 #[then(expr = "the commit reply refuses {string}")]
 fn the_commit_reply_refuses(world: &mut World, refused: String) {

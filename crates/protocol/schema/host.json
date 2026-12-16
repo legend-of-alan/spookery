@@ -782,6 +782,13 @@
             "$ref": "#/$defs/QueuedVerb"
           }
         },
+        "waiting_on": {
+          "description": "The actor ids the round waits for, in `actors_present` order: each claimed PC that is not\nbusy and has no verb queued.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "pack": {
           "$ref": "#/$defs/PackSummary"
         }
@@ -794,6 +801,7 @@
         "pack_rev",
         "last_round_at",
         "queued",
+        "waiting_on",
         "pack"
       ]
     },

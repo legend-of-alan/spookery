@@ -24,7 +24,7 @@ A **log** is everything else: a `tracing` event that records what the program di
 
 | Span | Made in | Attributes |
 | --- | --- | --- |
-| `gm_turn` | `agent/turn.rs` | `spookery.role` (`gm`), `spookery.turn_cause` (`Speech` or `QueuedVerb`), `spookery.world_time` (as the agent last read it), `spookery.model_call_count` (when the turn ends) |
+| `gm_turn` | `agent/turn.rs` | `spookery.role` (`gm`), `spookery.turn_cause` (`Speech`, `QueuedVerb` or `Commit`), `spookery.world_time` (as the agent last read it), `spookery.model_call_count` (when the turn ends) |
 | `eval_case` | `agent-eval/lib.rs` | `spookery.case_id` |
 | `eval_trial` | `agent-eval/trial.rs` | `spookery.trial_index`, `spookery.outcome` (`done`, `timed_out` or `agent_failed`, when the trial ends) |
 | `chat` | `model/http_model.rs` | `gen_ai.operation.name` (`chat`), `gen_ai.request.model`, and when the reply has them `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` and `gen_ai.usage.reasoning.output_tokens` |

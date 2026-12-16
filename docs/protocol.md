@@ -182,7 +182,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 ### status
 
-The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `pack` is the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_notes`, the pack's tone and flavor text for the GM from `pack.yaml`, as written. `gm_notes` is left out when the pack has none, as the docks pack below does.
+The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. `pack` is the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_notes`, the pack's tone and flavor text for the GM from `pack.yaml`, as written. `gm_notes` is left out when the pack has none, as the docks pack below does.
 
 <!-- example: gm-status -->
 ```json
@@ -203,6 +203,9 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
     "pack_rev": "blake2s:deb05343ba23df83363a359940146b8cb9dd3f5637043b6a512ce495dc0fd236",
     "last_round_at": "2026-01-01T00:00:00Z",
     "queued": [],
+    "waiting_on": [
+      "rowan"
+    ],
     "pack": {
       "menu": [
         {
@@ -308,7 +311,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 ### commit
 
-`include_round: true` commits the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. Every claim gets one `round` for each round committed, and the GM's reply comes after them. `committed` covers every round the commit played.
+`include_round: true` commits the queue in queue order as one round. `include_round: false` while a verb is queued is `NOT_IN_SPEC`, and the queue stays. An empty queue writes no round, unless every claimed PC is busy, and then the host fast-forwards. The GM's own `commit` always commits what is queued, even while `waiting_on` in `status` names a PC. Every claim gets one `round` for each round committed, and the GM's reply comes after them. `committed` covers every round the commit played.
 
 <!-- example: gm-commit -->
 ```json
@@ -358,7 +361,7 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `round` | every claim | `round_index` and `world_time` of one committed round |
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
 | `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
-| `status` | the GM | the reply to `status` |
+| `status` | the GM | the reply to `status`, with `waiting_on`, the claimed PCs the round waits for |
 | `view` | a player, or the GM on `perceive` | what one actor can see |
 | `text` | a player | `text`: one text a rule shows that player |
 | `changes` | a player | `viewer` and `changes`: the changes one round showed that player |
@@ -670,5 +673,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 14 broke version 13 once, on purpose, so the wire says payload and description, as the glossary does: every message's `body` became `payload`, a `view`'s `body` became `description`, the published `server.json` became `host.json`, and a GM refused because another GM holds the GM role gets the new `GM_TAKEN`, not `SESSION_FULL`. There is no alias for an old key or code. The session recorded against version 13 was replaced by one recorded against version 14.
 - Version 15 broke version 14 once, on purpose, so the `view` is the one message that carries a note's text: the `resume` a player got before each `view` left the wire, since every note in it was already in that `view`. There is no alias for the old kind. The session recorded against version 14 was replaced by one recorded against version 15.
 - Version 15 added `show_effects` and `refused` to `committed`, and the version stayed 15 because each only adds.
+- Version 15 added `waiting_on` to `status`, and the version stayed 15 because it only adds.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

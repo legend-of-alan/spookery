@@ -173,6 +173,7 @@ pub(super) fn build_status(
     now: &engine::ecs::World<engine::Save>,
     presence: &Presence,
     queued: &[Intent],
+    waiting_on: &[ActorId],
     pack: PackSummary,
 ) -> HostPayload {
     HostPayload::Status(Box::new(HostStatus {
@@ -199,6 +200,7 @@ pub(super) fn build_status(
                 })
             })
             .collect(),
+        waiting_on: waiting_on.iter().map(ActorId::to_string).collect(),
         pack,
     }))
 }

@@ -103,6 +103,19 @@ impl Session {
         outputs
     }
 
+    /// The present PCs that can act and have no intent queued: the ones a round waits for, in
+    /// `presence` order.
+    pub fn list_waiting_actors(&self, presence: &Presence) -> Vec<entity::ActorId> {
+        let busy_states = self.list_busy_states(presence);
+        let has_queued = |actor_id: &entity::ActorId| {
+            (self.queue.iter()).any(|intent| intent.actor_id.as_ref() == Some(actor_id))
+        };
+        (presence.actors_present.iter().zip(busy_states))
+            .filter(|(actor_id, is_busy)| !is_busy && !has_queued(actor_id))
+            .map(|(actor_id, _)| actor_id.clone())
+            .collect()
+    }
+
     /// Whether each present PC is busy at the current world time.
     fn list_busy_states(&self, presence: &Presence) -> Vec<bool> {
         let world = self.world();

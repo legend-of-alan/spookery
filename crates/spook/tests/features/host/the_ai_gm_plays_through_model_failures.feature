@@ -78,7 +78,7 @@ Feature: The AI GM plays through model failures
     And world time moved one round
 
   Scenario: Through play and a stub model, speech plays no round, travel plays one, the model is called once per turn, and the AI GM writes a span for each turn and model call
-    When play and the AI GM and a stub run a speech turn, a travel turn and another speech turn
+    When play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn
     Then the speech played no round
     And rowan is in docks_street
     And the travel played one round
@@ -87,7 +87,7 @@ Feature: The AI GM plays through model failures
     And the span file holds a gm_turn span for each turn, each with a chat span inside and the world time it started at
 
   Scenario Outline: With an OTLP endpoint set to <endpoint>, the AI GM plays, exits 0 when the host stops, and <outcome>
-    When play and the AI GM and a stub run a speech turn, a travel turn and another speech turn, with the OTLP endpoint set to <endpoint>
+    When play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn, with the OTLP endpoint set to <endpoint>
     Then the command exits 0
     And <outcome>
 

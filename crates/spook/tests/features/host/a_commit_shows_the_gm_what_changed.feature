@@ -19,3 +19,8 @@ Feature: A commit shows the GM its rolls, dice, changes, show effects and refusa
     And Harbormouse queues "strike briar"
     And the GM types "commit"
     Then the GM shows "Refused: Harbormouse strike, NOT_IN_SPEC"
+
+  Scenario: The GM terminal shows who the round waits for
+    Given a docks session with a GM and "wren" claimed
+    When the GM types "status"
+    Then the GM shows "Waiting on: Wren"
