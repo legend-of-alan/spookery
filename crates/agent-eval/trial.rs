@@ -28,7 +28,10 @@ pub(crate) struct Trial {
     pub(crate) transcript: Vec<String>,
 }
 
-/// How a trial ended, as `result.json` holds it.
+/// How a trial ended, as `result.json` holds it: `{"outcome": "<as_str>"}`, with the error
+/// beside it for `agent_failed`.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
     /// The GM ended the case's GM turns.
     Done,

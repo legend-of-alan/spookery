@@ -1,33 +1,49 @@
-//! The report `compare::run` writes as JSON and prints as a table: each case's verdicts and
-//! their counts per dimension.
+//! The report `compare::run` writes as JSON, whose `Display` is the terminal table: each
+//! case's decisions and their counts per dimension.
 
 use std::fmt;
 
 use serde::Serialize;
 
 use crate::judge::{self, Verdict};
-use crate::trial::Outcome;
+use crate::trial::{self, Outcome};
 
-/// What `compare::run` decided, as the `--out` file holds it. Display is the terminal table.
-#[derive(Default, Serialize)]
+/// What `compare::run` decided, as the `--out` file holds it.
+#[derive(Serialize)]
 pub struct Report {
     /// Each case either side holds, by id.
-    pub(super) cases: Vec<CaseVerdicts>,
+    cases: Vec<CaseVerdicts>,
     /// Each dimension's counts over every case.
-    total: Vec<Tally>,
+    totals: Vec<Tally>,
     /// How many paired trials of each side did not end `done`.
-    pub(super) not_done_counts: SideCounts,
+    not_done_counts: SideCounts,
 }
 
-/// One case's verdicts and their counts.
+/// One case's decisions and their counts.
 #[derive(Serialize)]
 pub(super) struct CaseVerdicts {
     case_id: String,
-    tally: Vec<Tally>,
-    pairs: Vec<JudgedPair>,
-    /// The verdict on the two sets of trials, when 2 or more pairs were judged.
-    pub(super) variety: Option<judge::Decision>,
+    tallies: Vec<Tally>,
+    judged_pairs: Vec<JudgedPair>,
+    /// The decision on the two sets of trials, when 2 or more pairs were judged.
+    variety: Option<judge::Decision>,
     unjudged_pairs: Vec<UnjudgedPair>,
+}
+
+/// One trial both sides hold, as the judge decided it.
+#[derive(Serialize)]
+pub(super) struct JudgedPair {
+    trial_index: u32,
+    #[serde(flatten)]
+    decision: judge::Decision,
+}
+
+/// A pair where either trial did not end `done`, with both outcomes.
+#[derive(Serialize)]
+pub(super) struct UnjudgedPair {
+    trial_index: u32,
+    a: &'static str,
+    b: &'static str,
 }
 
 /// One dimension's counts: the pairs or sets judged, and how many each verdict got.
@@ -41,81 +57,86 @@ struct Tally {
     unsure: u32,
 }
 
+/// A count for each side.
 #[derive(Serialize)]
-struct JudgedPair {
-    trial_index: u32,
-    #[serde(flatten)]
-    decision: judge::Decision,
-}
-
-/// A pair where either trial did not end `done`, with both outcomes.
-#[derive(Serialize)]
-struct UnjudgedPair {
-    trial_index: u32,
-    a: &'static str,
-    b: &'static str,
-}
-
-#[derive(Default, Serialize)]
-pub(super) struct SideCounts {
-    pub(super) a: u32,
-    pub(super) b: u32,
+struct SideCounts {
+    a: u32,
+    b: u32,
 }
 
 impl Report {
-    /// Counts each dimension's verdicts over every case into the total.
-    pub(super) fn count_totals(&mut self) {
-        self.total = count_verdicts(self.cases.iter().flat_map(CaseVerdicts::decisions));
+    /// The report on `cases`, with each dimension's counts over them and each side's count of
+    /// paired trials that did not end `done`.
+    pub(super) fn new(cases: Vec<CaseVerdicts>) -> Self {
+        let totals = count_verdicts(cases.iter().flat_map(CaseVerdicts::decisions));
+        let is_not_done = |outcome: &str| u32::from(outcome != Outcome::Done.as_str());
+        let not_done_counts = (cases.iter().flat_map(|case| &case.unjudged_pairs)).fold(
+            SideCounts { a: 0, b: 0 },
+            |counts, pair| SideCounts {
+                a: counts.a + is_not_done(pair.a),
+                b: counts.b + is_not_done(pair.b),
+            },
+        );
+        Report {
+            cases,
+            totals,
+            not_done_counts,
+        }
     }
 }
 
 impl CaseVerdicts {
-    pub(super) fn new(case_id: &str) -> Self {
-        CaseVerdicts {
+    /// The case `case_id` with its decisions and the pairs not judged, and each dimension's
+    /// counts over the decisions.
+    pub(super) fn new(
+        case_id: &str,
+        judged_pairs: Vec<JudgedPair>,
+        variety: Option<judge::Decision>,
+        unjudged_pairs: Vec<UnjudgedPair>,
+    ) -> Self {
+        let mut case = CaseVerdicts {
             case_id: case_id.to_string(),
-            tally: Vec::new(),
-            pairs: Vec::new(),
-            variety: None,
-            unjudged_pairs: Vec::new(),
-        }
+            tallies: Vec::new(),
+            judged_pairs,
+            variety,
+            unjudged_pairs,
+        };
+        case.tallies = count_verdicts(case.decisions());
+        case
     }
 
-    pub(super) fn add_pair(&mut self, trial_index: u32, decision: judge::Decision) {
-        self.pairs.push(JudgedPair {
+    /// Each judged pair's decision, then the variety decision.
+    fn decisions(&self) -> impl Iterator<Item = &judge::Decision> {
+        (self.judged_pairs.iter().map(|pair| &pair.decision)).chain(&self.variety)
+    }
+}
+
+impl JudgedPair {
+    pub(super) fn new(trial_index: u32, decision: judge::Decision) -> Self {
+        JudgedPair {
             trial_index,
             decision,
-        });
+        }
     }
+}
 
-    pub(super) fn add_unjudged(&mut self, trial_index: u32, a: &Outcome, b: &Outcome) {
-        self.unjudged_pairs.push(UnjudgedPair {
+impl UnjudgedPair {
+    pub(super) fn new(trial_index: u32, [a, b]: [&trial::Trial; 2]) -> Self {
+        UnjudgedPair {
             trial_index,
-            a: a.as_str(),
-            b: b.as_str(),
-        });
-    }
-
-    /// Counts each dimension's verdicts over the case's decisions.
-    pub(super) fn count(&mut self) {
-        self.tally = count_verdicts(self.decisions());
-    }
-
-    /// Each pair's decision, then the variety decision.
-    fn decisions(&self) -> impl Iterator<Item = &judge::Decision> {
-        (self.pairs.iter().map(|pair| &pair.decision)).chain(&self.variety)
+            a: a.outcome.as_str(),
+            b: b.outcome.as_str(),
+        }
     }
 }
 
 /// Each dimension's counts over `decisions`, in the judge's dimension order, leaving out a
 /// dimension no decision has.
 fn count_verdicts<'a>(decisions: impl Iterator<Item = &'a judge::Decision>) -> Vec<Tally> {
-    let mut tallies: Vec<Tally> = (judge::TRIAL_DIMENSIONS.iter())
-        .chain(judge::SET_DIMENSIONS)
-        .map(|&dimension| Tally {
-            dimension,
-            ..Tally::default()
-        })
-        .collect();
+    let mut tallies = judge::DIMENSIONS.map(|dimension| Tally {
+        dimension,
+        ..Tally::default()
+    });
     for (dimension, verdict) in decisions.flat_map(|decision| &decision.verdicts) {
         let tally = (tallies.iter_mut())
             .find(|tally| tally.dimension == *dimension)
@@ -128,8 +149,10 @@ fn count_verdicts<'a>(decisions: impl Iterator<Item = &'a judge::Decision>) -> V
             Verdict::Unsure => &mut tally.unsure,
         } += 1;
     }
-    tallies.retain(|tally| tally.pair_count > 0);
     tallies
+        .into_iter()
+        .filter(|tally| tally.pair_count > 0)
+        .collect()
 }
 
 impl fmt::Display for Report {
@@ -151,8 +174,8 @@ impl fmt::Display for Report {
         };
         write_row(["case", "dimension", "pairs", "A", "B", "tie", "unsure"].map(String::from))?;
         let case_rows = (self.cases.iter())
-            .flat_map(|case| (case.tally.iter()).map(|tally| (case.case_id.as_str(), tally)));
-        let total_rows = self.total.iter().map(|tally| ("total", tally));
+            .flat_map(|case| (case.tallies.iter()).map(|tally| (case.case_id.as_str(), tally)));
+        let total_rows = self.totals.iter().map(|tally| ("total", tally));
         for (case_id, tally) in case_rows.chain(total_rows) {
             let counts = [tally.pair_count, tally.a, tally.b, tally.tie, tally.unsure];
             let [pair_count, a, b, tie, unsure] = counts.map(|count| count.to_string());
@@ -168,17 +191,17 @@ impl fmt::Display for Report {
             ])?;
         }
         for case in &self.cases {
-            let pairs = (case.pairs.iter()).map(|pair| {
+            let pairs = (case.judged_pairs.iter()).map(|pair| {
                 (
                     format!("{}/{}", case.case_id, pair.trial_index),
                     &pair.decision,
                 )
             });
             let variety = (case.variety.iter()).map(|decision| (case.case_id.clone(), decision));
-            for (subject, decision) in pairs.chain(variety) {
+            for (label, decision) in pairs.chain(variety) {
                 for (dimension, verdict) in &decision.verdicts {
-                    if *verdict == Verdict::Unsure {
-                        writeln!(formatter, "unsure: {subject} {dimension}")?;
+                    if matches!(verdict, Verdict::Unsure) {
+                        writeln!(formatter, "unsure: {label} {dimension}")?;
                     }
                 }
             }

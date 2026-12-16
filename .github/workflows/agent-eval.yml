@@ -4,7 +4,7 @@ name: Agent eval
 # has the judge compare the two out folders with `spook agent-eval compare`. Token totals are
 # grouped by the top span: eval_case for the GM's calls and eval_judge for the judge's.
 # On demand only, never on pull requests: every case and trial is two GM trials and two
-# judge calls, plus two variety calls per case played twice or more, all on xAI credit.
+# judge calls, plus two variety calls per case with 2 or more judged pairs, all on xAI credit.
 # Skips with a notice when the XAI_API_KEY repo secret is not set.
 
 on:
@@ -19,7 +19,7 @@ on:
         default: ""
         type: string
       cases:
-        description: Case folders or globs, such as crates/agent-eval/cases/yard_*/
+        description: Case folders or globs in side B's checkout, which both sides play, such as crates/agent-eval/cases/yard_*/
         required: true
         type: string
       trials:
@@ -34,7 +34,8 @@ on:
 permissions:
   contents: read
 
-# One comparison per ref at a time. A later dispatch waits, and a third replaces the waiting one.
+# One comparison at a time per dispatching ref. A later dispatch waits, and a third replaces the
+# waiting one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -133,9 +134,9 @@ jobs:
           {
             echo '```json'
             cat logs/*.spans.jsonl | jq -s 'map(select(.span.name == "chat"))
-              | group_by(.spans[0].name)
+              | group_by(.spans[0].name // "none")
               | map({
-                  (.[0].spans[0].name): {
+                  (.[0].spans[0].name // "none"): {
                     input_tokens: (map(.span["gen_ai.usage.input_tokens"] // 0) | add // 0),
                     output_tokens: (map(.span["gen_ai.usage.output_tokens"] // 0) | add // 0)
                   }

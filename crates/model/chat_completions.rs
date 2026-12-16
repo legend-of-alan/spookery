@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use spookery_agent::model::{self, CompletionError, ToolCall};
 
 /// The request body: the conversation as `messages`, `model`, `stream` and `tools`, and when
-/// `forced_tool` names one of the tools, a `tool_choice` that makes the model call it.
+/// `forced_tool` is given, a `tool_choice` that makes the model call that tool.
 pub fn render_request(
     model_id: &str,
     conversation: &[model::Message],

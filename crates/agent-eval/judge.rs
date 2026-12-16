@@ -11,14 +11,12 @@ const RUBRIC: &str = include_str!("rubric.md");
 /// The one tool a judge call offers and forces.
 const TOOL_ID: &str = "record_verdict";
 
-/// The dimensions a pair of trials is judged on, in report order.
-pub(crate) const TRIAL_DIMENSIONS: &[&str] = &["coherence", "fun_and_immersion", "challenge"];
-/// The dimension two sets of trials of one case are judged on.
-pub(crate) const SET_DIMENSIONS: &[&str] = &["variety"];
+/// Every dimension the judge decides, in report order: a trial pair's three, then a set's.
+pub(crate) const DIMENSIONS: [&str; 4] = ["coherence", "fun_and_immersion", "challenge", "variety"];
 
 /// The judge's verdict on one dimension: the side both orders picked, a tie both orders
 /// gave, or `Unsure` when the two orders disagree.
-#[derive(PartialEq, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Verdict {
     A,
@@ -36,10 +34,41 @@ pub(crate) struct Decision {
     pub(crate) reasons: [String; 2],
 }
 
-/// How the user message heads each side: one transcript, or a set of a case's transcripts.
-pub(crate) enum Heading {
-    Transcript,
-    Set,
+/// What one side of a judged comparison holds: one trial's transcript, or the transcripts of
+/// a case's trials.
+pub(crate) enum Subject<'a> {
+    Pair([&'a str; 2]),
+    Set([&'a [&'a str]; 2]),
+}
+
+impl Subject<'_> {
+    /// The dimensions the judge decides on this subject.
+    fn dimensions(&self) -> &'static [&'static str] {
+        match self {
+            Subject::Pair(_) => &DIMENSIONS[..3],
+            Subject::Set(_) => &DIMENSIONS[3..],
+        }
+    }
+
+    /// The user message with side `first` under number 1 and the other under number 2. A
+    /// pair's sides are headed `Transcript`, and a set's are headed `Set`, with each of its
+    /// transcripts headed `Play` and its number.
+    fn render_sides(&self, first: usize) -> String {
+        let second = 1 - first;
+        let render_side = |number: u32, side: usize| match self {
+            Subject::Pair(transcripts) => format!("Transcript {number}\n\n{}", transcripts[side]),
+            Subject::Set(sets) => {
+                let transcripts = (sets[side].iter().zip(1..)).map(|(transcript, trial_number)| {
+                    format!("Play {trial_number}\n\n{transcript}")
+                });
+                format!(
+                    "Set {number}\n\n{}",
+                    transcripts.collect::<Vec<_>>().join("\n")
+                )
+            }
+        };
+        format!("{}\n{}", render_side(1, first), render_side(2, second))
+    }
 }
 
 /// Which of the two shown one call picked for one dimension.
@@ -55,28 +84,30 @@ struct Answer {
     reason: String,
 }
 
-/// Judges side `a` against side `b` on `dimensions` in two calls, one after the other: A
-/// shown first, then B shown first. A side holds one transcript under `Heading::Transcript`,
-/// and each of a case's transcripts under `Heading::Set`. `subject` names the pair or set in
-/// each retry warning sent to `report_warning` and in the error. An error is a judge error and
-/// stops the comparison.
+/// Judges side A of `subject` against side B in two calls, one after the other: A shown
+/// first, then B shown first. `label` names the pair or set in each retry warning sent to
+/// `report_warning` and in the error. An error is a failed call, a reply without a
+/// `record_verdict` call, or a second invalid answer, and stops the comparison.
 pub(crate) async fn decide(
     http_model: &HttpModel,
-    dimensions: &'static [&'static str],
-    heading: Heading,
-    [a, b]: [&[&str]; 2],
-    subject: &str,
+    subject: &Subject<'_>,
+    label: &str,
     report_warning: &mut impl FnMut(&str),
 ) -> Result<Decision, String> {
-    let mut answers = Vec::new();
-    for (first, second) in [(a, b), (b, a)] {
-        let user_text = render_sides(&heading, first, second);
-        let answer = call_judge(http_model, dimensions, user_text, subject, report_warning)
-            .await
-            .map_err(|error| format!("{subject}: {error}"))?;
-        answers.push(answer);
-    }
-    let [a_first, b_first]: [Answer; 2] = answers.try_into().ok().expect("two calls");
+    let dimensions = subject.dimensions();
+    let mut call = async |first: usize| {
+        call_once(
+            http_model,
+            dimensions,
+            subject.render_sides(first),
+            label,
+            report_warning,
+        )
+        .await
+        .map_err(|error| format!("{label}: {error}"))
+    };
+    let a_first = call(0).await?;
+    let b_first = call(1).await?;
     let verdicts = (dimensions
         .iter()
         .zip(a_first.picks.iter().zip(&b_first.picks)))
@@ -98,11 +129,11 @@ pub(crate) async fn decide(
 
 /// One judge call on `user_text`. Arguments that are not a valid answer get one retry with
 /// the error sent back as the tool result.
-async fn call_judge(
+async fn call_once(
     http_model: &HttpModel,
     dimensions: &[&str],
     user_text: String,
-    subject: &str,
+    label: &str,
     report_warning: &mut impl FnMut(&str),
 ) -> Result<Answer, String> {
     let tools = json!([build_tool(dimensions)]);
@@ -128,7 +159,7 @@ async fn call_judge(
             Err(error) => error,
         };
         report_warning(&format!(
-            "{subject}: the judge's {TOOL_ID} is invalid, asking once more: {error}"
+            "{label}: the judge's {TOOL_ID} is invalid, asking once more: {error}"
         ));
         is_retry = true;
         let tool_call_id = call.id.clone();
@@ -164,20 +195,6 @@ fn build_tool(dimensions: &[&str]) -> Value {
             }
         }
     })
-}
-
-/// The user message: `first` under number 1 and `second` under number 2. A set's
-/// transcripts are each headed `Play` and its number.
-fn render_sides(heading: &Heading, first: &[&str], second: &[&str]) -> String {
-    let render_side = |number: u32, side: &[&str]| match heading {
-        Heading::Transcript => format!("Transcript {number}\n\n{}", side.concat()),
-        Heading::Set => {
-            let plays = (side.iter().zip(1..))
-                .map(|(transcript, play_number)| format!("Play {play_number}\n\n{transcript}"));
-            format!("Set {number}\n\n{}", plays.collect::<Vec<_>>().join("\n"))
-        }
-    };
-    format!("{}\n{}", render_side(1, first), render_side(2, second))
 }
 
 /// Parses a `record_verdict` call's arguments: valid JSON with each of `dimensions` set to

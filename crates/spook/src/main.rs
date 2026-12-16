@@ -468,12 +468,19 @@ async fn run_agent_eval(
             timeout_secs,
         } => {
             let timeout = std::time::Duration::from_secs(timeout_secs.get());
-            let report =
+            let report_trial =
                 |case_id: &str, trial_index: u32, outcome: &spookery_agent_eval::trial::Outcome| {
                     println!("{case_id} trial {trial_index}: {}", outcome.as_str());
                 };
-            spookery_agent_eval::run(&case_dirs, &out_dir, trial_count, timeout, model, report)
-                .await
+            spookery_agent_eval::run(
+                &case_dirs,
+                &out_dir,
+                trial_count,
+                timeout,
+                model,
+                report_trial,
+            )
+            .await
         }
         AgentEvalCommand::Compare {
             a_dir,

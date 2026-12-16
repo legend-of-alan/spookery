@@ -374,23 +374,38 @@ const TRIAL_DIMENSIONS: [&str; 3] = ["coherence", "fun_and_immersion", "challeng
 const SECOND_CASE_ID: &str = "docks_parting";
 
 #[given(
-    regex = r#"^two out folders of one case, where A's GM says "alpha" in (\d+) trials? and B's says "beta" in (\d+) trials?(, the first of which timed out)?$"#
+    regex = r#"^two out folders of one case, where A's GM says "alpha" in (\d+) trials?(?:, the first of which (timed_out|agent_failed),)? and B's says "beta" in (\d+) trials?(?:, the last of which (timed_out))?$"#
 )]
 fn two_out_folders_of_one_case(
     world: &mut World,
     a_trial_count: u32,
+    a_first_outcome: String,
     b_trial_count: u32,
-    first_timed_out: String,
+    b_last_outcome: String,
 ) {
     world.agent_eval_dir = create_fresh_dir("agent-eval-compare");
     for trial_index in 1..=a_trial_count {
-        write_trial(world, "a", CASE_ID, trial_index, "alpha", "done");
+        let outcome = match a_first_outcome.as_str() {
+            "" => "done",
+            _ if trial_index > 1 => "done",
+            outcome => outcome,
+        };
+        write_trial(world, "a", CASE_ID, trial_index, "alpha", outcome);
     }
     for trial_index in 1..=b_trial_count {
-        let is_timed_out = trial_index == 1 && !first_timed_out.is_empty();
-        let outcome = if is_timed_out { "timed_out" } else { "done" };
+        let outcome = match b_last_outcome.as_str() {
+            "" => "done",
+            _ if trial_index < b_trial_count => "done",
+            outcome => outcome,
+        };
         write_trial(world, "b", CASE_ID, trial_index, "beta", outcome);
     }
+    let stray_path = world
+        .agent_eval_dir
+        .join("runs")
+        .join("a")
+        .join("notes.txt");
+    fs::write(stray_path, "a file beside the case folders\n").unwrap();
 }
 
 #[given(expr = "a second case each side played once")]
@@ -399,10 +414,17 @@ fn a_second_case_each_side_played_once(world: &mut World) {
     write_trial(world, "b", SECOND_CASE_ID, 1, "beta", "done");
 }
 
-#[given(expr = "side B's out folder is missing")]
-fn side_b_out_folder_is_missing(world: &mut World) {
+#[given(
+    regex = r#"^side B's out folder (is missing|has a trial folder named "x"|has a result.json with outcome "lost")$"#
+)]
+fn side_b_out_folder_is_broken(world: &mut World, defect: String) {
     let b_dir = world.agent_eval_dir.join("runs").join("b");
-    fs::remove_dir_all(&b_dir).unwrap_or_else(|err| panic!("{}: {err}", b_dir.display()));
+    let trial_dir = b_dir.join(CASE_ID).join("1");
+    match defect.as_str() {
+        "is missing" => fs::remove_dir_all(&b_dir).unwrap(),
+        "has a trial folder named \"x\"" => fs::create_dir(b_dir.join(CASE_ID).join("x")).unwrap(),
+        _ => fs::write(trial_dir.join("result.json"), r#"{"outcome":"lost"}"#).unwrap(),
+    }
 }
 
 /// Writes one trial's folder under `runs/<side>` as `agent-eval run` does: a GM transcript
@@ -428,7 +450,13 @@ fn write_trial(
     .map(|line| line + "\n")
     .concat();
     fs::write(trial_dir.join("transcript.jsonl"), transcript).unwrap();
-    let result = format!("{{\"outcome\":\"{outcome}\"}}\n");
+    let result = match outcome {
+        "agent_failed" => {
+            r#"{"outcome":"agent_failed","error":"the host closed the GM's connection"}"#
+                .to_string()
+        }
+        _ => format!(r#"{{"outcome":"{outcome}"}}"#),
+    };
     fs::write(trial_dir.join("result.json"), result).unwrap();
 }
 
@@ -495,7 +523,7 @@ fn the_comparison_judged_trial_1(
     challenge: String,
 ) {
     let comparison = read_comparison(world);
-    let pair = &comparison["cases"][0]["pairs"][0];
+    let pair = &comparison["cases"][0]["judged_pairs"][0];
     assert_eq!(pair["trial_index"], 1, "{comparison:#}");
     let verdicts: Vec<&Value> = (TRIAL_DIMENSIONS.iter())
         .map(|dimension| &pair["verdicts"][dimension])
@@ -531,16 +559,19 @@ fn read_judge_requests(world: &World) -> Vec<Value> {
 }
 
 #[then(
-    expr = "the judge was asked under the rubric with the run's model, with record_verdict forced as its only tool, on coherence, fun_and_immersion and challenge"
+    expr = "the judge was asked under one system message with the run's model, with record_verdict forced as its only tool, on coherence, fun_and_immersion and challenge"
 )]
-fn the_judge_was_asked_under_the_rubric(world: &mut World) {
+fn the_judge_was_asked_under_one_system_message(world: &mut World) {
     let requests = read_judge_requests(world);
     assert_eq!(requests.len(), 3, "{requests:#?}");
-    let rubric = include_str!("../../../agent-eval/rubric.md");
+    let system_text = &requests[0]["messages"][0]["content"];
+    assert!(system_text
+        .as_str()
+        .is_some_and(|text| text.contains(JUDGE_TOOL_ID)));
     for request in &requests {
         assert_eq!(request["model"], "grok-test");
         assert_eq!(request["messages"][0]["role"], "system");
-        assert_eq!(request["messages"][0]["content"], rubric);
+        assert_eq!(&request["messages"][0]["content"], system_text);
         let tools = request["tools"].as_array().expect("a tools list");
         assert_eq!(tools.len(), 1, "{request:#}");
         let function = &tools[0]["function"];
@@ -618,7 +649,7 @@ fn the_judge_read_both_orders(world: &mut World) {
 fn the_comparison_kept_the_reasons(world: &mut World) {
     let comparison = read_comparison(world);
     assert_eq!(
-        comparison["cases"][0]["pairs"][0]["reasons"],
+        comparison["cases"][0]["judged_pairs"][0]["reasons"],
         serde_json::json!(["first first tie", "second second tie"]),
         "{comparison:#}"
     );
@@ -682,26 +713,26 @@ fn the_judge_was_asked(world: &mut World, request_count: usize) {
 }
 
 #[then(
-    expr = "comparison.json lists trial 1 as not judged with A done and B timed_out, and counts B's trial as not done"
+    regex = r"^comparison.json lists trial 1 as not judged with A (timed_out|agent_failed) and B done, and counts A's trial as not done$"
 )]
-fn comparison_lists_the_unjudged_pair(world: &mut World) {
+fn comparison_lists_the_unjudged_pair(world: &mut World, a_outcome: String) {
     let comparison = read_comparison(world);
     assert_eq!(
         comparison["cases"][0]["unjudged_pairs"],
-        serde_json::json!([{"trial_index": 1, "a": "done", "b": "timed_out"}]),
+        serde_json::json!([{"trial_index": 1, "a": a_outcome, "b": "done"}]),
         "{comparison:#}"
     );
     assert_eq!(
         comparison["not_done_counts"],
-        serde_json::json!({"a": 0, "b": 1})
+        serde_json::json!({"a": 1, "b": 0})
     );
 }
 
 #[then(
-    expr = "agent-eval compare warned that it skipped docks_greeting\\/3, which only side A has"
+    expr = "agent-eval compare warned that it skipped docks_greeting\\/3, which only side B has"
 )]
 fn the_compare_warned_of_the_skip(world: &mut World) {
-    let skip_line = format!("warning: skipped {CASE_ID}/3: only side A has it");
+    let skip_line = format!("warning: skipped {CASE_ID}/3: only side B has it");
     assert!(
         world.stderr.lines().any(|line| line == skip_line),
         "{}",

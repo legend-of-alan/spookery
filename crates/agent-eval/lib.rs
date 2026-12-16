@@ -82,10 +82,7 @@ fn write_trial(trial_dir: &Path, trial: &trial::Trial) -> Result<(), String> {
     fs::create_dir_all(trial_dir).map_err(|err| format!("{}: {err}", trial_dir.display()))?;
     let transcript = trial.transcript.iter().map(|line| format!("{line}\n"));
     write("transcript.jsonl", transcript.collect())?;
-    let mut result = serde_json::json!({"outcome": trial.outcome.as_str()});
-    if let trial::Outcome::AgentFailed { error } = &trial.outcome {
-        result["error"] = serde_json::Value::from(error.as_str());
-    }
+    let result = serde_json::to_string(&trial.outcome).expect("an outcome is JSON");
     write("result.json", format!("{result}\n"))
 }
 
@@ -109,9 +106,11 @@ pub(crate) fn read_out_dir(
     for case_dir in read_dirs(out_dir)? {
         let mut trials = BTreeMap::new();
         for trial_dir in read_dirs(&case_dir)? {
-            let trial_index = (trial_dir.file_name().and_then(|name| name.to_str()))
-                .and_then(|name| name.parse::<u32>().ok())
-                .ok_or_else(|| format!("{} is not a trial folder", trial_dir.display()))?;
+            let trial_index = (trial_dir
+                .file_name()
+                .and_then(|file_name| file_name.to_str()))
+            .and_then(|file_name| file_name.parse::<u32>().ok())
+            .ok_or_else(|| format!("{} is not a trial folder", trial_dir.display()))?;
             trials.insert(trial_index, read_trial(&trial_dir)?);
         }
         let case_id = case_dir.file_name().unwrap_or_default().to_string_lossy();
@@ -126,17 +125,8 @@ fn read_trial(trial_dir: &Path) -> Result<trial::Trial, String> {
         let file_path = trial_dir.join(file_name);
         fs::read_to_string(&file_path).map_err(|err| format!("{}: {err}", file_path.display()))
     };
-    let result_path = trial_dir.join("result.json");
-    let result: serde_json::Value = serde_json::from_str(&read("result.json")?)
-        .map_err(|err| format!("{}: {err}", result_path.display()))?;
-    let outcome = match result["outcome"].as_str() {
-        Some("done") => trial::Outcome::Done,
-        Some("timed_out") => trial::Outcome::TimedOut,
-        Some("agent_failed") => trial::Outcome::AgentFailed {
-            error: result["error"].as_str().unwrap_or_default().to_string(),
-        },
-        _ => return Err(format!("{} has no known outcome", result_path.display())),
-    };
+    let outcome = serde_json::from_str(&read("result.json")?)
+        .map_err(|err| format!("{}: {err}", trial_dir.join("result.json").display()))?;
     let transcript = read("transcript.jsonl")?
         .lines()
         .map(str::to_string)
