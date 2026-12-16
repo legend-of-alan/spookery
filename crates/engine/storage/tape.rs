@@ -14,7 +14,7 @@ use spookery_protocol::{Audience, Speaker};
 const MAX_BYTES: u64 = 1024 * 1024;
 
 /// How many lines of speech a new claim's scrollback carries.
-const SCROLLBACK_LINES: usize = 256;
+const SCROLLBACK_LINES: usize = 20;
 
 /// One tape line, written by the engine and relayed by the host to players and the GM.
 /// Field order is the order of the bytes on disk.

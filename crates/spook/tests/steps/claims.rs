@@ -2,10 +2,12 @@
 //! and a GM releases its claim once.
 
 use std::io::Write;
+use std::time::Duration;
 
 use cucumber::{given, then, when};
 use serde_json::{json, Value};
 
+use crate::support;
 use crate::World;
 
 use super::host::{self, wait, PlayerClient};
@@ -42,16 +44,38 @@ async fn rowan_looks_and_says(world: &mut World, text: String) {
     host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
+/// Serves a docks copy from a host in this process, on a paused clock, and claims the GM.
+#[given(expr = "a docks session with a GM, served in this process")]
+async fn a_docks_session_with_a_gm_served_in_this_process(world: &mut World) {
+    let pack = support::copy_pack("docks", "claim-reconnect");
+    world.pack = Some(pack.clone());
+    host::serve_in_process(world, &pack).await;
+    host::claim_gm(world).await;
+}
+
 #[when(expr = "the connection drops without release")]
-fn the_connection_drops(world: &mut World) {
-    host::find_live_mut(world)
-        .players
-        .retain(|player| player.actor_id != "rowan");
+async fn the_connection_drops_without_release(world: &mut World) {
+    close_rowan(world).await;
+}
+
+/// Rowan's connection closes, and the host lets go of it.
+async fn close_rowan(world: &mut World) {
+    let players = &mut host::find_live_mut(world).players;
+    let index = players
+        .iter()
+        .position(|player| player.actor_id == "rowan")
+        .unwrap_or_else(|| panic!("no rowan connection"));
+    players.remove(index).connection.close().await;
+}
+
+#[when(expr = "{int} seconds pass on the host's clock")]
+async fn seconds_pass_on_the_hosts_clock(world: &mut World, seconds: u64) {
+    host::advance(world, Duration::from_secs(seconds)).await;
 }
 
 #[when(expr = "the connection drops without release and {int} host messages pass")]
 async fn the_connection_drops_and_messages_pass(world: &mut World, count: usize) {
-    the_connection_drops(world);
+    the_connection_drops_without_release(world).await;
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
@@ -74,7 +98,7 @@ async fn the_gm_commits_aldrics_wait(world: &mut World) {
 #[when(expr = "the player releases rowan")]
 async fn the_player_releases_rowan(world: &mut World) {
     host::release_actor(world, "rowan").await;
-    the_connection_drops(world);
+    close_rowan(world).await;
 }
 
 /// A new connection claims by token, after the last `seq` the old one read. The reply
@@ -164,6 +188,21 @@ async fn a_gm_intent_for_rowan_is_accepted(world: &mut World) {
 async fn a_second_player_is_refused(world: &mut World, code: String) {
     let reply = parse(&host::claim(world, "rowan").await);
     assert_eq!(reply["payload"]["code"], code.as_str(), "{reply}");
+}
+
+#[then(expr = "the GM heard a presence without rowan")]
+async fn the_gm_heard_a_presence_without_rowan(world: &mut World) {
+    wait::until("a presence without rowan", async || {
+        let text = host::drain_gm_text(world);
+        let mut presences = text
+            .lines()
+            .filter(|line| line.contains(r#""kind":"presence""#));
+        match presences.next_back() {
+            Some(presence) if !presence.contains("rowan") => Ok(()),
+            _ => Err(text),
+        }
+    })
+    .await;
 }
 
 #[then(expr = "the reconnect is refused with {string}")]

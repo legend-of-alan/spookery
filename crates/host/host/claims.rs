@@ -5,10 +5,11 @@ use std::collections::VecDeque;
 
 use serde_json::{Map, Value};
 use spookery_engine::{self as engine, tape, ActorId, Presence, Reason};
+use tokio::time;
 
 use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
-use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP};
+use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP, RECONNECT_WINDOW};
 use crate::message_payload;
 use crate::protocol::{ClaimArgs, HostMessage, HostPayload};
 
@@ -25,7 +26,7 @@ pub(super) struct Claims {
 
 impl Claims {
     /// The claimed PCs, sorted, so a round records the same `actors_present` bytes. A claim
-    /// whose connection dropped is still present.
+    /// whose connection dropped is present until the host releases it.
     pub(super) fn build_presence(&self) -> Presence {
         let mut actors_present: Vec<ActorId> = self
             .pc_claims
@@ -75,13 +76,15 @@ impl Claims {
     }
 }
 
-/// One player's hold on a PC. It outlives its connection and ends only on `release`. A
-/// claim by its `token` takes it back, with the messages it kept.
+/// One player's hold on a PC. It ends on `release`, or when its connection stays gone past
+/// the reconnect window. A claim by its `token` takes it back, with the messages it kept.
 pub(super) struct Claim {
     token: String,
     pub(super) actor_id: ActorId,
     /// The connection that drives it, while one does.
     pub(super) conn_id: Option<ConnId>,
+    /// When its latest connection dropped. `None` while a connection drives it.
+    pub(super) dropped_at: Option<time::Instant>,
     /// The newest `MISSED_MESSAGE_CAP` messages sent to this claim, oldest first.
     kept: VecDeque<HostMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
@@ -94,6 +97,7 @@ impl Claim {
             token,
             actor_id,
             conn_id: None,
+            dropped_at: None,
             kept: VecDeque::new(),
             last_lost_seq: 0,
         }
@@ -127,7 +131,8 @@ impl Claim {
 
 impl Host {
     /// A claim takes a free PC, or by its token takes back one this player held. The reply
-    /// is `claimed`, then a view.
+    /// is `claimed`, then a view. On success the claim moves to this connection, so any
+    /// connection that held it lets go.
     pub(super) fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
         let claim_args =
             try_parse_args::<ClaimArgs>(args).filter(|_| self.claims.get_claim(conn_id).is_none());
@@ -154,6 +159,7 @@ impl Host {
         tracing::info!(conn_id = %conn_id, actor_id = %actor_id, by_token = !fresh, "PC claimed");
         if let Some(claim) = self.claims.get_actor_claim_mut(&actor_id) {
             claim.conn_id = Some(conn_id);
+            claim.dropped_at = None;
         }
         self.notify(conn_id, view);
         if fresh {
@@ -180,8 +186,7 @@ impl Host {
         Ok((token, actor_id, claim_reply))
     }
 
-    /// The held claim `token` names, with what was sent to it after `last_seq`. A connection
-    /// that still drives it lets go.
+    /// The held claim `token` names, with what was sent to it after `last_seq`.
     fn claim_by_token(
         &mut self,
         token: &str,
@@ -190,10 +195,9 @@ impl Host {
         let claim = self
             .claims
             .pc_claims
-            .iter_mut()
+            .iter()
             .find(|claim| claim.token == token)
             .ok_or(Reason::UnknownId)?;
-        claim.conn_id = None;
         let claim_reply = build_claim_reply(self.session.world(), claim, &[], last_seq);
         Ok((token.to_string(), claim.actor_id.clone(), claim_reply))
     }
@@ -207,6 +211,25 @@ impl Host {
             .retain(|claim| claim.conn_id != Some(conn_id));
         self.reply(conn_id, id, HostPayload::Released);
         self.announce_presence();
+    }
+
+    /// Releases each claim whose connection has been gone for the reconnect window, judged by
+    /// its latest drop, and announces presence once if it released any.
+    pub(super) fn release_lapsed_claims(&mut self) {
+        let now = time::Instant::now();
+        let claim_count = self.claims.pc_claims.len();
+        self.claims.pc_claims.retain(|claim| {
+            let is_lapsed = claim
+                .dropped_at
+                .is_some_and(|dropped_at| now.duration_since(dropped_at) >= RECONNECT_WINDOW);
+            if is_lapsed {
+                tracing::info!(actor_id = %claim.actor_id, "PC released after its connection was gone");
+            }
+            !is_lapsed
+        });
+        if self.claims.pc_claims.len() < claim_count {
+            self.announce_presence();
+        }
     }
 }
 

@@ -22,7 +22,7 @@ pub struct Connection {
     next_id: AtomicU64,
 }
 
-/// Hangs up, so the reader ends and the host sees the connection close.
+/// Closes the socket, so the reader ends and the host sees the connection close.
 impl Drop for Connection {
     fn drop(&mut self) {
         let writer = self.writer.lock().unwrap_or_else(|err| err.into_inner());
@@ -105,6 +105,16 @@ impl Connection {
     pub fn try_send_raw(&self, message: Message) -> tungstenite::Result<()> {
         let mut writer = self.writer.lock().unwrap_or_else(|err| err.into_inner());
         writer.send(message)
+    }
+
+    /// Closes the sending half, and waits until the host has let go of the connection and
+    /// closed it.
+    pub async fn close(self) {
+        {
+            let writer = self.writer.lock().unwrap_or_else(|err| err.into_inner());
+            let _ = writer.get_ref().shutdown(std::net::Shutdown::Write);
+        }
+        self.wait_closed().await;
     }
 
     /// Waits until the host has closed this connection.

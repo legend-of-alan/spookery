@@ -19,6 +19,22 @@ Feature: A claim comes back with its token
     Then another player's claim on rowan is refused with "PC_TAKEN"
     And status shows players 1 and actors_present "rowan"
 
+  Scenario: A reconnect inside the reconnect window holds rowan until five minutes after its next drop
+    Given a docks session with a GM, served in this process
+    And a player claimed rowan and got token t1
+    When the connection drops without release
+    And 200 seconds pass on the host's clock
+    And the player reconnects with token t1
+    And 200 seconds pass on the host's clock
+    Then another player's claim on rowan is refused with "PC_TAKEN"
+    And status shows players 1 and actors_present "rowan"
+    When the connection drops without release
+    And 310 seconds pass on the host's clock
+    Then the GM heard a presence without rowan
+    When the player reconnects with token t1
+    Then the reconnect is refused with "UNKNOWN_ID"
+    And a new player can claim rowan
+
   Scenario: A released claim's token takes nothing back
     Given a docks session
     And a player claimed rowan and got token t1

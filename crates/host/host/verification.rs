@@ -57,9 +57,11 @@ mod tests {
         testing::append(&pack.join("pack.yaml"), "checkpoint_every: 1\n");
         testing::match_save_to_pack(&pack);
         let (wake_timer_restart_tx, _) = watch::channel(0);
+        let (reconnect_timer_tx, _) = std::sync::mpsc::channel();
         let mut host = Host::new(
             testing::resume(&pack),
             wake_timer_restart_tx,
+            reconnect_timer_tx,
             Box::new(std::io::sink()),
         );
         for round_index in 1..=2 {
