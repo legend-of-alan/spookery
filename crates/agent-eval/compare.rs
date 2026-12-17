@@ -1,5 +1,5 @@
 //! Compare two out folders of the same cases: pair each trial both hold, have the judge decide
-//! each pair and each case's two sets of trials, and tally its verdicts into a report.
+//! each pair and each case's two sets of trials, and count its verdicts into a report.
 
 pub mod report;
 

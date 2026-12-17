@@ -14,7 +14,7 @@ pub struct Report {
     /// Each case either side holds, by id.
     cases: Vec<CaseVerdicts>,
     /// Each dimension's counts over every case.
-    totals: Vec<Tally>,
+    totals: Vec<VerdictCounts>,
     /// How many paired trials of each side did not end `done`.
     not_done_counts: SideCounts,
 }
@@ -23,7 +23,7 @@ pub struct Report {
 #[derive(Serialize)]
 pub(super) struct CaseVerdicts {
     case_id: String,
-    tallies: Vec<Tally>,
+    verdict_counts: Vec<VerdictCounts>,
     judged_pairs: Vec<JudgedPair>,
     /// The decision on the two sets of trials, when 2 or more pairs were judged.
     variety: Option<judge::Decision>,
@@ -48,7 +48,7 @@ pub(super) struct UnjudgedPair {
 
 /// One dimension's counts: the pairs or sets judged, and how many each verdict got.
 #[derive(Default, Serialize)]
-struct Tally {
+struct VerdictCounts {
     dimension: &'static str,
     pair_count: u32,
     a: u32,
@@ -96,12 +96,12 @@ impl CaseVerdicts {
     ) -> Self {
         let mut case = CaseVerdicts {
             case_id: case_id.to_string(),
-            tallies: Vec::new(),
+            verdict_counts: Vec::new(),
             judged_pairs,
             variety,
             unjudged_pairs,
         };
-        case.tallies = count_verdicts(case.decisions());
+        case.verdict_counts = count_verdicts(case.decisions());
         case
     }
 
@@ -132,26 +132,26 @@ impl UnjudgedPair {
 
 /// Each dimension's counts over `decisions`, in the judge's dimension order, leaving out a
 /// dimension no decision has.
-fn count_verdicts<'a>(decisions: impl Iterator<Item = &'a judge::Decision>) -> Vec<Tally> {
-    let mut tallies = judge::DIMENSIONS.map(|dimension| Tally {
+fn count_verdicts<'a>(decisions: impl Iterator<Item = &'a judge::Decision>) -> Vec<VerdictCounts> {
+    let mut verdict_counts = judge::DIMENSIONS.map(|dimension| VerdictCounts {
         dimension,
-        ..Tally::default()
+        ..VerdictCounts::default()
     });
     for (dimension, verdict) in decisions.flat_map(|decision| &decision.verdicts) {
-        let tally = (tallies.iter_mut())
-            .find(|tally| tally.dimension == *dimension)
+        let counts = (verdict_counts.iter_mut())
+            .find(|counts| counts.dimension == *dimension)
             .expect("the judge only asks for its own dimensions");
-        tally.pair_count += 1;
+        counts.pair_count += 1;
         *match verdict {
-            Verdict::A => &mut tally.a,
-            Verdict::B => &mut tally.b,
-            Verdict::Tie => &mut tally.tie,
-            Verdict::Unsure => &mut tally.unsure,
+            Verdict::A => &mut counts.a,
+            Verdict::B => &mut counts.b,
+            Verdict::Tie => &mut counts.tie,
+            Verdict::Unsure => &mut counts.unsure,
         } += 1;
     }
-    tallies
+    verdict_counts
         .into_iter()
-        .filter(|tally| tally.pair_count > 0)
+        .filter(|counts| counts.pair_count > 0)
         .collect()
 }
 
@@ -173,13 +173,20 @@ impl fmt::Display for Report {
             )
         };
         write_row(["case", "dimension", "pairs", "A", "B", "tie", "unsure"].map(String::from))?;
-        let case_rows = (self.cases.iter())
-            .flat_map(|case| (case.tallies.iter()).map(|tally| (case.case_id.as_str(), tally)));
-        let total_rows = self.totals.iter().map(|tally| ("total", tally));
-        for (case_id, tally) in case_rows.chain(total_rows) {
-            let counts = [tally.pair_count, tally.a, tally.b, tally.tie, tally.unsure];
-            let [pair_count, a, b, tie, unsure] = counts.map(|count| count.to_string());
-            let dimension = tally.dimension.to_string();
+        let case_rows = (self.cases.iter()).flat_map(|case| {
+            (case.verdict_counts.iter()).map(|counts| (case.case_id.as_str(), counts))
+        });
+        let total_rows = self.totals.iter().map(|counts| ("total", counts));
+        for (case_id, counts) in case_rows.chain(total_rows) {
+            let numbers = [
+                counts.pair_count,
+                counts.a,
+                counts.b,
+                counts.tie,
+                counts.unsure,
+            ];
+            let [pair_count, a, b, tie, unsure] = numbers.map(|count| count.to_string());
+            let dimension = counts.dimension.to_string();
             write_row([
                 case_id.to_string(),
                 dimension,
