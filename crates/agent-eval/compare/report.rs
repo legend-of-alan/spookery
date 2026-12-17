@@ -50,9 +50,9 @@ pub(super) struct UnjudgedPair {
 }
 
 /// One dimension's counts: the pairs or sets judged, and how many each verdict got.
-#[derive(Default, Serialize)]
+#[derive(Serialize)]
 struct VerdictCounts {
-    dimension: &'static str,
+    dimension: judge::Dimension,
     pair_count: u32,
     a: u32,
     b: u32,
@@ -136,14 +136,16 @@ impl UnjudgedPair {
 /// Each dimension's counts over `decisions`, in the judge's dimension order, leaving out a
 /// dimension no decision has.
 fn count_verdicts<'a>(decisions: impl Iterator<Item = &'a judge::Decision>) -> Vec<VerdictCounts> {
-    let mut verdict_counts = judge::DIMENSIONS.map(|dimension| VerdictCounts {
+    let mut verdict_counts = judge::Dimension::ALL.map(|dimension| VerdictCounts {
         dimension,
-        ..VerdictCounts::default()
+        pair_count: 0,
+        a: 0,
+        b: 0,
+        tie: 0,
+        unsure: 0,
     });
     for (dimension, verdict) in decisions.flat_map(|decision| &decision.verdicts) {
-        let counts = (verdict_counts.iter_mut())
-            .find(|counts| counts.dimension == *dimension)
-            .expect("the judge only asks for its own dimensions");
+        let counts = &mut verdict_counts[*dimension as usize];
         counts.pair_count += 1;
         *match verdict {
             Verdict::A => &mut counts.a,

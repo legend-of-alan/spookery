@@ -1,6 +1,8 @@
 //! The judge: a model call, made in both orders, that picks the better of two transcripts, or
 //! two sets of them, on each dimension it is asked about.
 
+use std::fmt;
+
 use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
 use spookery_agent::{model, tool};
@@ -11,8 +13,55 @@ const PROMPT: &str = include_str!("judge_prompt.md");
 /// The one tool a judge call offers and forces.
 const TOOL_ID: &str = "record_verdict";
 
-/// Every dimension the judge decides, in report order: a trial pair's three, then a set's.
-pub(crate) const DIMENSIONS: [&str; 4] = ["coherence", "fun_and_immersion", "challenge", "variety"];
+/// What the judge decides on. The order is the report's: a trial pair's three, then a set's.
+#[derive(Clone, Copy)]
+pub(crate) enum Dimension {
+    Coherence,
+    FunAndImmersion,
+    Challenge,
+    Variety,
+}
+
+/// The dimensions of a trial pair.
+const PAIR_DIMENSIONS: [Dimension; 3] = [
+    Dimension::Coherence,
+    Dimension::FunAndImmersion,
+    Dimension::Challenge,
+];
+/// The dimensions of a case's two sets of trials.
+const SET_DIMENSIONS: [Dimension; 1] = [Dimension::Variety];
+
+impl Dimension {
+    /// Every dimension, in report order.
+    pub(crate) const ALL: [Dimension; 4] = [
+        Dimension::Coherence,
+        Dimension::FunAndImmersion,
+        Dimension::Challenge,
+        Dimension::Variety,
+    ];
+
+    /// The word the `record_verdict` tool, `comparison.json` and the table use.
+    fn as_str(self) -> &'static str {
+        match self {
+            Dimension::Coherence => "coherence",
+            Dimension::FunAndImmersion => "fun_and_immersion",
+            Dimension::Challenge => "challenge",
+            Dimension::Variety => "variety",
+        }
+    }
+}
+
+impl fmt::Display for Dimension {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl Serialize for Dimension {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
 
 /// The judge's verdict on one dimension: the side both orders picked, a tie both orders
 /// gave, or `Unsure` when the two orders disagree.
@@ -30,7 +79,7 @@ pub(crate) enum Verdict {
 #[derive(Serialize)]
 pub(crate) struct Decision {
     #[serde(serialize_with = "serialize_as_map")]
-    pub(crate) verdicts: Vec<(&'static str, Verdict)>,
+    pub(crate) verdicts: Vec<(Dimension, Verdict)>,
     pub(crate) reasons: [String; 2],
 }
 
@@ -42,10 +91,10 @@ pub(crate) enum Subject<'a> {
 
 impl Subject<'_> {
     /// The dimensions the judge decides on this subject.
-    fn dimensions(&self) -> &'static [&'static str] {
+    fn dimensions(&self) -> &'static [Dimension] {
         match self {
-            Subject::Pair(_) => &DIMENSIONS[..3],
-            Subject::Set(_) => &DIMENSIONS[3..],
+            Subject::Pair(_) => &PAIR_DIMENSIONS,
+            Subject::Set(_) => &SET_DIMENSIONS,
         }
     }
 
@@ -130,7 +179,7 @@ pub(crate) async fn decide(
 /// the error sent back as the tool result.
 async fn ask(
     http_model: &HttpModel,
-    dimensions: &[&str],
+    dimensions: &[Dimension],
     user_text: String,
     label: &str,
     report_warning: &mut impl FnMut(&str),
@@ -174,7 +223,7 @@ async fn ask(
 
 /// The `record_verdict` tool: one property per dimension, each `first`, `second` or `tie`,
 /// and a `reason`, all required.
-fn build_tool(dimensions: &[&str]) -> Value {
+fn build_tool(dimensions: &[Dimension]) -> Value {
     let pick = json!({ "type": "string", "enum": ["first", "second", "tie"] });
     let mut properties: serde_json::Map<String, Value> = (dimensions.iter())
         .map(|dimension| (dimension.to_string(), pick.clone()))
@@ -196,11 +245,11 @@ fn build_tool(dimensions: &[&str]) -> Value {
 /// Parses a `record_verdict` call's arguments: valid JSON with each of `dimensions` set to
 /// `first`, `second` or `tie`, and a `reason` string. The error says what is wrong, for the
 /// judge to fix.
-fn parse_answer(arguments: &str, dimensions: &[&str]) -> Result<Answer, String> {
+fn parse_answer(arguments: &str, dimensions: &[Dimension]) -> Result<Answer, String> {
     let value: Value = serde_json::from_str(arguments).map_err(|err| format!("not JSON: {err}"))?;
     let picks = (dimensions.iter())
         .map(
-            |dimension| match value.get(dimension).and_then(Value::as_str) {
+            |dimension| match value.get(dimension.as_str()).and_then(Value::as_str) {
                 Some("first") => Ok(Pick::First),
                 Some("second") => Ok(Pick::Second),
                 Some("tie") => Ok(Pick::Tie),
@@ -218,7 +267,7 @@ fn parse_answer(arguments: &str, dimensions: &[&str]) -> Result<Answer, String> 
 
 /// Writes each dimension and its verdict as one JSON object, in order.
 fn serialize_as_map<S: Serializer>(
-    verdicts: &[(&'static str, Verdict)],
+    verdicts: &[(Dimension, Verdict)],
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.collect_map(

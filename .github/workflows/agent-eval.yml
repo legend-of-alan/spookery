@@ -96,7 +96,7 @@ jobs:
 
       - name: Check out side A
         if: steps.key.outputs.present == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ steps.refs.outputs.a_ref }}
           path: a
@@ -104,7 +104,7 @@ jobs:
 
       - name: Check out side B
         if: steps.key.outputs.present == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ steps.refs.outputs.b_ref }}
           path: b
@@ -118,7 +118,7 @@ jobs:
           done
 
       # Restores only: what a dispatched ref builds never lands in a cache other workflows read.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: steps.key.outputs.present == 'true'
         with:
           save-if: false
@@ -185,7 +185,7 @@ jobs:
 
       - name: Keep the out folders, the comparison and the span files
         if: steps.key.outputs.present == 'true' && always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-eval
           path: |
