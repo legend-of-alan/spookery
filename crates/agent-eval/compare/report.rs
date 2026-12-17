@@ -44,6 +44,9 @@ pub(super) struct UnjudgedPair {
     trial_index: u32,
     a: &'static str,
     b: &'static str,
+    /// Whether each side's trial ended `done`, for the not-done counts.
+    #[serde(skip)]
+    done: [bool; 2],
 }
 
 /// One dimension's counts: the pairs or sets judged, and how many each verdict got.
@@ -69,12 +72,11 @@ impl Report {
     /// paired trials that did not end `done`.
     pub(super) fn new(cases: Vec<CaseVerdicts>) -> Self {
         let totals = count_verdicts(cases.iter().flat_map(CaseVerdicts::decisions));
-        let is_not_done = |outcome: &str| u32::from(outcome != Outcome::Done.as_str());
         let not_done_counts = (cases.iter().flat_map(|case| &case.unjudged_pairs)).fold(
             SideCounts { a: 0, b: 0 },
             |counts, pair| SideCounts {
-                a: counts.a + is_not_done(pair.a),
-                b: counts.b + is_not_done(pair.b),
+                a: counts.a + u32::from(!pair.done[0]),
+                b: counts.b + u32::from(!pair.done[1]),
             },
         );
         Report {
@@ -126,6 +128,7 @@ impl UnjudgedPair {
             trial_index,
             a: a.outcome.as_str(),
             b: b.outcome.as_str(),
+            done: [a, b].map(|trial| matches!(trial.outcome, Outcome::Done)),
         }
     }
 }

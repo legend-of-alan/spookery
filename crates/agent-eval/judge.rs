@@ -34,8 +34,7 @@ pub(crate) struct Decision {
     pub(crate) reasons: [String; 2],
 }
 
-/// What one side of a judged comparison holds: one trial's transcript, or the transcripts of
-/// a case's trials.
+/// What the judge compares: two trials' transcripts, or two sets of a case's transcripts.
 pub(crate) enum Subject<'a> {
     Pair([&'a str; 2]),
     Set([&'a [&'a str]; 2]),
@@ -96,7 +95,7 @@ pub(crate) async fn decide(
 ) -> Result<Decision, String> {
     let dimensions = subject.dimensions();
     let mut call = async |first: usize| {
-        call_once(
+        ask(
             http_model,
             dimensions,
             subject.render_sides(first),
@@ -129,7 +128,7 @@ pub(crate) async fn decide(
 
 /// One judge call on `user_text`. Arguments that are not a valid answer get one retry with
 /// the error sent back as the tool result.
-async fn call_once(
+async fn ask(
     http_model: &HttpModel,
     dimensions: &[&str],
     user_text: String,

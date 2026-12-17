@@ -16,7 +16,7 @@
 //!
 //! `compare::run` reads two such out folders and has a judge model pick the better GM on each
 //! trial both hold, and on each case's two sets of trials, in both orders. `judge` owns the
-//! dimensions, the `record_verdict` tool and the rubric, and `compare` owns the pairing and the
+//! dimensions, the `record_verdict` tool and the judge prompt, and `compare` owns the pairing and the
 //! report.
 
 mod case;

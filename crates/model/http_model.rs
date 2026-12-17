@@ -153,10 +153,14 @@ impl HttpModel {
         &self,
         messages: &[model::Message],
         tools: &Value,
-        forced_tool: Option<&str>,
+        forced_tool_id: Option<&str>,
     ) -> CallOutcome {
-        let body =
-            chat_completions::render_request(&self.settings.model_id, messages, tools, forced_tool);
+        let body = chat_completions::render_request(
+            &self.settings.model_id,
+            messages,
+            tools,
+            forced_tool_id,
+        );
         let url = format!("{}/chat/completions", self.settings.url);
         let response = match self
             .client
@@ -194,23 +198,23 @@ impl HttpModel {
         &self,
         messages: &[model::Message],
         tools: &Value,
-        forced_tool: Option<&str>,
+        forced_tool_id: Option<&str>,
     ) -> CallOutcome {
-        let call = self.post_chat_completion(messages, tools, forced_tool);
+        let call = self.post_chat_completion(messages, tools, forced_tool_id);
         match tokio::time::timeout(MODEL_CALL_TIMEOUT, call).await {
             Ok(outcome) => outcome,
             Err(_) => CallOutcome::from_failure(TransportFailure::Timeout, ""),
         }
     }
 
-    /// Calls the model with `tools`, forcing the one named `forced_tool` when given, inside a
+    /// Calls the model with `tools`, forcing the one whose id is `forced_tool_id` when given, inside a
     /// `chat` span that names the model and, once it answers, the reply's token counts. A try
     /// that fails in a way worth retrying is retried once.
     pub async fn request_with_tools(
         &self,
         messages: &[model::Message],
         tools: &Value,
-        forced_tool: Option<&str>,
+        forced_tool_id: Option<&str>,
     ) -> Result<Vec<ToolCall>, CompletionError> {
         let span = tracing::info_span!(
             "chat",
@@ -224,13 +228,17 @@ impl HttpModel {
         async {
             let start = Instant::now();
             let mut try_count = 1;
-            let mut outcome = self.call_with_timeout(messages, tools, forced_tool).await;
+            let mut outcome = self
+                .call_with_timeout(messages, tools, forced_tool_id)
+                .await;
             if let (true, Err(error)) = (outcome.retry, &outcome.result) {
                 let elapsed_ms = start.elapsed().as_millis();
                 tracing::warn!(%error, elapsed_ms, "model call failed; retrying once");
                 tokio::time::sleep(RETRY_BACKOFF).await;
                 try_count = 2;
-                outcome = self.call_with_timeout(messages, tools, forced_tool).await;
+                outcome = self
+                    .call_with_timeout(messages, tools, forced_tool_id)
+                    .await;
             }
             let elapsed_ms = start.elapsed().as_millis();
             match &outcome.result {

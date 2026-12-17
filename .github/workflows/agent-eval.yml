@@ -23,7 +23,7 @@ on:
         required: true
         type: string
       trials:
-        description: Trials of each case on each side
+        description: Trials of each case on each side, from 1 to 5
         default: "1"
         type: string
       model:
@@ -60,19 +60,55 @@ jobs:
             echo "present=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The refs' code is built and then run with the key, so each must be a branch or tag of this
+      # repo, never a pull request's ref or a commit from a fork.
+      - name: Check the refs and the trial count
+        id: refs
+        if: steps.key.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          A_REF: ${{ inputs.a_ref }}
+          B_REF: ${{ inputs.b_ref }}
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          if ! [[ $TRIALS =~ ^[1-5]$ ]]; then
+            echo "::error title=Agent eval trials::trials is $TRIALS, and it must be a whole number from 1 to 5."
+            exit 1
+          fi
+          for side in a b; do
+            if [ "$side" = a ]; then ref=$A_REF; else ref=${B_REF:-$GITHUB_REF}; fi
+            name=${ref#refs/heads/}
+            name=${name#refs/tags/}
+            full=""
+            if [[ $name =~ ^[A-Za-z0-9._/-]+$ && $name != *..* && $name != refs/* ]]; then
+              if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$name" --silent 2> /dev/null; then
+                full=refs/heads/$name
+              elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$name" --silent 2> /dev/null; then
+                full=refs/tags/$name
+              fi
+            fi
+            if [ -z "$full" ]; then
+              echo "::error title=Agent eval ref::Side $side's ref $ref is not a branch or tag of $GITHUB_REPOSITORY."
+              exit 1
+            fi
+            echo "${side}_ref=$full" >> "$GITHUB_OUTPUT"
+          done
+
       - name: Check out side A
         if: steps.key.outputs.present == 'true'
         uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.a_ref }}
+          ref: ${{ steps.refs.outputs.a_ref }}
           path: a
+          persist-credentials: false
 
       - name: Check out side B
         if: steps.key.outputs.present == 'true'
         uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.b_ref || github.ref }}
+          ref: ${{ steps.refs.outputs.b_ref }}
           path: b
+          persist-credentials: false
 
       - name: Install each side's toolchain
         if: steps.key.outputs.present == 'true'
@@ -81,9 +117,11 @@ jobs:
             (cd "$side" && rustup toolchain install && rustc --version)
           done
 
+      # Restores only: what a dispatched ref builds never lands in a cache other workflows read.
       - uses: Swatinem/rust-cache@v2
         if: steps.key.outputs.present == 'true'
         with:
+          save-if: false
           workspaces: |
             a
             b
@@ -145,7 +183,7 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Keep the out folders, the comparison and the logs
+      - name: Keep the out folders, the comparison and the span files
         if: steps.key.outputs.present == 'true' && always()
         uses: actions/upload-artifact@v4
         with:
@@ -153,5 +191,5 @@ jobs:
           path: |
             b/runs
             b/comparison.json
-            b/logs
+            b/logs/*.spans.jsonl
           if-no-files-found: ignore
