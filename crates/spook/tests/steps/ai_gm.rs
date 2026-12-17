@@ -147,7 +147,7 @@ async fn play_the_gm_and_a_stub_run_four_turns_with_an_otlp_endpoint(
             let (target_port, target_log) =
                 start_model_stub(std::iter::repeat(Reply::Status(200, "")));
             world.redirect_target_log = Some(target_log);
-            Reply::Redirect(target_port)
+            Reply::RedirectCrossOrigin(target_port)
         }
         _ => {
             let endpoint = "http://otel-user:fake-secret@not a url";
@@ -691,7 +691,7 @@ pub(crate) enum Reply {
     /// Answer with this HTTP status and body.
     Status(u16, &'static str),
     /// Answer 307 with a `Location` on another port's `/v1/traces`.
-    Redirect(u16),
+    RedirectCrossOrigin(u16),
     /// Answer 307 with a `Location` on this stub's own `/redirected`.
     RedirectSameOrigin,
     /// Answer 200 with these tool calls, each a name and its arguments.
@@ -724,7 +724,7 @@ pub(crate) fn start_model_stub(
             let answer = match reply {
                 Reply::Hang => None,
                 Reply::Status(status, body) => Some((status, String::new(), body.to_string())),
-                Reply::Redirect(port) => Some((
+                Reply::RedirectCrossOrigin(port) => Some((
                     307,
                     format!("Location: http://127.0.0.1:{port}/v1/traces\r\n"),
                     String::new(),
