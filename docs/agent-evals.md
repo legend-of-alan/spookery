@@ -15,7 +15,7 @@ target/debug/spook agent-eval compare runs/a runs/b --out comparison.json
 
 `run` writes one folder per trial, `<case_id>/<trial_index>/`, holding the GM connection's `transcript.jsonl` and a `result.json` with the trial's outcome. The format is in `crates/agent-eval/lib.rs`.
 
-`compare` has the judge model, the one `SPOOK_GM_MODEL` names, pick the better side of each pair on coherence, fun and immersion, and challenge, and of each case with 2 or more judged pairs on variety, in both orders. A pair is judged when both of its trials ended `done`. A side wins a dimension only when both orders pick it, and the verdict is `unsure` when they disagree. The judge reads each transcript as written, so it sees the game's actual output: the views, refusals, rolls and the lines the players were shown. `compare` makes no GM calls, so after a change to `crates/agent-eval/rubric.md` a rebuild and a second `compare` judge the same out folders again.
+`compare` has the judge model, the one `SPOOK_GM_MODEL` names, pick the better side of each pair on coherence, fun and immersion, and challenge, and of each case with 2 or more judged pairs on variety, in both orders. A pair is judged when both of its trials ended `done`. A side wins a dimension only when both orders pick it, and the verdict is `unsure` when they disagree. The judge reads each transcript as written, so it sees the game's actual output: the views, refusals, rolls and the lines the players were shown. `compare` makes no GM calls, so after a change to `crates/agent-eval/judge_prompt.md` a rebuild and a second `compare` judge the same out folders again.
 
 The `Agent eval` workflow runs the same steps for two git refs on demand. [CONTRIBUTING](../CONTRIBUTING.md#agent-evals) says what it costs.
 

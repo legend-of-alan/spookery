@@ -3,11 +3,11 @@
 
 use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
-use spookery_agent::model;
+use spookery_agent::{model, tool};
 use spookery_model::http_model::HttpModel;
 
 /// How to judge, sent as the system message of every call.
-const RUBRIC: &str = include_str!("rubric.md");
+const PROMPT: &str = include_str!("judge_prompt.md");
 /// The one tool a judge call offers and forces.
 const TOOL_ID: &str = "record_verdict";
 
@@ -139,7 +139,7 @@ async fn call_once(
     let tools = json!([build_tool(dimensions)]);
     let mut messages = vec![
         model::Message::System {
-            content: RUBRIC.to_string(),
+            content: PROMPT.to_string(),
         },
         model::Message::User { content: user_text },
     ];
@@ -182,19 +182,16 @@ fn build_tool(dimensions: &[&str]) -> Value {
         .collect();
     properties.insert("reason".to_string(), json!({ "type": "string" }));
     let required: Vec<&String> = properties.keys().collect();
-    json!({
-        "type": "function",
-        "function": {
-            "name": TOOL_ID,
-            "description": "Record which transcript or set is better on each dimension, and why.",
-            "parameters": {
-                "type": "object",
-                "properties": properties,
-                "required": required,
-                "additionalProperties": false
-            }
-        }
-    })
+    tool::function(
+        TOOL_ID,
+        "Record which transcript or set is better on each dimension, and why.",
+        &json!({
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false
+        }),
+    )
 }
 
 /// Parses a `record_verdict` call's arguments: valid JSON with each of `dimensions` set to
