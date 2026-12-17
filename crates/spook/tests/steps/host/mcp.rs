@@ -1,8 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::mcp_client::{build_event_line, GmClient};
-use serde_json::{json, Value};
-use spookery::protocol;
+use serde_json::Value;
 
 use super::{find_live, find_live_mut, push_line, read_mcp_addr, wait};
 use crate::support;
@@ -51,14 +50,13 @@ async fn send_tool_call(
 ) -> String {
     let value: Value =
         serde_json::from_str(arguments).unwrap_or_else(|err| panic!("arguments: {err}"));
-    let messages = gm
+    let tool_result = gm
         .call(tool_id, &value)
         .await
         .unwrap_or_else(|err| panic!("gm call: {err}"));
     for event in gm.drain_events() {
         push_line(gm_text, &build_event_line(&event));
     }
-    let tool_result = json!(protocol::ToolResult { messages });
     let raw = serde_json::json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -94,6 +92,20 @@ pub(crate) fn drain_gm_text(world: &mut World) -> String {
         }
     }
     support::read_text(&live.gm_text)
+}
+
+/// Ends the GM's MCP session, and adds the events its stream carried after the last drain to
+/// the GM text.
+pub(crate) async fn close_gm(world: &mut World) {
+    let live = find_live_mut(world);
+    let gm = live.gm.take().unwrap_or_else(|| panic!("no GM on /mcp"));
+    for received in gm.close().await {
+        let line = match received {
+            Ok(event) => build_event_line(&event),
+            Err(line) => line,
+        };
+        push_line(&live.gm_text, &line);
+    }
 }
 
 /// Sends `release` and returns its reply once the GM claim is free.
@@ -178,6 +190,15 @@ pub(crate) fn read_messages(line: &str) -> Vec<Value> {
         serde_json::from_str(line).unwrap_or_else(|err| panic!("result json: {err}\n{line}"));
     let messages = value["result"]["structuredContent"]["messages"].as_array();
     messages.cloned().unwrap_or_default()
+}
+
+/// Every message the GM's tool results in `gm_text` hold, in order.
+pub(crate) fn read_result_messages(gm_text: &str) -> Vec<Value> {
+    gm_text
+        .lines()
+        .filter(|line| line.contains("\"structuredContent\""))
+        .flat_map(read_messages)
+        .collect()
 }
 
 pub(crate) async fn wait_players(world: &mut World, expected: u32) {

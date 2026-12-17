@@ -427,6 +427,7 @@ async fn call(gm: &mut GmClient, command: &str, arguments: Value) -> Vec<HostMes
     gm.call(command, &arguments)
         .await
         .unwrap_or_else(|err| panic!("{command}: {err}"))
+        .messages
 }
 
 /// The reply, the last message in the result, is not a refusal.
@@ -543,7 +544,8 @@ async fn each_sends_travel_and_commits(world: &mut World) {
         let messages = gm
             .call(command, &args)
             .await
-            .unwrap_or_else(|err| panic!("{command} over /mcp: {err}"));
+            .unwrap_or_else(|err| panic!("{command} over /mcp: {err}"))
+            .messages;
         over_mcp.push(messages.iter().map(|message| json!(message)).collect());
         let gm = live
             .ws_gm
@@ -605,4 +607,50 @@ fn both_see_the_same_messages(world: &mut World) {
         [json!("refused"), json!("queued"), json!("committed")]
     );
     assert!(mcp[2].contains("\"kind\":\"round\""), "{}", mcp[2]);
+}
+
+#[then(
+    expr = "the GM's next status result lists that say before its reply, and the result after it lists no say"
+)]
+async fn the_next_status_result_lists_the_say(world: &mut World) {
+    let first = host::read_messages(&host::send_gm_tool_call(world, 1, "status", "{}").await);
+    let say_index = first
+        .iter()
+        .position(|message| message["payload"]["kind"] == "say")
+        .unwrap_or_else(|| panic!("no say in the status result\n{first:?}"));
+    assert_eq!(
+        first[say_index]["payload"]["text"], "the door is open",
+        "{first:?}"
+    );
+    assert_eq!(
+        first.last().map(|reply| &reply["payload"]["kind"]),
+        Some(&json!("status")),
+        "{first:?}"
+    );
+    let second = host::read_messages(&host::send_gm_tool_call(world, 2, "status", "{}").await);
+    assert!(
+        second
+            .iter()
+            .all(|message| message["payload"]["kind"] != "say"),
+        "{second:?}"
+    );
+}
+
+#[when(expr = "the GM's MCP session ends")]
+async fn the_gm_session_ends(world: &mut World) {
+    host::close_gm(world).await;
+}
+
+#[then(expr = "the GM's event stream carried only the hello")]
+fn the_event_stream_carried_only_the_hello(world: &mut World) {
+    let gm_text = host::drain_gm_text(world);
+    let kinds: Vec<String> = gm_text
+        .lines()
+        .filter(|line| !line.contains("\"structuredContent\""))
+        .map(|line| match serde_json::from_str::<Value>(line) {
+            Ok(event) => event["params"]["payload"]["kind"].to_string(),
+            Err(_) => line.to_string(),
+        })
+        .collect();
+    assert_eq!(kinds, ["\"hello\""], "{gm_text}");
 }

@@ -29,7 +29,7 @@ use super::connection::{self, ConnId, MessageReceiver};
 use super::gm;
 use super::host::{report_close, Request};
 use super::limits::GM_BODY_CAP_BYTES;
-use crate::protocol::{ClientMessage, ClientPayload, Role, ToolResult, COMMANDS};
+use crate::protocol::{ClientMessage, ClientPayload, Role, COMMANDS};
 
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
@@ -93,9 +93,9 @@ impl GmSessions {
     }
 }
 
-/// The GM's event stream: each message the host queues for the GM, as one `spook/event`
-/// notification over SSE. It owns the GM claim, so when it is dropped the session is closed.
-/// A refused stream carries only its refusal and owns nothing.
+/// The GM's event stream: the GM's hello, as one `spook/event` notification over SSE. Every
+/// later message waits for the GM's next tool result. It owns the GM claim, so when it is
+/// dropped the session is closed. A refused stream carries only its refusal and owns nothing.
 struct EventStream {
     messages_rx: MessageReceiver,
     /// The session whose GM claim this stream holds, if it holds one.
@@ -201,6 +201,7 @@ impl SessionManager for GmSessions {
                 .send(Request::Open {
                     conn_id,
                     role: Role::Gm,
+                    is_mcp: true,
                     messages_tx,
                     reply: reply_tx,
                 })
@@ -308,10 +309,10 @@ impl ServerHandler for Handler {
                 reply: reply_tx,
             })
             .map_err(|_| McpError::internal_error(HOST_CLOSED, None))?;
-        let messages = reply_rx
+        let tool_result = reply_rx
             .await
             .map_err(|_| McpError::internal_error(HOST_CLOSED, None))?;
-        let result = serde_json::to_value(ToolResult { messages }).expect("tool result");
+        let result = serde_json::to_value(tool_result).expect("tool result");
         Ok(CallToolResult::structured(result).into())
     }
 }
@@ -329,7 +330,7 @@ fn list_gm_tools() -> Vec<Tool> {
         .collect()
 }
 
-const GM_NOTES: &str = "The result lists every message the command sent this GM, its reply last. Player verbs stay queued until commit. say does not tick. Other messages arrive as spook/event notifications on the GET /mcp event stream, which holds the GM claim.";
+const GM_NOTES: &str = "The result lists every message sent this GM since its last call, then every message the command sent it, its reply last. is_missed_truncated says older messages from between calls were dropped. status reads them without doing anything else. Player verbs stay queued until commit. say does not tick. The GET /mcp event stream holds the GM claim and carries only its hello.";
 
 #[cfg(test)]
 mod tests {

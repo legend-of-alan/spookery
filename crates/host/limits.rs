@@ -26,15 +26,17 @@ pub(super) const OUTBOUND_MESSAGE_CAP: usize = 256;
 /// The most PCs players may claim at once. A pack may define more PCs than this.
 pub(super) const PLAYER_CAP: usize = 3;
 
-/// How many messages a claim keeps for a reconnect. Older ones are dropped, and the
-/// `claimed` reply says `is_missed_truncated`.
+/// How many messages a claim keeps for a reconnect, and an `/mcp` GM keeps between its tool
+/// calls. Older ones are dropped, and the `claimed` reply or the next tool result says
+/// `is_missed_truncated`.
 pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 
 /// The reconnect window: how long the host holds a claim after its connection drops, so the
 /// player can come back with its token.
 pub(super) const RECONNECT_WINDOW: Duration = Duration::from_secs(5 * 60);
 
-/// Bytes queued toward one socket before that socket is dropped.
+/// Bytes queued toward one socket before that socket is dropped, and the most an `/mcp` GM keeps
+/// between its tool calls, though its newest message is always kept.
 /// A 256-message queue of long speech fills the tape before a large TCP
 /// window fills, so the byte cap is what drops a stopped reader there.
 pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;

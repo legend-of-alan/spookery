@@ -491,18 +491,18 @@ Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for e
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"queue","arguments":{"actor":"aldric","verb":"wait","id":"mcp-wait"}}}
 ```
 
-The result's `structuredContent` is `messages`: every message the command sent this GM, in order, the reply last.
+The result's `structuredContent` is `messages`: every message the host sent this GM since its last call, then every message the command sent it, in order, the reply last. A call from a session that does not hold the GM claim leaves the GM's messages for the GM's next call. `is_missed_truncated` is true when older messages from between calls were dropped, and left out otherwise. `status` reads them without doing anything else.
 
 <!-- example: mcp-result -->
 ```json
-{"messages":[{"seq":25,"reply_to":"1","payload":{"kind":"queued","intent":"mcp-wait","actor":"aldric","verb":"wait"}}]}
+{"messages":[{"seq":24,"payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","text":"evening"}},{"seq":25,"reply_to":"1","payload":{"kind":"queued","intent":"mcp-wait","actor":"aldric","verb":"wait"}}]}
 ```
 
-Every other message the host sends this GM, the hello first, comes as a `spook/event` notification whose params are the message:
+The hello comes as a `spook/event` notification whose params are the message:
 
 <!-- example: mcp-event -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"seq":26,"payload":{"kind":"queued","intent":"d32e26ecab93720f81c493ca1330c145246d058f0b2d692bfe8500621c8ce1de","actor":"rowan","verb":"exert"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release"]}}}
 ```
 
 An `initialize` opens a session and is never refused, even when the GM role is claimed. POST it with `Accept` listing both `application/json` and `text/event-stream` and with `Content-Type: application/json`. Keep the `mcp-session-id` response header, and send the negotiated `protocolVersion` as `MCP-Protocol-Version` on every later request.
@@ -598,7 +598,7 @@ Claude Desktop's config file only takes stdio. `mcp-remote` reaches the MCP endp
 }
 ```
 
-A client may ignore `spook/event` notifications. `release` answers after the GM claim is released.
+The event stream carries the hello or a refused claim, and nothing else. `release` answers after the GM claim is released.
 
 ## Limits
 
@@ -606,6 +606,7 @@ A client may ignore `spook/event` notifications. `release` answers after the GM 
 - A connection that sends nothing for 10 seconds after the hello is closed.
 - A player connection may send 5 messages a second, bursting to 10. A message past that waits on its own connection, and other connections are not slowed.
 - Each connection queues at most 256 messages and 64 KiB for sending. A client that stops reading is dropped like any closed connection, and other connections keep their messages.
+- An `/mcp` GM that makes no call keeps at most 256 messages and 64 KiB for its next result, the oldest dropped, and keeps the GM claim.
 - The reconnect window is five minutes. A claim whose connection stays gone past it is released, and the GM hears a `presence` without it.
 
 ## Errors
@@ -674,5 +675,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 15 broke version 14 once, on purpose, so the `view` is the one message that carries a note's text: the `resume` a player got before each `view` left the wire, since every note in it was already in that `view`. There is no alias for the old kind. The session recorded against version 14 was replaced by one recorded against version 15.
 - Version 15 added `show_effects` and `refused` to `committed`, and the version stayed 15 because each only adds.
 - Version 15 added `waiting_on` to `status`, and the version stayed 15 because it only adds.
+- Version 15 kept its number when `/mcp` moved the messages from between calls into tool results and `ToolResult` gained `is_missed_truncated`, because no message changed shape.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

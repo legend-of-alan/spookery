@@ -209,10 +209,15 @@ pub struct PackSummary {
 }
 
 /// The structured content of an `/mcp` tool result, sent from the host to an MCP GM client:
-/// every message the call's command sent this GM, in order, its reply last.
+/// every message sent this GM since its last call, then every message the call's command sent
+/// it, in order, its reply last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolResult {
     pub messages: Vec<HostMessage>,
+    /// Older messages from between calls were dropped past the host's caps. Left out when none
+    /// were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_missed_truncated: bool,
 }
 
 #[cfg(test)]

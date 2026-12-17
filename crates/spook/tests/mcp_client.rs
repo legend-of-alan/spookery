@@ -93,13 +93,9 @@ impl GmClient {
             .map_err(|err| err.to_string())
     }
 
-    /// Send the command `command` as a tool call. The result is every message the host sent this GM client,
-    /// its reply last.
-    pub(crate) async fn call(
-        &mut self,
-        command: &str,
-        args: &Value,
-    ) -> Result<Vec<HostMessage>, String> {
+    /// Send the command `command` as a tool call. The result lists every message the host sent
+    /// this GM client since its last call, its reply last.
+    pub(crate) async fn call(&mut self, command: &str, args: &Value) -> Result<ToolResult, String> {
         let Value::Object(arguments) = args.clone() else {
             return Err(format!("{command} arguments: {args}"));
         };
@@ -112,7 +108,6 @@ impl GmClient {
         }
         let structured_content = result.structured_content.unwrap_or(Value::Null);
         serde_json::from_value::<ToolResult>(structured_content.clone())
-            .map(|result| result.messages)
             .map_err(|_| format!("{command} result: {structured_content}"))
     }
 
@@ -146,9 +141,20 @@ impl GmClient {
         out
     }
 
-    /// Give the claim back. The host has freed it when this returns.
-    pub(crate) async fn close(self) {
-        let _ = support::expect_within_limit("closing the GM session", self.service.cancel()).await;
+    /// Give the claim back, and return every event the stream carried that was not drained. The
+    /// host has freed the claim when this returns.
+    pub(crate) async fn close(self) -> Vec<EventItem> {
+        let GmClient {
+            service,
+            mut rx,
+            buffered,
+        } = self;
+        let _ = support::expect_within_limit("closing the GM session", service.cancel()).await;
+        let mut events: Vec<EventItem> = buffered.into();
+        while let Ok(item) = rx.try_recv() {
+            events.push(item);
+        }
+        events
     }
 }
 
