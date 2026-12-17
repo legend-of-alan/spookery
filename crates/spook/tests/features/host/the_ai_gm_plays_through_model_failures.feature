@@ -51,12 +51,12 @@ Feature: The AI GM plays through model failures
     And the queued line committed one round
     And the error line shows the provider's text without the key
 
-  Scenario: A model that answers with a redirect drops its say, the queued line commits one round, and the redirect's target got no request
+  Scenario: A model that answers with a redirect drops its say, names the status and is not followed
     When a model answers with a redirect
     Then the model's say did not land
     And the queued line committed one round
     And the error line reads "model call returned 307"
-    And the redirect's target got no request
+    And the redirect's path got no request
 
   Scenario: Speech leaves world time alone and the GM's own speech does not call the model
     Given a docks session with the scripted AI GM and a claimed PC

@@ -588,10 +588,11 @@ async fn a_model_answers_401(world: &mut World) {
 #[when(expr = "a model answers with a redirect")]
 async fn a_model_answers_with_a_redirect(world: &mut World) {
     let (pack, _) = queue_travel(world, "host-redirect").await;
-    let (target_port, target_log) = start_model_stub(std::iter::repeat(Reply::Status(200, "")));
-    world.redirect_target_log = Some(target_log);
-    let (stub_port, stub_log) = start_model_stub([Reply::Redirect(target_port)]);
+    let (stub_port, stub_log) =
+        start_model_stub([Reply::RedirectSameOrigin, Reply::Status(200, "")]);
+    world.model_stub_log = Some(Arc::clone(&stub_log));
     let gm = start_ai_gm(world, build_http_model(stub_port)).await;
+    wait::text_after(&gm.err, 0, "model call returned 307").await;
     end_http_turn(world, gm, pack, stub_log).await;
 }
 
@@ -601,14 +602,16 @@ fn the_error_line_reads(world: &mut World, text: String) {
     assert!(err.lines().any(|line| line == text), "{err}");
 }
 
-#[then(expr = "the redirect's target got no request")]
-fn the_redirects_target_got_no_request(world: &mut World) {
-    let target_log = world
-        .redirect_target_log
-        .as_ref()
-        .expect("a redirect target");
-    let target_posts = &target_log.lock().unwrap().posts;
-    assert!(target_posts.is_empty(), "{target_posts:?}");
+#[then(expr = "the redirect's path got no request")]
+fn the_redirects_path_got_no_request(world: &mut World) {
+    let stub_log = world.model_stub_log.as_ref().expect("a model stub");
+    let posts = &stub_log.lock().unwrap().posts;
+    assert!(
+        posts
+            .iter()
+            .all(|post| post.starts_with("POST /chat/completions ")),
+        "{posts:?}"
+    );
 }
 
 /// A provider 401 body that echoes the key back, the way some providers do.
@@ -687,8 +690,10 @@ pub(crate) enum Reply {
     Hang,
     /// Answer with this HTTP status and body.
     Status(u16, &'static str),
-    /// Answer 307 with a `Location` on this port's `/v1/traces`.
+    /// Answer 307 with a `Location` on another port's `/v1/traces`.
     Redirect(u16),
+    /// Answer 307 with a `Location` on this stub's own `/redirected`.
+    RedirectSameOrigin,
     /// Answer 200 with these tool calls, each a name and its arguments.
     Tools(&'static [(&'static str, &'static str)]),
 }
@@ -722,6 +727,11 @@ pub(crate) fn start_model_stub(
                 Reply::Redirect(port) => Some((
                     307,
                     format!("Location: http://127.0.0.1:{port}/v1/traces\r\n"),
+                    String::new(),
+                )),
+                Reply::RedirectSameOrigin => Some((
+                    307,
+                    format!("Location: http://127.0.0.1:{port}/redirected\r\n"),
                     String::new(),
                 )),
                 Reply::Tools(calls) => Some((200, String::new(), render_completion(calls))),

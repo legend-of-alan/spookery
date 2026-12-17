@@ -165,7 +165,8 @@ fn spawn_ai_gm(dir: &Path, addr: &str, key: &str, url: &str, model: &str) -> Pro
 
 /// Forward each POST to `{upstream}/chat/completions` and record the status
 /// and reply body. Request headers are never logged, so the key stays out of
-/// the output.
+/// the output. The proxy follows no redirect, so the key it forwards reaches
+/// only that upstream.
 fn start_proxy(upstream: String) -> (String, Arc<Mutex<Vec<Call>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|err| panic!("bind: {err}"));
     let addr = listener.local_addr().unwrap().to_string();
@@ -173,6 +174,7 @@ fn start_proxy(upstream: String) -> (String, Arc<Mutex<Vec<Call>>>) {
     let slot = Arc::clone(&calls);
     thread::spawn(move || {
         let client = reqwest::blocking::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(180))
             .build()
             .unwrap_or_else(|err| panic!("client: {err}"));
