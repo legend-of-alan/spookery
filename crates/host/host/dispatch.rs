@@ -122,10 +122,9 @@ impl Host {
     }
 
     /// A message to an MCP tool call's connection goes in that call's result, and one to an MCP
-    /// GM between its calls waits for its next result. Those keep the newest
-    /// `MISSED_MESSAGE_CAP` messages, and drop the oldest while more than one totals over
-    /// `OUTBOUND_CAP_BYTES`. A full or closed queue drops that
-    /// connection. The host does not wait.
+    /// GM between its calls waits for its next result, which keeps the newest
+    /// `MISSED_MESSAGE_CAP` and drops the oldest while more than one totals over
+    /// `OUTBOUND_CAP_BYTES`. A full or closed queue drops that connection. The host does not wait.
     pub(super) fn send(&mut self, conn_id: ConnId, message: HostMessage) {
         if let Some((_, messages)) = self
             .tool_call

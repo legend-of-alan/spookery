@@ -197,8 +197,7 @@ async fn the_gm_heard_a_presence_without_rowan(world: &mut World) {
         let text = host::drain_gm_text(world);
         let presence = host::read_result_messages(&text)
             .into_iter()
-            .filter(|message| message["payload"]["kind"] == "presence")
-            .next_back();
+            .rfind(|message| message["payload"]["kind"] == "presence");
         match presence {
             Some(presence) if !presence.to_string().contains("rowan") => Ok(()),
             _ => Err(text),

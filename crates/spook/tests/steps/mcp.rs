@@ -637,7 +637,7 @@ async fn the_next_status_result_lists_the_say(world: &mut World) {
 }
 
 #[when(expr = "the GM's MCP session ends")]
-async fn the_gms_mcp_session_ends(world: &mut World) {
+async fn the_gm_session_ends(world: &mut World) {
     host::close_gm(world).await;
 }
 
