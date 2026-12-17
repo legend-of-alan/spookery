@@ -585,6 +585,32 @@ async fn a_model_answers_401(world: &mut World) {
     end_http_turn(world, gm, pack, stub_log).await;
 }
 
+#[when(expr = "a model answers with a redirect")]
+async fn a_model_answers_with_a_redirect(world: &mut World) {
+    let (pack, _) = queue_travel(world, "host-redirect").await;
+    let (target_port, target_log) = start_model_stub(std::iter::repeat(Reply::Status(200, "")));
+    world.redirect_target_log = Some(target_log);
+    let (stub_port, stub_log) = start_model_stub([Reply::Redirect(target_port)]);
+    let gm = start_ai_gm(world, build_http_model(stub_port)).await;
+    end_http_turn(world, gm, pack, stub_log).await;
+}
+
+#[then(expr = "the error line reads {string}")]
+fn the_error_line_reads(world: &mut World, text: String) {
+    let err = &world.stderr;
+    assert!(err.lines().any(|line| line == text), "{err}");
+}
+
+#[then(expr = "the redirect's target got no request")]
+fn the_redirects_target_got_no_request(world: &mut World) {
+    let target_log = world
+        .redirect_target_log
+        .as_ref()
+        .expect("a redirect target");
+    let target_posts = &target_log.lock().unwrap().posts;
+    assert!(target_posts.is_empty(), "{target_posts:?}");
+}
+
 /// A provider 401 body that echoes the key back, the way some providers do.
 const UNAUTHORIZED_BODY: &str =
     "{\"error\":{\"message\":\"Incorrect API key provided: test-key\",\n \"code\":\"invalid_api_key\"}}";
