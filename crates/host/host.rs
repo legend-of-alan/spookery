@@ -21,7 +21,7 @@ use super::message_payload;
 use super::Error;
 use crate::protocol::{
     is_built_in, parse_args, Audience, ClientMessage, ClientPayload, HostMessage, HostPayload,
-    NoArgs, Role, SayArgs, VerbArgs, COMMANDS, VERSION,
+    NoArgs, Role, SayArgs, ToolResult, VerbArgs, COMMANDS, VERSION,
 };
 use claims::Claims;
 
@@ -45,10 +45,12 @@ pub fn read_clock_unix_secs() -> u64 {
 /// Sent from the game port, the MCP endpoint, the wake timer and a claim's reconnect timer to
 /// the host thread.
 pub(super) enum Request {
-    /// A new connection for `role`. A GM connection claims the one GM role.
+    /// A new connection for `role`. A GM connection claims the one GM role. An `is_mcp` GM
+    /// reads every message after its hello in its tool results.
     Open {
         conn_id: ConnId,
         role: Role,
+        is_mcp: bool,
         messages_tx: MessageSender,
         reply: oneshot::Sender<Result<(), Box<HostMessage>>>,
     },
@@ -63,12 +65,13 @@ pub(super) enum Request {
         conn_id: ConnId,
         ack: oneshot::Sender<()>,
     },
-    /// One MCP tool call, as a client message. The reply is every message the host sent
-    /// this connection while it ran the command, the command's own reply last.
+    /// One MCP tool call, as a client message. The reply lists the messages the GM claim
+    /// kept since its last call when this connection holds it, then every message the host
+    /// sent this connection while it ran the command, the command's own reply last.
     ToolCall {
         conn_id: ConnId,
         message: ClientMessage,
-        reply: oneshot::Sender<Vec<HostMessage>>,
+        reply: oneshot::Sender<ToolResult>,
     },
     Wake,
     /// Sent by a claim's reconnect timer: release each claim whose connection stayed gone past
@@ -112,6 +115,11 @@ pub(crate) struct Host {
     reconnect_timer_tx: Sender<Request>,
     /// While an MCP tool call runs: its connection, and the messages sent to it so far.
     tool_call: Option<(ConnId, Vec<HostMessage>)>,
+    /// While an MCP GM holds the GM claim: the messages sent to it since its last tool call,
+    /// oldest first, which its next call's result lists first.
+    messages_between_calls: Option<Vec<HostMessage>>,
+    /// Older messages from between calls were dropped since the GM's last tool call.
+    is_between_calls_truncated: bool,
     out: Box<dyn Write>,
 }
 
@@ -131,6 +139,8 @@ impl Host {
             wake_timer_restart_tx,
             reconnect_timer_tx,
             tool_call: None,
+            messages_between_calls: None,
+            is_between_calls_truncated: false,
             out,
         }
     }
@@ -148,10 +158,11 @@ impl Host {
                 Request::Open {
                     conn_id,
                     role,
+                    is_mcp,
                     messages_tx,
                     reply,
                 } => {
-                    let opened = self.open(conn_id, role, messages_tx);
+                    let opened = self.open(conn_id, role, is_mcp, messages_tx);
                     let took = opened.is_ok();
                     if reply.send(opened).is_err() && took {
                         self.drop_connection(conn_id);
@@ -174,15 +185,7 @@ impl Host {
                     message,
                     reply,
                 } => {
-                    self.tool_call = Some((conn_id, Vec::new()));
-                    if self.claims.get_connection(conn_id).is_some() {
-                        self.handle_message(conn_id, Ok(message));
-                    } else {
-                        let refused = HostPayload::Refused(Reason::NotInSpec.into());
-                        self.reply(conn_id, message.id, refused);
-                    }
-                    let messages = self.tool_call.take().map(|(_, messages)| messages);
-                    let _ = reply.send(messages.unwrap_or_default());
+                    let _ = reply.send(self.call_tool(conn_id, message));
                 }
                 Request::Wake => handled = self.wake(),
                 Request::ReleaseLapsedClaims => self.release_lapsed_claims(),
@@ -204,13 +207,41 @@ impl Host {
         Ok(())
     }
 
-    /// Opens the connection and sends its hello. A GM connection while the GM role is claimed, or a
-    /// second one for an MCP session that already has its stream, is refused, and the
-    /// connection sends that refusal itself.
+    /// Runs one MCP tool call. A call from the GM claim's connection starts its result with
+    /// the messages kept since its last call. A call from a connection the host does not know is
+    /// refused `NOT_IN_SPEC`.
+    fn call_tool(&mut self, conn_id: ConnId, message: ClientMessage) -> ToolResult {
+        let mut messages = Vec::new();
+        let mut is_missed_truncated = false;
+        if self.claims.gm_conn_id == Some(conn_id) {
+            if let Some(between_calls) = self.messages_between_calls.as_mut() {
+                messages = std::mem::take(between_calls);
+                is_missed_truncated = std::mem::take(&mut self.is_between_calls_truncated);
+            }
+        }
+        self.tool_call = Some((conn_id, messages));
+        if self.claims.get_connection(conn_id).is_some() {
+            self.handle_message(conn_id, Ok(message));
+        } else {
+            let refused = HostPayload::Refused(Reason::NotInSpec.into());
+            self.reply(conn_id, message.id, refused);
+        }
+        let messages = self.tool_call.take().map(|(_, messages)| messages);
+        ToolResult {
+            messages: messages.unwrap_or_default(),
+            is_missed_truncated,
+        }
+    }
+
+    /// Opens the connection and sends its hello. An MCP GM's later messages wait for its next
+    /// tool call. A GM connection while the GM role is claimed, or a second one for an MCP
+    /// session that already has its stream, is refused, and the connection sends that refusal
+    /// itself.
     fn open(
         &mut self,
         conn_id: ConnId,
         role: Role,
+        is_mcp: bool,
         out: MessageSender,
     ) -> Result<(), Box<HostMessage>> {
         if role == Role::Gm
@@ -259,6 +290,9 @@ impl Host {
             },
         };
         self.send(conn_id, hello);
+        if role == Role::Gm && is_mcp {
+            self.messages_between_calls = Some(Vec::new());
+        }
         Ok(())
     }
 
@@ -447,6 +481,8 @@ impl Host {
     /// role is free.
     fn release_gm(&mut self) {
         self.claims.gm_conn_id = None;
+        self.messages_between_calls = None;
+        self.is_between_calls_truncated = false;
         let _ = writeln!(self.out, "gm claim released");
         let _ = self.out.flush();
     }

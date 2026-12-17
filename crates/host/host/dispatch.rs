@@ -1,6 +1,6 @@
 //! How the host sends: every message but a hello takes the next `seq` from the host's one
 //! counter, a PC's claim keeps a copy for a reconnect, and the message goes to its connection,
-//! or to the MCP tool call's result.
+//! to the MCP tool call's result, or to an MCP GM's next tool result.
 
 use std::io::Write;
 
@@ -8,6 +8,7 @@ use spookery_engine::{tape, ActorId};
 
 use super::Host;
 use crate::connection::ConnId;
+use crate::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES};
 use crate::message_payload;
 use crate::protocol::{HostMessage, HostPayload};
 
@@ -120,8 +121,9 @@ impl Host {
         }
     }
 
-    /// A message to an MCP tool call's connection goes in that call's result. A full or
-    /// closed queue drops that connection. The host does not wait.
+    /// A message to an MCP tool call's connection goes in that call's result, and one to an MCP
+    /// GM between its calls waits for its next result. A full or closed queue drops that
+    /// connection. The host does not wait.
     pub(super) fn send(&mut self, conn_id: ConnId, message: HostMessage) {
         if let Some((_, messages)) = self
             .tool_call
@@ -129,6 +131,17 @@ impl Host {
             .filter(|(tool_call_conn_id, _)| *tool_call_conn_id == conn_id)
         {
             return messages.push(message);
+        }
+        if let Some(messages) = self
+            .messages_between_calls
+            .as_mut()
+            .filter(|_| self.claims.gm_conn_id == Some(conn_id))
+        {
+            messages.push(message);
+            if drop_oldest_past_caps(messages) {
+                self.is_between_calls_truncated = true;
+            }
+            return;
         }
         let bytes = message.to_text().into_bytes();
         if self
@@ -142,6 +155,26 @@ impl Host {
     }
 }
 
+/// Drops the oldest of `messages` while more than `MISSED_MESSAGE_CAP` are kept, and while more
+/// than one is kept and they total more than `OUTBOUND_CAP_BYTES`, so the newest always stays.
+/// Returns whether any was dropped.
+fn drop_oldest_past_caps(messages: &mut Vec<HostMessage>) -> bool {
+    let sizes: Vec<usize> = messages
+        .iter()
+        .map(|message| message.to_text().len())
+        .collect();
+    let mut total_bytes: usize = sizes.iter().sum();
+    let mut dropped_count = 0;
+    while messages.len() - dropped_count > MISSED_MESSAGE_CAP
+        || (messages.len() - dropped_count > 1 && total_bytes > OUTBOUND_CAP_BYTES)
+    {
+        total_bytes -= sizes[dropped_count];
+        dropped_count += 1;
+    }
+    messages.drain(..dropped_count);
+    dropped_count > 0
+}
+
 pub(super) fn stamp_message(
     seq: u64,
     reply_to: Option<String>,
@@ -152,5 +185,88 @@ pub(super) fn stamp_message(
         seq: Some(seq),
         reply_to,
         payload,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicU64;
+
+    use serde_json::Map;
+    use spookery_engine::testing;
+    use tokio::sync::watch;
+
+    use super::Host;
+    use crate::connection::{self, ConnId};
+    use crate::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES};
+    use crate::protocol::{ClientMessage, ClientPayload, HostPayload, Role, ToolResult};
+
+    fn call_status(host: &mut Host, gm_conn_id: ConnId) -> ToolResult {
+        let status = ClientMessage {
+            id: Some("1".to_string()),
+            seq: None,
+            reply_to: None,
+            payload: ClientPayload {
+                kind: "status".to_string(),
+                args: Map::new(),
+            },
+        };
+        host.call_tool(gm_conn_id, status)
+    }
+
+    fn read_text(tool_result: &ToolResult, index: usize) -> &str {
+        match &tool_result.messages[index].payload {
+            HostPayload::Text { text } => text,
+            other => panic!("not a text: {other:?}"),
+        }
+    }
+
+    /// A unit test, since a scenario would send `MISSED_MESSAGE_CAP` messages through the game
+    /// port's rate limit, which takes about 50 seconds.
+    #[test]
+    fn a_quiet_mcp_gm_keeps_the_newest_messages_and_flags_the_gap() {
+        let pack = testing::copy_pack("docks", "quiet-mcp-gm");
+        let (wake_timer_restart_tx, _) = watch::channel(0);
+        let (reconnect_timer_tx, _) = std::sync::mpsc::channel();
+        let mut host = Host::new(
+            testing::resume(&pack),
+            wake_timer_restart_tx,
+            reconnect_timer_tx,
+            Box::new(std::io::sink()),
+        );
+        let gm_conn_id = ConnId::new(&AtomicU64::new(1));
+        let (messages_tx, _messages_rx) = connection::open_queue();
+        assert!(host.open(gm_conn_id, Role::Gm, true, messages_tx).is_ok());
+
+        for index in 0..MISSED_MESSAGE_CAP + 2 {
+            let text = index.to_string();
+            host.notify(gm_conn_id, HostPayload::Text { text });
+        }
+        let counted = call_status(&mut host, gm_conn_id);
+        assert!(counted.is_missed_truncated);
+        assert_eq!(counted.messages.len(), MISSED_MESSAGE_CAP + 1);
+        assert_eq!(read_text(&counted, 0), "2");
+        assert!(matches!(
+            counted.messages[MISSED_MESSAGE_CAP].payload,
+            HostPayload::Status(_)
+        ));
+
+        for letter in ["a", "b"] {
+            let text = letter.repeat(OUTBOUND_CAP_BYTES);
+            host.notify(gm_conn_id, HostPayload::Text { text });
+        }
+        let sized = call_status(&mut host, gm_conn_id);
+        assert!(sized.is_missed_truncated);
+        assert_eq!(sized.messages.len(), 2);
+        assert!(read_text(&sized, 0).starts_with('b'));
+
+        let quiet = call_status(&mut host, gm_conn_id);
+        assert!(!quiet.is_missed_truncated);
+        assert!(matches!(
+            quiet.messages.as_slice(),
+            [message] if matches!(message.payload, HostPayload::Status(_))
+        ));
+        drop(host);
+        let _ = std::fs::remove_dir_all(&pack);
     }
 }

@@ -3,7 +3,6 @@
 use std::fs;
 
 use cucumber::{given, then, when};
-use serde_json::Value;
 
 use super::host::{self, wait};
 use super::process::{capture_play_stdout, spawn_play, wait_play, wait_play_until, write_play};
@@ -274,15 +273,12 @@ async fn harbormouse_saps_bram(world: &mut World) {
 #[then(expr = "play does not show the intent ids the GM saw queued")]
 fn play_does_not_show_the_intent_ids(world: &mut World) {
     let gm_text = host::drain_gm_text(world);
-    let events = gm_text.lines().filter_map(|line| {
-        let event: Value = serde_json::from_str(line).ok()?;
-        let payload = &event["params"]["payload"];
-        let intent = payload["intent"]
-            .as_str()
-            .filter(|_| payload["kind"] == "queued");
-        intent.map(str::to_string)
-    });
-    let ids: Vec<String> = events.collect();
+    let ids: Vec<String> = host::list_result_messages(&gm_text)
+        .iter()
+        .map(|message| &message["payload"])
+        .filter(|payload| payload["kind"] == "queued")
+        .filter_map(|payload| payload["intent"].as_str().map(str::to_string))
+        .collect();
     assert!(!ids.is_empty(), "no queued intents\n{gm_text}");
     let stdout = capture_play_stdout(world);
     for id in ids {

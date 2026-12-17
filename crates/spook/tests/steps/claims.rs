@@ -193,12 +193,14 @@ async fn a_second_player_is_refused(world: &mut World, code: String) {
 #[then(expr = "the GM heard a presence without rowan")]
 async fn the_gm_heard_a_presence_without_rowan(world: &mut World) {
     wait::until("a presence without rowan", async || {
+        host::send_gm_tool_call(world, 1, "status", "{}").await;
         let text = host::drain_gm_text(world);
-        let mut presences = text
-            .lines()
-            .filter(|line| line.contains(r#""kind":"presence""#));
-        match presences.next_back() {
-            Some(presence) if !presence.contains("rowan") => Ok(()),
+        let presence = host::list_result_messages(&text)
+            .into_iter()
+            .filter(|message| message["payload"]["kind"] == "presence")
+            .next_back();
+        match presence {
+            Some(presence) if !presence.to_string().contains("rowan") => Ok(()),
             _ => Err(text),
         }
     })

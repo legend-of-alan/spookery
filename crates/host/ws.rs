@@ -111,6 +111,7 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
     let open = Request::Open {
         conn_id,
         role,
+        is_mcp: false,
         messages_tx,
         reply: reply_tx,
     };
