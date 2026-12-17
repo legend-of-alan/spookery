@@ -99,7 +99,7 @@ pub(crate) fn drain_gm_text(world: &mut World) -> String {
 pub(crate) async fn close_gm(world: &mut World) {
     let live = find_live_mut(world);
     let gm = live.gm.take().unwrap_or_else(|| panic!("no GM on /mcp"));
-    for received in gm.close_and_drain().await {
+    for received in gm.close().await {
         let line = match received {
             Ok(event) => build_event_line(&event),
             Err(line) => line,

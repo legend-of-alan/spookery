@@ -141,13 +141,9 @@ impl GmClient {
         out
     }
 
-    /// Give the claim back. The host has freed it when this returns.
-    pub(crate) async fn close(self) {
-        let _ = support::expect_within_limit("closing the GM session", self.service.cancel()).await;
-    }
-
-    /// Give the claim back, then return every event the stream carried that was not drained.
-    pub(crate) async fn close_and_drain(self) -> Vec<EventItem> {
+    /// Give the claim back, and return every event the stream carried that was not drained. The
+    /// host has freed the claim when this returns.
+    pub(crate) async fn close(self) -> Vec<EventItem> {
         let GmClient {
             service,
             mut rx,

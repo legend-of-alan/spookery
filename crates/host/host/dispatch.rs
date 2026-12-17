@@ -184,14 +184,15 @@ pub(super) fn stamp_message(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
     use std::sync::atomic::AtomicU64;
 
     use serde_json::Map;
-    use spookery_engine::testing;
+    use spookery_engine::{testing, Reason};
     use tokio::sync::watch;
 
     use super::Host;
-    use crate::connection::{self, ConnId};
+    use crate::connection::{self, ConnId, MessageReceiver};
     use crate::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES};
     use crate::protocol::{ClientMessage, ClientPayload, HostPayload, Role, ToolResult};
 
@@ -215,11 +216,10 @@ mod tests {
         }
     }
 
-    /// A unit test, since a scenario would send `MISSED_MESSAGE_CAP` messages through the game
-    /// port's rate limit, which takes about 50 seconds.
-    #[test]
-    fn a_quiet_mcp_gm_keeps_the_newest_messages_and_flags_the_gap() {
-        let pack = testing::copy_pack("docks", "quiet-mcp-gm");
+    /// A host on a copy of the docks pack, with an `/mcp` GM claimed by `gm_conn_id`, and the
+    /// receiving end of that GM's queue, which keeps its connection open.
+    fn open_mcp_gm(label: &str, gm_conn_id: ConnId) -> (Host, MessageReceiver, PathBuf) {
+        let pack = testing::copy_pack("docks", label);
         let (wake_timer_restart_tx, _) = watch::channel(0);
         let (reconnect_timer_tx, _) = std::sync::mpsc::channel();
         let mut host = Host::new(
@@ -228,9 +228,17 @@ mod tests {
             reconnect_timer_tx,
             Box::new(std::io::sink()),
         );
-        let gm_conn_id = ConnId::new(&AtomicU64::new(1));
-        let (messages_tx, _messages_rx) = connection::open_queue();
+        let (messages_tx, messages_rx) = connection::open_queue();
         assert!(host.open(gm_conn_id, Role::Gm, true, messages_tx).is_ok());
+        (host, messages_rx, pack)
+    }
+
+    /// A unit test, since a scenario would send `MISSED_MESSAGE_CAP` messages through the game
+    /// port's rate limit, which takes about 50 seconds.
+    #[test]
+    fn a_quiet_mcp_gm_keeps_the_newest_messages_and_flags_the_gap() {
+        let gm_conn_id = ConnId::new(&AtomicU64::new(1));
+        let (mut host, _messages_rx, pack) = open_mcp_gm("quiet-mcp-gm", gm_conn_id);
 
         for index in 0..MISSED_MESSAGE_CAP + 2 {
             let text = index.to_string();
@@ -260,6 +268,32 @@ mod tests {
             quiet_result.messages.as_slice(),
             [message] if matches!(message.payload, HostPayload::Status(_))
         ));
+        drop(host);
+        let _ = std::fs::remove_dir_all(&pack);
+    }
+
+    #[test]
+    fn a_call_without_the_gm_claim_leaves_the_gms_messages_for_its_next_call() {
+        let next_conn_id = AtomicU64::new(1);
+        let gm_conn_id = ConnId::new(&next_conn_id);
+        let (mut host, _messages_rx, pack) = open_mcp_gm("stranger-mcp-call", gm_conn_id);
+        for letter in ["a", "b"] {
+            let text = letter.repeat(OUTBOUND_CAP_BYTES);
+            host.notify(gm_conn_id, HostPayload::Text { text });
+        }
+
+        let stranger_result = call_status(&mut host, ConnId::new(&next_conn_id));
+        assert!(!stranger_result.is_missed_truncated);
+        assert_eq!(stranger_result.messages.len(), 1);
+        assert_eq!(
+            stranger_result.messages[0].payload,
+            HostPayload::Refused(Reason::NotInSpec.into())
+        );
+
+        let gm_result = call_status(&mut host, gm_conn_id);
+        assert!(gm_result.is_missed_truncated);
+        assert_eq!(gm_result.messages.len(), 2);
+        assert!(read_text(&gm_result, 0).starts_with('b'));
         drop(host);
         let _ = std::fs::remove_dir_all(&pack);
     }
