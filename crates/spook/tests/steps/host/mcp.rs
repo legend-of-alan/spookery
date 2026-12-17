@@ -94,6 +94,20 @@ pub(crate) fn drain_gm_text(world: &mut World) -> String {
     support::read_text(&live.gm_text)
 }
 
+/// Ends the GM's MCP session, and adds the events its stream carried after the last drain to
+/// the GM text.
+pub(crate) async fn close_gm(world: &mut World) {
+    let live = find_live_mut(world);
+    let gm = live.gm.take().unwrap_or_else(|| panic!("no GM on /mcp"));
+    for received in gm.close_and_drain().await {
+        let line = match received {
+            Ok(event) => build_event_line(&event),
+            Err(line) => line,
+        };
+        push_line(&live.gm_text, &line);
+    }
+}
+
 /// Sends `release` and returns its reply once the GM claim is free.
 pub(crate) async fn release_gm(world: &mut World) -> String {
     send_gm_release(world, false).await
@@ -179,7 +193,7 @@ pub(crate) fn read_messages(line: &str) -> Vec<Value> {
 }
 
 /// Every message the GM's tool results in `gm_text` hold, in order.
-pub(crate) fn list_result_messages(gm_text: &str) -> Vec<Value> {
+pub(crate) fn read_result_messages(gm_text: &str) -> Vec<Value> {
     gm_text
         .lines()
         .filter(|line| line.contains("\"structuredContent\""))

@@ -185,7 +185,7 @@ impl Host {
                     message,
                     reply,
                 } => {
-                    let _ = reply.send(self.call_tool(conn_id, message));
+                    let _ = reply.send(self.handle_tool_call(conn_id, message));
                 }
                 Request::Wake => handled = self.wake(),
                 Request::ReleaseLapsedClaims => self.release_lapsed_claims(),
@@ -210,7 +210,7 @@ impl Host {
     /// Runs one MCP tool call. A call from the GM claim's connection starts its result with
     /// the messages kept since its last call. A call from a connection the host does not know is
     /// refused `NOT_IN_SPEC`.
-    fn call_tool(&mut self, conn_id: ConnId, message: ClientMessage) -> ToolResult {
+    fn handle_tool_call(&mut self, conn_id: ConnId, message: ClientMessage) -> ToolResult {
         let mut messages = Vec::new();
         let mut is_missed_truncated = false;
         if self.claims.gm_conn_id == Some(conn_id) {

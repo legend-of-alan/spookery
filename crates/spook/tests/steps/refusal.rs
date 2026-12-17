@@ -273,7 +273,7 @@ async fn harbormouse_saps_bram(world: &mut World) {
 #[then(expr = "play does not show the intent ids the GM saw queued")]
 fn play_does_not_show_the_intent_ids(world: &mut World) {
     let gm_text = host::drain_gm_text(world);
-    let ids: Vec<String> = host::list_result_messages(&gm_text)
+    let ids: Vec<String> = host::read_result_messages(&gm_text)
         .iter()
         .map(|message| &message["payload"])
         .filter(|payload| payload["kind"] == "queued")

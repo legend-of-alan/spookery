@@ -122,7 +122,9 @@ impl Host {
     }
 
     /// A message to an MCP tool call's connection goes in that call's result, and one to an MCP
-    /// GM between its calls waits for its next result. A full or closed queue drops that
+    /// GM between its calls waits for its next result. Those keep the newest
+    /// `MISSED_MESSAGE_CAP` messages, and drop the oldest while more than one totals over
+    /// `OUTBOUND_CAP_BYTES`. A full or closed queue drops that
     /// connection. The host does not wait.
     pub(super) fn send(&mut self, conn_id: ConnId, message: HostMessage) {
         if let Some((_, messages)) = self
@@ -138,7 +140,20 @@ impl Host {
             .filter(|_| self.claims.gm_conn_id == Some(conn_id))
         {
             messages.push(message);
-            if drop_oldest_past_caps(messages) {
+            let message_bytes: Vec<usize> = messages
+                .iter()
+                .map(|message| message.to_text().len())
+                .collect();
+            let mut total_bytes: usize = message_bytes.iter().sum();
+            let mut dropped_count = 0;
+            while messages.len() - dropped_count > MISSED_MESSAGE_CAP
+                || (messages.len() - dropped_count > 1 && total_bytes > OUTBOUND_CAP_BYTES)
+            {
+                total_bytes -= message_bytes[dropped_count];
+                dropped_count += 1;
+            }
+            messages.drain(..dropped_count);
+            if dropped_count > 0 {
                 self.is_between_calls_truncated = true;
             }
             return;
@@ -153,26 +168,6 @@ impl Host {
             self.drop_connection(conn_id);
         }
     }
-}
-
-/// Drops the oldest of `messages` while more than `MISSED_MESSAGE_CAP` are kept, and while more
-/// than one is kept and they total more than `OUTBOUND_CAP_BYTES`, so the newest always stays.
-/// Returns whether any was dropped.
-fn drop_oldest_past_caps(messages: &mut Vec<HostMessage>) -> bool {
-    let sizes: Vec<usize> = messages
-        .iter()
-        .map(|message| message.to_text().len())
-        .collect();
-    let mut total_bytes: usize = sizes.iter().sum();
-    let mut dropped_count = 0;
-    while messages.len() - dropped_count > MISSED_MESSAGE_CAP
-        || (messages.len() - dropped_count > 1 && total_bytes > OUTBOUND_CAP_BYTES)
-    {
-        total_bytes -= sizes[dropped_count];
-        dropped_count += 1;
-    }
-    messages.drain(..dropped_count);
-    dropped_count > 0
 }
 
 pub(super) fn stamp_message(
@@ -211,7 +206,7 @@ mod tests {
                 args: Map::new(),
             },
         };
-        host.call_tool(gm_conn_id, status)
+        host.handle_tool_call(gm_conn_id, status)
     }
 
     fn read_text(tool_result: &ToolResult, index: usize) -> &str {
@@ -242,12 +237,12 @@ mod tests {
             let text = index.to_string();
             host.notify(gm_conn_id, HostPayload::Text { text });
         }
-        let counted = call_status(&mut host, gm_conn_id);
-        assert!(counted.is_missed_truncated);
-        assert_eq!(counted.messages.len(), MISSED_MESSAGE_CAP + 1);
-        assert_eq!(read_text(&counted, 0), "2");
+        let count_capped_result = call_status(&mut host, gm_conn_id);
+        assert!(count_capped_result.is_missed_truncated);
+        assert_eq!(count_capped_result.messages.len(), MISSED_MESSAGE_CAP + 1);
+        assert_eq!(read_text(&count_capped_result, 0), "2");
         assert!(matches!(
-            counted.messages[MISSED_MESSAGE_CAP].payload,
+            count_capped_result.messages[MISSED_MESSAGE_CAP].payload,
             HostPayload::Status(_)
         ));
 
@@ -255,15 +250,15 @@ mod tests {
             let text = letter.repeat(OUTBOUND_CAP_BYTES);
             host.notify(gm_conn_id, HostPayload::Text { text });
         }
-        let sized = call_status(&mut host, gm_conn_id);
-        assert!(sized.is_missed_truncated);
-        assert_eq!(sized.messages.len(), 2);
-        assert!(read_text(&sized, 0).starts_with('b'));
+        let byte_capped_result = call_status(&mut host, gm_conn_id);
+        assert!(byte_capped_result.is_missed_truncated);
+        assert_eq!(byte_capped_result.messages.len(), 2);
+        assert!(read_text(&byte_capped_result, 0).starts_with('b'));
 
-        let quiet = call_status(&mut host, gm_conn_id);
-        assert!(!quiet.is_missed_truncated);
+        let quiet_result = call_status(&mut host, gm_conn_id);
+        assert!(!quiet_result.is_missed_truncated);
         assert!(matches!(
-            quiet.messages.as_slice(),
+            quiet_result.messages.as_slice(),
             [message] if matches!(message.payload, HostPayload::Status(_))
         ));
         drop(host);

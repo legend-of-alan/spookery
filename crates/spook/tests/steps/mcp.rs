@@ -609,20 +609,6 @@ fn both_see_the_same_messages(world: &mut World) {
     assert!(mcp[2].contains("\"kind\":\"round\""), "{}", mcp[2]);
 }
 
-#[given(expr = "a GM on \\/mcp holds the claim and Harbormouse is claimed")]
-async fn a_gm_on_mcp_and_harbormouse(world: &mut World) {
-    let pack = support::copy_pack("docks", "mcp-between-calls");
-    world.pack = Some(pack.clone());
-    host::listen(world, &pack).await;
-    host::claim_gm(world).await;
-    host::claim_actor(world, &pack, "harbormouse").await;
-}
-
-#[when(expr = "Harbormouse says {string}")]
-async fn harbormouse_says(world: &mut World, text: String) {
-    let _ = host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
-}
-
 #[then(
     expr = "the GM's next status result lists that say before its reply, and the result after it lists no say"
 )]
@@ -641,7 +627,6 @@ async fn the_next_status_result_lists_the_say(world: &mut World) {
         Some(&json!("status")),
         "{first:?}"
     );
-    assert!(say_index < first.len() - 1, "{first:?}");
     let second = host::read_messages(&host::send_gm_tool_call(world, 2, "status", "{}").await);
     assert!(
         second
@@ -651,23 +636,21 @@ async fn the_next_status_result_lists_the_say(world: &mut World) {
     );
 }
 
-#[then(expr = "the GM's event stream carried only the hello when its session ended")]
-async fn the_event_stream_carried_only_the_hello(world: &mut World) {
+#[when(expr = "the GM's MCP session ends")]
+async fn the_gms_mcp_session_ends(world: &mut World) {
+    host::close_gm(world).await;
+}
+
+#[then(expr = "the GM's event stream carried only the hello")]
+fn the_event_stream_carried_only_the_hello(world: &mut World) {
     let gm_text = host::drain_gm_text(world);
-    let gm = host::find_live_mut(world)
-        .gm
-        .take()
-        .unwrap_or_else(|| panic!("no GM on /mcp"));
-    let unread = gm.close_and_drain().await;
     let kinds: Vec<String> = gm_text
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|line| line["method"] == "spook/event")
-        .map(|event| event["params"]["payload"]["kind"].to_string())
-        .chain(unread.iter().map(|event| match event {
-            Ok(message) => json!(message)["payload"]["kind"].to_string(),
-            Err(line) => line.clone(),
-        }))
+        .filter(|line| !line.contains("\"structuredContent\""))
+        .map(|line| match serde_json::from_str::<Value>(line) {
+            Ok(event) => event["params"]["payload"]["kind"].to_string(),
+            Err(_) => line.to_string(),
+        })
         .collect();
     assert_eq!(kinds, ["\"hello\""], "{gm_text}");
 }

@@ -195,7 +195,7 @@ async fn the_gm_heard_a_presence_without_rowan(world: &mut World) {
     wait::until("a presence without rowan", async || {
         host::send_gm_tool_call(world, 1, "status", "{}").await;
         let text = host::drain_gm_text(world);
-        let presence = host::list_result_messages(&text)
+        let presence = host::read_result_messages(&text)
             .into_iter()
             .filter(|message| message["payload"]["kind"] == "presence")
             .next_back();

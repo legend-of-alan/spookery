@@ -6,7 +6,8 @@ Feature: /mcp runs the GM commands
     Then both see the same messages and the same refusals
 
   Scenario: A GM on /mcp reads what a player said in its next tool result, and reads it once
-    Given a GM on /mcp holds the claim and Harbormouse is claimed
-    When Harbormouse says "the door is open"
+    Given a docks session with a GM and a claimed PC
+    When the player says "the door is open"
     Then the GM's next status result lists that say before its reply, and the result after it lists no say
-    And the GM's event stream carried only the hello when its session ended
+    When the GM's MCP session ends
+    Then the GM's event stream carried only the hello
