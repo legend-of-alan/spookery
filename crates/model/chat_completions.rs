@@ -4,10 +4,15 @@
 use serde_json::{json, Value};
 
 use spookery_agent::model::{self, CompletionError, ToolCall};
-use spookery_agent::TOOLS;
 
-/// The request body: the turn's conversation as `messages`, `model`, `stream` and the GM's tools.
-pub fn render_request(model_id: &str, conversation: &[model::Message]) -> Value {
+/// The request body: the conversation as `messages`, `model`, `stream` and `tools`, and when
+/// `forced_tool_id` is given, a `tool_choice` that makes the model call that tool.
+pub fn render_request(
+    model_id: &str,
+    conversation: &[model::Message],
+    tools: &Value,
+    forced_tool_id: Option<&str>,
+) -> Value {
     let messages: Vec<Value> = conversation
         .iter()
         .map(|message| match message {
@@ -32,16 +37,20 @@ pub fn render_request(model_id: &str, conversation: &[model::Message]) -> Value 
             } => json!({ "role": "tool", "tool_call_id": tool_call_id, "content": content }),
         })
         .collect();
-    json!({
+    let mut body = json!({
         "messages": messages,
         "model": model_id,
         "stream": false,
-        "tools": *TOOLS
-    })
+        "tools": tools
+    });
+    if let Some(tool_id) = forced_tool_id {
+        body["tool_choice"] = json!({ "type": "function", "function": { "name": tool_id } });
+    }
+    body
 }
 
-/// A chat-completions reply as `http_model` reads it for the agent's `Model` call: its tool
-/// calls in order, and the token counts it reported.
+/// A chat-completions reply as `http_model` reads it for a model call: its tool calls in
+/// order, and the token counts it reported.
 #[derive(Debug, PartialEq)]
 pub struct Reply {
     pub tool_calls: Vec<ToolCall>,
@@ -117,11 +126,13 @@ pub fn parse_reply(text: &str) -> Result<Reply, CompletionError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use spookery_agent::TOOLS;
     use spookery_protocol::CLIENT_SCHEMA;
 
     #[test]
-    fn the_tools_are_the_gm_commands_and_end_turn_with_schema_parameters() {
-        let body = render_request("grok-test", &[]);
+    fn the_tools_are_the_gm_commands_and_end_turn_with_schema_parameters_and_none_is_forced() {
+        let body = render_request("grok-test", &[], &TOOLS, None);
+        assert!(body.get("tool_choice").is_none(), "{body}");
         let tools = body["tools"].as_array().unwrap();
         let tool_ids: Vec<&str> = tools
             .iter()
@@ -159,7 +170,7 @@ mod tests {
                 content: "said".into(),
             },
         ];
-        let body = render_request("grok-test", &messages);
+        let body = render_request("grok-test", &messages, &TOOLS, None);
         assert_eq!(
             body["messages"],
             json!([

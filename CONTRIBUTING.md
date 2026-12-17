@@ -34,3 +34,7 @@ Design, style and testing conventions live in these files:
 ## Live AI CI
 
 The `Live AI` workflow runs the live round test (`crates/spook/tests/integration/live_round.rs`) against Ollama on pull requests that touch the model host. It also runs it against xAI weekly and on demand, never on pull requests, with the `XAI_API_KEY` repo secret passed in as `SPOOK_GM_KEY`. Without that secret the xAI job skips with a notice. The xAI model is `grok-4.20-0309-non-reasoning` unless the `SPOOK_XAI_MODEL` repo variable names another.
+
+## Agent evals
+
+The `Agent eval` workflow (`.github/workflows/agent-eval.yml`) plays the same agent eval cases with the `spook` built from two git refs against xAI, and has the judge compare the two. Each ref must be a branch or tag of this repo, and it takes 1 to 5 trials. It runs only when dispatched by hand, never on pull requests, and spends xAI credit through the `XAI_API_KEY` repo secret: each case and trial is two GM trials and two judge calls, plus two variety calls per case with 2 or more judged pairs. Without the secret it skips with a notice. [Agent evals](docs/agent-evals.md) covers running evals locally and adding cases.

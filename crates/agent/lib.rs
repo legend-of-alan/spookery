@@ -6,7 +6,7 @@ pub mod connection;
 mod context;
 pub mod model;
 mod task;
-mod tool;
+pub mod tool;
 mod turn;
 
 use std::fmt;

@@ -25,37 +25,40 @@ const END_TURN: &str = "end_turn";
 /// from the client schema, and end_turn.
 pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     let schema: Value = serde_json::from_str(CLIENT_SCHEMA).expect("client schema");
-    let tool = |tool_id: &str, description: &str, parameters: &Value| {
-        json!({
-            "type": "function",
-            "function": { "name": tool_id, "description": description, "parameters": parameters }
-        })
-    };
     let args = |type_id: &str| &schema["$defs"][type_id];
     let [perceive, say, queue] = HOST_COMMAND_IDS;
     json!([
-        tool(
+        function(
             perceive,
             "See what one actor sees now: where they are, who is there, what they carry and the notes they read. `as` is the actor's id.",
             args("PerceiveArgs"),
         ),
-        tool(
+        function(
             say,
             "Speak to everyone (`to` is `session`), to everyone in one place (`{\"place\": id}`), or to one actor (`{\"actor\": id}`). `as` is an NPC's id to speak as that NPC; without `to`, that NPC's place hears it. No game time passes.",
             args("SayArgs"),
         ),
-        tool(
+        function(
             queue,
             "Queue a verb from the menu for an actor. The host answers queued or refused.",
             args("QueueArgs"),
         ),
-        tool(
+        function(
             END_TURN,
             "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one and answers with the rolls, the text rules showed players, and any refused verbs.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])
 });
+
+/// One chat-completions tool: a function the model may call by `tool_id`, with JSON Schema
+/// `parameters`.
+pub fn function(tool_id: &str, description: &str, parameters: &Value) -> Value {
+    json!({
+        "type": "function",
+        "function": { "name": tool_id, "description": description, "parameters": parameters }
+    })
+}
 
 /// Answers `tool_call`: the host's reply to the command it asks for, or the agent's own
 /// answer when no command goes out.

@@ -13,21 +13,22 @@ Feature: The CLI prints usage
     And stderr is empty
 
     Examples:
-      | command        |
-      | run            |
-      | play           |
-      | gm             |
-      | ai-gm          |
-      | agent-eval     |
-      | agent-eval run |
-      | round          |
-      | status         |
-      | migrate        |
-      | check          |
-      | new            |
-      | fork           |
-      | trace          |
-      | verify         |
+      | command            |
+      | run                |
+      | play               |
+      | gm                 |
+      | ai-gm              |
+      | agent-eval         |
+      | agent-eval run     |
+      | agent-eval compare |
+      | round              |
+      | status             |
+      | migrate            |
+      | check              |
+      | new                |
+      | fork               |
+      | trace              |
+      | verify             |
 
   Scenario Outline: A mistyped or missing command, or a value out of range, is a usage error
     When the operator runs spook with the arguments "<arguments>"

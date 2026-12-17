@@ -2,7 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use spookery_agent::{model, CompletionError, Model, ToolCall};
+use serde_json::Value;
+use spookery_agent::{model, CompletionError, Model, ToolCall, TOOLS};
 use tracing::Instrument;
 
 use crate::chat_completions;
@@ -148,8 +149,18 @@ impl HttpModel {
         Ok(Self { settings, client })
     }
 
-    async fn post_chat_completion(&self, messages: &[model::Message]) -> CallOutcome {
-        let body = chat_completions::render_request(&self.settings.model_id, messages);
+    async fn post_chat_completion(
+        &self,
+        messages: &[model::Message],
+        tools: &Value,
+        forced_tool_id: Option<&str>,
+    ) -> CallOutcome {
+        let body = chat_completions::render_request(
+            &self.settings.model_id,
+            messages,
+            tools,
+            forced_tool_id,
+        );
         let url = format!("{}/chat/completions", self.settings.url);
         let response = match self
             .client
@@ -183,20 +194,27 @@ impl HttpModel {
         }
     }
 
-    async fn call_with_timeout(&self, messages: &[model::Message]) -> CallOutcome {
-        match tokio::time::timeout(MODEL_CALL_TIMEOUT, self.post_chat_completion(messages)).await {
+    async fn call_with_timeout(
+        &self,
+        messages: &[model::Message],
+        tools: &Value,
+        forced_tool_id: Option<&str>,
+    ) -> CallOutcome {
+        let call = self.post_chat_completion(messages, tools, forced_tool_id);
+        match tokio::time::timeout(MODEL_CALL_TIMEOUT, call).await {
             Ok(outcome) => outcome,
             Err(_) => CallOutcome::from_failure(TransportFailure::Timeout, ""),
         }
     }
-}
 
-impl Model for HttpModel {
-    /// Calls the model inside a `chat` span that names the model and, once it answers, the
-    /// reply's token counts.
-    async fn request_tool_calls(
+    /// Calls the model with `tools`, forcing the one whose id is `forced_tool_id` when given, inside a
+    /// `chat` span that names the model and, once it answers, the reply's token counts. A try
+    /// that fails in a way worth retrying is retried once.
+    pub async fn request_with_tools(
         &self,
         messages: &[model::Message],
+        tools: &Value,
+        forced_tool_id: Option<&str>,
     ) -> Result<Vec<ToolCall>, CompletionError> {
         let span = tracing::info_span!(
             "chat",
@@ -210,13 +228,17 @@ impl Model for HttpModel {
         async {
             let start = Instant::now();
             let mut try_count = 1;
-            let mut outcome = self.call_with_timeout(messages).await;
+            let mut outcome = self
+                .call_with_timeout(messages, tools, forced_tool_id)
+                .await;
             if let (true, Err(error)) = (outcome.retry, &outcome.result) {
                 let elapsed_ms = start.elapsed().as_millis();
                 tracing::warn!(%error, elapsed_ms, "model call failed; retrying once");
                 tokio::time::sleep(RETRY_BACKOFF).await;
                 try_count = 2;
-                outcome = self.call_with_timeout(messages).await;
+                outcome = self
+                    .call_with_timeout(messages, tools, forced_tool_id)
+                    .await;
             }
             let elapsed_ms = start.elapsed().as_millis();
             match &outcome.result {
@@ -243,6 +265,16 @@ impl Model for HttpModel {
         }
         .instrument(span.clone())
         .await
+    }
+}
+
+impl Model for HttpModel {
+    /// Calls the model with the GM's tools, none forced.
+    async fn request_tool_calls(
+        &self,
+        messages: &[model::Message],
+    ) -> Result<Vec<ToolCall>, CompletionError> {
+        self.request_with_tools(messages, &TOOLS, None).await
     }
 }
 

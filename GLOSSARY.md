@@ -264,6 +264,10 @@ _Avoid_: GM eval (agent evals cover more than the GM)
 One frozen situation that an **agent eval** runs: a world to start from and what the players say.
 _Avoid_: scenario (a scenario is a feature scenario under `crates/*/tests/features`)
 
+**Judge**:
+The model call, made in both orders, that picks the better of two **trial** transcripts, or two sets of them, on each dimension of the judge prompt. A side wins a dimension only when both orders pick it, and the judge's verdict is `unsure` when they disagree. A pick is one order's choice on one dimension, a verdict is what both orders' picks add up to, and a decision is a pair's or set's verdicts with the two reasons.
+_Avoid_: grader, scorer
+
 **Trial**:
 One pass of one **case**, one of the N repeats an **agent eval** makes of it, from a fresh copy of the case's pack.
 _Avoid_: run, round, turn (each already means something else)

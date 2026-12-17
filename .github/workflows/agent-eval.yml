@@ -1,0 +1,195 @@
+name: Agent eval
+
+# Plays the same agent eval cases with the spook built from each of two refs against xAI, then
+# has the judge compare the two out folders with `spook agent-eval compare`. Token totals are
+# grouped by the top span: eval_case for the GM's calls and eval_judge for the judge's.
+# On demand only, never on pull requests: every case and trial is two GM trials and two
+# judge calls, plus two variety calls per case with 2 or more judged pairs, all on xAI credit.
+# Skips with a notice when the XAI_API_KEY repo secret is not set.
+
+on:
+  workflow_dispatch:
+    inputs:
+      a_ref:
+        description: Side A's git ref
+        default: main
+        type: string
+      b_ref:
+        description: Side B's git ref. Empty means the ref this run was started on.
+        default: ""
+        type: string
+      cases:
+        description: Case folders or globs in side B's checkout, which both sides play, such as crates/agent-eval/cases/yard_*/
+        required: true
+        type: string
+      trials:
+        description: Trials of each case on each side, from 1 to 5
+        default: "1"
+        type: string
+      model:
+        description: The GM and judge model. Empty means the SPOOK_XAI_MODEL repo variable, or the default.
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+# One comparison at a time per dispatching ref. A later dispatch waits, and a third replaces the
+# waiting one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  XAI_DEFAULT_MODEL: grok-4.20-0309-non-reasoning
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check for the XAI_API_KEY secret
+        id: key
+        env:
+          SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
+        run: |
+          if [ -z "$SPOOK_GM_KEY" ]; then
+            echo "::notice title=Agent eval skipped::The XAI_API_KEY repo secret is not set. Add it to run the agent eval."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The refs' code is built and then run with the key, so each must be a branch or tag of this
+      # repo, never a pull request's ref or a commit from a fork.
+      - name: Check the refs and the trial count
+        id: refs
+        if: steps.key.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          A_REF: ${{ inputs.a_ref }}
+          B_REF: ${{ inputs.b_ref }}
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          if ! [[ $TRIALS =~ ^[1-5]$ ]]; then
+            echo "::error title=Agent eval trials::trials is $TRIALS, and it must be a whole number from 1 to 5."
+            exit 1
+          fi
+          for side in a b; do
+            if [ "$side" = a ]; then ref=$A_REF; else ref=${B_REF:-$GITHUB_REF}; fi
+            name=${ref#refs/heads/}
+            name=${name#refs/tags/}
+            full=""
+            if [[ $name =~ ^[A-Za-z0-9._/-]+$ && $name != *..* && $name != refs/* ]]; then
+              if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$name" --silent 2> /dev/null; then
+                full=refs/heads/$name
+              elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$name" --silent 2> /dev/null; then
+                full=refs/tags/$name
+              fi
+            fi
+            if [ -z "$full" ]; then
+              echo "::error title=Agent eval ref::Side $side's ref $ref is not a branch or tag of $GITHUB_REPOSITORY."
+              exit 1
+            fi
+            echo "${side}_ref=$full" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Check out side A
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ steps.refs.outputs.a_ref }}
+          path: a
+          persist-credentials: false
+
+      - name: Check out side B
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ steps.refs.outputs.b_ref }}
+          path: b
+          persist-credentials: false
+
+      - name: Install each side's toolchain
+        if: steps.key.outputs.present == 'true'
+        run: |
+          for side in a b; do
+            (cd "$side" && rustup toolchain install && rustc --version)
+          done
+
+      # Restores only: what a dispatched ref builds never lands in a cache other workflows read.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        if: steps.key.outputs.present == 'true'
+        with:
+          save-if: false
+          workspaces: |
+            a
+            b
+
+      - name: Build both sides
+        if: steps.key.outputs.present == 'true'
+        run: |
+          for side in a b; do
+            (cd "$side" && cargo build -p spook --features agent-eval --locked)
+          done
+
+      - name: Play the cases with each side
+        if: steps.key.outputs.present == 'true'
+        working-directory: b
+        env:
+          SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
+          SPOOK_GM_URL: https://api.x.ai/v1
+          SPOOK_GM_MODEL: ${{ inputs.model || vars.SPOOK_XAI_MODEL || env.XAI_DEFAULT_MODEL }}
+          CASES: ${{ inputs.cases }}
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          for side in a b; do
+            "../$side/target/debug/spook" agent-eval run $CASES --out "runs/$side" --trials "$TRIALS"
+          done
+
+      - name: Compare the two out folders
+        if: steps.key.outputs.present == 'true'
+        working-directory: b
+        shell: bash
+        env:
+          SPOOK_GM_KEY: ${{ secrets.XAI_API_KEY }}
+          SPOOK_GM_URL: https://api.x.ai/v1
+          SPOOK_GM_MODEL: ${{ inputs.model || vars.SPOOK_XAI_MODEL || env.XAI_DEFAULT_MODEL }}
+        run: |
+          target/debug/spook agent-eval compare runs/a runs/b --out comparison.json | tee comparison.txt
+          {
+            echo '```text'
+            cat comparison.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Total tokens
+        if: steps.key.outputs.present == 'true' && always()
+        working-directory: b
+        shell: bash
+        run: |
+          compgen -G 'logs/*.spans.jsonl' > /dev/null || exit 0
+          {
+            echo '```json'
+            cat logs/*.spans.jsonl | jq -s 'map(select(.span.name == "chat"))
+              | group_by(.spans[0].name // "none")
+              | map({
+                  (.[0].spans[0].name // "none"): {
+                    input_tokens: (map(.span["gen_ai.usage.input_tokens"] // 0) | add // 0),
+                    output_tokens: (map(.span["gen_ai.usage.output_tokens"] // 0) | add // 0)
+                  }
+                })
+              | add // {}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the out folders, the comparison and the span files
+        if: steps.key.outputs.present == 'true' && always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-eval
+          path: |
+            b/runs
+            b/comparison.json
+            b/logs/*.spans.jsonl
+          if-no-files-found: ignore
