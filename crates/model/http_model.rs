@@ -141,9 +141,11 @@ impl CallOutcome {
 }
 
 impl HttpModel {
+    /// Builds the model client. It follows no redirect, so its API key reaches only the model endpoint.
     pub fn new(settings: Settings) -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|err| err.to_string())?;
         Ok(Self { settings, client })
