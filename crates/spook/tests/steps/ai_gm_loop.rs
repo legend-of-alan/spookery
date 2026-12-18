@@ -171,7 +171,7 @@ async fn the_host_refuses_the_queue(world: &mut World) {
 }
 
 /// Starts the AI GM, has the player say `text`, and waits until the turn it started is done.
-async fn say_as_player(world: &mut World, text: &str) {
+pub(super) async fn say_as_player(world: &mut World, text: &str) {
     start_ai_gm_once(world).await;
     world.player_text_offset = host::read_player_text_offset(world);
     host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
@@ -313,7 +313,7 @@ fn a_perceive_came_before_any_say(world: &mut World) {
 }
 
 /// The perceive result the model read for `viewer`, on its last call.
-fn read_perceive_result(world: &World, viewer: &str) -> Value {
+pub(super) fn read_perceive_result(world: &World, viewer: &str) -> Value {
     let results = read_last_results(world);
     results
         .iter()

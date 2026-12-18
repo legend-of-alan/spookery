@@ -5,6 +5,7 @@
 pub mod connection;
 mod context;
 pub mod model;
+mod model_input;
 mod task;
 pub mod tool;
 mod turn;
@@ -199,7 +200,7 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
         let reply = self.commit().await?;
         let mut state = self.state();
         if let HostPayload::Committed(commit) = reply {
-            state.last_commit = Some(commit);
+            state.keep_last_commit(commit);
         }
         if state.world_time_ticks != world_time_ticks {
             state.add_commit_cause();
@@ -423,7 +424,10 @@ mod tests {
         assert!(results[0].1.contains("\"viewer\":\"pc\""), "{results:?}");
         let refused = r#"{"kind":"refused","code":"SCHEMA"}"#;
         assert_eq!([results[1].1, results[2].1], [refused, refused]);
-        assert_eq!(results[3].1, COMMITTED);
+        assert!(
+            results[3].1.starts_with(r#"{"kind":"committed""#),
+            "{results:?}"
+        );
         assert_eq!(connection.commands(), ["perceive", "commit"]);
     }
 

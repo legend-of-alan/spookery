@@ -7,8 +7,8 @@ use std::sync::Arc;
 use graph_flow::{Graph, GraphBuilder, Session};
 use tracing::Instrument;
 
-use crate::context::TurnCause;
 use crate::model;
+use crate::model_input::TurnCause;
 use crate::task;
 use crate::{Agent, Connection, Model, ToolCall};
 
