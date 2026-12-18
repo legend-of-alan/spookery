@@ -133,15 +133,25 @@ pub(crate) fn render_completion(calls: &[(&str, &str)]) -> String {
     .to_string()
 }
 
-/// The tool results a model call carried, in order.
-pub(crate) fn read_tool_results(messages: &[model::Message]) -> Vec<String> {
-    messages
-        .iter()
-        .filter_map(|message| match message {
-            model::Message::Tool { content, .. } => Some(content.clone()),
-            _ => None,
-        })
-        .collect()
+/// The tool results a model call carried, in order, each beside the id of the tool it answers.
+pub(crate) fn read_tool_results(messages: &[model::Message]) -> Vec<(String, String)> {
+    let mut tool_ids = Vec::new();
+    let mut results = Vec::new();
+    for message in messages {
+        match message {
+            model::Message::Assistant { tool_calls } => {
+                tool_ids = (tool_calls.iter().rev())
+                    .map(|tool_call| tool_call.tool_id.clone())
+                    .collect();
+            }
+            model::Message::Tool { content, .. } => {
+                let tool_id = tool_ids.pop().expect("a tool call for each result");
+                results.push((tool_id, content.clone()));
+            }
+            _ => {}
+        }
+    }
+    results
 }
 
 /// What the HTTP model stub has seen: each request in order, and how many of their

@@ -7,8 +7,10 @@ use std::sync::LazyLock;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::observation;
 use crate::protocol::{
-    self, HostPayload, ItemStack, MeterView, NoteView, PackSummary, Reason, CLIENT_SCHEMA,
+    self, Audience, ExitView, HostPayload, ItemStack, MeterView, NoteView, PackSummary, Reason,
+    Refusal, Speaker, Speech, CLIENT_SCHEMA,
 };
 use crate::{Agent, Connection, Model, ToolCall};
 
@@ -21,31 +23,38 @@ const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
 /// The tool the agent answers with `commit`.
 const END_TURN: &str = "end_turn";
 
+/// The `queue` arguments the model's tool list offers.
+const QUEUE_ARG_KEYS: [&str; 3] = ["actor", "verb", "target"];
+
 /// The GM's tools as a chat-completions `tools` list: perceive, say and queue with parameters
-/// from the client schema, and end_turn.
+/// from the client schema, `queue` offering only `QUEUE_ARG_KEYS`, and end_turn.
 pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     let schema: Value = serde_json::from_str(CLIENT_SCHEMA).expect("client schema");
     let args = |type_id: &str| &schema["$defs"][type_id];
+    let mut queue_args = args("QueueArgs").clone();
+    (queue_args["properties"].as_object_mut())
+        .expect("queue properties")
+        .retain(|key, _| QUEUE_ARG_KEYS.contains(&key.as_str()));
     let [perceive, say, queue] = HOST_COMMAND_IDS;
     json!([
         function(
             perceive,
-            "See what one actor sees now: where they are, who is there, what they carry and the notes they read. `as` is the actor's id.",
+            "See what one actor sees now. `as` is the actor's id. The result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
             args("PerceiveArgs"),
         ),
         function(
             say,
-            "Speak to everyone (`to` is `session`), to everyone in one place (`{\"place\": id}`), or to one actor (`{\"actor\": id}`). `as` is an NPC's id to speak as that NPC; without `to`, that NPC's place hears it. No game time passes.",
+            "Speak to everyone (`to` is `session`), to everyone in one place (`{\"place\": id}`), or to one actor (`{\"actor\": id}`). `as` is an NPC's id to speak as that NPC; without `to`, that NPC's place hears it. No game time passes. The result's `kind` is `say`, with `from`, `to`, the `recipients` who heard it and the `text`.",
             args("SayArgs"),
         ),
         function(
             queue,
-            "Queue a verb from the menu for an actor. The host answers queued or refused.",
-            args("QueueArgs"),
+            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. The result's `kind` is `queued`, with the `actor` and `verb` queued and the `target` when there is one, or `refused`.",
+            &queue_args,
         ),
         function(
             END_TURN,
-            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one and answers with the rolls, the text rules showed players, and any refused verbs.",
+            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one. The result's `kind` is `committed`. `changed_keys` names what changed in the state, except the act counts. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`, and `dice` shows the faces. `show_effects` are the texts rules showed players, each with its `text` and `recipients`. `refused` lists the verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice`, `show_effects` and `refused` are left out when empty.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])
@@ -78,62 +87,174 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
         (END_TURN, Some(_)) => agent.commit().await?,
         _ => HostPayload::Refused(Reason::Schema.into()),
     };
-    Ok(render_result(&agent.state().pack, payload))
+    Ok(emit_result(&agent.state().pack, payload))
 }
 
-/// One reply as the model reads it in a tool result: the payload as sent, but for a view.
-fn render_result(pack: &PackSummary, payload: HostPayload) -> String {
-    let HostPayload::View(view) = payload else {
-        return serde_json::to_string(&payload).expect("host reply");
+/// One reply as the model reads it in a tool result: a view as `perceive` shows it, the kept
+/// fields of a `say`, `queued` or `committed` reply, a refusal, and any other reply as sent.
+pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
+    let result = match payload {
+        HostPayload::View(view) => return emit_json(&Perceive::new(pack, *view)),
+        HostPayload::Say(speech) => Answer::Say(Say::from(speech)),
+        HostPayload::Queued {
+            actor_id,
+            verb_id,
+            target,
+            ..
+        } => Answer::Queued(observation::QueuedVerb::new(actor_id, verb_id, target)),
+        HostPayload::Committed(commit) => Answer::Committed(observation::Commit::from(commit)),
+        HostPayload::Refused(refusal) => Answer::Refused(refusal),
+        other => return emit_json(&other),
     };
-    let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
-    let cast = std::iter::once(&view.viewer_id)
-        .chain(&view.visible_actors)
-        .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
-        .collect();
-    let npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
-    let result = PerceiveResult {
-        place_body: pack
-            .places
-            .get(&view.position.place_id)
-            .map(cut)
-            .unwrap_or_default(),
-        viewer_id: view.viewer_id,
-        place_id: view.position.place_id,
-        visible_actors: view.visible_actors,
-        notes: npc.then_some(view.notes),
-        meters: view.meters,
-        items: view.items,
-        habits: view.habits,
-        cast,
-    };
-    serde_json::to_string(&result).expect("perceive result")
+    emit_json(&result)
 }
 
-/// A view as `perceive` shows it to the model: who and what is here, an NPC's notes (a
-/// player's view has none), and the prose of the place and of the viewer and everyone it sees,
-/// each cut at the perceive budget.
+/// `value` as the JSON the model reads.
+fn emit_json(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("tool result json")
+}
+
+/// A tool result that answers `say`, `queue` or `end_turn`, or refuses a call, named by its
+/// `kind` as the host's reply is. Sent from the agent to the model.
 #[derive(Serialize)]
-struct PerceiveResult {
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Answer {
+    Say(Say),
+    Queued(observation::QueuedVerb),
+    Committed(observation::Commit),
+    Refused(Refusal),
+}
+
+/// A `say` reply as the model reads it: who spoke, who they addressed, who heard it, and what
+/// they said.
+#[derive(Serialize)]
+struct Say {
+    from: Speaker,
+    to: Audience,
+    #[serde(rename = "recipients")]
+    recipient_ids: Vec<String>,
+    text: String,
+}
+
+impl From<Speech> for Say {
+    fn from(speech: Speech) -> Self {
+        Self {
+            from: speech.from,
+            to: speech.to,
+            recipient_ids: speech.recipient_ids,
+            text: speech.text,
+        }
+    }
+}
+
+/// A view as `perceive` shows it to the model: who and what is here, the exits, what the
+/// viewer carries and wields, what keeps it busy, an NPC's notes (a player's view has none),
+/// and the prose of the place and of the viewer and everyone it sees, each cut at the
+/// perceive budget.
+#[derive(Serialize)]
+struct Perceive {
     #[serde(rename = "viewer")]
     viewer_id: String,
     #[serde(rename = "place")]
     place_id: String,
     visible_actors: Vec<String>,
+    exits: Vec<Exit>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    notes: Option<Vec<NoteView>>,
+    notes: Option<Vec<Note>>,
     meters: Vec<MeterView>,
-    items: Vec<ItemStack>,
+    place_items: Vec<ItemStack>,
+    items_carried: Vec<ItemStack>,
+    #[serde(rename = "wielded_item", skip_serializing_if = "Option::is_none")]
+    wielded_item_id: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    busy: String,
     habits: Vec<String>,
     place_body: String,
     cast: BTreeMap<String, String>,
 }
 
+impl Perceive {
+    /// `view` with the prose `pack` holds for its place and for the actors in it.
+    fn new(pack: &PackSummary, view: protocol::View) -> Self {
+        let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
+        let cast = std::iter::once(&view.viewer_id)
+            .chain(&view.visible_actors)
+            .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
+            .collect();
+        let is_npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
+        let notes = view.notes.into_iter().map(Note::from).collect();
+        Self {
+            place_body: (pack.places.get(&view.position.place_id))
+                .map(cut)
+                .unwrap_or_default(),
+            viewer_id: view.viewer_id,
+            place_id: view.position.place_id,
+            visible_actors: view.visible_actors,
+            exits: view.position.exits.into_iter().map(Exit::from).collect(),
+            notes: is_npc.then_some(notes),
+            meters: view.meters,
+            place_items: view.items,
+            items_carried: view.items_carried,
+            wielded_item_id: view.wielded_item_id,
+            busy: view.busy,
+            habits: view.habits,
+            cast,
+        }
+    }
+}
+
+/// One exit from the viewer's place in a perceive result: the path `travel` takes, its name,
+/// where it goes, and whether it is locked.
+#[derive(Serialize)]
+struct Exit {
+    #[serde(rename = "path")]
+    path_id: String,
+    name: String,
+    #[serde(rename = "place")]
+    place_id: String,
+    place_name: String,
+    locked: bool,
+}
+
+impl From<ExitView> for Exit {
+    fn from(exit: ExitView) -> Self {
+        Self {
+            path_id: exit.path_id,
+            name: exit.name,
+            place_id: exit.place_id,
+            place_name: exit.place_name,
+            locked: exit.locked,
+        }
+    }
+}
+
+/// One note the viewer reads in a perceive result: who it is for, where it lies when it lies
+/// in a place, and its text.
+#[derive(Serialize)]
+struct Note {
+    #[serde(rename = "to")]
+    to_ids: Vec<String>,
+    #[serde(rename = "place", skip_serializing_if = "Option::is_none")]
+    place_id: Option<String>,
+    text: String,
+}
+
+impl From<NoteView> for Note {
+    fn from(note: NoteView) -> Self {
+        Self {
+            to_ids: note.to_ids,
+            place_id: note.place_id,
+            text: note.text,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
-    /// No pack's prose runs past the perceive budget, so no scenario reaches the cut.
     #[test]
     fn a_long_body_is_cut_at_the_budget() {
         let budget = PERCEIVE_BODY_CHARS;
@@ -147,7 +268,7 @@ mod tests {
             "notes": [], "items": [], "habits": []
         }))
         .unwrap();
-        let seen = render_result(&pack, HostPayload::View(Box::new(view)));
+        let seen = emit_result(&pack, HostPayload::View(Box::new(view)));
         for letter in ["Z", "Y"] {
             assert!(seen.contains(&letter.repeat(budget)), "{seen}");
             assert!(!seen.contains(&letter.repeat(budget + 1)), "{seen}");

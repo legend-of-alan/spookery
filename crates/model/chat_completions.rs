@@ -140,9 +140,15 @@ mod tests {
             .collect();
         assert_eq!(tool_ids, ["perceive", "say", "queue", "end_turn"]);
         let schema: Value = serde_json::from_str(CLIENT_SCHEMA).unwrap();
-        for (tool, args) in tools.iter().zip(["PerceiveArgs", "SayArgs", "QueueArgs"]) {
+        for (tool, args) in tools.iter().zip(["PerceiveArgs", "SayArgs"]) {
             assert_eq!(tool["function"]["parameters"], schema["$defs"][args]);
         }
+        let queue = &tools[2]["function"]["parameters"];
+        let queue_args = &schema["$defs"]["QueueArgs"];
+        for (key, property) in queue["properties"].as_object().unwrap() {
+            assert_eq!(property, &queue_args["properties"][key], "{key}");
+        }
+        assert_eq!(queue["required"], queue_args["required"]);
         assert!(!body.to_string().contains("$ref"), "{body}");
         assert_eq!(body["stream"], false);
         assert_eq!(body["model"], "grok-test");

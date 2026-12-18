@@ -3,18 +3,57 @@ Feature: The AI GM plays a turn as a loop
   Scenario: The GM perceives before it acts
     Given a docks session with a claimed PC and the NPC Mira in the shop
     And a scripted model that perceives as Mira, then has Mira say hello, then ends the turn
-    When the player says "evening" in the shop
+    When the player says "evening" to the AI GM
     Then the host saw a perceive as Mira before any say
     And the player saw Mira say hello
-    When the player says "thanks" in the shop
-    Then the model's next call shows Mira's "hello" from npc:mira
+    When the player then says "thanks"
+    Then that observation's tape line "hello" from "npc:mira", heard by "rowan", holds only from, to, recipients and text
 
-  Scenario: An NPC's perceive holds its notes and a player's holds only who is here
+  Scenario: An NPC's perceive holds its notes, and every perceive holds the exits and what lies and is carried there
     Given a docks session with a claimed PC and the NPC Mira in the shop
     And a scripted model that perceives as Mira and as Rowan, then ends the turn
-    When the player says "evening" in the shop
-    Then the perceive as Mira holds the cast's prose and Mira's notes
+    When the player says "evening" to the AI GM
+    Then the perceive as Mira holds the cast's prose and Mira's note "Sweep the floor before closing." to "mira", with no place
     And the perceive as Rowan holds the cast's prose but no notes
+    And the perceive as Rowan holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
+    And the perceive as Rowan holds "lamp_oil 4" lying in the place and carries nothing
+
+  Scenario: The model reads the world time, each queued verb's target and who heard each line, in only the fields it needs, each one explained
+    Given a docks session with Harbormouse claimed beside Briar
+    When the player says "evening" to the AI GM
+    And the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn, noting the world time
+    And the player queues "ask briar" for the AI GM
+    Then that observation holds exactly "actors_present, cause, menu, new_player_lines, queued_verbs, tape_lines, waiting_on, world_time"
+    And that observation shows the world time before the round
+    And that observation's queued verbs hold "harbormouse ask briar"
+    And that observation's tape line "evening" from "player:harbormouse", heard by "harbormouse", holds only from, to, recipients and text
+    And the model's tool results hold exactly these keys:
+      | tool     | keys                                                                                                   |
+      | perceive | cast, exits, habits, items_carried, meters, place, place_body, place_items, viewer, visible_actors     |
+      | say      | from, kind, recipients, text, to                                                                       |
+      | queue    | actor, kind, target, verb                                                                              |
+      | end_turn | changed_keys, dice, kind, rolls, show_effects                                                          |
+    And the end_turn result changes no act count
+    And the system message names each key of that observation
+    And each tool's description names each key of its result
+    And the model's queue parameters are "actor, target, verb"
+
+  Scenario: The GM still reads text a rule showed two rounds ago, which last_commit does not repeat
+    Given a docks session with Harbormouse claimed beside Briar
+    When the player says "evening" to the AI GM
+    And Harbormouse queues "ask briar" for the AI GM and says "wait for me" while the model's turn runs
+    Then that observation's last_commit holds no show_effects
+    And the system message names each key of that observation
+    When the player says "first", then queues "wait", and the round commits
+    And the player says "second", then queues "wait", and the round commits
+    And the player then says "later"
+    Then that observation's tape lines read:
+      | from               | text               | recipients  |
+      | player:harbormouse | evening            | harbormouse |
+      | player:harbormouse | wait for me        | harbormouse |
+      | rules              | Briar steps aside. | harbormouse |
+      | player:harbormouse | first              | harbormouse |
+      | player:harbormouse | second             | harbormouse |
 
   Scenario: The GM recovers after a refusal
     Given a docks session with a claimed PC and the NPC Mira in the shop
@@ -41,17 +80,17 @@ Feature: The AI GM plays a turn as a loop
   Scenario: A quiet session outlasts the graph's task timeout
     Given a docks session with a claimed PC and the AI GM connected
     When the session stays quiet for longer than the graph's task timeout
-    And the player says "evening" in the shop
+    And the player says "evening" to the AI GM
     Then the scripted model is called for that say
     And the AI GM is still connected
 
   Scenario: Every model call carries the pack's gm_notes
     Given a docks session with a claimed PC, the NPC Mira in the shop, and gm_notes "Keep it grim."
     And a scripted model that perceives as Mira, then has Mira say hello, then ends the turn
-    When the player says "evening" in the shop
+    When the player says "evening" to the AI GM
     Then every model call carries the pack's gm_notes "Keep it grim."
 
-  Scenario: The GM reads what its own commit showed once, in the end_turn result
+  Scenario: The GM reads what its own commit showed in the end_turn result, and no last_commit repeats it
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that ends the turn, then says the roll lands
     When the player queues "ask briar" for the AI GM
@@ -90,12 +129,12 @@ Feature: The AI GM plays a turn as a loop
     And Rowan releases the claim
     Then one round is committed
     When the commit starts a narration turn
-    Then that observation's last_commit changes "actor_last_act_round harbormouse"
+    Then that observation's last_commit changes "world_flag passage"
 
   Scenario: With no PC claimed, the NPC verbs the GM queued wait for a player
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that queues Briar's wait and answers with no tool call
-    When the player says "evening" in the shop
+    When the player says "evening" to the AI GM
     And Harbormouse releases the claim
     And Rowan claims and says "hello"
     Then no turn before that observation narrated a commit
