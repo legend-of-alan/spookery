@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use spookery_engine::roll::Report;
-use spookery_engine::round::Output;
-use spookery_engine::{testing, Presence, Reason};
+use spookery_engine::{round, testing, Presence, Reason};
 use spookery_protocol::QueueArgs;
 
 use crate::pack;
@@ -90,7 +89,11 @@ fn build_intents(workload: &Workload, round_number: u32) -> Vec<QueueArgs> {
 
 /// `Err` when the round did not do its shape's work on every intent, or in `disk` mode did not
 /// write its journal line.
-fn check_output(workload: &Workload, round_number: u32, output: &Output) -> Result<(), String> {
+fn check_output(
+    workload: &Workload,
+    round_number: u32,
+    output: &round::Output,
+) -> Result<(), String> {
     let refusal_codes: Vec<Reason> = output
         .reports
         .iter()
