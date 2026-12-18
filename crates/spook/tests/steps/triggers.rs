@@ -649,9 +649,9 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     );
 }
 
-#[when(expr = "a message hidden from wren is written")]
-fn a_message_hidden_from_wren_is_written(world: &mut World) {
-    let pack = copy_pack("docks", "trigger-message");
+#[when(expr = "a rule writes a note to nell only")]
+fn a_rule_writes_a_note_to_nell_only(world: &mut World) {
+    let pack = copy_pack("docks", "trigger-note");
     add_verb(
         &pack,
         "\n  - id: pass_word\n    when:\n      verb: pass_word\n    do:\n      - note:\n          id: note_private\n          to:\n            - nell\n          text: The tide turns at dusk.\n",

@@ -157,22 +157,22 @@ fn stderr_names_the_first_differing_save_line(world: &mut World) {
     assert!(names_a_line, "{}", world.stderr);
 }
 
-#[when(expr = "the round record's presence_players is a string")]
+#[when(expr = "round 1's change line has a string presence_players")]
 fn the_presence_players_is_a_string(world: &mut World) {
     edit_round_1_line(world, |line, _| {
         line["rounds"][0]["presence_players"] = Value::String("no".to_string());
     });
 }
 
-#[when(expr = "the round record gains an unknown key")]
-fn the_round_record_gains_an_unknown_key(world: &mut World) {
+#[when(expr = "round 1's change line gains an unknown key")]
+fn the_change_line_gains_an_unknown_key(world: &mut World) {
     edit_round_1_line(world, |line, _| {
         line["rounds"][0]["surplus"] = Value::Bool(true);
     });
     world.expected_stderr = "surplus".to_string();
 }
 
-#[then(expr = "stderr names the round record and the field presence_players")]
+#[then(expr = "stderr names the change line and the field presence_players")]
 fn stderr_names_the_round_field(world: &mut World) {
     assert!(world.stderr.contains("bundle-"), "{}", world.stderr);
     assert!(

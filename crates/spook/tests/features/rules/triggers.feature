@@ -24,7 +24,7 @@ Feature: Triggers
     Given two rules that set each other's watched flag
     Then spook check warns of a cycle, and a round stops at depth 4 and still commits
 
-  Scenario: A private change shown to the subject does not leak
+  Scenario: spook check accepts a rule that shows an arrival only to its subject
     Given a rule on an arrival shows text to the subject
     When the operator runs spook check
     Then the command exits 0
