@@ -130,7 +130,7 @@ _Avoid_: seat, table
 A hold on a network resource.
 
 **Reconnect window**:
-How long the **host** holds a **claim** after its **connection** drops, so the player can come back with its token.
+How long the **host** holds a **claim** after its **connection** drops, so the player or the GM can come back with its token.
 _Avoid_: grace period
 
 **Role**:

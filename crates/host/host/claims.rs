@@ -109,9 +109,9 @@ pub(super) struct Claim {
 }
 
 impl Claim {
-    fn new(token: String, actor_id: ActorId) -> Self {
+    fn new(actor_id: ActorId) -> Self {
         Self {
-            token,
+            token: uuid::Uuid::new_v4().simple().to_string(),
             actor_id,
             conn_id: None,
             dropped_at: None,
@@ -126,7 +126,7 @@ impl Claim {
     pub(super) fn new_gm(conn_id: ConnId) -> Self {
         Self {
             conn_id: Some(conn_id),
-            ..Self::new(mint_token(), ActorId::from("gm"))
+            ..Self::new(ActorId::from("gm"))
         }
     }
 
@@ -252,7 +252,7 @@ impl Host {
             return Err(Reason::PcTaken);
         }
         let scrollback = self.session.read_player_scrollback(&actor_id)?;
-        let claim = Claim::new(mint_token(), actor_id.clone());
+        let claim = Claim::new(actor_id.clone());
         let claim_reply = build_claim_reply(self.session.world(), &claim, &scrollback, 0);
         let token = claim.token.clone();
         self.claims.pc_claims.push(claim);
@@ -359,11 +359,6 @@ impl Host {
         let status = gm::read_status(&mut self.session, &presence);
         self.reply(conn_id, id, status);
     }
-}
-
-/// A new claim token.
-fn mint_token() -> String {
-    uuid::Uuid::new_v4().simple().to_string()
 }
 
 /// The reply to a claim: the PC, its token, the round and tick of `world`, `scrollback`, and the
