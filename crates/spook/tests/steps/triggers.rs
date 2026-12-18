@@ -649,8 +649,8 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     );
 }
 
-#[when(expr = "a note hidden from wren is written")]
-fn a_note_hidden_from_wren_is_written(world: &mut World) {
+#[when(expr = "a rule writes a note to nell only")]
+fn a_rule_writes_a_note_to_nell_only(world: &mut World) {
     let pack = copy_pack("docks", "trigger-note");
     add_verb(
         &pack,
