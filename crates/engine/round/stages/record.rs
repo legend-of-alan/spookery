@@ -7,7 +7,7 @@ use crate::round;
 use crate::round::stages::advance;
 use crate::round::stages::recipient_filter;
 
-/// What the round showed, its reports taken off the ledger. A live round adds its commit outcome.
+/// What the round showed, its reports taken off the ledger. A live round adds its commit output.
 pub(crate) fn take_output(round: &mut round::Round<'_>) -> round::Output {
     let mut output = round::Output {
         reports: std::mem::take(&mut round.ledger.reports),

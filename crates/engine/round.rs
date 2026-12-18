@@ -39,7 +39,7 @@ pub struct Output {
     pub seen: Vec<ViewerChanges>,
     pub(crate) effects: Vec<Effect>,
     /// Set when this round wrote the journal.
-    pub commit: Option<writer::Outcome>,
+    pub commit: Option<writer::Output>,
 }
 
 impl Output {

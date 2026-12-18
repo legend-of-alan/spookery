@@ -2,10 +2,9 @@ use std::fs;
 use std::path::Path;
 
 use cucumber::{given, then, when};
-use spookery_engine::{self as engine, component, entity};
+use spookery_engine::{self as engine, component, entity, round};
 
 use crate::{build_rowan_presence, resolve_id, World};
-use spookery_engine::round::Output;
 use spookery_engine::testing::{self as support, read_act, read_position_text};
 
 #[given(
@@ -399,7 +398,7 @@ fn wrens_wait_is_refused_budget(world: &mut World) {
 fn walk_rowan(
     pack: &Path,
     next_intents: Vec<spookery_protocol::QueueArgs>,
-) -> (engine::ecs::World<engine::Save>, Output) {
+) -> (engine::ecs::World<engine::Save>, round::Output) {
     let mut intents = vec![build_intent(
         "walk",
         "rowan",
@@ -454,7 +453,7 @@ pub(crate) fn run_queued(
     pack: &Path,
     present_actor_ids: &[&str],
     intents: Vec<spookery_protocol::QueueArgs>,
-) -> (engine::ecs::World<engine::Save>, Output) {
+) -> (engine::ecs::World<engine::Save>, round::Output) {
     let lock = spookery_engine::lock::take(pack).unwrap();
     let mut session =
         spookery_engine::startup::resume(pack, lock).unwrap_or_else(|err| panic!("open: {err}"));
