@@ -264,12 +264,14 @@ fn that_sessions_status_call_is_answered(world: &mut World) {
     assert!(!reply.contains("\"kind\":\"refused\""), "{reply}");
 }
 
-#[when(expr = "the GM over HTTP leaves")]
-async fn the_http_gm_leaves(world: &mut World) {
-    let holder = world
+#[when(expr = "the GM over HTTP releases its claim and leaves")]
+async fn the_http_gm_releases_and_leaves(world: &mut World) {
+    let mut holder = world
         .http_gm
         .take()
         .unwrap_or_else(|| panic!("no GM holds the claim"));
+    let released = call(&mut holder, "release", json!({})).await;
+    assert_not_refused(&released, "release");
     holder.close().await;
 }
 
@@ -653,4 +655,81 @@ fn the_event_stream_carried_only_the_hello(world: &mut World) {
         })
         .collect();
     assert_eq!(kinds, ["\"hello\""], "{gm_text}");
+}
+
+/// The GM connects over `/mcp` to the session's host, keeps the token its hello carried, and
+/// calls `status`, whose `seq` is the last it read.
+#[when(expr = "a GM holds the claim over HTTP and reads the token in its hello")]
+async fn a_gm_holds_the_claim_and_reads_its_token(world: &mut World) {
+    host::claim_gm(world).await;
+    let gm_text = host::drain_gm_text(world);
+    let hello = gm_text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|event| event["params"]["payload"]["kind"] == "hello")
+        .unwrap_or_else(|| panic!("no hello\n{gm_text}"));
+    world.gm_claim_token = hello["params"]["payload"]["token"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no token\n{hello}"))
+        .to_string();
+    let status = host::read_messages(&host::send_gm_tool_call(world, 1, "status", "{}").await);
+    world.gm_last_seq = status
+        .last()
+        .and_then(|reply| reply["seq"].as_u64())
+        .unwrap_or_else(|| panic!("no seq\n{status:?}"));
+}
+
+#[then(expr = "the event stream opens with a hello that carries no token")]
+fn the_event_stream_opens_with_a_hello_and_no_token(world: &mut World) {
+    let event = crate::mcp_client::read_event(&world.event_stream_text);
+    let payload = &event["params"]["payload"];
+    assert_eq!(payload["kind"], "hello", "{}", world.event_stream_text);
+    assert!(
+        payload.get("token").is_none(),
+        "{}",
+        world.event_stream_text
+    );
+}
+
+/// A new MCP session opens its event stream and calls `claim` with the GM's token, after the
+/// last `seq` it read. `last_reply` keeps the call's result.
+#[when(expr = "the GM opens a new MCP session and claims with its token")]
+async fn the_gm_opens_a_new_session_and_claims(world: &mut World) {
+    host::claim_gm(world).await;
+    let args = json!({ "token": world.gm_claim_token, "last_seq": world.gm_last_seq });
+    world.last_reply = host::send_gm_tool_call(world, 2, "claim", &args.to_string()).await;
+}
+
+#[then(expr = "the claim result lists the says {string} and {string}, then status")]
+fn the_claim_result_lists_the_says(world: &mut World, first: String, second: String) {
+    let messages = host::read_messages(&world.last_reply);
+    let read = |message: &Value| {
+        let payload = &message["payload"];
+        let text = payload["text"].as_str().unwrap_or_default();
+        format!("{} {text}", payload["kind"].as_str().unwrap_or_default())
+    };
+    let is_say_or_status =
+        |message: &&Value| matches!(message["payload"]["kind"].as_str(), Some("say" | "status"));
+    let seen: Vec<String> = messages.iter().filter(is_say_or_status).map(read).collect();
+    let status = "status ".to_string();
+    assert_eq!(
+        seen,
+        [format!("say {first}"), format!("say {second}"), status]
+    );
+}
+
+/// The agent's session answers 404 once the host closed its GM connection.
+#[then(expr = "the agent's MCP session is gone")]
+async fn the_agents_session_is_gone(world: &mut World) {
+    let session = find_raw_session(world);
+    wait::until("the agent's MCP session to close", async || {
+        let reply = session.call("status");
+        let status = reply.lines().next().unwrap_or_default();
+        if status.contains(" 404 ") {
+            Ok(())
+        } else {
+            Err(reply)
+        }
+    })
+    .await;
 }

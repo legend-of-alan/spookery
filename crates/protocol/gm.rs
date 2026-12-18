@@ -211,7 +211,7 @@ pub struct PackSummary {
 /// The structured content of an `/mcp` tool result, sent from the host to an MCP GM client:
 /// every message sent this GM since its last call, then every message the call's command sent
 /// it, in order, its reply last.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolResult {
     pub messages: Vec<HostMessage>,
     /// Older messages from between calls were dropped past the host's caps. Left out when none

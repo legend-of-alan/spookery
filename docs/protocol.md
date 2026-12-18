@@ -42,7 +42,7 @@ Every message, the client's and the host's alike, is one JSON object in one WebS
 
 ## Hello
 
-The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. Each is left out when empty. A player's commands are the host's own and then every verb the pack's rules name.
+The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. On a GM connection that takes the GM claim, `token` takes that claim back from a new connection, so treat it as a secret. Each is left out when empty. A player's commands are the host's own and then every verb the pack's rules name.
 
 <!-- example: player-hello -->
 ```json
@@ -51,10 +51,19 @@ The host speaks first, with `version`, the `commands` this connection may send, 
 
 <!-- example: gm-hello -->
 ```json
-{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release"]}}
+{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}
 ```
 
-One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` gets one `refused` with `GM_TAKEN`, and the connection closes.
+One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
+
+A GM connection that closes or is dropped leaves the GM claim held, like a player's claim, for the same reconnect window of five minutes. While it is away, no other GM can take the role, player verbs still wait for `commit`, and no round runs. A GM that connects meanwhile opens with a hello that has no `token`. It holds no claim, so its commands are `NOT_IN_SPEC`, and its `claim` with another token is `UNKNOWN_ID`. The returning GM opens a new connection and sends `claim` with `token` and `last_seq`, the last `seq` it read:
+
+<!-- example: gm-claim-token -->
+```json
+{"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":31}}}
+```
+
+The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets those after `last_seq`, oldest first, then `status` as the reply. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. The next GM to connect after that takes the claim under a new token.
 
 ## Commands
 
@@ -63,6 +72,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | Command | Role | `args` | Reply |
 |---|---|---|---|
 | `claim` | player | `ClaimArgs`: `actor`, or `token` and `last_seq` | `claimed`, then a `view` |
+| `claim` | GM | `TokenClaimArgs`: `token` and `last_seq` | the messages kept after `last_seq`, then `status` |
 | `release` | both | `NoArgs` | `released` |
 | `say` | both | `SayArgs`: `to` and `text`, and for the GM `as` | the sender's own `say` |
 | `look` | player | `NoArgs` | `view` |
@@ -107,7 +117,7 @@ A connection that closes or is dropped leaves its PC held and present, so no oth
 
 A new claim's `claimed` carries `scrollback` instead, the newest 20 lines of speech this PC heard before, oldest first.
 
-A GM's `release` releases the GM claim before its reply. A later command on that connection is `NOT_IN_SPEC`. With no GM claim held, each player verb commits its own round.
+A GM's `release` releases the GM claim before its reply, and its token takes nothing back. A later command on that connection is `NOT_IN_SPEC`. A dropped GM connection holds the GM claim for the reconnect window, as the hello section says. With no GM claim held, each player verb commits its own round.
 
 ### say
 
@@ -502,12 +512,12 @@ The hello comes as a `spook/event` notification whose params are the message:
 
 <!-- example: mcp-event -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release"]}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}}
 ```
 
 An `initialize` opens a session and is never refused, even when the GM role is claimed. POST it with `Accept` listing both `application/json` and `text/event-stream` and with `Content-Type: application/json`. Keep the `mcp-session-id` response header, and send the negotiated `protocolVersion` as `MCP-Protocol-Version` on every later request.
 
-The session's `GET /mcp` event stream claims the GM role, and its first event is the hello. Call a command only after the hello: a session with no event stream holds no claim, so its tool calls are `NOT_IN_SPEC`. Hold that one stream open: the claim is released when it closes, when a DELETE names the session, or on `release`. A GET while the GM role is claimed, or a second GET for a session that already has its stream, is refused on that stream as its only event, and nothing else closes:
+The session's `GET /mcp` event stream opens the session's GM connection, which takes the free GM claim, and its first event is the hello. Call a command only after the hello: a session with no event stream holds no claim, so its tool calls are `NOT_IN_SPEC`. Hold that one stream open. When it closes or a DELETE names the session, the session ends and the GM claim is held for the reconnect window, and `release` releases it at once. Keep the hello's `token`: to come back, open a new session and its event stream, whose hello has no token, and call the `claim` tool with `token` and `last_seq`, the last `seq` the old session read. Its result lists the messages the old session had not read and the `say` and `round` messages kept while it was away, then `status`, and any other session's event stream closes and that session ends. A GET while another session's stream holds the GM claim, or a second GET for a session that already has its stream, is refused on that stream as its only event, and nothing else closes:
 
 <!-- example: mcp-gm-taken -->
 ```json
@@ -608,6 +618,7 @@ The event stream carries the hello or a refused claim, and nothing else. `releas
 - Each connection queues at most 256 messages and 64 KiB for sending. A client that stops reading is dropped like any closed connection, and other connections keep their messages.
 - An `/mcp` GM that makes no call keeps at most 256 messages and 64 KiB for its next result, the oldest dropped, and keeps the GM claim.
 - The reconnect window is five minutes. A claim whose connection stays gone past it is released, and the GM hears a `presence` without it.
+- The GM claim has the same reconnect window. Released after it, the GM claim is free for the next GM, and the host console says `gm claim released`.
 
 ## Errors
 
@@ -616,7 +627,7 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 | Code | What the client should do |
 |---|---|
 | `SESSION_FULL` | Stop. Three PCs are claimed. Try again only after a claim is released. |
-| `GM_TAKEN` | Stop. Another GM holds the GM role. Try again only after it is released. |
+| `GM_TAKEN` | Stop. Another GM connection holds the GM role. Try again only after it is released, or after the reconnect window runs out once it drops. |
 | `PC_TAKEN` | That PC is held. Claim another. |
 | `CHOOSE_PC` | Claim one of the PCs in the hello's `open`. An empty `open` means none is free. |
 | `SCHEMA` | Fix the message: its shape, its command, or its arguments. |

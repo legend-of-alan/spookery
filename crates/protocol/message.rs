@@ -1,6 +1,8 @@
-//! The one envelope every connection sends and receives, its payloads, and the command table.
+//! The one envelope every connection sends and receives, its payloads, the command table, and
+//! the reconnect window.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -12,6 +14,10 @@ use crate::{
 
 /// The wire version the hello announces.
 pub const VERSION: u32 = 15;
+
+/// The reconnect window: how long the host holds a claim after its connection drops, so the
+/// player or the GM can come back with its token.
+pub const RECONNECT_WINDOW: Duration = Duration::from_secs(5 * 60);
 
 /// One message on a connection's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
@@ -65,10 +71,13 @@ impl ClientMessage {
 pub enum HostPayload {
     /// The first message on a connection, and the only one with no `seq`. On a player connection,
     /// `open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`
-    /// each one's name by id.
+    /// each one's name by id. On a GM connection that took the free GM claim, `token` takes
+    /// that claim back after a dropped connection.
     Hello {
         version: u32,
         commands: Vec<String>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        token: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         open: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -198,6 +207,7 @@ pub const COMMANDS: &[Command] = &[
     Command::new("say", Role::Gm),
     Command::new("commit", Role::Gm),
     Command::new("release", Role::Gm),
+    Command::new("claim", Role::Gm),
 ];
 
 /// Whether `kind` is a built-in command for `role`.
@@ -207,8 +217,8 @@ pub fn is_built_in(role: Role, kind: &str) -> bool {
         .any(|command| command.role == role && command.id == kind)
 }
 
-/// `claim` arguments: a free PC, or the token of a claim this player held before and the
-/// last `seq` it read.
+/// A player's `claim` arguments: a free PC, or the token of a claim this player held before
+/// and the last `seq` it read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged, deny_unknown_fields)]
@@ -217,13 +227,20 @@ pub enum ClaimArgs {
         #[serde(rename = "actor")]
         actor_id: String,
     },
-    Token {
-        token: String,
-        /// The last `seq` the player read. A missing `last_seq` means 0, so the reply
-        /// catches up on everything the claim still keeps.
-        #[serde(default)]
-        last_seq: u64,
-    },
+    Token(TokenClaimArgs),
+}
+
+/// `claim` arguments that take back a claim held before: its token and the last `seq` read.
+/// The GM's `claim` takes only these.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct TokenClaimArgs {
+    pub token: String,
+    /// The last `seq` the client read. A missing `last_seq` means 0, so the reply
+    /// catches up on everything the claim still keeps.
+    #[serde(default)]
+    pub last_seq: u64,
 }
 
 /// A pack verb's arguments, sent by a player.
@@ -324,10 +341,10 @@ mod tests {
             actor_id: "rowan".into(),
         };
         assert_eq!(read(r#"{"actor":"rowan"}"#).unwrap(), actor);
-        let token = ClaimArgs::Token {
+        let token = ClaimArgs::Token(TokenClaimArgs {
             token: "t1".into(),
             last_seq: 4,
-        };
+        });
         assert_eq!(read(r#"{"token":"t1","last_seq":4}"#).unwrap(), token);
         assert!(read(r#"{"actor":"rowan","token":"t1"}"#).is_err());
         assert!(read(r#"{"actor":"rowan","last_seq":4}"#).is_err());
@@ -370,6 +387,7 @@ mod tests {
             payload: HostPayload::Hello {
                 version: VERSION,
                 commands: vec!["claim".into()],
+                token: String::new(),
                 open: vec!["rowan".into()],
                 taken: vec!["wren".into()],
                 pc_names: BTreeMap::new(),

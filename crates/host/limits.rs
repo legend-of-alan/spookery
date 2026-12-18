@@ -31,10 +31,6 @@ pub(super) const PLAYER_CAP: usize = 3;
 /// `is_missed_truncated`.
 pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 
-/// The reconnect window: how long the host holds a claim after its connection drops, so the
-/// player can come back with its token.
-pub(super) const RECONNECT_WINDOW: Duration = Duration::from_secs(5 * 60);
-
 /// Bytes queued toward one socket before that socket is dropped, and the most an `/mcp` GM keeps
 /// between its tool calls, though its newest message is always kept.
 /// A 256-message queue of long speech fills the tape before a large TCP

@@ -64,9 +64,10 @@ fn build_http_config() -> StreamableHttpServerConfig {
     config
 }
 
-/// rmcp's local sessions. A session's `GET /mcp` event stream claims the GM role, and
-/// closing the session answers only after the host has freed it. A session ends on
-/// DELETE or when the GM's event stream closes, never on rmcp's keep-alive timeout.
+/// rmcp's local sessions. A session's `GET /mcp` event stream opens its GM connection, which
+/// takes the GM claim when it is free, and closing the session answers only after the host has
+/// let go of that connection. A session ends on DELETE or when the GM's event stream closes,
+/// never on rmcp's keep-alive timeout.
 struct GmSessions {
     inner: LocalSessionManager,
     tx: Sender<Request>,
@@ -94,12 +95,13 @@ impl GmSessions {
 }
 
 /// The GM's event stream: the GM's hello, as one `spook/event` notification over SSE. Every
-/// later message waits for the GM's next tool result. It owns the GM claim, so when it is
-/// dropped the session is closed. A refused stream carries only its refusal and owns nothing.
+/// later message waits for the GM's next tool result. It owns its session's GM connection, so
+/// when it is dropped the session is closed. A refused stream carries only its refusal and owns
+/// nothing.
 struct EventStream {
     messages_rx: MessageReceiver,
-    /// The session whose GM claim this stream holds, if it holds one.
-    gm_claim: Option<(SessionId, UnboundedSender<SessionId>)>,
+    /// The session whose GM connection this stream opened, if it opened one.
+    mcp_session: Option<(SessionId, UnboundedSender<SessionId>)>,
 }
 
 impl Stream for EventStream {
@@ -119,7 +121,7 @@ impl Stream for EventStream {
 
 impl Drop for EventStream {
     fn drop(&mut self) {
-        if let Some((id, close_tx)) = self.gm_claim.take() {
+        if let Some((id, close_tx)) = self.mcp_session.take() {
             let _ = close_tx.send(id);
         }
     }
@@ -153,7 +155,7 @@ impl SessionManager for GmSessions {
         self.inner.has_session(id).await
     }
 
-    /// Frees the session's GM claim. A second call for the same id frees nothing.
+    /// Lets go of the session's GM connection. A second call for the same id lets go of nothing.
     async fn close_session(&self, id: &SessionId) -> Result<(), Self::Error> {
         let conn_id = self
             .conn_ids
@@ -183,8 +185,8 @@ impl SessionManager for GmSessions {
         self.inner.accept_message(id, message).await
     }
 
-    /// Claims the GM role for the session. A refused claim is a stream of one refusal, and
-    /// it closes nothing. A DELETE for the session releases the claim after it opens.
+    /// Opens the session's GM connection. A refused one is a stream of one refusal, and it
+    /// closes nothing. A DELETE for the session closes the connection after it opens.
     async fn create_standalone_stream(
         &self,
         id: &SessionId,
@@ -213,14 +215,14 @@ impl SessionManager for GmSessions {
         {
             Ok(()) => Ok(EventStream {
                 messages_rx,
-                gm_claim: Some((id.clone(), self.close_tx.clone())),
+                mcp_session: Some((id.clone(), self.close_tx.clone())),
             }),
             Err(refused) => {
                 let (refusal_tx, messages_rx) = connection::open_queue();
                 refusal_tx.send(refused.to_text().into_bytes());
                 Ok(EventStream {
                     messages_rx,
-                    gm_claim: None,
+                    mcp_session: None,
                 })
             }
         }
@@ -330,7 +332,7 @@ fn list_gm_tools() -> Vec<Tool> {
         .collect()
 }
 
-const GM_NOTES: &str = "The result lists every message sent this GM since its last call, then every message the command sent it, its reply last. is_missed_truncated says older messages from between calls were dropped. status reads them without doing anything else. Player verbs stay queued until commit. say does not tick. The GET /mcp event stream holds the GM claim and carries only its hello.";
+const GM_NOTES: &str = "The result lists every message sent this GM since its last call, then every message the command sent it, its reply last. is_missed_truncated says older messages from between calls were dropped. status reads them without doing anything else. Player verbs stay queued until commit. say does not tick. The GET /mcp event stream takes the GM claim when it is free and carries only its hello, whose token takes the claim back within five minutes after the stream drops: call claim with token and last_seq on a new session.";
 
 #[cfg(test)]
 mod tests {
@@ -572,14 +574,14 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_gm_that_hangs_up_releases_the_claim() {
+    async fn a_gm_that_drops_the_stream_tells_the_host() {
         let (port, mut closed_seen, let_go) = bind_endpoint().await;
         let (_session, _version, events) = connect_gm(port).await;
 
         drop(events);
         assert!(
             closed_seen.recv().await.is_some(),
-            "the claim was never released"
+            "the host never heard the stream close"
         );
         let_go
             .send(())

@@ -1,6 +1,7 @@
 //! How the host sends: every message but a hello takes the next `seq` from the host's one
-//! counter, a PC's claim keeps a copy for a reconnect, and the message goes to its connection,
-//! to the MCP tool call's result, or to an MCP GM's next tool result.
+//! counter, a PC's claim keeps a copy for a reconnect, the GM claim keeps a `say` or `round`
+//! while its connection is gone, and the message goes to its connection, to the MCP tool call's
+//! result, or to an MCP GM's next tool result.
 
 use std::io::Write;
 
@@ -8,7 +9,6 @@ use spookery_engine::{tape, ActorId};
 
 use super::Host;
 use crate::connection::ConnId;
-use crate::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES};
 use crate::message_payload;
 use crate::protocol::{HostMessage, HostPayload};
 
@@ -42,12 +42,10 @@ impl Host {
             })
             .map(|claim| (claim.actor_id.clone(), claim.conn_id))
             .collect();
-        if let Some(gm_conn_id) = self.claims.gm_conn_id {
+        if self.claims.gm_claim.is_some() {
             let payload = HostPayload::Say(message_payload::build_speech(speech, true));
-            self.send(
-                gm_conn_id,
-                stamp_message(seq, reply_to(gm_conn_id), payload),
-            );
+            let gm_reply_to = self.claims.gm_conn_id().and_then(reply_to);
+            self.send_to_gm(stamp_message(seq, gm_reply_to, payload));
         }
         for (actor_id, conn_id) in recipients {
             let payload = HostPayload::Say(message_payload::build_speech(speech, false));
@@ -58,7 +56,7 @@ impl Host {
 
     /// Tells the GM who is present now, and the host.
     pub(super) fn announce_presence(&mut self) {
-        if let Some(gm_conn_id) = self.claims.gm_conn_id {
+        if self.claims.gm_claim.is_some() {
             let seq = self.next_seq();
             let payload = HostPayload::Presence {
                 actors_present: self
@@ -69,7 +67,7 @@ impl Host {
                     .map(String::from)
                     .collect(),
             };
-            self.send(gm_conn_id, stamp_message(seq, None, payload));
+            self.send_to_gm(stamp_message(seq, None, payload));
         }
         self.write_digest(&[]);
     }
@@ -90,7 +88,7 @@ impl Host {
         let message = stamp_message(seq, id, payload);
         match self
             .claims
-            .get_claim(conn_id)
+            .get_pc_claim(conn_id)
             .map(|claim| claim.actor_id.clone())
         {
             Some(actor_id) => self.send_to_pc(&actor_id, message),
@@ -121,41 +119,42 @@ impl Host {
         }
     }
 
+    /// Sends the message to the GM claim's connection. While that connection is gone, the
+    /// claim keeps a `say` or a `round` for the GM's return.
+    pub(super) fn send_to_gm(&mut self, message: HostMessage) {
+        let Some(claim) = self.claims.gm_claim.as_mut() else {
+            return;
+        };
+        match claim.conn_id {
+            Some(conn_id) => self.send(conn_id, message),
+            None if matches!(
+                message.payload,
+                HostPayload::Say(_) | HostPayload::Round { .. }
+            ) =>
+            {
+                claim.keep(&message);
+            }
+            None => {}
+        }
+    }
+
     /// A message to an MCP tool call's connection goes in that call's result, and one to an MCP
-    /// GM between its calls waits for its next result, which keeps the newest
-    /// `MISSED_MESSAGE_CAP` and drops the oldest while more than one totals over
-    /// `OUTBOUND_CAP_BYTES`. A full or closed queue drops that connection. The host does not wait.
+    /// GM between its calls waits on the GM claim for its next result. A full or closed queue
+    /// drops that connection. The host does not wait.
     pub(super) fn send(&mut self, conn_id: ConnId, message: HostMessage) {
-        if let Some((_, messages)) = self
+        if let Some((_, tool_result)) = self
             .tool_call
             .as_mut()
             .filter(|(tool_call_conn_id, _)| *tool_call_conn_id == conn_id)
         {
-            return messages.push(message);
+            return tool_result.messages.push(message);
         }
-        if let Some(messages) = self
-            .messages_between_calls
-            .as_mut()
-            .filter(|_| self.claims.gm_conn_id == Some(conn_id))
+        let is_mcp =
+            (self.claims.get_connection(conn_id)).is_some_and(|connection| connection.is_mcp);
+        if let Some(claim) =
+            (self.claims.gm_claim.as_mut()).filter(|claim| is_mcp && claim.conn_id == Some(conn_id))
         {
-            messages.push(message);
-            let message_bytes: Vec<usize> = messages
-                .iter()
-                .map(|message| message.to_text().len())
-                .collect();
-            let mut total_bytes: usize = message_bytes.iter().sum();
-            let mut dropped_count = 0;
-            while messages.len() - dropped_count > MISSED_MESSAGE_CAP
-                || (messages.len() - dropped_count > 1 && total_bytes > OUTBOUND_CAP_BYTES)
-            {
-                total_bytes -= message_bytes[dropped_count];
-                dropped_count += 1;
-            }
-            messages.drain(..dropped_count);
-            if dropped_count > 0 {
-                self.is_between_calls_truncated = true;
-            }
-            return;
+            return claim.keep_between_calls(message);
         }
         let bytes = message.to_text().into_bytes();
         if self

@@ -540,6 +540,7 @@ fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
             let hello = HostPayload::Hello {
                 version: VERSION,
                 commands: vec!["claim".into(), "release".into(), "wait".into()],
+                token: String::new(),
                 open: vec!["rowan".into()],
                 taken: Vec::new(),
                 pc_names: Default::default(),

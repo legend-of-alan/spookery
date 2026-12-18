@@ -12,6 +12,10 @@ pub struct World {
     pub refusals: String,
     /// The token a player's claim got back.
     pub claim_token: String,
+    /// The token the GM's hello carried.
+    pub gm_claim_token: String,
+    /// The `seq` of the last message the GM read before its connection dropped.
+    pub gm_last_seq: u64,
     /// The raw wire text a player connection or a GM tool call got last: a reply, a hello, or
     /// the messages a wait read.
     pub last_reply: String,
@@ -134,6 +138,8 @@ pub struct World {
     pub model: scripted_gm::ScriptedModel,
     /// The AI GM once it connects, run in this process.
     pub ai_gm: Option<scripted_gm::AiGm>,
+    /// The proxy the AI GM connects through, when a step can drop its connections.
+    pub ai_gm_proxy: Option<scripted_gm::DroppingProxy>,
     /// World time before a scenario's player acts.
     pub world_time_before_ticks: u64,
     /// The world times of the rounds a scenario's player heard.

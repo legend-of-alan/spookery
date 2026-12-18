@@ -44,6 +44,8 @@ pub struct Host {
     pub ws_gm: Option<Connection>,
     /// A player connection a step opened and did not claim with.
     pub unclaimed: Option<Connection>,
+    /// A second GM connection on `/gm`, which opened while another held the GM claim or after.
+    pub other_gm: Option<Box<Connection>>,
     /// The GM client that called `release` and has not been dropped.
     pub(crate) closed_gm: Option<GmClient>,
     /// Set when `call_status` opened a GM only to read claims.
@@ -87,6 +89,7 @@ fn attach<'w>(
         gm: None,
         ws_gm: None,
         unclaimed: None,
+        other_gm: None,
         closed_gm: None,
         gm_probe: false,
         mcp_port: mcp_addr.port(),
