@@ -95,15 +95,15 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
 pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
         HostPayload::View(view) => return emit_json(&Perceive::new(pack, *view)),
-        HostPayload::Say(speech) => Answer::Say(Say::from(speech)),
+        HostPayload::Say(speech) => Reply::Say(Say::from(speech)),
         HostPayload::Queued {
             actor_id,
             verb_id,
             target,
             ..
-        } => Answer::Queued(observation::QueuedVerb::new(actor_id, verb_id, target)),
-        HostPayload::Committed(commit) => Answer::Committed(observation::Commit::from(commit)),
-        HostPayload::Refused(refusal) => Answer::Refused(refusal),
+        } => Reply::Queued(observation::QueuedVerb::new(actor_id, verb_id, target)),
+        HostPayload::Committed(commit) => Reply::Committed(observation::Commit::from(commit)),
+        HostPayload::Refused(refusal) => Reply::Refused(refusal),
         other => return emit_json(&other),
     };
     emit_json(&result)
@@ -118,7 +118,7 @@ fn emit_json(value: &impl Serialize) -> String {
 /// `kind` as the host's reply is. Sent from the agent to the model.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum Answer {
+enum Reply {
     Say(Say),
     Queued(observation::QueuedVerb),
     Committed(observation::Commit),
