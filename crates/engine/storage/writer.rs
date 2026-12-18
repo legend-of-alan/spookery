@@ -20,7 +20,7 @@ use crate::storage::retention;
 use crate::storage::save;
 use crate::Reason;
 
-pub struct Outcome {
+pub struct Output {
     pub state_rev: u64,
     /// The bundle the round's line went to. `None` while its line is still pending.
     pub journal_path: Option<String>,
@@ -46,7 +46,7 @@ pub(crate) fn commit_round(
     pending: &mut line::Pending,
     trim_after: Option<NonZeroU64>,
     write_guard: &WriteGuard,
-) -> Result<Outcome, Reason> {
+) -> Result<Output, Reason> {
     let started = std::time::Instant::now();
     pending.push(world, round)?;
     let due = is_checkpoint_due(defs.checkpoint_every, world.round_index);
@@ -66,7 +66,7 @@ pub(crate) fn commit_round(
         elapsed_ms = started.elapsed().as_millis(),
         "round committed"
     );
-    Ok(Outcome {
+    Ok(Output {
         state_rev: world.state_rev,
         journal_path,
         round_index: world.round_index,

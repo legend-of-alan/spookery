@@ -400,7 +400,7 @@ pub fn commit_empty_round(pack: &Path) {
 pub fn commit_round(session: &mut crate::session::Session, round_index: u64) {
     let committed = session.commit_round(&Presence::default()).unwrap();
     assert_eq!(
-        committed.commit.map(|outcome| outcome.round_index),
+        committed.commit.map(|output| output.round_index),
         Some(round_index)
     );
 }
