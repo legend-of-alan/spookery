@@ -5,7 +5,7 @@
 pub mod connection;
 mod context;
 pub mod model;
-mod model_input;
+mod observation;
 mod task;
 pub mod tool;
 mod turn;

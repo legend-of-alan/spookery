@@ -8,7 +8,7 @@ use graph_flow::{Graph, GraphBuilder, Session};
 use tracing::Instrument;
 
 use crate::model;
-use crate::model_input;
+use crate::observation;
 use crate::task;
 use crate::{Agent, Connection, Model, ToolCall};
 
@@ -80,7 +80,7 @@ pub(crate) async fn run<M: Model, Conn: Connection>(
     graph: &Graph,
     agent: &Agent<M, Conn>,
     turn: Turn,
-    cause: model_input::TurnCause,
+    cause: observation::TurnCause,
 ) -> graph_flow::Result<()> {
     let span = tracing::info_span!(
         "gm_turn",

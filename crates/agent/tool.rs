@@ -1,13 +1,21 @@
 //! The GM's tools: what the model may call, how the agent answers each call, and the result
 //! the model reads back.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::model_input;
-use crate::protocol::{HostPayload, Reason, CLIENT_SCHEMA};
+use crate::observation;
+use crate::protocol::{
+    self, Audience, ExitView, HostPayload, ItemStack, MeterView, NoteView, PackSummary, Reason,
+    Refusal, Speaker, Speech, CLIENT_SCHEMA,
+};
 use crate::{Agent, Connection, Model, ToolCall};
+
+/// How much of a place's or a cast member's prose a perceive result keeps, in characters.
+const PERCEIVE_BODY_CHARS: usize = 800;
 
 /// The ids of the tools that each send the host command of the same id.
 const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
@@ -79,5 +87,191 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
         (END_TURN, Some(_)) => agent.commit().await?,
         _ => HostPayload::Refused(Reason::Schema.into()),
     };
-    Ok(model_input::emit_tool_result(&agent.state().pack, payload))
+    Ok(emit_result(&agent.state().pack, payload))
+}
+
+/// One reply as the model reads it in a tool result: a view as `perceive` shows it, the kept
+/// fields of a `say`, `queued` or `committed` reply, a refusal, and any other reply as sent.
+pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
+    let result = match payload {
+        HostPayload::View(view) => return emit_json(&Perceive::new(pack, *view)),
+        HostPayload::Say(speech) => Answer::Say(Say::from(speech)),
+        HostPayload::Queued {
+            actor_id,
+            verb_id,
+            target,
+            ..
+        } => Answer::Queued(observation::QueuedVerb::new(actor_id, verb_id, target)),
+        HostPayload::Committed(commit) => Answer::Committed(observation::Commit::from(commit)),
+        HostPayload::Refused(refusal) => Answer::Refused(refusal),
+        other => return emit_json(&other),
+    };
+    emit_json(&result)
+}
+
+/// `value` as the JSON the model reads.
+fn emit_json(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("tool result json")
+}
+
+/// A tool result that answers `say`, `queue` or `end_turn`, or refuses a call, named by its
+/// `kind` as the host's reply is. Sent from the agent to the model.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Answer {
+    Say(Say),
+    Queued(observation::QueuedVerb),
+    Committed(observation::Commit),
+    Refused(Refusal),
+}
+
+/// A `say` reply as the model reads it: who spoke, who they addressed, who heard it, and what
+/// they said.
+#[derive(Serialize)]
+struct Say {
+    from: Speaker,
+    to: Audience,
+    #[serde(rename = "recipients")]
+    recipient_ids: Vec<String>,
+    text: String,
+}
+
+impl From<Speech> for Say {
+    fn from(speech: Speech) -> Self {
+        Self {
+            from: speech.from,
+            to: speech.to,
+            recipient_ids: speech.recipient_ids,
+            text: speech.text,
+        }
+    }
+}
+
+/// A view as `perceive` shows it to the model: who and what is here, the exits, what the
+/// viewer carries and wields, what keeps it busy, an NPC's notes (a player's view has none),
+/// and the prose of the place and of the viewer and everyone it sees, each cut at the
+/// perceive budget.
+#[derive(Serialize)]
+struct Perceive {
+    #[serde(rename = "viewer")]
+    viewer_id: String,
+    #[serde(rename = "place")]
+    place_id: String,
+    visible_actors: Vec<String>,
+    exits: Vec<Exit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notes: Option<Vec<Note>>,
+    meters: Vec<MeterView>,
+    place_items: Vec<ItemStack>,
+    items_carried: Vec<ItemStack>,
+    #[serde(rename = "wielded_item", skip_serializing_if = "Option::is_none")]
+    wielded_item_id: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    busy: String,
+    habits: Vec<String>,
+    place_body: String,
+    cast: BTreeMap<String, String>,
+}
+
+impl Perceive {
+    /// `view` with the prose `pack` holds for its place and for the actors in it.
+    fn new(pack: &PackSummary, view: protocol::View) -> Self {
+        let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
+        let cast = std::iter::once(&view.viewer_id)
+            .chain(&view.visible_actors)
+            .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
+            .collect();
+        let is_npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
+        let notes = view.notes.into_iter().map(Note::from).collect();
+        Self {
+            place_body: (pack.places.get(&view.position.place_id))
+                .map(cut)
+                .unwrap_or_default(),
+            viewer_id: view.viewer_id,
+            place_id: view.position.place_id,
+            visible_actors: view.visible_actors,
+            exits: view.position.exits.into_iter().map(Exit::from).collect(),
+            notes: is_npc.then_some(notes),
+            meters: view.meters,
+            place_items: view.items,
+            items_carried: view.items_carried,
+            wielded_item_id: view.wielded_item_id,
+            busy: view.busy,
+            habits: view.habits,
+            cast,
+        }
+    }
+}
+
+/// One exit from the viewer's place in a perceive result: the path `travel` takes, its name,
+/// where it goes, and whether it is locked.
+#[derive(Serialize)]
+struct Exit {
+    #[serde(rename = "path")]
+    path_id: String,
+    name: String,
+    #[serde(rename = "place")]
+    place_id: String,
+    place_name: String,
+    locked: bool,
+}
+
+impl From<ExitView> for Exit {
+    fn from(exit: ExitView) -> Self {
+        Self {
+            path_id: exit.path_id,
+            name: exit.name,
+            place_id: exit.place_id,
+            place_name: exit.place_name,
+            locked: exit.locked,
+        }
+    }
+}
+
+/// One note the viewer reads in a perceive result: who it is for, where it lies when it lies
+/// in a place, and its text.
+#[derive(Serialize)]
+struct Note {
+    #[serde(rename = "to")]
+    to_ids: Vec<String>,
+    #[serde(rename = "place", skip_serializing_if = "Option::is_none")]
+    place_id: Option<String>,
+    text: String,
+}
+
+impl From<NoteView> for Note {
+    fn from(note: NoteView) -> Self {
+        Self {
+            to_ids: note.to_ids,
+            place_id: note.place_id,
+            text: note.text,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_long_body_is_cut_at_the_budget() {
+        let budget = PERCEIVE_BODY_CHARS;
+        let pack = PackSummary {
+            places: BTreeMap::from([("docks_shop".into(), "Y".repeat(budget + 1))]),
+            cast: BTreeMap::from([("aldric".into(), "Z".repeat(budget + 1))]),
+            ..PackSummary::default()
+        };
+        let view = serde_json::from_value(json!({
+            "viewer": "mira", "position": {"place": "docks_shop", "name": "Docks Shop"}, "visible_actors": ["aldric", "mira"],
+            "notes": [], "items": [], "habits": []
+        }))
+        .unwrap();
+        let seen = emit_result(&pack, HostPayload::View(Box::new(view)));
+        for letter in ["Z", "Y"] {
+            assert!(seen.contains(&letter.repeat(budget)), "{seen}");
+            assert!(!seen.contains(&letter.repeat(budget + 1)), "{seen}");
+        }
+    }
 }
