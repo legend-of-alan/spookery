@@ -36,7 +36,7 @@ pub async fn run(
         state: Mutex::new(ConnectionState {
             connection,
             last_seq: 0,
-            is_reply_awaited: false,
+            awaited_reply_id: None,
             unread_messages: VecDeque::new(),
         }),
     };
@@ -56,8 +56,8 @@ struct ConnectionState {
     connection: ws::Connection,
     /// The `seq` of the last message handed to the agent.
     last_seq: u64,
-    /// A command was sent and its reply not yet handed to the agent.
-    is_reply_awaited: bool,
+    /// The id of the command sent last, until its reply is handed to the agent.
+    awaited_reply_id: Option<String>,
     /// The messages the claim by token caught up on, its `status` reply last, not yet handed
     /// to the agent.
     unread_messages: VecDeque<HostMessage>,
@@ -67,8 +67,8 @@ impl ConnectionState {
     /// Hands `message` to the agent, noting its `seq` and whether it answers the command sent.
     fn hand_over(&mut self, message: HostMessage) -> HostMessage {
         self.last_seq = message.seq.unwrap_or(self.last_seq);
-        if message.reply_to.is_some() {
-            self.is_reply_awaited = false;
+        if message.reply_to.is_some() && message.reply_to == self.awaited_reply_id {
+            self.awaited_reply_id = None;
         }
         message
     }
@@ -77,7 +77,7 @@ impl ConnectionState {
 impl spookery_agent::Connection for GmConnection {
     async fn send(&self, message: ClientMessage) -> Result<(), connection::Error> {
         let mut state = self.state.lock().await;
-        state.is_reply_awaited = true;
+        state.awaited_reply_id = message.id.clone();
         state
             .connection
             .send_message(&message)
@@ -97,7 +97,7 @@ impl spookery_agent::Connection for GmConnection {
             match state.connection.recv().await {
                 Some(Ok(message)) => return Some(Ok(state.hand_over(message))),
                 Some(Err(ws::Error::Io(_))) | None
-                    if !state.is_reply_awaited && !self.claim_token.is_empty() =>
+                    if state.awaited_reply_id.is_none() && !self.claim_token.is_empty() =>
                 {
                     let claimed = ws::Connection::claim_gm_by_token(
                         self.addr,

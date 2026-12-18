@@ -86,14 +86,14 @@ impl Connection {
             })
     }
 
-    /// Opens `/gm` again at `addr` and takes the GM claim back with its `token`, after the last
+    /// Opens `/gm` again at `addr` and takes the GM claim back with its `claim_token`, after the last
     /// `seq` the GM read. While the host refuses `GM_TAKEN`, because it has not yet seen the
     /// old connection drop, it opens again until `RECONNECT_WINDOW` has passed. Returns the
     /// connection and every message up to the claim's `status` reply, that reply last, all within
     /// `CONNECTION_TIMEOUT` of the open. A refused claim is `Error::Refused`.
     pub async fn claim_gm_by_token(
         addr: SocketAddr,
-        token: &str,
+        claim_token: &str,
         last_seq: u64,
     ) -> Result<(Self, Vec<HostMessage>), Error> {
         let started = tokio::time::Instant::now();
@@ -108,7 +108,7 @@ impl Connection {
                 opened => break opened?.0,
             }
         };
-        let args = serde_json::json!({ "token": token, "last_seq": last_seq });
+        let args = serde_json::json!({ "token": claim_token, "last_seq": last_seq });
         let id = connection.send("claim", args).await?;
         let claiming = async {
             let mut messages = Vec::new();

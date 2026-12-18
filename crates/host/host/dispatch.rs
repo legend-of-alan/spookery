@@ -56,7 +56,7 @@ impl Host {
 
     /// Tells the GM who is present now, and the host.
     pub(super) fn announce_presence(&mut self) {
-        if self.claims.gm_claim.is_some() {
+        if self.claims.gm_conn_id().is_some() {
             let seq = self.next_seq();
             let payload = HostPayload::Presence {
                 actors_present: self
