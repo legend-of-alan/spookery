@@ -1,4 +1,5 @@
-//! The human GM: typed lines go out as commands, and each message comes back as text.
+//! The human GM: typed lines go out as commands, and each message comes back as text. A dropped
+//! connection opens again and takes the GM claim back by its token.
 
 use std::io::{self, Write};
 use std::net::SocketAddr;
@@ -33,7 +34,8 @@ Commands:
       Show these commands.
 A command the host does not list, or arguments it cannot read, is not sent.";
 
-/// Runs the human GM client on `/gm` at `addr` until the GM claim is released or the host closes it.
+/// Runs the human GM client on `/gm` at `addr` until the GM claim is released, or its
+/// connection drops and the claim cannot be taken back by its token.
 pub async fn run(addr: SocketAddr, raw: bool) -> Result<(), Error> {
     let (mut connection, hello) = match ws::Connection::open(addr, "gm").await {
         Err(ws::Error::Refused(refusal)) => {
@@ -44,10 +46,13 @@ pub async fn run(addr: SocketAddr, raw: bool) -> Result<(), Error> {
     if raw {
         print_line(&hello.to_text());
     }
-    let commands = match hello.payload {
-        HostPayload::Hello { commands, .. } => commands,
-        _ => Vec::new(),
+    let (commands, claim_token) = match hello.payload {
+        HostPayload::Hello {
+            commands, token, ..
+        } => (commands, token),
+        _ => (Vec::new(), String::new()),
     };
+    let mut last_seq = 0;
     print_line(HELP);
     let mut input = crate::spawn_stdin_reader();
     let ctrl_c = tokio::signal::ctrl_c();
@@ -56,13 +61,28 @@ pub async fn run(addr: SocketAddr, raw: bool) -> Result<(), Error> {
         tokio::select! {
             message = connection.recv() => match message {
                 Some(Ok(message)) => {
+                    last_seq = message.seq.unwrap_or(last_seq);
                     if show(&message, raw) {
                         return Ok(());
                     }
                 }
                 Some(Err(err @ ws::Error::Unreadable(_))) => eprint_line(&err.to_string()),
+                Some(Err(ws::Error::Io(_))) | None => {
+                    let reconnected = tokio::select! {
+                        reconnected = reconnect(addr, &mut connection, &claim_token, last_seq, raw) => reconnected?,
+                        _ = &mut ctrl_c => return Ok(()),
+                    };
+                    let Some(messages) = reconnected else {
+                        return Ok(());
+                    };
+                    for message in messages {
+                        last_seq = message.seq.unwrap_or(last_seq);
+                        if show(&message, raw) {
+                            return Ok(());
+                        }
+                    }
+                }
                 Some(Err(err)) => return Err(err.into()),
-                None => return Ok(()),
             },
             _ = &mut ctrl_c => return Ok(connection.release().await?),
             line = input.recv() => {
@@ -84,6 +104,35 @@ pub async fn run(addr: SocketAddr, raw: bool) -> Result<(), Error> {
                 }
             }
         }
+    }
+}
+
+/// Opens `/gm` again and takes the GM claim back by `claim_token`, after `last_seq`, in place of
+/// `connection`. Returns the messages up to the claim's `status` reply, or `None` when there is
+/// no token or `spook run` is gone. A refused or failed claim is the error the run ends with.
+async fn reconnect(
+    addr: SocketAddr,
+    connection: &mut ws::Connection,
+    claim_token: &str,
+    last_seq: u64,
+    raw: bool,
+) -> Result<Option<Vec<HostMessage>>, Error> {
+    if claim_token.is_empty() {
+        return Ok(None);
+    }
+    match ws::Connection::claim_gm_by_token(addr, claim_token, last_seq).await {
+        Ok((new_connection, messages)) => {
+            *connection = new_connection;
+            Ok(Some(messages))
+        }
+        Err(ws::Error::Open(error)) => {
+            tracing::debug!(%error, "could not connect to the host again");
+            Ok(None)
+        }
+        Err(ws::Error::Refused(refusal)) => {
+            Err(Error::Message(text::render_refusal(&refusal, raw)))
+        }
+        Err(error) => Err(error.into()),
     }
 }
 

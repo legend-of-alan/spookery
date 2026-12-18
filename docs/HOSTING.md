@@ -143,7 +143,7 @@ spook gm
 
 Type `help` to see the GM commands. A line is a command the hello listed, then its arguments: `queue mira restock_lamp_oil`, `say as aldric Mind the counter.` (heard where Aldric stands), or a JSON object such as `say {"to": {"place": "docks_shop"}, "text": "..."}`. `spook gm --raw` prints each message as one JSON line instead.
 
-`spook gm` and `spook ai-gm` connect to `/gm` on the game port and claim the GM role, so `--addr` points them. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
+`spook gm` and `spook ai-gm` connect to `/gm` on the game port and claim the GM role, so `--addr` points them. When either one's connection drops, it connects again and takes the GM role back with the token from its hello, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
 
 ## Privacy
 

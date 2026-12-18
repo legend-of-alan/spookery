@@ -113,3 +113,10 @@ Feature: The AI GM plays through model failures
     Given a docks session
     When the AI GM is pointed at a game port
     Then the AI GM dialed that address
+
+  Scenario: The AI GM comes back after its connection drops and answers the player
+    Given a docks session with the scripted AI GM behind a proxy that can drop, and a claimed PC
+    And a scripted model that says evening to the session
+    When the AI GM's connection drops
+    And the player says hello
+    Then the tape contains the text "evening"

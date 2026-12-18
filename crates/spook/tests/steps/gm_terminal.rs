@@ -99,6 +99,14 @@ async fn the_gm_queues_exert_and_commits(world: &mut World) {
     wait_gm_count(world, "Queue:", before + 1).await;
 }
 
+/// A `status` the GM types is answered with one more queue line.
+#[then(expr = "the GM answers a status it types")]
+async fn the_gm_answers_a_status_it_types(world: &mut World) {
+    let before = count_gm_matches(world, "Queue:");
+    write_gm(world, "status");
+    wait_gm_count(world, "Queue:", before + 1).await;
+}
+
 #[when(expr = "each player queues a wait")]
 fn each_player_queues_a_wait(world: &mut World) {
     write_play(
@@ -123,21 +131,10 @@ async fn another_gm_tries_to_claim(world: &mut World) {
     host::run(world, &["gm", "--addr", &addr]).await;
 }
 
-#[when(expr = "the GM is killed")]
-async fn the_gm_is_killed(world: &mut World) {
-    let offset = host::read_stdout(world).len();
-    world.gm.take();
-    host::wait_stdout(world, "the GM role freed", |text| {
-        text.get(offset..)
-            .is_some_and(|added| added.contains("gm claim released"))
-    })
-    .await;
-}
-
-#[when(expr = "another GM terminal connects")]
-fn another_gm_connects(world: &mut World) {
-    let addr = host::read_game_addr(world);
-    world.gm = Some(support::spawn(&["gm", "--addr", &addr]));
+/// A say past the 64 KiB message cap, so the host drops the GM terminal's connection.
+#[when(expr = "the GM says a line over the message cap")]
+fn the_gm_says_a_line_over_the_cap(world: &mut World) {
+    write_gm(world, &format!("say {}", "n".repeat(70 * 1024)));
 }
 
 #[when(expr = "the GM types {string}")]

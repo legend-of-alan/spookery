@@ -12,10 +12,15 @@ use tokio_tungstenite::tungstenite::error::ProtocolError;
 use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-use spookery_protocol::{ClientMessage, HostMessage, HostPayload, Refusal};
+use spookery_protocol::{
+    ClientMessage, Code, HostMessage, HostPayload, Reason, Refusal, RECONNECT_WINDOW,
+};
 
 /// How long opening a connection, or claiming or releasing a PC over it, may take.
 pub const CONNECTION_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long a GM waits before it opens `/gm` again after a `GM_TAKEN` refusal.
+const GM_REOPEN_DELAY: Duration = Duration::from_millis(500);
 
 /// A connection failure: what `Connection` returns to the client that holds it. Display is the
 /// line `spook` prints for it.
@@ -28,8 +33,8 @@ pub enum Error {
     Refused(Refusal),
     /// A message that is no `HostMessage`, with the JSON the host sent.
     Unreadable(Value),
-    /// The open connection could not be read or written, or a release took longer than
-    /// `CONNECTION_TIMEOUT`.
+    /// The open connection could not be read or written, or a release or a GM claim by token
+    /// took longer than `CONNECTION_TIMEOUT`.
     Io(io::Error),
 }
 
@@ -79,6 +84,59 @@ impl Connection {
                     "Opening the connection timed out.",
                 )))
             })
+    }
+
+    /// Opens `/gm` again at `addr` and takes the GM claim back with its `claim_token`, after the last
+    /// `seq` the GM read. While the host refuses `GM_TAKEN`, because it has not yet seen the
+    /// old connection drop, it opens again until `RECONNECT_WINDOW` has passed. Returns the
+    /// connection and every message up to the claim's `status` reply, that reply last, all within
+    /// `CONNECTION_TIMEOUT` of the open. A refused claim is `Error::Refused`.
+    pub async fn claim_gm_by_token(
+        addr: SocketAddr,
+        claim_token: &str,
+        last_seq: u64,
+    ) -> Result<(Self, Vec<HostMessage>), Error> {
+        let started = tokio::time::Instant::now();
+        let mut connection = loop {
+            match Self::open(addr, "gm").await {
+                Err(Error::Refused(refusal))
+                    if refusal.code == Code::Known(Reason::GmTaken)
+                        && started.elapsed() < RECONNECT_WINDOW =>
+                {
+                    tokio::time::sleep(GM_REOPEN_DELAY).await;
+                }
+                opened => break opened?.0,
+            }
+        };
+        let args = serde_json::json!({ "token": claim_token, "last_seq": last_seq });
+        let id = connection.send("claim", args).await?;
+        let claiming = async {
+            let mut messages = Vec::new();
+            while let Some(message) = connection.recv().await.transpose()? {
+                if message.reply_to.as_deref() != Some(id.as_str()) {
+                    messages.push(message);
+                    continue;
+                }
+                if let HostPayload::Refused(refusal) = message.payload {
+                    return Err(Error::Refused(refusal));
+                }
+                messages.push(message);
+                return Ok(messages);
+            }
+            Err(Error::Io(io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "The host closed the connection before the GM claim was taken back.",
+            )))
+        };
+        let messages = tokio::time::timeout(CONNECTION_TIMEOUT, claiming)
+            .await
+            .unwrap_or_else(|_| {
+                Err(Error::Io(io::Error::new(
+                    ErrorKind::TimedOut,
+                    "Taking the GM claim back timed out.",
+                )))
+            })?;
+        Ok((connection, messages))
     }
 
     /// Send `command` with `args`, a JSON object, under the next id. Returns that id.

@@ -49,12 +49,12 @@ Feature: The GM terminal runs a session
     Then the command exits 1
     And stderr shows "The GM role is already taken. [GM_TAKEN]"
 
-  Scenario: A killed GM frees the GM role for the next GM
+  Scenario: spook gm comes back after the host drops its connection
     Given a docks session
     When a human GM connects on a free loopback port
-    And the GM is killed
-    And another GM terminal connects
-    Then the GM shows "Commands:"
+    And the GM says a line over the message cap
+    Then the GM shows "Queue: empty"
+    And the GM answers a status it types
 
   Scenario: An unknown verb is refused in a sentence
     Given a docks session

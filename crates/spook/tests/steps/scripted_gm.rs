@@ -189,6 +189,12 @@ impl AiGm {
 /// Starts the AI GM with `model` and returns once it has written `listening`.
 pub(crate) async fn start_ai_gm(world: &World, model: impl Model) -> AiGm {
     let addr: SocketAddr = host::read_game_addr(world).parse().unwrap();
+    start_ai_gm_at(addr, model).await
+}
+
+/// Starts the AI GM on the game port at `addr` with `model`, and returns once it has written
+/// `listening`.
+pub(crate) async fn start_ai_gm_at(addr: SocketAddr, model: impl Model) -> AiGm {
     let (read, mut write) = std::io::pipe().unwrap_or_else(|err| panic!("pipe: {err}"));
     let err = Arc::new(Mutex::new(String::new()));
     support::drain(read, Arc::clone(&err));
@@ -236,4 +242,88 @@ pub(crate) async fn start_ai_gm(world: &World, model: impl Model) -> AiGm {
 pub(crate) fn stop_ai_gm(world: &mut World, gm: AiGm) {
     host::find_live_mut(world).process.take();
     let _ = gm.thread.join();
+}
+
+/// A TCP proxy between the AI GM and the game port whose connections a step can drop. It
+/// forwards each connection opened through it to the game port.
+pub struct DroppingProxy {
+    pub addr: SocketAddr,
+    open_connections: Arc<Mutex<Vec<ProxiedConnection>>>,
+}
+
+/// One connection open through a `DroppingProxy`.
+struct ProxiedConnection {
+    /// Drops the connection.
+    drop_tx: tokio::sync::oneshot::Sender<()>,
+    /// Hears once both of its sides are closed.
+    closed_rx: tokio::sync::oneshot::Receiver<()>,
+}
+
+impl DroppingProxy {
+    /// Listens on a free loopback port and forwards each connection to `game_addr`.
+    pub(crate) async fn open(game_addr: SocketAddr) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|err| panic!("bind the proxy: {err}"));
+        let addr = listener
+            .local_addr()
+            .unwrap_or_else(|err| panic!("proxy address: {err}"));
+        let open_connections = Arc::new(Mutex::new(Vec::new()));
+        let accepted_connections = Arc::clone(&open_connections);
+        tokio::spawn(async move {
+            while let Ok((client, _)) = listener.accept().await {
+                let (drop_tx, drop_rx) = tokio::sync::oneshot::channel();
+                let (closed_tx, closed_rx) = tokio::sync::oneshot::channel();
+                accepted_connections
+                    .lock()
+                    .unwrap()
+                    .push(ProxiedConnection { drop_tx, closed_rx });
+                tokio::spawn(forward(client, game_addr, drop_rx, closed_tx));
+            }
+        });
+        Self {
+            addr,
+            open_connections,
+        }
+    }
+
+    /// Drops every connection open through the proxy: the game port's side first, then the
+    /// client's once the host has let go of its connection and closed it.
+    pub(crate) async fn drop_connections(&self) {
+        let open_connections = std::mem::take(&mut *self.open_connections.lock().unwrap());
+        for ProxiedConnection { drop_tx, closed_rx } in open_connections {
+            let _ = drop_tx.send(());
+            let _ = support::expect_within_limit("a proxy connection to close", closed_rx).await;
+        }
+    }
+}
+
+/// Copies bytes both ways between `client` and a new connection to `game_addr` until either
+/// side closes or `drop_rx` fires, then closes the game port's side, waits for the host to close
+/// it, and closes the client's. `closed_tx` hears once both are closed.
+async fn forward(
+    client: tokio::net::TcpStream,
+    game_addr: SocketAddr,
+    drop_rx: tokio::sync::oneshot::Receiver<()>,
+    closed_tx: tokio::sync::oneshot::Sender<()>,
+) {
+    use tokio::io::AsyncWriteExt;
+
+    let Ok(game) = tokio::net::TcpStream::connect(game_addr).await else {
+        return;
+    };
+    let (mut client_read, mut client_write) = client.into_split();
+    let (mut game_read, mut game_write) = game.into_split();
+    let to_client = tokio::spawn(async move {
+        let _ = tokio::io::copy(&mut game_read, &mut client_write).await;
+        let _ = client_write.shutdown().await;
+    });
+    tokio::select! {
+        _ = tokio::io::copy(&mut client_read, &mut game_write) => {}
+        _ = drop_rx => {}
+    }
+    let _ = game_write.shutdown().await;
+    let _ = to_client.await;
+    drop(client_read);
+    let _ = closed_tx.send(());
 }

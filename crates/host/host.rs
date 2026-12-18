@@ -16,14 +16,13 @@ use tokio::sync::{oneshot, watch};
 
 use super::connection::{ConnId, Connection, MessageSender};
 use super::gm::{self, Reply};
-use super::limits::RECONNECT_WINDOW;
 use super::message_payload;
 use super::Error;
 use crate::protocol::{
     is_built_in, parse_args, Audience, ClientMessage, ClientPayload, HostMessage, HostPayload,
-    NoArgs, Role, SayArgs, ToolResult, VerbArgs, COMMANDS, VERSION,
+    NoArgs, Role, SayArgs, ToolResult, VerbArgs, COMMANDS, RECONNECT_WINDOW, VERSION,
 };
-use claims::Claims;
+use claims::{Claim, Claims};
 
 /// Commit a queued round, then fast-forward while every claimed PC is busy.
 /// An empty queue only fast-forwards.
@@ -45,8 +44,8 @@ pub fn read_clock_unix_secs() -> u64 {
 /// Sent from the game port, the MCP endpoint, the wake timer and a claim's reconnect timer to
 /// the host thread.
 pub(super) enum Request {
-    /// A new connection for `role`. A GM connection claims the one GM role. An `is_mcp` GM
-    /// reads every message after its hello in its tool results.
+    /// A new connection for `role`. A GM connection takes the GM claim when it is free. An
+    /// `is_mcp` GM reads every message after its hello in its tool results.
     Open {
         conn_id: ConnId,
         role: Role,
@@ -66,7 +65,7 @@ pub(super) enum Request {
         ack: oneshot::Sender<()>,
     },
     /// One MCP tool call, as a client message. The reply lists the messages the GM claim
-    /// kept since its last call when this connection holds it, then every message the host
+    /// kept since its last call when this connection drives it, then every message the host
     /// sent this connection while it ran the command, the command's own reply last.
     ToolCall {
         conn_id: ConnId,
@@ -113,13 +112,8 @@ pub(crate) struct Host {
     wake_timer_restart_tx: watch::Sender<u64>,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
     reconnect_timer_tx: Sender<Request>,
-    /// While an MCP tool call runs: its connection, and the messages sent to it so far.
-    tool_call: Option<(ConnId, Vec<HostMessage>)>,
-    /// While an MCP GM holds the GM claim: the messages sent to it since its last tool call,
-    /// oldest first, which its next call's result lists first.
-    messages_between_calls: Option<Vec<HostMessage>>,
-    /// Older messages from between calls were dropped since the GM's last tool call.
-    is_between_calls_truncated: bool,
+    /// While an MCP tool call runs: its connection, and its result so far.
+    tool_call: Option<(ConnId, ToolResult)>,
     out: Box<dyn Write>,
 }
 
@@ -139,8 +133,6 @@ impl Host {
             wake_timer_restart_tx,
             reconnect_timer_tx,
             tool_call: None,
-            messages_between_calls: None,
-            is_between_calls_truncated: false,
             out,
         }
     }
@@ -165,6 +157,9 @@ impl Host {
                     let opened = self.open(conn_id, role, is_mcp, messages_tx);
                     let took = opened.is_ok();
                     if reply.send(opened).is_err() && took {
+                        if self.claims.gm_conn_id() == Some(conn_id) {
+                            self.release_gm();
+                        }
                         self.drop_connection(conn_id);
                     }
                 }
@@ -211,32 +206,30 @@ impl Host {
     /// the messages kept since its last call. A call from a connection the host does not know is
     /// refused `NOT_IN_SPEC`.
     fn handle_tool_call(&mut self, conn_id: ConnId, message: ClientMessage) -> ToolResult {
-        let mut messages = Vec::new();
-        let mut is_missed_truncated = false;
-        if self.claims.gm_conn_id == Some(conn_id) {
-            if let Some(between_calls) = self.messages_between_calls.as_mut() {
-                messages = std::mem::take(between_calls);
-                is_missed_truncated = std::mem::take(&mut self.is_between_calls_truncated);
-            }
-        }
-        self.tool_call = Some((conn_id, messages));
+        let (messages, is_missed_truncated) = (self.claims.gm_claim.as_mut())
+            .filter(|claim| claim.conn_id == Some(conn_id))
+            .map(Claim::take_messages_between_calls)
+            .unwrap_or_default();
+        let tool_result = ToolResult {
+            messages,
+            is_missed_truncated,
+        };
+        self.tool_call = Some((conn_id, tool_result));
         if self.claims.get_connection(conn_id).is_some() {
             self.handle_message(conn_id, Ok(message));
         } else {
             let refused = HostPayload::Refused(Reason::NotInSpec.into());
             self.reply(conn_id, message.id, refused);
         }
-        let messages = self.tool_call.take().map(|(_, messages)| messages);
-        ToolResult {
-            messages: messages.unwrap_or_default(),
-            is_missed_truncated,
-        }
+        let tool_result = self.tool_call.take().map(|(_, tool_result)| tool_result);
+        tool_result.unwrap_or_default()
     }
 
-    /// Opens the connection and sends its hello. An MCP GM's later messages wait for its next
-    /// tool call. A GM connection while the GM role is claimed, or a second one for an MCP
-    /// session that already has its stream, is refused, and the connection sends that refusal
-    /// itself.
+    /// Opens the connection and sends its hello. A GM connection takes the free GM claim, and
+    /// its hello carries the claim's token. While the GM claim's connection is gone, a GM
+    /// connection opens with no claim. An MCP GM's later messages wait for its next tool call. A
+    /// GM connection while another drives the GM claim, or a second one for an MCP session that
+    /// already has its stream, is refused, and the connection sends that refusal itself.
     fn open(
         &mut self,
         conn_id: ConnId,
@@ -245,7 +238,7 @@ impl Host {
         out: MessageSender,
     ) -> Result<(), Box<HostMessage>> {
         if role == Role::Gm
-            && (self.claims.gm_conn_id.is_some() || self.claims.get_connection(conn_id).is_some())
+            && (self.claims.gm_conn_id().is_some() || self.claims.get_connection(conn_id).is_some())
         {
             tracing::debug!(conn_id = %conn_id, code = Reason::GmTaken.as_str(), "GM claim refused");
             let seq = self.next_seq();
@@ -253,14 +246,13 @@ impl Host {
                 dispatch::stamp_message(seq, None, HostPayload::Refused(Reason::GmTaken.into()));
             return Err(Box::new(refused));
         }
-        if role == Role::Gm {
-            tracing::info!(conn_id = %conn_id, "GM claim opened");
-            self.claims.gm_conn_id = Some(conn_id);
-        }
+        let gm_claim =
+            (role == Role::Gm && self.claims.gm_claim.is_none()).then(|| Claim::new_gm(conn_id));
         tracing::debug!(conn_id = %conn_id, ?role, "connection opened");
         self.claims.connections.push(Connection {
             id: conn_id,
             role,
+            is_mcp,
             out,
         });
         let mut commands: Vec<String> = COMMANDS
@@ -284,14 +276,19 @@ impl Host {
             payload: HostPayload::Hello {
                 version: VERSION,
                 commands,
+                token: gm_claim
+                    .as_ref()
+                    .map(|claim| claim.token().to_string())
+                    .unwrap_or_default(),
                 open,
                 taken,
                 pc_names,
             },
         };
         self.send(conn_id, hello);
-        if role == Role::Gm && is_mcp {
-            self.messages_between_calls = Some(Vec::new());
+        if gm_claim.is_some() && self.claims.get_connection(conn_id).is_some() {
+            tracing::info!(conn_id = %conn_id, "GM claim opened");
+            self.claims.gm_claim = gm_claim;
         }
         Ok(())
     }
@@ -350,7 +347,7 @@ impl Host {
         }
         let Some(actor_id) = self
             .claims
-            .get_claim(conn_id)
+            .get_pc_claim(conn_id)
             .map(|claim| claim.actor_id.clone())
         else {
             return self.reply(conn_id, id, HostPayload::Refused(Reason::ChoosePc.into()));
@@ -410,9 +407,10 @@ impl Host {
         }
     }
 
-    /// With the GM role claimed, a verb waits for `commit`, and the GM hears it queued. Without
-    /// one it commits its own round, and a busy PC's verb commits the rounds its action still
-    /// needs. Either way the reply follows what the verb wrote.
+    /// With the GM claim held, even while its connection is gone, a verb waits for `commit`, and
+    /// the GM hears it queued. Without one it commits its own round, and a busy PC's verb
+    /// commits the rounds its action still needs. Either way the reply follows what the verb
+    /// wrote.
     fn handle_verb(
         &mut self,
         conn_id: ConnId,
@@ -421,7 +419,7 @@ impl Host {
         verb_id: &str,
         target: Option<String>,
     ) {
-        let gm_conn_id = self.claims.gm_conn_id;
+        let is_gm_claimed = self.claims.gm_claim.is_some();
         let presence = self.claims.build_presence();
         let target = target.filter(|target| !target.is_empty());
         let reply =
@@ -435,7 +433,7 @@ impl Host {
                     verb_id: queued.verb_id,
                     target,
                 },
-                Err(refused) if gm_conn_id.is_none() && refused.code == Reason::Busy => {
+                Err(refused) if !is_gm_claimed && refused.code == Reason::Busy => {
                     HostPayload::Refused(message_payload::build_refusal(&refused))
                 }
                 Err(refused) => {
@@ -446,10 +444,10 @@ impl Host {
                     );
                 }
             };
-        if let Some(gm_conn_id) = gm_conn_id {
+        if is_gm_claimed {
             let seq = self.next_seq();
             self.send_to_pc(actor_id, dispatch::stamp_message(seq, id, reply.clone()));
-            return self.send(gm_conn_id, dispatch::stamp_message(seq, None, reply));
+            return self.send_to_gm(dispatch::stamp_message(seq, None, reply));
         }
         match commit_then_fast_forward(&mut self.session, &presence) {
             Ok(outputs) => {
@@ -461,7 +459,10 @@ impl Host {
     }
 
     fn handle_gm_command(&mut self, conn_id: ConnId, id: Option<String>, payload: ClientPayload) {
-        if self.claims.gm_conn_id != Some(conn_id) {
+        if payload.kind == "claim" {
+            return self.claim_gm_by_token(conn_id, id, &payload.args);
+        }
+        if self.claims.gm_conn_id() != Some(conn_id) {
             return self.reply(conn_id, id, HostPayload::Refused(Reason::NotInSpec.into()));
         }
         let presence = self.claims.build_presence();
@@ -480,18 +481,16 @@ impl Host {
     /// Releases the GM claim and says so on the host console, so the operator sees the GM
     /// role is free.
     fn release_gm(&mut self) {
-        self.claims.gm_conn_id = None;
-        self.messages_between_calls = None;
-        self.is_between_calls_truncated = false;
+        self.claims.gm_claim = None;
         let _ = writeln!(self.out, "gm claim released");
         let _ = self.out.flush();
     }
 
     /// Commits the idle rounds due while nobody holds a claim. When one committed, the wake timer
     /// restarts, and a verification runs when one of them committed a checkpoint. A claim whose
-    /// connection dropped holds its PC until the host releases it.
+    /// connection dropped holds until the host releases it.
     fn wake(&mut self) -> Result<(), Reason> {
-        if !self.claims.pc_claims.is_empty() || self.claims.gm_conn_id.is_some() {
+        if !self.claims.pc_claims.is_empty() || self.claims.gm_claim.is_some() {
             return Ok(());
         }
         let outputs = self
@@ -524,9 +523,7 @@ impl Host {
             for actor_id in &players {
                 self.send_to_pc(actor_id, round.clone());
             }
-            if let Some(gm_conn_id) = self.claims.gm_conn_id {
-                self.send(gm_conn_id, round);
-            }
+            self.send_to_gm(round);
         }
         let presence = self.claims.build_presence();
         for actor_id in players {
@@ -579,14 +576,16 @@ impl Host {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    /// Drops a connection. Dropping it cancels its socket. A claim it drove is held for its
-    /// token through the reconnect window, then released, and a GM claim it held is released.
+    /// Drops a connection. Dropping it cancels its socket. A claim it drove, the GM's or a PC's,
+    /// is held for its token through the reconnect window, then released.
     fn drop_connection(&mut self, conn_id: ConnId) {
         tracing::debug!(conn_id = %conn_id, "connection closed");
-        if self.claims.gm_conn_id == Some(conn_id) {
-            self.release_gm();
-        }
-        if let Some(claim) = self.claims.get_claim_mut(conn_id) {
+        let claim = if self.claims.gm_conn_id() == Some(conn_id) {
+            self.claims.gm_claim.as_mut()
+        } else {
+            self.claims.get_pc_claim_mut(conn_id)
+        };
+        if let Some(claim) = claim {
             let dropped_at = tokio::time::Instant::now();
             claim.conn_id = None;
             claim.dropped_at = Some(dropped_at);

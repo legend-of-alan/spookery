@@ -16,8 +16,8 @@ use crate::World;
 
 use super::host::{self, wait};
 use super::scripted_gm::{
-    read_tool_results, render_completion, start_ai_gm, stop_ai_gm, AiGm, ScriptedModel, StubLog,
-    HOLD,
+    read_tool_results, render_completion, start_ai_gm, start_ai_gm_at, stop_ai_gm, AiGm,
+    DroppingProxy, ScriptedModel, StubLog, HOLD,
 };
 
 #[when(expr = "the operator runs ai-gm with an extra argument")]
@@ -394,6 +394,29 @@ async fn a_docks_session_with_the_scripted_gm_and_a_claimed_pc(world: &mut World
     host::claim_rowan(world, &pack).await;
     world.world_time_before_ticks = replay_world(&pack).world_time;
     world.pack = Some(pack);
+}
+
+/// The AI GM connects through a proxy whose connections a step can drop.
+#[given(
+    expr = "a docks session with the scripted AI GM behind a proxy that can drop, and a claimed PC"
+)]
+async fn a_docks_session_with_the_ai_gm_behind_a_proxy(world: &mut World) {
+    let pack = copy_pack("docks", "ai-gm-proxy");
+    host::listen(world, &pack).await;
+    let proxy = DroppingProxy::open(host::read_game_addr(world).parse().unwrap()).await;
+    world.ai_gm = Some(start_ai_gm_at(proxy.addr, world.model.clone()).await);
+    world.ai_gm_proxy = Some(proxy);
+    host::claim_rowan(world, &pack).await;
+    world.pack = Some(pack);
+}
+
+#[when(expr = "the AI GM's connection drops")]
+async fn the_ai_gms_connection_drops(world: &mut World) {
+    let proxy = world
+        .ai_gm_proxy
+        .as_ref()
+        .unwrap_or_else(|| panic!("no proxy in front of the AI GM"));
+    proxy.drop_connections().await;
 }
 
 #[given(expr = "a scripted model that says evening to the session")]

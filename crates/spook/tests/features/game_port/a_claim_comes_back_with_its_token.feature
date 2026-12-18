@@ -63,3 +63,31 @@ Feature: A claim comes back with its token
     And play says a line over the message cap
     Then play shows the shop again as rowan
     And status shows players 1 and actors_present "rowan"
+
+  Scenario: A GM comes back with its token inside the reconnect window, reads what it missed, closes the other GM connection, and keeps the claim past the earlier timer
+    Given a docks session with a GM on the game port, served in this process
+    And a player claimed rowan and got token t1
+    When the GM's connection drops
+    And another GM connects on the game port
+    And rowan queues a wait
+    And rowan says "anyone there"
+    And 200 seconds pass on the host's clock
+    And the GM connects again and claims with its token
+    Then the GM reads the missed say "anyone there", then a status that still queues rowan's wait
+    And that GM's connection is closed
+    When 200 seconds pass on the host's clock
+    Then the GM commits rowan's wait and rowan hears the round
+
+  Scenario: Another GM cannot take the GM claim while the GM is away, and the claim is released once the window runs out
+    Given a docks session with a GM on the game port, served in this process
+    And a player claimed rowan and got token t1
+    When the GM's connection drops
+    And another GM connects on the game port
+    Then that GM's hello carries no token
+    And that GM's status is refused with "NOT_IN_SPEC"
+    And that GM's claim with another token is refused with "UNKNOWN_ID"
+    When 310 seconds pass on the host's clock
+    Then the host console shows "gm claim released"
+    And that GM's claim with the old token is refused with "UNKNOWN_ID"
+    When a new GM connects on the game port
+    Then that GM's hello carries a new token

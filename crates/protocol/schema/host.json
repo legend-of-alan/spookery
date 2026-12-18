@@ -36,7 +36,7 @@
       "description": "Sent from the host to a client. A client ignores a kind or a field it does not know.",
       "oneOf": [
         {
-          "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id.",
+          "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id. On a GM connection that took the free GM claim, `token` takes\nthat claim back after a dropped connection.",
           "type": "object",
           "properties": {
             "version": {
@@ -49,6 +49,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "token": {
+              "type": "string"
             },
             "open": {
               "type": "array",

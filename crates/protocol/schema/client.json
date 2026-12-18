@@ -33,7 +33,7 @@
   ],
   "$defs": {
     "ClaimArgs": {
-      "description": "`claim` arguments: a free PC, or the token of a claim this player held before and the\nlast `seq` it read.",
+      "description": "A player's `claim` arguments: a free PC, or the token of a claim this player held before\nand the last `seq` it read.",
       "anyOf": [
         {
           "type": "object",
@@ -48,24 +48,28 @@
           ]
         },
         {
-          "type": "object",
-          "properties": {
-            "token": {
-              "type": "string"
-            },
-            "last_seq": {
-              "description": "The last `seq` the player read. A missing `last_seq` means 0, so the reply\ncatches up on everything the claim still keeps.",
-              "type": "integer",
-              "format": "uint64",
-              "minimum": 0,
-              "default": 0
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "token"
-          ]
+          "$ref": "#/$defs/TokenClaimArgs"
         }
+      ]
+    },
+    "TokenClaimArgs": {
+      "description": "`claim` arguments that take back a claim held before: its token and the last `seq` read.\nThe GM's `claim` takes only these.",
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "last_seq": {
+          "description": "The last `seq` the client read. A missing `last_seq` means 0, so the reply\ncatches up on everything the claim still keeps.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "token"
       ]
     },
     "VerbArgs": {

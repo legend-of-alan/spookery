@@ -21,7 +21,7 @@ Feature: Coding agents reach the GM
     When that MCP session opens its event stream
     Then the event stream is refused with "GM_TAKEN"
     And the GM over HTTP can still call status
-    When the GM over HTTP leaves
+    When the GM over HTTP releases its claim and leaves
     Then a GM can connect over HTTP
 
   Scenario: An MCP session with no event stream holds no claim
@@ -51,7 +51,21 @@ Feature: Coding agents reach the GM
       | say      | to text as                                            | text               |
       | commit   | include_round session                                 | include_round      |
       | release  |                                                       |                    |
+      | claim    | token last_seq                                        | token              |
     And a queue call with "actor", "verb" and "to" is accepted
+
+  Scenario: A GM on /mcp comes back with its token, and an MCP session that opened while it was away is closed
+    Given a docks session with a claimed PC and an open MCP endpoint
+    When a GM holds the claim over HTTP and reads the token in its hello
+    And rowan says "first"
+    And the GM's MCP session ends
+    And rowan says "second"
+    And an agent opens an MCP session
+    And that MCP session opens its event stream
+    Then the event stream opens with a hello that carries no token
+    When the GM opens a new MCP session and claims with its token
+    Then the claim result lists the says "first" and "second", then status
+    And the agent's MCP session is gone
 
   Scenario: spook gm and a coding agent share the GM role
     Given a docks session

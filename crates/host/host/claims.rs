@@ -1,5 +1,6 @@
 //! Who is connected and who holds a claim: the GM's and each player's, the messages a
-//! claim keeps for a reconnect, and the commands that take and release a PC's claim.
+//! claim keeps for a reconnect, the commands that take and release a PC's claim, and the GM's
+//! `claim` that takes the GM claim back by its token.
 
 use std::collections::VecDeque;
 
@@ -9,18 +10,21 @@ use tokio::time;
 
 use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
-use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP, RECONNECT_WINDOW};
+use crate::gm;
+use crate::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES, PLAYER_CAP};
 use crate::message_payload;
-use crate::protocol::{ClaimArgs, HostMessage, HostPayload};
+use crate::protocol::{
+    ClaimArgs, HostMessage, HostPayload, Role, TokenClaimArgs, RECONNECT_WINDOW,
+};
 
 /// The one owner of who is connected and who holds a claim. Rounds and readers take
 /// `build_presence()`.
 #[derive(Default)]
 pub(super) struct Claims {
     pub(super) connections: Vec<Connection>,
-    /// The connection that holds the GM claim.
-    pub(super) gm_conn_id: Option<ConnId>,
-    /// Each held claim, oldest first. At most `PLAYER_CAP`, so a scan finds one.
+    /// The GM claim, while one is held.
+    pub(super) gm_claim: Option<Claim>,
+    /// Each held PC claim, oldest first. At most `PLAYER_CAP`, so a scan finds one.
     pub(super) pc_claims: Vec<Claim>,
 }
 
@@ -40,14 +44,20 @@ impl Claims {
         }
     }
 
-    /// The claim `conn_id` drives.
-    pub(super) fn get_claim(&self, conn_id: ConnId) -> Option<&Claim> {
+    /// The connection that drives the GM claim, while one does.
+    pub(super) fn gm_conn_id(&self) -> Option<ConnId> {
+        self.gm_claim.as_ref().and_then(|claim| claim.conn_id)
+    }
+
+    /// The PC claim `conn_id` drives.
+    pub(super) fn get_pc_claim(&self, conn_id: ConnId) -> Option<&Claim> {
         self.pc_claims
             .iter()
             .find(|claim| claim.conn_id == Some(conn_id))
     }
 
-    pub(super) fn get_claim_mut(&mut self, conn_id: ConnId) -> Option<&mut Claim> {
+    /// The PC claim `conn_id` drives.
+    pub(super) fn get_pc_claim_mut(&mut self, conn_id: ConnId) -> Option<&mut Claim> {
         self.pc_claims
             .iter_mut()
             .find(|claim| claim.conn_id == Some(conn_id))
@@ -76,10 +86,12 @@ impl Claims {
     }
 }
 
-/// One player's hold on a PC. It ends on `release`, or when its connection stays gone past
-/// the reconnect window. A claim by its `token` takes it back, with the messages it kept.
+/// One player's hold on a PC, or the GM's hold on the GM role. It ends on `release`, or when its
+/// connection stays gone past the reconnect window. A claim by its `token` takes it back, with
+/// the messages it kept.
 pub(super) struct Claim {
     token: String,
+    /// The PC it holds. The GM claim holds no PC, and its `"gm"` is never read.
     pub(super) actor_id: ActorId,
     /// The connection that drives it, while one does.
     pub(super) conn_id: Option<ConnId>,
@@ -89,18 +101,77 @@ pub(super) struct Claim {
     kept: VecDeque<HostMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
     last_lost_seq: u64,
+    /// While an `/mcp` GM drives the GM claim: the messages sent it since its last tool call,
+    /// oldest first, which its next call's result lists first. Empty on every other claim.
+    messages_between_calls: Vec<HostMessage>,
+    /// Older messages from between calls were dropped since the GM's last tool call.
+    is_between_calls_truncated: bool,
 }
 
 impl Claim {
-    fn new(token: String, actor_id: ActorId) -> Self {
+    fn new(actor_id: ActorId) -> Self {
         Self {
-            token,
+            token: uuid::Uuid::new_v4().simple().to_string(),
             actor_id,
             conn_id: None,
             dropped_at: None,
             kept: VecDeque::new(),
             last_lost_seq: 0,
+            messages_between_calls: Vec::new(),
+            is_between_calls_truncated: false,
         }
+    }
+
+    /// The GM claim under a new token, driven by `conn_id`.
+    pub(super) fn new_gm(conn_id: ConnId) -> Self {
+        Self {
+            conn_id: Some(conn_id),
+            ..Self::new(ActorId::from("gm"))
+        }
+    }
+
+    pub(super) fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// Whether its connection has been gone for the reconnect window at `now`, judged by its
+    /// latest drop.
+    fn is_lapsed(&self, now: time::Instant) -> bool {
+        self.dropped_at
+            .is_some_and(|dropped_at| now.duration_since(dropped_at) >= RECONNECT_WINDOW)
+    }
+
+    /// Keeps `message` for the `/mcp` GM's next tool result, which keeps the newest
+    /// `MISSED_MESSAGE_CAP` and drops the oldest while more than one totals over
+    /// `OUTBOUND_CAP_BYTES`.
+    pub(super) fn keep_between_calls(&mut self, message: HostMessage) {
+        let messages = &mut self.messages_between_calls;
+        messages.push(message);
+        let message_bytes: Vec<usize> = messages
+            .iter()
+            .map(|message| message.to_text().len())
+            .collect();
+        let mut total_bytes: usize = message_bytes.iter().sum();
+        let mut dropped_count = 0;
+        while messages.len() - dropped_count > MISSED_MESSAGE_CAP
+            || (messages.len() - dropped_count > 1 && total_bytes > OUTBOUND_CAP_BYTES)
+        {
+            total_bytes -= message_bytes[dropped_count];
+            dropped_count += 1;
+        }
+        messages.drain(..dropped_count);
+        if dropped_count > 0 {
+            self.is_between_calls_truncated = true;
+        }
+    }
+
+    /// The messages kept for the `/mcp` GM's next tool result, and whether older ones were
+    /// dropped. Both are cleared after.
+    pub(super) fn take_messages_between_calls(&mut self) -> (Vec<HostMessage>, bool) {
+        (
+            std::mem::take(&mut self.messages_between_calls),
+            std::mem::take(&mut self.is_between_calls_truncated),
+        )
     }
 
     /// Keeps `message` for a reconnect, unless it is a view or answers the player's own
@@ -134,12 +205,14 @@ impl Host {
     /// is `claimed`, then a view. On success the claim moves to this connection, so any
     /// connection that held it lets go.
     pub(super) fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
-        let claim_args =
-            try_parse_args::<ClaimArgs>(args).filter(|_| self.claims.get_claim(conn_id).is_none());
+        let claim_args = try_parse_args::<ClaimArgs>(args)
+            .filter(|_| self.claims.get_pc_claim(conn_id).is_none());
         let fresh = matches!(claim_args, Some(ClaimArgs::Actor { .. }));
         let taken = match claim_args {
             Some(ClaimArgs::Actor { actor_id }) => self.claim_free_pc(&actor_id),
-            Some(ClaimArgs::Token { token, last_seq }) => self.claim_by_token(&token, last_seq),
+            Some(ClaimArgs::Token(TokenClaimArgs { token, last_seq })) => {
+                self.claim_by_token(&token, last_seq)
+            }
             None => Err(Reason::Schema),
         };
         let (token, actor_id, claim_reply) = match taken {
@@ -179,7 +252,7 @@ impl Host {
             return Err(Reason::PcTaken);
         }
         let scrollback = self.session.read_player_scrollback(&actor_id)?;
-        let claim = Claim::new(uuid::Uuid::new_v4().simple().to_string(), actor_id.clone());
+        let claim = Claim::new(actor_id.clone());
         let claim_reply = build_claim_reply(self.session.world(), &claim, &scrollback, 0);
         let token = claim.token.clone();
         self.claims.pc_claims.push(claim);
@@ -203,7 +276,7 @@ impl Host {
     }
 
     pub(super) fn release_claim(&mut self, conn_id: ConnId, id: Option<String>) {
-        if let Some(claim) = self.claims.get_claim(conn_id) {
+        if let Some(claim) = self.claims.get_pc_claim(conn_id) {
             tracing::info!(conn_id = %conn_id, actor_id = %claim.actor_id, "PC released");
         }
         self.claims
@@ -214,14 +287,22 @@ impl Host {
     }
 
     /// Releases each claim whose connection has been gone for the reconnect window, judged by
-    /// its latest drop, and announces presence once if it released any.
+    /// its latest drop, the GM claim included, and announces presence once if it released a
+    /// PC's.
     pub(super) fn release_lapsed_claims(&mut self) {
         let now = time::Instant::now();
+        if self
+            .claims
+            .gm_claim
+            .as_ref()
+            .is_some_and(|claim| claim.is_lapsed(now))
+        {
+            tracing::info!("GM claim released after its connection was gone");
+            self.release_gm();
+        }
         let claim_count = self.claims.pc_claims.len();
         self.claims.pc_claims.retain(|claim| {
-            let is_lapsed = claim
-                .dropped_at
-                .is_some_and(|dropped_at| now.duration_since(dropped_at) >= RECONNECT_WINDOW);
+            let is_lapsed = claim.is_lapsed(now);
             if is_lapsed {
                 tracing::info!(actor_id = %claim.actor_id, "PC released after its connection was gone");
             }
@@ -230,6 +311,53 @@ impl Host {
         if self.claims.pc_claims.len() < claim_count {
             self.announce_presence();
         }
+    }
+
+    /// The GM's `claim` takes the GM claim back by its token onto this connection, and closes
+    /// every other GM connection. The reply is `status`, after the messages that waited for an
+    /// `/mcp` GM's next tool result and then the `say` and `round` messages kept past
+    /// `last_seq`. `claim` with `actor`, or from the connection that drives the GM claim, is
+    /// `SCHEMA`.
+    pub(super) fn claim_gm_by_token(
+        &mut self,
+        conn_id: ConnId,
+        id: Option<String>,
+        args: &Map<String, Value>,
+    ) {
+        let token_args = try_parse_args::<TokenClaimArgs>(args)
+            .filter(|_| self.claims.gm_conn_id() != Some(conn_id));
+        let Some(TokenClaimArgs { token, last_seq }) = token_args else {
+            return self.reply(conn_id, id, HostPayload::Refused(Reason::Schema.into()));
+        };
+        let Some(claim) = (self.claims.gm_claim.as_mut()).filter(|claim| claim.token == token)
+        else {
+            return self.reply(conn_id, id, HostPayload::Refused(Reason::UnknownId.into()));
+        };
+        claim.conn_id = Some(conn_id);
+        claim.dropped_at = None;
+        let (mut missed_messages, mut is_missed_truncated) = claim.take_messages_between_calls();
+        let (kept_messages, is_kept_truncated) = claim.list_messages_after(last_seq);
+        missed_messages.extend(kept_messages);
+        is_missed_truncated |= is_kept_truncated;
+        tracing::info!(conn_id = %conn_id, "GM claim taken back by token");
+        let other_gm_conn_ids: Vec<ConnId> = (self.claims.connections.iter())
+            .filter(|connection| connection.role == Role::Gm && connection.id != conn_id)
+            .map(|connection| connection.id)
+            .collect();
+        for other_gm_conn_id in other_gm_conn_ids {
+            self.drop_connection(other_gm_conn_id);
+        }
+        for message in missed_messages {
+            self.send(conn_id, message);
+        }
+        if let Some((_, tool_result)) =
+            (self.tool_call.as_mut()).filter(|(tool_call_conn_id, _)| *tool_call_conn_id == conn_id)
+        {
+            tool_result.is_missed_truncated |= is_missed_truncated;
+        }
+        let presence = self.claims.build_presence();
+        let status = gm::read_status(&mut self.session, &presence);
+        self.reply(conn_id, id, status);
     }
 }
 

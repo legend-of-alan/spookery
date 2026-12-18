@@ -19,3 +19,8 @@ Feature: A GM claim is released once
     When the GM calls release with a key
     Then that call is refused with "SCHEMA"
     And the GM can still say
+
+  Scenario: A released GM claim's token takes nothing back
+    Given a docks session with a GM on the game port, served in this process
+    When the GM releases its claim on the game port
+    Then the GM's claim with its token is refused with "UNKNOWN_ID"
