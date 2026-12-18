@@ -12,6 +12,13 @@ Feature: The host runs verification
     When spook run stops and starts again
     Then the host says verification failed at round 1
 
+  Scenario: A verification the host cannot run is reported on the host console, and play goes on
+    Given a docks session with checkpoint_every set to 1 and "rowan" claimed
+    And the verified ref cannot be written
+    When "rowan" has waited once
+    Then the host says verification not run: STORE_IO
+    And "rowan" has waited once
+
   Scenario: A different divergence found when spook run stops is reported after the one found when it opened the pack
     Given a docks session with checkpoint_every set to 2 and "rowan" claimed
     And "rowan" has waited once

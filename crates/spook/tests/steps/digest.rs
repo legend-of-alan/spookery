@@ -139,6 +139,20 @@ async fn the_host_says_verification_failed(world: &mut World, round_index: u64) 
     host::wait_stdout(world, &want, |text| text.contains(&want)).await;
 }
 
+/// Put a directory where the verified ref file goes.
+#[given(expr = "the verified ref cannot be written")]
+fn the_verified_ref_cannot_be_written(world: &mut World) {
+    let verified_ref_path = host::find_pack(world).join("state/journal/verified_ref.json");
+    std::fs::create_dir_all(&verified_ref_path)
+        .unwrap_or_else(|err| panic!("verified ref dir: {err}"));
+}
+
+#[then(expr = "the host says verification not run: {word}")]
+async fn the_host_says_verification_not_run(world: &mut World, code: String) {
+    let want = format!("verification not run: {code}");
+    host::wait_stdout(world, &want, |text| text.contains(&want)).await;
+}
+
 #[then(expr = "the host has said once that verification failed at round {int}")]
 fn the_host_has_said_once_that_verification_failed(world: &mut World, round_index: u64) {
     let want = format!("verification failed: state_rev {round_index} round {round_index}: ");

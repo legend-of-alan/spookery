@@ -54,7 +54,7 @@ A live `session` opens the pack and holds the world. World state changes only in
 
 ### Versions
 
-Every save carries `save::RULES_REV` (`storage/save.rs`), and `encoding::encode` (`storage/journal/encoding.rs`) stamps it at the start of every journal bundle. `save::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. A journal in an older line format is refused as `JOURNAL_DIVERGED`, because its lines hold fields the format does not know. Bump the constant only when the save or journal format changes. After pack file edits, checking the save (`startup/save_file.rs`) reports `PACK_REV_MISMATCH` until `migrate::pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and commits the rows it changed as one line.
+Every save carries `save::RULES_REV` (`storage/save.rs`), and `encoding::encode` (`storage/journal/encoding.rs`) stamps it at the start of every journal bundle. `save::check_rules_rev` refuses a mismatch as `RULES_REV_MISMATCH` and never migrates it. Bump the constant only when the save or journal format changes. After pack file edits, checking the save (`startup/save_file.rs`) reports `PACK_REV_MISMATCH` until `migrate::pack` (`migrate.rs`) brings the save to the pack: it stores the new pack hash, builds the starting save again before round 1, gives a row to each entity that newly carries a meter, and commits the rows it changed as one line.
 
 ### Visibility
 

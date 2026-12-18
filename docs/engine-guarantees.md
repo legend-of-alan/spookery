@@ -409,9 +409,8 @@ Tested in `features/rules/windows_read_the_tick.feature`,
 
 The save carries the engine's rules version, and so does the first line of each
 journal bundle. `spook run` and `spook verify` refuse a different version. The
-refusal prints `RULES_REV_MISMATCH`, and for a save says to start a fresh save. A
-journal in an older line format is refused with `JOURNAL_DIVERGED`. Saves and
-journals from older rules are refused, not migrated.
+refusal prints `RULES_REV_MISMATCH`, and for a save says to start a fresh save.
+Saves and journals from older rules are refused, not migrated.
 
 Tested in `features/rules/rule_versions.feature`.
 
