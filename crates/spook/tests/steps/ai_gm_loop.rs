@@ -339,11 +339,11 @@ fn assert_shop_prose(result: &Value) {
     assert!(result["cast"].get("bram").is_none(), "{result}");
 }
 
-/// The note is the one whose text is `text`, left to the ids `to` lists, joined by `, `.
+/// The note is the one whose text is `text`, left to the ids `to_ids` lists, joined by `, `.
 #[then(
-    expr = "the perceive as Mira holds the cast's prose and Mira's note {string} to {string}, lying in no place"
+    expr = "the perceive as Mira holds the cast's prose and Mira's note {string} to {string}, with no place"
 )]
-fn miras_perceive_holds_her_note(world: &mut World, text: String, to: String) {
+fn miras_perceive_holds_her_note(world: &mut World, text: String, to_ids: String) {
     let result = read_perceive_result(world, "mira");
     assert_shop_prose(&result);
     let notes = result["notes"]
@@ -352,7 +352,7 @@ fn miras_perceive_holds_her_note(world: &mut World, text: String, to: String) {
     let note = (notes.iter())
         .find(|note| note["text"] == text.as_str())
         .unwrap_or_else(|| panic!("{result}"));
-    assert_eq!(host::join_ids(&note["to"]), to, "{note}");
+    assert_eq!(host::join_ids(&note["to"]), to_ids, "{note}");
     assert!(note.get("place").is_none(), "{note}");
 }
 
@@ -366,31 +366,6 @@ fn rowans_perceive_holds_no_notes(world: &mut World) {
 #[then(expr = "the player saw Mira say hello")]
 async fn the_player_saw_mira_say_hello(world: &mut World) {
     super::speech::wait_for_line(world, "rowan", world.player_text_offset, "Mira: hello").await;
-}
-
-#[then(expr = "the model's next call shows Mira's \"hello\" from npc:mira")]
-async fn the_next_call_shows_miras_hello(world: &mut World) {
-    wait::until(
-        "Mira's hello from npc:mira on the model's next call",
-        async || {
-            let calls = world.model.calls();
-            let Some(call) = calls.last() else {
-                return Err("no model call".to_string());
-            };
-            let Some(content) = call.iter().find_map(|message| match message {
-                model::Message::User { content } => Some(content),
-                _ => None,
-            }) else {
-                return Err(format!("{call:?}"));
-            };
-            if content.contains("npc:mira") && content.contains("hello") {
-                Ok(())
-            } else {
-                Err(content.clone())
-            }
-        },
-    )
-    .await;
 }
 
 #[then(expr = "the model's next call carries the refusal as the tool result")]

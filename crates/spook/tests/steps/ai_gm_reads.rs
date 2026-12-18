@@ -15,11 +15,12 @@ use super::ai_gm_loop::{read_last_results, read_perceive_result, wait_observatio
 use super::host::{self, wait};
 use super::scripted_gm::HOLD;
 
-/// The keys whose object value holds ids or an audience rather than named fields.
-const UNNAMED_KEYS: [&str; 2] = ["cast", "to"];
+/// The keys whose object value holds ids or an audience rather than fields.
+const KEYS_WITHOUT_FIELDS: [&str; 2] = ["cast", "to"];
 
+/// Scripts the turn, and notes the world time before the round it commits.
 #[when(
-    expr = "the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn"
+    expr = "the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn, noting the world time"
 )]
 fn the_next_turn_perceives_says_and_queues(world: &mut World) {
     world.model.push(&[
@@ -38,13 +39,13 @@ fn the_next_turn_perceives_says_and_queues(world: &mut World) {
 }
 
 /// The keys of `value` and of every object and list entry inside it, but for those under
-/// `UNNAMED_KEYS`.
+/// `KEYS_WITHOUT_FIELDS`.
 fn collect_keys(value: &Value, keys: &mut BTreeSet<String>) {
     match value {
         Value::Object(object) => {
             for (key, field) in object {
                 keys.insert(key.clone());
-                if !UNNAMED_KEYS.contains(&key.as_str()) {
+                if !KEYS_WITHOUT_FIELDS.contains(&key.as_str()) {
                     collect_keys(field, keys);
                 }
             }
@@ -83,13 +84,15 @@ fn that_observation_shows_the_world_time(world: &mut World) {
     );
 }
 
-/// `heard_by` lists the line's recipients, joined by `, `.
-#[then(expr = "that observation's tape lines hold {string} from {string}, heard by {string}")]
-fn that_observations_tape_lines_hold(
+/// `recipient_ids` lists the line's recipients, joined by `, `.
+#[then(
+    expr = "that observation's tape line {string} from {string}, heard by {string}, holds only from, to, recipients and text"
+)]
+fn that_observations_tape_line_holds(
     world: &mut World,
     text: String,
     from: String,
-    heard_by: String,
+    recipient_ids: String,
 ) {
     let observation = &world.last_observation;
     let lines = observation["tape_lines"].as_array().expect("tape_lines");
@@ -97,7 +100,7 @@ fn that_observations_tape_lines_hold(
         .find(|line| line["text"] == text.as_str())
         .unwrap_or_else(|| panic!("{observation}"));
     assert_eq!(line["from"], from.as_str(), "{line}");
-    assert_eq!(host::join_ids(&line["recipients"]), heard_by, "{line}");
+    assert_eq!(host::join_ids(&line["recipients"]), recipient_ids, "{line}");
     assert_eq!(join_top_keys(line), "from, recipients, text, to", "{line}");
 }
 
@@ -203,8 +206,8 @@ async fn a_player_queues_and_says_during_the_turn(
         }
     })
     .await;
-    let say = format!("say {text}");
-    host::send_actor_line(world, &actor_id, &say, "\"kind\":\"say\"").await;
+    let say_line = format!("say {text}");
+    host::send_actor_line(world, &actor_id, &say_line, "\"kind\":\"say\"").await;
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
     gm.advance(HOLD).await;
     world.last_observation = wait_observation_with(world, &text).await;

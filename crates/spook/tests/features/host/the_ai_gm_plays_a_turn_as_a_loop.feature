@@ -6,27 +6,27 @@ Feature: The AI GM plays a turn as a loop
     When the player says "evening" to the AI GM
     Then the host saw a perceive as Mira before any say
     And the player saw Mira say hello
-    When the player says "thanks" to the AI GM
-    Then the model's next call shows Mira's "hello" from npc:mira
+    When the player then says "thanks"
+    Then that observation's tape line "hello" from "npc:mira", heard by "rowan", holds only from, to, recipients and text
 
   Scenario: An NPC's perceive holds its notes, and every perceive holds the exits and what lies and is carried there
     Given a docks session with a claimed PC and the NPC Mira in the shop
     And a scripted model that perceives as Mira and as Rowan, then ends the turn
     When the player says "evening" to the AI GM
-    Then the perceive as Mira holds the cast's prose and Mira's note "Sweep the floor before closing." to "mira", lying in no place
+    Then the perceive as Mira holds the cast's prose and Mira's note "Sweep the floor before closing." to "mira", with no place
     And the perceive as Rowan holds the cast's prose but no notes
     And the perceive as Rowan holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
     And the perceive as Rowan holds "lamp_oil 4" lying in the place and carries nothing
 
-  Scenario: The model's turn explains each key it reads, and reads only the fields it needs
+  Scenario: The model reads the world time, each queued verb's target and who heard each line, in only the fields it needs, each one explained
     Given a docks session with Harbormouse claimed beside Briar
     When the player says "evening" to the AI GM
-    And the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn
+    And the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn, noting the world time
     And the player queues "ask briar" for the AI GM
     Then that observation holds exactly "actors_present, cause, menu, new_player_lines, queued_verbs, tape_lines, waiting_on, world_time"
     And that observation shows the world time before the round
     And that observation's queued verbs hold "harbormouse ask briar"
-    And that observation's tape lines hold "evening" from "player:harbormouse", heard by "harbormouse"
+    And that observation's tape line "evening" from "player:harbormouse", heard by "harbormouse", holds only from, to, recipients and text
     And the model's tool results hold exactly these keys:
       | tool     | keys                                                                                                   |
       | perceive | cast, exits, habits, items_carried, meters, place, place_body, place_items, viewer, visible_actors     |
@@ -90,7 +90,7 @@ Feature: The AI GM plays a turn as a loop
     When the player says "evening" to the AI GM
     Then every model call carries the pack's gm_notes "Keep it grim."
 
-  Scenario: The GM reads what its own commit showed once, in the end_turn result
+  Scenario: The GM reads what its own commit showed in the end_turn result, and no last_commit repeats it
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that ends the turn, then says the roll lands
     When the player queues "ask briar" for the AI GM

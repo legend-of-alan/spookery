@@ -31,7 +31,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     json!([
         function(
             perceive,
-            "See what one actor sees now. `as` is the actor's id. The result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and a `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
+            "See what one actor sees now. `as` is the actor's id. The result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
             args("PerceiveArgs"),
         ),
         function(
@@ -46,7 +46,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         function(
             END_TURN,
-            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one. The result's `kind` is `committed`. `changed_keys` names what changed in the state. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`, and `dice` shows the faces. `show_effects` are the texts rules showed players, each with its `text` and `recipients`. `refused` lists the verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice`, `show_effects` and `refused` are left out when empty.",
+            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one. The result's `kind` is `committed`. `changed_keys` names what changed in the state, except the act counts. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`, and `dice` shows the faces. `show_effects` are the texts rules showed players, each with its `text` and `recipients`. `refused` lists the verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice`, `show_effects` and `refused` are left out when empty.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])
@@ -79,8 +79,5 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
         (END_TURN, Some(_)) => agent.commit().await?,
         _ => HostPayload::Refused(Reason::Schema.into()),
     };
-    Ok(model_input::render_tool_result(
-        &agent.state().pack,
-        payload,
-    ))
+    Ok(model_input::emit_tool_result(&agent.state().pack, payload))
 }

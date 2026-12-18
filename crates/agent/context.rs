@@ -23,7 +23,7 @@ Each turn starts with the game state as one JSON object:
 - `tape_lines`: recent speech and the text rules showed players, oldest first. `from` is `gm`, `player:<id>`, `npc:<id>`, or `rules` for text a rule showed. `to` is who speech was addressed to, and is left out for `rules`. `recipients` are the players who heard or got it. `text` is what was said or shown.
 - `new_player_lines`: what players said since your last turn, with the same fields. Answer these.
 - `queued_verbs`: verbs and habits waiting for the round. `actor` and `verb` name who does what, and `target` names what it is aimed at, left out when it names nothing.
-- `last_commit`: the round you have not read yet, left out when there is none. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state. The text rules showed players is in `tape_lines`.
+- `last_commit`: the round you have not read yet, left out when there is none. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts. The text rules showed players is in `tape_lines`.
 - `cause`: what started this turn, `speech`, `queued_verb` or `commit`.
 - `actors_present`: the actors in play now.
 - `waiting_on`: the players the round waits for.
@@ -182,7 +182,7 @@ impl ClientState {
             waiting_on: &self.waiting_on,
             world_time_ticks: self.world_time_ticks,
         }
-        .render();
+        .to_json();
         for line in std::mem::take(&mut self.new_player_lines) {
             insert_recent(&mut self.tape_lines, line);
         }
@@ -208,7 +208,7 @@ impl ClientState {
 /// Inserts `line` into the prompt's `tape_lines` before the first line with a higher `seq`, and
 /// drops the oldest past `RECENT_LINES`.
 fn insert_recent(tape_lines: &mut Vec<TapeLine>, line: TapeLine) {
-    let index = tape_lines.partition_point(|earlier| earlier.seq <= line.seq);
+    let index = tape_lines.partition_point(|kept| kept.seq <= line.seq);
     tape_lines.insert(index, line);
     if tape_lines.len() > RECENT_LINES {
         tape_lines.drain(..tape_lines.len() - RECENT_LINES);
@@ -234,7 +234,7 @@ mod tests {
             insert_recent(&mut tape_lines, TapeLine::from_speech(index, speech));
         }
         assert_eq!(tape_lines.len(), RECENT_LINES);
-        assert_eq!(tape_lines[0].text, "4");
-        assert_eq!(tape_lines[15].text, "19");
+        assert_eq!(tape_lines[0].seq, 4);
+        assert_eq!(tape_lines[15].seq, 19);
     }
 }

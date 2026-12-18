@@ -25,48 +25,48 @@ const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
 /// last commit the model has not read, what started the turn, the actors present, the PCs the
 /// round waits for and the world time. Sent from the agent to the model.
 #[derive(Serialize)]
-pub(crate) struct Observation<'a> {
-    pub(crate) menu: &'a [MenuRow],
-    pub(crate) tape_lines: &'a [TapeLine],
-    pub(crate) new_player_lines: &'a [TapeLine],
-    pub(crate) queued_verbs: &'a [QueuedVerbEntry],
+pub(crate) struct Observation<'c> {
+    pub(crate) menu: &'c [MenuRow],
+    pub(crate) tape_lines: &'c [TapeLine],
+    pub(crate) new_player_lines: &'c [TapeLine],
+    pub(crate) queued_verbs: &'c [QueuedVerbEntry],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) last_commit: Option<CommitResult>,
-    pub(crate) cause: &'a TurnCause,
-    pub(crate) actors_present: &'a [String],
-    pub(crate) waiting_on: &'a [String],
+    pub(crate) cause: &'c TurnCause,
+    pub(crate) actors_present: &'c [String],
+    pub(crate) waiting_on: &'c [String],
     #[serde(rename = "world_time")]
     pub(crate) world_time_ticks: u64,
 }
 
 impl Observation<'_> {
     /// The observation as the JSON the model reads.
-    pub(crate) fn render(&self) -> String {
-        render_json(self)
+    pub(crate) fn to_json(&self) -> String {
+        emit_json(self)
     }
 }
 
 /// One reply as the model reads it in a tool result: a view as `perceive` shows it, the kept
 /// fields of a `say`, `queued` or `committed` reply, a refusal, and any other reply as sent.
-pub(crate) fn render_tool_result(pack: &PackSummary, payload: HostPayload) -> String {
+pub(crate) fn emit_tool_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
-        HostPayload::View(view) => return render_json(&PerceiveResult::new(pack, *view)),
-        HostPayload::Say(speech) => Reply::Say(SayResult::from(speech)),
+        HostPayload::View(view) => return emit_json(&PerceiveResult::new(pack, *view)),
+        HostPayload::Say(speech) => ToolResult::Say(SayResult::from(speech)),
         HostPayload::Queued {
             actor_id,
             verb_id,
             target,
             ..
-        } => Reply::Queued(QueuedVerbEntry::new(actor_id, verb_id, target)),
-        HostPayload::Committed(commit) => Reply::Committed(CommitResult::from(commit)),
-        HostPayload::Refused(refusal) => Reply::Refused(refusal),
-        other => return render_json(&other),
+        } => ToolResult::Queued(QueuedVerbEntry::new(actor_id, verb_id, target)),
+        HostPayload::Committed(commit) => ToolResult::Committed(CommitResult::from(commit)),
+        HostPayload::Refused(refusal) => ToolResult::Refused(refusal),
+        other => return emit_json(&other),
     };
-    render_json(&result)
+    emit_json(&result)
 }
 
 /// `value` as the JSON the model reads.
-fn render_json(value: &impl Serialize) -> String {
+fn emit_json(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("model input json")
 }
 
@@ -74,7 +74,7 @@ fn render_json(value: &impl Serialize) -> String {
 /// `kind` as the host's reply is. Sent from the agent to the model.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum Reply {
+enum ToolResult {
     Say(SayResult),
     Queued(QueuedVerbEntry),
     Committed(CommitResult),
@@ -94,7 +94,7 @@ pub(crate) enum TurnCause {
 
 /// One line the model reads in the observation's `tape_lines` and `new_player_lines`: a line
 /// of speech, or a text a rule showed players. `seq` is the `seq` of the message that carried
-/// it, which orders the tape and is never written. The tape lines also hold text a rule
+/// it, which orders the tape and is left out of the JSON. The tape lines also hold text a rule
 /// showed, which the session tape does not.
 #[derive(Serialize)]
 pub(crate) struct TapeLine {
@@ -105,7 +105,7 @@ pub(crate) struct TapeLine {
     to: Option<Audience>,
     #[serde(rename = "recipients")]
     recipient_ids: Vec<String>,
-    pub(crate) text: String,
+    text: String,
 }
 
 impl TapeLine {
@@ -206,13 +206,13 @@ impl CommitResult {
 
 impl From<CommitPayload> for CommitResult {
     fn from(commit: CommitPayload) -> Self {
-        let counts_no_acts =
-            |key: &String| !(ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix));
+        let is_act_count =
+            |key: &String| (ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix));
         Self {
             changed_keys: commit
                 .changed_keys
                 .into_iter()
-                .filter(counts_no_acts)
+                .filter(|key| !is_act_count(key))
                 .collect(),
             rolls: commit.rolls,
             dice: commit.dice,
@@ -370,7 +370,7 @@ mod tests {
             "notes": [], "items": [], "habits": []
         }))
         .unwrap();
-        let seen = render_tool_result(&pack, HostPayload::View(Box::new(view)));
+        let seen = emit_tool_result(&pack, HostPayload::View(Box::new(view)));
         for letter in ["Z", "Y"] {
             assert!(seen.contains(&letter.repeat(budget)), "{seen}");
             assert!(!seen.contains(&letter.repeat(budget + 1)), "{seen}");
