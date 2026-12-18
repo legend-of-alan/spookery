@@ -33,7 +33,7 @@ Feature: An NPC rolls its own attempt
     And the GM sees one roll read from the attack and dodge dice lines
     And spook verify passes
 
-  Scenario: A command line with a player prefix is refused
+  Scenario: A command line with a player prefix plays no round
     Given a docks session with a claimed PC
     When the player sends a line with a player prefix
     Then world_time is 1080

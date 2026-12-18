@@ -1,4 +1,4 @@
-Feature: The character picker shows every PC
+Feature: The PC picker shows every PC
 
   Scenario: With every PC taken play lists them all as in use
     Given a docks session with three claimed PCs
@@ -29,7 +29,7 @@ Feature: The character picker shows every PC
       Wren (in use)
       """
 
-  Scenario: A player picks a character by the name the picker shows
+  Scenario: A player picks a PC by the name the picker shows
     Given a docks session
     When play joins the session as "Harbormouse"
     Then stdout shows the picker:

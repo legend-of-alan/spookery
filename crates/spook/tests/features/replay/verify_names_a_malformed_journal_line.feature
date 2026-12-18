@@ -1,4 +1,4 @@
-Feature: Verify names a malformed journal record
+Feature: Verify names a malformed journal line
 
   Scenario: A field with the wrong type is named
     Given a docks session

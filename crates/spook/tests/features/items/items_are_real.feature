@@ -6,7 +6,7 @@ Feature: Items are real
     Then harbormouse has 7 hp and 0 tonic
     And "use tonic" again is refused with NOT_IN_SPEC by the engine
 
-  Scenario: Take and drop
+  Scenario: Rowan takes one lamp oil from the shop
     Given docks_shop has 3 lamp_oil
     When rowan takes lamp_oil
     Then docks_shop has 2 and rowan has 1

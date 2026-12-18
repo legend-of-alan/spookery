@@ -31,7 +31,7 @@ Feature: Habits by world time and presence
     Then the shop holds 8 lamp oil
     And the notes left are "note_closing_chore note_mira_door"
 
-  Scenario: A GM intent whose id equals a habit's is refused when queued, and the other players' moves still land
+  Scenario: A GM intent whose id equals a habit's is refused when queued, and Rowan's verb and Mira's restock still land
     Given Mira's restock habit runs in the next round
     And Rowan has queued a verb
     When the GM queues an intent whose id is that habit's id for the next round

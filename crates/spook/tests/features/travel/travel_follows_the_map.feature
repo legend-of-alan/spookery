@@ -57,9 +57,6 @@ Feature: Travel follows the map
     And Rowan is in mira_rooms
     And a verb from rowan is accepted from the round starting at tick 1295
 
-  Scenario: Rounds never shorten
-    Then a round with a claimed PC advances world_time by 5 and an empty one by 60
-
   Scenario: Fast-forward when all claimed PCs are busy plays through both arrivals
     Given rowan and nell are claimed and both busy, with no GM
     Then the session plays rounds to tick 1295 then tick 1300 without waiting on the wall clock

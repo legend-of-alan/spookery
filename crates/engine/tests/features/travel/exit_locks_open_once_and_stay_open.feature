@@ -1,6 +1,6 @@
 Feature: Exit locks open once and stay open
 
-  Scenario: The door opens when the key holder arrives and stays open after the key is gone
+  Scenario: The door opens when Mira arrives with the key and stays open after she drops it
     Given the stair door in the shop needs brass_key
     When Mira arrives at the shop holding brass_key
     Then after that round the stair door is open
@@ -10,7 +10,7 @@ Feature: Exit locks open once and stay open
     Then Mira can still take the stairs
     And the stair door is open from Mira's rooms too
 
-  Scenario: The door opens from Mira's rooms when the key holder waits there
+  Scenario: The door opens from Mira's rooms while Mira holds the key there
     Given the stair door in the shop needs brass_key, and Mira holds it in her rooms
     When Aldric waits a round
     Then after that round the stair door is open
