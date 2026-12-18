@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 
 use crate::model;
-use crate::model_input::{CommitResult, Observation, QueuedVerbEntry, TapeLine, TurnCause};
+use crate::model_input;
 use crate::protocol::{CommitPayload, HostMessage, HostPayload, HostStatus, PackSummary, Speaker};
 use crate::turn::Turn;
 
@@ -48,17 +48,17 @@ pub(crate) struct ClientState {
     /// The actors present, as of the last message read.
     pub(crate) actors_present: Vec<String>,
     /// The queued verbs, as of the last message read.
-    pub(crate) queued_verbs: Vec<QueuedVerbEntry>,
+    pub(crate) queued_verbs: Vec<model_input::QueuedVerb>,
     /// Player speech read since a turn last showed it to the model.
-    new_player_lines: Vec<TapeLine>,
-    causes: VecDeque<TurnCause>,
+    new_player_lines: Vec<model_input::TapeLine>,
+    causes: VecDeque<model_input::TurnCause>,
     /// The recent tape every observation shows, in `seq` order.
-    tape_lines: Vec<TapeLine>,
+    tape_lines: Vec<model_input::TapeLine>,
     /// The world time, as of the last status or round read.
     pub(crate) world_time_ticks: u64,
     /// The `committed` reply of a commit the agent made without `end_turn`, without its shown
     /// text, until the next observation shows it.
-    last_commit: Option<CommitResult>,
+    last_commit: Option<model_input::Commit>,
     /// The PCs the round waits for, as of the last status read.
     pub(crate) waiting_on: Vec<String>,
     /// Set once a `committed` reply is read, and cleared when a turn starts.
@@ -75,7 +75,7 @@ impl ClientState {
         self.queued_verbs = status
             .queued
             .into_iter()
-            .map(QueuedVerbEntry::from)
+            .map(model_input::QueuedVerb::from)
             .collect();
         self.add_queued_verb_cause(VecDeque::push_front);
     }
@@ -91,13 +91,13 @@ impl ClientState {
         match &message.payload {
             HostPayload::Say(speech) if matches!(speech.from, Speaker::Player(_)) => {
                 self.new_player_lines
-                    .push(TapeLine::from_speech(seq, speech.clone()));
-                self.causes.push_back(TurnCause::Speech);
+                    .push(model_input::TapeLine::from_speech(seq, speech.clone()));
+                self.causes.push_back(model_input::TurnCause::Speech);
             }
             HostPayload::Say(speech) if matches!(speech.from, Speaker::Gm | Speaker::Npc(_)) => {
                 insert_recent(
                     &mut self.tape_lines,
-                    TapeLine::from_speech(seq, speech.clone()),
+                    model_input::TapeLine::from_speech(seq, speech.clone()),
                 );
             }
             HostPayload::Queued {
@@ -106,7 +106,7 @@ impl ClientState {
                 target,
                 ..
             } => {
-                self.queued_verbs.push(QueuedVerbEntry::new(
+                self.queued_verbs.push(model_input::QueuedVerb::new(
                     actor_id.clone(),
                     verb_id.clone(),
                     target.clone(),
@@ -118,7 +118,8 @@ impl ClientState {
             HostPayload::Round { world_time, .. } => {
                 self.world_time_ticks = *world_time;
                 self.queued_verbs.clear();
-                self.causes.retain(|cause| *cause != TurnCause::QueuedVerb);
+                self.causes
+                    .retain(|cause| *cause != model_input::TurnCause::QueuedVerb);
             }
             HostPayload::Presence { actors_present } => {
                 self.actors_present = actors_present.clone();
@@ -129,7 +130,7 @@ impl ClientState {
             }
             HostPayload::Committed(commit) => {
                 for effect in &commit.show_effects {
-                    let line = TapeLine::from_show_effect(seq, effect.clone());
+                    let line = model_input::TapeLine::from_show_effect(seq, effect.clone());
                     insert_recent(&mut self.tape_lines, line);
                 }
                 self.is_committed_this_turn = true;
@@ -140,22 +141,27 @@ impl ClientState {
 
     /// Adds the queued-verb turn cause with `push` when a verb is queued and no queued-verb
     /// cause waits yet.
-    fn add_queued_verb_cause(&mut self, push: fn(&mut VecDeque<TurnCause>, TurnCause)) {
-        if !self.queued_verbs.is_empty() && !self.causes.contains(&TurnCause::QueuedVerb) {
-            push(&mut self.causes, TurnCause::QueuedVerb);
+    fn add_queued_verb_cause(
+        &mut self,
+        push: fn(&mut VecDeque<model_input::TurnCause>, model_input::TurnCause),
+    ) {
+        if !self.queued_verbs.is_empty()
+            && !self.causes.contains(&model_input::TurnCause::QueuedVerb)
+        {
+            push(&mut self.causes, model_input::TurnCause::QueuedVerb);
         }
     }
 
     /// Keeps the `committed` reply of a commit the agent made without `end_turn` for the next
     /// observation, without the text its rules showed, which `tape_lines` already holds.
     pub(crate) fn keep_last_commit(&mut self, commit: CommitPayload) {
-        self.last_commit = Some(CommitResult::from_last_commit(commit));
+        self.last_commit = Some(model_input::Commit::from_last_commit(commit));
     }
 
     /// Adds the commit turn cause, so the model narrates a round it did not commit itself.
     pub(crate) fn add_commit_cause(&mut self) {
-        if !self.causes.contains(&TurnCause::Commit) {
-            self.causes.push_back(TurnCause::Commit);
+        if !self.causes.contains(&model_input::TurnCause::Commit) {
+            self.causes.push_back(model_input::TurnCause::Commit);
         }
     }
 
@@ -168,10 +174,10 @@ impl ClientState {
     /// then the observation, which shows the new player lines and `last_commit`. Those lines then
     /// join `tape_lines` in `seq` order, `last_commit` is taken, a speech or commit the model has
     /// now read starts no turn, and the new turn has not committed yet.
-    pub(crate) fn start_turn(&mut self) -> Option<(TurnCause, Turn)> {
+    pub(crate) fn start_turn(&mut self) -> Option<(model_input::TurnCause, Turn)> {
         let cause = self.causes.pop_front()?;
         self.is_committed_this_turn = false;
-        let prompt = Observation {
+        let prompt = model_input::Observation {
             menu: &self.pack.menu,
             tape_lines: &self.tape_lines,
             new_player_lines: &self.new_player_lines,
@@ -186,7 +192,8 @@ impl ClientState {
         for line in std::mem::take(&mut self.new_player_lines) {
             insert_recent(&mut self.tape_lines, line);
         }
-        self.causes.retain(|cause| *cause == TurnCause::QueuedVerb);
+        self.causes
+            .retain(|cause| *cause == model_input::TurnCause::QueuedVerb);
         let conversation = vec![
             model::Message::System {
                 content: self.build_system_text(),
@@ -207,7 +214,7 @@ impl ClientState {
 
 /// Inserts `line` into the prompt's `tape_lines` before the first line with a higher `seq`, and
 /// drops the oldest past `RECENT_LINES`.
-fn insert_recent(tape_lines: &mut Vec<TapeLine>, line: TapeLine) {
+fn insert_recent(tape_lines: &mut Vec<model_input::TapeLine>, line: model_input::TapeLine) {
     let index = tape_lines.partition_point(|kept| kept.seq <= line.seq);
     tape_lines.insert(index, line);
     if tape_lines.len() > RECENT_LINES {
@@ -231,7 +238,10 @@ mod tests {
                 recipient_ids: Vec::new(),
                 text: index.to_string(),
             };
-            insert_recent(&mut tape_lines, TapeLine::from_speech(index, speech));
+            insert_recent(
+                &mut tape_lines,
+                model_input::TapeLine::from_speech(index, speech),
+            );
         }
         assert_eq!(tape_lines.len(), RECENT_LINES);
         assert_eq!(tape_lines[0].seq, 4);

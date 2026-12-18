@@ -29,9 +29,9 @@ pub(crate) struct Observation<'c> {
     pub(crate) menu: &'c [MenuRow],
     pub(crate) tape_lines: &'c [TapeLine],
     pub(crate) new_player_lines: &'c [TapeLine],
-    pub(crate) queued_verbs: &'c [QueuedVerbEntry],
+    pub(crate) queued_verbs: &'c [QueuedVerb],
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) last_commit: Option<CommitResult>,
+    pub(crate) last_commit: Option<Commit>,
     pub(crate) cause: &'c TurnCause,
     pub(crate) actors_present: &'c [String],
     pub(crate) waiting_on: &'c [String],
@@ -50,15 +50,15 @@ impl Observation<'_> {
 /// fields of a `say`, `queued` or `committed` reply, a refusal, and any other reply as sent.
 pub(crate) fn emit_tool_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
-        HostPayload::View(view) => return emit_json(&PerceiveResult::new(pack, *view)),
-        HostPayload::Say(speech) => ToolResult::Say(SayResult::from(speech)),
+        HostPayload::View(view) => return emit_json(&Perceive::new(pack, *view)),
+        HostPayload::Say(speech) => ToolResult::Say(Say::from(speech)),
         HostPayload::Queued {
             actor_id,
             verb_id,
             target,
             ..
-        } => ToolResult::Queued(QueuedVerbEntry::new(actor_id, verb_id, target)),
-        HostPayload::Committed(commit) => ToolResult::Committed(CommitResult::from(commit)),
+        } => ToolResult::Queued(QueuedVerb::new(actor_id, verb_id, target)),
+        HostPayload::Committed(commit) => ToolResult::Committed(Commit::from(commit)),
         HostPayload::Refused(refusal) => ToolResult::Refused(refusal),
         other => return emit_json(&other),
     };
@@ -75,9 +75,9 @@ fn emit_json(value: &impl Serialize) -> String {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ToolResult {
-    Say(SayResult),
-    Queued(QueuedVerbEntry),
-    Committed(CommitResult),
+    Say(Say),
+    Queued(QueuedVerb),
+    Committed(Commit),
     Refused(Refusal),
 }
 
@@ -151,7 +151,7 @@ impl Serialize for Author {
 /// A queued verb as the model reads it in the observation's `queued_verbs` and in a `queue`
 /// result: who does which verb, and what it is aimed at when the queue named a target.
 #[derive(Serialize)]
-pub(crate) struct QueuedVerbEntry {
+pub(crate) struct QueuedVerb {
     #[serde(rename = "actor")]
     actor_id: String,
     #[serde(rename = "verb")]
@@ -160,7 +160,7 @@ pub(crate) struct QueuedVerbEntry {
     target: Option<String>,
 }
 
-impl QueuedVerbEntry {
+impl QueuedVerb {
     /// The verb a `queued` message names.
     pub(crate) fn new(actor_id: String, verb_id: String, target: Option<String>) -> Self {
         Self {
@@ -171,7 +171,7 @@ impl QueuedVerbEntry {
     }
 }
 
-impl From<protocol::QueuedVerb> for QueuedVerbEntry {
+impl From<protocol::QueuedVerb> for QueuedVerb {
     /// A verb the first `status` lists, which carries no target.
     fn from(queued: protocol::QueuedVerb) -> Self {
         Self::new(queued.actor_id, queued.verb_id, None)
@@ -183,7 +183,7 @@ impl From<protocol::QueuedVerb> for QueuedVerbEntry {
 /// rules showed players, and the refused verbs. `last_commit` leaves `show_effects` empty,
 /// since `tape_lines` already holds them.
 #[derive(Serialize)]
-pub(crate) struct CommitResult {
+pub(crate) struct Commit {
     changed_keys: Vec<String>,
     rolls: Vec<Roll>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -194,7 +194,7 @@ pub(crate) struct CommitResult {
     refused: Vec<RefusedVerb>,
 }
 
-impl CommitResult {
+impl Commit {
     /// `commit` as `last_commit` shows it, without the text its rules showed.
     pub(crate) fn from_last_commit(commit: CommitPayload) -> Self {
         Self {
@@ -204,7 +204,7 @@ impl CommitResult {
     }
 }
 
-impl From<CommitPayload> for CommitResult {
+impl From<CommitPayload> for Commit {
     fn from(commit: CommitPayload) -> Self {
         let is_act_count =
             |key: &String| (ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix));
@@ -225,7 +225,7 @@ impl From<CommitPayload> for CommitResult {
 /// A `say` reply as the model reads it: who spoke, who they addressed, who heard it, and what
 /// they said.
 #[derive(Serialize)]
-struct SayResult {
+struct Say {
     from: Speaker,
     to: Audience,
     #[serde(rename = "recipients")]
@@ -233,7 +233,7 @@ struct SayResult {
     text: String,
 }
 
-impl From<Speech> for SayResult {
+impl From<Speech> for Say {
     fn from(speech: Speech) -> Self {
         Self {
             from: speech.from,
@@ -249,15 +249,15 @@ impl From<Speech> for SayResult {
 /// and the prose of the place and of the viewer and everyone it sees, each cut at the
 /// perceive budget.
 #[derive(Serialize)]
-struct PerceiveResult {
+struct Perceive {
     #[serde(rename = "viewer")]
     viewer_id: String,
     #[serde(rename = "place")]
     place_id: String,
     visible_actors: Vec<String>,
-    exits: Vec<ExitResult>,
+    exits: Vec<Exit>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    notes: Option<Vec<NoteResult>>,
+    notes: Option<Vec<Note>>,
     meters: Vec<MeterView>,
     place_items: Vec<ItemStack>,
     items_carried: Vec<ItemStack>,
@@ -270,7 +270,7 @@ struct PerceiveResult {
     cast: BTreeMap<String, String>,
 }
 
-impl PerceiveResult {
+impl Perceive {
     /// `view` with the prose `pack` holds for its place and for the actors in it.
     fn new(pack: &PackSummary, view: protocol::View) -> Self {
         let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
@@ -279,7 +279,7 @@ impl PerceiveResult {
             .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
             .collect();
         let is_npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
-        let notes = view.notes.into_iter().map(NoteResult::from).collect();
+        let notes = view.notes.into_iter().map(Note::from).collect();
         Self {
             place_body: (pack.places.get(&view.position.place_id))
                 .map(cut)
@@ -287,12 +287,7 @@ impl PerceiveResult {
             viewer_id: view.viewer_id,
             place_id: view.position.place_id,
             visible_actors: view.visible_actors,
-            exits: view
-                .position
-                .exits
-                .into_iter()
-                .map(ExitResult::from)
-                .collect(),
+            exits: view.position.exits.into_iter().map(Exit::from).collect(),
             notes: is_npc.then_some(notes),
             meters: view.meters,
             place_items: view.items,
@@ -308,7 +303,7 @@ impl PerceiveResult {
 /// One exit from the viewer's place in a perceive result: the path `travel` takes, its name,
 /// where it goes, and whether it is locked.
 #[derive(Serialize)]
-struct ExitResult {
+struct Exit {
     #[serde(rename = "path")]
     path_id: String,
     name: String,
@@ -318,7 +313,7 @@ struct ExitResult {
     locked: bool,
 }
 
-impl From<ExitView> for ExitResult {
+impl From<ExitView> for Exit {
     fn from(exit: ExitView) -> Self {
         Self {
             path_id: exit.path_id,
@@ -333,7 +328,7 @@ impl From<ExitView> for ExitResult {
 /// One note the viewer reads in a perceive result: who it is for, where it lies when it lies
 /// in a place, and its text.
 #[derive(Serialize)]
-struct NoteResult {
+struct Note {
     #[serde(rename = "to")]
     to_ids: Vec<String>,
     #[serde(rename = "place", skip_serializing_if = "Option::is_none")]
@@ -341,7 +336,7 @@ struct NoteResult {
     text: String,
 }
 
-impl From<NoteView> for NoteResult {
+impl From<NoteView> for Note {
     fn from(note: NoteView) -> Self {
         Self {
             to_ids: note.to_ids,
