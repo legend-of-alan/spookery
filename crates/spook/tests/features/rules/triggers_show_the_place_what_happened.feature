@@ -59,8 +59,8 @@ Feature: Triggers show the place what happened
     And "nell"'s summary lists "actor_item rowan lamp_oil"
     And "wren"'s summary does not list "actor_item rowan lamp_oil"
 
-  Scenario: A message is seen only by those allowed
-    When a message hidden from wren is written
+  Scenario: A private note is seen only by those allowed
+    When a note hidden from wren is written
     Then the GM summary lists "world_note note_private"
     And "nell"'s summary lists "world_note note_private"
     And "wren"'s summary does not list "world_note note_private"
