@@ -213,6 +213,8 @@ async fn a_player_queues_and_says_during_the_turn(
     world.last_observation = wait_observation_with(world, &text).await;
 }
 
+/// Returns once the committed round, the view after it and the model call that shows `text`
+/// have arrived, so the next player line goes to a later model call.
 #[when(expr = "the player says {string}, then queues {string}, and the round commits")]
 async fn the_player_says_then_queues_and_the_round_commits(
     world: &mut World,
@@ -223,6 +225,7 @@ async fn the_player_says_then_queues_and_the_round_commits(
     host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
     host::send_player_line(world, &line, "\"kind\":\"queued\"").await;
     host::wait_rounds_to_view(world, offset).await;
+    wait_observation_with(world, &text).await;
 }
 
 #[then(expr = "that observation's last_commit holds no show_effects")]
