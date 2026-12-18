@@ -5,7 +5,7 @@ use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::roll;
 
-use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_meter};
+use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_meter, PackDefs};
 use spookery_engine::{
     self as engine, component, ecs, entity, Note, Presence, Reason, RecipientText, Save,
 };
@@ -383,20 +383,43 @@ fn an_empty_round_lands_at(world: &mut World, tick: u64) {
     let defs = load_defs(&pack);
     edit_save(&pack, |now| {
         now.set_world_time(tick - 60);
-        edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
+        stop_mira_door_note(&defs, now);
         let mira = &entity::Id::Actor("mira".into());
         let briar = &entity::Id::Actor("briar".into());
         now.get_mut::<component::Position>(briar)
             .set("docks_shop")
             .unwrap();
-        count_3_idle_acts(now, mira);
+        count_acts(now, mira, 3, 0);
     });
     spookery_engine::testing::commit_empty_round(&pack);
 }
 
-fn count_3_idle_acts(now: &mut ecs::Writer<'_, Save>, actor_id: &entity::Id) {
-    for _ in 0..3 {
-        now.get_mut::<component::Act>(actor_id).count(0, 0).unwrap();
+/// Set Mira's `shop_day` base to 0, so her `leave_door_note` habit cannot run.
+fn stop_mira_door_note(defs: &PackDefs, now: &mut ecs::Writer<'_, Save>) {
+    edit_meter(defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
+}
+
+/// Count `act_count` acts for the actor in the act window of a session with `player_count`
+/// players.
+fn count_acts(
+    now: &mut ecs::Writer<'_, Save>,
+    actor_id: &entity::Id,
+    act_count: u32,
+    player_count: u32,
+) {
+    for _ in 0..act_count {
+        now.get_mut::<component::Act>(actor_id)
+            .count(0, player_count)
+            .unwrap();
+    }
+}
+
+/// Count acts for the actor until its `idle` or `live` act window is full.
+fn fill_act_window(now: &mut ecs::Writer<'_, Save>, actor_id: &entity::Id, window: &str) {
+    match window {
+        "idle" => count_acts(now, actor_id, 3, 0),
+        "live" => count_acts(now, actor_id, 6, 1),
+        _ => panic!("no {window} act window"),
     }
 }
 
@@ -411,16 +434,32 @@ fn lamp_oil_increases_by_4(world: &mut World) {
     assert_eq!(oil, Some(8u32), "world_time {}", now.world_time);
 }
 
-#[given(expr = "every actor has used its idle acts at tick {int}")]
-fn every_actor_used_its_idle_acts(world: &mut World, tick: u64) {
-    let pack = copy_pack("docks", "rules-idle-window");
+/// Fill every actor's `window` act window at `tick`, with Mira's door note habit stopped.
+#[given(expr = "every actor has used its {word} acts at tick {int}")]
+fn every_actor_used_its_acts(world: &mut World, window: String, tick: u64) {
+    let pack = copy_pack("docks", "rules-act-window");
+    let defs = load_defs(&pack);
     edit_save(&pack, |now| {
         now.set_world_time(tick);
+        stop_mira_door_note(&defs, now);
         let actors = now.reader().query::<&component::ControlType>();
         let actor_ids: Vec<entity::Id> = actors.iter().map(|(id, _)| id.clone()).collect();
         for actor_id in &actor_ids {
-            count_3_idle_acts(now, actor_id);
+            fill_act_window(now, actor_id, &window);
         }
+    });
+    world.pack = Some(pack);
+}
+
+/// Count `act_count` live acts for Mira at `tick`, with her door note habit stopped.
+#[given(expr = "mira has used {int} live acts at tick {int}")]
+fn mira_used_live_acts(world: &mut World, act_count: u32, tick: u64) {
+    let pack = copy_pack("docks", "rules-live-cap");
+    let defs = load_defs(&pack);
+    edit_save(&pack, |now| {
+        now.set_world_time(tick);
+        stop_mira_door_note(&defs, now);
+        count_acts(now, &entity::Id::Actor("mira".into()), act_count, 1);
     });
     world.pack = Some(pack);
 }
@@ -438,13 +477,20 @@ fn a_round_with_rowan_present_runs(world: &mut World) {
         .unwrap_or_else(|err| panic!("round with rowan present: {}", err.as_str()));
 }
 
-#[then(expr = "the round ends at tick {int} and every actor's idle acts this window are {int}")]
-fn every_actor_idle_acts(world: &mut World, tick: u64, acts: u32) {
+#[then(expr = "the round ends at tick {int} and every actor's {word} acts this window are {int}")]
+fn every_actor_has_window_acts(world: &mut World, tick: u64, window: String, act_count: u32) {
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(now.world_time, tick);
-    let actors = now.reader().query::<&component::Act>();
-    for (id, act) in actors.iter() {
-        assert_eq!(act.get().idle_acts_this_window, acts, "{id}");
+    let reader = now.reader();
+    let actors = reader.query::<&component::ControlType>();
+    for (id, _) in actors.iter() {
+        let act = reader.get::<component::Act>(id).get();
+        let window_acts = match window.as_str() {
+            "idle" => act.idle_acts_this_window,
+            "live" => act.live_acts_this_window,
+            _ => panic!("no {window} act window"),
+        };
+        assert_eq!(window_acts, act_count, "{id}");
     }
 }
 

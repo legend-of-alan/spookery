@@ -16,13 +16,25 @@ Feature: Cycle and act windows read the tick
       | tide  | 144    | 120  | 24  | 130  | 8   |
       | tide  | 144    | 120  | 24  | 154  | 8   |
 
-  Scenario Outline: Only a round that crosses the end of the 1440-tick idle window gives idle acts back
-    Given every actor has used its idle acts at tick <start>
+  Scenario Outline: Only a round that crosses the end of the 1440-tick idle or 60-tick live window gives that window's acts back
+    Given every actor has used its <window> acts at tick <start>
     When a round with rowan present runs
-    Then the round ends at tick <end> and every actor's idle acts this window are <acts>
+    Then the round ends at tick <end> and every actor's <window> acts this window are <acts>
 
     Examples:
-      | start | end  | acts |
-      | 140   | 145  | 3    |
-      | 1436  | 1441 | 0    |
+      | window | start | end  | acts |
+      | idle   | 716   | 721  | 3    |
+      | idle   | 1436  | 1441 | 0    |
+      | live   | 28    | 33   | 6    |
+      | live   | 38    | 43   | 6    |
+      | live   | 56    | 61   | 0    |
 
+  Scenario Outline: An NPC's habit runs in a live round only while the NPC has fewer than 6 live acts
+    Given mira has used <used> live acts at tick 500
+    When a round with rowan present runs
+    Then docks_shop holds <oil> lamp_oil
+
+    Examples:
+      | used | oil |
+      | 5    | 8   |
+      | 6    | 4   |
