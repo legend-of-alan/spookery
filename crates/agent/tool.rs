@@ -31,7 +31,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     json!([
         function(
             perceive,
-            "See what one actor sees now. `as` is the actor's id. The result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in and its `text`. `habits` are its habits, `place_body` is the place's prose and `cast` the prose of each actor here. Any tool result can instead be `refused`, with a `code` and a `detail`.",
+            "See what one actor sees now. `as` is the actor's id. The result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and a `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
             args("PerceiveArgs"),
         ),
         function(
@@ -41,12 +41,12 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         ),
         function(
             queue,
-            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. The result's `kind` is `queued`, with the `actor`, `verb` and `target` queued, or `refused`.",
+            "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. The result's `kind` is `queued`, with the `actor` and `verb` queued and the `target` when there is one, or `refused`.",
             &queue_args,
         ),
         function(
             END_TURN,
-            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one. The result's `kind` is `committed`. `changed_keys` names what changed in the state. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`, and `dice` shows the faces. `show_effects` are the texts rules showed players, each with its `text` and `recipients`. `refused` lists the verbs that did not happen, with `actor`, `verb`, `code` and `detail`.",
+            "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one. The result's `kind` is `committed`. `changed_keys` names what changed in the state. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`, and `dice` shows the faces. `show_effects` are the texts rules showed players, each with its `text` and `recipients`. `refused` lists the verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice`, `show_effects` and `refused` are left out when empty.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ])

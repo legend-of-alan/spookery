@@ -159,7 +159,7 @@ async fn start_ai_gm_once(world: &mut World) {
     }
 }
 
-#[when(expr = "the player says {string} in the shop")]
+#[when(expr = "the player says {string} to the AI GM")]
 async fn the_player_says(world: &mut World, text: String) {
     say_as_player(world, &text).await;
 }
@@ -197,8 +197,9 @@ async fn a_player_queues_for_the_ai_gm(world: &mut World, actor_name: String, li
     queue_as_player(world, &actor_id, &line).await;
 }
 
-/// Starts the AI GM, has `actor_id`'s player queue `line`, and waits until the model was called
-/// past its script. The first player's text offset is kept from the first queue on.
+/// Starts the AI GM, has `actor_id`'s player queue `line`, waits until the model was called
+/// past its script, and reads the last turn's observation. The first player's text offset is
+/// kept from the first queue on.
 async fn queue_as_player(world: &mut World, actor_id: &str, line: &str) {
     if world.ai_gm.is_none() {
         world.player_text_offset = host::read_player_text_offset(world);
@@ -206,6 +207,7 @@ async fn queue_as_player(world: &mut World, actor_id: &str, line: &str) {
     start_ai_gm_once(world).await;
     host::send_actor_line(world, actor_id, line, "\"kind\":\"queued\"").await;
     world.model.wait_past_script().await;
+    world.last_observation = (list_turn_observations(world).pop()).expect("a turn observation");
 }
 
 /// The player says `text`, and the model's call that shows it is read.
@@ -229,8 +231,8 @@ async fn the_session_stays_quiet(world: &mut World) {
         .await;
 }
 
-/// The tool results the model's last call carried, in order.
-fn read_last_results(world: &World) -> Vec<String> {
+/// The tool results the model's last call carried, in order, each beside its tool's id.
+pub(super) fn read_last_results(world: &World) -> Vec<(String, String)> {
     let calls = world.model.calls();
     read_tool_results(calls.last().expect("a model call"))
 }
@@ -240,7 +242,7 @@ fn the_end_turn_result_shows(world: &mut World, text: String, recipient_id: Stri
     let results = read_last_results(world);
     let committed = results
         .iter()
-        .filter_map(|result| serde_json::from_str::<Value>(result).ok())
+        .filter_map(|(_, result)| serde_json::from_str::<Value>(result).ok())
         .find(|result| result["kind"] == "committed")
         .unwrap_or_else(|| panic!("no end_turn result\n{results:?}"));
     let show_effects = serde_json::json!([{ "text": text, "recipients": [recipient_id] }]);
@@ -306,7 +308,7 @@ fn every_model_call_carries_the_pack_gm_notes(world: &mut World, notes: String) 
 #[then(expr = "the host saw a perceive as Mira before any say")]
 fn a_perceive_came_before_any_say(world: &mut World) {
     let results = read_last_results(world);
-    let first = |needle: &str| results.iter().position(|result| result.contains(needle));
+    let first = |needle: &str| (results.iter()).position(|(_, result)| result.contains(needle));
     let view = first("\"viewer\":\"mira\"").unwrap_or_else(|| panic!("{results:?}"));
     let say = first("\"kind\":\"say\"").unwrap_or_else(|| panic!("{results:?}"));
     assert!(view < say, "{results:?}");
@@ -317,7 +319,7 @@ pub(super) fn read_perceive_result(world: &World, viewer: &str) -> Value {
     let results = read_last_results(world);
     results
         .iter()
-        .filter_map(|result| serde_json::from_str::<Value>(result).ok())
+        .filter_map(|(_, result)| serde_json::from_str::<Value>(result).ok())
         .find(|result| result["viewer"] == viewer)
         .unwrap_or_else(|| panic!("no perceive as {viewer}\n{results:?}"))
 }
@@ -337,21 +339,21 @@ fn assert_shop_prose(result: &Value) {
     assert!(result["cast"].get("bram").is_none(), "{result}");
 }
 
-#[then(expr = "the perceive as Mira holds the cast's prose and Mira's notes")]
-fn miras_perceive_holds_her_notes(world: &mut World) {
+/// The note is the one whose text is `text`, left to the ids `to` lists, joined by `, `.
+#[then(
+    expr = "the perceive as Mira holds the cast's prose and Mira's note {string} to {string}, lying in no place"
+)]
+fn miras_perceive_holds_her_note(world: &mut World, text: String, to: String) {
     let result = read_perceive_result(world, "mira");
     assert_shop_prose(&result);
     let notes = result["notes"]
         .as_array()
         .unwrap_or_else(|| panic!("{result}"));
-    let texts: Vec<&str> = notes
-        .iter()
-        .filter_map(|note| note["text"].as_str())
-        .collect();
-    assert!(
-        texts.contains(&"Sweep the floor before closing."),
-        "{result}"
-    );
+    let note = (notes.iter())
+        .find(|note| note["text"] == text.as_str())
+        .unwrap_or_else(|| panic!("{result}"));
+    assert_eq!(host::join_ids(&note["to"]), to, "{note}");
+    assert!(note.get("place").is_none(), "{note}");
 }
 
 #[then(expr = "the perceive as Rowan holds the cast's prose but no notes")]
@@ -405,9 +407,12 @@ fn the_next_call_carries_the_refusal(world: &mut World) {
 fn the_model_queues_wait_and_ends_the_turn(world: &mut World) {
     let results = read_last_results(world);
     assert_eq!(results.len(), 3, "{results:?}");
-    assert!(results[1].contains("\"kind\":\"queued\""), "{results:?}");
-    assert!(results[1].contains("\"actor\":\"mira\""), "{results:?}");
-    assert!(results[2].contains("\"kind\":\"committed\""), "{results:?}");
+    assert!(results[1].1.contains("\"kind\":\"queued\""), "{results:?}");
+    assert!(results[1].1.contains("\"actor\":\"mira\""), "{results:?}");
+    assert!(
+        results[2].1.contains("\"kind\":\"committed\""),
+        "{results:?}"
+    );
 }
 
 #[then(expr = "one round is committed")]

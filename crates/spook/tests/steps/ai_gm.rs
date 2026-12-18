@@ -482,7 +482,7 @@ fn one_round_committed(world: &mut World) {
 async fn the_model_narrated_the_rolls_in_the_same_turn(world: &mut World) {
     let calls = world.model.wait_past_script().await;
     let rolls = read_tool_results(&calls[1]);
-    assert!(rolls[0].contains("\"rolls\""), "{rolls:?}");
+    assert!(rolls[0].1.contains("\"rolls\""), "{rolls:?}");
 }
 
 #[when(expr = "a player queues travel while the model answers their say")]

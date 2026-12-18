@@ -153,7 +153,7 @@ Who a speaker addresses, as in `to: Audience`: the **session**, a **place** or o
 _Avoid_: listener, hearer
 
 **Tape line**:
-The stored form of one speech on the session tape. It is not a journal **line**.
+The stored form of one speech on the session tape. It is not a journal **line**. The model GM's observation also lists the text a rule showed as tape lines.
 _Avoid_: record
 
 **Recipient**:

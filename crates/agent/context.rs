@@ -22,8 +22,8 @@ Each turn starts with the game state as one JSON object:
 - `menu`: the verbs and habits you can queue. `id` is the verb, `kind` is `verb` or `habit`, and `target` says what it needs: `none`, `actor`, `place`, `path` or `item`.
 - `tape_lines`: recent speech and the text rules showed players, oldest first. `from` is `gm`, `player:<id>`, `npc:<id>`, or `rules` for text a rule showed. `to` is who speech was addressed to, and is left out for `rules`. `recipients` are the players who heard or got it. `text` is what was said or shown.
 - `new_player_lines`: what players said since your last turn, with the same fields. Answer these.
-- `queued_verbs`: verbs waiting for the round. `actor` and `verb` name who does what, and `target` names what it is aimed at.
-- `last_commit`: the round you have not read yet, left out when there is none. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and `detail`. `changed_keys` names what else changed in the state. The text rules showed players is in `tape_lines`.
+- `queued_verbs`: verbs and habits waiting for the round. `actor` and `verb` name who does what, and `target` names what it is aimed at, left out when it names nothing.
+- `last_commit`: the round you have not read yet, left out when there is none. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state. The text rules showed players is in `tape_lines`.
 - `cause`: what started this turn, `speech`, `queued_verb` or `commit`.
 - `actors_present`: the actors in play now.
 - `waiting_on`: the players the round waits for.
@@ -95,7 +95,7 @@ impl ClientState {
                 self.causes.push_back(TurnCause::Speech);
             }
             HostPayload::Say(speech) if matches!(speech.from, Speaker::Gm | Speaker::Npc(_)) => {
-                push_recent(
+                insert_recent(
                     &mut self.tape_lines,
                     TapeLine::from_speech(seq, speech.clone()),
                 );
@@ -130,7 +130,7 @@ impl ClientState {
             HostPayload::Committed(commit) => {
                 for effect in &commit.show_effects {
                     let line = TapeLine::from_show_effect(seq, effect.clone());
-                    push_recent(&mut self.tape_lines, line);
+                    insert_recent(&mut self.tape_lines, line);
                 }
                 self.is_committed_this_turn = true;
             }
@@ -149,9 +149,7 @@ impl ClientState {
     /// Keeps the `committed` reply of a commit the agent made without `end_turn` for the next
     /// observation, without the text its rules showed, which `tape_lines` already holds.
     pub(crate) fn keep_last_commit(&mut self, commit: CommitPayload) {
-        let mut result = CommitResult::from(commit);
-        result.show_effects.clear();
-        self.last_commit = Some(result);
+        self.last_commit = Some(CommitResult::from_last_commit(commit));
     }
 
     /// Adds the commit turn cause, so the model narrates a round it did not commit itself.
@@ -186,7 +184,7 @@ impl ClientState {
         }
         .render();
         for line in std::mem::take(&mut self.new_player_lines) {
-            push_recent(&mut self.tape_lines, line);
+            insert_recent(&mut self.tape_lines, line);
         }
         self.causes.retain(|cause| *cause == TurnCause::QueuedVerb);
         let conversation = vec![
@@ -209,7 +207,7 @@ impl ClientState {
 
 /// Inserts `line` into the prompt's `tape_lines` before the first line with a higher `seq`, and
 /// drops the oldest past `RECENT_LINES`.
-fn push_recent(tape_lines: &mut Vec<TapeLine>, line: TapeLine) {
+fn insert_recent(tape_lines: &mut Vec<TapeLine>, line: TapeLine) {
     let index = tape_lines.partition_point(|earlier| earlier.seq <= line.seq);
     tape_lines.insert(index, line);
     if tape_lines.len() > RECENT_LINES {
@@ -233,7 +231,7 @@ mod tests {
                 recipient_ids: Vec::new(),
                 text: index.to_string(),
             };
-            push_recent(&mut tape_lines, TapeLine::from_speech(index, speech));
+            insert_recent(&mut tape_lines, TapeLine::from_speech(index, speech));
         }
         assert_eq!(tape_lines.len(), RECENT_LINES);
         assert_eq!(tape_lines[0].text, "4");

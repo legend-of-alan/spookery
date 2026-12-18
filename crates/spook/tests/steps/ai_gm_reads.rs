@@ -11,15 +11,12 @@ use spookery_engine::testing::replay_world;
 
 use crate::World;
 
-use super::ai_gm_loop::read_perceive_result;
-use super::ai_gm_loop::{list_turn_observations, wait_observation_with};
+use super::ai_gm_loop::{read_last_results, read_perceive_result, wait_observation_with};
 use super::host::{self, wait};
 use super::scripted_gm::HOLD;
 
-#[when(expr = "the player says {string} to the AI GM")]
-async fn the_player_says_to_the_ai_gm(world: &mut World, text: String) {
-    super::ai_gm_loop::say_as_player(world, &text).await;
-}
+/// The keys whose object value holds ids or an audience rather than named fields.
+const UNNAMED_KEYS: [&str; 2] = ["cast", "to"];
 
 #[when(
     expr = "the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn"
@@ -40,43 +37,44 @@ fn the_next_turn_perceives_says_and_queues(world: &mut World) {
     world.world_time_before_ticks = replay_world(host::find_pack(world)).world_time;
 }
 
-/// The observation the last model call opened with.
-fn read_last_observation(world: &World) -> Value {
-    let observations = list_turn_observations(world);
-    observations.last().cloned().expect("a turn observation")
-}
-
-/// The keys of `value` and of every object in a list inside it, the keys of a map such as
-/// `cast` left out.
+/// The keys of `value` and of every object and list entry inside it, but for those under
+/// `UNNAMED_KEYS`.
 fn collect_keys(value: &Value, keys: &mut BTreeSet<String>) {
-    let Some(object) = value.as_object() else {
-        return;
-    };
-    for (key, field) in object {
-        keys.insert(key.clone());
-        for entry in field.as_array().into_iter().flatten() {
-            collect_keys(entry, keys);
+    match value {
+        Value::Object(object) => {
+            for (key, field) in object {
+                keys.insert(key.clone());
+                if !UNNAMED_KEYS.contains(&key.as_str()) {
+                    collect_keys(field, keys);
+                }
+            }
         }
+        Value::Array(entries) => {
+            for entry in entries {
+                collect_keys(entry, keys);
+            }
+        }
+        _ => {}
     }
 }
 
-/// The keys of `value` itself, joined by `, ` in order.
+/// The keys of `value` itself, sorted and joined by `, `.
 fn join_top_keys(value: &Value) -> String {
     let object = value.as_object().unwrap_or_else(|| panic!("{value}"));
     let keys: BTreeSet<&str> = object.keys().map(String::as_str).collect();
-    keys.into_iter().collect::<Vec<_>>().join(", ")
+    Vec::from_iter(keys).join(", ")
 }
 
-/// `keys` is every key of the observation, joined by `, ` in order.
-#[then(expr = "that turn's observation holds exactly {string}")]
-fn that_turns_observation_holds_exactly(world: &mut World, keys: String) {
-    let observation = read_last_observation(world);
-    assert_eq!(join_top_keys(&observation), keys, "{observation}");
+/// `keys` is every key of the observation, sorted and joined by `, `.
+#[then(expr = "that observation holds exactly {string}")]
+fn that_observation_holds_exactly(world: &mut World, keys: String) {
+    let observation = &world.last_observation;
+    assert_eq!(join_top_keys(observation), keys, "{observation}");
 }
 
-#[then(expr = "that turn's observation shows the world time before the round")]
-fn that_turns_observation_shows_the_world_time(world: &mut World) {
-    let observation = read_last_observation(world);
+#[then(expr = "that observation shows the world time before the round")]
+fn that_observation_shows_the_world_time(world: &mut World) {
+    let observation = &world.last_observation;
     let world_time = observation["world_time"].as_u64();
     assert_eq!(
         world_time,
@@ -85,25 +83,15 @@ fn that_turns_observation_shows_the_world_time(world: &mut World) {
     );
 }
 
-/// `queued` lists each queued verb as `actor verb target`, joined by `, `.
-#[then(expr = "that turn's queued verbs hold {string}")]
-fn that_turns_queued_verbs_hold(world: &mut World, queued: String) {
-    let observation = read_last_observation(world);
-    let listed: Vec<String> = (observation["queued_verbs"].as_array().into_iter().flatten())
-        .map(|entry| join_values(entry, &["actor", "verb", "target"]))
-        .collect();
-    assert_eq!(listed.join(", "), queued, "{observation}");
-}
-
-/// The string values `entry` holds under `keys`, joined by spaces.
-fn join_values(entry: &Value, keys: &[&str]) -> String {
-    let values: Vec<&str> = keys.iter().filter_map(|key| entry[key].as_str()).collect();
-    values.join(" ")
-}
-
-#[then(expr = "that turn's tape lines hold {string} from {string}, heard by {string}")]
-fn that_turns_tape_lines_hold(world: &mut World, text: String, from: String, heard_by: String) {
-    let observation = read_last_observation(world);
+/// `heard_by` lists the line's recipients, joined by `, `.
+#[then(expr = "that observation's tape lines hold {string} from {string}, heard by {string}")]
+fn that_observations_tape_lines_hold(
+    world: &mut World,
+    text: String,
+    from: String,
+    heard_by: String,
+) {
+    let observation = &world.last_observation;
     let lines = observation["tape_lines"].as_array().expect("tape_lines");
     let line = (lines.iter())
         .find(|line| line["text"] == text.as_str())
@@ -113,35 +101,20 @@ fn that_turns_tape_lines_hold(world: &mut World, text: String, from: String, hea
     assert_eq!(join_top_keys(line), "from, recipients, text, to", "{line}");
 }
 
-/// The tool results of the model's last call, each beside the id of the tool it answers.
-fn list_tool_results(world: &World) -> Vec<(String, Value)> {
-    let calls = world.model.calls();
-    let call = calls.last().expect("a model call");
-    let mut tool_ids = Vec::new();
-    let mut results = Vec::new();
-    for message in call {
-        match message {
-            model::Message::Assistant { tool_calls } => {
-                tool_ids = (tool_calls.iter())
-                    .map(|tool_call| tool_call.tool_id.clone())
-                    .collect();
-                tool_ids.reverse();
-            }
-            model::Message::Tool { content, .. } => {
-                let tool_id = tool_ids.pop().expect("a tool call for each result");
-                let result = serde_json::from_str(content).unwrap_or_else(|_| panic!("{content}"));
-                results.push((tool_id, result));
-            }
-            _ => {}
-        }
-    }
-    results
+/// The tool results of the model's last call as JSON, each beside its tool's id.
+fn parse_last_results(world: &World) -> Vec<(String, Value)> {
+    (read_last_results(world).into_iter())
+        .map(|(tool_id, content)| {
+            let result = serde_json::from_str(&content).unwrap_or_else(|_| panic!("{content}"));
+            (tool_id, result)
+        })
+        .collect()
 }
 
-/// Each row names a tool and every key of its result, joined by `, ` in order.
-#[then(expr = "that turn's tool results hold exactly these keys:")]
-fn that_turns_tool_results_hold_exactly(world: &mut World, step: &Step) {
-    let results = list_tool_results(world);
+/// Each row names a tool and every key of its result, sorted and joined by `, `.
+#[then(expr = "the model's tool results hold exactly these keys:")]
+fn the_tool_results_hold_exactly(world: &mut World, step: &Step) {
+    let results = parse_last_results(world);
     let table = step.table.as_ref().expect("a table of tools and keys");
     for row in table.rows.iter().skip(1) {
         let (tool_id, keys) = (&row[0], &row[1]);
@@ -154,7 +127,7 @@ fn that_turns_tool_results_hold_exactly(world: &mut World, step: &Step) {
 
 #[then(expr = "the end_turn result changes no act count")]
 fn the_end_turn_result_changes_no_act_count(world: &mut World) {
-    let results = list_tool_results(world);
+    let results = parse_last_results(world);
     let (_, committed) = (results.iter())
         .find(|(tool_id, _)| tool_id == "end_turn")
         .unwrap_or_else(|| panic!("{results:?}"));
@@ -175,7 +148,7 @@ fn the_system_message_names_each_key(world: &mut World) {
     });
     let system = system.expect("a system message");
     let mut keys = BTreeSet::new();
-    collect_keys(&read_last_observation(world), &mut keys);
+    collect_keys(&world.last_observation, &mut keys);
     for key in keys {
         assert!(system.contains(&format!("`{key}`")), "{key}\n{system}");
     }
@@ -183,7 +156,7 @@ fn the_system_message_names_each_key(world: &mut World) {
 
 #[then(expr = "each tool's description names each key of its result")]
 fn each_tool_description_names_its_keys(world: &mut World) {
-    for (tool_id, result) in list_tool_results(world) {
+    for (tool_id, result) in parse_last_results(world) {
         let description = (TOOLS.as_array().into_iter().flatten())
             .find(|tool| tool["function"]["name"] == tool_id.as_str())
             .and_then(|tool| tool["function"]["description"].as_str())
@@ -199,7 +172,7 @@ fn each_tool_description_names_its_keys(world: &mut World) {
     }
 }
 
-/// `keys` are the parameters the model's `queue` tool offers, joined by `, ` in order.
+/// `keys` are the parameters the model's `queue` tool offers, sorted and joined by `, `.
 #[then(expr = "the model's queue parameters are {string}")]
 fn the_queue_parameters_are(_world: &mut World, keys: String) {
     let queue = (TOOLS.as_array().into_iter().flatten())
@@ -209,18 +182,19 @@ fn the_queue_parameters_are(_world: &mut World, keys: String) {
     assert_eq!(join_top_keys(parameters), keys, "{parameters}");
 }
 
-#[when(
-    expr = "Harbormouse queues {string} for the AI GM and says {string} while the model's turn runs"
-)]
-async fn harbormouse_queues_and_says_during_the_turn(
+/// The model's call for the queued verb waits `HOLD`, and the player speaks while it waits.
+#[when(expr = "{word} queues {string} for the AI GM and says {string} while the model's turn runs")]
+async fn a_player_queues_and_says_during_the_turn(
     world: &mut World,
+    actor_name: String,
     line: String,
     text: String,
 ) {
+    let defs = crate::support::load_defs(host::find_pack(world));
+    let actor_id = super::save::resolve_id(&defs, &actor_name);
     world.model.hold_next();
     world.model.push(&[]);
     let call_count = world.model.calls().len();
-    let actor_id = host::find_first_player(world).actor_id.clone();
     host::send_actor_line(world, &actor_id, &line, "\"kind\":\"queued\"").await;
     wait::until("the held model call", async || {
         match world.model.calls().len() {
@@ -229,7 +203,8 @@ async fn harbormouse_queues_and_says_during_the_turn(
         }
     })
     .await;
-    host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
+    let say = format!("say {text}");
+    host::send_actor_line(world, &actor_id, &say, "\"kind\":\"say\"").await;
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
     gm.advance(HOLD).await;
     world.last_observation = wait_observation_with(world, &text).await;
@@ -275,19 +250,6 @@ fn that_observations_tape_lines_read(world: &mut World, step: &Step) {
     assert_eq!(listed, expected, "{observation}");
 }
 
-#[then(expr = "the perceive as Mira holds the note {string} to {string}, lying in no place")]
-fn miras_perceive_holds_the_note(world: &mut World, text: String, to: String) {
-    let result = read_perceive_result(world, "mira");
-    let notes = result["notes"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{result}"));
-    let note = (notes.iter())
-        .find(|note| note["text"] == text.as_str())
-        .unwrap_or_else(|| panic!("{result}"));
-    assert_eq!(host::join_ids(&note["to"]), to, "{note}");
-    assert_eq!(join_top_keys(note), "text, to", "{note}");
-}
-
 /// `exits` lists each exit as `path to place`, with ` locked` after a locked one, joined by
 /// `, `.
 #[then(expr = "the perceive as Rowan holds the exits {string}")]
@@ -300,11 +262,8 @@ fn rowans_perceive_holds_the_exits(world: &mut World, exits: String) {
             } else {
                 ""
             };
-            format!(
-                "{} to {}{locked}",
-                join_values(exit, &["path"]),
-                join_values(exit, &["place"])
-            )
+            let (path, place) = (&exit["path"], &exit["place"]);
+            format!("{path} to {place}{locked}").replace('"', "")
         })
         .collect();
     assert_eq!(listed.join(", "), exits, "{result}");
@@ -315,7 +274,7 @@ fn rowans_perceive_holds_the_exits(world: &mut World, exits: String) {
 fn rowans_perceive_holds_the_place_items(world: &mut World, items: String) {
     let result = read_perceive_result(world, "rowan");
     let listed: Vec<String> = (result["place_items"].as_array().into_iter().flatten())
-        .map(|item| format!("{} {}", join_values(item, &["id"]), item["count"]))
+        .map(|item| format!("{} {}", item["id"], item["count"]).replace('"', ""))
         .collect();
     assert_eq!(listed.join(", "), items, "{result}");
     assert_eq!(result["items_carried"], serde_json::json!([]), "{result}");

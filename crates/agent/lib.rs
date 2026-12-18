@@ -424,10 +424,8 @@ mod tests {
         assert!(results[0].1.contains("\"viewer\":\"pc\""), "{results:?}");
         let refused = r#"{"kind":"refused","code":"SCHEMA"}"#;
         assert_eq!([results[1].1, results[2].1], [refused, refused]);
-        assert!(
-            results[3].1.starts_with(r#"{"kind":"committed""#),
-            "{results:?}"
-        );
+        let committed = r#"{"kind":"committed","changed_keys":[],"rolls":[]}"#;
+        assert_eq!(results[3].1, committed);
         assert_eq!(connection.commands(), ["perceive", "commit"]);
     }
 

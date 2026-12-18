@@ -156,7 +156,8 @@ fn no_turn_before_narrated_a_commit(world: &mut World) {
     assert!(!causes.iter().any(|cause| *cause == "commit"), "{causes:?}");
 }
 
-/// `queued` lists each queued verb as `actor verb`, joined by `, `.
+/// `queued` lists each queued verb as `actor verb`, then ` target` when it has one, joined by
+/// `, `.
 #[then(expr = "that observation's queued verbs hold {string}")]
 fn that_observation_holds_queued_verbs(world: &mut World, queued: String) {
     let observation = &world.last_observation;
@@ -165,7 +166,12 @@ fn that_observation_holds_queued_verbs(world: &mut World, queued: String) {
         .expect("queued_verbs");
     let listed_verbs: Vec<String> = (queued_verbs.iter())
         .map(|queued_verb| {
-            format!("{} {}", queued_verb["actor"], queued_verb["verb"]).replace('"', "")
+            let keys = ["actor", "verb", "target"];
+            let values: Vec<&str> = keys
+                .iter()
+                .filter_map(|key| queued_verb[key].as_str())
+                .collect();
+            values.join(" ")
         })
         .collect();
     assert_eq!(listed_verbs.join(", "), queued, "{observation}");

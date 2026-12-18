@@ -23,7 +23,7 @@ const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
 /// last commit the model has not read, what started the turn, the actors present, the PCs the
-/// round waits for and the world time.
+/// round waits for and the world time. Sent from the agent to the model.
 #[derive(Serialize)]
 pub(crate) struct Observation<'a> {
     pub(crate) menu: &'a [MenuRow],
@@ -42,7 +42,7 @@ pub(crate) struct Observation<'a> {
 impl Observation<'_> {
     /// The observation as the JSON the model reads.
     pub(crate) fn render(&self) -> String {
-        serde_json::to_string(self).expect("observation json")
+        render_json(self)
     }
 }
 
@@ -50,31 +50,28 @@ impl Observation<'_> {
 /// fields of a `say`, `queued` or `committed` reply, a refusal, and any other reply as sent.
 pub(crate) fn render_tool_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
-        HostPayload::View(view) => return to_json(&PerceiveResult::new(pack, *view)),
+        HostPayload::View(view) => return render_json(&PerceiveResult::new(pack, *view)),
         HostPayload::Say(speech) => Reply::Say(SayResult::from(speech)),
         HostPayload::Queued {
             actor_id,
             verb_id,
             target,
             ..
-        } => Reply::Queued(QueuedVerbEntry {
-            actor_id,
-            verb_id,
-            target,
-        }),
+        } => Reply::Queued(QueuedVerbEntry::new(actor_id, verb_id, target)),
         HostPayload::Committed(commit) => Reply::Committed(CommitResult::from(commit)),
         HostPayload::Refused(refusal) => Reply::Refused(refusal),
-        other => return to_json(&other),
+        other => return render_json(&other),
     };
-    to_json(&result)
+    render_json(&result)
 }
 
-fn to_json(result: &impl Serialize) -> String {
-    serde_json::to_string(result).expect("tool result json")
+/// `value` as the JSON the model reads.
+fn render_json(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("model input json")
 }
 
 /// A tool result that answers `say`, `queue` or `end_turn`, or refuses a call, named by its
-/// `kind` as the host's reply is.
+/// `kind` as the host's reply is. Sent from the agent to the model.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Reply {
@@ -87,7 +84,7 @@ enum Reply {
 /// What started a turn: a player's speech, which the observation shows in
 /// `new_player_lines`, a queued verb, or a commit the agent made without `end_turn` that moved
 /// the world time, which the observation shows in `last_commit`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
     Speech,
@@ -97,8 +94,9 @@ pub(crate) enum TurnCause {
 
 /// One line the model reads in the observation's `tape_lines` and `new_player_lines`: a line
 /// of speech, or a text a rule showed players. `seq` is the `seq` of the message that carried
-/// it, which orders the tape and is never written.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// it, which orders the tape and is never written. The tape lines also hold text a rule
+/// showed, which the session tape does not.
+#[derive(Serialize)]
 pub(crate) struct TapeLine {
     #[serde(skip)]
     pub(crate) seq: u64,
@@ -136,7 +134,6 @@ impl TapeLine {
 
 /// Who a tape line is from: a speaker, written as the wire writes it, or `rules` for a text a
 /// rule showed.
-#[derive(Clone, Debug, PartialEq, Eq)]
 enum Author {
     Speaker(Speaker),
     Rules,
@@ -153,7 +150,7 @@ impl Serialize for Author {
 
 /// A queued verb as the model reads it in the observation's `queued_verbs` and in a `queue`
 /// result: who does which verb, and what it is aimed at when the queue named a target.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Serialize)]
 pub(crate) struct QueuedVerbEntry {
     #[serde(rename = "actor")]
     actor_id: String,
@@ -185,27 +182,37 @@ impl From<protocol::QueuedVerb> for QueuedVerbEntry {
 /// `last_commit`: the changed keys that are not act counts, the rolls and their dice, the text
 /// rules showed players, and the refused verbs. `last_commit` leaves `show_effects` empty,
 /// since `tape_lines` already holds them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Serialize)]
 pub(crate) struct CommitResult {
     changed_keys: Vec<String>,
     rolls: Vec<Roll>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     dice: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) show_effects: Vec<ShowEffect>,
+    show_effects: Vec<ShowEffect>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     refused: Vec<RefusedVerb>,
 }
 
+impl CommitResult {
+    /// `commit` as `last_commit` shows it, without the text its rules showed.
+    pub(crate) fn from_last_commit(commit: CommitPayload) -> Self {
+        Self {
+            show_effects: Vec::new(),
+            ..Self::from(commit)
+        }
+    }
+}
+
 impl From<CommitPayload> for CommitResult {
     fn from(commit: CommitPayload) -> Self {
-        let is_story_key =
+        let counts_no_acts =
             |key: &String| !(ACT_COUNT_KEY_PREFIXES.iter()).any(|prefix| key.starts_with(prefix));
         Self {
             changed_keys: commit
                 .changed_keys
                 .into_iter()
-                .filter(is_story_key)
+                .filter(counts_no_acts)
                 .collect(),
             rolls: commit.rolls,
             dice: commit.dice,
@@ -350,7 +357,6 @@ mod tests {
 
     use super::*;
 
-    /// No pack's prose runs past the perceive budget, so no scenario reaches the cut.
     #[test]
     fn a_long_body_is_cut_at_the_budget() {
         let budget = PERCEIVE_BODY_CHARS;
