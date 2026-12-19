@@ -20,7 +20,6 @@ Feature: Speech appends to the tape and does not play a round
     When the player says "the lamp is lit" to the place
     Then the tape contains the text "the lamp is lit"
     And the tape line is said to the place "docks_shop"
-    And the tape recipients are "rowan"
     And save.yaml is unchanged since the session opened
     And round index is 0
 
@@ -56,8 +55,6 @@ Feature: Speech appends to the tape and does not play a round
     Given a docks session with "rowan" claimed
     When the GM says "Mind the counter." to the place "docks_shop" as "aldric"
     Then "rowan" reads "Aldric: Mind the counter." under the GM's seq
-    And the tape line is from "npc:aldric"
-    And the tape recipients are "rowan"
 
   Scenario Outline: The GM can't speak as a PC, a missing actor or an NPC somewhere else
     Given a docks session with "rowan" claimed

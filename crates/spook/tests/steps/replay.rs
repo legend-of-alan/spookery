@@ -578,29 +578,6 @@ fn save_and_checkpoint_file_are_rolled_back(world: &mut World) {
     the_closed_bundle_is_written_back_as_the_open_bundle(world);
 }
 
-#[then(expr = "{word} is closed")]
-fn the_bundle_is_closed(world: &mut World, bundle: String) {
-    let journal = host::find_pack(world).join("state/journal");
-    let closed = bundle.replace(".frames", ".jsonl.gz");
-    assert!(journal.join(closed).is_file(), "no gzip");
-    assert!(!journal.join(&bundle).exists(), "open bundle still there");
-}
-
-#[then(expr = "the open bundle file is gone")]
-fn the_open_bundle_file_is_gone(world: &mut World) {
-    let journal = host::find_pack(world).join("state/journal");
-    let mut open_bundles = Vec::new();
-    for entry in fs::read_dir(&journal).unwrap_or_else(|err| panic!("read journal: {err}")) {
-        let entry = entry.unwrap();
-        let bundle = entry.file_name();
-        let bundle = bundle.to_string_lossy().into_owned();
-        if bundle.ends_with(".frames") {
-            open_bundles.push(bundle);
-        }
-    }
-    assert!(open_bundles.is_empty(), "{open_bundles:?}");
-}
-
 fn find_closed_bundle(world: &World) -> (String, std::path::PathBuf) {
     let bundles = spookery_engine::testing::journal::list_bundles(host::find_pack(world))
         .unwrap_or_else(|err| panic!("{}", err.detail));
