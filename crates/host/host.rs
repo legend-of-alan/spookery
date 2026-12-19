@@ -454,7 +454,12 @@ impl Host {
                 self.reply(conn_id, id, reply);
                 self.notify_after_rounds(&outputs);
             }
-            Err(code) => self.reply(conn_id, id, HostPayload::Refused(code.into())),
+            Err(code) => {
+                if let HostPayload::Queued { intent, .. } = &reply {
+                    self.session.dequeue_intent(intent);
+                }
+                self.reply(conn_id, id, HostPayload::Refused(code.into()));
+            }
         }
     }
 

@@ -40,6 +40,25 @@ fn the_open_journal_bundle_cannot_be_read(world: &mut World) {
     fs::create_dir(&bundle_path).unwrap_or_else(|err| panic!("bundle dir: {err}"));
 }
 
+/// Moves the open bundle aside and puts a directory at its path, so appending to it fails.
+#[when(expr = "the open journal bundle cannot be written")]
+fn the_open_journal_bundle_cannot_be_written(world: &mut World) {
+    let bundle_path = spookery_engine::testing::journal::find_open_bundle(host::find_pack(world))
+        .unwrap_or_else(|| panic!("no open bundle"));
+    fs::rename(&bundle_path, bundle_path.with_extension("aside"))
+        .unwrap_or_else(|err| panic!("move bundle aside: {err}"));
+    fs::create_dir(&bundle_path).unwrap_or_else(|err| panic!("bundle dir: {err}"));
+}
+
+#[when(expr = "the open journal bundle can be written again")]
+fn the_open_journal_bundle_can_be_written_again(world: &mut World) {
+    let bundle_path =
+        spookery_engine::testing::journal::build_open_bundle_path(host::find_pack(world), 0);
+    let aside_path = bundle_path.with_extension("aside");
+    fs::remove_dir(&bundle_path).unwrap_or_else(|err| panic!("remove bundle dir: {err}"));
+    fs::rename(&aside_path, &bundle_path).unwrap_or_else(|err| panic!("restore bundle: {err}"));
+}
+
 #[when(expr = "the player tries to say {string}")]
 async fn the_player_tries_to_say(world: &mut World, text: String) {
     let (offset, text_since_offset) =
@@ -76,4 +95,10 @@ async fn the_host_status_still_shows(world: &mut World, world_time: u64, state_r
         payload["state_rev"].as_u64(),
     );
     assert_eq!(clock, (Some(world_time), Some(state_rev)), "{payload}");
+}
+
+#[then(expr = "the host status shows no queued verb")]
+async fn the_host_status_shows_no_queued_verb(world: &mut World) {
+    let payload = host::call_status(world).await;
+    assert_eq!(payload["queued"], serde_json::json!([]), "{payload}");
 }
