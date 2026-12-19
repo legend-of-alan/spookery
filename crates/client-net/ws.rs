@@ -19,7 +19,7 @@ use spookery_protocol::{
 /// How long opening a connection, or claiming or releasing a PC over it, may take.
 pub const CONNECTION_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How long a GM waits before it opens `/gm` again after a `GM_TAKEN` refusal.
+/// How long a GM waits before it opens `/gm` again after a `GM_TAKEN` refusal or a timed-out open.
 const GM_REOPEN_DELAY: Duration = Duration::from_millis(500);
 
 /// A connection failure: what `Connection` returns to the client that holds it. Display is the
