@@ -422,21 +422,17 @@ impl Host {
         let is_gm_claimed = self.claims.gm_claim.is_some();
         let presence = self.claims.build_presence();
         let target = target.filter(|target| !target.is_empty());
-        let mut queued_id = None;
         let reply =
             match self
                 .session
                 .queue_player_verb(&presence, actor_id, verb_id, target.as_deref())
             {
-                Ok((queued, target)) => {
-                    queued_id = Some(queued.id.clone());
-                    HostPayload::Queued {
-                        intent: queued.id,
-                        actor_id: queued.actor_id,
-                        verb_id: queued.verb_id,
-                        target,
-                    }
-                }
+                Ok((queued, target)) => HostPayload::Queued {
+                    intent: queued.id,
+                    actor_id: queued.actor_id,
+                    verb_id: queued.verb_id,
+                    target,
+                },
                 Err(refused) if !is_gm_claimed && refused.code == Reason::Busy => {
                     HostPayload::Refused(message_payload::build_refusal(&refused))
                 }
@@ -459,8 +455,8 @@ impl Host {
                 self.notify_after_rounds(&outputs);
             }
             Err(code) => {
-                if let Some(intent_id) = queued_id {
-                    self.session.dequeue_intent(&intent_id);
+                if let HostPayload::Queued { intent, .. } = &reply {
+                    self.session.dequeue_intent(intent);
                 }
                 self.reply(conn_id, id, HostPayload::Refused(code.into()));
             }

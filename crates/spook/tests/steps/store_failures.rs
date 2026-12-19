@@ -54,9 +54,9 @@ fn the_open_journal_bundle_cannot_be_written(world: &mut World) {
 fn the_open_journal_bundle_can_be_written_again(world: &mut World) {
     let bundle_path =
         spookery_engine::testing::journal::build_open_bundle_path(host::find_pack(world), 0);
-    let aside = bundle_path.with_extension("aside");
+    let aside_path = bundle_path.with_extension("aside");
     fs::remove_dir(&bundle_path).unwrap_or_else(|err| panic!("remove bundle dir: {err}"));
-    fs::rename(&aside, &bundle_path).unwrap_or_else(|err| panic!("restore bundle: {err}"));
+    fs::rename(&aside_path, &bundle_path).unwrap_or_else(|err| panic!("restore bundle: {err}"));
 }
 
 #[when(expr = "the player tries to say {string}")]
