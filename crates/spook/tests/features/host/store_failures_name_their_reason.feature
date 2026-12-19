@@ -23,6 +23,17 @@ Feature: Store failures name their reason
     Then the player is refused with "STORE_IO"
     And the host status shows no queued verb
 
+  Scenario: A round whose journal append fails is refused STORE_IO, and the pack reopens and verifies
+    Given a docks session
+    And the host serves the pack in this process with a claimed PC
+    When the player waits
+    And the next fsync of journal bundle 0 fails
+    And the player waits
+    Then the player is refused with "STORE_IO"
+    And round index is 1
+    When the host restarts
+    Then spook verify passes
+
   Scenario: A player can repeat a verb once the disk works again
     Given a docks session with a claimed PC
     When the player waits

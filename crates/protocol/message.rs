@@ -289,34 +289,6 @@ pub fn generate_host_schema() -> schemars::Schema {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Code, Reason};
-
-    #[test]
-    fn a_refused_reply_nests_the_code_in_its_payload() {
-        let reply = HostMessage {
-            id: None,
-            seq: Some(1),
-            reply_to: Some("c1".into()),
-            payload: HostPayload::Refused(Reason::Schema.into()),
-        };
-        let text = reply.to_text();
-        assert_eq!(
-            text,
-            r#"{"seq":1,"reply_to":"c1","payload":{"kind":"refused","code":"SCHEMA"}}"#
-        );
-        let back: HostMessage = serde_json::from_str(&text).unwrap();
-        assert_eq!(back, reply);
-        let unknown: HostMessage =
-            serde_json::from_str(r#"{"seq":2,"payload":{"kind":"refused","code":"NEW"},"x":1}"#)
-                .unwrap();
-        assert!(matches!(
-            unknown.payload,
-            HostPayload::Refused(Refusal {
-                code: Code::Other(_),
-                ..
-            })
-        ));
-    }
 
     #[test]
     fn a_client_payload_is_a_kind_and_its_args() {

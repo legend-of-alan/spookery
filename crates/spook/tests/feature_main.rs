@@ -54,6 +54,8 @@ pub struct World {
     pub host_dir: PathBuf,
     /// A second pack copy, for a second host.
     pub second_pack_dir: PathBuf,
+    /// A second host that runs beside `live`, on `second_pack_dir`.
+    pub second_live: Option<Box<host::Host>>,
     /// A copy of the pack taken before a round.
     pub pack_before_round_dir: PathBuf,
     /// The round index once a player's speech turn ended.
@@ -218,6 +220,10 @@ fn tear_down(world: &mut World) {
     world.http_gm.take();
     world.mcp_session.take();
     drop(world.live.take());
+    drop(world.second_live.take());
+    if !world.second_pack_dir.as_os_str().is_empty() {
+        let _ = std::fs::remove_dir_all(&world.second_pack_dir);
+    }
     world.ai_gm.take();
     if let Some((host, pack)) = world.ws_host.take() {
         drop(host);

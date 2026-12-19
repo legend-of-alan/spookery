@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use spookery_engine::testing::replay_world;
 
-use super::{find_live, find_live_mut, wait, Connection};
+use super::{find_live, find_live_mut, wait, Connection, Host};
 use crate::support;
 use crate::World;
 
@@ -24,15 +24,19 @@ pub(crate) async fn claim_rowan(world: &mut World, pack: &Path) {
 }
 
 pub(crate) async fn claim_actor(world: &mut World, pack: &Path, actor_id: &str) {
-    let port = find_live(world).game_port;
-    let connection = connect_actor(port, actor_id).await;
     let claimed_state_rev = replay_world(pack).state_rev;
     let live = find_live_mut(world);
-    live.players.push(PlayerClient {
+    connect_player(live, actor_id).await;
+    live.claimed_state_rev = claimed_state_rev;
+}
+
+/// Opens a player connection on `host`, claims `actor_id` and keeps the connection.
+pub(crate) async fn connect_player(host: &mut Host, actor_id: &str) {
+    let connection = connect_actor(host.game_port, actor_id).await;
+    host.players.push(PlayerClient {
         actor_id: actor_id.to_string(),
         connection,
     });
-    live.claimed_state_rev = claimed_state_rev;
 }
 
 /// The first player.

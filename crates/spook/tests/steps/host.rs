@@ -80,10 +80,15 @@ fn attach<'w>(
     game: SocketAddr,
     mcp_addr: SocketAddr,
 ) -> &'w mut Host {
+    drop(world.live.take());
+    world.live.insert(build_unconnected(pack, game, mcp_addr))
+}
+
+/// A host with no connections, listening on `game` and `mcp_addr` over `pack`.
+pub(crate) fn build_unconnected(pack: &Path, game: SocketAddr, mcp_addr: SocketAddr) -> Host {
     let opened_save = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
-    drop(world.live.take());
-    world.live.insert(Host {
+    Host {
         game_port: game.port(),
         players: Vec::new(),
         gm: None,
@@ -98,7 +103,7 @@ fn attach<'w>(
         claimed_state_rev: 0,
         process: None,
         in_process: None,
-    })
+    }
 }
 
 pub(crate) fn read_game_addr(world: &World) -> String {
