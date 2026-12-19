@@ -205,7 +205,7 @@ pub(crate) async fn claim(world: &World, actor_id: &str) -> String {
 }
 
 /// Opens a player connection, claims `actor_id`, and waits for the first view.
-async fn connect_actor(port: u16, actor_id: &str) -> Connection {
+pub(crate) async fn connect_actor(port: u16, actor_id: &str) -> Connection {
     let connection = Connection::open(port, "player").await;
     let id = connection.send("claim", json!({ "actor": actor_id }));
     let reply = connection.wait_reply(&id).await;

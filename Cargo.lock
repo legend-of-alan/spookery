@@ -3333,7 +3333,6 @@ dependencies = [
  "spookery-protocol",
  "tokio",
  "tracing",
- "tungstenite",
  "uuid",
 ]
 

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::fs;
-use std::net::{SocketAddr, TcpStream};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -95,43 +95,44 @@ fn the_host_reports_the_game_port_and_the_mcp_addr(world: &mut World) {
 
 #[when(expr = "two hosts listen on port 0 at the same time")]
 async fn two_hosts_listen_on_port_0_at_the_same_time(world: &mut World) {
-    let first = host::find_pack(world).to_path_buf();
-    let second = copy_pack("docks", "ports-other");
-    world.second_pack_dir = second.clone();
+    let first_pack = host::find_pack(world).to_path_buf();
+    let second_pack = copy_pack("docks", "ports-other");
+    world.second_pack_dir = second_pack.clone();
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let flags = ["--addr", "127.0.0.1:0"];
-    let started_first = host::spawn(dir, &first, &flags);
-    let started_second = host::spawn(dir, &second, &flags);
+    let started_first = host::spawn(dir, &first_pack, &flags);
+    let started_second = host::spawn(dir, &second_pack, &flags);
     let first = host::wait_addrs(started_first).await;
     let second = host::wait_addrs(started_second).await;
-    world.stdout = format!(
-        "{} {} {} {}",
-        first.game, first.mcp_addr, second.game, second.mcp_addr
-    );
-    world.plays.push(first.process);
-    world.plays.push(second.process);
+    let mut first_host = host::build_host(&first_pack, first.game, first.mcp_addr);
+    first_host.process = Some(first.process);
+    let mut second_host = host::build_host(&second_pack, second.game, second.mcp_addr);
+    second_host.process = Some(second.process);
+    world.live = Some(first_host);
+    world.second_live = Some(Box::new(second_host));
 }
 
 #[then(expr = "the hosts report distinct addresses")]
 fn the_hosts_report_distinct_addresses(world: &mut World) {
-    let addrs: Vec<SocketAddr> = world
-        .stdout
-        .split_whitespace()
-        .map(|text| text.parse().unwrap_or_else(|err| panic!("{err}: {text}")))
+    let hosts = [host::find_live(world), find_second_live(world)];
+    let ports: Vec<u16> = hosts
+        .iter()
+        .flat_map(|host| [host.game_port, host.mcp_port])
         .collect();
-    assert_eq!(addrs.len(), 4, "{}", world.stdout);
-    let distinct: BTreeSet<u16> = addrs.iter().map(|addr| addr.port()).collect();
-    assert_eq!(distinct.len(), 4, "{}", world.stdout);
-    for addr in &addrs {
-        TcpStream::connect(*addr).unwrap_or_else(|err| panic!("connect {addr}: {err}"));
+    let distinct: BTreeSet<u16> = ports.iter().copied().collect();
+    assert_eq!(distinct.len(), 4, "{ports:?}");
+    for port in &ports {
+        TcpStream::connect(("127.0.0.1", *port))
+            .unwrap_or_else(|err| panic!("connect {port}: {err}"));
     }
 }
 
 #[then(expr = "the hosts name different log files")]
 async fn the_hosts_name_different_log_files(world: &mut World) {
     let mut files: Vec<PathBuf> = Vec::new();
-    for host in &world.plays {
-        files.push(wait_for_log_file(&host.stderr).await);
+    for host in [host::find_live(world), find_second_live(world)] {
+        let process = host.process.as_ref().unwrap_or_else(|| panic!("no host"));
+        files.push(wait_for_log_file(&process.stderr).await);
     }
     assert_ne!(files[0], files[1]);
     for file in &files {
@@ -139,6 +140,51 @@ async fn the_hosts_name_different_log_files(world: &mut World) {
             fs::read_to_string(file).unwrap_or_else(|err| panic!("{}: {err}", file.display()));
         assert_eq!(text.matches("pack opened").count(), 1, "{text}");
     }
-    world.plays.clear();
-    let _ = fs::remove_dir_all(&world.second_pack_dir);
+}
+
+/// Each host's player claims Rowan and waits, and hears the round.
+#[when(expr = "each host plays a round")]
+async fn each_host_plays_a_round(world: &mut World) {
+    let first_pack = host::find_pack(world).to_path_buf();
+    host::claim_rowan(world, &first_pack).await;
+    let second = find_second_live_mut(world);
+    let connection = host::connect_actor(second.game_port, "rowan").await;
+    second.players.push(host::PlayerClient {
+        actor_id: "rowan".into(),
+        connection,
+    });
+    play_round(host::find_first_player(world)).await;
+    play_round(&find_second_live(world).players[0]).await;
+}
+
+#[when(expr = "the first host stops")]
+fn the_first_host_stops(world: &mut World) {
+    host::stop(world);
+}
+
+#[then(expr = "the second host plays another round")]
+async fn the_second_host_plays_another_round(world: &mut World) {
+    play_round(&find_second_live(world).players[0]).await;
+}
+
+/// The player waits and hears the round that commits.
+async fn play_round(player: &host::PlayerClient) {
+    let offset = player.connection.text_offset();
+    let id = player.connection.send("wait", serde_json::json!({}));
+    player.connection.wait_reply(&id).await;
+    wait::text_after(player.text(), offset, "\"kind\":\"round\"").await;
+}
+
+fn find_second_live(world: &World) -> &host::Host {
+    world
+        .second_live
+        .as_ref()
+        .unwrap_or_else(|| panic!("no second host is listening"))
+}
+
+fn find_second_live_mut(world: &mut World) -> &mut host::Host {
+    world
+        .second_live
+        .as_mut()
+        .unwrap_or_else(|| panic!("no second host is listening"))
 }
