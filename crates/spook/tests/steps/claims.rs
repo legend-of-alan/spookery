@@ -429,7 +429,7 @@ async fn rowan_says(world: &mut World, text: String) {
     host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
-/// Under the host's five messages a second, so a paused clock never empties a connection's bucket.
+/// The time between one `say` and the next.
 const SAY_SPACING: Duration = Duration::from_millis(250);
 
 #[when(expr = "rowan says {int} lines")]

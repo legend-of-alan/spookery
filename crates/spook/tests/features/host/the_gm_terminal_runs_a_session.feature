@@ -58,9 +58,9 @@ Feature: The GM terminal runs a session
 
   Scenario: spook gm says when older messages it missed were dropped
     Given a docks session served in this process with spook gm behind a proxy that can drop, and rowan claimed
-    When the GM terminal's connection drops while the proxy holds new connections
+    When the GM client's connection drops while the proxy holds new connections
     And rowan says 300 lines
-    And the proxy lets the GM terminal connect again
+    And the proxy lets the GM client connect again
     Then the GM shows "Older missed messages were dropped."
     And the GM shows "line 300"
 

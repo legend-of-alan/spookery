@@ -88,8 +88,9 @@ impl ClientState {
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
     /// a queued verb joins the queued verbs and, unless it answers the agent's own `queue`,
     /// starts a turn, a round empties them and moves the world time, presence names the actors
-    /// present, a status names who the round waits for and whether older missed messages were dropped, and a `committed` reply adds the text
-    /// its rules showed players to `tape_lines` and marks the turn as committed.
+    /// present, a status names who the round waits for and whether older missed messages were
+    /// dropped, and a `committed` reply adds the text its rules showed players to `tape_lines`
+    /// and marks the turn as committed.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {

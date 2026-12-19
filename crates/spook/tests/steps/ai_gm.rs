@@ -8,12 +8,14 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use cucumber::{given, then, when};
+use serde_json::Value;
 use spookery::agent::{model, CompletionError};
 use spookery_model::http_model::{HttpModel, Settings, MODEL_CALL_TIMEOUT, RETRY_BACKOFF};
 
 use crate::support::{self, copy_pack};
 use crate::World;
 
+use super::ai_gm_loop::list_turn_observations;
 use super::host::{self, wait};
 use super::scripted_gm::{
     read_tool_results, render_completion, start_ai_gm, start_ai_gm_at, stop_ai_gm, AiGm,
@@ -403,6 +405,20 @@ async fn a_docks_session_with_the_scripted_gm_and_a_claimed_pc(world: &mut World
 async fn a_docks_session_with_the_ai_gm_behind_a_proxy(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-proxy");
     host::listen(world, &pack).await;
+    put_ai_gm_behind_a_proxy(world, pack).await;
+}
+
+/// Like the session above, but the host is served in this process, on a paused clock.
+#[given(
+    expr = "a docks session served in this process with the scripted AI GM behind a proxy that can drop, and a claimed PC"
+)]
+async fn a_docks_session_served_in_this_process_with_the_ai_gm_behind_a_proxy(world: &mut World) {
+    let pack = copy_pack("docks", "ai-gm-proxy-in-process");
+    host::serve_in_process(world, &pack).await;
+    put_ai_gm_behind_a_proxy(world, pack).await;
+}
+
+async fn put_ai_gm_behind_a_proxy(world: &mut World, pack: PathBuf) {
     let proxy = DroppingProxy::open(host::read_game_addr(world).parse().unwrap()).await;
     world.ai_gm = Some(start_ai_gm_at(proxy.addr, world.model.clone()).await);
     world.gm_proxy = Some(proxy);
@@ -439,6 +455,20 @@ fn a_scripted_model_that_ends_the_turn_then_says_the_roll_lands(world: &mut Worl
     world
         .model
         .push(&[("say", r#"{"to":"session","text":"the roll lands"}"#)]);
+}
+
+#[then(expr = "the model's observation says older missed messages were dropped")]
+async fn the_models_observation_says_older_messages_were_dropped(world: &mut World) {
+    wait::until(
+        "an observation that says messages were dropped",
+        async || {
+            let observations = list_turn_observations(world);
+            let says_dropped = |observation: &&Value| observation["is_missed_truncated"] == true;
+            (observations.iter().find(says_dropped).map(|_| ()))
+                .ok_or_else(|| format!("{observations:?}"))
+        },
+    )
+    .await;
 }
 
 #[when(expr = "the player says hello")]

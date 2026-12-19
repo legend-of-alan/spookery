@@ -127,20 +127,23 @@ async fn a_docks_session_with_spook_gm_behind_a_proxy(world: &mut World) {
 
 /// The GM terminal's connection closes, and the proxy keeps the connection it opens next
 /// waiting.
-#[when(expr = "the GM terminal's connection drops while the proxy holds new connections")]
+#[when(expr = "the GM client's connection drops while the proxy holds new connections")]
 async fn the_gm_terminals_connection_drops_and_new_ones_wait(world: &mut World) {
     let proxy = find_gm_proxy(world);
     proxy.hold_new_connections();
     proxy.drop_connections().await;
 }
 
-#[when(expr = "the proxy lets the GM terminal connect again")]
+#[when(expr = "the proxy lets the GM client connect again")]
 fn the_proxy_lets_the_gm_terminal_connect_again(world: &mut World) {
     find_gm_proxy(world).release_new_connections();
 }
 
 fn find_gm_proxy(world: &World) -> &DroppingProxy {
-    (world.gm_proxy.as_ref()).unwrap_or_else(|| panic!("no proxy in front of the GM"))
+    world
+        .gm_proxy
+        .as_ref()
+        .unwrap_or_else(|| panic!("no proxy in front of the GM"))
 }
 
 #[when(expr = "each player queues a wait")]

@@ -362,11 +362,11 @@ impl Host {
             tool_result.is_missed_truncated |= is_missed_truncated;
         }
         let presence = self.claims.build_presence();
-        let mut status = gm::read_status(&mut self.session, &presence);
-        if let HostPayload::Status(status) = &mut status {
+        let mut reply = gm::read_status(&mut self.session, &presence);
+        if let HostPayload::Status(status) = &mut reply {
             status.is_missed_truncated = is_missed_truncated;
         }
-        self.reply(conn_id, id, status);
+        self.reply(conn_id, id, reply);
     }
 }
 
