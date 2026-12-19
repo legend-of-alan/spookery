@@ -306,6 +306,12 @@ impl<Lock> Session<Lock> {
         &self.queue
     }
 
+    /// Takes the queued verb `intent_id` back out, so a verb whose round failed to commit can be
+    /// sent again.
+    pub fn dequeue_intent(&mut self, intent_id: &str) {
+        self.queue.retain(|queued| queued.id != intent_id);
+    }
+
     pub(crate) fn queue_intent(&mut self, intent: Intent) {
         self.queue.push(intent);
     }

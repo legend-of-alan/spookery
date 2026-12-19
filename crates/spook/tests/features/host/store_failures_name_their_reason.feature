@@ -15,6 +15,24 @@ Feature: Store failures name their reason
     Then the player is refused with "STORE_IO"
     And the host status still shows world_time 1085 and state_rev 1
 
+  Scenario: A verb refused because the disk would not take the round is not left queued
+    Given a docks session with a claimed PC
+    When the player waits
+    And the open journal bundle cannot be written
+    And the player waits
+    Then the player is refused with "STORE_IO"
+    And the host status shows no queued verb
+
+  Scenario: A player can repeat a verb once the disk works again
+    Given a docks session with a claimed PC
+    When the player waits
+    And the open journal bundle cannot be written
+    And the player waits
+    And the open journal bundle can be written again
+    And the player waits
+    Then the player sees no refused message
+    And round index is 2
+
   Scenario: A journal line changed under the live session is JOURNAL_DIVERGED
     Given a docks session with a claimed PC
     When the player waits
