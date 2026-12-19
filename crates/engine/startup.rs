@@ -102,8 +102,7 @@ pub(crate) fn choose_seed(root: &Path, guard: &PackGuard) -> Result<(), divergen
 
 /// The journal tip's instance in memory and unchecked, built from the latest checkpoint and the
 /// open bundle's lines past it. Migrate checks it after its changes. The caller holds the pack
-/// lock and has put a lost `save.yaml` back, so a crash is repaired first and the latest
-/// checkpoint written after.
+/// lock and has put a lost `save.yaml` back. This writes the latest checkpoint after.
 pub(crate) fn load_tip_unchecked(
     root: &Path,
     guard: &PackGuard,
