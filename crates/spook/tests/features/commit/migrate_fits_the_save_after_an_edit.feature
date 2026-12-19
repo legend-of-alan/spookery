@@ -258,3 +258,17 @@ Feature: Migrate fits the save after an edit
     Then the command exits 1
     And stderr is SCHEMA
     And the pack bytes are unchanged
+
+  Scenario: Migrate rebuilds a missing save.yaml from the journal
+    Given a docks session
+    And checkpoints are taken every 2 rounds
+    When the operator plays 3 rounds
+    And a pack file gains a byte
+    And save.yaml is removed
+    And the operator runs migrate
+    Then the command exits 0
+    When the operator runs spook check
+    Then the command exits 0
+    And spook verify passes
+    When the operator tries a round
+    Then the command exits 0
