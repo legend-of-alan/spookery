@@ -125,17 +125,17 @@ async fn a_docks_session_with_spook_gm_behind_a_proxy(world: &mut World) {
     wait_gm(world, "Commands:").await;
 }
 
-/// The GM terminal's connection closes, and the proxy keeps the connection it opens next
+/// The GM client's connection closes, and the proxy keeps the connection it opens next
 /// waiting.
 #[when(expr = "the GM client's connection drops while the proxy holds new connections")]
-async fn the_gm_terminals_connection_drops_and_new_ones_wait(world: &mut World) {
+async fn the_gm_clients_connection_drops_and_new_ones_wait(world: &mut World) {
     let proxy = find_gm_proxy(world);
     proxy.hold_new_connections();
     proxy.drop_connections().await;
 }
 
 #[when(expr = "the proxy lets the GM client connect again")]
-fn the_proxy_lets_the_gm_terminal_connect_again(world: &mut World) {
+fn the_proxy_lets_the_gm_client_connect_again(world: &mut World) {
     find_gm_proxy(world).release_new_connections();
 }
 
@@ -206,6 +206,14 @@ async fn the_gm_exits(world: &mut World) {
 #[then(expr = "the GM shows {string}")]
 async fn the_gm_shows(world: &mut World, text: String) {
     wait_gm(world, &text).await;
+}
+
+#[then(expr = "the GM shows {string} before {string}")]
+fn the_gm_shows_before(world: &mut World, first: String, second: String) {
+    let stdout = capture_gm_stdout(world);
+    let first_at = stdout.find(&first).unwrap_or_else(|| panic!("{stdout}"));
+    let second_at = stdout.find(&second).unwrap_or_else(|| panic!("{stdout}"));
+    assert!(first_at < second_at, "{stdout}");
 }
 
 #[then(expr = "the GM shows each of these blocks:")]

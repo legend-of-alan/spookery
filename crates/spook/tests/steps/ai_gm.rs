@@ -401,23 +401,23 @@ async fn a_docks_session_with_the_scripted_gm_and_a_claimed_pc(world: &mut World
 #[given(
     expr = "a docks session with the scripted AI GM behind a proxy that can drop, and a claimed PC"
 )]
-async fn a_docks_session_with_the_ai_gm_behind_a_proxy(world: &mut World) {
+async fn a_docks_session_behind_a_proxy(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-proxy");
     host::listen(world, &pack).await;
-    put_ai_gm_behind_a_proxy(world, pack).await;
+    put_behind_a_proxy(world, pack).await;
 }
 
 /// Like the session above, but the host is served in this process, on a paused clock.
 #[given(
     expr = "a docks session served in this process with the scripted AI GM behind a proxy that can drop, and a claimed PC"
 )]
-async fn a_docks_session_served_in_this_process_with_the_ai_gm_behind_a_proxy(world: &mut World) {
+async fn a_docks_session_served_in_this_process_behind_a_proxy(world: &mut World) {
     let pack = copy_pack("docks", "ai-gm-proxy-in-process");
     host::serve_in_process(world, &pack).await;
-    put_ai_gm_behind_a_proxy(world, pack).await;
+    put_behind_a_proxy(world, pack).await;
 }
 
-async fn put_ai_gm_behind_a_proxy(world: &mut World, pack: PathBuf) {
+async fn put_behind_a_proxy(world: &mut World, pack: PathBuf) {
     let proxy = DroppingProxy::open(host::read_game_addr(world).parse().unwrap()).await;
     world.ai_gm = Some(start_ai_gm_at(proxy.addr, world.model.clone()).await);
     world.gm_proxy = Some(proxy);

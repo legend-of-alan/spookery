@@ -63,6 +63,7 @@ Feature: The GM terminal runs a session
     And the proxy lets the GM client connect again
     Then the GM shows "Older missed messages were dropped."
     And the GM shows "line 300"
+    And the GM shows "Older missed messages were dropped." before "line 45"
 
   Scenario: An unknown verb is refused in a sentence
     Given a docks session
