@@ -87,8 +87,9 @@ impl Connection {
     }
 
     /// Opens `/gm` again at `addr` and takes the GM claim back with its `claim_token`, after the last
-    /// `seq` the GM read. While the host refuses `GM_TAKEN`, because it has not yet seen the
-    /// old connection drop, it opens again until `RECONNECT_WINDOW` has passed. Returns the
+    /// `seq` the GM read. While the host refuses `GM_TAKEN`, because it has not yet seen the old
+    /// connection drop, or while opening the connection times out, it opens again until
+    /// `RECONNECT_WINDOW` has passed. Returns the
     /// connection and every message up to the claim's `status` reply, that reply last, all within
     /// `CONNECTION_TIMEOUT` of the open. A refused claim is `Error::Refused`.
     pub async fn claim_gm_by_token(
@@ -101,6 +102,12 @@ impl Connection {
             match Self::open(addr, "gm").await {
                 Err(Error::Refused(refusal))
                     if refusal.code == Code::Known(Reason::GmTaken)
+                        && started.elapsed() < RECONNECT_WINDOW =>
+                {
+                    tokio::time::sleep(GM_REOPEN_DELAY).await;
+                }
+                Err(Error::Open(error))
+                    if error.kind() == ErrorKind::TimedOut
                         && started.elapsed() < RECONNECT_WINDOW =>
                 {
                     tokio::time::sleep(GM_REOPEN_DELAY).await;
