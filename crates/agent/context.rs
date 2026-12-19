@@ -27,6 +27,7 @@ Each turn starts with the game state as one JSON object:
 - `cause`: what started this turn, `speech`, `queued_verb` or `commit`.
 - `actors_present`: the actors in play now.
 - `waiting_on`: the players the round waits for.
+- `is_missed_truncated`: `true` when older `say` and `round` messages from while you were disconnected were dropped, left out otherwise. Treat the tape as missing some history.
 - `world_time`: the current world time in ticks. A busy text such as `until tick 1300` counts to this time.
 
 - Look through the eyes of a player's character or an NPC before you describe their surroundings, and act on what you see.
@@ -63,6 +64,9 @@ pub(crate) struct ClientState {
     pub(crate) waiting_on: Vec<String>,
     /// Set once a `committed` reply is read, and cleared when a turn starts.
     pub(crate) is_committed_this_turn: bool,
+    /// Set once a `status` says older missed messages were dropped, until the next observation
+    /// shows it.
+    is_missed_truncated: bool,
 }
 
 impl ClientState {
@@ -84,7 +88,7 @@ impl ClientState {
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
     /// a queued verb joins the queued verbs and, unless it answers the agent's own `queue`,
     /// starts a turn, a round empties them and moves the world time, presence names the actors
-    /// present, a status names who the round waits for, and a `committed` reply adds the text
+    /// present, a status names who the round waits for and whether older missed messages were dropped, and a `committed` reply adds the text
     /// its rules showed players to `tape_lines` and marks the turn as committed.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
@@ -127,6 +131,7 @@ impl ClientState {
             HostPayload::Status(status) => {
                 self.world_time_ticks = status.world_time;
                 self.waiting_on = status.waiting_on.clone();
+                self.is_missed_truncated |= status.is_missed_truncated;
             }
             HostPayload::Committed(commit) => {
                 for effect in &commit.show_effects {
@@ -186,6 +191,7 @@ impl ClientState {
             cause: &cause,
             actors_present: &self.actors_present,
             waiting_on: &self.waiting_on,
+            is_missed_truncated: std::mem::take(&mut self.is_missed_truncated),
             world_time_ticks: self.world_time_ticks,
         }
         .to_json();

@@ -8,6 +8,7 @@ use crate::support::{self, Process};
 use crate::World;
 
 use super::host::{self, wait};
+use super::scripted_gm::DroppingProxy;
 
 /// The start of the hello as raw mode prints it.
 const HELLO_JSON: &str = r#"{"payload":{"kind":"hello""#;
@@ -105,6 +106,41 @@ async fn the_gm_answers_a_status_it_types(world: &mut World) {
     let before = count_gm_matches(world, "Queue:");
     write_gm(world, "status");
     wait_gm_count(world, "Queue:", before + 1).await;
+}
+
+/// The GM terminal connects through a proxy a step can drop and hold, to a host served in this
+/// process, with rowan claimed.
+#[given(
+    expr = "a docks session served in this process with spook gm behind a proxy that can drop, and rowan claimed"
+)]
+async fn a_docks_session_with_spook_gm_behind_a_proxy(world: &mut World) {
+    let pack = support::copy_pack("docks", "gm-terminal-proxy");
+    world.pack = Some(pack.clone());
+    host::serve_in_process(world, &pack).await;
+    host::claim_actor(world, &pack, "rowan").await;
+    let game_addr = format!("127.0.0.1:{}", host::find_live(world).game_port);
+    let proxy = DroppingProxy::open(game_addr.parse().unwrap()).await;
+    world.gm = Some(support::spawn(&["gm", "--addr", &proxy.addr.to_string()]));
+    world.gm_proxy = Some(proxy);
+    wait_gm(world, "Commands:").await;
+}
+
+/// The GM terminal's connection closes, and the proxy keeps the connection it opens next
+/// waiting.
+#[when(expr = "the GM terminal's connection drops while the proxy holds new connections")]
+async fn the_gm_terminals_connection_drops_and_new_ones_wait(world: &mut World) {
+    let proxy = find_gm_proxy(world);
+    proxy.hold_new_connections();
+    proxy.drop_connections().await;
+}
+
+#[when(expr = "the proxy lets the GM terminal connect again")]
+fn the_proxy_lets_the_gm_terminal_connect_again(world: &mut World) {
+    find_gm_proxy(world).release_new_connections();
+}
+
+fn find_gm_proxy(world: &World) -> &DroppingProxy {
+    (world.gm_proxy.as_ref()).unwrap_or_else(|| panic!("no proxy in front of the GM"))
 }
 
 #[when(expr = "each player queues a wait")]

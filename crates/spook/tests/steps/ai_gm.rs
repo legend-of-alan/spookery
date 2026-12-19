@@ -405,7 +405,7 @@ async fn a_docks_session_with_the_ai_gm_behind_a_proxy(world: &mut World) {
     host::listen(world, &pack).await;
     let proxy = DroppingProxy::open(host::read_game_addr(world).parse().unwrap()).await;
     world.ai_gm = Some(start_ai_gm_at(proxy.addr, world.model.clone()).await);
-    world.ai_gm_proxy = Some(proxy);
+    world.gm_proxy = Some(proxy);
     host::claim_rowan(world, &pack).await;
     world.pack = Some(pack);
 }
@@ -413,7 +413,7 @@ async fn a_docks_session_with_the_ai_gm_behind_a_proxy(world: &mut World) {
 #[when(expr = "the AI GM's connection drops")]
 async fn the_ai_gms_connection_drops(world: &mut World) {
     let proxy = world
-        .ai_gm_proxy
+        .gm_proxy
         .as_ref()
         .unwrap_or_else(|| panic!("no proxy in front of the AI GM"));
     proxy.drop_connections().await;

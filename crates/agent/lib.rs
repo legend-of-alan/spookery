@@ -229,6 +229,7 @@ mod tests {
     use crate::protocol::HostMessage;
 
     const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}}}"#;
+    const TRUNCATED_STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}},"is_missed_truncated":true}"#;
     const VIEW: &str = r#"{"kind":"view","viewer":"pc","position":{"place":"docks","name":"Docks"},"visible_actors":["pc"],"notes":[],"items":[],"habits":[]}"#;
     const ROUND: &str = r#"{"kind":"round","round_index":1,"world_time":5}"#;
     const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
@@ -463,5 +464,34 @@ mod tests {
             assert_eq!(result, Err(Error::Unanswered { command }), "{lost}");
             assert_eq!(connection.commands(), ["perceive"], "{lost}");
         }
+    }
+
+    /// No scenario can read the observation of a model GM whose catch-up was truncated, since the
+    /// scripted model sees it only through this client, so this reads it from the model's call.
+    #[tokio::test(start_paused = true)]
+    async fn the_observation_after_a_truncated_status_says_so() {
+        let model = ScriptedModel::new(vec![vec![], vec![]]);
+        let connection = ScriptedConnection::new(vec![
+            status_then_player_say(),
+            answer("status", &[TRUNCATED_STATUS]),
+            answer_waiting_status(),
+            answer_waiting_status(),
+        ]);
+        assert_eq!(
+            run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
+            Ok(())
+        );
+        let calls = model.calls();
+        let observations: Vec<&str> = calls
+            .iter()
+            .map(|call| match call.last() {
+                Some(model::Message::User { content }) => content.as_str(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert!(
+            observations[0].contains("\"is_missed_truncated\":true"),
+            "{observations:?}"
+        );
     }
 }

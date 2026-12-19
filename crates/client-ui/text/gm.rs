@@ -3,6 +3,9 @@
 use super::{humanize, render_speaker_name, render_view};
 use crate::protocol::{CommitPayload, HostPayload, HostStatus, RefusedVerb, Roll, ShowEffect};
 
+/// The line `spook gm` prints before the messages it missed when older ones were dropped.
+pub const DROPPED_MISSED_MESSAGES: &str = "Older missed messages were dropped.";
+
 pub fn render_status(status: &HostStatus) -> String {
     let present = &status.presence.actors_present;
     let claimed = if present.is_empty() {
