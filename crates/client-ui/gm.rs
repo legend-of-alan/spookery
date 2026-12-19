@@ -76,7 +76,7 @@ pub async fn run(addr: SocketAddr, raw: bool) -> Result<(), Error> {
                         return Ok(());
                     };
                     if !raw && messages.iter().any(is_truncated_status) {
-                        print_line(text::gm::DROPPED_MISSED_MESSAGES);
+                        print_line(text::gm::MISSED_MESSAGES_DROPPED);
                     }
                     for message in messages {
                         last_seq = message.seq.unwrap_or(last_seq);

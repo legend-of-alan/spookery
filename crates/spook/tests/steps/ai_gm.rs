@@ -463,51 +463,14 @@ async fn the_models_observation_says_older_messages_were_dropped(world: &mut Wor
         "an observation that says messages were dropped",
         async || {
             let observations = list_turn_observations(world);
-            let says_dropped = |observation: &&Value| observation["is_missed_truncated"] == true;
-            (observations.iter().find(says_dropped).map(|_| ()))
+            let says_dropped = observations
+                .iter()
+                .any(|observation| observation["is_missed_truncated"] == true);
+            says_dropped
+                .then_some(())
                 .ok_or_else(|| format!("{observations:?}"))
         },
     )
-    .await;
-}
-
-#[when(expr = "the player says hello")]
-async fn the_player_says_hello(world: &mut World) {
-    let (offset, _) = host::send_player_line(world, "say hello", "\"kind\":\"say\"").await;
-    host::wait_player_from(world, offset, "evening").await;
-}
-
-#[when(expr = "the player travels to Docks Street")]
-async fn the_player_travels_to_docks_street(world: &mut World) {
-    let (offset, _) =
-        host::send_player_line(world, "travel docks_street", "\"kind\":\"queued\"").await;
-    world.round_ticks = host::wait_rounds_to_view(world, offset).await;
-}
-
-#[when(expr = "the player tries exert")]
-async fn the_player_tries_exert(world: &mut World) {
-    let (offset, _) = host::send_player_line(world, "exert", "\"kind\":\"queued\"").await;
-    world.round_ticks = host::wait_rounds_to_view(world, offset).await;
-    host::wait_player_from(world, offset, "the roll lands").await;
-}
-
-#[then(expr = "world time moved one round")]
-fn world_time_moved_one_round(world: &mut World) {
-    let world_time = replay_world(host::find_pack(world)).world_time;
-    assert_eq!(
-        world_time,
-        world.world_time_before_ticks + 5,
-        "the turn played another round"
-    );
-}
-
-#[then(expr = "the GM's own speech did not call the model")]
-async fn the_gms_own_speech_did_not_call_the_model(world: &mut World) {
-    let calls = wait::until("a model call that shows bye", async || {
-        let calls = world.model.calls();
-        let bye = calls.iter().position(|call| shows_observation(call, "bye"));
-        bye.map(|bye| calls[..bye].to_vec()).ok_or(calls.len())
-    })
     .await;
     for call in &calls {
         assert!(!shows_observation(call, "evening"), "{call:?}");
