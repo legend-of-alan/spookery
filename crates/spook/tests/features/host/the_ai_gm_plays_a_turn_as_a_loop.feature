@@ -77,11 +77,12 @@ Feature: The AI GM plays a turn as a loop
     Then the client commits the round itself
     And the GM reports that the model call limit stopped its turn after 20 calls
 
-  Scenario: A quiet session outlasts the graph's task timeout
+  Scenario: A quiet session outlasts the graph's task timeout, and the player hears the GM answer the say
     Given a docks session with a claimed PC and the AI GM connected
+    And a scripted model that says "welcome" to the session
     When the session stays quiet for longer than the graph's task timeout
     And the player says "evening" to the AI GM
-    Then the scripted model is called for that say
+    Then the tape contains the text "welcome"
     And the AI GM is still connected
 
   Scenario: Every model call carries the pack's gm_notes

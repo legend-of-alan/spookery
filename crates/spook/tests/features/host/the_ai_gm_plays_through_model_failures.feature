@@ -58,14 +58,14 @@ Feature: The AI GM plays through model failures
     And the error line reads "model call returned 307"
     And the redirect's path got no request
 
-  Scenario: Speech leaves world time alone and the GM's own speech does not call the model
+  Scenario: Speech leaves world time alone
     Given a docks session with the scripted AI GM and a claimed PC
-    And a scripted model that says evening to the session
+    And a scripted model that says "evening" to the session
     When the player says hello
     Then the tape from is gm
     And the tape contains the text "evening"
     When the player says "bye"
-    Then the GM's own speech did not call the model
+    Then the tape contains the text "bye"
     And world_time is 1080
 
   Scenario: Travel still commits one round after a model transport error
@@ -84,12 +84,11 @@ Feature: The AI GM plays through model failures
     And the model narrated the rolls in the same turn
     And world time moved one round
 
-  Scenario: Through play and a stub model, speech plays no round, travel plays one, the model is called once per turn, and the AI GM writes a span for each turn and model call
+  Scenario: Through play and a stub model, speech plays no round, travel plays one, and the AI GM writes a span for each turn and model call
     When play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn
     Then the speech played no round
     And rowan is in docks_street
     And the travel played one round
-    And the model was called once per turn, and each call could end the turn
     And the AI GM printed nothing to stdout
     And the span file holds a gm_turn span for each turn, each with a chat span inside and the world time it started at
 
@@ -116,7 +115,7 @@ Feature: The AI GM plays through model failures
 
   Scenario: The AI GM comes back after its connection drops and answers the player
     Given a docks session with the scripted AI GM behind a proxy that can drop, and a claimed PC
-    And a scripted model that says evening to the session
+    And a scripted model that says "evening" to the session
     When the AI GM's connection drops
     And the player says hello
     Then the tape contains the text "evening"

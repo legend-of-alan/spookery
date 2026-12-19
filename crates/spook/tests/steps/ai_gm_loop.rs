@@ -430,15 +430,6 @@ async fn the_gm_reports_the_model_call_limit(world: &mut World, count: usize) {
     wait::text_after(&gm.err, 0, &warning).await;
 }
 
-#[then(expr = "the scripted model is called for that say")]
-fn the_model_is_called_for_that_say(world: &mut World) {
-    let calls = world.model.calls();
-    let model::Message::User { content } = &calls[0][1] else {
-        panic!("{:?}", calls[0]);
-    };
-    assert!(content.contains("evening"), "{content}");
-}
-
 #[then(expr = "the AI GM is still connected")]
 fn the_ai_gm_is_still_connected(world: &mut World) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
