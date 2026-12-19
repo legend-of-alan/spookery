@@ -88,6 +88,6 @@ Feature: A claim comes back with its token
     And that GM's claim with another token is refused with "UNKNOWN_ID"
     When 310 seconds pass on the host's clock
     Then the host console shows "gm claim released"
-    And that GM's claim with the old token is refused with "UNKNOWN_ID"
+    And that GM's connection is closed
     When a new GM connects on the game port
     Then that GM's hello carries a new token
