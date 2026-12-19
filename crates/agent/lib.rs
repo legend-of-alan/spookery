@@ -83,13 +83,13 @@ pub async fn run<M: Model, Conn: Connection>(
         Ok(_) => return Err(Error::Unexpected),
         Err(err) => return agent.end_run(err),
     }
-    (agent.report)("listening");
     let has_queued_verbs = !agent.state().queued_verbs.is_empty();
     if !has_queued_verbs {
         if let Err(err) = agent.commit_if_ready().await {
             return agent.end_run(err);
         }
     }
+    (agent.report)("listening");
     loop {
         let is_turn_due = agent.state().is_turn_due();
         if is_turn_due {
