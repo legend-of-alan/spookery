@@ -196,6 +196,26 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     writeln!(play_in, "say hello").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 1, 0).await;
+    let logs_dir = world.ai_gm_dir.join("logs");
+    wait::until("the speech turn to end", async || {
+        let ended = fs::read_dir(&logs_dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|entry| {
+                let path = entry.path();
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                name.starts_with("ai-gm-")
+                    && name.ends_with(".log")
+                    && fs::read_to_string(&path)
+                        .unwrap_or_default()
+                        .contains("GM turn ended")
+            });
+        ended
+            .then_some(())
+            .ok_or("the speech turn is still running")
+    })
+    .await;
     world.round_index_after_speech = replay_world(&pack).round_index;
     let offset = support::read_text(&play.stdout).len();
     writeln!(play_in, "travel docks_street").unwrap();
@@ -404,9 +424,10 @@ async fn a_docks_session_served_in_this_process_behind_a_proxy(world: &mut World
 
 async fn put_behind_a_proxy(world: &mut World, pack: PathBuf) {
     let proxy = DroppingProxy::open(host::read_game_addr(world).parse().unwrap()).await;
-    world.ai_gm = Some(start_ai_gm_at(proxy.addr, world.model.clone()).await);
+    let proxy_addr = proxy.addr;
     world.gm_proxy = Some(proxy);
     host::claim_rowan(world, &pack).await;
+    world.ai_gm = Some(start_ai_gm_at(proxy_addr, world.model.clone()).await);
     world.pack = Some(pack);
 }
 
