@@ -14,7 +14,7 @@ These are the host options and the commands that touch a save.
 | `spook status <pack>` | Prints the host digest. It doesn't write the pack. |
 | `spook round <pack>` | Commits one round and writes `state/`. |
 | `spook migrate <pack>` | Brings the save to the current pack files and stores their hash. Before round 1, it builds the starting save again. After round 1, it gives a row to each entity that newly carries a meter and despawns each entity the pack dropped, and the journal records both. |
-| `spook verify <pack>` | Replays the journal and checks the save byte for byte, except that a save the next start would put back from the journal passes. It does not write the pack, apart from an empty lock file, or bind a port. It takes the read lock, so it runs beside a live host, and a commit waits while it reads. |
+| `spook verify <pack>` | Replays the journal and checks the save byte for byte, except that a save a crash left at another line or partway through a migrate passes, because the next start puts the checkpoint back. It does not write the pack, apart from an empty lock file, or bind a port. It takes the read lock, so it runs beside a live host, and a commit waits while it reads. |
 | `spook fork <pack> <round> <dir>` | Writes a new pack at `<dir>` with the pack's files and the world as it stood after `<round>`. It only reads the pack, so it runs beside `spook run`. |
 | `spook trace <pack> <from> [<to>]` | Prints rounds `<from>` to `<to>` as text, one event on each line, with the rule behind each effect. It only reads the pack, so it runs beside `spook run`. |
 

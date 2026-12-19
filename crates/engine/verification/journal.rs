@@ -211,7 +211,8 @@ fn name_bundle(err: divergence::Error, bundle: &str) -> divergence::Error {
 }
 
 /// Check `save.yaml` against the latest checkpoint, or the base before the first one. A save that
-/// differs from the checkpoint passes when `recovery::rebuild_lost_save` would replace it.
+/// parses but differs from the checkpoint passes when `recovery::rebuild_lost_save` would replace
+/// it.
 fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), divergence::Error> {
     let live = save::file::read_bytes(&pack.join(save::FILE))?;
     let save = save::parse_bytes(&live)?;

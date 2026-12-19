@@ -28,8 +28,9 @@ as long as they have the pack open, and a second one is refused with
 `COMMIT_CONFLICT` and writes nothing. Crash recovery runs when a writer takes
 that lock: a torn last line in the open bundle is cut off, an open bundle whose
 checkpoint is already stored is closed, a stray temp file is removed, and the latest
-checkpoint is put back in a `save.yaml` that is missing, does not parse, or was left
-by a crash at another line or with a hand edit that migrate had already committed.
+checkpoint is put back in a `save.yaml` that is missing, does not parse, holds
+another line's `state_rev` in the form the engine writes, or differs from the
+checkpoint only in values that the migrate line after it sets.
 Any other hand edit of `save.yaml` stays. A write also holds `state/.pack.rw.lock` while it
 writes. `spook status` only reads. It holds a shared lock on that file
 while it builds the world and reads the journal, so it waits out a write in
@@ -163,7 +164,7 @@ again. Migrate may carry a hand edit of the latest checkpoint in `save.yaml`:
 the edit goes in the line as rows, and `save.yaml` goes back to the checkpoint.
 If the engine stops after the line lands and before `save.yaml` goes back, the
 next writer sees that the hand edit is the one the line carries and builds
-`save.yaml` again from the journal. `spook verify` passes on that save until then.
+`save.yaml` again from the journal. `spook verify` also passes before that repair.
 A hand edit made while the journal has rounds past `save.yaml` is refused with
 `HAND_EDIT`, and migrate writes nothing. Before round 1, migrate builds the
 starting save again from the pack and commits it the same way. Opening a pack
