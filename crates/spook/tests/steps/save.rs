@@ -4,7 +4,6 @@ use std::path::Path;
 
 use cucumber::{given, then};
 use spookery_engine::testing::{read_position_text, replay_world};
-use spookery_engine::{component, ecs, entity, Save};
 
 use super::host;
 use crate::support;
@@ -24,22 +23,6 @@ pub(crate) fn open(pack: &Path) -> spookery_engine::Session {
                 .join("\n")
         )
     })
-}
-
-/// The flags `actor_id` holds, in id order.
-pub(crate) fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
-    let entity_id = entity::Id::Actor(actor_id.into());
-    let flags = world.reader().get::<component::Flag>(&entity_id);
-    flags.iter().map(|(flag, ())| flag.to_string()).collect()
-}
-
-/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
-/// an id or an exit address, as written.
-pub(crate) fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) -> String {
-    let cast = defs.cast.keys().map(spookery_engine::ActorId::as_str);
-    let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
-    let named = ids.find(|id| defs.get_name(id) == Some(text));
-    named.unwrap_or(text).to_string()
 }
 
 #[then(expr = "round index is {int}")]
@@ -64,7 +47,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
     let pack = host::find_pack(world);
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
     let [actor_id, place_id] =
-        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
+        [&actor, &place].map(|text| support::resolve_id(&defs, text.trim_matches('"')));
     assert_eq!(read_position_text(&now, &actor_id), place_id);
 }
 
@@ -72,7 +55,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
 fn has_flag(world: &mut World, actor: String, has: String, flag: String) {
     let pack = host::find_pack(world);
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
-    let actor_id = resolve_id(&defs, &actor);
-    let flags = read_flags(&now, &actor_id);
+    let actor_id = support::resolve_id(&defs, &actor);
+    let flags = support::read_flags(&now, &actor_id);
     assert_eq!(flags.contains(&flag), has == "has", "{actor_id}: {flags:?}");
 }

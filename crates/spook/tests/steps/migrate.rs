@@ -1,7 +1,7 @@
 use spookery_engine::testing::{read_position_text, replay_world};
 use spookery_engine::{component, entity, Modifier, Presence};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use cucumber::{given, then, when};
 
@@ -10,15 +10,6 @@ use crate::World;
 
 use super::host;
 use super::pack_copy::replace_in_file;
-
-fn read_state_files(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let state = pack.join("state");
-    if state.is_dir() {
-        host::read_files(&state)
-    } else {
-        Vec::new()
-    }
-}
 
 fn read_docks_pack_rev() -> String {
     let root = spookery_engine::testing::build_pack_dir("docks");
@@ -59,7 +50,7 @@ async fn one_round_has_committed(world: &mut World) {
 #[when(expr = "the operator tries a round")]
 async fn the_operator_tries_a_round(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    world.state_files = read_state_files(&pack);
+    world.state_files = host::read_state_files(&pack);
     host::run(world, &["round", pack.to_str().unwrap()]).await;
 }
 
@@ -118,7 +109,7 @@ fn every_actor_reads_meter_at(world: &mut World, id: String, value: i64, base: i
 fn the_save_is_replaced(world: &mut World) {
     let pack = host::find_pack(world);
     fs::write(pack.join("state/save.yaml"), "schema: no\n").unwrap();
-    world.pack_files_before = host::read_files(pack);
+    world.pack_files_before = support::read_files(pack);
 }
 
 #[then(expr = "stderr names {word}")]
@@ -135,7 +126,7 @@ fn the_round_writes_nothing(world: &mut World) {
         world.now_bytes
     );
     assert_eq!(
-        read_state_files(pack),
+        host::read_state_files(pack),
         world.state_files,
         "the round wrote under state/"
     );
@@ -205,7 +196,7 @@ fn the_shops_lamp_oil_is_hand_edited(world: &mut World, count: u32) {
     let edited = text.replacen("    lamp_oil: 4\n", &format!("    lamp_oil: {count}\n"), 1);
     assert_ne!(edited, text, "the shop did not hold 4 lamp oil\n{text}");
     fs::write(&path, edited).unwrap();
-    world.pack_files_before = host::read_files(pack);
+    world.pack_files_before = support::read_files(pack);
 }
 
 /// Puts the hand edit back over the checkpoint migrate restored, as a crash between migrate's
@@ -326,7 +317,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
 fn the_pack_drops_the_porter(world: &mut World) {
     let pack = host::find_pack(world);
     fs::remove_file(pack.join("cast/porter.md")).unwrap();
-    world.pack_files_before = host::read_files(pack);
+    world.pack_files_before = support::read_files(pack);
 }
 
 #[when(expr = "harbormouse walks to {word}")]
@@ -358,7 +349,7 @@ fn the_pack_drops_a_place(world: &mut World, place_id: String) {
         |line: &&str| !(line.starts_with("  - path: ") && line.ends_with(&format!(" {place_id}")));
     let kept: Vec<&str> = map.lines().filter(is_kept).collect();
     fs::write(&map_path, format!("{}\n", kept.join("\n"))).unwrap();
-    world.pack_files_before = host::read_files(pack);
+    world.pack_files_before = support::read_files(pack);
 }
 
 #[then(expr = "harbormouse's map and help answer, and the map leaves out {word}")]

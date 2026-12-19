@@ -18,32 +18,6 @@ pub(crate) fn write_text(file_path: &Path, text: &str) {
     fs::write(file_path, text).unwrap_or_else(|err| panic!("write {}: {err}", file_path.display()));
 }
 
-/// Every file under `root`, by its path from `root`, with its bytes, in path order.
-pub(crate) fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    fn walk(dir: &Path, root: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
-        let mut entries: Vec<_> = fs::read_dir(dir)
-            .unwrap()
-            .map(|entry| entry.unwrap())
-            .collect();
-        entries.sort_by_key(|entry| entry.file_name());
-        for entry in entries {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, root, out);
-            } else if path
-                .file_name()
-                .is_none_or(|file_name| file_name != ".pack.lock" && file_name != ".pack.rw.lock")
-            {
-                let relative_path = path.strip_prefix(root).unwrap().to_path_buf();
-                out.push((relative_path, fs::read(&path).unwrap()));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(root, root, &mut out);
-    out
-}
-
 #[given(expr = "a docks session")]
 fn a_docks_session(world: &mut World) {
     let pack = support::copy_pack("docks", "crash");
@@ -59,12 +33,12 @@ fn list_files_outside_state(files: &[(PathBuf, Vec<u8>)]) -> Vec<&(PathBuf, Vec<
 
 #[then(expr = "no pack file changed")]
 fn no_pack_file_changed(world: &mut World) {
-    assert_eq!(read_files(world.pack()), world.pack_files_before);
+    assert_eq!(support::read_files(world.pack()), world.pack_files_before);
 }
 
 #[then(expr = "no file outside state\\/ changed")]
 fn no_file_outside_state_changed(world: &mut World) {
-    let files_now = read_files(world.pack());
+    let files_now = support::read_files(world.pack());
     assert_eq!(
         list_files_outside_state(&files_now),
         list_files_outside_state(&world.pack_files_before)

@@ -33,7 +33,7 @@ fn commit_in_one_round(world: &mut World, verbs: &[(&str, &str)]) {
     let output = session
         .commit_round(&build_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
-    world.refusals = super::items::list_refusals(&output.reports);
+    world.refusals = support::list_refusals(&output.reports);
 }
 
 /// Add `verbs` to `rules/verbs.yaml` and `story/<id>.yaml` holding `rules`.

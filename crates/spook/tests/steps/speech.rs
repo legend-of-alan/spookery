@@ -50,7 +50,7 @@ async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Opti
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
-    world.pack_files_before = host::read_files(host::find_pack(world));
+    world.pack_files_before = support::read_files(host::find_pack(world));
     let mut args = serde_json::json!({ "to": { "place": place }, "text": text });
     if let Some(speaker) = speaker {
         args["as"] = Value::String(speaker);
@@ -60,7 +60,7 @@ async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Opti
 
 #[when(expr = "{string} says {string} to the session as {string}")]
 async fn says_to_the_session_as(world: &mut World, actor: String, text: String, speaker: String) {
-    world.pack_files_before = host::read_files(host::find_pack(world));
+    world.pack_files_before = support::read_files(host::find_pack(world));
     let connection = &host::find_player_client(world, &actor).connection;
     let args = serde_json::json!({ "to": "session", "text": text, "as": speaker });
     let id = connection.send("say", args);
@@ -75,7 +75,7 @@ fn that_say_is_refused(world: &mut World) {
         world.last_reply
     );
     assert_eq!(
-        host::read_files(host::find_pack(world)),
+        support::read_files(host::find_pack(world)),
         world.pack_files_before
     );
 }
@@ -176,9 +176,12 @@ fn the_tape_line_is_said_to(world: &mut World, audience: String, id: String) {
     assert!(tape.contains(&to), "{tape}");
 }
 
-fn read_tape_text(world: &World) -> String {
-    fs::read_to_string(host::find_pack(world).join("state/tape.jsonl"))
-        .unwrap_or_else(|err| panic!("read tape: {err}"))
+/// The tape's text, empty before anything is said.
+pub(crate) fn read_tape_text(world: &World) -> String {
+    match fs::read_to_string(host::find_pack(world).join("state/tape.jsonl")) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+        result => result.unwrap_or_else(|err| panic!("read tape: {err}")),
+    }
 }
 
 #[then(expr = "state_rev is unchanged")]

@@ -6,9 +6,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use spookery_engine::ecs;
-use spookery_engine::testing::resume;
+use spookery_engine::testing::{self as support, resume};
 
-use super::pack_copy::{read_files, write_text};
+use super::pack_copy::write_text;
 use super::rounds::count_lamp_oil;
 use crate::{build_rowan_presence, World};
 
@@ -54,7 +54,7 @@ fn the_next_session_opens_at_the_same_state(world: &mut World) {
 
 #[then(expr = "no .tmp file remains under state\\/")]
 fn no_tmp_file_remains_under_state(world: &mut World) {
-    let left: Vec<PathBuf> = read_files(&world.pack().join("state"))
+    let left: Vec<PathBuf> = support::read_files(&world.pack().join("state"))
         .into_iter()
         .map(|(path, _)| path)
         .filter(|path| path.extension().is_some_and(|ext| ext == "tmp"))

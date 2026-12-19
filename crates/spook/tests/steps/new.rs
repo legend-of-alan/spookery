@@ -10,7 +10,6 @@ use crate::World;
 
 use super::host;
 use super::process::{spawn_play, wait_play};
-use super::save::read_flags;
 
 const TEMPLATE_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/starter");
 
@@ -44,8 +43,8 @@ fn stdout_names_the_next_commands(world: &mut World) {
 fn the_written_files_match_the_starter_template(world: &mut World) {
     let pack = host::find_pack(world);
     assert_eq!(
-        host::read_relative_files(pack),
-        host::read_relative_files(Path::new(TEMPLATE_DIR))
+        support::read_files(pack),
+        support::read_files(Path::new(TEMPLATE_DIR))
     );
 }
 
@@ -55,7 +54,7 @@ fn a_non_empty_directory(world: &mut World) {
     fs::create_dir(&dir).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(dir.join("keep.txt"), b"keep\n").unwrap();
     world.pack = Some(dir);
-    world.pack_files_before = host::read_files(host::find_pack(world));
+    world.pack_files_before = support::read_files(host::find_pack(world));
 }
 
 #[when(expr = "the operator runs spook new on that directory")]
@@ -90,7 +89,7 @@ async fn the_operator_makes_a_pack_beside_a_marker_file(world: &mut World) {
     let parent = support::build_fresh_path("new-sandbox");
     fs::create_dir(&parent).unwrap_or_else(|err| panic!("mkdir: {err}"));
     fs::write(parent.join("keep.txt"), b"keep\n").unwrap();
-    world.pack_files_before = host::read_files(Path::new(TEMPLATE_DIR));
+    world.pack_files_before = support::read_files(Path::new(TEMPLATE_DIR));
     world.now_bytes = fs::read(parent.join("keep.txt")).unwrap();
     let pack = parent.join("pack");
     create_pack(world, &pack).await;
@@ -115,15 +114,15 @@ fn the_parent_gained_only_the_pack(world: &mut World) {
     assert_eq!(files, vec!["keep.txt".to_string(), "pack".to_string()]);
     let pack = parent.join("pack");
     assert_eq!(
-        host::read_relative_files(&pack),
-        host::read_relative_files(Path::new(TEMPLATE_DIR))
+        support::read_files(&pack),
+        support::read_files(Path::new(TEMPLATE_DIR))
     );
 }
 
 #[then(expr = "the starter template is unchanged")]
 fn the_starter_template_is_unchanged(world: &mut World) {
     assert_eq!(
-        host::read_files(Path::new(TEMPLATE_DIR)),
+        support::read_files(Path::new(TEMPLATE_DIR)),
         world.pack_files_before
     );
 }
@@ -173,7 +172,7 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
     let control_type = now.reader().get::<component::ControlType>(&keeper).get();
     let npc = Some(component::ControlType::Npc);
     assert_eq!(control_type, npc, "keeper missing: {control_type:?}");
-    let flags = read_flags(&now, "keeper");
+    let flags = support::read_flags(&now, "keeper");
     assert!(flags.iter().any(|flag| flag == "tended"), "{flags:?}");
     let _ = fs::remove_dir_all(untouched_pack_dir);
 }

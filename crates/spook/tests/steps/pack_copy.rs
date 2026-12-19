@@ -6,8 +6,7 @@ use std::path::Path;
 use cucumber::{given, then};
 use spookery_engine::{component, entity};
 
-use super::host;
-use crate::support::{copy_pack, edit_save};
+use crate::support::{self, copy_pack, edit_save};
 use crate::World;
 
 /// Appends `yaml`, one or more verb rules, to the pack's `rules/verbs.yaml`.
@@ -57,7 +56,7 @@ pub(crate) fn format_meter_entry(id: &str, hidden: Option<bool>) -> String {
 #[given(expr = "a docks session")]
 pub(crate) fn a_docks_session(world: &mut World) {
     let pack = copy_pack("docks", "status");
-    world.pack_files_before = host::read_files(&pack);
+    world.pack_files_before = support::read_files(&pack);
     world.pack = Some(pack);
 }
 
@@ -98,7 +97,7 @@ fn a_docks_session_where_three_have_no_name(world: &mut World) {
 fn the_pack_bytes_are_unchanged(world: &mut World) {
     let pack = world.pack.as_ref().unwrap_or_else(|| panic!("no pack"));
     assert_eq!(
-        host::read_files(pack),
+        support::read_files(pack),
         world.pack_files_before,
         "the command wrote the pack"
     );

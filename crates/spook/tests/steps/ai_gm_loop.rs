@@ -10,7 +10,7 @@ use serde_json::Value;
 use spookery::agent::model;
 use spookery_engine::testing::{read_act, replay_world};
 
-use crate::support::copy_pack;
+use crate::support::{self, copy_pack};
 use crate::World;
 
 use super::host::{self, wait};
@@ -192,8 +192,8 @@ async fn the_player_queues_for_the_ai_gm(world: &mut World, line: String) {
 
 #[when(expr = "{word} queues {string} for the AI GM")]
 async fn a_player_queues_for_the_ai_gm(world: &mut World, actor_name: String, line: String) {
-    let defs = crate::support::load_defs(host::find_pack(world));
-    let actor_id = super::save::resolve_id(&defs, &actor_name);
+    let defs = support::load_defs(host::find_pack(world));
+    let actor_id = support::resolve_id(&defs, &actor_name);
     queue_as_player(world, &actor_id, &line).await;
 }
 

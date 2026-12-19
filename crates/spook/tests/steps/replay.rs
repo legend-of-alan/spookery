@@ -4,6 +4,7 @@ use std::fs;
 use cucumber::{given, then, when};
 use serde_json::Value;
 
+use crate::support;
 use crate::World;
 
 use super::host;
@@ -119,7 +120,7 @@ fn a_row_in_round_1s_line_is_changed(world: &mut World) {
 
 #[when(expr = "the pack bytes are remembered")]
 fn the_pack_bytes_are_remembered(world: &mut World) {
-    world.pack_files_before = host::read_files(host::find_pack(world));
+    world.pack_files_before = support::read_files(host::find_pack(world));
 }
 
 #[then(expr = "stdout says the save was replayed")]

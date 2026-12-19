@@ -5,13 +5,11 @@ use std::fs;
 use cucumber::{given, then, when};
 use spookery_engine::{component, entity, roll, Presence};
 
-use super::rules::split_line;
 use super::save::open;
-use super::save::resolve_id;
 use super::travel::give_key_and_open_stairs;
 use super::triggers::read_world_flags;
 use crate::support::{
-    append, copy_pack, edit_save, load_defs, match_save_to_pack, read_act, replay_world,
+    self, append, copy_pack, edit_save, load_defs, match_save_to_pack, read_act, replay_world,
 };
 use crate::World;
 
@@ -30,9 +28,7 @@ fn commit_pair_round(session: &mut spookery_engine::Session) -> spookery_engine:
 
 /// Queue `actor_id`'s `line`, or panic with its refusal.
 fn queue(session: &mut spookery_engine::Session, actor_id: &str, line: &str) {
-    let (verb, target) = line
-        .split_once(' ')
-        .map_or((line, None), |(v, t)| (v, Some(t)));
+    let (verb, target) = support::split_verb_and_target(line);
     if let Err(refusal) =
         session.queue_player_verb(&build_presence(), &actor_id.into(), verb, target)
     {
@@ -178,7 +174,7 @@ fn ended(world: &mut World, verb: String) {
 #[when(regex = r#"^(Rowan|Wren|Harbormouse) plays "([^"]*)"$"#)]
 fn player_plays(world: &mut World, name: String, line: String) {
     let pack = world.pack.as_ref().unwrap();
-    let actor_id = resolve_id(&load_defs(pack), &name);
+    let actor_id = support::resolve_id(&load_defs(pack), &name);
     let mut session = open(pack);
     queue(&mut session, &actor_id, &line);
     let output = commit_pair_round(&mut session);
@@ -288,7 +284,7 @@ fn refused_at_once(world: &mut World, line: String, code: String) {
 #[then(expr = "Rowan's {string} is refused {word}")]
 fn rowans_line_is_refused(world: &mut World, line: String, code: String) {
     let mut session = open(world.pack.as_ref().unwrap());
-    let (verb, target) = split_line(&line);
+    let (verb, target) = support::split_verb_and_target(&line);
     let refused = match session.queue_player_verb(&build_presence(), &"rowan".into(), verb, target)
     {
         Err(refusal) => refusal.code,

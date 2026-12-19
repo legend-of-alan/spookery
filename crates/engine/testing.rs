@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::game::ecs;
-use crate::game::entity::component::Position;
+use crate::game::entity::component::{Flag, Position};
 use crate::game::pack_defs::entity;
 use crate::game::{Presence, Save};
 use crate::storage::lock_guard::WriteGuard;
@@ -33,6 +33,81 @@ pub fn read_position_text(world: &ecs::World<Save>, actor_id: &str) -> String {
         .get()
         .map(ToString::to_string);
     position_text.unwrap_or_else(|| panic!("{actor_id} stands nowhere"))
+}
+
+/// The flags `actor_id` holds, in id order. Panics when the actor is missing.
+pub fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
+    let entity_id = entity::Id::Actor(actor_id.into());
+    assert!(world.reader().contains(&entity_id), "{actor_id} missing");
+    let flags = world.reader().get::<Flag>(&entity_id);
+    flags
+        .iter()
+        .map(|(flag_id, ())| flag_id.to_string())
+        .collect()
+}
+
+/// Put `actor_id` in `place_id`.
+pub fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
+    writer
+        .get_mut::<Position>(&entity::Id::Actor(actor_id.into()))
+        .set(place_id)
+        .unwrap();
+}
+
+/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
+/// an id or an exit address, as written.
+pub fn resolve_id(defs: &PackDefs, text: &str) -> String {
+    let cast_ids = defs.cast.keys().map(crate::ActorId::as_str);
+    let mut ids = cast_ids.chain(defs.places.keys().map(crate::PlaceId::as_str));
+    let named_id = ids.find(|id| defs.get_name(id) == Some(text));
+    named_id.unwrap_or(text).to_string()
+}
+
+/// The verb `player_line` starts with, and the target after it when there is one.
+pub fn split_verb_and_target(player_line: &str) -> (&str, Option<&str>) {
+    player_line
+        .split_once(' ')
+        .map_or((player_line, None), |(verb, target)| (verb, Some(target)))
+}
+
+/// Each verb `reports` told a player was refused, as `actor CODE`, joined by commas.
+pub fn list_refusals<'r>(
+    reports: impl IntoIterator<Item = &'r crate::rules::roll::Report>,
+) -> String {
+    let refused = reports.into_iter().filter_map(|report| match report {
+        crate::rules::roll::Report::Refused {
+            actor_id, refusal, ..
+        } => Some(format!("{actor_id} {}", refusal.code.as_str())),
+        crate::rules::roll::Report::Rolled { .. } => None,
+    });
+    refused.collect::<Vec<_>>().join(", ")
+}
+
+/// Every file under `root` except the pack lock files, by its path from `root`, with its bytes, in
+/// path order.
+pub fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    fn walk(dir: &Path, root: &Path, files: &mut Vec<(PathBuf, Vec<u8>)>) {
+        let mut entries: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .collect();
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let entry_path = entry.path();
+            if entry_path.is_dir() {
+                walk(&entry_path, root, files);
+            } else if entry_path
+                .file_name()
+                .is_none_or(|file_name| file_name != ".pack.lock" && file_name != ".pack.rw.lock")
+            {
+                let relative_path = entry_path.strip_prefix(root).unwrap().to_path_buf();
+                files.push((relative_path, fs::read(&entry_path).unwrap()));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(root, root, &mut files);
+    files
 }
 
 /// Meter `meter_id` on `entity_id`, its row.

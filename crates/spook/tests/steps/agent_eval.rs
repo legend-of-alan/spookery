@@ -16,7 +16,7 @@ use crate::support::{self, copy_pack, create_fresh_dir};
 use crate::World;
 
 use super::ai_gm::{apply_model_env, start_model_stub, Reply};
-use super::host::{self, wait};
+use super::host::wait;
 
 const CASE_ID: &str = "docks_greeting";
 const CLAIM_ROWAN: &str = r#"{"connection":"player:rowan","send":{"id":"r1","payload":{"kind":"claim","args":{"actor":"rowan"}}}}"#;
@@ -292,8 +292,12 @@ fn the_case_and_its_pack_are_unchanged(world: &mut World) {
 
 /// Each file of the case folder and its pack, with its bytes.
 fn read_case_files(work_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut files = host::read_files(&work_dir.join(CASE_ID));
-    files.extend(host::read_files(&work_dir.join("pack")));
+    let mut files = Vec::new();
+    for root in [work_dir.join(CASE_ID), work_dir.join("pack")] {
+        for (file_path, bytes) in support::read_files(&root) {
+            files.push((root.join(file_path), bytes));
+        }
+    }
     files
 }
 

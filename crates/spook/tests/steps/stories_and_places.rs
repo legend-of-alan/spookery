@@ -9,12 +9,12 @@ use spookery_engine::{component, entity, Presence};
 
 use super::meters::migrate_and_commit;
 use super::pack_copy::{add_verb, format_meter_entry};
-use super::triggers::{build_intent, edit_save_and_presence, list_seen, set_position, set_present};
-use crate::support::copy_pack;
+use super::triggers::{build_intent, edit_save_and_presence, list_seen, set_present};
+use crate::support::{self, copy_pack};
 use crate::World;
 
 /// The pack this scenario already set up, or a fresh docks copy.
-fn find_pack(world: &mut World) -> &Path {
+fn find_or_copy_pack(world: &mut World) -> &Path {
     world
         .pack
         .get_or_insert_with(|| copy_pack("docks", "entities"))
@@ -22,7 +22,7 @@ fn find_pack(world: &mut World) -> &Path {
 
 /// Write `story/<id>.yaml` with these extra keys and an empty rule list to append to.
 fn write_story(world: &mut World, id: &str, keys: &str) {
-    let dir = find_pack(world).join("story");
+    let dir = find_or_copy_pack(world).join("story");
     fs::create_dir_all(&dir).unwrap();
     let text = format!("schema: story\nid: {id}\n{keys}rules:\n");
     fs::write(dir.join(format!("{id}.yaml")), text).unwrap();
@@ -46,9 +46,9 @@ fn write_attic(world: &mut World, keys: &str) {
     let text = format!(
         "---\nschema: place\nid: attic\nname: Attic\n{keys}---\nThe attic is over the shop.\n"
     );
-    fs::write(find_pack(world).join("world/places/attic.md"), text).unwrap();
+    fs::write(find_or_copy_pack(world).join("world/places/attic.md"), text).unwrap();
     let ladder = "  - path: attic -> docks_shop\n    id: ladder\n";
-    crate::support::append(&find_pack(world).join("world/map.yaml"), ladder);
+    crate::support::append(&find_or_copy_pack(world).join("world/map.yaml"), ladder);
 }
 
 fn build_meter_effect(of: &str, id: &str) -> String {
@@ -71,8 +71,8 @@ fn add_verb_doing(pack: &Path, verb_id: &str, effects: &str) {
 fn stand_in_the_attic(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        set_position(now, "rowan", "attic");
-        set_position(now, "mira", "docks_shop");
+        support::set_position(now, "rowan", "attic");
+        support::set_position(now, "mira", "docks_shop");
         set_present(presence, &["rowan"]);
     });
 }
@@ -130,12 +130,20 @@ fn the_gm_sees_light_and_draft(world: &mut World) {
 
 #[given(expr = "a rule in story\\/{word}.yaml adds 1 to meter {word} of {string}")]
 fn a_story_rule_adds(world: &mut World, story: String, id: String, of: String) {
-    append_story_rule(find_pack(world), &story, &build_meter_effect(&of, &id));
+    append_story_rule(
+        find_or_copy_pack(world),
+        &story,
+        &build_meter_effect(&of, &id),
+    );
 }
 
 #[given(expr = "a rule in story\\/{word}.yaml sets flag {word} of {string} to true")]
 fn a_story_rule_sets(world: &mut World, story: String, id: String, of: String) {
-    append_story_rule(find_pack(world), &story, &build_flag_effect(&of, &id));
+    append_story_rule(
+        find_or_copy_pack(world),
+        &story,
+        &build_flag_effect(&of, &id),
+    );
 }
 
 #[given(expr = "a rule sets flag {word} of {string} to true")]
@@ -144,7 +152,7 @@ fn a_shared_rule_sets(world: &mut World, id: String, of: String) {
         "\n  - id: on_oil\n    when:\n      change:\n        item: lamp_oil\n        gained: true\n    do:\n{}",
         build_flag_effect(&of, &id)
     );
-    add_verb(find_pack(world), &rule);
+    add_verb(find_or_copy_pack(world), &rule);
 }
 
 #[when(expr = "the rule runs")]
@@ -274,7 +282,7 @@ fn the_docks_pack_gains_the_attic(world: &mut World) {
 #[given(expr = "the docks pack gains world\\/places\\/attic.md, spawned before round 1")]
 fn the_docks_pack_gains_the_attic_spawned_before_round_1(world: &mut World) {
     write_attic(world, "");
-    crate::support::match_save_to_pack(find_pack(world));
+    crate::support::match_save_to_pack(find_or_copy_pack(world));
 }
 
 #[when(expr = "a rule adds 1 to item lamp_oil of {string}")]
@@ -286,7 +294,7 @@ fn a_rule_gives_lamp_oil(world: &mut World, of: String) {
           add: 1
 "
     );
-    add_verb_doing(find_pack(world), "stash", &effect);
+    add_verb_doing(find_or_copy_pack(world), "stash", &effect);
     migrate_and_commit(world, vec![build_intent("stash", "rowan", "stash", None)]);
 }
 

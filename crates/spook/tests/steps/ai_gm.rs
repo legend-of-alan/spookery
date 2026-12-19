@@ -2,7 +2,7 @@ use spookery_engine::testing::replay_world;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -20,6 +20,7 @@ use super::scripted_gm::{
     read_tool_results, render_completion, start_ai_gm, start_ai_gm_at, stop_ai_gm, AiGm,
     DroppingProxy, ScriptedModel, StubLog, HOLD,
 };
+use super::speech;
 
 #[when(expr = "the operator runs ai-gm with an extra argument")]
 async fn the_operator_runs_with_an_extra_argument(world: &mut World) {
@@ -528,10 +529,6 @@ async fn a_player_queues_travel_while_the_model_answers_their_say(world: &mut Wo
     world.pack = Some(pack);
 }
 
-fn read_tape_text(pack: &Path) -> String {
-    fs::read_to_string(pack.join("state/tape.jsonl")).unwrap_or_default()
-}
-
 fn bind_free_listener() -> (TcpListener, String) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|err| panic!("bind: {err}"));
     listener
@@ -650,13 +647,13 @@ fn the_error_line_shows_the_providers_text_without_the_key(world: &mut World) {
 
 #[then(expr = "the model's say landed")]
 fn the_models_say_landed(world: &mut World) {
-    let tape = read_tape_text(host::find_pack(world));
+    let tape = speech::read_tape_text(world);
     assert!(tape.contains("STUB-SAY-FIXTURE"), "{tape}");
 }
 
 #[then(expr = "the model's say did not land")]
 fn the_models_say_did_not_land(world: &mut World) {
-    let tape = read_tape_text(host::find_pack(world));
+    let tape = speech::read_tape_text(world);
     assert!(!tape.contains("STUB-SAY-FIXTURE"), "{tape}");
 }
 

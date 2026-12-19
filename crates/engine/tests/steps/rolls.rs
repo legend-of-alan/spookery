@@ -42,7 +42,7 @@ fn ten_exert_intents_in_one_round(world: &mut World) {
         .map(|index| build_intent(&format!("exert-{index}"), "rowan", "exert", None))
         .collect();
     let (_state, output) = run_queued(&pack, &[], intents);
-    world.refusals = super::rounds::list_refusals(&output.reports);
+    world.refusals = support::list_refusals(&output.reports);
     world.rowan_roll_count = count_roll_reports(&output.reports, "rowan");
     world.pack = Some(pack);
 }
@@ -224,19 +224,6 @@ pub struct MarkRound {
     pub world_time: u64,
 }
 
-fn read_flags(ecs_world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
-    let entity_id = entity::Id::Actor(actor_id.into());
-    assert!(
-        ecs_world.reader().contains(&entity_id),
-        "{actor_id} missing"
-    );
-    let flags = ecs_world.reader().get::<component::Flag>(&entity_id);
-    flags
-        .iter()
-        .map(|(flag_id, ())| flag_id.to_string())
-        .collect()
-}
-
 fn put_mira_in_the_shop(pack: &Path) {
     support::edit_save(pack, |writer| {
         writer
@@ -304,7 +291,7 @@ fn rowans_marks_at_mira_are_played(world: &mut World) {
         world.mark_rounds.push(MarkRound {
             outcome_lists,
             success_at,
-            mira_flags: read_flags(&ecs_world, "mira"),
+            mira_flags: support::read_flags(&ecs_world, "mira"),
             world_time: ecs_world.world_time,
         });
         world.copies.push(pack);

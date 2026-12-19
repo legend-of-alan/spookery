@@ -75,7 +75,7 @@ fn a_model_that_queues_briars_wait(world: &mut World) {
 #[when(expr = "{word} releases the claim")]
 async fn a_player_releases_the_claim(world: &mut World, actor_name: String) {
     let defs = support::load_defs(host::find_pack(world));
-    let actor_id = super::save::resolve_id(&defs, &actor_name);
+    let actor_id = support::resolve_id(&defs, &actor_name);
     host::release_actor(world, &actor_id).await;
 }
 

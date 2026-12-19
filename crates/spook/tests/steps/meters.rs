@@ -12,8 +12,7 @@ use spookery_engine::{component, entity, loader, Meter, Note, Presence};
 use super::host;
 use super::pack_copy::{add_verb, replace_in_file};
 use super::triggers::{
-    build_intent, commit_intents, edit_save_and_presence, list_seen, set_position, set_present,
-    CommittedRound,
+    build_intent, commit_intents, edit_save_and_presence, list_seen, set_present, CommittedRound,
 };
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -63,10 +62,6 @@ fn add_mira_meter_habit(pack: &Path, id: &str, add: i64) {
     add_mira_habit(pack, &format!("bump_{id}"), &effect);
 }
 
-fn find_pack(world: &World) -> &Path {
-    world.pack.as_deref().unwrap()
-}
-
 fn read_replayed_value(pack: &Path, entity_id: &entity::Id, meter_id: &str) -> Option<i64> {
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
     support::read_meter_value(&defs, &now, entity_id, meter_id).ok()
@@ -92,7 +87,7 @@ fn keep(world: &mut World, committed: CommittedRound) {
 }
 
 pub(crate) async fn run_check(world: &mut World) {
-    let pack = support::build_pack_arg(find_pack(world));
+    let pack = support::build_pack_arg(host::find_pack(world));
     host::run(world, &["check", &pack]).await;
 }
 
@@ -129,20 +124,20 @@ fn mira_declares_a_meter(world: &mut World, key: String) {
 
 #[when(expr = "the pack loads")]
 fn the_pack_loads(world: &mut World) {
-    loader::run(find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
+    loader::run(host::find_pack(world)).unwrap_or_else(|err| panic!("load: {err:?}"));
 }
 
 #[then(expr = "Mira has a shop_day meter")]
 fn mira_has_shop_day(world: &mut World) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &build_mira_id(), "shop_day"),
+        read_replayed_value(host::find_pack(world), &build_mira_id(), "shop_day"),
         Some(1)
     );
 }
 
 #[then(expr = "Bram and rowan do not")]
 fn bram_and_rowan_do_not(world: &mut World) {
-    let now = replay_world(find_pack(world));
+    let now = replay_world(host::find_pack(world));
     for id in ["bram", "rowan"] {
         let id = entity::Id::Actor(id.into());
         assert!(!now.reader().get::<Meter>(&id).contains("shop_day"), "{id}");
@@ -163,19 +158,19 @@ fn miras_habit_reads_and_resets(world: &mut World) {
 
 #[then(expr = "the habit runs as it did when shop_day was a clock")]
 fn the_habit_runs_as_before(world: &mut World) {
-    let now = replay_world(find_pack(world));
+    let now = replay_world(host::find_pack(world));
     let notes = now.reader().get::<Note>(&entity::Id::World);
     let to_ids = notes.get("note_mira_door").map(|note| note.to_ids.clone());
     assert_eq!(to_ids, Some(BTreeSet::from(["rowan".into()])));
     assert_eq!(
-        read_replayed_value(find_pack(world), &build_mira_id(), "shop_day"),
+        read_replayed_value(host::find_pack(world), &build_mira_id(), "shop_day"),
         Some(0)
     );
 }
 
 #[then(expr = "the GM sees shop_day on Mira's meters")]
 fn the_gm_sees_shop_day(world: &mut World) {
-    let opened = spookery_engine::peek(find_pack(world)).unwrap();
+    let opened = spookery_engine::peek(host::find_pack(world)).unwrap();
     let view = opened.perceive(&Presence::default(), "mira").unwrap();
     let shop_day = view.meters.iter().find(|meter| meter.id == "shop_day");
     assert_eq!(shop_day.map(|meter| (meter.value, meter.max)), Some((0, 1)));
@@ -183,7 +178,7 @@ fn the_gm_sees_shop_day(world: &mut World) {
 
 #[then(expr = "rowan's view does not list it")]
 fn rowans_view_does_not_list_it(world: &mut World) {
-    let opened = spookery_engine::peek(find_pack(world)).unwrap();
+    let opened = spookery_engine::peek(host::find_pack(world)).unwrap();
     let view = opened.perceive(&Presence::default(), "rowan").unwrap();
     let ids: Vec<&str> = view
         .meters
@@ -200,7 +195,7 @@ fn rowan_and_mira_stand_in_the_shop(world: &mut World) {
     add_mira_meter_habit(&pack, "shop_day", 1);
     let defs = support::load_defs(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
-        set_position(now, "mira", "docks_shop");
+        support::set_position(now, "mira", "docks_shop");
         support::edit_meter(&defs, now, "mira", "shop_day", |shop_day| shop_day.base = 0);
         set_present(presence, &["rowan"]);
     });
@@ -212,7 +207,7 @@ fn miras_habit_adds_to_shop_day(world: &mut World) {
     let queued = build_intent("gm-bump", "mira", "bump_shop_day", None);
     migrate_and_commit(world, vec![queued]);
     assert_eq!(
-        read_replayed_value(find_pack(world), &build_mira_id(), "shop_day"),
+        read_replayed_value(host::find_pack(world), &build_mira_id(), "shop_day"),
         Some(1)
     );
 }
@@ -257,13 +252,13 @@ fn rowan_takes_from_her_vigor(world: &mut World) {
 
 #[then(expr = "the save lists an act row for {word}")]
 fn the_save_lists_an_act_row(world: &mut World, actor: String) {
-    let row = &support::read_save_json(find_pack(world))["acts"][&actor];
+    let row = &support::read_save_json(host::find_pack(world))["acts"][&actor];
     assert!(row.is_object(), "{actor}: {row}");
 }
 
 #[then(expr = "the save lists no act row for {word}")]
 fn the_save_lists_no_act_row(world: &mut World, actor: String) {
-    let row = &support::read_save_json(find_pack(world))["acts"][&actor];
+    let row = &support::read_save_json(host::find_pack(world))["acts"][&actor];
     assert!(row.is_null(), "{actor}: {row}");
 }
 
@@ -275,7 +270,7 @@ fn rowan_stands_in_the_shop(world: &mut World) {
         "\n  - id: ring_bells\n    when:\n      verb: ring_bells\n    do:\n      - flag:\n          of: world\n          id: bells_rung\n          value: true\n  - id: open_shop\n    when:\n      verb: open_shop\n    do:\n      - flag:\n          of: mira\n          id: shop_open\n          value: true\n",
     );
     edit_save_and_presence(world, &pack, |now, presence| {
-        set_position(now, "mira", "docks_shop");
+        support::set_position(now, "mira", "docks_shop");
         set_present(presence, &["rowan"]);
     });
     world.pack = Some(pack);
@@ -335,13 +330,13 @@ fn write_dawn_story(pack: &Path, story: &str, more: &str) {
 #[given(expr = "story\\/siege.yaml has a rule that adds -1 to meter dawn of {string}")]
 fn siege_counts_down(world: &mut World, of: String) {
     assert_eq!(of, "world");
-    write_dawn_story(find_pack(world), "siege", "");
+    write_dawn_story(host::find_pack(world), "siege", "");
 }
 
 #[given(expr = "story\\/vigil.yaml has a rule that adds -1 to meter dawn of {string}")]
 fn vigil_counts_down(world: &mut World, of: String) {
     assert_eq!(of, "world");
-    write_dawn_story(find_pack(world), "vigil", "");
+    write_dawn_story(host::find_pack(world), "vigil", "");
 }
 
 #[given(expr = "story\\/vigil.yaml has a change rule that watches dawn cross {string}")]
@@ -349,7 +344,7 @@ fn vigil_watches_dawn(world: &mut World, crosses: String) {
     let watch = format!(
         "  - id: dawn_breaks\n    when:\n      change:\n        meter: dawn\n        crosses: \"{crosses}\"\n    do:\n      - flag:\n          of: world\n          id: dawn_broke\n          value: true\n"
     );
-    write_dawn_story(find_pack(world), "vigil", &watch);
+    write_dawn_story(host::find_pack(world), "vigil", &watch);
 }
 
 #[when(expr = "both rules run in one round, three rounds in a row")]
@@ -366,14 +361,14 @@ fn both_rules_run_three_rounds(world: &mut World) {
 #[then(expr = "dawn is 0, saved once on the world")]
 fn dawn_is_zero(world: &mut World) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &entity::Id::World, "dawn"),
+        read_replayed_value(host::find_pack(world), &entity::Id::World, "dawn"),
         Some(0)
     );
 }
 
 #[then(expr = "no actor carries a dawn meter")]
 fn no_actor_carries_dawn(world: &mut World) {
-    let now = replay_world(find_pack(world));
+    let now = replay_world(host::find_pack(world));
     for (id, _) in now.reader().query::<&component::ControlType>().iter() {
         assert!(!now.reader().get::<Meter>(id).contains("dawn"), "{id}");
     }
@@ -409,7 +404,7 @@ fn the_dawn_rule_shows(world: &mut World, text: String, of: String) {
           text: {text}
 "
     );
-    add_to_dawn_rule(find_pack(world), &(show + &add_morning(&of)));
+    add_to_dawn_rule(host::find_pack(world), &(show + &add_morning(&of)));
 }
 
 #[given(
@@ -417,7 +412,7 @@ fn the_dawn_rule_shows(world: &mut World, text: String, of: String) {
 )]
 fn vigil_watches_dawn_and_adds_morning(world: &mut World, crosses: String, of: String) {
     vigil_watches_dawn(world, crosses);
-    add_to_dawn_rule(find_pack(world), &add_morning(&of));
+    add_to_dawn_rule(host::find_pack(world), &add_morning(&of));
 }
 
 #[given(expr = "nobody is present")]
@@ -459,7 +454,7 @@ fn a_habit_adds_to_dawn(world: &mut World, of: String) {
           add: -1
 "
     );
-    add_mira_habit(find_pack(world), "dawn_falls", &effect);
+    add_mira_habit(host::find_pack(world), "dawn_falls", &effect);
     migrate_and_commit(world, Vec::new());
 }
 
@@ -478,12 +473,12 @@ fn rowan_and_nell_are_each_shown_once(world: &mut World, text: String) {
 #[given(expr = "Mira has a habit that adds 1 to meter dawn of {string}")]
 fn mira_adds_to_dawn(world: &mut World, of: String) {
     assert_eq!(of, "self");
-    add_mira_meter_habit(find_pack(world), "dawn", 1);
+    add_mira_meter_habit(host::find_pack(world), "dawn", 1);
 }
 
 #[given(expr = "cast\\/mira.md declares her own {string} meter at {int}")]
 fn mira_declares_her_own(world: &mut World, key: String, base: i64) {
-    add_mira_meter(find_pack(world), (&key, base, None));
+    add_mira_meter(host::find_pack(world), (&key, base, None));
 }
 
 #[when(expr = "one round runs")]
@@ -494,7 +489,7 @@ fn one_round_runs(world: &mut World) {
 #[then(expr = "Mira's dawn is {int}")]
 fn miras_dawn_is(world: &mut World, value: i64) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &build_mira_id(), "dawn"),
+        read_replayed_value(host::find_pack(world), &build_mira_id(), "dawn"),
         Some(value)
     );
 }
@@ -507,7 +502,7 @@ fn the_worlds_dawn_is_still(world: &mut World, value: i64) {
 #[then(expr = "the world's {word} is {int}")]
 fn the_worlds_meter_is(world: &mut World, key: String, value: i64) {
     assert_eq!(
-        read_replayed_value(find_pack(world), &entity::Id::World, &key),
+        read_replayed_value(host::find_pack(world), &entity::Id::World, &key),
         Some(value)
     );
 }

@@ -31,7 +31,7 @@ async fn the_operator_runs_it_with_json(world: &mut World) {
 fn the_copy_is_broken_by(world: &mut World, breakage: String) {
     let pack = host::find_pack(world).to_path_buf();
     break_pack(&pack, &breakage);
-    world.pack_files_before = host::read_files(&pack);
+    world.pack_files_before = support::read_files(&pack);
 }
 
 #[when(expr = "the operator runs spook check --json again")]
