@@ -976,8 +976,8 @@ fn the_verb_is_refused_before_the_round(world: &mut World) {
     );
 }
 
-/// Harbormouse plays `line` claimed, keeping the pack's bytes from after it opens. A queued line commits its
-/// round and keeps the texts it showed, else `refusals` holds the refusal code.
+/// Harbormouse plays `line` claimed, keeping the pack's bytes from after it opens. A queued line
+/// commits its round and keeps the texts it showed, else `refusals` holds the refusal code.
 fn commit_harbormouse_line(world: &mut World, line: &str) {
     let pack = world.pack.clone().unwrap();
     let (verb, target) = support::split_verb_and_target(line);

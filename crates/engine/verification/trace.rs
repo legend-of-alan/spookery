@@ -15,6 +15,7 @@ use crate::storage::journal::line;
 use crate::storage::lock;
 use crate::storage::pack_versions;
 use crate::storage::save;
+use crate::Reason;
 
 /// What a trace gives to print: its lines of output in order, the first and last round they hold,
 /// and the divergence that stopped the replay, if one did.
@@ -30,7 +31,7 @@ pub struct Report {
 /// `r<round_index>@<state_rev>` and an event word: `round`, `intent`, `refusal`, `effect`, `dice`,
 /// `step`, `row`, `entry` or `note`. Each round is played again under the pack version it ran
 /// under: the pack files when they hash to it, else its stored version. Rounds whose version is not
-/// stored or does not load print their intents and a `note` that says why.
+/// stored or does not load print their intents and a `note` that they were not played again.
 /// `None` when the journal does not hold `from`, or `from` is after `to`. It reads the journal and
 /// the stored versions under the read lock and plays the rounds after dropping it.
 pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence::Error> {
@@ -68,18 +69,22 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
             .filter(|line| line.state_rev_after() <= end_rev)
             .map(|line| Ok(line.clone()));
         if let Some(stretch) = stretch::find(pack, newest_first, None, Some(&base_bytes))? {
-            stretches.push(if stretch.save.pack_rev == current_pack_rev {
-                let note = "not played again: the pack does not load";
-                (stretch, Some(current_files.clone()), note)
+            let (files, unplayed_note) = if stretch.save.pack_rev == current_pack_rev {
+                let files = Some(current_files.clone());
+                (files, "not played again: the pack does not load")
             } else {
                 let files = pack_versions::read(pack, &stretch.save.pack_rev);
-                let note = "not played again: the pack changed after this round";
-                (stretch, files, note)
+                (files, "not played again: the pack changed after this round")
+            };
+            stretches.push(StretchToRun {
+                stretch,
+                files,
+                unplayed_note,
             });
         }
     }
     drop(read_guard);
-    let (round_results, divergence) = run_stretches(stretches);
+    let (round_results, divergence) = run_stretches(stretches)?;
     if let Some(divergence) = &divergence {
         changes.retain(|(_, change)| change.state_rev_after <= divergence.state_rev);
     }
@@ -141,29 +146,38 @@ fn list_stretch_end_revs(changes: &[(u64, &line::Change)], base_rev: u64) -> Vec
     end_revs.filter(|end_rev| *end_rev > base_rev).collect()
 }
 
-/// A stretch, the files of the pack version it ran under, when they are stored, and the note its
-/// rounds print when those files are missing or do not load.
-type StretchWithFiles = (
-    stretch::Stretch,
-    Option<Vec<(String, Vec<u8>)>>,
-    &'static str,
-);
+/// A stretch to play again. `files` are the pack version it ran under, when they are stored, and
+/// its rounds print `unplayed_note` when those are missing or do not load.
+struct StretchToRun {
+    stretch: stretch::Stretch,
+    files: Option<Vec<(String, Vec<u8>)>>,
+    unplayed_note: &'static str,
+}
 
-/// Each round of `stretches`, by its index, as it played again under its stretch's files, or the
-/// note that says why it was not played. A divergence ends it, and the rounds after are left out.
+/// Each round by its index, as it played again or as the note its stretch carries.
+type RoundResults = BTreeMap<u64, Result<line::Round, &'static str>>;
+
+/// Each round of `stretches`, played again under its stretch's files. A divergence ends it, and the
+/// rounds after are left out. `Err` when the files cannot be written to load them.
 fn run_stretches(
-    stretches: Vec<StretchWithFiles>,
-) -> (
-    BTreeMap<u64, Result<line::Round, &'static str>>,
-    Option<Divergence>,
-) {
-    let mut round_results = BTreeMap::new();
-    for (stretch, files, note) in stretches {
-        let Some(defs) = files.as_deref().and_then(pack_versions::load_defs) else {
+    stretches: Vec<StretchToRun>,
+) -> Result<(RoundResults, Option<Divergence>), Reason> {
+    let mut round_results = RoundResults::new();
+    for StretchToRun {
+        stretch,
+        files,
+        unplayed_note,
+    } in stretches
+    {
+        let defs = match files {
+            Some(files) => pack_versions::load_defs(&files)?,
+            None => None,
+        };
+        let Some(defs) = defs else {
             for line in &stretch.lines {
                 if let line::Line::Change(change) = line {
                     let round_indexes = change.rounds.iter().map(|round| round.round_index);
-                    round_results.extend(round_indexes.map(|index| (index, Err(note))));
+                    round_results.extend(round_indexes.map(|index| (index, Err(unplayed_note))));
                 }
             }
             continue;
@@ -173,10 +187,10 @@ fn run_stretches(
         };
         let result = rounds::run_with(&stretch.lines, stretch.save, Arc::new(defs), &mut keep);
         if let Err(divergence) = result {
-            return (round_results, Some(divergence));
+            return Ok((round_results, Some(divergence)));
         }
     }
-    (round_results, None)
+    Ok((round_results, None))
 }
 
 impl Report {

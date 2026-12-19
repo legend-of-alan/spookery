@@ -1,6 +1,6 @@
 //! Trim the journal to the rounds a host keeps: remove whole closed bundles, oldest first, make
 //! the checkpoint that ended the last one removed the base, and remove the checkpoint files older
-//! than it and the pack versions only trimmed rounds ran under.
+//! than it and the pack versions neither the base nor a line left names.
 
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};

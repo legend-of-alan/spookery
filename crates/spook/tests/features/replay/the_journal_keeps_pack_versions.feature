@@ -22,9 +22,9 @@ Feature: The journal keeps each pack version its rounds ran under
 
   Scenario: A damaged file of the current pack version is stored again at the next open
     Given a docks session
-    When the pack opens with no divergence
+    When the operator opens the pack and closes it
     And a stored file of the pack version is damaged
-    And the pack opens with no divergence
+    And the operator opens the pack and closes it
     Then state/pack_versions holds 1 pack versions, each whole, and no other file
 
   Scenario: A pack version whose store fails does not stop the pack opening, and the next open stores it whole

@@ -211,7 +211,11 @@ fn the_base_bytes_are_unchanged(world: &mut World) {
     assert!(base_bytes == world.base_bytes, "base.yaml changed");
 }
 
-#[when(expr = "the pack opens with no divergence")]
+#[when(expr = "the operator opens the pack and closes it")]
+fn the_operator_opens_the_pack(world: &mut World) {
+    drop(resume(host::find_pack(world)));
+}
+
 #[then(expr = "the pack opens with no divergence")]
 fn the_pack_opens_with_no_divergence(world: &mut World) {
     let session = resume(host::find_pack(world));

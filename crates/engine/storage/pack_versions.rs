@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use crate::diagnostic;
@@ -68,13 +69,12 @@ pub(crate) fn read(root: &Path, pack_rev: &str) -> Option<Vec<(String, Vec<u8>)>
 }
 
 /// The defs a pack of `files` loads to, each file as `read` gives it. They are written to a
-/// temporary directory, which is removed after. `None` when they cannot be written or do not load.
-pub(crate) fn load_defs(files: &[(String, Vec<u8>)]) -> Option<PackDefs> {
+/// temporary directory, which is removed after. `None` when they do not load, and `Err` when they
+/// cannot be written.
+pub(crate) fn load_defs(files: &[(String, Vec<u8>)]) -> Result<Option<PackDefs>, Reason> {
     let temp_dir = std::env::temp_dir().join(format!("spook-pack-{}", uuid::Uuid::new_v4()));
-    fs::create_dir(&temp_dir).map_err(refuse_io).ok()?;
-    let defs = write_files(&temp_dir, files)
-        .ok()
-        .and_then(|()| loader::run(&temp_dir).ok());
+    fs::create_dir(&temp_dir).map_err(refuse_io)?;
+    let defs = write_files(&temp_dir, files).map(|()| loader::run(&temp_dir).ok());
     if let Err(error) = fs::remove_dir_all(&temp_dir) {
         tracing::warn!(%error, temp_dir = %temp_dir.display(), "a temporary pack directory is left");
     }
@@ -99,8 +99,12 @@ fn try_remove_unused(root: &Path) -> Result<(), Reason> {
     version_dirs.retain(|entry_path| entry_path.is_dir() && *entry_path != files_dir);
     for version_dir in version_dirs {
         let manifest_path = version_dir.join(MANIFEST_FILE);
-        if kept_manifest_paths.contains(&manifest_path) && manifest_path.is_file() {
-            let json = fs::read(&manifest_path).map_err(refuse_io)?;
+        if kept_manifest_paths.contains(&manifest_path) {
+            let json = match fs::read(&manifest_path) {
+                Ok(json) => json,
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) => return Err(refuse_io(error)),
+            };
             let manifest: Manifest = serde_json::from_slice(&json).unwrap_or_default();
             kept_hashes.extend(manifest.into_values());
             continue;
