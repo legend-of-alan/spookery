@@ -102,12 +102,11 @@ pub(crate) fn choose_seed(root: &Path, guard: &PackGuard) -> Result<(), divergen
 
 /// The journal tip's instance in memory and unchecked, built from the latest checkpoint and the
 /// open bundle's lines past it. Migrate checks it after its changes. The caller holds the pack
-/// lock, so a crash is repaired first and the latest checkpoint written after.
+/// lock and has put a lost `save.yaml` back. This writes the latest checkpoint after.
 pub(crate) fn load_tip_unchecked(
     root: &Path,
     guard: &PackGuard,
 ) -> Result<game::Instance, divergence::Error> {
-    restore_save(root, guard)?;
     let session = open_tip_unchecked(root)?;
     session.write_latest_checkpoint(guard)?;
     Ok(session.into_instance())
@@ -115,7 +114,7 @@ pub(crate) fn load_tip_unchecked(
 
 /// Put the latest checkpoint back in `save.yaml` when it should hold it and does not, as
 /// `recovery::rebuild_lost_save` decides.
-fn restore_save(root: &Path, guard: &PackGuard) -> Result<(), divergence::Error> {
+pub(crate) fn restore_save(root: &Path, guard: &PackGuard) -> Result<(), divergence::Error> {
     if let Some(bytes) = recovery::rebuild_lost_save(root)? {
         session::write_save_file(root, &bytes, guard)?;
     }

@@ -43,6 +43,7 @@ struct Source {
 pub fn pack(pack: &Path) -> Result<Report, Reason> {
     let guard = lock::take(pack)?;
     startup::choose_seed(pack, &guard)?;
+    startup::restore_save(pack, &guard)?;
     let Source {
         save_before,
         mut instance,
