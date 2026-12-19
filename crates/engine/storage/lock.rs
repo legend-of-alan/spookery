@@ -5,13 +5,14 @@ use std::fs::{File, OpenOptions};
 use std::path::Path;
 
 use crate::storage::lock_guard::{LockedFile, PackGuard, ReadGuard, WriteGuard};
-use crate::storage::recovery::recover;
+use crate::storage::recovery;
 use crate::Reason;
 
 const PACK_LOCK_PATH: &str = "state/.pack.lock";
 const RW_LOCK_PATH: &str = "state/.pack.rw.lock";
 
-/// Take `state/.pack.lock`, then complete or roll back a commit a crash left half done.
+/// Take `state/.pack.lock`, then complete or roll back a commit a crash left half done, and put a
+/// lost `save.yaml` back.
 /// The lock makes this process the pack's writer, so only it repairs the pack.
 /// A path with no `state/` is `NOT_IN_SPEC`. A second writer is refused with `COMMIT_CONFLICT`.
 pub fn take(root: &Path) -> Result<PackGuard, Reason> {
@@ -19,7 +20,7 @@ pub fn take(root: &Path) -> Result<PackGuard, Reason> {
     let pack_guard = PackGuard {
         _file: LockedFile::try_lock(file)?,
     };
-    recover(root, &take_write(root, &pack_guard)?)?;
+    recovery::run(root, &take_write(root, &pack_guard)?)?;
     Ok(pack_guard)
 }
 

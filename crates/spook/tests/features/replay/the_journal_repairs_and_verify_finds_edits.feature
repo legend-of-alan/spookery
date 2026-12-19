@@ -76,14 +76,16 @@ Feature: Startup repairs the journal and verify finds any edit
     When the operator runs verify
     Then the command exits 0
 
-  Scenario: A checkpoint whose save did not land is written by the next round
+  Scenario: A checkpoint whose save did not land passes verify and is written by the next round
     Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays a round
     And the save is kept
     And the operator plays a round
     And save.yaml and the checkpoint file are rolled back
-    And the operator plays a round
+    Then spook verify passes
+    And spook verify --quick passes
+    When the operator plays a round
     Then the save hash matches the latest checkpoint
     When the operator runs verify
     Then the command exits 0
