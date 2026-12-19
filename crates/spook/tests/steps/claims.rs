@@ -429,15 +429,24 @@ async fn rowan_says(world: &mut World, text: String) {
     host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
-/// The time between one `say` and the next.
-const SAY_SPACING: Duration = Duration::from_millis(250);
+/// The lines sent between two advances of the host's clock, within the host's five messages a
+/// second.
+const SAYS_PER_SECOND: usize = 5;
 
+/// Sends the lines `SAYS_PER_SECOND` at a time, waiting for the last of each batch to come back
+/// before the host's clock moves on a second.
 #[when(expr = "rowan says {int} lines")]
 async fn rowan_says_lines(world: &mut World, count: usize) {
+    let mut batch_offset = None;
     for index in 1..=count {
-        let line = format!("say line {index}");
-        host::send_actor_line(world, "rowan", &line, "\"kind\":\"say\"").await;
-        host::advance(world, SAY_SPACING).await;
+        let offset = host::write_actor_line(world, "rowan", &format!("say line {index}"));
+        batch_offset.get_or_insert(offset);
+        if index % SAYS_PER_SECOND == 0 || index == count {
+            let last_line = format!("\"text\":\"line {index}\"");
+            host::wait_actor_from(world, "rowan", batch_offset.take().unwrap_or(0), &last_line)
+                .await;
+            host::advance(world, Duration::from_secs(1)).await;
+        }
     }
 }
 
