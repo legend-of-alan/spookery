@@ -30,7 +30,8 @@ block-beta
   style found stroke-dasharray: 5 5
 ```
 
-- `startup` opens a session on the checked save or at the journal tip, reads the digest, and builds, runs and records a live verification for resume, close and the host's checkpoints. It holds the public read-only entry points `peek` and `peek_digest`, which take the read lock. Each read that repairs `state/` (`load_tip`, `load_tip_unchecked`) is paired with the `session` write that does it. `storage::recovery` rebuilds a lost `save.yaml` from the journal for it.
+- `startup` opens a session on the checked save or at the journal tip, reads the digest, and builds, runs and records a live verification for resume, close and the host's checkpoints. It holds the public read-only entry points `peek` and `peek_digest`, which take the read lock. Each read that repairs `state/` (`load_tip`, `load_tip_unchecked`) is paired with the `session` write that does it.
+- `storage::recovery` repairs what a crash left when a writer takes the pack lock, and puts a lost `save.yaml` back from the journal. `verification::journal` asks it whether the next writer would replace a `save.yaml` that differs from the latest checkpoint.
 - `fork` is `spook fork`. It reads the journal and its base under the read lock, puts the rows in up to the round asked for with `line::apply_journal`, and returns the pack's files and that save as bytes. The caller writes them.
 - `startup::save_file` reads the save through `storage::save::file`, with the journal facts and the pack hash, and checks it against the pack.
 - `storage::journal::line` puts lines in again by their rows (`Line::apply`, `line::apply_journal`), and stops with a `divergence::Error`.

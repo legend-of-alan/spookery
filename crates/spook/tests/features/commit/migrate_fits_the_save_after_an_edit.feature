@@ -131,17 +131,31 @@ Feature: Migrate fits the save after an edit
     And the shop has 2 lamp oil
     And spook verify passes
 
-  Scenario: A crash before migrate restores the save heals on the next start
+  Scenario: A save a crash left before migrate restored it passes verify and heals on the next start
     Given a docks session
     And checkpoints are taken every 2 rounds
     When the operator plays 2 rounds
     And the shop's lamp oil is hand edited to 2
     And the operator runs migrate
     And a crash left the hand edited save in place of the checkpoint
-    And the operator tries a round
+    Then spook verify passes
+    And spook verify --quick passes
+    When the operator tries a round
     Then the command exits 0
+    And the save hash matches the latest checkpoint
     And the shop has 2 lamp oil
     And spook verify passes
+
+  Scenario: Verify reports a hand edit made after migrate
+    Given a docks session
+    And checkpoints are taken every 2 rounds
+    When the operator plays 2 rounds
+    And a pack file gains a byte
+    And the operator runs migrate
+    And the shop's lamp oil is hand edited to 2
+    And the operator runs verify
+    Then the command exits 1
+    And stderr names the first differing save line
 
   Scenario: A hand edit behind the journal tip is refused
     Given a docks session

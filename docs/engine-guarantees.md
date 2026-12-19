@@ -26,9 +26,11 @@ process writes a pack at a time.
 `spook run`, `spook round` and `spook migrate` each hold `state/.pack.lock` for
 as long as they have the pack open, and a second one is refused with
 `COMMIT_CONFLICT` and writes nothing. Crash recovery runs when a writer takes
-that lock: a torn last line in the open bundle is cut off, and a stray temp file
-is removed.
-The save on disk stays. A write also holds `state/.pack.rw.lock` while it
+that lock: a torn last line in the open bundle is cut off, an open bundle whose
+checkpoint is already stored is closed, a stray temp file is removed, and the latest
+checkpoint is put back in a `save.yaml` that is missing, does not parse, or was left
+by a crash at another line or with a hand edit that migrate had already committed.
+Any other hand edit of `save.yaml` stays. A write also holds `state/.pack.rw.lock` while it
 writes. `spook status` only reads. It holds a shared lock on that file
 while it builds the world and reads the journal, so it waits out a write in
 progress and never sees a round or checkpoint halfway written. It does not
@@ -160,8 +162,8 @@ It prints `rounds A-B were not verified` for the rounds no verification can play
 again. Migrate may carry a hand edit of the latest checkpoint in `save.yaml`:
 the edit goes in the line as rows, and `save.yaml` goes back to the checkpoint.
 If the engine stops after the line lands and before `save.yaml` goes back, the
-next open sees that the hand edit is the one the line carries and builds
-`save.yaml` again from the journal.
+next writer sees that the hand edit is the one the line carries and builds
+`save.yaml` again from the journal. `spook verify` passes on that save until then.
 A hand edit made while the journal has rounds past `save.yaml` is refused with
 `HAND_EDIT`, and migrate writes nothing. Before round 1, migrate builds the
 starting save again from the pack and commits it the same way. Opening a pack

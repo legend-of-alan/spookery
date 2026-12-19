@@ -1,5 +1,5 @@
 //! Cut a torn journal line, complete a checkpoint a crash left half done, remove stray temp files,
-//! and rebuild a lost `save.yaml` from the journal.
+//! and put a lost `save.yaml` back from the journal.
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -17,11 +17,14 @@ use crate::storage::save::diff;
 use crate::Reason;
 
 /// Run by `lock::take` before the writer reads a pack that a crash may have left mid-commit.
-pub(crate) fn recover(root: &Path, write_guard: &WriteGuard) -> Result<(), Reason> {
+pub(crate) fn run(root: &Path, write_guard: &WriteGuard) -> Result<(), Reason> {
     let state_dir = root.join("state");
     cut_torn_end(root)?;
     close_checkpointed(root, write_guard)?;
-    remove_tmp_files(&state_dir);
+    remove_temp_files(&state_dir);
+    if let Some(bytes) = rebuild_lost_save(root)? {
+        save::file::write(root, &bytes)?;
+    }
     Ok(())
 }
 
@@ -29,16 +32,16 @@ pub(crate) fn recover(root: &Path, write_guard: &WriteGuard) -> Result<(), Reaso
 /// When the gzip is already complete, only the open bundle is removed. A bundle whose
 /// checkpoint file is missing stays open, and the next commit writes that file and closes it.
 pub(crate) fn close_checkpointed(root: &Path, _write_guard: &WriteGuard) -> Result<(), Reason> {
-    let mut last_error = Ok(());
+    let mut result = Ok(());
     for bundle_path in list_open_bundles(root) {
         let Some(checkpoint) = storage::bundle::read_trailing_checkpoint(&bundle_path) else {
             continue;
         };
         if let Err(reason) = close_bundle(root, &bundle_path, &checkpoint) {
-            last_error = Err(reason);
+            result = Err(reason);
         }
     }
-    last_error
+    result
 }
 
 /// Close `bundle_path`, which ends in `checkpoint`, once the save and the checkpoint file both hold
@@ -145,14 +148,14 @@ fn cut_torn_end(root: &Path) -> Result<(), Reason> {
     Ok(())
 }
 
-fn remove_tmp_files(dir: &Path) {
+fn remove_temp_files(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let entry_path = entry.path();
         if entry_path.is_dir() {
-            remove_tmp_files(&entry_path);
+            remove_temp_files(&entry_path);
         } else if entry_path
             .file_name()
             .and_then(|file| file.to_str())
@@ -164,8 +167,8 @@ fn remove_tmp_files(dir: &Path) {
 }
 
 /// The latest checkpoint's save, replayed from the journal, when `save.yaml` should hold it and
-/// does not: it is missing or unreadable, a crash left it at a later line, or migrate's hand edit
-/// is in it with the migrate line already written. `None` when the journal has no checkpoint,
+/// does not: it is missing or does not parse, a crash left it at another line, or migrate's hand
+/// edit is in it with the migrate line already written. `None` when the journal has no checkpoint,
 /// `save.yaml` hashes to it, or `save.yaml` is a hand edit, which stays.
 pub(crate) fn rebuild_lost_save(root: &Path) -> Result<Option<Vec<u8>>, divergence::Error> {
     let Some(latest_checkpoint_ref) = storage::bundle::refs::read_latest_checkpoint(root)? else {

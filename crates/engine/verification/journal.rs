@@ -10,6 +10,7 @@ use crate::storage::bundle;
 use crate::storage::journal::divergence::{self, Divergence};
 use crate::storage::journal::line;
 use crate::storage::lock;
+use crate::storage::recovery;
 use crate::storage::save;
 use crate::verification::{self, rounds, stretch};
 use crate::Reason;
@@ -209,6 +210,8 @@ fn name_bundle(err: divergence::Error, bundle: &str) -> divergence::Error {
     }
 }
 
+/// Check `save.yaml` against the latest checkpoint, or the base before the first one. A save that
+/// differs from the checkpoint passes when `recovery::rebuild_lost_save` would replace it.
 fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), divergence::Error> {
     let live = save::file::read_bytes(&pack.join(save::FILE))?;
     let save = save::parse_bytes(&live)?;
@@ -229,6 +232,9 @@ fn check_save(pack: &Path, lines: &[line::Line], base: &[u8]) -> Result<(), dive
     }
     if let Some(checkpoint) = line::find_latest_checkpoint(lines) {
         if compute_blake2s_tagged(&live) != checkpoint.state_hash {
+            if recovery::rebuild_lost_save(pack)?.is_some() {
+                return Ok(());
+            }
             let checkpoint_bytes =
                 save::file::read_bytes(&bundle::build_checkpoint_path(pack, checkpoint.state_rev))
                     .ok();

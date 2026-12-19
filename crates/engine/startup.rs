@@ -1,5 +1,6 @@
-//! Open a pack at the journal tip: repair a crash, put the open bundle's lines in, and check the
-//! tip. It also opens the tip without writing, for `peek` and the digest.
+//! Open a pack at the journal tip: put the open bundle's lines in, check the tip, and write the
+//! latest checkpoint's files if a crash left them unwritten. It also opens the tip without writing,
+//! for `peek` and the digest.
 
 pub(crate) mod save_file;
 
@@ -14,7 +15,6 @@ use crate::storage::journal::divergence::{self, Divergence};
 use crate::storage::journal::line;
 use crate::storage::lock;
 use crate::storage::lock_guard::PackGuard;
-use crate::storage::recovery;
 use crate::storage::save;
 use crate::verification::{rounds, stretch};
 use crate::Reason;
@@ -80,10 +80,10 @@ pub fn run_verification(session: &mut Session) -> Result<Option<Divergence>, Rea
 
 /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
 /// Lines after that checkpoint are in the open bundle, so closed bundles stay unread.
-/// The caller holds the pack lock, so a crash is repaired and the latest checkpoint written.
+/// The caller holds the pack lock, so this also writes the latest checkpoint's files if a crash left
+/// them unwritten.
 fn load_tip(root: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
     choose_seed(root, guard)?;
-    restore_save(root, guard)?;
     let session = open_tip(root)?;
     session.write_latest_checkpoint(guard)?;
     Ok(session)
@@ -102,7 +102,7 @@ pub(crate) fn choose_seed(root: &Path, guard: &PackGuard) -> Result<(), divergen
 
 /// The journal tip's instance in memory and unchecked, built from the latest checkpoint and the
 /// open bundle's lines past it. Migrate checks it after its changes. The caller holds the pack
-/// lock and has put a lost `save.yaml` back. This writes the latest checkpoint after.
+/// lock, so this also writes the latest checkpoint's files if a crash left them unwritten.
 pub(crate) fn load_tip_unchecked(
     root: &Path,
     guard: &PackGuard,
@@ -110,15 +110,6 @@ pub(crate) fn load_tip_unchecked(
     let session = open_tip_unchecked(root)?;
     session.write_latest_checkpoint(guard)?;
     Ok(session.into_instance())
-}
-
-/// Put the latest checkpoint back in `save.yaml` when it should hold it and does not, as
-/// `recovery::rebuild_lost_save` decides.
-pub(crate) fn restore_save(root: &Path, guard: &PackGuard) -> Result<(), divergence::Error> {
-    if let Some(bytes) = recovery::rebuild_lost_save(root)? {
-        session::write_save_file(root, &bytes, guard)?;
-    }
-    Ok(())
 }
 
 /// The session on the pack's `save.yaml`, checked against the pack. A save that later journal
@@ -203,10 +194,10 @@ fn apply_open_lines(session: Session<()>) -> Result<(Session<()>, bool), diverge
     let lines = storage::bundle::read_open_lines(session.root())?;
     let root = session.root().to_path_buf();
     let (mut replayed_save, defs) = session.into_instance().into_parts();
-    let base_rev = replayed_save.state_rev;
+    let save_rev = replayed_save.state_rev;
     let mut applied = false;
     for line in &lines {
-        if line.state_rev_after() <= base_rev {
+        if line.state_rev_after() <= save_rev {
             continue;
         }
         replayed_save = line.apply(replayed_save)?;
