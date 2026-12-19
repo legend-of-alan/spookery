@@ -797,8 +797,7 @@
         },
         "is_missed_truncated": {
           "description": "Older missed messages were dropped past the host's cap, in the `status` reply to a GM\n`claim` by token. Left out when none were.",
-          "type": "boolean",
-          "default": false
+          "type": "boolean"
         }
       },
       "required": [
