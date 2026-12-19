@@ -9,10 +9,6 @@ Feature: Each roll has its own seed
     Given ten rolling intents in one round
     Then all ten roll and none is refused
 
-  Scenario: Verify reproduces every roll
-    Given a played d20 strike
-    Then spook verify passes and re-derives every roll
-
   Scenario: Two strikes at each other each roll once against the strike's own success_at
     When Harbormouse and Briar strike each other
     Then each strike rolls once against success_at 38

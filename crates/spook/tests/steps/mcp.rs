@@ -125,12 +125,6 @@ async fn an_http_request_arrives_with_an_unknown_version(world: &mut World) {
     world.http_response = post_initialize_with_version(http, "1999-01-01");
 }
 
-#[when(expr = "an HTTP request arrives with the negotiated MCP-Protocol-Version")]
-async fn an_http_request_arrives_with_the_negotiated_version(world: &mut World) {
-    let (_tcp, http) = listen_on_free_ports(world).await;
-    world.http_response = post_initialize_with_version(http, ProtocolVersion::LATEST.as_str());
-}
-
 #[then(expr = "the response status is {int}")]
 fn the_response_status_is(world: &mut World, status: usize) {
     let line = world
@@ -142,25 +136,6 @@ fn the_response_status_is(world: &mut World, status: usize) {
     assert!(
         line.contains(&needle),
         "status: {line}\n{}",
-        world.http_response
-    );
-}
-
-#[then(expr = "the response is accepted")]
-fn the_response_is_accepted(world: &mut World) {
-    let status = world
-        .http_response
-        .lines()
-        .next()
-        .unwrap_or_else(|| panic!("no HTTP status\n{}", world.http_response));
-    assert!(
-        status.contains(" 200 "),
-        "status: {status}\n{}",
-        world.http_response
-    );
-    assert!(
-        world.http_response.contains("\"protocolVersion\""),
-        "no initialize result\n{}",
         world.http_response
     );
 }

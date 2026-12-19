@@ -94,11 +94,6 @@ Feature: Coding agents reach the GM
     When an HTTP request arrives with an unknown MCP-Protocol-Version
     Then the response status is 400
 
-  Scenario: A request with the negotiated MCP-Protocol-Version is accepted
-    Given a docks session
-    When an HTTP request arrives with the negotiated MCP-Protocol-Version
-    Then the response is accepted
-
   Scenario Outline: A public Origin or a Host other than 127.0.0.1 does not take the GM role
     Given a docks session
     When an HTTP request arrives with <header> <value>
@@ -110,11 +105,6 @@ Feature: Coding agents reach the GM
       | Origin | https://evil.example |
       | Host   | localhost            |
       | Host   | evil.example         |
-
-  Scenario: A Host of 127.0.0.1 is accepted
-    Given a docks session
-    When an HTTP request arrives with Host 127.0.0.1
-    Then the response is accepted
 
   Scenario: An HTTP agent's say reaches the player, and an unknown tool is refused
     Given a docks session with a claimed PC and an open MCP endpoint

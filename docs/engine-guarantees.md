@@ -183,8 +183,7 @@ Tested in `features/replay/the_journal_verifies.feature`,
 ## Visibility
 
 A player reads a note only when it is left to that character or lies where
-they stand, and never sees a flag. Saying a note's words does not leave the
-note to anyone else. Dice faces,
+they stand, and never sees a flag. Dice faces,
 an attempt's among them, go to the GM. The player hears success, partial, or miss, and does not see those faces. An NPC's roll sends
 the player no roll line. Host status shows the host-only trace. The journal
 keeps a hash of each round's effects, not the effects, so status plays the
