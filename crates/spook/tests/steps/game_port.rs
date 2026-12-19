@@ -11,6 +11,7 @@ use std::net;
 use cucumber::{given, then, when};
 use tungstenite::Message;
 
+use crate::support;
 use crate::World;
 
 use super::cli::run_play_picking;
@@ -78,13 +79,13 @@ fn state_rev_is_0(world: &mut World) {
 
 #[when(expr = "the state directory is remembered")]
 fn the_state_directory_is_remembered(world: &mut World) {
-    world.pack_files_before = host::read_files(&host::find_pack(world).join("state"));
+    world.pack_files_before = support::read_files(&host::find_pack(world).join("state"));
 }
 
 #[then(expr = "the state directory is unchanged")]
 fn the_state_directory_is_unchanged(world: &mut World) {
     assert_eq!(
-        host::read_files(&host::find_pack(world).join("state")),
+        support::read_files(&host::find_pack(world).join("state")),
         world.pack_files_before
     );
 }

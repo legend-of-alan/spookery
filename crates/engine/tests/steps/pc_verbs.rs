@@ -4,7 +4,7 @@ use cucumber::{given, then, when};
 use spookery_engine::testing as support;
 use spookery_engine::Presence;
 
-use crate::{resolve_id, World};
+use crate::World;
 
 #[when(expr = "Harbormouse plays {string}")]
 fn harbormouse_plays(world: &mut World, line: String) {
@@ -17,7 +17,7 @@ fn is_in(world: &mut World, actor: String, place: String) {
     let pack = world.pack();
     let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
     let [actor_id, place_id] =
-        [&actor, &place].map(|text| resolve_id(&defs, text.trim_matches('"')));
+        [&actor, &place].map(|text| support::resolve_id(&defs, text.trim_matches('"')));
     assert_eq!(support::read_position_text(&now, &actor_id), place_id);
 }
 
@@ -37,7 +37,7 @@ fn commit_line(world: &mut World, actor: &str, line: &str) {
         players: 1,
         actors_present: vec![actor.into()],
     };
-    let (verb, target) = split_line(line);
+    let (verb, target) = support::split_verb_and_target(line);
     session
         .queue_player_verb(&presence, &actor.into(), verb, target)
         .unwrap_or_else(|err| panic!("{line}: {}", err.code.as_str()));
@@ -48,11 +48,5 @@ fn commit_line(world: &mut World, actor: &str, line: &str) {
         )
         .unwrap_or_else(|err| panic!("{line}: {err}"));
     let reports = outputs.iter().flat_map(|output| &output.reports);
-    world.refusals = super::rounds::list_refusals(reports);
-}
-
-/// The first word of `line`, and the rest of it when there is any.
-fn split_line(line: &str) -> (&str, Option<&str>) {
-    line.split_once(' ')
-        .map_or((line, None), |(head, rest)| (head, Some(rest)))
+    world.refusals = support::list_refusals(reports);
 }

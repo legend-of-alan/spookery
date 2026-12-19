@@ -9,6 +9,7 @@ use serde_json::Value;
 use spookery::agent::{model, TOOLS};
 use spookery_engine::testing::replay_world;
 
+use crate::support;
 use crate::World;
 
 use super::ai_gm_loop::{read_last_results, read_perceive_result, wait_observation_with};
@@ -193,8 +194,8 @@ async fn a_player_queues_and_says_during_the_turn(
     line: String,
     text: String,
 ) {
-    let defs = crate::support::load_defs(host::find_pack(world));
-    let actor_id = super::save::resolve_id(&defs, &actor_name);
+    let defs = support::load_defs(host::find_pack(world));
+    let actor_id = support::resolve_id(&defs, &actor_name);
     world.model.hold_next();
     world.model.push(&[]);
     let call_count = world.model.calls().len();

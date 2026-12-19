@@ -10,7 +10,6 @@ use crate::support::{self, copy_pack};
 use crate::World;
 
 use super::host::{self, wait};
-use super::save::read_flags;
 
 /// Docks exert is 2d6 plus a vigor of 1, so the total is 3..=13.
 const NOTICE_ROWS: &str = "
@@ -184,7 +183,7 @@ async fn the_player_sends_a_line_with_a_player_prefix(world: &mut World) {
 #[then(expr = "Mira is braced")]
 fn mira_is_braced(world: &mut World) {
     assert_eq!(
-        read_flags(&replay_world(host::find_pack(world)), "mira"),
+        support::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["braced".to_string()]
     );
 }
@@ -192,7 +191,7 @@ fn mira_is_braced(world: &mut World) {
 #[then(expr = "Mira slipped")]
 fn mira_slipped(world: &mut World) {
     assert_eq!(
-        read_flags(&replay_world(host::find_pack(world)), "mira"),
+        support::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["slipped".to_string()]
     );
 }
@@ -200,7 +199,7 @@ fn mira_slipped(world: &mut World) {
 #[then(expr = "the mark missed Mira")]
 fn the_mark_missed_mira(world: &mut World) {
     assert_eq!(
-        read_flags(&replay_world(host::find_pack(world)), "mira"),
+        support::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["missed".to_string()]
     );
 }
@@ -483,7 +482,7 @@ async fn the_gm_queues_miras_partial_notice(world: &mut World) {
 #[then(expr = "Mira is touched and clean")]
 fn mira_is_touched_and_clean(world: &mut World) {
     assert_eq!(
-        read_flags(&replay_world(host::find_pack(world)), "mira"),
+        support::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["clean".to_string(), "touched".to_string()]
     );
 }
@@ -491,7 +490,7 @@ fn mira_is_touched_and_clean(world: &mut World) {
 #[then(expr = "Mira is touched and halfway")]
 fn mira_is_touched_and_halfway(world: &mut World) {
     assert_eq!(
-        read_flags(&replay_world(host::find_pack(world)), "mira"),
+        support::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["halfway".to_string(), "touched".to_string()]
     );
 }
@@ -499,7 +498,7 @@ fn mira_is_touched_and_halfway(world: &mut World) {
 #[then(expr = "Mira is touched and missed")]
 fn mira_is_touched_and_missed(world: &mut World) {
     assert_eq!(
-        read_flags(&replay_world(host::find_pack(world)), "mira"),
+        support::read_flags(&replay_world(host::find_pack(world)), "mira"),
         vec!["missed".to_string(), "touched".to_string()]
     );
 }
@@ -589,7 +588,7 @@ fn assert_outcome_dice(payload: &Value, outcome: &str) {
 #[when(regex = r"^the player marks (?P<actor>\S+)$")]
 async fn the_player_marks(world: &mut World, actor: String) {
     let defs = support::load_defs(host::find_pack(world));
-    let line = format!("mark {}", super::save::resolve_id(&defs, &actor));
+    let line = format!("mark {}", support::resolve_id(&defs, &actor));
     let (offset, text_since_offset) = host::send_player_line(world, &line, "\"kind\":").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;

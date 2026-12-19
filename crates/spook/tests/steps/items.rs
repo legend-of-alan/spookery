@@ -5,11 +5,9 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::roll;
-use spookery_engine::{self as engine, component, ecs, entity, Save};
+use spookery_engine::{component, ecs, entity, Save};
 
 use super::host;
-use super::rules::split_line;
-use super::save::resolve_id;
 use crate::support;
 use crate::World;
 
@@ -54,8 +52,8 @@ fn handle_verb(
     line: &str,
 ) -> Result<Vec<spookery_engine::round::Output>, spookery_engine::Refusal> {
     let mut session = super::save::open(pack);
-    let actor = resolve_id(session.defs(), actor);
-    let (verb, target) = split_line(line);
+    let actor = support::resolve_id(session.defs(), actor);
+    let (verb, target) = support::split_verb_and_target(line);
     let nobody = spookery_engine::Presence::default();
     session.queue_player_verb(&nobody, &actor.into(), verb, target)?;
     Ok(session
@@ -168,25 +166,12 @@ fn actor_types(world: &mut World, actor: String, line: String) {
     let pack = world.pack.clone().unwrap();
     world.refusals = match handle_verb(&pack, &actor, &line) {
         Ok(outputs) => {
-            let refused = list_refusals(outputs.iter().flat_map(|output| &output.reports));
+            let refused = support::list_refusals(outputs.iter().flat_map(|output| &output.reports));
             world.summary = outputs.into_iter().flat_map(|o| o.changed_keys).collect();
             refused
         }
         Err(err) => err.code.as_str().to_string(),
     };
-}
-
-/// Each verb `reports` told a player was refused, as `actor CODE`, joined by commas.
-pub(crate) fn list_refusals<'r>(
-    reports: impl IntoIterator<Item = &'r engine::roll::Report>,
-) -> String {
-    let refused = reports.into_iter().filter_map(|report| match report {
-        engine::roll::Report::Refused {
-            actor_id, refusal, ..
-        } => Some(format!("{actor_id} {}", refusal.code.as_str())),
-        engine::roll::Report::Rolled { .. } => None,
-    });
-    refused.collect::<Vec<_>>().join(", ")
 }
 
 #[then(expr = "harbormouse has 7 hp and 0 tonic")]
@@ -313,7 +298,7 @@ fn rowan_drops_oil(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let outputs = handle_verb(&pack, "rowan", "drop lamp_oil")
         .unwrap_or_else(|err| panic!("{}", err.code.as_str()));
-    world.refusals = list_refusals(outputs.iter().flat_map(|output| &output.reports));
+    world.refusals = support::list_refusals(outputs.iter().flat_map(|output| &output.reports));
 }
 
 #[then(expr = "rowan is told MISSING_ITEM and still has no lamp_oil")]

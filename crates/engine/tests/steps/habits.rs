@@ -13,8 +13,8 @@ use spookery_engine::testing::{
 };
 use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save, Source};
 
-use super::pack_copy::{read_files, write_text};
-use super::rounds::{build_intent, count_lamp_oil, list_refusals, run_queued};
+use super::pack_copy::write_text;
+use super::rounds::{build_intent, count_lamp_oil, run_queued};
 use crate::{build_rowan_presence, World, Writer};
 
 fn build_door_note() -> Note {
@@ -78,14 +78,6 @@ fn copy_shop_hours_pack(label: &str, edit: impl FnOnce(&mut ecs::Writer<'_, Save
     edit(&mut ecs_world.writer());
     write_save(&pack, &ecs_world);
     pack
-}
-
-/// Put `actor_id` in `place_id`.
-fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
-    writer
-        .get_mut::<component::Position>(&entity::Id::Actor(actor_id.into()))
-        .set(place_id)
-        .unwrap();
 }
 
 /// A fresh pack `pack_id` titled `title`, with the one place `place_id` named `place_name`, the
@@ -152,7 +144,7 @@ fn the_evening_round_runs(world: &mut World) {
 #[given(expr = "the shop opens in the morning with the note already left")]
 fn the_shop_opens_in_the_morning(world: &mut World) {
     let pack = copy_shop_hours_pack("morning", |writer| {
-        set_position(writer, "rowan", "docks_street");
+        support::set_position(writer, "rowan", "docks_street");
     });
     world.pack = Some(pack);
 }
@@ -165,7 +157,7 @@ fn an_empty_round_plays(world: &mut World) {
 #[when(expr = "the morning round runs and the shelf already holds 6 lamp oil")]
 fn the_morning_round_caps_the_shelf(world: &mut World) {
     let pack = copy_shop_hours_pack("capped", |writer| {
-        set_position(writer, "rowan", "docks_street");
+        support::set_position(writer, "rowan", "docks_street");
         let shop = entity::Id::Place("docks_shop".into());
         let stock = writer.reader().get::<component::Item>(&shop);
         let count = i64::from(stock.get("lamp_oil").copied().unwrap_or(0));
@@ -192,7 +184,7 @@ fn an_off_hours_round_runs(world: &mut World) {
 #[when(expr = "Rowan stands with Mira during shop hours")]
 fn rowan_stands_with_mira(world: &mut World) {
     let pack = copy_shop_hours_pack("present", |writer| {
-        set_position(writer, "mira", "docks_shop");
+        support::set_position(writer, "mira", "docks_shop");
     });
     let mut session = resume(&pack);
     session
@@ -205,7 +197,7 @@ fn rowan_stands_with_mira(world: &mut World) {
 #[when(expr = "the GM queues Mira's restock in front of Rowan")]
 fn the_gm_queues_miras_restock(world: &mut World) {
     let pack = copy_shop_hours_pack("gm-restock", |writer| {
-        set_position(writer, "mira", "docks_shop");
+        support::set_position(writer, "mira", "docks_shop");
     });
     let mut session = resume(&pack);
     queue_gm_intent(&mut session, "gm-1", "mira", "restock_lamp_oil");
@@ -219,7 +211,7 @@ fn the_gm_queues_miras_restock(world: &mut World) {
 #[given(expr = "Mira's restock habit runs in the next round")]
 fn miras_restock_runs_in_the_next_round(world: &mut World) {
     let pack = copy_shop_hours_pack("habit-id", |writer| {
-        set_position(writer, "rowan", "docks_street");
+        support::set_position(writer, "rowan", "docks_street");
     });
     world.writer = Some(Writer {
         session: resume(&pack),
@@ -276,7 +268,7 @@ fn the_round_plays(world: &mut World) {
     let output = session
         .commit_round(&build_rowan_presence())
         .unwrap_or_else(|err| panic!("round: {err}"));
-    world.refusals = list_refusals(&output.reports);
+    world.refusals = support::list_refusals(&output.reports);
 }
 
 #[then(expr = "Rowan's verb lands")]
@@ -298,7 +290,7 @@ fn the_gm_queues_the_door_note(world: &mut World) {
     let pack = support::copy_pack("docks", "claimed");
     {
         let mut ecs_world = replay_world(&pack);
-        set_position(&mut ecs_world.writer(), "mira", "docks_shop");
+        support::set_position(&mut ecs_world.writer(), "mira", "docks_shop");
         write_save(&pack, &ecs_world);
     }
     let mut session = resume(&pack);
@@ -317,7 +309,7 @@ fn mira_is_busy(world: &mut World) {
         (writer.get_mut::<component::Act>(&entity::Id::Actor("mira".into())))
             .set_busy(u64::MAX, None)
             .unwrap();
-        set_position(writer, "rowan", "docks_street");
+        support::set_position(writer, "rowan", "docks_street");
     });
     commit_empty_round(&pack);
     world.pack = Some(pack);
@@ -458,7 +450,7 @@ Rowan.
 ";
     let cast_files = [("rowan".to_string(), rowan.to_string())];
     let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files, &last_round_at);
-    world.pack_files_before = read_files(&pack);
+    world.pack_files_before = support::read_files(&pack);
     world.pack = Some(pack);
 }
 

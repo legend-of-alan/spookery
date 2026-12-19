@@ -598,8 +598,8 @@ fn mira_has_a_place_meter_habit(world: &mut World, meter: String) {
 fn rowan_and_wren_are_present_with_mira(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        set_position(now, "mira", "docks_shop");
-        set_position(now, "wren", "docks_shop");
+        support::set_position(now, "mira", "docks_shop");
+        support::set_position(now, "wren", "docks_shop");
         set_present(presence, &["rowan", "wren"]);
     });
 }
@@ -634,7 +634,7 @@ fn nell_travels_from_the_street_into_the_shop(world: &mut World) {
     write_nell(&pack);
     edit_save_and_presence(world, &pack, |now, presence| {
         add_present_actor_with_meters_of(now, presence, ("rowan", "nell"), "docks_street");
-        set_position(now, "harbormouse", "mira_rooms");
+        support::set_position(now, "harbormouse", "mira_rooms");
         set_present(presence, &["nell"]);
     });
     commit_and_keep_summaries(
@@ -733,12 +733,6 @@ fn commit_and_keep_summaries(
     world.pack = Some(pack);
 }
 
-pub(crate) fn set_position(now: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
-    now.get_mut::<component::Position>(&entity::Id::Actor(actor_id.into()))
-        .set(place_id)
-        .unwrap();
-}
-
 /// Marks these PCs present, sorted the way the host lists them.
 pub(crate) fn set_present(presence: &mut Presence, ids: &[&str]) {
     presence.players = u32::try_from(ids.len()).unwrap();
@@ -781,7 +775,7 @@ rules:
     )
     .unwrap();
     edit_save_and_presence(world, &pack, |now, presence| {
-        set_position(now, "briar", "docks_shop");
+        support::set_position(now, "briar", "docks_shop");
         let briar = entity::Id::Actor("briar".into());
         support::put_meter(now, &briar, "hp", hp);
         set_present(presence, &["rowan"]);

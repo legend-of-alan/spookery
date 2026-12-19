@@ -91,15 +91,6 @@ pub fn build_rowan_presence() -> spookery_engine::Presence {
     }
 }
 
-/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
-/// an id or an exit address, as written.
-pub fn resolve_id(defs: &spookery_engine::testing::PackDefs, text: &str) -> String {
-    let cast = defs.cast.keys().map(spookery_engine::ActorId::as_str);
-    let mut ids = cast.chain(defs.places.keys().map(spookery_engine::PlaceId::as_str));
-    let named = ids.find(|id| defs.get_name(id) == Some(text));
-    named.unwrap_or(text).to_string()
-}
-
 #[tokio::main]
 async fn main() {
     let failed = World::cucumber()

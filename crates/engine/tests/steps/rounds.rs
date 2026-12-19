@@ -4,7 +4,7 @@ use std::path::Path;
 use cucumber::{given, then, when};
 use spookery_engine::{self as engine, component, entity, round};
 
-use crate::{build_rowan_presence, resolve_id, World};
+use crate::{build_rowan_presence, World};
 use spookery_engine::testing::{self as support, read_act, read_position_text};
 
 #[given(
@@ -119,7 +119,7 @@ fn rowan_asks_aldric_until_it_ends(world: &mut World) {
 fn rest_is(world: &mut World, actor: String, rest: i64) {
     let pack = world.pack();
     let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
-    let entity_id = spookery_engine::entity::Id::Actor(resolve_id(&defs, &actor).into());
+    let entity_id = spookery_engine::entity::Id::Actor(support::resolve_id(&defs, &actor).into());
     let rest_now = support::read_meter_value(&defs, &now, &entity_id, "rest");
     assert_eq!(rest_now, Ok(rest), "{:?}", world.round_error);
 }
@@ -159,7 +159,9 @@ fn rowan_hauls_until_it_ends(world: &mut World) {
         .unwrap_or_else(|refusal| panic!("haul: {refusal:?}"));
     for round in 1..=6 {
         match session.commit_round(&build_rowan_presence()) {
-            Ok(output) => world.refusals.push_str(&list_refusals(&output.reports)),
+            Ok(output) => world
+                .refusals
+                .push_str(&support::list_refusals(&output.reports)),
             Err(err) => {
                 world.round_error = Some(format!("round {round} failed: {err}"));
                 return;
@@ -207,7 +209,7 @@ fn a_docks_pack_with_a_broken_pick(world: &mut World) {
 fn rowan_walks_and_wren_picks(world: &mut World) {
     let pick = build_intent("pick-1", "wren", "pick", None);
     let (_state, output) = walk_rowan(world.pack(), vec![pick]);
-    world.refusals = list_refusals(&output.reports);
+    world.refusals = support::list_refusals(&output.reports);
 }
 
 #[then(expr = "Wren's pick is refused {word} and Rowan is on the street")]
@@ -384,7 +386,7 @@ fn twelve_waits_and_then_wrens_wait(world: &mut World) {
     let mut intents = build_twelve_waits(&["harbormouse", "rowan"]);
     intents.push(build_intent("wren-wait", "wren", "wait", None));
     let (_state, output) = run_queued(world.pack(), &[], intents);
-    world.refusals = list_refusals(&output.reports);
+    world.refusals = support::list_refusals(&output.reports);
 }
 
 #[then(expr = "Wren's wait is refused BUDGET and nothing is left queued")]
@@ -419,19 +421,6 @@ pub(crate) fn add_place_rules(pack: &Path, place: &str, rules: &str) {
     let next = text.replacen("\n---\n", &format!("\nrules:\n{rules}\n---\n"), 1);
     assert_ne!(next, text, "{place} has no closing fence");
     fs::write(&path, next).unwrap();
-}
-
-/// Each refused verb in `reports` as `actor CODE`, joined by commas.
-pub(crate) fn list_refusals<'r>(
-    reports: impl IntoIterator<Item = &'r engine::roll::Report>,
-) -> String {
-    let refused = reports.into_iter().filter_map(|report| match report {
-        engine::roll::Report::Refused {
-            actor_id, refusal, ..
-        } => Some(format!("{actor_id} {}", refusal.code)),
-        engine::roll::Report::Rolled { .. } => None,
-    });
-    refused.collect::<Vec<_>>().join(", ")
 }
 
 /// How many rolls `reports` holds for `actor_id`.
@@ -538,7 +527,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
 fn rowan_plays(world: &mut World, verb: String) {
     let queued = build_intent(&format!("rowan-{verb}"), "rowan", &verb, None);
     let (_, output) = run_queued(world.pack(), &[], vec![queued]);
-    world.refusals = list_refusals(&output.reports);
+    world.refusals = support::list_refusals(&output.reports);
     world.rowan_roll_count = count_roll_reports(&output.reports, "rowan");
 }
 

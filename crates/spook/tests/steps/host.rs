@@ -21,7 +21,7 @@ pub(crate) mod wait;
 
 use std::fs;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use crate::mcp_client::GmClient;
@@ -139,53 +139,21 @@ pub(crate) async fn wait_stdout(world: &World, label: &str, done: impl Fn(&str) 
     .await
 }
 
+/// Every file under the pack's `state/` folder, or none before it exists.
+pub(crate) fn read_state_files(pack: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let state_dir = pack.join("state");
+    if state_dir.is_dir() {
+        support::read_files(&state_dir)
+    } else {
+        Vec::new()
+    }
+}
+
 pub(crate) fn find_pack(world: &World) -> &Path {
     world
         .pack
         .as_deref()
         .unwrap_or_else(|| panic!("no docks session"))
-}
-
-pub(crate) fn read_files(root: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let entries =
-            fs::read_dir(&dir).unwrap_or_else(|err| panic!("read {}: {err}", dir.display()));
-        for entry in entries {
-            let entry = entry.unwrap_or_else(|err| panic!("dirent {}: {err}", dir.display()));
-            let file_path = entry.path();
-            if file_path.is_dir() {
-                stack.push(file_path);
-            } else if file_path
-                .file_name()
-                .is_none_or(|n| n != ".pack.lock" && n != ".pack.rw.lock")
-            {
-                let bytes = fs::read(&file_path)
-                    .unwrap_or_else(|err| panic!("read {}: {err}", file_path.display()));
-                out.push((file_path, bytes));
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
-/// Every file under `root` with its path from `root` joined by `/`.
-pub(crate) fn read_relative_files(root: &Path) -> Vec<(String, Vec<u8>)> {
-    read_files(root)
-        .into_iter()
-        .map(|(file_path, bytes)| {
-            let file = file_path
-                .strip_prefix(root)
-                .unwrap()
-                .components()
-                .map(|component| component.as_os_str().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join("/");
-            (file, bytes)
-        })
-        .collect()
 }
 
 /// Appends `gm_notes: <notes>` to the pack's `pack.yaml` and matches the save to it.

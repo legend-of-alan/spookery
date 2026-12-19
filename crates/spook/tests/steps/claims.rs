@@ -333,7 +333,7 @@ async fn another_gm_connects(world: &mut World) {
 
 #[when(expr = "the closed session calls say")]
 async fn the_closed_session_calls_say(world: &mut World) {
-    world.pack_files_before = host::read_files(host::find_pack(world));
+    world.pack_files_before = support::read_files(host::find_pack(world));
     world.last_reply =
         host::send_closed_gm_tool_call(world, "say", r#"{"to":"session","text":"good evening"}"#)
             .await;
@@ -347,7 +347,7 @@ fn that_call_is_refused_and_nothing_was_written(world: &mut World) {
         world.last_reply
     );
     assert_eq!(
-        host::read_files(host::find_pack(world)),
+        support::read_files(host::find_pack(world)),
         world.pack_files_before,
         "the closed session wrote the pack"
     );

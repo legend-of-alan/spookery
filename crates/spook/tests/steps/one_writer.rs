@@ -5,10 +5,6 @@ use crate::World;
 
 use super::host;
 
-fn read_state_files(world: &World) -> Vec<(std::path::PathBuf, Vec<u8>)> {
-    host::read_files(&host::find_pack(world).join("state"))
-}
-
 #[given(expr = "spook run is serving a docks session")]
 async fn spook_run_is_serving_a_docks_session(world: &mut World) {
     let pack = copy_pack("docks", "one-writer");
@@ -18,7 +14,7 @@ async fn spook_run_is_serving_a_docks_session(world: &mut World) {
 
 #[when(expr = "the host runs spook {word} on that pack")]
 async fn the_host_runs_spook_on_that_pack(world: &mut World, command: String) {
-    world.state_files = read_state_files(world);
+    world.state_files = host::read_state_files(host::find_pack(world));
     let pack = host::find_pack(world).to_path_buf();
     host::run(world, &[&command, pack.to_str().unwrap()]).await;
 }
@@ -37,7 +33,11 @@ fn spook_exits_non_zero_with(world: &mut World, command: String, code: String) {
 
 #[then(expr = "the state is unchanged")]
 fn the_state_is_unchanged(world: &mut World) {
-    assert_eq!(read_state_files(world), world.state_files, "state/ changed");
+    assert_eq!(
+        host::read_state_files(host::find_pack(world)),
+        world.state_files,
+        "state/ changed"
+    );
 }
 
 #[when(expr = "a claimed PC plays a verb")]

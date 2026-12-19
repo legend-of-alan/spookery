@@ -60,7 +60,7 @@ async fn wait_for_log_file(stderr: &Arc<Mutex<String>>) -> PathBuf {
 
 #[then(expr = "the pack holds no log file")]
 fn the_pack_holds_no_log_file(world: &mut World) {
-    for (path, _) in host::read_files(host::find_pack(world)) {
+    for (path, _) in support::read_files(host::find_pack(world)) {
         let is_log = path.extension().is_some_and(|extension| extension == "log");
         assert!(!is_log, "{}", path.display());
     }

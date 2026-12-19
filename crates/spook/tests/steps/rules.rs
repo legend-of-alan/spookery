@@ -11,16 +11,12 @@ use spookery_engine::{
 };
 
 use super::host;
-use super::save::{open, read_flags};
+use super::save::open;
 use crate::support::{
-    append, copy_pack, edit_save, match_save_to_pack, read_position_text, replay_world, run_spook,
+    self, append, copy_pack, edit_save, match_save_to_pack, read_position_text, replay_world,
+    run_spook,
 };
 use crate::World;
-/// The first word of `line`, and the rest of it when there is any.
-pub(crate) fn split_line(line: &str) -> (&str, Option<&str>) {
-    line.split_once(' ')
-        .map_or((line, None), |(head, rest)| (head, Some(rest)))
-}
 
 const UNSET_FLAG: &str = "flag: { of: world, id: crowbar_found, is: true }";
 const IN_YARD: &str = "at: { subject: self, place: gate_yard }";
@@ -304,7 +300,7 @@ fn the_ferry_rule_runs(world: &mut World) {
         "ferry_dock",
         "verb:travel moved the PC"
     );
-    let flags = read_flags(&now, "rowan");
+    let flags = support::read_flags(&now, "rowan");
     assert!(
         flags.iter().any(|flag| flag == "took_the_ferry"),
         "ferry flag missing: {flags:?}"
@@ -595,7 +591,7 @@ fn the_attack_rolls_against_and_misses(world: &mut World, success_at: i64) {
     assert_eq!(world.roll_success_at, success_at);
     assert_eq!(world.roll_outcome, Some(spookery::protocol::Outcome::Miss));
     let now = replay_world(world.pack.as_ref().unwrap());
-    let flags = read_flags(&now, "briar");
+    let flags = support::read_flags(&now, "briar");
     assert!(flags.iter().any(|flag| flag == "missed"), "{flags:?}");
     assert!(!flags.iter().any(|flag| flag == "hit"), "{flags:?}");
 }
@@ -974,7 +970,7 @@ fn the_verb_is_refused_before_the_round(world: &mut World) {
     assert_eq!(world.refusals, Reason::NotInSpec.as_str());
     let pack = world.pack.as_ref().unwrap();
     assert_eq!(
-        host::read_files(pack),
+        support::read_files(pack),
         world.pack_files_before,
         "the ask wrote the pack"
     );
@@ -984,8 +980,8 @@ fn the_verb_is_refused_before_the_round(world: &mut World) {
 /// round and keeps the texts it showed, else `refusals` holds the refusal code.
 fn commit_harbormouse_line(world: &mut World, line: &str) {
     let pack = world.pack.clone().unwrap();
-    world.pack_files_before = host::read_files(&pack);
-    let (verb, target) = split_line(line);
+    world.pack_files_before = support::read_files(&pack);
+    let (verb, target) = support::split_verb_and_target(line);
     let (presence, mut session) = (build_harbormouse_presence(), open(&pack));
     if let Err(refusal) = session.queue_player_verb(&presence, &"harbormouse".into(), verb, target)
     {

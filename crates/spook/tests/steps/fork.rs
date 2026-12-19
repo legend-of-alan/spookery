@@ -82,14 +82,14 @@ fn stdout_names_the_round_and_next_steps(world: &mut World, round_index: u64) {
 #[then(expr = "the fork holds the pack files and one save")]
 fn the_new_pack_holds_the_pack_files_and_one_save(world: &mut World) {
     let pack = host::find_pack(world);
-    let mut pack_files: Vec<(String, Vec<u8>)> = host::read_relative_files(pack)
+    let mut pack_files: Vec<_> = support::read_files(pack)
         .into_iter()
-        .filter(|(file, _)| !file.starts_with("state/"))
+        .filter(|(file, _)| !file.starts_with("state"))
         .collect();
-    let mut fork_files = host::read_relative_files(&world.fork_dir);
+    let mut fork_files = support::read_files(&world.fork_dir);
     let save_index = fork_files
         .iter()
-        .position(|(file, _)| file == "state/save.yaml")
+        .position(|(file, _)| file == Path::new("state/save.yaml"))
         .unwrap_or_else(|| panic!("the fork has no save: {fork_files:?}"));
     fork_files.remove(save_index);
     pack_files.sort();
@@ -264,7 +264,7 @@ fn remove_last_round_at_line(save_text: &str) -> String {
 /// What is at `dir_or_file`: nothing, a file's bytes, or every file under a directory.
 fn read_contents(dir_or_file: &Path) -> Option<Vec<(PathBuf, Vec<u8>)>> {
     if dir_or_file.is_dir() {
-        return Some(host::read_files(dir_or_file));
+        return Some(support::read_files(dir_or_file));
     }
     fs::read(dir_or_file)
         .ok()
