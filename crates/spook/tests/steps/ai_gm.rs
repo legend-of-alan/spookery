@@ -196,6 +196,17 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     writeln!(play_in, "say hello").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 1, 0).await;
+    wait::until("the speech turn to end", async || {
+        let ended = list_log_dir_files(world, ".log").iter().any(|log_path| {
+            fs::read_to_string(log_path)
+                .unwrap_or_default()
+                .contains("GM turn ended")
+        });
+        ended
+            .then_some(())
+            .ok_or("the speech turn is still running")
+    })
+    .await;
     world.round_index_after_speech = replay_world(&pack).round_index;
     let offset = support::read_text(&play.stdout).len();
     writeln!(play_in, "travel docks_street").unwrap();
@@ -232,7 +243,7 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     expr = "the span file holds a gm_turn span for each turn, each with a chat span inside and the world time it started at"
 )]
 fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
-    let lines = fs::read_to_string(find_ai_gm_file(world, ".spans.jsonl"))
+    let lines = fs::read_to_string(find_log_dir_file(world, ".spans.jsonl"))
         .unwrap_or_else(|err| panic!("read span file: {err}"));
     let spans: Vec<serde_json::Value> = lines
         .lines()
@@ -322,7 +333,7 @@ fn the_gm_did_not_follow_the_redirect(world: &mut World) {
     regex = r"^the AI GM log holds one warning (naming the OTLP endpoint but not its value, beside its span file|that the OTLP exporter shutdown failed)$"
 )]
 fn the_log_holds_one_warning(world: &mut World, warning: String) {
-    let log = fs::read_to_string(find_ai_gm_file(world, ".log"))
+    let log = fs::read_to_string(find_log_dir_file(world, ".log"))
         .unwrap_or_else(|err| panic!("read log: {err}"));
     let warnings: Vec<&str> = log.lines().filter(|line| line.contains(" WARN ")).collect();
     assert_eq!(warnings.len(), 1, "{log}");
@@ -335,23 +346,29 @@ fn the_log_holds_one_warning(world: &mut World, warning: String) {
     assert!(warnings[0].contains(expected_text), "{log}");
     assert!(!log.contains("fake-secret"), "{log}");
     if warning.ends_with("beside its span file") {
-        find_ai_gm_file(world, ".spans.jsonl");
+        find_log_dir_file(world, ".spans.jsonl");
     }
 }
 
-/// The AI GM's one file under `logs/` whose name ends in `suffix`.
-fn find_ai_gm_file(world: &World, suffix: &str) -> PathBuf {
-    let logs_dir = world.ai_gm_dir.join("logs");
-    let paths: Vec<PathBuf> = fs::read_dir(&logs_dir)
-        .unwrap_or_else(|err| panic!("{}: {err}", logs_dir.display()))
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| {
-            let file_name = path.file_name().unwrap().to_string_lossy();
+/// The AI GM's files under `logs/` whose name ends in `suffix`, none before `logs/` exists.
+fn list_log_dir_files(world: &World, suffix: &str) -> Vec<PathBuf> {
+    fs::read_dir(world.ai_gm_dir.join("logs"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|file_path| {
+            let file_name = file_path.file_name().unwrap_or_default().to_string_lossy();
             file_name.starts_with("ai-gm-") && file_name.ends_with(suffix)
         })
-        .collect();
-    assert_eq!(paths.len(), 1, "{paths:?}");
-    paths.into_iter().next().unwrap()
+        .collect()
+}
+
+/// The AI GM's one file under `logs/` whose name ends in `suffix`.
+fn find_log_dir_file(world: &World, suffix: &str) -> PathBuf {
+    let file_paths = list_log_dir_files(world, suffix);
+    assert_eq!(file_paths.len(), 1, "{file_paths:?}");
+    file_paths.into_iter().next().unwrap()
 }
 
 #[then(expr = "the speech played no round")]
@@ -404,9 +421,10 @@ async fn a_docks_session_served_in_this_process_behind_a_proxy(world: &mut World
 
 async fn put_behind_a_proxy(world: &mut World, pack: PathBuf) {
     let proxy = DroppingProxy::open(host::read_game_addr(world).parse().unwrap()).await;
-    world.ai_gm = Some(start_ai_gm_at(proxy.addr, world.model.clone()).await);
+    let proxy_addr = proxy.addr;
     world.gm_proxy = Some(proxy);
     host::claim_rowan(world, &pack).await;
+    world.ai_gm = Some(start_ai_gm_at(proxy_addr, world.model.clone()).await);
     world.pack = Some(pack);
 }
 
