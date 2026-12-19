@@ -53,6 +53,12 @@ fn all_ten_land_and_none_is_refused(world: &mut World) {
     assert_eq!(world.rowan_roll_count, 10);
 }
 
+#[then(expr = "spook verify passes and re-derives every roll")]
+fn spook_verify_re_derives_the_dice(world: &mut World) {
+    let pack = world.pack.as_ref().unwrap();
+    spookery_engine::verification::journal::run(pack, None).expect("verify");
+}
+
 #[given(expr = "two fresh copies of the docks pack as shipped")]
 fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
     let docks_dir = support::build_pack_dir("docks");

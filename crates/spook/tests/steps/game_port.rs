@@ -388,7 +388,6 @@ async fn leaves(world: &mut World, actor: String) {
 }
 
 /// The GM queues one NPC wait and commits, so a round runs whoever is claimed.
-#[when(expr = "a round commits")]
 async fn a_round_commits(world: &mut World) {
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
