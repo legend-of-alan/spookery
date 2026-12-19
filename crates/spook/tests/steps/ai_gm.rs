@@ -212,6 +212,7 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     play_in.flush().unwrap();
     wait::text_after(&play.stdout, offset, "Exits:").await;
     world.round_index_after_travel = replay_world(&pack).round_index;
+    wait_stub(&stub_log, 3, 0).await;
     writeln!(play_in, "say goodbye").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 4, 0).await;
