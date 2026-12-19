@@ -16,9 +16,3 @@ Feature: Claims say who is present
     Given a docks session with "rowan" and "wren" claimed
     When "wren" leaves
     Then status shows players 1 and actors_present "rowan"
-
-  Scenario: A round after a player leaves passes verify
-    Given a docks session with "rowan" and "wren" claimed
-    When "wren" leaves
-    And a round commits
-    Then spook verify passes

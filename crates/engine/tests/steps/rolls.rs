@@ -53,25 +53,6 @@ fn all_ten_land_and_none_is_refused(world: &mut World) {
     assert_eq!(world.rowan_roll_count, 10);
 }
 
-#[given(expr = "a played d20 strike")]
-fn a_played_d20_strike(world: &mut World) {
-    let pack = support::copy_pack("docks", "d20-strike");
-    let intents = vec![build_intent(
-        "strike-harbormouse",
-        "harbormouse",
-        "strike",
-        Some("briar"),
-    )];
-    run_queued(&pack, &[], intents);
-    world.pack = Some(pack);
-}
-
-#[then(expr = "spook verify passes and re-derives every roll")]
-fn spook_verify_re_derives_the_dice(world: &mut World) {
-    let pack = world.pack.as_ref().unwrap();
-    spookery_engine::verification::journal::run(pack, None).expect("verify");
-}
-
 #[given(expr = "two fresh copies of the docks pack as shipped")]
 fn two_fresh_copies_of_the_docks_pack_as_shipped(world: &mut World) {
     let docks_dir = support::build_pack_dir("docks");

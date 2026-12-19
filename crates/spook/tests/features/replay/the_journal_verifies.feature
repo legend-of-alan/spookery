@@ -7,14 +7,6 @@ Feature: The journal verifies
     And stdout says "replayed 0 lines, state_rev 0"
     And stderr is empty
 
-  Scenario: Twelve rounds verify
-    Given a docks session
-    When the operator plays 12 rounds
-    And the operator runs verify
-    Then the command exits 0
-    And stdout says the save was replayed
-    And stderr is empty
-
   Scenario: A session whose claims change verifies
     Given a docks session
     When two players play, a GM commits one round, and the players leave

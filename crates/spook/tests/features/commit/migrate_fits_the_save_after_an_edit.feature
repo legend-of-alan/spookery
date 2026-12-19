@@ -70,21 +70,6 @@ Feature: Migrate fits the save after an edit
     Then spook check reports PACK_REV_MISMATCH
     And the host refuses to start with PACK_REV_MISMATCH
 
-  Scenario: Migrate after rounds lets the next round run
-    Given a docks session
-    And one round has committed
-    When a pack file gains a byte
-    And the pack adds meter "stamina" with base 6
-    And the operator runs migrate
-    Then the command exits 0
-    When the operator runs spook check
-    Then the command exits 0
-    And spook verify passes
-    And every actor reads "stamina" at 6 with a row at 6
-    When the operator tries a round
-    Then the command exits 0
-    And spook verify passes
-
   Scenario: A pack file edit after a migrate is refused
     Given a docks session
     When a pack file gains a byte

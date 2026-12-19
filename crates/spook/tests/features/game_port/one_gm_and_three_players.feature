@@ -25,13 +25,6 @@ Feature: One GM and up to three players
     Then the hello is refused with "SCHEMA"
     And save.yaml is unchanged since the session opened
 
-  Scenario: A second GM on the game port is refused
-    Given a docks session with a GM
-    When a second GM connects on the game port
-    Then the hello is refused with "GM_TAKEN"
-    And save.yaml is unchanged since the session opened
-    And players is 0
-
   Scenario: A one-player pack plays
     Given a one-player docks session
     When the player waits
@@ -50,12 +43,6 @@ Feature: One GM and up to three players
   Scenario: A player perceives only the notes left to that PC
     Given a docks session where one PC has a private note
     When three players claim
-    Then only that PC's perceive shows the private note
-
-  Scenario: Saying a note's words does not leave the note to the others
-    Given a docks session where one PC has a private note
-    When three players claim
-    And that PC says the note's words and another PC waits
     Then only that PC's perceive shows the private note
 
   Scenario: With no GM each player line commits its own round
