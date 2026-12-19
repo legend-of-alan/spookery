@@ -197,7 +197,7 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     play_in.flush().unwrap();
     wait_stub(&stub_log, 1, 0).await;
     wait::until("the speech turn to end", async || {
-        let ended = list_ai_gm_files(world, ".log").iter().any(|log_path| {
+        let ended = list_log_dir_files(world, ".log").iter().any(|log_path| {
             fs::read_to_string(log_path)
                 .unwrap_or_default()
                 .contains("GM turn ended")
@@ -243,7 +243,7 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     expr = "the span file holds a gm_turn span for each turn, each with a chat span inside and the world time it started at"
 )]
 fn the_span_file_holds_a_turn_span_for_each_turn(world: &mut World) {
-    let lines = fs::read_to_string(find_ai_gm_file(world, ".spans.jsonl"))
+    let lines = fs::read_to_string(find_log_dir_file(world, ".spans.jsonl"))
         .unwrap_or_else(|err| panic!("read span file: {err}"));
     let spans: Vec<serde_json::Value> = lines
         .lines()
@@ -333,7 +333,7 @@ fn the_gm_did_not_follow_the_redirect(world: &mut World) {
     regex = r"^the AI GM log holds one warning (naming the OTLP endpoint but not its value, beside its span file|that the OTLP exporter shutdown failed)$"
 )]
 fn the_log_holds_one_warning(world: &mut World, warning: String) {
-    let log = fs::read_to_string(find_ai_gm_file(world, ".log"))
+    let log = fs::read_to_string(find_log_dir_file(world, ".log"))
         .unwrap_or_else(|err| panic!("read log: {err}"));
     let warnings: Vec<&str> = log.lines().filter(|line| line.contains(" WARN ")).collect();
     assert_eq!(warnings.len(), 1, "{log}");
@@ -346,12 +346,12 @@ fn the_log_holds_one_warning(world: &mut World, warning: String) {
     assert!(warnings[0].contains(expected_text), "{log}");
     assert!(!log.contains("fake-secret"), "{log}");
     if warning.ends_with("beside its span file") {
-        find_ai_gm_file(world, ".spans.jsonl");
+        find_log_dir_file(world, ".spans.jsonl");
     }
 }
 
 /// The AI GM's files under `logs/` whose name ends in `suffix`, none before `logs/` exists.
-fn list_ai_gm_files(world: &World, suffix: &str) -> Vec<PathBuf> {
+fn list_log_dir_files(world: &World, suffix: &str) -> Vec<PathBuf> {
     fs::read_dir(world.ai_gm_dir.join("logs"))
         .into_iter()
         .flatten()
@@ -365,8 +365,8 @@ fn list_ai_gm_files(world: &World, suffix: &str) -> Vec<PathBuf> {
 }
 
 /// The AI GM's one file under `logs/` whose name ends in `suffix`.
-fn find_ai_gm_file(world: &World, suffix: &str) -> PathBuf {
-    let file_paths = list_ai_gm_files(world, suffix);
+fn find_log_dir_file(world: &World, suffix: &str) -> PathBuf {
+    let file_paths = list_log_dir_files(world, suffix);
     assert_eq!(file_paths.len(), 1, "{file_paths:?}");
     file_paths.into_iter().next().unwrap()
 }
