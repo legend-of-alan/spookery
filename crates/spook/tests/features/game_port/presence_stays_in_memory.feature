@@ -2,7 +2,8 @@ Feature: Presence stays in memory
 
   Scenario: A claim writes nothing under state
     Given a docks session
-    When the state directory is remembered
+    When the host serves the pack
+    And the state directory is remembered
     And a player claims a PC
     Then the state directory is unchanged
     And state_rev is 0

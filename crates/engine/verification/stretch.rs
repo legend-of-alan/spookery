@@ -1,5 +1,5 @@
-//! The stretch of the journal verification plays again, and the rounds no verification can play
-//! again.
+//! The stretch of the journal a verification or a trace plays again, and the rounds no verification
+//! can play again.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use crate::storage::journal::divergence;
 use crate::storage::journal::line;
 use crate::storage::save;
 
-/// The lines verification plays again, oldest first, and the save they start from.
+/// The lines a verification or a trace plays again, oldest first, and the save they start from.
 pub(crate) struct Stretch {
     pub(crate) lines: Vec<line::Line>,
     pub(crate) save: Save,
@@ -33,7 +33,13 @@ pub(crate) fn build_verification(
         return Ok(None);
     }
     let verified_ref = bundle::refs::read_verified(root)?;
-    let Some(stretch) = find(root, verified_ref.as_ref(), None)? else {
+    let Some(stretch) = find(
+        root,
+        bundle::read_newest_first(root)?,
+        verified_ref.as_ref(),
+        None,
+    )?
+    else {
         return Ok(None);
     };
     let Some(line::Line::Change(tip)) = stretch.lines.last() else {
@@ -69,12 +75,14 @@ fn is_verified(change: &line::Change, verified_ref: &journal::refs::VerifiedRef)
     verified_ref.state_rev == change.state_rev_after && verified_ref.text_hash == change.text_hash
 }
 
-/// The lines past the last one `is_boundary` names, and the save they start from, rebuilt by
-/// rows from the checkpoint before them, or, when there is none, from `base`, or the pack's base
-/// when `base` is `None`. Lines the start save already holds are left out, and `None` when none is
-/// left. It reads the journal backward and stops at that checkpoint.
+/// The lines of `newest_first` past the last one `is_boundary` names, and the save they start from,
+/// rebuilt by rows from the checkpoint before them, or, when there is none, from `base`, or the
+/// pack's base when `base` is `None`. `newest_first` is the journal from any line back. Lines the
+/// start save already holds are left out, and `None` when none is left. It takes no line before
+/// that checkpoint.
 pub(crate) fn find(
     root: &Path,
+    newest_first: impl Iterator<Item = Result<line::Line, journal::Error>>,
     verified_ref: Option<&journal::refs::VerifiedRef>,
     base: Option<&[u8]>,
 ) -> Result<Option<Stretch>, divergence::Error> {
@@ -83,40 +91,35 @@ pub(crate) fn find(
     let mut start_bytes: Option<Vec<u8>> = None;
     let mut is_past_start = true;
     let mut next_checkpoint_rev = None;
-    'bundles: for (bundle_file, bundle_path) in bundle::list(root)?.into_iter().rev() {
-        for line in bundle::read_one(&bundle_file, &bundle_path)?
-            .into_iter()
-            .rev()
-        {
-            let change = match &line {
-                line::Line::Change(change) => change,
-                line::Line::Checkpoint(checkpoint) if is_past_start => {
-                    next_checkpoint_rev = Some(checkpoint.state_rev);
-                    continue;
-                }
-                line::Line::Checkpoint(checkpoint) => {
-                    let checkpoint_path = bundle::build_checkpoint_path(root, checkpoint.state_rev);
-                    start_bytes = Some(save::file::read_bytes(&checkpoint_path)?);
-                    break 'bundles;
-                }
-            };
-            if is_past_start && is_boundary(change, verified_ref) {
-                if lines.is_empty() {
-                    return Ok(None);
-                }
-                is_past_start = false;
-                if next_checkpoint_rev == Some(change.state_rev_after) {
-                    let checkpoint_path =
-                        bundle::build_checkpoint_path(root, change.state_rev_after);
-                    start_bytes = Some(save::file::read_bytes(&checkpoint_path)?);
-                    break 'bundles;
-                }
+    for line in newest_first {
+        let line = line?;
+        let change = match &line {
+            line::Line::Change(change) => change,
+            line::Line::Checkpoint(checkpoint) if is_past_start => {
+                next_checkpoint_rev = Some(checkpoint.state_rev);
+                continue;
             }
-            if is_past_start {
-                lines.push(line);
-            } else {
-                lines_before.push(line);
+            line::Line::Checkpoint(checkpoint) => {
+                let checkpoint_path = bundle::build_checkpoint_path(root, checkpoint.state_rev);
+                start_bytes = Some(save::file::read_bytes(&checkpoint_path)?);
+                break;
             }
+        };
+        if is_past_start && is_boundary(change, verified_ref) {
+            if lines.is_empty() {
+                return Ok(None);
+            }
+            is_past_start = false;
+            if next_checkpoint_rev == Some(change.state_rev_after) {
+                let checkpoint_path = bundle::build_checkpoint_path(root, change.state_rev_after);
+                start_bytes = Some(save::file::read_bytes(&checkpoint_path)?);
+                break;
+            }
+        }
+        if is_past_start {
+            lines.push(line);
+        } else {
+            lines_before.push(line);
         }
     }
     if lines.is_empty() {
@@ -151,7 +154,7 @@ pub(crate) fn find_unverified_rounds(
     let mut line_pack_rev = base.pack_rev.as_str();
     let mut is_past_verified =
         verified_ref.is_none_or(|verified_ref| verified_ref.state_rev <= base.state_rev);
-    find_round_span(lines, |change| {
+    find_round_range(lines, |change| {
         if change.state_rev_after <= base.state_rev {
             return false;
         }
@@ -164,7 +167,7 @@ pub(crate) fn find_unverified_rounds(
 }
 
 /// The first and last round of the change lines `is_counted` keeps, in journal order.
-pub(crate) fn find_round_span<'j>(
+pub(crate) fn find_round_range<'j>(
     lines: &'j [line::Line],
     mut is_counted: impl FnMut(&'j line::Change) -> bool,
 ) -> Option<(u64, u64)> {

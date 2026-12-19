@@ -15,6 +15,7 @@ use crate::storage::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_
 use crate::storage::journal;
 use crate::storage::journal::line;
 use crate::storage::lock_guard::WriteGuard;
+use crate::storage::pack_versions;
 use crate::storage::recovery::close_checkpointed;
 use crate::storage::retention;
 use crate::storage::save;
@@ -141,7 +142,8 @@ fn commit_line(
 
 /// Commit a migrate's `change` for `world`, the save it migrates to, as one change line. A hand
 /// edit of the latest checkpoint is in the line as rows, so `restored_save` puts that
-/// checkpoint's bytes back in `save.yaml` after it, under `write_guard`.
+/// checkpoint's bytes back in `save.yaml` after it, under `write_guard`. The pack version it
+/// migrates to is stored last.
 pub(crate) fn commit_migrate(
     root: &Path,
     world: &ecs::World<Save>,
@@ -160,6 +162,7 @@ pub(crate) fn commit_migrate(
     if let Some(bytes) = restored_save {
         save::file::write(root, bytes)?;
     }
+    pack_versions::store(root, &world.pack_rev, write_guard);
     tracing::info!(
         pack_rev = world.pack_rev.as_str(),
         state_rev = world.state_rev,

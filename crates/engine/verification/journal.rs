@@ -62,7 +62,7 @@ pub fn run(pack: &Path, from: Option<&Path>) -> Result<verification::Report, div
     Ok(verification::Report {
         state_rev: report.state_rev,
         change_line_count: report.change_line_count,
-        unplayed_rounds: stretch::find_round_span(&lines, |change| {
+        unplayed_rounds: stretch::find_round_range(&lines, |change| {
             change.state_rev_after <= check_from_rev
         }),
         unverified_rounds: read_unverified_rounds(pack, &lines, &base)?,
@@ -108,7 +108,8 @@ pub fn run_quick(pack: &Path) -> Result<verification::Report, divergence::Error>
 /// checkpoint comes before that line. Gives back the `state_rev` the verification started from, as
 /// the rounds up to it were not played again, or `u64::MAX` when no round is past that line.
 fn verify_rounds(pack: &Path, base: &[u8]) -> Result<u64, divergence::Error> {
-    let Some(stretch) = stretch::find(pack, None, Some(base))? else {
+    let Some(stretch) = stretch::find(pack, bundle::read_newest_first(pack)?, None, Some(base))?
+    else {
         return Ok(u64::MAX);
     };
     let start_rev = stretch.save.state_rev;

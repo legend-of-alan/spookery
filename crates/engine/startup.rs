@@ -81,11 +81,12 @@ pub fn run_verification(session: &mut Session) -> Result<Option<Divergence>, Rea
 /// Open the pack at the journal tip. `save.yaml` stays the last checkpoint.
 /// Lines after that checkpoint are in the open bundle, so closed bundles stay unread.
 /// The caller holds the pack lock, so this also writes the latest checkpoint's files if a crash left
-/// them unwritten.
+/// them unwritten, and stores the pack version the tip is at.
 fn load_tip(root: &Path, guard: &PackGuard) -> Result<Session<()>, Reason> {
     choose_seed(root, guard)?;
     let session = open_tip(root)?;
     session.write_latest_checkpoint(guard)?;
+    session.store_pack_version(guard)?;
     Ok(session)
 }
 
@@ -134,7 +135,9 @@ fn build_digest(session: &Session<()>) -> Result<String, Reason> {
     let base = storage::bundle::read_base(root)?;
     let mut played = Vec::new();
     if loader::hash(root)? == session.world().pack_rev {
-        let stretch = stretch::find(root, None, Some(&base)).map_err(Reason::from)?;
+        let stretch = storage::bundle::read_newest_first(root)
+            .map_err(divergence::Error::from)
+            .and_then(|newest_first| stretch::find(root, newest_first, None, Some(&base)))?;
         let has_round = |lines: &[line::Line]| {
             (lines.iter())
                 .any(|line| matches!(line, line::Line::Change(change) if !change.rounds.is_empty()))

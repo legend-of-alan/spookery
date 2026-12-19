@@ -36,7 +36,7 @@ pub fn build(
     drop(read_guard);
     let base_save = save::parse_bytes(&base_bytes)?;
     let is_past_base = |change: &line::Change| change.state_rev_after > base_save.state_rev;
-    let tip_round_index = stretch::find_round_span(&lines, is_past_base)
+    let tip_round_index = stretch::find_round_range(&lines, is_past_base)
         .map_or(base_save.round_index, |(_, last_round_index)| {
             last_round_index
         });

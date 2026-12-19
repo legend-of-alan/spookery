@@ -1,4 +1,4 @@
-//! Print a span of past rounds as text, one event on each line of output: what each round was
+//! Print a range of past rounds as text, one event on each line of output: what each round was
 //! given, what it showed when its rules play it again, and the rows its journal line changed.
 
 use std::collections::BTreeMap;
@@ -8,11 +8,12 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use super::{rounds, stretch};
-use crate::loader;
+use crate::loader::{self, pack_files};
 use crate::storage::bundle;
 use crate::storage::journal::divergence::{self, Divergence};
 use crate::storage::journal::line;
 use crate::storage::lock;
+use crate::storage::pack_versions;
 use crate::storage::save;
 
 /// What a trace gives to print: its lines of output in order, the first and last round they hold,
@@ -20,35 +21,31 @@ use crate::storage::save;
 #[derive(Debug)]
 pub struct Report {
     pub lines: Vec<String>,
-    pub round_span: Option<(u64, u64)>,
+    pub round_range: Option<(u64, u64)>,
     pub divergence: Option<Divergence>,
 }
 
 /// The rounds `from` through `to` of the pack at `pack`, widened to the whole journal lines that
 /// hold them, a `to` past the tip ending at the tip. Each line of output starts
 /// `r<round_index>@<state_rev>` and an event word: `round`, `intent`, `refusal`, `effect`, `dice`,
-/// `step`, `row`, `entry` or `note`. Rounds since the last line that moved `pack_rev` are played
-/// again when the pack files hash to it and load. Other rounds print their intents and a `note`
-/// that says whether the pack changed after them or does not load.
-/// `None` when the journal does not hold `from`, or `from` is after `to`. It reads the journal
-/// under the read lock and plays the rounds after dropping it.
+/// `step`, `row`, `entry` or `note`. Each round is played again under the pack version it ran
+/// under: the pack files when they hash to it, else its stored version. Rounds whose version is not
+/// stored or does not load print their intents and a `note` that says why.
+/// `None` when the journal does not hold `from`, or `from` is after `to`. It reads the journal and
+/// the stored versions under the read lock and plays the rounds after dropping it.
 pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence::Error> {
     let read_guard = lock::take_read(pack)?;
     let lines = bundle::read_lines(pack)?;
     let base_bytes = bundle::read_base(pack)?;
     let base_save = save::parse_bytes(&base_bytes)?;
     let is_past_base = |change: &line::Change| change.state_rev_after > base_save.state_rev;
-    let stretch_to_play = stretch::find(pack, None, Some(&base_bytes))?;
-    drop(read_guard);
-    let pack_rev = loader::hash(pack)?;
-    let stretch_to_play = stretch_to_play.filter(|stretch| stretch.save.pack_rev == pack_rev);
-    let held_span = stretch::find_round_span(&lines, is_past_base);
-    if from > to || !held_span.is_some_and(|(first, last)| (first..=last).contains(&from)) {
+    let held_range = stretch::find_round_range(&lines, is_past_base);
+    if from > to || !held_range.is_some_and(|(first, last)| (first..=last).contains(&from)) {
         return Ok(None);
     }
     let is_in_range = |round_index: &u64| (from..=to).contains(round_index);
     let mut round_index = base_save.round_index;
-    let changes: Vec<(u64, &line::Change)> = (lines.iter())
+    let mut changes: Vec<(u64, &line::Change)> = (lines.iter())
         .filter_map(|line| match line {
             line::Line::Change(change) if is_past_base(change) => Some(change),
             line::Line::Change(_) | line::Line::Checkpoint(_) => None,
@@ -63,51 +60,50 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
                 || change.rounds.is_empty() && is_in_range(last_round_index)
         })
         .collect();
-    let end_rev = changes
-        .last()
-        .map_or(0, |(_, change)| change.state_rev_after);
-    let mut played_rounds = BTreeMap::new();
-    let (mut start_rev, mut unloaded_start_rev, mut divergence) = (None, None, None);
-    match stretch_to_play.map(|stretch| (loader::run(pack), stretch)) {
-        Some((Ok(defs), stretch)) => {
-            start_rev = Some(stretch.save.state_rev);
-            let lines: Vec<line::Line> = (stretch.lines.into_iter())
-                .filter(|line| line.state_rev_after() <= end_rev)
-                .collect();
-            let mut keep = |round: &line::Round| {
-                played_rounds.insert(round.round_index, round.clone());
-            };
-            divergence = rounds::run_with(&lines, stretch.save, Arc::new(defs), &mut keep).err();
+    let current_files = pack_files::read_all(pack)?;
+    let current_pack_rev = loader::hash_files(&current_files);
+    let mut stretches = Vec::new();
+    for end_rev in list_stretch_end_revs(&changes, base_save.state_rev) {
+        let newest_first = (lines.iter().rev())
+            .filter(|line| line.state_rev_after() <= end_rev)
+            .map(|line| Ok(line.clone()));
+        if let Some(stretch) = stretch::find(pack, newest_first, None, Some(&base_bytes))? {
+            stretches.push(if stretch.save.pack_rev == current_pack_rev {
+                let note = "not played again: the pack does not load";
+                (stretch, Some(current_files.clone()), note)
+            } else {
+                let files = pack_versions::read(pack, &stretch.save.pack_rev);
+                let note = "not played again: the pack changed after this round";
+                (stretch, files, note)
+            });
         }
-        Some((Err(_), stretch)) => unloaded_start_rev = Some(stretch.save.state_rev),
-        None => {}
+    }
+    drop(read_guard);
+    let (round_results, divergence) = run_stretches(stretches);
+    if let Some(divergence) = &divergence {
+        changes.retain(|(_, change)| change.state_rev_after <= divergence.state_rev);
     }
     let mut report = Report {
         lines: Vec::new(),
-        round_span: None,
+        round_range: None,
         divergence,
     };
     'changes: for (last_round_index, change) in changes {
-        let is_after = |rev: Option<u64>| rev.is_some_and(|rev| change.state_rev_before >= rev);
-        let is_played = is_after(start_rev);
-        let note = if is_after(unloaded_start_rev) {
-            "not played again: the pack does not load"
-        } else {
-            "not played again: the pack changed after this round"
-        };
         for (round_state_rev, recorded) in (change.state_rev_before + 1..).zip(&change.rounds) {
-            let shown = played_rounds.get(&recorded.round_index);
-            if is_played && shown.is_none() {
+            let Some(round_result) = round_results.get(&recorded.round_index) else {
                 break 'changes;
-            }
+            };
             let prefix = format!("r{}@{round_state_rev}", recorded.round_index);
-            let first = (report.round_span).map_or(recorded.round_index, |(first, _)| first);
-            report.round_span = Some((first, recorded.round_index));
+            let first = (report.round_range).map_or(recorded.round_index, |(first, _)| first);
+            report.round_range = Some((first, recorded.round_index));
             report.push_events(&prefix, "round", [&recorded.last_round_at]);
             report.push_events(&prefix, "intent", recorded.intents.iter().map(to_json));
-            let Some(shown) = shown else {
-                report.push_events(&prefix, "note", [note]);
-                continue;
+            let shown = match round_result {
+                Ok(shown) => shown,
+                Err(note) => {
+                    report.push_events(&prefix, "note", [note]);
+                    continue;
+                }
             };
             let effects = shown
                 .effects
@@ -132,6 +128,55 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
         }
     }
     Ok(Some(report))
+}
+
+/// The `state_rev` each stretch of `changes` under one `pack_rev` ends at, oldest first, leaving
+/// out one that ends at or before `base_rev`.
+fn list_stretch_end_revs(changes: &[(u64, &line::Change)], base_rev: u64) -> Vec<u64> {
+    let revs_before_pack_change = (changes.iter())
+        .filter(|(_, change)| change.get_pack_rev().is_some())
+        .map(|(_, change)| change.state_rev_before);
+    let last_rev = changes.last().map(|(_, change)| change.state_rev_after);
+    let end_revs = revs_before_pack_change.chain(last_rev);
+    end_revs.filter(|end_rev| *end_rev > base_rev).collect()
+}
+
+/// A stretch, the files of the pack version it ran under, when they are stored, and the note its
+/// rounds print when those files are missing or do not load.
+type StretchWithFiles = (
+    stretch::Stretch,
+    Option<Vec<(String, Vec<u8>)>>,
+    &'static str,
+);
+
+/// Each round of `stretches`, by its index, as it played again under its stretch's files, or the
+/// note that says why it was not played. A divergence ends it, and the rounds after are left out.
+fn run_stretches(
+    stretches: Vec<StretchWithFiles>,
+) -> (
+    BTreeMap<u64, Result<line::Round, &'static str>>,
+    Option<Divergence>,
+) {
+    let mut round_results = BTreeMap::new();
+    for (stretch, files, note) in stretches {
+        let Some(defs) = files.as_deref().and_then(pack_versions::load_defs) else {
+            for line in &stretch.lines {
+                if let line::Line::Change(change) = line {
+                    let round_indexes = change.rounds.iter().map(|round| round.round_index);
+                    round_results.extend(round_indexes.map(|index| (index, Err(note))));
+                }
+            }
+            continue;
+        };
+        let mut keep = |round: &line::Round| {
+            round_results.insert(round.round_index, Ok(round.clone()));
+        };
+        let result = rounds::run_with(&stretch.lines, stretch.save, Arc::new(defs), &mut keep);
+        if let Err(divergence) = result {
+            return (round_results, Some(divergence));
+        }
+    }
+    (round_results, None)
 }
 
 impl Report {

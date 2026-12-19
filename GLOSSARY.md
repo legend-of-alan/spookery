@@ -352,6 +352,10 @@ _Avoid_: snapshot, mark
 **Latest checkpoint ref**:
 The newest **checkpoint**'s `state_rev` and hash, kept so startup can skip older bundles.
 
+**Pack version**:
+The pack files a stretch of rounds ran under, named by their `pack_rev` and kept beside the journal so those rounds can be played again after the files change.
+_Avoid_: snapshot, old pack
+
 **Verified ref**:
 The last **line** a **verification** passed.
 

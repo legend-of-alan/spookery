@@ -123,6 +123,19 @@ pub(crate) fn read_lines_by_file(
     Ok(out)
 }
 
+/// Every complete line, newest first. A bundle is read only once the lines after it are taken.
+pub(crate) fn read_newest_first(
+    pack: &Path,
+) -> Result<impl Iterator<Item = Result<line::Line, journal::Error>>, journal::Error> {
+    let bundles = list(pack)?.into_iter().rev();
+    Ok(bundles.flat_map(
+        |(bundle_file, bundle_path)| match read_one(&bundle_file, &bundle_path) {
+            Ok(lines) => lines.into_iter().rev().map(Ok).collect(),
+            Err(error) => vec![Err(error)],
+        },
+    ))
+}
+
 /// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line with
 /// its text hash, and in an open bundle its checksum. A torn end is not included.
 pub(crate) fn read_one(
