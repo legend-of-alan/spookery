@@ -7,7 +7,7 @@ Feature: The host reports the ports it bound
     And the host names its log file in the directory it started in, and the file says the pack opened
     And the pack holds no log file
 
-  Scenario: Two hosts started on port 0 at the same time get distinct ports and log files, each plays a round, and stopping one leaves the other playing
+  Scenario: Two hosts started on port 0 at the same time run independently with distinct ports and log files
     Given a docks session
     When two hosts listen on port 0 at the same time
     Then the hosts report distinct addresses

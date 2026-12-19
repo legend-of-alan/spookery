@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cucumber::{then, when};
+use spookery_engine::testing::replay_world;
 
 use crate::support::{self, copy_pack};
 use crate::World;
@@ -104,9 +105,9 @@ async fn two_hosts_listen_on_port_0_at_the_same_time(world: &mut World) {
     let started_second = host::spawn(dir, &second_pack, &flags);
     let first = host::wait_addrs(started_first).await;
     let second = host::wait_addrs(started_second).await;
-    let mut first_host = host::build_host(&first_pack, first.game, first.mcp_addr);
+    let mut first_host = host::build_unconnected(&first_pack, first.game, first.mcp_addr);
     first_host.process = Some(first.process);
-    let mut second_host = host::build_host(&second_pack, second.game, second.mcp_addr);
+    let mut second_host = host::build_unconnected(&second_pack, second.game, second.mcp_addr);
     second_host.process = Some(second.process);
     world.live = Some(first_host);
     world.second_live = Some(Box::new(second_host));
@@ -117,7 +118,7 @@ fn the_hosts_report_distinct_addresses(world: &mut World) {
     let hosts = [host::find_live(world), find_second_live(world)];
     let ports: Vec<u16> = hosts
         .iter()
-        .flat_map(|host| [host.game_port, host.mcp_port])
+        .flat_map(|live| [live.game_port, live.mcp_port])
         .collect();
     let distinct: BTreeSet<u16> = ports.iter().copied().collect();
     assert_eq!(distinct.len(), 4, "{ports:?}");
@@ -130,8 +131,11 @@ fn the_hosts_report_distinct_addresses(world: &mut World) {
 #[then(expr = "the hosts name different log files")]
 async fn the_hosts_name_different_log_files(world: &mut World) {
     let mut files: Vec<PathBuf> = Vec::new();
-    for host in [host::find_live(world), find_second_live(world)] {
-        let process = host.process.as_ref().unwrap_or_else(|| panic!("no host"));
+    for live in [host::find_live(world), find_second_live(world)] {
+        let process = live
+            .process
+            .as_ref()
+            .unwrap_or_else(|| panic!("the host has no subprocess"));
         files.push(wait_for_log_file(&process.stderr).await);
     }
     assert_ne!(files[0], files[1]);
@@ -147,14 +151,12 @@ async fn the_hosts_name_different_log_files(world: &mut World) {
 async fn each_host_plays_a_round(world: &mut World) {
     let first_pack = host::find_pack(world).to_path_buf();
     host::claim_rowan(world, &first_pack).await;
-    let second = find_second_live_mut(world);
-    let connection = host::connect_actor(second.game_port, "rowan").await;
-    second.players.push(host::PlayerClient {
-        actor_id: "rowan".into(),
-        connection,
-    });
+    let second_host = find_second_live_mut(world);
+    host::connect_player(second_host, "rowan").await;
     play_round(host::find_first_player(world)).await;
     play_round(&find_second_live(world).players[0]).await;
+    assert_eq!(replay_world(&first_pack).round_index, 1);
+    assert_eq!(replay_world(&world.second_pack_dir).round_index, 1);
 }
 
 #[when(expr = "the first host stops")]
@@ -165,6 +167,7 @@ fn the_first_host_stops(world: &mut World) {
 #[then(expr = "the second host plays another round")]
 async fn the_second_host_plays_another_round(world: &mut World) {
     play_round(&find_second_live(world).players[0]).await;
+    assert_eq!(replay_world(&world.second_pack_dir).round_index, 2);
 }
 
 /// The player waits and hears the round that commits.
