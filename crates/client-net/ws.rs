@@ -19,7 +19,7 @@ use spookery_protocol::{
 /// How long opening a connection, or claiming or releasing a PC over it, may take.
 pub const CONNECTION_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How long a GM waits before it opens `/gm` again after a `GM_TAKEN` refusal.
+/// How long a GM waits before it opens `/gm` again after a `GM_TAKEN` refusal or a timed-out open.
 const GM_REOPEN_DELAY: Duration = Duration::from_millis(500);
 
 /// A connection failure: what `Connection` returns to the client that holds it. Display is the
@@ -87,8 +87,9 @@ impl Connection {
     }
 
     /// Opens `/gm` again at `addr` and takes the GM claim back with its `claim_token`, after the last
-    /// `seq` the GM read. While the host refuses `GM_TAKEN`, because it has not yet seen the
-    /// old connection drop, it opens again until `RECONNECT_WINDOW` has passed. Returns the
+    /// `seq` the GM read. While the host refuses `GM_TAKEN`, because it has not yet seen the old
+    /// connection drop, or while opening the connection times out, it opens again until
+    /// `RECONNECT_WINDOW` has passed. Returns the
     /// connection and every message up to the claim's `status` reply, that reply last, all within
     /// `CONNECTION_TIMEOUT` of the open. A refused claim is `Error::Refused`.
     pub async fn claim_gm_by_token(
@@ -101,6 +102,12 @@ impl Connection {
             match Self::open(addr, "gm").await {
                 Err(Error::Refused(refusal))
                     if refusal.code == Code::Known(Reason::GmTaken)
+                        && started.elapsed() < RECONNECT_WINDOW =>
+                {
+                    tokio::time::sleep(GM_REOPEN_DELAY).await;
+                }
+                Err(Error::Open(error))
+                    if error.kind() == ErrorKind::TimedOut
                         && started.elapsed() < RECONNECT_WINDOW =>
                 {
                     tokio::time::sleep(GM_REOPEN_DELAY).await;
