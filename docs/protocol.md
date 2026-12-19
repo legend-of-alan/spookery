@@ -615,7 +615,7 @@ The event stream carries the hello or a refused claim, and nothing else. `releas
 - A client message is at most 8 KiB. A longer one is `LINE_TOO_LONG` and the connection stays up. One over 64 KiB closes the connection with no reply. An MCP request body is at most 1 MiB, and a longer one is HTTP 413.
 - A connection that sends nothing for 10 seconds after the hello is closed.
 - A player connection may send 5 messages a second, bursting to 10. A message past that waits on its own connection, and other connections are not slowed.
-- Each connection queues at most 256 messages and 64 KiB for sending. A client that stops reading is dropped like any closed connection, and other connections keep their messages.
+- Each connection queues at most 512 messages and 64 KiB for sending. A client that stops reading is dropped like any closed connection, and other connections keep their messages.
 - An `/mcp` GM that makes no call keeps at most 256 messages and 64 KiB for its next result, the oldest dropped, and keeps the GM claim.
 - The reconnect window is five minutes. A claim whose connection stays gone past it is released, and the GM hears a `presence` without it.
 - The GM claim has the same reconnect window. Released after it, the GM claim is free for the next GM, and the host console says `gm claim released`.
