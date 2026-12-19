@@ -232,8 +232,7 @@ mod tests {
         (host, messages_rx, pack)
     }
 
-    /// A unit test, since a scenario would send `MISSED_MESSAGE_CAP` messages through the game
-    /// port's rate limit, which takes about 50 seconds.
+    /// A unit test of the `/mcp` GM's tool result, which holds the flag.
     #[test]
     fn a_quiet_mcp_gm_keeps_the_newest_messages_and_flags_the_gap() {
         let gm_conn_id = ConnId::new(&AtomicU64::new(1));

@@ -74,9 +74,18 @@ Feature: A claim comes back with its token
     And 200 seconds pass on the host's clock
     And the GM connects again and claims with its token
     Then the GM reads the missed say "anyone there", then a status that still queues rowan's wait
+    And that status leaves out is_missed_truncated
     And that GM's connection is closed
     When 200 seconds pass on the host's clock
     Then the GM commits rowan's wait and rowan hears the round
+
+  Scenario: A GM on /gm that missed more than 256 messages reads that older ones were dropped
+    Given a docks session with a GM on the game port, served in this process
+    And a player claimed rowan and got token t1
+    When the GM's connection drops
+    And rowan says 300 lines
+    And the GM connects again and claims with its token
+    Then the GM reads the newest 256 missed says, then a status with is_missed_truncated
 
   Scenario: Another GM cannot take the GM claim while the GM is away, and the claim is released once the window runs out
     Given a docks session with a GM on the game port, served in this process

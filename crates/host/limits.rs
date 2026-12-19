@@ -20,8 +20,9 @@ pub(super) const RATE_PER_SEC: u64 = 5;
 /// Client messages accepted immediately on a fresh connection.
 pub(super) const BURST: u64 = 10;
 
-/// Messages queued toward one socket before that socket is dropped.
-pub(super) const OUTBOUND_MESSAGE_CAP: usize = 256;
+/// Messages queued toward one socket before that socket is dropped. A GM catch-up of
+/// `MISSED_MESSAGE_CAP` messages and the `status` after it fit together.
+pub(super) const OUTBOUND_MESSAGE_CAP: usize = 512;
 
 /// The most PCs players may claim at once. A pack may define more PCs than this.
 pub(super) const PLAYER_CAP: usize = 3;
@@ -33,7 +34,7 @@ pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 
 /// Bytes queued toward one socket before that socket is dropped, and the most an `/mcp` GM keeps
 /// between its tool calls, though its newest message is always kept.
-/// A 256-message queue of long speech fills the tape before a large TCP
+/// A 512-message queue of long speech fills the tape before a large TCP
 /// window fills, so the byte cap is what drops a stopped reader there.
 pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 

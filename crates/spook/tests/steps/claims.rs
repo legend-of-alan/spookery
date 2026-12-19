@@ -429,6 +429,27 @@ async fn rowan_says(world: &mut World, text: String) {
     host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
+/// The lines sent between two advances of the host's clock, within the host's five messages a
+/// second.
+const SAYS_PER_SECOND: usize = 5;
+
+/// Sends the lines `SAYS_PER_SECOND` at a time, waiting for the last of each batch to come back
+/// before the host's clock moves on a second.
+#[when(expr = "rowan says {int} lines")]
+async fn rowan_says_lines(world: &mut World, count: usize) {
+    let mut batch_offset = None;
+    for index in 1..=count {
+        let offset = host::write_actor_line(world, "rowan", &format!("say line {index}"));
+        batch_offset.get_or_insert(offset);
+        if index % SAYS_PER_SECOND == 0 || index == count {
+            let last_line = format!("\"text\":\"line {index}\"");
+            host::wait_actor_from(world, "rowan", batch_offset.take().unwrap_or(0), &last_line)
+                .await;
+            host::advance(world, Duration::from_secs(1)).await;
+        }
+    }
+}
+
 /// A new `/gm` connection claims with the GM's token, after the last `seq` the old one read.
 /// `last_reply` keeps every line after its hello.
 #[when(expr = "the GM connects again and claims with its token")]
@@ -461,6 +482,32 @@ fn the_gm_reads_the_missed_say_then_status(world: &mut World, text: String) {
         queued.contains("rowan") && queued.contains("wait"),
         "{messages:?}"
     );
+}
+
+/// The `status` in `last_reply`, after the `say` messages the GM missed.
+fn find_reply_status(world: &World) -> Value {
+    let status = world.last_reply.lines().map(parse).next_back();
+    status.unwrap_or_else(|| panic!("no reply\n{}", world.last_reply))
+}
+
+#[then(expr = "that status leaves out is_missed_truncated")]
+fn that_status_leaves_out_is_missed_truncated(world: &mut World) {
+    let status = find_reply_status(world);
+    assert_eq!(status["payload"]["kind"], "status", "{status}");
+    assert!(
+        status["payload"].get("is_missed_truncated").is_none(),
+        "{status}"
+    );
+}
+
+#[then(expr = "the GM reads the newest 256 missed says, then a status with is_missed_truncated")]
+fn the_gm_reads_the_newest_missed_says_then_a_truncated_status(world: &mut World) {
+    let messages: Vec<Value> = world.last_reply.lines().map(parse).collect();
+    let (status, says) = messages.split_last().unwrap_or_else(|| panic!("no reply"));
+    assert_eq!(status["payload"]["kind"], "status", "{status}");
+    assert_eq!(status["payload"]["is_missed_truncated"], true, "{status}");
+    let texts: Vec<String> = (45..=300).map(|index| format!("line {index}")).collect();
+    assert_eq!(list_texts(says), texts);
 }
 
 #[then(expr = "the GM commits rowan's wait and rowan hears the round")]

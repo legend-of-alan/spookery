@@ -249,6 +249,8 @@ pub(crate) fn stop_ai_gm(world: &mut World, gm: AiGm) {
 pub struct DroppingProxy {
     pub addr: SocketAddr,
     open_connections: Arc<Mutex<Vec<ProxiedConnection>>>,
+    /// Whether a new connection waits before it is forwarded to the game port.
+    holding_tx: tokio::sync::watch::Sender<bool>,
 }
 
 /// One connection open through a `DroppingProxy`.
@@ -270,6 +272,7 @@ impl DroppingProxy {
             .unwrap_or_else(|err| panic!("proxy address: {err}"));
         let open_connections = Arc::new(Mutex::new(Vec::new()));
         let accepted_connections = Arc::clone(&open_connections);
+        let (holding_tx, holding_rx) = tokio::sync::watch::channel(false);
         tokio::spawn(async move {
             while let Ok((client, _)) = listener.accept().await {
                 let (drop_tx, drop_rx) = tokio::sync::oneshot::channel();
@@ -278,13 +281,28 @@ impl DroppingProxy {
                     .lock()
                     .unwrap()
                     .push(ProxiedConnection { drop_tx, closed_rx });
-                tokio::spawn(forward(client, game_addr, drop_rx, closed_tx));
+                let mut holding_rx = holding_rx.clone();
+                tokio::spawn(async move {
+                    let _ = holding_rx.wait_for(|is_holding| !is_holding).await;
+                    forward(client, game_addr, drop_rx, closed_tx).await;
+                });
             }
         });
         Self {
             addr,
             open_connections,
+            holding_tx,
         }
+    }
+
+    /// Makes each connection opened from now on wait, until `release_new_connections`.
+    pub(crate) fn hold_new_connections(&self) {
+        self.holding_tx.send_replace(true);
+    }
+
+    /// Lets the connections `hold_new_connections` kept waiting reach the game port.
+    pub(crate) fn release_new_connections(&self) {
+        self.holding_tx.send_replace(false);
     }
 
     /// Drops every connection open through the proxy: the game port's side first, then the

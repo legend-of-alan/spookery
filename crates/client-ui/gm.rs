@@ -75,6 +75,9 @@ pub async fn run(addr: SocketAddr, raw: bool) -> Result<(), Error> {
                     let Some(messages) = reconnected else {
                         return Ok(());
                     };
+                    if !raw && messages.iter().any(is_truncated_status) {
+                        print_line(text::gm::MISSED_MESSAGES_DROPPED);
+                    }
                     for message in messages {
                         last_seq = message.seq.unwrap_or(last_seq);
                         if show(&message, raw) {
@@ -134,6 +137,11 @@ async fn reconnect(
         }
         Err(error) => Err(error.into()),
     }
+}
+
+/// A `status` that says older missed messages were dropped.
+fn is_truncated_status(message: &HostMessage) -> bool {
+    matches!(&message.payload, HostPayload::Status(status) if status.is_missed_truncated)
 }
 
 /// Print one message: its JSON in raw mode, its text otherwise. A refusal also goes to

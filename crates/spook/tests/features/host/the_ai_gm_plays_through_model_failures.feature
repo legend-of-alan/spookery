@@ -120,3 +120,10 @@ Feature: The AI GM plays through model failures
     When the AI GM's connection drops
     And the player says hello
     Then the tape contains the text "evening"
+
+  Scenario: The AI GM reads that older messages it missed were dropped
+    Given a docks session served in this process with the scripted AI GM behind a proxy that can drop, and a claimed PC
+    When the GM client's connection drops while the proxy holds new connections
+    And rowan says 300 lines
+    And the proxy lets the GM client connect again
+    Then the model's observation says older missed messages were dropped

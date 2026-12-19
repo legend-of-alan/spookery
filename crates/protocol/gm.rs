@@ -105,6 +105,10 @@ pub struct HostStatus {
     /// busy and has no verb queued.
     pub waiting_on: Vec<String>,
     pub pack: PackSummary,
+    /// Older missed messages were dropped past the host's cap, in the `status` reply to a GM
+    /// `claim` by token. Left out when none were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_missed_truncated: bool,
 }
 
 /// Part of `HostStatus`, sent from the host to a GM client.

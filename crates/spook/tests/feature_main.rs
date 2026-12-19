@@ -138,8 +138,9 @@ pub struct World {
     pub model: scripted_gm::ScriptedModel,
     /// The AI GM once it connects, run in this process.
     pub ai_gm: Option<scripted_gm::AiGm>,
-    /// The proxy the AI GM connects through, when a step can drop its connections.
-    pub ai_gm_proxy: Option<scripted_gm::DroppingProxy>,
+    /// The proxy the AI GM or the `spook gm` terminal connects through, when a step can drop its
+    /// connections.
+    pub gm_proxy: Option<scripted_gm::DroppingProxy>,
     /// World time before a scenario's player acts.
     pub world_time_before_ticks: u64,
     /// The world times of the rounds a scenario's player heard.

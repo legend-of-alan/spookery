@@ -17,7 +17,8 @@ const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
 /// last commit the model has not read, what started the turn, the actors present, the PCs the
-/// round waits for and the world time. Sent from the agent to the model.
+/// round waits for, whether older missed messages were dropped and the world time. Sent from
+/// the agent to the model.
 #[derive(Serialize)]
 pub(crate) struct Observation<'c> {
     pub(crate) menu: &'c [MenuRow],
@@ -29,6 +30,8 @@ pub(crate) struct Observation<'c> {
     pub(crate) cause: &'c TurnCause,
     pub(crate) actors_present: &'c [String],
     pub(crate) waiting_on: &'c [String],
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_missed_truncated: bool,
     #[serde(rename = "world_time")]
     pub(crate) world_time_ticks: u64,
 }

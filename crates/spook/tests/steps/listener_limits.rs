@@ -25,8 +25,8 @@ const FIRST_MESSAGE_TIMEOUT: Duration = Duration::from_secs(10);
 const BURST: usize = 10;
 /// Then it may send 5 messages a second: one per 200 ms.
 const REFILL: Duration = Duration::from_millis(200);
-/// Each connection's outbound queue holds at most 256 messages.
-const OUTBOUND_MESSAGE_CAP: usize = 256;
+/// Each connection's outbound queue holds at most 512 messages.
+const OUTBOUND_MESSAGE_CAP: usize = 512;
 /// And at most 64 KiB.
 const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 /// The window this test asks for: the stopped reader's receive buffer, and
