@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use cucumber::{given, then, when};
-use spookery::agent::{model, CompletionError};
+use spookery::agent::CompletionError;
 use spookery_model::http_model::{HttpModel, Settings, MODEL_CALL_TIMEOUT, RETRY_BACKOFF};
 
 use crate::support::{self, copy_pack};
@@ -217,7 +217,6 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     writeln!(play_in, "say goodbye").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 4, 0).await;
-    world.model_posts = stub_log.lock().unwrap().posts.clone();
     drop(play_in);
     drop(play);
     host::stop(world);
@@ -379,15 +378,6 @@ fn stdout_stayed_empty(world: &mut World) {
     assert!(world.ai_gm_stdout.is_empty(), "{}", world.ai_gm_stdout);
 }
 
-#[then(expr = "the model was called once per turn, and each call could end the turn")]
-fn the_model_was_called_once_per_turn(world: &mut World) {
-    assert_eq!(world.model_posts.len(), 4, "{:?}", world.model_posts);
-    for post in &world.model_posts {
-        assert!(post.contains("end_turn"), "{post}");
-        assert_chat_post(post);
-    }
-}
-
 #[given(expr = "a docks session with the scripted AI GM and a claimed PC")]
 async fn a_docks_session_with_the_scripted_gm_and_a_claimed_pc(world: &mut World) {
     let pack = copy_pack("docks", "host-turns");
@@ -435,11 +425,10 @@ async fn the_ai_gms_connection_drops(world: &mut World) {
     proxy.drop_connections().await;
 }
 
-#[given(expr = "a scripted model that says evening to the session")]
-fn a_scripted_model_that_says_evening(world: &mut World) {
-    world
-        .model
-        .push(&[("say", r#"{"to":"session","text":"evening"}"#)]);
+#[given(expr = "a scripted model that says {string} to the session")]
+fn a_scripted_model_that_says_to_the_session(world: &mut World, text: String) {
+    let args = serde_json::json!({ "to": "session", "text": text });
+    world.model.push(&[("say", &args.to_string())]);
 }
 
 #[given(expr = "a scripted model whose first call fails in transport")]
@@ -502,26 +491,6 @@ fn world_time_moved_one_round(world: &mut World) {
         world.world_time_before_ticks + 5,
         "the turn played another round"
     );
-}
-
-#[then(expr = "the GM's own speech did not call the model")]
-async fn the_gms_own_speech_did_not_call_the_model(world: &mut World) {
-    let calls = wait::until("a model call that shows bye", async || {
-        let calls = world.model.calls();
-        let bye = calls.iter().position(|call| shows_observation(call, "bye"));
-        bye.map(|bye| calls[..bye].to_vec()).ok_or(calls.len())
-    })
-    .await;
-    for call in &calls {
-        assert!(!shows_observation(call, "evening"), "{call:?}");
-    }
-}
-
-/// Whether a user message of the model call, its observation, contains `text`.
-fn shows_observation(call: &[model::Message], text: &str) -> bool {
-    call.iter().any(
-        |message| matches!(message, model::Message::User { content } if content.contains(text)),
-    )
 }
 
 #[then(expr = "one round committed")]

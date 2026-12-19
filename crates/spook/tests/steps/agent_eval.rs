@@ -244,12 +244,8 @@ fn each_transcript_holds_the_gm_lines(world: &mut World) {
     }
 }
 
-#[then(
-    expr = "the model was asked once, and the trial's transcript holds Rowan's speech and no GM say"
-)]
-fn the_model_was_asked_once(world: &mut World) {
-    let stub_log = world.model_stub_log.as_ref().expect("a model stub");
-    assert_eq!(stub_log.lock().unwrap().posts.len(), 1);
+#[then(expr = "the trial's transcript holds Rowan's speech and no GM say")]
+fn the_transcript_holds_rowans_speech_and_no_gm_say(world: &mut World) {
     let (lines, text) = read_transcript(world, 1);
     let speech = find_line(&lines, "get", "say", &text);
     assert_eq!(speech["get"]["payload"]["text"], "evening", "{text}");

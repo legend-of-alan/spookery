@@ -63,7 +63,6 @@ pub struct World {
     /// The round index once a player's travel turn ended.
     pub round_index_after_travel: u64,
     /// The requests the model stub got, in order.
-    pub model_posts: Vec<String>,
     /// The observation of the model call a step read last.
     pub last_observation: serde_json::Value,
     /// What the AI GM process printed to stdout.
