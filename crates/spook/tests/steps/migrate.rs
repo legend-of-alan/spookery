@@ -1,4 +1,4 @@
-use spookery_engine::testing::{journal, read_position_text, replay_world};
+use spookery_engine::testing::{read_position_text, replay_world};
 use spookery_engine::{component, entity, Modifier, Presence};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -243,26 +243,6 @@ fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
     let shop = entity::Id::Place("docks_shop".into());
     let stock = now.reader().get::<component::Item>(&shop);
     assert_eq!(stock.get("lamp_oil").copied(), Some(count));
-}
-
-/// Reads the shop's lamp oil from the last change line of the journal.
-#[then(expr = "the last change line records the shop's lamp oil at {int}")]
-fn the_last_change_line_records_lamp_oil(world: &mut World, count: u32) {
-    let lines =
-        journal::read_lines(host::find_pack(world)).unwrap_or_else(|err| panic!("{}", err.detail));
-    let change = (lines.iter().rev())
-        .find_map(|line| match line {
-            journal::Line::Change(change) => Some(change),
-            journal::Line::Checkpoint(_) => None,
-        })
-        .expect("the journal has no change line");
-    let shop = (change.diff.entries.get("items.place:docks_shop"))
-        .unwrap_or_else(|| panic!("the line lists no shop item\n{change:?}"));
-    assert_eq!(
-        shop.get("lamp_oil"),
-        Some(&serde_json::json!(count)),
-        "{change:?}"
-    );
 }
 
 #[when(regex = r"^the operator migrates a copy of (\S+)$")]

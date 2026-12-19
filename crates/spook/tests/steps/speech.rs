@@ -117,12 +117,6 @@ pub(super) async fn wait_for_line(
     .await
 }
 
-#[then(expr = "the tape line is from {string}")]
-fn the_tape_line_is_from(world: &mut World, from: String) {
-    let tape = read_tape_text(world);
-    assert!(tape.contains(&format!("\"from\":\"{from}\"")), "{tape}");
-}
-
 #[when(expr = "say to aldric is submitted on an empty session saying {string}")]
 fn say_to_aldric_on_an_empty_session(world: &mut World, text: String) {
     let pack = host::find_pack(world);
@@ -180,15 +174,6 @@ fn the_tape_line_is_said_to(world: &mut World, audience: String, id: String) {
     let tape = read_tape_text(world);
     let to = format!("\"to\":{{\"{audience}\":\"{id}\"}}");
     assert!(tape.contains(&to), "{tape}");
-}
-
-#[then(expr = "the tape recipients are {string}")]
-fn the_tape_recipients_are(world: &mut World, id: String) {
-    let tape = read_tape_text(world);
-    assert!(
-        tape.contains(&format!("\"recipients\":[\"{id}\"]")),
-        "{tape}"
-    );
 }
 
 fn read_tape_text(world: &World) -> String {

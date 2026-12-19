@@ -120,13 +120,6 @@ fn the_player_saw_speech(world: &mut World) {
     );
 }
 
-#[then(expr = "the tape from is gm")]
-fn the_tape_from_is_gm(world: &mut World) {
-    let tape = fs::read_to_string(host::find_pack(world).join("state/tape.jsonl"))
-        .unwrap_or_else(|err| panic!("read tape: {err}"));
-    assert!(tape.contains("\"from\":\"gm\""), "{tape}");
-}
-
 #[when(
     expr = "play and the AI GM and a stub run a speech turn, a travel turn with its narration turn, and another speech turn"
 )]

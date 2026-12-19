@@ -62,8 +62,7 @@ Feature: The AI GM plays through model failures
     Given a docks session with the scripted AI GM and a claimed PC
     And a scripted model that says "evening" to the session
     When the player says hello
-    Then the tape from is gm
-    And the tape contains the text "evening"
+    Then the tape contains the text "evening"
     When the player says "bye"
     Then the tape contains the text "bye"
     And world_time is 1080

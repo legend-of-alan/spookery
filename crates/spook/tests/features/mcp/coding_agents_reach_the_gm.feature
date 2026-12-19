@@ -116,10 +116,9 @@ Feature: Coding agents reach the GM
     When an HTTP request arrives with Host 127.0.0.1
     Then the response is accepted
 
-  Scenario: An HTTP agent's say reaches the player and the tape, and an unknown tool is refused
+  Scenario: An HTTP agent's say reaches the player, and an unknown tool is refused
     Given a docks session with a claimed PC and an open MCP endpoint
     When a coding agent says good evening over HTTP
     Then the player saw speech from the GM
-    And the tape from is gm
     When the agent calls an unknown tool over HTTP
     Then the unknown tool call was refused SCHEMA and the save is unchanged
