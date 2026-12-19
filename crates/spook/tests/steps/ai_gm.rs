@@ -196,21 +196,12 @@ async fn run_four_turns(world: &mut World, env: &[(&str, &str)]) {
     writeln!(play_in, "say hello").unwrap();
     play_in.flush().unwrap();
     wait_stub(&stub_log, 1, 0).await;
-    let logs_dir = world.ai_gm_dir.join("logs");
     wait::until("the speech turn to end", async || {
-        let ended = fs::read_dir(&logs_dir)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .any(|entry| {
-                let path = entry.path();
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
-                name.starts_with("ai-gm-")
-                    && name.ends_with(".log")
-                    && fs::read_to_string(&path)
-                        .unwrap_or_default()
-                        .contains("GM turn ended")
-            });
+        let ended = list_ai_gm_files(world, ".log").iter().any(|log_path| {
+            fs::read_to_string(log_path)
+                .unwrap_or_default()
+                .contains("GM turn ended")
+        });
         ended
             .then_some(())
             .ok_or("the speech turn is still running")
@@ -359,19 +350,25 @@ fn the_log_holds_one_warning(world: &mut World, warning: String) {
     }
 }
 
-/// The AI GM's one file under `logs/` whose name ends in `suffix`.
-fn find_ai_gm_file(world: &World, suffix: &str) -> PathBuf {
-    let logs_dir = world.ai_gm_dir.join("logs");
-    let paths: Vec<PathBuf> = fs::read_dir(&logs_dir)
-        .unwrap_or_else(|err| panic!("{}: {err}", logs_dir.display()))
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| {
-            let file_name = path.file_name().unwrap().to_string_lossy();
+/// The AI GM's files under `logs/` whose name ends in `suffix`, none before `logs/` exists.
+fn list_ai_gm_files(world: &World, suffix: &str) -> Vec<PathBuf> {
+    fs::read_dir(world.ai_gm_dir.join("logs"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|file_path| {
+            let file_name = file_path.file_name().unwrap_or_default().to_string_lossy();
             file_name.starts_with("ai-gm-") && file_name.ends_with(suffix)
         })
-        .collect();
-    assert_eq!(paths.len(), 1, "{paths:?}");
-    paths.into_iter().next().unwrap()
+        .collect()
+}
+
+/// The AI GM's one file under `logs/` whose name ends in `suffix`.
+fn find_ai_gm_file(world: &World, suffix: &str) -> PathBuf {
+    let file_paths = list_ai_gm_files(world, suffix);
+    assert_eq!(file_paths.len(), 1, "{file_paths:?}");
+    file_paths.into_iter().next().unwrap()
 }
 
 #[then(expr = "the speech played no round")]
