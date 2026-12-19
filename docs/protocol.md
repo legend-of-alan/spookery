@@ -63,7 +63,7 @@ A GM connection that closes or is dropped leaves the GM claim held, like a playe
 {"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":31}}}
 ```
 
-The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets those after `last_seq`, oldest first, then `status` as the reply. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. The next GM to connect after that takes the claim under a new token.
+The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets those after `last_seq`, oldest first, then `status` as the reply. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. When the window runs out, the host also closes the GM connections that opened while the GM was away. The next GM to connect after that takes the claim under a new token.
 
 ## Commands
 

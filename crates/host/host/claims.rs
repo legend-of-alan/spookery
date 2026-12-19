@@ -288,7 +288,7 @@ impl Host {
 
     /// Releases each claim whose connection has been gone for the reconnect window, judged by
     /// its latest drop, the GM claim included, and announces presence once if it released a
-    /// PC's.
+    /// PC's. Releasing the GM claim closes the GM connections that opened while it was away.
     pub(super) fn release_lapsed_claims(&mut self) {
         let now = time::Instant::now();
         if self
@@ -299,6 +299,7 @@ impl Host {
         {
             tracing::info!("GM claim released after its connection was gone");
             self.release_gm();
+            self.close_gm_connections_except(None);
         }
         let claim_count = self.claims.pc_claims.len();
         self.claims.pc_claims.retain(|claim| {
@@ -310,6 +311,17 @@ impl Host {
         });
         if self.claims.pc_claims.len() < claim_count {
             self.announce_presence();
+        }
+    }
+
+    /// Closes every GM connection but `kept_conn_id`.
+    fn close_gm_connections_except(&mut self, kept_conn_id: Option<ConnId>) {
+        let gm_conn_ids: Vec<ConnId> = (self.claims.connections.iter())
+            .filter(|connection| connection.role == Role::Gm && Some(connection.id) != kept_conn_id)
+            .map(|connection| connection.id)
+            .collect();
+        for gm_conn_id in gm_conn_ids {
+            self.drop_connection(gm_conn_id);
         }
     }
 
@@ -340,13 +352,7 @@ impl Host {
         missed_messages.extend(kept_messages);
         is_missed_truncated |= is_kept_truncated;
         tracing::info!(conn_id = %conn_id, "GM claim taken back by token");
-        let other_gm_conn_ids: Vec<ConnId> = (self.claims.connections.iter())
-            .filter(|connection| connection.role == Role::Gm && connection.id != conn_id)
-            .map(|connection| connection.id)
-            .collect();
-        for other_gm_conn_id in other_gm_conn_ids {
-            self.drop_connection(other_gm_conn_id);
-        }
+        self.close_gm_connections_except(Some(conn_id));
         for message in missed_messages {
             self.send(conn_id, message);
         }

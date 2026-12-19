@@ -174,6 +174,17 @@ async fn a_docks_session_with_a_claimed_pc_and_an_open_endpoint(world: &mut Worl
     world.mcp_port = http;
 }
 
+#[given(
+    expr = "a docks session with a claimed PC and an open MCP endpoint, served in this process"
+)]
+async fn a_docks_session_with_a_claimed_pc_served_in_this_process(world: &mut World) {
+    let pack = support::copy_pack("docks", "mcp-reconnect");
+    world.pack = Some(pack.clone());
+    host::serve_in_process(world, &pack).await;
+    host::claim_rowan(world, &pack).await;
+    world.mcp_port = host::find_live(world).mcp_port;
+}
+
 #[when(expr = "a GM holds the claim over HTTP")]
 async fn gm_holds_over_http(world: &mut World) {
     let (_tcp, http) = listen_on_free_ports(world).await;

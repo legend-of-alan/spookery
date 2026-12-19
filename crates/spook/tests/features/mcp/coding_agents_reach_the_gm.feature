@@ -67,6 +67,15 @@ Feature: Coding agents reach the GM
     Then the claim result lists the says "first" and "second", then status
     And the agent's MCP session is gone
 
+  Scenario: An MCP session that opened while the GM was away is closed when the reconnect window runs out
+    Given a docks session with a claimed PC and an open MCP endpoint, served in this process
+    When a GM holds the claim over HTTP and reads the token in its hello
+    And the GM's MCP session ends
+    And an agent opens an MCP session
+    And that MCP session opens its event stream
+    And 310 seconds pass on the host's clock
+    Then the agent's MCP session is gone
+
   Scenario: spook gm and a coding agent share the GM role
     Given a docks session
     When a human GM connects on the game port
