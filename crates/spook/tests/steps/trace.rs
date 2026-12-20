@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
@@ -43,23 +42,6 @@ async fn the_operator_traces_round(world: &mut World, round_index: u64) {
     let pack = host::find_pack(world).to_path_buf();
     let round_text = round_index.to_string();
     host::run(world, &["trace", pack.to_str().unwrap(), &round_text]).await;
-}
-
-/// Runs `spook trace` with every variable the system finds its temporary folder by set to a folder
-/// that does not exist.
-#[when(expr = "the operator traces round {int} with no temporary folder")]
-fn the_operator_traces_with_no_temporary_folder(world: &mut World, round_index: u64) {
-    let pack = host::find_pack(world);
-    let missing_dir = pack.with_extension("no-temp");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
-    command.arg("trace").arg(pack).arg(round_index.to_string());
-    for name in ["TMP", "TEMP", "TMPDIR"] {
-        command.env(name, &missing_dir);
-    }
-    let output = command.output().unwrap();
-    world.exit_code = output.status.code();
-    world.stdout = String::from_utf8(output.stdout).unwrap();
-    world.stderr = String::from_utf8(output.stderr).unwrap();
 }
 
 /// Each journal line of the docks holds one round, so every line of a round carries its prefix.

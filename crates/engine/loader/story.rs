@@ -2,7 +2,6 @@
 //! carries.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde::Deserialize;
 
@@ -20,16 +19,15 @@ const SCHEMA: &str = "story";
 /// Every `story/*.yaml` file in file-name order: its rules compiled, its file added to
 /// `files_by_entity_id`, and its meters added to `meters` when those loaded. A file with an empty
 /// id, or an id an earlier file has, is refused and skipped. A pack without `story/` has none.
-pub(super) fn load_dir(
-    root: &Path,
+pub(super) fn load(
+    reader: &pack_files::Reader<'_>,
     files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     mut meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
     world_meters: Option<&BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
 ) -> (Vec<Rule>, BTreeMap<StoryId, pack_defs::story::Def>) {
-    let dir = root.join("story");
     let mut files = Vec::new();
-    if dir.is_dir() && pack_files::collect(&dir, root, &mut files).is_err() {
+    if reader.is_dir("story") && reader.collect_files("story", &mut files).is_err() {
         diagnostics.push(pack_files::refuse_unreadable_dir("story"));
     }
     let mut rules = Vec::new();
@@ -67,9 +65,10 @@ pub(super) fn load_dir(
         let id: StoryId = yaml.id.clone().into();
         let entity_id = entity::Id::Story(id.clone());
         files_by_entity_id.insert(entity_id.clone(), file.clone());
-        let own = diagnostics.keep(meters::compile(&file_text, yaml.meters, Some(entity_id)));
-        if let (Some(meters), Some(own)) = (meters.as_deref_mut(), own) {
-            meters::add_own(meters, own, world_meters, &file_text, diagnostics);
+        let own_meters =
+            diagnostics.keep(meters::compile(&file_text, yaml.meters, Some(entity_id)));
+        if let (Some(meters), Some(own_meters)) = (meters.as_deref_mut(), own_meters) {
+            meters::add_own(meters, own_meters, world_meters, &file_text, diagnostics);
         }
         let name = yaml.name.unwrap_or_else(|| yaml.id.clone());
         stories.insert(

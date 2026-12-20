@@ -38,6 +38,16 @@ use refusal::{Diagnostics, FileText, Locator};
 /// meters; rule ids across files; lints across files, start fields among them; and
 /// `checkpoint_every` and `commit_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
+    run_with(&pack_files::Reader::Dir(root))
+}
+
+/// `run` for a pack held in memory as `files`, each as `pack_files::read_all` gives it. A file is
+/// found only by its exact path, letter case included.
+pub(crate) fn run_files(files: &[(String, Vec<u8>)]) -> Result<PackDefs, Vec<Diagnostic>> {
+    run_with(&pack_files::Reader::Memory(files))
+}
+
+fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
     let mut cast = BTreeMap::new();
@@ -45,9 +55,12 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut files_by_entity_id = BTreeMap::new();
     let mut place_meters = Vec::new();
     let mut unsorted_rules = Vec::new();
-    let pack = diagnostics
-        .keep(pack_files::read_text(root, "pack.yaml").and_then(|text| pack::load(&text)));
-    for page in pack_files::collect_markdown(root, "world") {
+    let pack = diagnostics.keep(
+        reader
+            .read_text("pack.yaml")
+            .and_then(|text| pack::load(&text)),
+    );
+    for page in reader.collect_markdown("world") {
         let Some(page) = diagnostics.keep(page) else {
             continue;
         };
@@ -66,29 +79,39 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         };
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    let path_defs =
-        diagnostics.keep(pack_files::read_text(root, map::FILE).and_then(|text| map::load(&text)));
+    let path_defs = diagnostics.keep(
+        reader
+            .read_text(map::FILE)
+            .and_then(|text| map::load(&text)),
+    );
     let paths = (path_defs.as_ref())
         .and_then(|path_defs| diagnostics.keep(pack_defs::path::Paths::new(path_defs.clone())));
-    let world_meters = if root.join("world/meters.yaml").is_file() {
+    let world_meters = if reader.is_file("world/meters.yaml") {
         let file = "world/meters.yaml";
         diagnostics.keep(
-            pack_files::read_text(root, file)
+            reader
+                .read_text(file)
                 .and_then(|text| meters::load(file, &text, Some(entity::Id::World))),
         )
     } else {
         Some(BTreeMap::new())
     };
-    let world_and_note_indexes = if root.join(world::FILE).is_file() {
-        diagnostics
-            .keep(pack_files::read_text(root, world::FILE).and_then(|text| world::load(&text)))
+    let world_and_note_indexes = if reader.is_file(world::FILE) {
+        diagnostics.keep(
+            reader
+                .read_text(world::FILE)
+                .and_then(|text| world::load(&text)),
+        )
     } else {
         Some((pack_defs::world::Def::default(), BTreeMap::new()))
     };
     let file = "rules/meters.yaml";
-    let mut meters = diagnostics
-        .keep(pack_files::read_text(root, file).and_then(|text| meters::load(file, &text, None)));
-    for page in pack_files::collect_markdown(root, "cast") {
+    let mut meters = diagnostics.keep(
+        reader
+            .read_text(file)
+            .and_then(|text| meters::load(file, &text, None)),
+    );
+    for page in reader.collect_markdown("cast") {
         let Some(page) = diagnostics.keep(page) else {
             continue;
         };
@@ -101,11 +124,11 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         );
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    for (file, own) in place_meters {
+    for (file, own_meters) in place_meters {
         if let Some(meters) = meters.as_mut() {
             meters::add_own(
                 meters,
-                own,
+                own_meters,
                 None,
                 &FileText::without_text(&file),
                 &mut diagnostics,
@@ -113,22 +136,23 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
         }
     }
     let modifiers = match &meters {
-        Some(meters) if root.join(modifiers::FILE).is_file() => diagnostics.keep(
-            pack_files::read_text(root, modifiers::FILE)
+        Some(meters) if reader.is_file(modifiers::FILE) => diagnostics.keep(
+            reader
+                .read_text(modifiers::FILE)
                 .and_then(|text| modifiers::load(&text, meters)),
         ),
         _ => Some(BTreeMap::new()),
     };
     let file = "rules/verbs.yaml";
-    if let Some(text) = diagnostics.keep(pack_files::read_text(root, file)) {
+    if let Some(text) = diagnostics.keep(reader.read_text(file)) {
         unsorted_rules.extend(
             diagnostics
                 .keep(verbs::load(file, &text))
                 .unwrap_or_default(),
         );
     }
-    let (story_rules, stories) = story::load_dir(
-        root,
+    let (story_rules, stories) = story::load(
+        reader,
         &mut files_by_entity_id,
         meters.as_mut(),
         world_meters.as_ref(),
@@ -237,4 +261,54 @@ pub(crate) fn hash_files(files: &[(String, Vec<u8>)]) -> String {
         preimage.extend(bytes);
     }
     compute_blake2s_tagged(&preimage)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::{pack_files, run, run_files};
+    use crate::testing::copy_pack;
+
+    /// No scenario reaches this: the order files load in shows only in the diagnostics of a pack
+    /// that does not load, and no command prints those for a stored pack version.
+    #[test]
+    fn a_broken_pack_reports_the_same_from_memory_as_from_its_directory() {
+        let pack = copy_pack("docks", "load-from-memory");
+        for dir in ["world/places/pier", "story/pier"] {
+            fs::create_dir(pack.join(dir)).unwrap();
+        }
+        let story_yaml = "schema: story\nid: pier\nrules: []\n";
+        for (file, bytes) in [
+            ("world/places/pier.md", b"no frontmatter".as_slice()),
+            ("world/places/pier/end.md", b"\xff"),
+            ("story/pier.yaml", story_yaml.as_bytes()),
+            ("story/pier/end.yaml", story_yaml.as_bytes()),
+            ("story/tide.yaml", b"\xff"),
+            ("rules/meters.yaml", b"\xff"),
+        ] {
+            fs::write(pack.join(file), bytes).unwrap();
+        }
+        fs::remove_file(pack.join("rules/verbs.yaml")).unwrap();
+        let files = pack_files::read_all(&pack).unwrap();
+
+        let from_dir = run(&pack).err().expect("the pack is broken");
+        let from_memory = run_files(&files).err().expect("the pack is broken");
+
+        assert_eq!(from_memory, from_dir);
+        let reported_files: Vec<&str> = (from_memory.iter())
+            .map(|diagnostic| diagnostic.file.as_str())
+            .collect();
+        assert_eq!(
+            reported_files,
+            [
+                "world/places/pier/end.md",
+                "world/places/pier.md",
+                "rules/meters.yaml",
+                "rules/verbs.yaml",
+                "story/pier.yaml",
+                "story/tide.yaml",
+            ]
+        );
+    }
 }
