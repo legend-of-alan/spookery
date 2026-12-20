@@ -2,7 +2,6 @@
 //! carries.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde::Deserialize;
 
@@ -21,15 +20,14 @@ const SCHEMA: &str = "story";
 /// `files_by_entity_id`, and its meters added to `meters` when those loaded. A file with an empty
 /// id, or an id an earlier file has, is refused and skipped. A pack without `story/` has none.
 pub(super) fn load_dir(
-    root: &Path,
+    reader: &pack_files::Reader<'_>,
     files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     mut meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
     world_meters: Option<&BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
 ) -> (Vec<Rule>, BTreeMap<StoryId, pack_defs::story::Def>) {
-    let dir = root.join("story");
     let mut files = Vec::new();
-    if dir.is_dir() && pack_files::collect(&dir, root, &mut files).is_err() {
+    if reader.is_dir("story") && reader.collect("story", &mut files).is_err() {
         diagnostics.push(pack_files::refuse_unreadable_dir("story"));
     }
     let mut rules = Vec::new();

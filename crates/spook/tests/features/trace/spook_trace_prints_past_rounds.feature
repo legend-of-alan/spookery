@@ -74,12 +74,23 @@ Feature: spook trace prints past rounds as text, one event on each line
     And the event words of round 1 are "round intent note row entry"
     And the event words of round 2 are "round intent effect step row entry"
 
-  Scenario: Trace refuses when it cannot write the pack version to load it, and prints no round as not played again
+  Scenario: Trace plays the rounds before and after a hotfix again with no temporary folder
     Given a docks session
-    When the operator plays 1 rounds
+    When Harbormouse plays "strike briar"
+    And a rule file changes what strike does
+    And the operator runs migrate
+    And Harbormouse plays "strike briar"
     And the operator traces round 1 with no temporary folder
-    Then the command exits 1
-    And stderr shows "STORE_IO"
+    Then the command exits 0
+    And the trace has these lines, each after its round's prefix
+      | round | start                     |
+      | 1     | dice    1d20 → 7 = 7 + 30 |
+    And no traced round prints a note
+    When the operator traces round 2 with no temporary folder
+    Then the command exits 0
+    And the trace has these lines, each after its round's prefix
+      | round | start                         |
+      | 2     | dice    2d20 → 8, 2 = 10 + 30 |
     And no traced round prints a note
 
   Scenario: A round inside a journal line of several rounds prints the whole line, with its rows after its last round

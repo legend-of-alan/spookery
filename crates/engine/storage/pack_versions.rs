@@ -4,10 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use crate::diagnostic;
-use crate::game::pack_defs::PackDefs;
 use crate::hash::compute_blake2s_short_hex;
 use crate::loader::{self, pack_files};
 use crate::storage::bundle;
@@ -66,19 +65,6 @@ pub(crate) fn read(root: &Path, pack_rev: &str) -> Option<Vec<(String, Vec<u8>)>
         .map(|(file, content_hash)| Some((file, read_content(root, &content_hash)?)))
         .collect::<Option<Vec<_>>>()?;
     (loader::hash_files(&files) == pack_rev).then_some(files)
-}
-
-/// The defs a pack of `files` loads to, each file as `read` gives it. They are written to a
-/// temporary directory, which is removed after. `None` when they do not load, and `Err` when they
-/// cannot be written.
-pub(crate) fn load_defs(files: &[(String, Vec<u8>)]) -> Result<Option<PackDefs>, Reason> {
-    let temp_dir = std::env::temp_dir().join(format!("spook-pack-{}", uuid::Uuid::new_v4()));
-    fs::create_dir(&temp_dir).map_err(refuse_io)?;
-    let defs = write_files(&temp_dir, files).map(|()| loader::run(&temp_dir).ok());
-    if let Err(error) = fs::remove_dir_all(&temp_dir) {
-        tracing::warn!(%error, temp_dir = %temp_dir.display(), "a temporary pack directory is left");
-    }
-    defs
 }
 
 /// Remove each stored version that neither the base's `pack_rev` nor a line past the base names,
@@ -159,22 +145,6 @@ fn read_content(root: &Path, content_hash: &str) -> Option<Vec<u8>> {
     let gz_bytes = fs::read(build_content_path(root, content_hash)).ok()?;
     let bytes = compression::gunzip_bytes(&gz_bytes).ok()?;
     (compute_blake2s_short_hex(&bytes) == content_hash).then_some(bytes)
-}
-
-/// Write `files` under `dir`. An empty path or one that would leave `dir` is refused with `SCHEMA`.
-fn write_files(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<(), Reason> {
-    for (file, bytes) in files {
-        let is_inside = |component| matches!(component, Component::Normal(_));
-        if file.is_empty() || !Path::new(file).components().all(is_inside) {
-            return Err(Reason::Schema);
-        }
-        let file_path = dir.join(file);
-        if let Some(parent) = file_path.parent() {
-            fs::create_dir_all(parent).map_err(refuse_io)?;
-        }
-        fs::write(&file_path, bytes).map_err(refuse_io)?;
-    }
-    Ok(())
 }
 
 /// The manifest of the version `pack_rev`, in a folder named by its hex, without its `blake2s:`.

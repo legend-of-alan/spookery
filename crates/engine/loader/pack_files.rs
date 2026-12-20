@@ -1,4 +1,5 @@
-//! The pack directory as file text, and each Markdown page split at its frontmatter.
+//! A pack's files as text, from its directory or from memory, and each Markdown page split at its
+//! frontmatter.
 
 use std::fs;
 use std::path::Path;
@@ -16,38 +17,117 @@ pub(super) struct Page {
     pub body: String,
 }
 
-/// Each `.md` file under `dir` in file-name order, split at its frontmatter, or its UTF-8
-/// or frontmatter refusal. An unreadable directory comes first; the files read before it
-/// failed still follow.
-pub(super) fn collect_markdown(root: &Path, dir: &str) -> Vec<Result<Page, Vec<Diagnostic>>> {
-    let mut files = Vec::new();
-    let mut pages = Vec::new();
-    if collect(&root.join(dir), root, &mut files).is_err() {
-        pages.push(Err(vec![refuse_unreadable_dir(dir)]));
-    }
-    for (file, bytes) in files {
-        if !file.ends_with(".md") {
-            continue;
+/// Reads one pack's files for a load: from the pack directory, or from files in memory, each
+/// as its path from the pack root joined by `/` and its bytes.
+pub(super) enum Reader<'f> {
+    Dir(&'f Path),
+    Memory(&'f [(String, Vec<u8>)]),
+}
+
+impl Reader<'_> {
+    /// Each `.md` file under `dir` in file-name order, split at its frontmatter, or its UTF-8
+    /// or frontmatter refusal. An unreadable directory comes first; the files read before it
+    /// failed still follow.
+    pub(super) fn collect_markdown(&self, dir: &str) -> Vec<Result<Page, Vec<Diagnostic>>> {
+        let mut files = Vec::new();
+        let mut pages = Vec::new();
+        if self.collect(dir, &mut files).is_err() {
+            pages.push(Err(vec![refuse_unreadable_dir(dir)]));
         }
-        let Ok(text) = String::from_utf8(bytes) else {
-            pages.push(Err(vec![Diagnostic::schema_error(
-                &file,
-                "this file is not UTF-8 text",
+        for (file, bytes) in files {
+            if !file.ends_with(".md") {
+                continue;
+            }
+            let Ok(text) = String::from_utf8(bytes) else {
+                pages.push(Err(vec![Diagnostic::schema_error(
+                    &file,
+                    "this file is not UTF-8 text",
+                    "save it as UTF-8",
+                )
+                .at_key_path("schema")]));
+                continue;
+            };
+            let split = split_frontmatter(&file, &text)
+                .map(|(frontmatter, body)| (frontmatter.to_string(), body.to_string()));
+            pages.push(split.map(|(frontmatter, body)| Page {
+                file,
+                text,
+                frontmatter,
+                body,
+            }));
+        }
+        pages
+    }
+
+    /// Pushes each file under the top-level `dir` onto `out`, in file-name order at each level.
+    pub(super) fn collect(
+        &self,
+        dir: &str,
+        out: &mut Vec<(String, Vec<u8>)>,
+    ) -> Result<(), Reason> {
+        match self {
+            Self::Dir(root) => collect(&root.join(dir), root, out),
+            Self::Memory(files) => {
+                let mut found: Vec<_> = files
+                    .iter()
+                    .filter(|(file, _)| is_under(file, dir))
+                    .collect();
+                found.sort_by(|a, b| a.0.split('/').cmp(b.0.split('/')));
+                out.extend(found.into_iter().cloned());
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn read_text(&self, file: &str) -> Result<String, Vec<Diagnostic>> {
+        if !self.is_file(file) {
+            return Err(vec![Diagnostic::error(
+                file,
+                Reason::NotInSpec,
+                &format!("{file} is missing"),
+                &format!("add {file}"),
+            )
+            .at_key_path("schema")]);
+        }
+        let bytes = match self {
+            Self::Dir(root) => fs::read(root.join(file)).ok(),
+            Self::Memory(files) => find_bytes(files, file).map(<[u8]>::to_vec),
+        };
+        let text = bytes.and_then(|bytes| String::from_utf8(bytes).ok());
+        text.ok_or_else(|| {
+            vec![Diagnostic::error(
+                file,
+                Reason::Schema,
+                "this file could not be read as UTF-8 text",
                 "save it as UTF-8",
             )
-            .at_key_path("schema")]));
-            continue;
-        };
-        let split = split_frontmatter(&file, &text)
-            .map(|(frontmatter, body)| (frontmatter.to_string(), body.to_string()));
-        pages.push(split.map(|(frontmatter, body)| Page {
-            file,
-            text,
-            frontmatter,
-            body,
-        }));
+            .at_key_path("schema")]
+        })
     }
-    pages
+
+    pub(super) fn is_file(&self, file: &str) -> bool {
+        match self {
+            Self::Dir(root) => root.join(file).is_file(),
+            Self::Memory(files) => find_bytes(files, file).is_some(),
+        }
+    }
+
+    pub(super) fn is_dir(&self, dir: &str) -> bool {
+        match self {
+            Self::Dir(root) => root.join(dir).is_dir(),
+            Self::Memory(files) => files.iter().any(|(file, _)| is_under(file, dir)),
+        }
+    }
+}
+
+/// Whether `file` is under the top-level `dir`.
+fn is_under(file: &str, dir: &str) -> bool {
+    file.split_once('/').is_some_and(|(first, _)| first == dir)
+}
+
+fn find_bytes<'f>(files: &'f [(String, Vec<u8>)], file: &str) -> Option<&'f [u8]> {
+    let found = files.iter().find(|(held_file, _)| held_file == file);
+    found.map(|(_, bytes)| bytes.as_slice())
 }
 
 pub(super) fn refuse_unreadable_dir(dir: &str) -> Diagnostic {
@@ -57,28 +137,6 @@ pub(super) fn refuse_unreadable_dir(dir: &str) -> Diagnostic {
         format!("could not read {dir}/"),
         "check that the directory is readable",
     )
-}
-
-pub(super) fn read_text(root: &Path, file: &str) -> Result<String, Vec<Diagnostic>> {
-    let file_path = root.join(file);
-    if !file_path.is_file() {
-        return Err(vec![Diagnostic::error(
-            file,
-            Reason::NotInSpec,
-            &format!("{file} is missing"),
-            &format!("add {file}"),
-        )
-        .at_key_path("schema")]);
-    }
-    fs::read_to_string(&file_path).map_err(|_| {
-        vec![Diagnostic::error(
-            file,
-            Reason::Schema,
-            "this file could not be read as UTF-8 text",
-            "save it as UTF-8",
-        )
-        .at_key_path("schema")]
-    })
 }
 
 /// `pack.yaml` and every file under `world/`, `cast/`, `rules/` and `story/`, each as its path
@@ -97,11 +155,7 @@ pub(crate) fn read_all(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Reason> {
 /// file-name order at each level, where `file` is the path from `root` joined by `/`. Nothing at
 /// `entry_path`, not even a link, pushes nothing. An unreadable entry, such as a link to a missing
 /// file, is `Reason::Schema`.
-pub(super) fn collect(
-    entry_path: &Path,
-    root: &Path,
-    out: &mut Vec<(String, Vec<u8>)>,
-) -> Result<(), Reason> {
+fn collect(entry_path: &Path, root: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<(), Reason> {
     if fs::symlink_metadata(entry_path).is_err() {
         return Ok(());
     }

@@ -15,7 +15,6 @@ use crate::storage::journal::line;
 use crate::storage::lock;
 use crate::storage::pack_versions;
 use crate::storage::save;
-use crate::Reason;
 
 /// What a trace gives to print: its lines of output in order, the first and last round they hold,
 /// and the divergence that stopped the replay, if one did.
@@ -84,7 +83,7 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
         }
     }
     drop(read_guard);
-    let (round_results, divergence) = run_stretches(stretches)?;
+    let (round_results, divergence) = run_stretches(stretches);
     if let Some(divergence) = &divergence {
         changes.retain(|(_, change)| change.state_rev_after <= divergence.state_rev);
     }
@@ -158,10 +157,8 @@ struct VersionedStretch {
 type RoundResults = BTreeMap<u64, Result<line::Round, &'static str>>;
 
 /// Each round of `stretches`, played again under its stretch's files. A divergence ends it, and the
-/// rounds after are left out. `Err` when the files cannot be written to load them.
-fn run_stretches(
-    stretches: Vec<VersionedStretch>,
-) -> Result<(RoundResults, Option<Divergence>), Reason> {
+/// rounds after are left out.
+fn run_stretches(stretches: Vec<VersionedStretch>) -> (RoundResults, Option<Divergence>) {
     let mut round_results = RoundResults::new();
     for VersionedStretch {
         stretch,
@@ -169,11 +166,7 @@ fn run_stretches(
         unplayed_note,
     } in stretches
     {
-        let defs = match files {
-            Some(files) => pack_versions::load_defs(&files)?,
-            None => None,
-        };
-        let Some(defs) = defs else {
+        let Some(defs) = files.and_then(|files| loader::run_files(&files).ok()) else {
             for line in &stretch.lines {
                 if let line::Line::Change(change) = line {
                     let round_indexes = change.rounds.iter().map(|round| round.round_index);
@@ -187,10 +180,10 @@ fn run_stretches(
         };
         let result = rounds::run_with(&stretch.lines, stretch.save, Arc::new(defs), &mut keep);
         if let Err(divergence) = result {
-            return Ok((round_results, Some(divergence)));
+            return (round_results, Some(divergence));
         }
     }
-    Ok((round_results, None))
+    (round_results, None)
 }
 
 impl Report {
