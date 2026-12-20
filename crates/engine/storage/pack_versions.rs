@@ -81,7 +81,7 @@ pub(crate) fn load_defs(files: &[(String, Vec<u8>)]) -> Result<Option<PackDefs>,
     defs
 }
 
-/// Remove each stored version that neither the base's `pack_rev` nor a line of the journal names,
+/// Remove each stored version that neither the base's `pack_rev` nor a line past the base names,
 /// then each stored file no version left lists. A failure is logged and stops nothing, and the next
 /// call removes what is left.
 pub(crate) fn remove_unused(root: &Path, _write_guard: &WriteGuard) {
@@ -126,14 +126,16 @@ fn try_remove_unused(root: &Path) -> Result<(), Reason> {
     Ok(())
 }
 
-/// The manifest path of each `pack_rev` the base or a line of the journal names.
+/// The manifest path of each `pack_rev` the base or a line past it names.
 fn list_kept_manifest_paths(root: &Path) -> Result<BTreeSet<PathBuf>, Reason> {
     let base = save::parse_bytes(&bundle::read_base(root)?)
         .map_err(|diagnostics| diagnostic::find_reason(&diagnostics))?;
     let lines = bundle::read_lines(root).map_err(|error| error.reason)?;
     let line_pack_revs = lines.iter().filter_map(|line| match line {
-        line::Line::Change(change) => change.get_pack_rev(),
-        line::Line::Checkpoint(_) => None,
+        line::Line::Change(change) if change.state_rev_after > base.state_rev => {
+            change.get_pack_rev()
+        }
+        line::Line::Change(_) | line::Line::Checkpoint(_) => None,
     });
     Ok(std::iter::once(base.pack_rev.as_str())
         .chain(line_pack_revs)
@@ -159,11 +161,11 @@ fn read_content(root: &Path, content_hash: &str) -> Option<Vec<u8>> {
     (compute_blake2s_short_hex(&bytes) == content_hash).then_some(bytes)
 }
 
-/// Write `files` under `dir`. A path that would leave `dir` is refused with `SCHEMA`.
+/// Write `files` under `dir`. An empty path or one that would leave `dir` is refused with `SCHEMA`.
 fn write_files(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<(), Reason> {
     for (file, bytes) in files {
         let is_inside = |component| matches!(component, Component::Normal(_));
-        if !Path::new(file).components().all(is_inside) {
+        if file.is_empty() || !Path::new(file).components().all(is_inside) {
             return Err(Reason::Schema);
         }
         let file_path = dir.join(file);

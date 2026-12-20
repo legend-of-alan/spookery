@@ -76,7 +76,7 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
                 let files = pack_versions::read(pack, &stretch.save.pack_rev);
                 (files, "not played again: the pack changed after this round")
             };
-            stretches.push(StretchToRun {
+            stretches.push(VersionedStretch {
                 stretch,
                 files,
                 unplayed_note,
@@ -148,7 +148,7 @@ fn list_stretch_end_revs(changes: &[(u64, &line::Change)], base_rev: u64) -> Vec
 
 /// A stretch to play again. `files` are the pack version it ran under, when they are stored, and
 /// its rounds print `unplayed_note` when those are missing or do not load.
-struct StretchToRun {
+struct VersionedStretch {
     stretch: stretch::Stretch,
     files: Option<Vec<(String, Vec<u8>)>>,
     unplayed_note: &'static str,
@@ -160,10 +160,10 @@ type RoundResults = BTreeMap<u64, Result<line::Round, &'static str>>;
 /// Each round of `stretches`, played again under its stretch's files. A divergence ends it, and the
 /// rounds after are left out. `Err` when the files cannot be written to load them.
 fn run_stretches(
-    stretches: Vec<StretchToRun>,
+    stretches: Vec<VersionedStretch>,
 ) -> Result<(RoundResults, Option<Divergence>), Reason> {
     let mut round_results = RoundResults::new();
-    for StretchToRun {
+    for VersionedStretch {
         stretch,
         files,
         unplayed_note,

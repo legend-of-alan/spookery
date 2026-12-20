@@ -133,7 +133,7 @@ commits. A store that fails is logged and stops nothing, and the next open tries
 again. The manifest is written last, so a crash leaves a version whole or not stored.
 A version that is missing, or whose files do not hash to its `pack_rev`, counts as not
 stored, and its rounds print a note in place of what they showed. A trim removes each
-version that neither the base nor a line left names.
+version that neither the base nor a line past it names.
 
 Verification also plays the rounds again under the pack files and compares
 the hash of what each round showed and each line's rows with the journal. That covers the

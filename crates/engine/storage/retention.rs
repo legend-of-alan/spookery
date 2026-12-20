@@ -1,6 +1,6 @@
 //! Trim the journal to the rounds a host keeps: remove whole closed bundles, oldest first, make
 //! the checkpoint that ended the last one removed the base, and remove the checkpoint files older
-//! than it and the pack versions neither the base nor a line left names.
+//! than it and the pack versions neither the base nor a line past it names.
 
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use crate::Reason;
 /// closed bundle while the ones left after it still hold at least `trim_after` rounds. The newest
 /// closed bundle always stays. The checkpoint that ended the last removed bundle becomes
 /// `journal/base.yaml` before any file is removed, and the checkpoint files older than the base and
-/// the pack versions neither the base nor a line left names go last, so a trim that stops partway
+/// the pack versions neither the base nor a line past it names go last, so a trim that stops partway
 /// leaves a pack that opens and verifies, and the next trim finishes it. A pack with no
 /// `journal/base.yaml`, closed bundles that do not follow on from the base, or a checkpoint file
 /// that does not hash to its checkpoint line stops the trim before the base changes.

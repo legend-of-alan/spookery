@@ -1,6 +1,6 @@
 Feature: The journal keeps each pack version its rounds ran under
 
-  Scenario: A pack hotfixed three times stores each unchanged file once, and a trim removes the versions neither the base nor a kept line names
+  Scenario: A pack hotfixed three times stores each unchanged file once, and a trim removes the versions neither the base nor a line past it names
     Given a docks session
     And checkpoints are taken every 2 rounds
     When the pack is hotfixed three times, each after 2 rounds, with a one-line rule change and a migrate

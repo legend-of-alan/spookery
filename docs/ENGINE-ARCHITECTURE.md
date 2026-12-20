@@ -36,7 +36,7 @@ block-beta
 - `startup::save_file` reads the save through `storage::save::file`, with the journal facts and the pack hash, and checks it against the pack.
 - `storage::journal::line` puts lines in again by their rows (`Line::apply`, `line::apply_journal`), and stops with a `divergence::Error`.
 - `storage::retention` trims whole closed bundles inside the writer's checkpoint commit and makes a checkpoint the base.
-- `storage::pack_versions` stores, reads and removes the pack versions the journal ran under. `startup::load_tip`, through `session`, and the writer's `commit_migrate` store one, and a trim removes the ones neither the base nor a line left names.
+- `storage::pack_versions` stores, reads and removes the pack versions the journal ran under. `startup::load_tip`, through `session`, and the writer's `commit_migrate` store one, and a trim removes the ones neither the base nor a line past it names.
 - `verification::trace` is `spook trace`. It reads the journal, its base, the stretches under each `pack_rev` and their stored pack versions under the read lock, drops it, plays each stretch with `verification::rounds`, and returns the lines of output.
 - `verification::journal` is `spook verify`, which holds the read lock for the whole run, `verification::stretch` finds the lines a verification plays again, and `verification::rounds` plays recorded rounds again and compares them.
 - `session` commits, and writes `save.yaml` and the latest checkpoint for `startup`.
