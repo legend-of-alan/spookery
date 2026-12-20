@@ -151,7 +151,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
                 .unwrap_or_default(),
         );
     }
-    let (story_rules, stories) = story::load_dir(
+    let (story_rules, stories) = story::load(
         reader,
         &mut files_by_entity_id,
         meters.as_mut(),

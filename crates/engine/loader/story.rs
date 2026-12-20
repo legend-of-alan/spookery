@@ -19,7 +19,7 @@ const SCHEMA: &str = "story";
 /// Every `story/*.yaml` file in file-name order: its rules compiled, its file added to
 /// `files_by_entity_id`, and its meters added to `meters` when those loaded. A file with an empty
 /// id, or an id an earlier file has, is refused and skipped. A pack without `story/` has none.
-pub(super) fn load_dir(
+pub(super) fn load(
     reader: &pack_files::Reader<'_>,
     files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     mut meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
