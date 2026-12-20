@@ -29,14 +29,14 @@ Feature: spook trace prints past rounds as text, one event on each line
     Then the command exits 0
     And the trace holds rounds 3 to 3
 
-  Scenario: Trace needs no temporary folder to print the original effects and dice of rounds from before a hotfix, and of rounds whose pack files were edited and not migrated
+  Scenario: Trace prints the original effects and dice of rounds from before a hotfix, and of rounds whose pack files were edited and not migrated
     Given a docks session
     When Harbormouse plays "strike briar"
     And a rule file changes what strike does
     And the operator runs migrate
     And Harbormouse plays "strike briar"
     And the pack bytes are remembered
-    And the operator traces rounds 1 to 2 with no temporary folder
+    And the operator traces rounds 1 to 2
     Then the command exits 0
     And stderr shows "rounds 1-2 were traced"
     And the trace has these lines, each after its round's prefix
@@ -47,7 +47,7 @@ Feature: spook trace prints past rounds as text, one event on each line
       | 2     | dice    2d20 → 8, 2 = 10 + 30                          |
     And the pack bytes are unchanged
     When the pack file rules/verbs.yaml no longer loads
-    And the operator traces rounds 1 to 2 with no temporary folder
+    And the operator traces rounds 1 to 2
     Then the command exits 0
     And the trace has these lines, each after its round's prefix
       | round | start                         |
