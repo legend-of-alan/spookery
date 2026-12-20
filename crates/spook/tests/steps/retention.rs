@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
@@ -8,6 +9,7 @@ use spookery_engine::testing::{injected_fault, journal, resume};
 use crate::{JournalAtCheckpoint, World};
 
 use super::host;
+use super::pack_copy::replace_in_file;
 
 #[when(expr = "the operator plays {int} rounds with {string}")]
 async fn the_operator_plays_n_rounds_with(world: &mut World, count: usize, flags: String) {
@@ -165,6 +167,14 @@ fn removing_a_checkpoint_fails_once(world: &mut World, round_index: u64) {
     inject_fault(world, fault_path);
 }
 
+#[when(expr = "storing the manifest of the pack version fails once")]
+fn storing_the_manifest_fails_once(world: &mut World) {
+    let pack = host::find_pack(world);
+    let pack_rev = spookery_engine::loader::hash(pack).unwrap();
+    let fault_path = build_version_dir(pack, &pack_rev).join("manifest.json.tmp");
+    inject_fault(world, fault_path);
+}
+
 /// Fail the next fsync or removal of `fault_path` once, and remember it for `the injected fault
 /// has fired`.
 fn inject_fault(world: &mut World, fault_path: PathBuf) {
@@ -199,6 +209,11 @@ fn the_base_bytes_are_remembered(world: &mut World) {
 fn the_base_bytes_are_unchanged(world: &mut World) {
     let base_bytes = fs::read(host::find_pack(world).join("state/journal/base.yaml")).unwrap();
     assert!(base_bytes == world.base_bytes, "base.yaml changed");
+}
+
+#[when(expr = "the operator opens the pack and closes it")]
+fn the_operator_opens_the_pack(world: &mut World) {
+    drop(resume(host::find_pack(world)));
 }
 
 #[then(expr = "the pack opens with no divergence")]
@@ -266,4 +281,106 @@ fn verification_has_passed_through_round(world: &mut World, round_index: u64) {
         fs::read_to_string(&ref_path).unwrap_or_else(|err| panic!("{}: {err}", ref_path.display()));
     let verified_ref: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(verified_ref["round_index"], round_index, "{text}");
+}
+
+#[when(
+    expr = "the pack is hotfixed three times, each after {int} rounds, with a one-line rule change and a migrate"
+)]
+fn the_pack_is_hotfixed_three_times(world: &mut World, round_count: u64) {
+    let pack = host::find_pack(world).to_path_buf();
+    for success_at in [38, 37, 36] {
+        let mut session = resume(&pack);
+        for _ in 0..round_count {
+            commit_and_read_checkpoint(&mut session);
+        }
+        drop(session);
+        let (from, to) = (
+            format!("success_at: {success_at}\n"),
+            format!("success_at: {}\n", success_at - 1),
+        );
+        replace_in_file(&pack.join("rules/verbs.yaml"), &from, &to);
+        spookery_engine::migrate_pack(&pack).unwrap();
+    }
+}
+
+/// The folder the pack version `pack_rev` is stored in.
+pub(crate) fn build_version_dir(pack: &Path, pack_rev: &str) -> PathBuf {
+    let pack_rev_hex = pack_rev.strip_prefix("blake2s:").expect("a pack_rev");
+    pack.join("state/pack_versions").join(pack_rev_hex)
+}
+
+/// The hash of each file's content, by the file's path, as the manifest in `version_dir` lists them.
+fn read_content_hashes(version_dir: &Path) -> BTreeMap<String, String> {
+    let manifest_path = version_dir.join("manifest.json");
+    let bytes =
+        fs::read(&manifest_path).unwrap_or_else(|err| panic!("{}: {err}", manifest_path.display()));
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+/// Replace the stored content of `file` in the version at `version_dir` with other content.
+pub(crate) fn damage_stored_file(pack: &Path, version_dir: &Path, file: &str) {
+    let content_hash = &read_content_hashes(version_dir)[file];
+    let content_path = pack.join(format!("state/pack_versions/files/{content_hash}.gz"));
+    assert!(content_path.is_file(), "{}", content_path.display());
+    fs::write(content_path, journal::gzip_bytes(b"damaged").unwrap()).unwrap();
+}
+
+#[when(expr = "a stored file of the pack version is damaged")]
+fn a_stored_file_is_damaged(world: &mut World) {
+    let pack = host::find_pack(world);
+    let pack_rev = spookery_engine::loader::hash(pack).unwrap();
+    damage_stored_file(pack, &build_version_dir(pack, &pack_rev), "cast/mira.md");
+}
+
+#[then(expr = "the pack version is not stored")]
+fn the_pack_version_is_not_stored(world: &mut World) {
+    let pack = host::find_pack(world);
+    let pack_rev = spookery_engine::loader::hash(pack).unwrap();
+    let manifest_path = build_version_dir(pack, &pack_rev).join("manifest.json");
+    assert!(!manifest_path.exists(), "{}", manifest_path.display());
+}
+
+#[then(expr = "state\\/pack_versions holds {int} pack versions, each whole, and no other file")]
+fn pack_versions_holds_whole_versions(world: &mut World, count: usize) {
+    let versions_dir = host::find_pack(world).join("state/pack_versions");
+    let mut version_dirs = list_paths(&versions_dir);
+    version_dirs.remove(&versions_dir.join("files"));
+    assert_eq!(version_dirs.len(), count, "{version_dirs:?}");
+    let mut listed_paths = BTreeSet::new();
+    for version_dir in &version_dirs {
+        assert_eq!(
+            list_paths(version_dir),
+            BTreeSet::from([version_dir.join("manifest.json")])
+        );
+        for (file, content_hash) in read_content_hashes(version_dir) {
+            let content_path = versions_dir.join(format!("files/{content_hash}.gz"));
+            let bytes = journal::gunzip_bytes(&fs::read(&content_path).unwrap()).unwrap();
+            let tagged_hash = journal::compute_blake2s_tagged(&bytes);
+            let has_hash = tagged_hash.starts_with(&format!("blake2s:{content_hash}"));
+            assert!(has_hash, "{file} is damaged");
+            listed_paths.insert(content_path);
+        }
+    }
+    assert_eq!(list_paths(&versions_dir.join("files")), listed_paths);
+}
+
+#[then(expr = "state\\/pack_versions holds less than twice the size of one copy of the pack files")]
+fn pack_versions_holds_less_than_two_copies(world: &mut World) {
+    let pack = host::find_pack(world);
+    let count_bytes = |is_counted: fn(&Path) -> bool| -> usize {
+        let files = spookery_engine::testing::read_files(pack);
+        let counted = files.iter().filter(|(file, _)| is_counted(file));
+        counted.map(|(_, bytes)| bytes.len()).sum()
+    };
+    let stored_bytes = count_bytes(|file| file.starts_with("state/pack_versions"));
+    let pack_bytes = count_bytes(|file| !file.starts_with("state"));
+    assert!(
+        stored_bytes < 2 * pack_bytes,
+        "{stored_bytes} bytes stored for {pack_bytes} bytes of pack files"
+    );
+}
+
+fn list_paths(dir: &Path) -> BTreeSet<PathBuf> {
+    let entries = fs::read_dir(dir).unwrap_or_else(|err| panic!("{}: {err}", dir.display()));
+    entries.map(|entry| entry.unwrap().path()).collect()
 }

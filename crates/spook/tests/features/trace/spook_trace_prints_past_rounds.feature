@@ -29,25 +29,58 @@ Feature: spook trace prints past rounds as text, one event on each line
     Then the command exits 0
     And the trace holds rounds 3 to 3
 
-  Scenario: Rounds the pack changed after print their intents, rows and a note, later rounds print in full, and edited pack files that were not migrated print as notes
+  Scenario: Trace prints the original effects and dice of rounds from before a hotfix, and of rounds whose pack files were edited and not migrated
+    Given a docks session
+    When Harbormouse plays "strike briar"
+    And a rule file changes what strike does
+    And the operator runs migrate
+    And Harbormouse plays "strike briar"
+    And the pack bytes are remembered
+    And the operator traces rounds 1 to 2
+    Then the command exits 0
+    And stderr shows "rounds 1-2 were traced"
+    And the trace has these lines, each after its round's prefix
+      | round | start                                                  |
+      | 1     | effect  verb:strike {"kind":"meter","as":"harbormouse" |
+      | 1     | dice    1d20 → 7 = 7 + 30                              |
+      | 2     | effect  verb:strike {"kind":"meter","as":"harbormouse" |
+      | 2     | dice    2d20 → 8, 2 = 10 + 30                          |
+    And the pack bytes are unchanged
+    When the pack file rules/verbs.yaml no longer loads
+    And the operator traces rounds 1 to 2
+    Then the command exits 0
+    And the trace has these lines, each after its round's prefix
+      | round | start                         |
+      | 1     | dice    1d20 → 7 = 7 + 30     |
+      | 2     | dice    2d20 → 8, 2 = 10 + 30 |
+
+  Scenario: A round before a hotfix whose stored pack version is missing or damaged prints its intents, rows and a note, and later rounds print in full
     Given a docks session
     When Rowan plays "wait"
     And a pack file gains a byte
     And the operator runs migrate
     And Rowan plays "take lamp_oil"
+    And the stored pack version from before the migrate is removed
     And the operator traces rounds 1 to 2
     Then the command exits 0
-    And stderr shows "rounds 1-2 were traced"
     And the event words of round 1 are "round intent note row entry"
     And the event words of round 2 are "round intent effect step row entry"
     And the trace has these lines, each after its round's prefix
       | round | start                                                       |
       | 1     | note    not played again: the pack changed after this round |
-    When a pack file gains a byte
+    When the stored pack version from before the migrate is put back with a damaged file
     And the operator traces rounds 1 to 2
     Then the command exits 0
     And the event words of round 1 are "round intent note row entry"
-    And the event words of round 2 are "round intent note row entry"
+    And the event words of round 2 are "round intent effect step row entry"
+
+  Scenario: Trace refuses when it cannot write the pack version to load it, and prints no round as not played again
+    Given a docks session
+    When the operator plays 1 rounds
+    And the operator traces round 1 with no temporary folder
+    Then the command exits 1
+    And stderr shows "STORE_IO"
+    And no traced round prints a note
 
   Scenario: A round inside a journal line of several rounds prints the whole line, with its rows after its last round
     Given a docks session
@@ -63,14 +96,23 @@ Feature: spook trace prints past rounds as text, one event on each line
       | round | start                 |
       | 3     | row     round_index 3 |
 
-  Scenario: Trace prints the rounds up to the one that plays differently, as it played again, then the divergence
+  Scenario Outline: Trace prints the rounds up to round <changed>, which plays differently, as it played again, then the divergence, and not the migrate or the rounds after
     Given a docks session
     When the operator plays 3 rounds
-    And what round 2 showed is changed in its line
-    And the operator traces rounds 1 to 3
+    And what round <changed> showed is changed in its line
+    And a pack file gains a byte
+    And the operator runs migrate
+    And the operator plays 1 rounds
+    And the operator traces rounds 1 to 4
     Then the command exits 1
-    And the trace holds rounds 1 to 2
-    And stderr names "round 2: what it showed differed"
+    And the trace holds rounds 1 to <changed>
+    And the trace prints no migrate
+    And stderr names "round <changed>: what it showed differed"
+
+    Examples:
+      | changed |
+      | 2       |
+      | 3       |
 
   Scenario: Trace beside a running host reads the rounds committed, and the host commits on
     Given a docks session

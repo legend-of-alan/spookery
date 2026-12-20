@@ -1,7 +1,7 @@
 //! An open pack: its root, world and defs, the verbs its clients queue and the journal line it has
 //! not committed yet. Committing rounds, speech and the digest are in its child modules, and opening
 //! one at the journal tip is in `startup`. It also writes `save.yaml`, the latest
-//! checkpoint and a migrate's line under the pack lock.
+//! checkpoint, the pack version and a migrate's line under the pack lock.
 
 pub(crate) mod commit;
 mod digest;
@@ -372,6 +372,14 @@ impl Session<()> {
     pub(crate) fn write_latest_checkpoint(&self, guard: &PackGuard) -> Result<(), Reason> {
         let write_guard = storage::lock::take_write(&self.root, guard)?;
         writer::write_latest_checkpoint(&self.root, self.world(), &write_guard)
+    }
+
+    /// Store the pack files as the version this session's world is at, unless it is stored already
+    /// or the files no longer hash to it, under the pack lock `guard` holds.
+    pub(crate) fn store_pack_version(&self, guard: &PackGuard) -> Result<(), Reason> {
+        let write_guard = storage::lock::take_write(&self.root, guard)?;
+        storage::pack_versions::store(&self.root, &self.world().pack_rev, &write_guard);
+        Ok(())
     }
 
     /// This session's instance, for migrate to change and commit.

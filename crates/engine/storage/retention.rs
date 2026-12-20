@@ -1,6 +1,6 @@
 //! Trim the journal to the rounds a host keeps: remove whole closed bundles, oldest first, make
 //! the checkpoint that ended the last one removed the base, and remove the checkpoint files older
-//! than it.
+//! than it and the pack versions neither the base nor a line past it names.
 
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
@@ -11,21 +11,22 @@ use crate::storage::bundle;
 use crate::storage::durability::{self, fsync_dir, write_atomic};
 use crate::storage::journal::line;
 use crate::storage::lock_guard::WriteGuard;
+use crate::storage::pack_versions;
 use crate::storage::save;
 use crate::Reason;
 
 /// Remove the closed bundles of the pack at `root` that the base already holds, then the oldest
 /// closed bundle while the ones left after it still hold at least `trim_after` rounds. The newest
 /// closed bundle always stays. The checkpoint that ended the last removed bundle becomes
-/// `journal/base.yaml` before any file is removed, and the checkpoint files older than the base
-/// go last, so a trim that stops partway leaves a pack that opens and verifies, and the next trim
-/// finishes it. A pack with no `journal/base.yaml`, closed bundles that do not follow on from the
-/// base, or a checkpoint file that does not hash to its checkpoint line stops the trim before the
-/// base changes.
+/// `journal/base.yaml` before any file is removed, and the checkpoint files older than the base and
+/// the pack versions neither the base nor a line past it names go last, so a trim that stops partway
+/// leaves a pack that opens and verifies, and the next trim finishes it. A pack with no
+/// `journal/base.yaml`, closed bundles that do not follow on from the base, or a checkpoint file
+/// that does not hash to its checkpoint line stops the trim before the base changes.
 pub(crate) fn trim(
     root: &Path,
     trim_after: NonZeroU64,
-    _write_guard: &WriteGuard,
+    write_guard: &WriteGuard,
 ) -> Result<(), Reason> {
     let base_bytes = save::file::read_bytes(&root.join(bundle::BASE_FILE))?;
     let base_rev = (save::parse_bytes(&base_bytes))
@@ -51,7 +52,9 @@ pub(crate) fn trim(
     remove_checkpoints_before(
         root,
         checkpoint.map_or(base_rev, |checkpoint| checkpoint.state_rev),
-    )
+    )?;
+    pack_versions::remove_unused(root, write_guard);
+    Ok(())
 }
 
 /// The closed bundles, oldest first, each with its path and its lines.

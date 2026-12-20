@@ -1,6 +1,9 @@
 //! Steps for `spook trace`: past rounds printed as text, one event on each line.
 
 use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
@@ -11,6 +14,8 @@ use crate::support::edit_save;
 use crate::World;
 
 use super::host;
+use super::pack_copy::replace_in_file;
+use super::retention::{build_version_dir, damage_stored_file};
 
 const EVENT_WORDS: [&str; 9] = [
     "round", "intent", "refusal", "effect", "dice", "step", "row", "entry", "note",
@@ -38,6 +43,23 @@ async fn the_operator_traces_round(world: &mut World, round_index: u64) {
     let pack = host::find_pack(world).to_path_buf();
     let round_text = round_index.to_string();
     host::run(world, &["trace", pack.to_str().unwrap(), &round_text]).await;
+}
+
+/// Runs `spook trace` with every variable the system finds its temporary folder by set to a folder
+/// that does not exist.
+#[when(expr = "the operator traces round {int} with no temporary folder")]
+fn the_operator_traces_with_no_temporary_folder(world: &mut World, round_index: u64) {
+    let pack = host::find_pack(world);
+    let missing_dir = pack.with_extension("no-temp");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
+    command.arg("trace").arg(pack).arg(round_index.to_string());
+    for name in ["TMP", "TEMP", "TMPDIR"] {
+        command.env(name, &missing_dir);
+    }
+    let output = command.output().unwrap();
+    world.exit_code = output.status.code();
+    world.stdout = String::from_utf8(output.stdout).unwrap();
+    world.stderr = String::from_utf8(output.stderr).unwrap();
 }
 
 /// Each journal line of the docks holds one round, so every line of a round carries its prefix.
@@ -116,6 +138,17 @@ fn the_event_words_of_round_are(world: &mut World, round_index: u64, words: Stri
     assert_eq!(traced.join(" "), words, "{}", world.stdout);
 }
 
+#[then(expr = "the trace prints no migrate")]
+fn the_trace_prints_no_migrate(world: &mut World) {
+    assert!(!world.stdout.contains(" pack_rev "), "{}", world.stdout);
+}
+
+#[then(expr = "no traced round prints a note")]
+fn no_traced_round_prints_a_note(world: &mut World) {
+    let is_note = |line: &str| split_prefix(line).2 == "note";
+    assert!(!world.stdout.lines().any(is_note), "{}", world.stdout);
+}
+
 /// The round, the `state_rev` and the event word a line of trace output starts with.
 fn split_prefix(line: &str) -> (u64, u64, &str) {
     let (prefix, rest) = line.split_once(' ').unwrap_or_else(|| panic!("{line}"));
@@ -128,4 +161,40 @@ fn split_prefix(line: &str) -> (u64, u64, &str) {
         state_rev_text.parse().unwrap(),
         event,
     )
+}
+
+#[when(expr = "a rule file changes what strike does")]
+fn a_rule_file_changes_what_strike_does(world: &mut World) {
+    let verbs_path = host::find_pack(world).join("rules/verbs.yaml");
+    replace_in_file(
+        &verbs_path,
+        "total: 1d20 + self.might",
+        "total: 2d20 + self.might",
+    );
+}
+
+/// Where a scenario keeps the version folder it takes out of the pack.
+fn build_aside_dir(pack: &Path) -> PathBuf {
+    pack.with_extension("version-aside")
+}
+
+/// The version folder of the `pack_rev` that `save.yaml` is at.
+fn read_save_version_dir(pack: &Path) -> PathBuf {
+    let save_text = fs::read_to_string(pack.join("state/save.yaml")).unwrap();
+    let save = spookery_engine::parse_save(&save_text).unwrap();
+    build_version_dir(pack, &save.pack_rev)
+}
+
+#[when(expr = "the stored pack version from before the migrate is removed")]
+fn the_stored_pack_version_is_removed(world: &mut World) {
+    let pack = host::find_pack(world);
+    fs::rename(read_save_version_dir(pack), build_aside_dir(pack)).unwrap();
+}
+
+#[when(expr = "the stored pack version from before the migrate is put back with a damaged file")]
+fn the_stored_pack_version_is_put_back_damaged(world: &mut World) {
+    let pack = host::find_pack(world);
+    let version_dir = read_save_version_dir(pack);
+    fs::rename(build_aside_dir(pack), &version_dir).unwrap();
+    damage_stored_file(pack, &version_dir, "cast/mira.md");
 }

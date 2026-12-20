@@ -224,12 +224,17 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
 /// The pack's `pack_rev`: a hash of the files `pack_files::read_all` reads. Any edit to a file that
 /// `run` reads moves it.
 pub fn hash(root: &Path) -> Result<String, Reason> {
+    Ok(hash_files(&pack_files::read_all(root)?))
+}
+
+/// The `pack_rev` of a pack that holds `files`, sorted by path as `pack_files::read_all` gives them.
+pub(crate) fn hash_files(files: &[(String, Vec<u8>)]) -> String {
     let mut preimage = Vec::new();
-    for (file, bytes) in pack_files::read_all(root)? {
+    for (file, bytes) in files {
         preimage.extend(file.as_bytes());
         preimage.push(0);
         preimage.extend((bytes.len() as u64).to_be_bytes());
         preimage.extend(bytes);
     }
-    Ok(compute_blake2s_tagged(&preimage))
+    compute_blake2s_tagged(&preimage)
 }

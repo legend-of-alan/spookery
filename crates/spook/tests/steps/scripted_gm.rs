@@ -31,8 +31,8 @@ pub struct ScriptedModel {
 #[derive(Default)]
 struct Script {
     replies: VecDeque<Result<String, CompletionError>>,
-    /// How many replies were ever scripted.
-    scripted: usize,
+    /// How many calls were made since the script ran out.
+    calls_past_script: usize,
     /// The reply once the script runs out, none for a reply with no calls.
     repeat: Option<String>,
     /// How many of the next calls wait `HOLD` before they answer.
@@ -53,7 +53,7 @@ impl ScriptedModel {
     fn push_reply(&self, reply: Result<String, CompletionError>) {
         let mut script = self.script.lock().unwrap();
         script.replies.push_back(reply);
-        script.scripted += 1;
+        script.calls_past_script = 0;
     }
 
     /// The calls every reply makes once the script runs out.
@@ -75,7 +75,7 @@ impl ScriptedModel {
     pub async fn wait_past_script(&self) -> Vec<Vec<model::Message>> {
         wait::until("a model call past the script", async || {
             let script = self.script.lock().unwrap();
-            if script.calls.len() > script.scripted {
+            if script.calls_past_script > 0 {
                 Ok(script.calls.clone())
             } else {
                 Err(script.calls.len())
@@ -93,6 +93,9 @@ impl Model for ScriptedModel {
         let (reply, paused) = {
             let mut script = self.script.lock().unwrap();
             script.calls.push(messages.to_vec());
+            if script.replies.is_empty() {
+                script.calls_past_script += 1;
+            }
             let paused = script.pause_count > 0;
             script.pause_count = script.pause_count.saturating_sub(1);
             let repeat = script

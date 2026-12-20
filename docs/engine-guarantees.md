@@ -104,7 +104,7 @@ Each journal line records the save rows its rounds changed, such as
 `meters.briar`, with `null` for a row they removed, or for a store of nested
 entries only the entries that changed, and each round's intents and a 16-hex
 hash of what it showed (its effects, refusals, dice and memories). `spook trace` rebuilds
-what the rounds since the last pack change showed by playing them again, with
+what past rounds showed by playing them again, with
 the rule behind each effect, which the hash leaves out. A row or a
 presence value the reader can work out from the line before is left out. A line holds
 `commit_every` rounds (1 when the pack omits it), and a session also commits
@@ -125,6 +125,15 @@ that round again, so not in a stretch the current pack no longer plays. An edit 
 `state_rev` and round whose check it breaks, and the bundle. A journal nobody
 edited passes verify. Verify leaves the pack
 unchanged, apart from an empty lock file, and a commit waits while it reads.
+
+The journal keeps each pack version it ran under in `state/pack_versions/`, with
+each distinct file content stored once, so `spook trace` plays each round under the
+files it ran under. A version is stored when a writer opens the pack and when migrate
+commits. A store that fails is logged and stops nothing, and the next open tries
+again. The manifest is written last, so a crash leaves a version whole or not stored.
+A version that is missing, or whose files do not hash to its `pack_rev`, counts as not
+stored, and its rounds print a note in place of what they showed. A trim removes each
+version that neither the base nor a line past it names.
 
 Verification also plays the rounds again under the pack files and compares
 the hash of what each round showed and each line's rows with the journal. That covers the
@@ -159,6 +168,7 @@ A pack author can edit any pack file while a save exists, and migrate fits that
 save to the new pack files. Migrate commits one line with the rows it changed
 and no rounds: the new `pack_rev`, each entity it despawns, each meter it adds
 or drops, each modifier it drops and each pending action whose rule is gone.
+Then it stores the new pack version.
 It prints `rounds A-B were not verified` for the rounds no verification can play
 again. Migrate may carry a hand edit of the latest checkpoint in `save.yaml`:
 the edit goes in the line as rows, and `save.yaml` goes back to the checkpoint.
