@@ -47,14 +47,15 @@ async fn the_operator_traces_round(world: &mut World, round_index: u64) {
 
 /// Runs `spook trace` with every variable the system finds its temporary folder by set to a folder
 /// that does not exist.
-#[when(expr = "the operator traces round {int} with no temporary folder")]
-fn the_operator_traces_with_no_temporary_folder(world: &mut World, round_index: u64) {
+#[when(expr = "the operator traces rounds {int} to {int} with no temporary folder")]
+fn the_operator_traces_with_no_temporary_folder(world: &mut World, from: u64, to: u64) {
     let pack = host::find_pack(world);
     let missing_dir = pack.with_extension("no-temp");
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
-    command.arg("trace").arg(pack).arg(round_index.to_string());
-    for name in ["TMP", "TEMP", "TMPDIR"] {
-        command.env(name, &missing_dir);
+    command.arg("trace").arg(pack);
+    command.args([from.to_string(), to.to_string()]);
+    for env_key in ["TMP", "TEMP", "TMPDIR"] {
+        command.env(env_key, &missing_dir);
     }
     let output = command.output().unwrap();
     world.exit_code = output.status.code();

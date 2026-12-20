@@ -29,14 +29,14 @@ Feature: spook trace prints past rounds as text, one event on each line
     Then the command exits 0
     And the trace holds rounds 3 to 3
 
-  Scenario: Trace prints the original effects and dice of rounds from before a hotfix, and of rounds whose pack files were edited and not migrated
+  Scenario: Trace needs no temporary folder to print the original effects and dice of rounds from before a hotfix, and of rounds whose pack files were edited and not migrated
     Given a docks session
     When Harbormouse plays "strike briar"
     And a rule file changes what strike does
     And the operator runs migrate
     And Harbormouse plays "strike briar"
     And the pack bytes are remembered
-    And the operator traces rounds 1 to 2
+    And the operator traces rounds 1 to 2 with no temporary folder
     Then the command exits 0
     And stderr shows "rounds 1-2 were traced"
     And the trace has these lines, each after its round's prefix
@@ -47,7 +47,7 @@ Feature: spook trace prints past rounds as text, one event on each line
       | 2     | dice    2d20 → 8, 2 = 10 + 30                          |
     And the pack bytes are unchanged
     When the pack file rules/verbs.yaml no longer loads
-    And the operator traces rounds 1 to 2
+    And the operator traces rounds 1 to 2 with no temporary folder
     Then the command exits 0
     And the trace has these lines, each after its round's prefix
       | round | start                         |
@@ -73,25 +73,6 @@ Feature: spook trace prints past rounds as text, one event on each line
     Then the command exits 0
     And the event words of round 1 are "round intent note row entry"
     And the event words of round 2 are "round intent effect step row entry"
-
-  Scenario: Trace plays the rounds before and after a hotfix again with no temporary folder
-    Given a docks session
-    When Harbormouse plays "strike briar"
-    And a rule file changes what strike does
-    And the operator runs migrate
-    And Harbormouse plays "strike briar"
-    And the operator traces round 1 with no temporary folder
-    Then the command exits 0
-    And the trace has these lines, each after its round's prefix
-      | round | start                     |
-      | 1     | dice    1d20 → 7 = 7 + 30 |
-    And no traced round prints a note
-    When the operator traces round 2 with no temporary folder
-    Then the command exits 0
-    And the trace has these lines, each after its round's prefix
-      | round | start                         |
-      | 2     | dice    2d20 → 8, 2 = 10 + 30 |
-    And no traced round prints a note
 
   Scenario: A round inside a journal line of several rounds prints the whole line, with its rows after its last round
     Given a docks session

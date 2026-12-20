@@ -27,7 +27,7 @@ pub(super) fn load_dir(
     diagnostics: &mut Diagnostics,
 ) -> (Vec<Rule>, BTreeMap<StoryId, pack_defs::story::Def>) {
     let mut files = Vec::new();
-    if reader.is_dir("story") && reader.collect("story", &mut files).is_err() {
+    if reader.is_dir("story") && reader.collect_files("story", &mut files).is_err() {
         diagnostics.push(pack_files::refuse_unreadable_dir("story"));
     }
     let mut rules = Vec::new();
@@ -65,9 +65,10 @@ pub(super) fn load_dir(
         let id: StoryId = yaml.id.clone().into();
         let entity_id = entity::Id::Story(id.clone());
         files_by_entity_id.insert(entity_id.clone(), file.clone());
-        let own = diagnostics.keep(meters::compile(&file_text, yaml.meters, Some(entity_id)));
-        if let (Some(meters), Some(own)) = (meters.as_deref_mut(), own) {
-            meters::add_own(meters, own, world_meters, &file_text, diagnostics);
+        let own_meters =
+            diagnostics.keep(meters::compile(&file_text, yaml.meters, Some(entity_id)));
+        if let (Some(meters), Some(own_meters)) = (meters.as_deref_mut(), own_meters) {
+            meters::add_own(meters, own_meters, world_meters, &file_text, diagnostics);
         }
         let name = yaml.name.unwrap_or_else(|| yaml.id.clone());
         stories.insert(

@@ -38,15 +38,16 @@ use refusal::{Diagnostics, FileText, Locator};
 /// meters; rule ids across files; lints across files, start fields among them; and
 /// `checkpoint_every` and `commit_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
-    load(&pack_files::Reader::Dir(root))
+    run_with(&pack_files::Reader::Dir(root))
 }
 
-/// `run` for a pack held in memory as `files`, each as `pack_files::read_all` gives it.
+/// `run` for a pack held in memory as `files`, each as `pack_files::read_all` gives it. A file is
+/// found only by its exact path, letter case included.
 pub(crate) fn run_files(files: &[(String, Vec<u8>)]) -> Result<PackDefs, Vec<Diagnostic>> {
-    load(&pack_files::Reader::Memory(files))
+    run_with(&pack_files::Reader::Memory(files))
 }
 
-fn load(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>> {
+fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     let mut places = BTreeMap::new();
     let mut cast = BTreeMap::new();
@@ -123,11 +124,11 @@ fn load(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>> {
         );
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    for (file, own) in place_meters {
+    for (file, own_meters) in place_meters {
         if let Some(meters) = meters.as_mut() {
             meters::add_own(
                 meters,
-                own,
+                own_meters,
                 None,
                 &FileText::without_text(&file),
                 &mut diagnostics,

@@ -175,10 +175,15 @@ fn run_stretches(stretches: Vec<VersionedStretch>) -> (RoundResults, Option<Dive
             }
             continue;
         };
-        let mut keep = |round: &line::Round| {
+        let mut keep_round = |round: &line::Round| {
             round_results.insert(round.round_index, Ok(round.clone()));
         };
-        let result = rounds::run_with(&stretch.lines, stretch.save, Arc::new(defs), &mut keep);
+        let result = rounds::run_with(
+            &stretch.lines,
+            stretch.save,
+            Arc::new(defs),
+            &mut keep_round,
+        );
         if let Err(divergence) = result {
             return (round_results, Some(divergence));
         }
