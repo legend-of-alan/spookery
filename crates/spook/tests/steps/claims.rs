@@ -487,8 +487,8 @@ async fn the_gm_reads_status(world: &mut World) {
         .to_string();
 }
 
-/// The last two statuses the GM read, which `last_reply` ends with. The reply to its claim by
-/// token is one.
+/// The last two statuses in `last_reply`. After a claim by token, the earlier one is that
+/// claim's reply.
 #[then(
     expr = "the earlier status holds the pack, and the later one differs only by leaving it out"
 )]

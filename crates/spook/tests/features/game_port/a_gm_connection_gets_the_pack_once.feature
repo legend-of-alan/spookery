@@ -1,6 +1,6 @@
 Feature: A GM connection gets the pack in its first status only
 
-  Scenario: A GM on /gm reads the pack in its first status and not in the next, and the same again from the reply to its claim by token
+  Scenario: A GM on /gm reads the pack in its first status only, and once more after it claims with its token
     Given a docks session with a GM on the game port, served in this process
     When the GM reads status
     And the GM reads status
