@@ -226,7 +226,7 @@ mod tests {
     use crate::protocol::HostMessage;
 
     const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"actors":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}}}"#;
-    const VIEW: &str = r#"{"kind":"view","viewer":"pc","position":{"place":"docks","name":"Docks"},"visible_actors":["pc"],"notes":[],"items":[],"habits":[]}"#;
+    const VIEW: &str = r#"{"kind":"actor_view","viewer":"pc","position":{"place":"docks","name":"Docks"},"visible_actors":["pc"],"notes":[],"items":[],"habits":[]}"#;
     const ROUND: &str = r#"{"kind":"round","round_index":1,"world_time":5}"#;
     const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
     const PLAYER_SAY: &str = r#"{"kind":"say","from":"player:pc","to":"session","text":"ok"}"#;
@@ -238,7 +238,7 @@ mod tests {
     /// Read as a read that never ends.
     const SILENT: &str = "silent";
 
-    const PERCEIVE: (&str, &str) = ("perceive", r#"{"as":"pc"}"#);
+    const PERCEIVE: (&str, &str) = ("perceive", r#"{"scope":{"actor":"pc"}}"#);
     const SAY: (&str, &str) = ("say", r#"{"to":"session","text":"ok"}"#);
 
     /// What the scripted host sends for one command: `payloads`, the last of them the reply, and

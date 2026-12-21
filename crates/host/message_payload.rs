@@ -63,7 +63,7 @@ fn list_rolls<'a>(
 }
 
 pub(super) fn build_view(view: &engine::View) -> HostPayload {
-    HostPayload::View(Box::new(protocol::View {
+    HostPayload::ActorView(Box::new(protocol::ActorView {
         viewer_id: view.viewer_id.to_string(),
         position: view.place.clone(),
         description: view.description.clone(),

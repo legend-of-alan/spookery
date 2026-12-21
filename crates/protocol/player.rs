@@ -1,18 +1,18 @@
-//! The view a player sees, also the GM's `perceive` reply.
+//! The view a player sees, also the reply to the GM's `perceive` of one actor.
 
 use serde::{Deserialize, Serialize};
 
-/// Sent from the host to a player client as the `view` payload and to a GM client as the
-/// `perceive` reply. Always written `protocol::View`: the engine's `View` is what the
-/// host renders this from.
+/// Sent from the host to a player client as the `actor_view` payload and to a GM client as the reply
+/// to a `perceive` of one actor. Always written `protocol::ActorView`: the engine's `View` is what
+/// the host renders this from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct View {
+pub struct ActorView {
     #[serde(rename = "viewer")]
     pub viewer_id: String,
     /// Where the viewer is, with the exits they see there. A walker's `position` is
     /// `path:<id>` and its name the path's.
-    pub position: PlaceView,
+    pub position: PlaceSummary,
     /// The prose of the viewer's place, from its place page.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -44,10 +44,10 @@ pub struct View {
     /// The places `position.exits` go to that the viewer's `map` knows, each with the exits the
     /// viewer saw there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub nearby: Vec<PlaceView>,
+    pub nearby: Vec<PlaceSummary>,
 }
 
-/// Part of a `View`, sent from the host to a player client. `path` is the path it walks, as
+/// Part of an `ActorView`, sent from the host to a player client. `path` is the path it walks, as
 /// a verb's `path` target, a `path_flag` change and a walker's `path:<id>` name it. `name` is
 /// what a player reads for the exit, such as `stairs` or `Docks Street`. `place` and
 /// `place_name` are where it goes.
@@ -64,7 +64,7 @@ pub struct ExitView {
     pub locked: bool,
 }
 
-/// Part of a `View`, sent from the host to a player client.
+/// Part of an `ActorView`, sent from the host to a player client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NoteView {
@@ -76,7 +76,7 @@ pub struct NoteView {
     pub text: String,
 }
 
-/// Part of a `View`, sent from the host to a player client.
+/// Part of an `ActorView` or a `PlaceView`, sent from the host to a client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ItemStack {
@@ -87,8 +87,8 @@ pub struct ItemStack {
     pub name: String,
 }
 
-/// Part of a `View`, sent from the host to a player client. `name` is the pack's name for the
-/// meter, left out when it gives none.
+/// Part of an `ActorView`, a `PlaceView` or a `WorldView`, sent from the host to a client.
+/// `name` is the pack's name for the meter, left out when it gives none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MeterView {
@@ -173,11 +173,11 @@ pub struct CommandView {
     pub scope_id: Option<String>,
 }
 
-/// Part of a `View`, as its `position` and each of `nearby`, and of a `map` reply, sent from the
+/// Part of an `ActorView`, as its `position` and each of `nearby`, and of a `map` reply, sent from the
 /// host to a client: its id, its name and the exits the viewer may see there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct PlaceView {
+pub struct PlaceSummary {
     #[serde(rename = "place")]
     pub place_id: String,
     pub name: String,
@@ -196,16 +196,16 @@ mod tests {
 
     #[test]
     fn a_view_ignores_unknown_fields() {
-        let json = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
+        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
         assert!(matches!(
             serde_json::from_str(json),
-            Ok(HostPayload::View(_))
+            Ok(HostPayload::ActorView(_))
         ));
     }
 
     #[test]
     fn a_view_keeps_the_scene_after_the_position() {
-        let json = r#"{"kind":"view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
         let view: HostPayload = serde_json::from_str(json).unwrap();
         assert_eq!(serde_json::to_string(&view).unwrap(), json);
     }

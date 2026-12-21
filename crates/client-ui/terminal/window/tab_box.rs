@@ -55,7 +55,7 @@ impl TabBox {
     /// How many rows the Stats tab needs: one per meter, then `The world` and one per world
     /// meter. Every tab gets this many in the compact layout, so switching tabs keeps the box's
     /// size. `None` while the box is hidden.
-    pub(super) fn count_content_rows(&self, view: Option<&protocol::View>) -> Option<u16> {
+    pub(super) fn count_content_rows(&self, view: Option<&protocol::ActorView>) -> Option<u16> {
         self.open_tab?;
         let rows = view.map_or(0, |view| {
             let world_rows = match view.world_meters.len() {
@@ -73,7 +73,7 @@ impl TabBox {
         &self,
         frame: &mut Frame,
         area: Rect,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
         palette: Palette,
     ) {
         let Some(open_tab) = self.open_tab else {
@@ -108,7 +108,7 @@ impl TabBox {
 }
 
 /// Each meter's gauge, then `The world` and the world's meters.
-fn draw_meters(frame: &mut Frame, area: Rect, view: &protocol::View, palette: Palette) {
+fn draw_meters(frame: &mut Frame, area: Rect, view: &protocol::ActorView, palette: Palette) {
     let label_width = (view.meters.iter().chain(&view.world_meters))
         .map(|meter| text::render_meter(meter).chars().count())
         .max()
@@ -159,7 +159,7 @@ fn render_meter_gauge(
 }
 
 /// Each item the PC carries, the wielded one in gold.
-fn draw_carried_items(frame: &mut Frame, area: Rect, view: &protocol::View, palette: Palette) {
+fn draw_carried_items(frame: &mut Frame, area: Rect, view: &protocol::ActorView, palette: Palette) {
     let mut item_list_items: Vec<ListItem> = (view.items_carried.iter())
         .map(|item| {
             let is_wielded = view.wielded_item_id.as_ref() == Some(&item.id);
@@ -175,7 +175,7 @@ fn draw_carried_items(frame: &mut Frame, area: Rect, view: &protocol::View, pale
 }
 
 /// The PC's notes, worded as the line client words them.
-fn draw_notes(frame: &mut Frame, area: Rect, view: &protocol::View, palette: Palette) {
+fn draw_notes(frame: &mut Frame, area: Rect, view: &protocol::ActorView, palette: Palette) {
     let paragraph = match text::render_notes(&view.notes) {
         Some(section) => Paragraph::new(section).style(palette.style(PARCHMENT)),
         None => Paragraph::new(palette.span("Nothing yet", ASH)),

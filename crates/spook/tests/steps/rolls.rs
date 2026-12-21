@@ -216,7 +216,8 @@ async fn the_gm_sees_miras_failed_notice(world: &mut World) {
 
 #[then(expr = "the player sees no attempt outcome message")]
 async fn the_player_sees_no_attempt_outcome_message(world: &mut World) {
-    let added = host::wait_player_from(world, world.player_text_offset, "\"kind\":\"view\"").await;
+    let added =
+        host::wait_player_from(world, world.player_text_offset, "\"kind\":\"actor_view\"").await;
     assert!(!added.contains("\"kind\":\"attempt_outcome\""), "{added}");
 }
 

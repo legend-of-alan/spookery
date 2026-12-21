@@ -318,7 +318,7 @@ async fn the_player_view_lists_the_door_message(world: &mut World) {
     assert!(!view.to_string().contains("effect location"), "{view}");
 }
 
-/// The `view` payload the host sends when `actor` is claimed on a host running this pack.
+/// The `actor_view` payload the host sends when `actor` is claimed on a host running this pack.
 async fn read_player_view(world: &mut World, actor: &str) -> serde_json::Value {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
@@ -328,7 +328,7 @@ async fn read_player_view(world: &mut World, actor: &str) -> serde_json::Value {
     text.lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .map(|message| message["payload"].clone())
-        .find(|payload| payload["kind"] == "view")
+        .find(|payload| payload["kind"] == "actor_view")
         .unwrap_or_else(|| panic!("no view message\n{text}"))
 }
 

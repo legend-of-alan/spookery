@@ -1,11 +1,11 @@
-//! The GM's command arguments, the payloads of its `status` and `committed` replies, and the
-//! result `/mcp` answers a tool call with.
+//! The GM's command arguments, the payloads of its `perceive`, `status` and `committed` replies,
+//! and the result `/mcp` answers a tool call with.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{HostMessage, Outcome, Refusal};
+use crate::{HostMessage, ItemStack, MeterView, Outcome, Refusal};
 
 /// Deserialize a tool's arguments. `None` is `{}`; the argument types decide what is required.
 pub fn parse_args<T: DeserializeOwned>(
@@ -19,11 +19,82 @@ pub fn parse_args<T: DeserializeOwned>(
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct PerceiveArgs {
-    /// The actor whose view the GM reads. The schema requires it, and the host refuses a call
-    /// without it as `UNSCOPED_PERCEIVE`.
+    /// What the GM reads. The schema requires it, and the host refuses a call without it as
+    /// `UNSCOPED_PERCEIVE`.
     #[cfg_attr(feature = "schema", schemars(required))]
-    #[serde(rename = "as", skip_serializing_if = "Option::is_none")]
-    pub viewer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<PerceiveScope>,
+}
+
+/// What a `perceive` reads: the whole world, one place, or what one actor sees. On the wire it
+/// is `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(inline))]
+#[serde(rename_all = "lowercase")]
+pub enum PerceiveScope {
+    World,
+    Place(String),
+    Actor(String),
+}
+
+/// The payload of the reply to a `perceive` of one place, sent from the host to a GM client: the
+/// place as it is, whatever the actors there can see.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PlaceView {
+    #[serde(rename = "place")]
+    pub place_id: String,
+    pub name: String,
+    /// The prose of the place, from its place page.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Every exit that exists, even one not yet revealed to any actor.
+    pub exits: Vec<ExitSummary>,
+    /// The actors in the place, in id order.
+    #[serde(rename = "actors")]
+    pub actor_ids: Vec<String>,
+    /// The name of each of `actors`, in the same order.
+    pub actor_names: Vec<String>,
+    /// The items lying in the place.
+    pub items: Vec<ItemStack>,
+    /// The place's own meters, without hidden ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meters: Vec<MeterView>,
+}
+
+/// The payload of the reply to a `perceive` of the whole world, sent from the host to a GM
+/// client: the world's meters, without hidden ones, and every place that exists, in id order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WorldView {
+    pub world_meters: Vec<MeterView>,
+    pub places: Vec<WorldPlaceSummary>,
+}
+
+/// A place and every exit that exists there, in `WorldView`, sent from the host to a GM
+/// client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct WorldPlaceSummary {
+    pub id: String,
+    pub name: String,
+    pub exits: Vec<ExitSummary>,
+}
+
+/// An exit without its ticks, which are read for the actor who walks it, in `PlaceView` and
+/// `WorldPlaceSummary`, sent from the host to a GM client. Its fields mean what they do in an
+/// `ExitView`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ExitSummary {
+    #[serde(rename = "path")]
+    pub path_id: String,
+    pub name: String,
+    #[serde(rename = "place")]
+    pub place_id: String,
+    pub place_name: String,
+    pub locked: bool,
 }
 
 /// The GM's `commit` command arguments, sent from a GM client to the host.
@@ -284,11 +355,12 @@ mod tests {
     #[test]
     fn missing_arguments_are_an_empty_object() {
         let args = |raw: &str| serde_json::from_str::<Map<String, Value>>(raw).unwrap();
-        let read = parse_args::<PerceiveArgs>(Some(&args(r#"{"as":"rowan"}"#)));
-        assert_eq!(read.unwrap().viewer_id.as_deref(), Some("rowan"));
-        assert!(
-            parse_args::<PerceiveArgs>(Some(&args(r#"{"as":"rowan","focus":"place"}"#))).is_err()
-        );
+        let read = parse_args::<PerceiveArgs>(Some(&args(r#"{"scope":{"actor":"rowan"}}"#)));
+        let scope = PerceiveScope::Actor("rowan".into());
+        assert_eq!(read.unwrap().scope, Some(scope));
+        assert_eq!(parse_args::<PerceiveArgs>(None).unwrap().scope, None);
+        let extra = args(r#"{"scope":"world","focus":"place"}"#);
+        assert!(parse_args::<PerceiveArgs>(Some(&extra)).is_err());
         assert!(parse_args::<CommitArgs>(None).is_err());
         assert!(parse_args::<SayArgs>(None).is_err());
     }

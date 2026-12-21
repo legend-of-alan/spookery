@@ -59,7 +59,7 @@ impl Window {
     pub(crate) fn show(
         &mut self,
         message: &HostMessage,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
     ) -> Result<(), Error> {
         self.screen.show(message);
         self.draw(view)
@@ -69,7 +69,7 @@ impl Window {
     /// or `help` for F1. `None` when they quit with Ctrl+C.
     pub(crate) async fn next_line(
         &mut self,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
         commands: &[String],
     ) -> Result<Option<String>, Error> {
         self.draw(view)?;
@@ -88,7 +88,7 @@ impl Window {
         Ok(None)
     }
 
-    fn draw(&mut self, view: Option<&protocol::View>) -> Result<(), Error> {
+    fn draw(&mut self, view: Option<&protocol::ActorView>) -> Result<(), Error> {
         let screen = &mut self.screen;
         self.terminal
             .draw(|frame| screen.draw(frame, view))
@@ -216,7 +216,7 @@ impl Screen {
                 let divider = Line::styled(divider, palette.style(MULBERRY));
                 self.transcript.push_round_divider(divider);
             }
-            HostPayload::View(view) => self.push_place(view),
+            HostPayload::ActorView(view) => self.push_place(view),
             HostPayload::Say(_) if answers_own_command => {}
             HostPayload::Say(speech) => {
                 let line = self.render_speech(speech);
@@ -248,12 +248,14 @@ impl Screen {
             HostPayload::Released
             | HostPayload::Presence { .. }
             | HostPayload::Committed(_)
-            | HostPayload::Status(_) => {}
+            | HostPayload::Status(_)
+            | HostPayload::PlaceView(_)
+            | HostPayload::WorldView(_) => {}
         }
     }
 
     /// The place's name and prose, shown on reaching a new place and in reply to this player's `look`.
-    fn push_place(&mut self, view: &protocol::View) {
+    fn push_place(&mut self, view: &protocol::ActorView) {
         let palette = self.palette;
         if !view.position.name.is_empty() {
             let name = palette.span(view.position.name.clone(), GOLD);
@@ -322,11 +324,11 @@ impl Screen {
     }
 
     /// Where each part of the screen goes in `area` with the tab box as it stands.
-    fn build_areas(&self, area: Rect, view: Option<&protocol::View>) -> ScreenAreas {
+    fn build_areas(&self, area: Rect, view: Option<&protocol::ActorView>) -> ScreenAreas {
         ScreenAreas::new(area, self.tab_box.count_content_rows(view))
     }
 
-    fn draw(&mut self, frame: &mut Frame, view: Option<&protocol::View>) {
+    fn draw(&mut self, frame: &mut Frame, view: Option<&protocol::ActorView>) {
         let palette = self.palette;
         let area = frame.area();
         frame.render_widget(
@@ -377,7 +379,7 @@ impl Screen {
     }
 
     /// SPOOKERY in its gradient, then the PC's name from `view`, the last round and the tick.
-    fn draw_title(&self, frame: &mut Frame, area: Rect, view: Option<&protocol::View>) {
+    fn draw_title(&self, frame: &mut Frame, area: Rect, view: Option<&protocol::ActorView>) {
         let palette = self.palette;
         let dusk = palette.color(DUSK);
         let mut letter_spans: Vec<Span> = vec![Span::raw(" ")];
@@ -498,7 +500,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v15.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v16.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)
@@ -513,7 +515,7 @@ mod tests {
     /// Replays Rowan's side of the recorded docks session: shows each message Rowan got, picks
     /// Rowan at the picker, types each command Rowan sent, and stops before the first command
     /// named `stop`. Returns the latest view and the hello command list.
-    fn replay_until(screen: &mut Screen, stop: &str) -> (Option<protocol::View>, Vec<String>) {
+    fn replay_until(screen: &mut Screen, stop: &str) -> (Option<protocol::ActorView>, Vec<String>) {
         let mut view = None;
         let mut commands = Vec::new();
         for row in RECORDING.lines() {
@@ -540,7 +542,7 @@ mod tests {
             {
                 commands = listed.clone();
             }
-            if let HostPayload::View(new_view) = &message.payload {
+            if let HostPayload::ActorView(new_view) = &message.payload {
                 view = Some((**new_view).clone());
             }
             screen.show(&message);
@@ -558,7 +560,7 @@ mod tests {
     /// The screen's text at `width` by `height`, one row per line.
     fn render_screen_text(
         screen: &mut Screen,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
         width: u16,
         height: u16,
     ) -> String {
@@ -569,7 +571,7 @@ mod tests {
     /// The screen's text at 80 by 24 inside the one part `pick_rect` takes from its areas.
     fn render_region_text(
         screen: &mut Screen,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
         pick_rect: fn(&ScreenAreas) -> Option<Rect>,
     ) -> String {
         let buffer = draw(screen, view, 80, 24);
@@ -577,7 +579,12 @@ mod tests {
         read_text_inside(&buffer, rect)
     }
 
-    fn draw(screen: &mut Screen, view: Option<&protocol::View>, width: u16, height: u16) -> Buffer {
+    fn draw(
+        screen: &mut Screen,
+        view: Option<&protocol::ActorView>,
+        width: u16,
+        height: u16,
+    ) -> Buffer {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| screen.draw(frame, view)).unwrap();
         terminal.backend().buffer().clone()
@@ -603,14 +610,14 @@ mod tests {
         });
     }
 
-    fn assert_screen(name: &str, screen: &mut Screen, view: Option<&protocol::View>) {
+    fn assert_screen(name: &str, screen: &mut Screen, view: Option<&protocol::ActorView>) {
         assert_screen_at(name, screen, view, 80, 24);
     }
 
     fn assert_screen_at(
         name: &str,
         screen: &mut Screen,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
         width: u16,
         height: u16,
     ) {
@@ -622,7 +629,7 @@ mod tests {
     fn assert_region(
         name: &str,
         screen: &mut Screen,
-        view: &protocol::View,
+        view: &protocol::ActorView,
         pick_rect: fn(&ScreenAreas) -> Option<Rect>,
     ) {
         assert_snapshot(name, &render_region_text(screen, Some(view), pick_rect));
@@ -637,7 +644,7 @@ mod tests {
 
     /// Sets `view.nearby` to the places of `MAP_REPLY`, as the host sends them once Rowan has
     /// seen them.
-    fn set_nearby_from_map_reply(view: &mut protocol::View) {
+    fn set_nearby_from_map_reply(view: &mut protocol::ActorView) {
         let reply: HostMessage = serde_json::from_str(MAP_REPLY).unwrap();
         let HostPayload::Map { places } = reply.payload else {
             panic!("MAP_REPLY is not a map");
@@ -648,7 +655,7 @@ mod tests {
     /// Rowan's recorded session up to `release`, and Rowan's last view there as this build sends
     /// it: carrying and wielding a tin of lamp oil, with Hp named Health and one world meter,
     /// since no docks item is a weapon and docks has no world meter.
-    fn claim_rowan_carrying_oil(screen: &mut Screen) -> (protocol::View, Vec<String>) {
+    fn claim_rowan_carrying_oil(screen: &mut Screen) -> (protocol::ActorView, Vec<String>) {
         let (view, commands) = replay_until(screen, "release");
         let mut view = view.unwrap();
         let lamp_oil = protocol::ItemStack {

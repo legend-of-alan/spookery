@@ -19,7 +19,7 @@ use crate::rules::effect::{self, Effect};
 use crate::rules::gate;
 use crate::rules::view::text;
 use crate::Reason;
-use spookery_protocol::ExitView;
+use spookery_protocol::{ExitSummary, ExitView};
 
 /// The exit this rule travels by: the one its first `move via` that is not a teleport
 /// names, in a nested attempt too. `None` when the rule does not travel.
@@ -188,12 +188,41 @@ pub(crate) fn build_exit_view(
     );
     let presence = Presence::default();
     let context = Context::new(defs, world, &presence, &travel_intent);
+    let ExitSummary {
+        path_id,
+        name,
+        place_id,
+        place_name,
+        locked,
+    } = build_exit_summary(defs, world, exit);
     ExitView {
+        path_id,
+        name,
+        place_id,
+        place_name,
+        ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
+        locked,
+    }
+}
+
+/// Every exit of `place_id` that exists, revealed to anyone or not, for the GM.
+pub(crate) fn list_exit_summaries(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    place_id: &str,
+) -> Vec<ExitSummary> {
+    exit::list_existing(defs, world.reader(), place_id)
+        .map(|exit| build_exit_summary(defs, world, exit))
+        .collect()
+}
+
+/// `exit` as it is now, without its ticks: where it goes and whether it is locked.
+fn build_exit_summary(defs: &PackDefs, world: &ecs::World<Save>, exit: Exit<'_>) -> ExitSummary {
+    ExitSummary {
         path_id: exit.path_def.id.to_string(),
         name: exit.get_name(defs).to_string(),
         place_id: exit.to_place_id().to_string(),
         place_name: text::get_place_name(defs, exit.to_place_id().as_str()).unwrap_or_default(),
-        ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
         locked: is_locked(world, exit.path_def),
     }
 }

@@ -15,7 +15,7 @@ use crate::text;
 pub(super) fn draw(
     frame: &mut Frame,
     area: Rect,
-    view: Option<&protocol::View>,
+    view: Option<&protocol::ActorView>,
     is_tab_box_hidden: bool,
     palette: Palette,
 ) {
@@ -90,7 +90,7 @@ pub(super) fn draw(
 /// `Docks Street → Gate Yard`: a place an exit leads to, then where its exits go from there as
 /// the map last saw them, leaving out the way back to `here_place_id`.
 fn render_nearby_place(
-    place: &protocol::PlaceView,
+    place: &protocol::PlaceSummary,
     here_place_id: &str,
     palette: Palette,
 ) -> Line<'static> {

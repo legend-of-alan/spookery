@@ -1,7 +1,14 @@
-//! Readable text for the GM: its payloads, the status reply and the commit reply.
+//! Readable text for the GM: its payloads, the status reply, one place or the whole world as
+//! `perceive` shows them, and the commit reply.
 
-use super::{humanize, render_speaker_name, render_view};
-use crate::protocol::{CommitPayload, HostPayload, HostStatus, RefusedVerb, Roll, ShowEffect};
+use super::{
+    humanize, render_exit_section, render_item, render_meter_section, render_section,
+    render_speaker_name, render_view,
+};
+use crate::protocol::{
+    CommitPayload, ExitSummary, HostPayload, HostStatus, PlaceView, RefusedVerb, Roll, ShowEffect,
+    WorldView,
+};
 
 /// The line `spook gm` prints before the messages it missed when older ones were dropped.
 pub const MISSED_MESSAGES_DROPPED: &str = "Older missed messages were dropped.";
@@ -40,6 +47,48 @@ pub fn render_status(status: &HostStatus) -> String {
     }
     let names: Vec<String> = status.waiting_on.iter().map(|id| humanize(id)).collect();
     format!("{claimed}\n{queued}\nWaiting on: {}", names.join(", "))
+}
+
+/// The place's name and prose, who and what is there, its meters and its exits.
+fn render_place_view(view: &PlaceView) -> String {
+    let mut sections = vec![view.name.clone()];
+    if !view.description.is_empty() {
+        sections.push(view.description.clone());
+    }
+    if !view.actor_names.is_empty() {
+        sections.push(format!("Here: {}", view.actor_names.join(", ")));
+    }
+    let item_lines = view.items.iter().map(render_item).collect();
+    sections.extend(render_section("Items here:", item_lines));
+    sections.extend(render_meter_section("Meters:", &view.meters));
+    let exit_lines = view.exits.iter().map(render_exit_summary).collect();
+    sections.push(render_exit_section(exit_lines));
+    sections.join("\n\n")
+}
+
+/// The world's meters, then each place with its exits under it.
+fn render_world_view(view: &WorldView) -> String {
+    let mut sections = Vec::from_iter(render_meter_section("The world:", &view.world_meters));
+    for place in &view.places {
+        let mut lines = vec![place.name.clone()];
+        let exit_lines = place.exits.iter().map(render_exit_summary);
+        lines.extend(exit_lines.map(|line| format!("  {line}")));
+        sections.push(lines.join("\n"));
+    }
+    sections.join("\n\n")
+}
+
+/// `stairs to Mira's Rooms (locked)`, or `Docks Street` for an exit named by where it goes.
+fn render_exit_summary(exit: &ExitSummary) -> String {
+    let (name, place_name) = (&exit.name, &exit.place_name);
+    let mut line = name.clone();
+    if name != place_name {
+        line.push_str(&format!(" to {place_name}"));
+    }
+    if exit.locked {
+        line.push_str(" (locked)");
+    }
+    line
 }
 
 /// What a commit changed, then each roll and dice line, each text it showed and each verb it
@@ -92,7 +141,9 @@ pub fn render(payload: &HostPayload) -> String {
             format!("{} queued: {verb_id}", humanize(actor_id))
         }
         HostPayload::Status(status) => render_status(status),
-        HostPayload::View(view) => render_view(view),
+        HostPayload::ActorView(view) => render_view(view),
+        HostPayload::PlaceView(view) => render_place_view(view),
+        HostPayload::WorldView(view) => render_world_view(view),
         HostPayload::Committed(commit) => render_commit(commit),
         HostPayload::Hello { .. }
         | HostPayload::Claimed { .. }

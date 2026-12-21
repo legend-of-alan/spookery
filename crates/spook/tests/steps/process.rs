@@ -15,7 +15,7 @@ pub(crate) async fn play_as_pc(world: &mut World, actor_id: &str, flags: &[&str]
     let addr = host::read_game_addr(world);
     world.play = Some(spawn_play(&addr, actor_id, flags));
     let first_view = if flags.contains(&"--raw") {
-        "\"kind\":\"view\""
+        "\"kind\":\"actor_view\""
     } else {
         "You are in"
     };

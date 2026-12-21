@@ -1,7 +1,8 @@
 //! The GM's tools: what the model may call, how the agent answers each call, and the result
 //! the model reads back.
 
-use std::collections::BTreeMap;
+mod perceive;
+
 use std::sync::LazyLock;
 
 use serde::Serialize;
@@ -9,13 +10,9 @@ use serde_json::{json, Value};
 
 use crate::observation;
 use crate::protocol::{
-    self, Audience, ExitView, HostPayload, ItemStack, MeterView, NoteView, PackSummary, Reason,
-    Refusal, Speaker, Speech, CLIENT_SCHEMA,
+    Audience, HostPayload, PackSummary, Reason, Refusal, Speaker, Speech, CLIENT_SCHEMA,
 };
 use crate::{Agent, Connection, Model, ToolCall};
-
-/// How much of a place's or a cast member's prose a perceive result keeps, in characters.
-const PERCEIVE_BODY_CHARS: usize = 800;
 
 /// The ids of the tools that each send the host command of the same id.
 const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
@@ -37,22 +34,22 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
         .retain(|key, _| QUEUE_ARG_KEYS.contains(&key.as_str()));
     let [perceive, say, queue] = HOST_COMMAND_IDS;
     json!([
-        function(
+        build_function(
             perceive,
-            "See what one actor sees now. `as` is the actor's id. The result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
+            "See what one actor sees, or one place, or the whole world, as it is now. `scope` is `{\"actor\": id}`, `{\"place\": id}` or `world`. An actor's result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. A place's result holds its `place`, the `actors` there, `place_items`, `place_body` and `cast`, its `meters` when it has any, and every exit in `exits`, even one not yet revealed to any actor. The world's result has the `kind` `world_view`, the `world_meters`, and `places`, each with its `id`, `name` and every exit in `exits`. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
             args("PerceiveArgs"),
         ),
-        function(
+        build_function(
             say,
             "Speak to everyone (`to` is `session`), to everyone in one place (`{\"place\": id}`), or to one actor (`{\"actor\": id}`). `as` is an NPC's id to speak as that NPC; without `to`, that NPC's place hears it. No game time passes. The result's `kind` is `say`, with `from`, `to`, the `recipients` who heard it and the `text`.",
             args("SayArgs"),
         ),
-        function(
+        build_function(
             queue,
             "Queue a verb from the menu for an actor, aimed at `target` when the verb needs one. The result's `kind` is `queued`, with the `actor` and `verb` queued and the `target` when there is one, or `refused`.",
             &queue_args,
         ),
-        function(
+        build_function(
             END_TURN,
             "Commit the queued verbs now as one round, even while `waiting_on` names a player: the engine runs every one. The result's `kind` is `committed`. `changed_keys` names what changed in the state, except the act counts. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`, and `dice` shows the faces. `show_effects` are the texts rules showed players, each with its `text` and `recipients`. `refused` lists the verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice`, `show_effects` and `refused` are left out when empty.",
             &json!({ "type": "object", "properties": {}, "additionalProperties": false }),
@@ -62,7 +59,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
 
 /// One chat-completions tool: a function the model may call by `tool_id`, with JSON Schema
 /// `parameters`.
-pub fn function(tool_id: &str, description: &str, parameters: &Value) -> Value {
+pub fn build_function(tool_id: &str, description: &str, parameters: &Value) -> Value {
     json!({
         "type": "function",
         "function": { "name": tool_id, "description": description, "parameters": parameters }
@@ -90,11 +87,13 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
     Ok(emit_result(&agent.state().pack, payload))
 }
 
-/// One reply as the model reads it in a tool result: a view as `perceive` shows it, the kept
-/// fields of a `say`, `queued` or `committed` reply, a refusal, and any other reply as sent.
+/// One reply as the model reads it in a tool result: an actor's view or a place as `perceive`
+/// shows it, the kept fields of a `say`, `queued` or `committed` reply, a refusal, and any other
+/// reply, such as the world view, as sent.
 pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
-        HostPayload::View(view) => return emit_json(&Perceive::new(pack, *view)),
+        HostPayload::ActorView(view) => return emit_json(&perceive::ActorReply::new(pack, *view)),
+        HostPayload::PlaceView(view) => return emit_json(&perceive::PlaceReply::new(pack, view)),
         HostPayload::Say(speech) => Reply::Say(Say::from(speech)),
         HostPayload::Queued {
             actor_id,
@@ -143,135 +142,6 @@ impl From<Speech> for Say {
             to: speech.to,
             recipient_ids: speech.recipient_ids,
             text: speech.text,
-        }
-    }
-}
-
-/// A view as `perceive` shows it to the model: who and what is here, the exits, what the
-/// viewer carries and wields, what keeps it busy, an NPC's notes (a player's view has none),
-/// and the prose of the place and of the viewer and everyone it sees, each cut at the
-/// perceive budget.
-#[derive(Serialize)]
-struct Perceive {
-    #[serde(rename = "viewer")]
-    viewer_id: String,
-    #[serde(rename = "place")]
-    place_id: String,
-    visible_actors: Vec<String>,
-    exits: Vec<Exit>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    notes: Option<Vec<Note>>,
-    meters: Vec<MeterView>,
-    place_items: Vec<ItemStack>,
-    items_carried: Vec<ItemStack>,
-    #[serde(rename = "wielded_item", skip_serializing_if = "Option::is_none")]
-    wielded_item_id: Option<String>,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    busy: String,
-    habits: Vec<String>,
-    place_body: String,
-    cast: BTreeMap<String, String>,
-}
-
-impl Perceive {
-    /// `view` with the prose `pack` holds for its place and for the actors in it.
-    fn new(pack: &PackSummary, view: protocol::View) -> Self {
-        let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
-        let cast = std::iter::once(&view.viewer_id)
-            .chain(&view.visible_actors)
-            .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
-            .collect();
-        let is_npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
-        let notes = view.notes.into_iter().map(Note::from).collect();
-        Self {
-            place_body: (pack.places.get(&view.position.place_id))
-                .map(cut)
-                .unwrap_or_default(),
-            viewer_id: view.viewer_id,
-            place_id: view.position.place_id,
-            visible_actors: view.visible_actors,
-            exits: view.position.exits.into_iter().map(Exit::from).collect(),
-            notes: is_npc.then_some(notes),
-            meters: view.meters,
-            place_items: view.items,
-            items_carried: view.items_carried,
-            wielded_item_id: view.wielded_item_id,
-            busy: view.busy,
-            habits: view.habits,
-            cast,
-        }
-    }
-}
-
-/// One exit from the viewer's place in a perceive result: the path `travel` takes, its name,
-/// where it goes, and whether it is locked.
-#[derive(Serialize)]
-struct Exit {
-    #[serde(rename = "path")]
-    path_id: String,
-    name: String,
-    #[serde(rename = "place")]
-    place_id: String,
-    place_name: String,
-    locked: bool,
-}
-
-impl From<ExitView> for Exit {
-    fn from(exit: ExitView) -> Self {
-        Self {
-            path_id: exit.path_id,
-            name: exit.name,
-            place_id: exit.place_id,
-            place_name: exit.place_name,
-            locked: exit.locked,
-        }
-    }
-}
-
-/// One note the viewer reads in a perceive result: who it is for, where it lies when it lies
-/// in a place, and its text.
-#[derive(Serialize)]
-struct Note {
-    #[serde(rename = "to")]
-    to_ids: Vec<String>,
-    #[serde(rename = "place", skip_serializing_if = "Option::is_none")]
-    place_id: Option<String>,
-    text: String,
-}
-
-impl From<NoteView> for Note {
-    fn from(note: NoteView) -> Self {
-        Self {
-            to_ids: note.to_ids,
-            place_id: note.place_id,
-            text: note.text,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn a_long_body_is_cut_at_the_budget() {
-        let budget = PERCEIVE_BODY_CHARS;
-        let pack = PackSummary {
-            places: BTreeMap::from([("docks_shop".into(), "Y".repeat(budget + 1))]),
-            cast: BTreeMap::from([("aldric".into(), "Z".repeat(budget + 1))]),
-            ..PackSummary::default()
-        };
-        let view = serde_json::from_value(json!({
-            "viewer": "mira", "position": {"place": "docks_shop", "name": "Docks Shop"}, "visible_actors": ["aldric", "mira"],
-            "notes": [], "items": [], "habits": []
-        }))
-        .unwrap();
-        let seen = emit_result(&pack, HostPayload::View(Box::new(view)));
-        for letter in ["Z", "Y"] {
-            assert!(seen.contains(&letter.repeat(budget)), "{seen}");
-            assert!(!seen.contains(&letter.repeat(budget + 1)), "{seen}");
         }
     }
 }

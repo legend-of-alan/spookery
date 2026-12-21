@@ -51,7 +51,7 @@ pub async fn run(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason
         let unsent = tokio::select! {
             message = connection.recv() => match message {
                 Some(Ok(message)) => {
-                    if let HostPayload::View(new_view) = &message.payload {
+                    if let HostPayload::ActorView(new_view) = &message.payload {
                         view = (**new_view).clone();
                     }
                     terminal.show(&message, Some(&view))?;
@@ -107,7 +107,7 @@ pub async fn run(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason
 async fn reconnect(
     addr: SocketAddr,
     connection: &mut ws::Connection,
-    view: &mut protocol::View,
+    view: &mut protocol::ActorView,
     claim_token: &mut String,
     terminal: &mut Terminal,
 ) -> Result<bool, Error> {
@@ -133,8 +133,8 @@ async fn claim_pc(
     connection: &mut ws::Connection,
     args: Value,
     terminal: &mut Terminal,
-    mut view: Option<protocol::View>,
-) -> Result<(protocol::View, String), Error> {
+    mut view: Option<protocol::ActorView>,
+) -> Result<(protocol::ActorView, String), Error> {
     let claiming = async {
         let request_id = connection.send("claim", args).await?;
         let mut claim_token = String::new();
@@ -158,14 +158,14 @@ async fn claim_pc(
             };
             let messages = std::iter::once(&host_message).chain(missed_messages);
             for message in messages {
-                if let HostPayload::View(new_view) = &message.payload {
+                if let HostPayload::ActorView(new_view) = &message.payload {
                     view = Some((**new_view).clone());
                 }
                 terminal.show(message, view.as_ref())?;
             }
             match host_message.payload {
                 HostPayload::Claimed { token, .. } => claim_token = token,
-                HostPayload::View(new_view) => return Ok((*new_view, claim_token)),
+                HostPayload::ActorView(new_view) => return Ok((*new_view, claim_token)),
                 _ => {}
             }
         }
@@ -180,7 +180,7 @@ async fn claim_pc(
 /// goes to the host as typed, the first word as the actor in `to` and the rest in `text`, and the
 /// host finds who it names. Any other first word is a verb with the rest of the line as
 /// its target. An empty line names none.
-fn parse_command<'l>(line: &'l str, view: &protocol::View) -> Option<(&'l str, Value)> {
+fn parse_command<'l>(line: &'l str, view: &protocol::ActorView) -> Option<(&'l str, Value)> {
     let (command, rest) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
     if command.is_empty() {
         return None;

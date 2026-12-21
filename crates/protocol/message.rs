@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage, HostStatus,
-    Outcome, PlaceView, Refusal, Speaker, View,
+    ActorView, Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage,
+    HostStatus, Outcome, PlaceSummary, PlaceView, Refusal, Speaker, WorldView,
 };
 
 /// The wire version the hello announces.
-pub const VERSION: u32 = 15;
+pub const VERSION: u32 = 16;
 
 /// The reconnect window: how long the host holds a claim after its connection drops, so the
 /// player or the GM can come back with its token.
@@ -134,7 +134,11 @@ pub enum HostPayload {
     Committed(CommitPayload),
     /// The GM's reply to `status`.
     Status(Box<HostStatus>),
-    View(Box<View>),
+    ActorView(Box<ActorView>),
+    /// The GM's reply to a `perceive` of one place.
+    PlaceView(PlaceView),
+    /// The GM's reply to a `perceive` of the whole world.
+    WorldView(WorldView),
     /// One text a rule shows this player. The client decides how to present it.
     Text {
         text: String,
@@ -151,7 +155,7 @@ pub enum HostPayload {
     },
     /// The reply to `map`: each place this player visited.
     Map {
-        places: Vec<PlaceView>,
+        places: Vec<PlaceSummary>,
     },
 }
 
@@ -367,7 +371,7 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"payload":{"kind":"hello","version":15,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"payload":{"kind":"hello","version":16,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

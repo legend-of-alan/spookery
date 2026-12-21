@@ -9,14 +9,15 @@ use spookery_engine::{tape, ActorId, Presence, Reason};
 use super::host::commit_then_fast_forward;
 use super::message_payload;
 use crate::protocol::{
-    parse_args, CommitArgs, HostPayload, NoArgs, PerceiveArgs, QueueArgs, SayArgs, TokenClaimArgs,
+    parse_args, CommitArgs, HostPayload, NoArgs, PerceiveArgs, PerceiveScope, QueueArgs, SayArgs,
+    TokenClaimArgs,
 };
 
 /// Sent from a GM command's run back to the host, which answers the GM and updates its claims.
 pub(super) struct Reply {
     pub(super) payload: HostPayload,
-    /// The speech this command put on the tape. The host delivers it, and the GM's copy is
-    /// the reply.
+    /// The speech this command put on the tape. The host sends it to its recipients,
+    /// and the GM's copy is the reply.
     pub(super) speech: Option<tape::Line>,
     /// The GM claim is released once this reply is sent.
     pub(super) release_claim: bool,
@@ -69,7 +70,7 @@ pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, V
             schema_for_type::<NoArgs>(),
         ),
         "perceive" => (
-            "perceive requires as. A missing as is UNSCOPED_PERCEIVE.",
+            "perceive requires scope: \"world\", {\"place\": id} or {\"actor\": id}. An actor scope replies with the view that actor sees, a place scope with the place as it is, and the world scope with the world's meters and every place's exits. A missing scope is UNSCOPED_PERCEIVE.",
             schema_for_type::<PerceiveArgs>(),
         ),
         "queue" => (
@@ -155,9 +156,12 @@ fn perceive(
     arguments: Option<&Map<String, Value>>,
 ) -> Result<Reply, Reason> {
     let args: PerceiveArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
-    let viewer_id = args.viewer_id.ok_or(Reason::UnscopedPerceive)?;
-    let view = session.perceive(presence, &viewer_id)?;
-    Ok(Reply::new(message_payload::build_view(&view)))
+    let payload = match args.scope.ok_or(Reason::UnscopedPerceive)? {
+        PerceiveScope::World => HostPayload::WorldView(session.perceive_world()?),
+        PerceiveScope::Place(id) => HostPayload::PlaceView(session.perceive_place(&id)?),
+        PerceiveScope::Actor(id) => message_payload::build_view(&session.perceive(presence, &id)?),
+    };
+    Ok(Reply::new(payload))
 }
 
 fn status(
@@ -189,8 +193,8 @@ fn queue(
     presence: &Presence,
     arguments: Option<&Map<String, Value>>,
 ) -> Result<Reply, Reason> {
-    let call: QueueArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
-    if let Some(actor_id) = &call.actor_id {
+    let args: QueueArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
+    if let Some(actor_id) = &args.actor_id {
         if presence
             .actors_present
             .iter()
@@ -199,9 +203,9 @@ fn queue(
             return Err(Reason::ActorMismatch);
         }
     }
-    let target = call.target.clone().filter(|target| !target.is_empty());
+    let target = args.target.clone().filter(|target| !target.is_empty());
     let new_id = || Ok(uuid::Uuid::new_v4().to_string());
-    let queued = session.queue_gm_intent(presence, call, new_id)?;
+    let queued = session.queue_gm_intent(presence, args, new_id)?;
     Ok(Reply::new(HostPayload::Queued {
         intent: queued.id,
         actor_id: queued.actor_id,

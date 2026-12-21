@@ -565,7 +565,9 @@ fn the_docks_street_view_carries_the_shop_nearby_and_not_gate_yard(world: &mut W
     let view = (world.player_text_since_offset.lines())
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .map(|message| message["payload"].clone())
-        .find(|payload| payload["kind"] == "view" && payload["position"]["place"] == "docks_street")
+        .find(|payload| {
+            payload["kind"] == "actor_view" && payload["position"]["place"] == "docks_street"
+        })
         .unwrap_or_else(|| panic!("no Docks Street view\n{}", world.player_text_since_offset));
     let nearby = view["nearby"].as_array().cloned().unwrap_or_default();
     let place_ids: Vec<&str> = (nearby.iter())

@@ -400,7 +400,7 @@ fn the_unknown_tool_call_was_refused(world: &mut World) {
 async fn call_each_gm_tool(gm: &mut GmClient) {
     for (tool_id, arguments) in [
         ("status", json!({})),
-        ("perceive", json!({"as": "rowan"})),
+        ("perceive", json!({"scope": {"actor": "rowan"}})),
         ("queue", json!({"actor": "rowan", "verb": "wait"})),
         ("say", json!({"to": "session", "text": "good evening"})),
         ("commit", json!({"include_round": true})),
