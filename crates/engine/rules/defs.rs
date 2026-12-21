@@ -54,19 +54,14 @@ impl PackDefs {
         let control_types = (reader.query::<&component::ControlType>().iter())
             .filter_map(|(id, control_type)| Some((id.to_string(), control_type.get()?.into())))
             .collect();
-        let truncate = |text: &str| text.chars().take(800).collect();
-        let list_places = || {
-            (reader.entity_ids().iter()).filter_map(|id| match id {
-                entity::Id::Place(id) => Some((id.to_string(), self.places.get(id)?)),
+        let truncate = |body: &str| body.chars().take(800).collect();
+        let places = (reader.entity_ids().iter())
+            .filter_map(|id| match id {
+                entity::Id::Place(id) => {
+                    Some((id.to_string(), truncate(&self.places.get(id)?.body)))
+                }
                 _ => None,
             })
-        };
-        let places = list_places()
-            .map(|(id, def)| (id, truncate(&def.body)))
-            .collect();
-        let gm_notes = list_places()
-            .filter(|(_, def)| !def.gm_notes.is_empty())
-            .map(|(id, def)| (id, truncate(&def.gm_notes)))
             .collect();
         let cast = (reader.entity_ids().iter())
             .filter_map(|id| match id {
@@ -80,7 +75,6 @@ impl PackDefs {
             places,
             cast,
             gm_brief: self.gm_brief.clone(),
-            gm_notes,
         }
     }
 

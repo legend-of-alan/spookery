@@ -49,11 +49,15 @@ pub fn render_status(status: &HostStatus) -> String {
     format!("{claimed}\n{queued}\nWaiting on: {}", names.join(", "))
 }
 
-/// The place's name and prose, who and what is there, its meters and its exits.
+/// The place's name and prose, its `gm_notes` when it has some, who and what is there, its
+/// meters and its exits.
 fn render_place_view(view: &PlaceView) -> String {
     let mut sections = vec![view.name.clone()];
     if !view.description.is_empty() {
         sections.push(view.description.clone());
+    }
+    if let Some(gm_notes) = &view.gm_notes {
+        sections.push(format!("GM notes:\n{gm_notes}"));
     }
     if !view.actor_names.is_empty() {
         sections.push(format!("Here: {}", view.actor_names.join(", ")));

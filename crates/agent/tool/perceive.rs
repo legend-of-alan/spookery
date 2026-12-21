@@ -86,12 +86,12 @@ pub(super) struct PlaceReply {
 }
 
 impl PlaceReply {
-    /// `view` with the prose and `gm_notes` `pack` holds for the place, and the prose it holds
-    /// for the actors in it.
+    /// `view` with the prose `pack` holds for the place and for the actors in it, and the
+    /// place's `gm_notes`.
     pub(super) fn new(pack: &PackSummary, view: PlaceView) -> Self {
         Self {
             place_body: cut_place_body(pack, &view.place_id),
-            gm_notes: pack.gm_notes.get(&view.place_id).cloned(),
+            gm_notes: view.gm_notes,
             cast: cut_cast(pack, &view.actor_ids),
             place_id: view.place_id,
             actor_ids: view.actor_ids,

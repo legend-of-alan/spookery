@@ -61,6 +61,10 @@ pub struct PlaceView {
     /// The place's own meters, without hidden ones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meters: Vec<MeterView>,
+    /// The staging only the GM reads, `gm_notes` in the place's file, cut at 800 characters.
+    /// Left out when the place has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gm_notes: Option<String>,
 }
 
 /// The payload of the reply to a `perceive` of the whole world, sent from the host to a GM
@@ -293,10 +297,6 @@ pub struct PackSummary {
     /// written. Left out when the pack has none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub gm_brief: String,
-    /// The staging only the GM reads for each place that has some, by place id, each cut
-    /// at 800 characters. Left out when no place has any.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub gm_notes: std::collections::BTreeMap<String, String>,
 }
 
 /// The structured content of an `/mcp` tool result, sent from the host to an MCP GM client:
