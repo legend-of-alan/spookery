@@ -348,10 +348,15 @@ fn rowans_perceive_holds_the_place_items(world: &mut World, items: String) {
     assert_eq!(result["items_carried"], serde_json::json!([]), "{result}");
 }
 
-/// The result of the model's perceive of the shop, which has no `viewer`.
+/// The result of the model's perceive of the shop.
 fn read_shop_result(world: &World) -> Value {
+    read_place_result(world, "docks_shop")
+}
+
+/// The result of the model's perceive of the place `place_id`, which has no `viewer`.
+fn read_place_result(world: &World, place_id: &str) -> Value {
     find_perceive_result(world, |result| {
-        result["place"] == "docks_shop" && result.get("viewer").is_none()
+        result["place"] == place_id && result.get("viewer").is_none()
     })
 }
 
@@ -360,13 +365,26 @@ fn read_world_result(world: &World) -> Value {
     find_perceive_result(world, |result| result.get("places").is_some())
 }
 
-#[then(regex = r#"^the perceive of the (shop|world) holds exactly "([^"]*)"$"#)]
+#[then(regex = r#"^the perceive of the (shop|street|world) holds exactly "([^"]*)"$"#)]
 fn the_perceive_holds_exactly(world: &mut World, scope: String, keys: String) {
     let result = match scope.as_str() {
         "shop" => read_shop_result(world),
+        "street" => read_place_result(world, "docks_street"),
         _ => read_world_result(world),
     };
     assert_eq!(join_top_keys(&result), keys, "{result}");
+}
+
+#[then(expr = "the perceive of the shop holds the gm_notes {string}")]
+fn the_shop_perceive_holds_the_gm_notes(world: &mut World, notes: String) {
+    let result = read_shop_result(world);
+    assert_eq!(result["gm_notes"], notes, "{result}");
+}
+
+#[then(expr = "the perceive as Mira holds no gm_notes")]
+fn miras_perceive_holds_no_gm_notes(world: &mut World) {
+    let result = read_perceive_result(world, "mira");
+    assert!(result.get("gm_notes").is_none(), "{result}");
 }
 
 /// `actor_ids` lists every actor in the shop, joined by `, `.

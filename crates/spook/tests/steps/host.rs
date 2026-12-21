@@ -156,14 +156,14 @@ pub(crate) fn find_pack(world: &World) -> &Path {
         .unwrap_or_else(|| panic!("no docks session"))
 }
 
-/// Appends `gm_notes: <notes>` to the pack's `pack.yaml` and matches the save to it.
-pub(crate) fn append_gm_notes(pack: &Path, notes: &str) {
+/// Appends `gm_brief: <brief>` to the pack's `pack.yaml` and matches the save to it.
+pub(crate) fn append_gm_brief(pack: &Path, brief: &str) {
     let pack_yaml_path = pack.join("pack.yaml");
     let text =
         fs::read_to_string(&pack_yaml_path).unwrap_or_else(|err| panic!("read pack.yaml: {err}"));
     fs::write(
         &pack_yaml_path,
-        format!("{}\ngm_notes: {notes}\n", text.trim_end()),
+        format!("{}\ngm_brief: {brief}\n", text.trim_end()),
     )
     .unwrap();
     spookery_engine::testing::match_save_to_pack(pack);

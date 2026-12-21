@@ -54,6 +54,7 @@ pub(super) fn add(
             flag_ids: yaml.flag_ids,
             meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or_else(|| yaml.id.clone()),
+            gm_notes: yaml.gm_notes,
             body: page.body,
         },
     );
@@ -89,6 +90,8 @@ struct Yaml {
     #[serde(default)]
     meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
+    #[serde(default)]
+    gm_notes: String,
     #[serde(default)]
     meters: Vec<MeterYaml>,
     #[serde(default)]

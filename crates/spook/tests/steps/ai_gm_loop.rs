@@ -1,4 +1,4 @@
-//! The AI GM's turn loop against a real host: perceive first, carry the pack's gm_notes,
+//! The AI GM's turn loop against a real host: perceive first, carry the pack's gm_brief,
 //! recover from a refusal, queue several NPCs, stop at the model call limit, outwait the
 //! graph's task timeout, and read each commit once.
 
@@ -42,10 +42,21 @@ async fn a_docks_session_with_mira_and_place_and_world_meters(world: &mut World)
 }
 
 #[given(
-    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and gm_notes {string}"
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and gm_brief {string}"
 )]
-async fn a_docks_session_with_mira_and_gm_notes(world: &mut World, notes: String) {
-    start_docks_session_with_mira(world, |pack| host::append_gm_notes(pack, &notes)).await;
+async fn a_docks_session_with_mira_and_gm_brief(world: &mut World, brief: String) {
+    start_docks_session_with_mira(world, |pack| host::append_gm_brief(pack, &brief)).await;
+}
+
+#[given(
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and the shop's gm_notes {string}"
+)]
+async fn a_docks_session_with_mira_and_shop_gm_notes(world: &mut World, notes: String) {
+    start_docks_session_with_mira(world, |pack| {
+        super::pack_copy::add_place_gm_notes(pack, "docks_shop", &notes);
+        crate::support::match_save_to_pack(pack);
+    })
+    .await;
 }
 
 /// Copies the docks pack, has `edit_pack` change its files, moves Mira to the shop, and claims a
@@ -127,6 +138,18 @@ fn a_model_that_perceives_the_shop_and_the_world(world: &mut World) {
     world.model.push(&[
         ("perceive", r#"{"scope":{"place":"docks_shop"}}"#),
         ("perceive", r#"{"scope":"world"}"#),
+    ]);
+    world.model.push(&[END_TURN]);
+}
+
+#[given(
+    expr = "a scripted model that perceives the shop, the street and as Mira, then ends the turn"
+)]
+fn a_model_that_perceives_two_places_and_mira(world: &mut World) {
+    world.model.push(&[
+        ("perceive", r#"{"scope":{"place":"docks_shop"}}"#),
+        ("perceive", r#"{"scope":{"place":"docks_street"}}"#),
+        ("perceive", r#"{"scope":{"actor":"mira"}}"#),
     ]);
     world.model.push(&[END_TURN]);
 }
@@ -323,13 +346,13 @@ pub(super) async fn wait_observation_with(world: &World, text: &str) -> Value {
     .await
 }
 
-#[then(expr = "every model call carries the pack's gm_notes {string}")]
-fn every_model_call_carries_the_pack_gm_notes(world: &mut World, notes: String) {
+#[then(expr = "every model call carries the pack's gm_brief {string}")]
+fn every_model_call_carries_the_pack_gm_brief(world: &mut World, brief: String) {
     let calls = world.model.calls();
     assert!(!calls.is_empty(), "{calls:?}");
     for messages in &calls {
         let shown = messages.iter().any(
-            |message| matches!(message, model::Message::System { content } if content.contains(&notes)),
+            |message| matches!(message, model::Message::System { content } if content.contains(&brief)),
         );
         assert!(shown, "{calls:?}");
     }

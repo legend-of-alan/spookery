@@ -15,7 +15,7 @@ const RECENT_LINES: usize = 16;
 const RECENT_COMMITS: usize = 8;
 
 /// How to be the GM, the same for every pack: the system message starts with it, and the
-/// pack's `gm_notes` follow.
+/// pack's `gm_brief` follows.
 pub(crate) const GM_INSTRUCTIONS: &str = "\
 You are the game master. You can't change the game state. Only the engine changes it, by applying the pack's rules and rolling its dice. You can look at the world, speak, and propose verbs, and the engine decides what happens.
 
@@ -213,11 +213,11 @@ impl ClientState {
         Some((cause, Turn { conversation }))
     }
 
-    /// `GM_INSTRUCTIONS`, then the pack's `gm_notes` after a blank line when it has one.
+    /// `GM_INSTRUCTIONS`, then the pack's `gm_brief` after a blank line when it has one.
     fn build_system_text(&self) -> String {
-        match self.pack.gm_notes.as_str() {
+        match self.pack.gm_brief.as_str() {
             "" => GM_INSTRUCTIONS.to_string(),
-            notes => format!("{GM_INSTRUCTIONS}\n\n{notes}"),
+            brief => format!("{GM_INSTRUCTIONS}\n\n{brief}"),
         }
     }
 }

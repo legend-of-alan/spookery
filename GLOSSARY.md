@@ -56,6 +56,14 @@ _Avoid_: room, location, site
 Where an **actor** is.
 _Avoid_: location
 
+**GM brief**:
+The pack's tone, narrative style and story goal for the GM, as `gm_brief` in `pack.yaml`.
+_Avoid_: GM notes
+
+**GM notes**:
+Staging for one **place** that only the GM reads, as `gm_notes` in the place's file. A `note` is text an **actor** reads.
+_Avoid_: GM brief
+
 **Item**:
 An object the pack defines in its own item file, with a name, tags and rules.
 _Avoid_: thing, stuff, gear, inventory

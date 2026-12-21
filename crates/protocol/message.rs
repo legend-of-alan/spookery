@@ -13,7 +13,7 @@ use crate::{
 };
 
 /// The wire version the hello announces.
-pub const VERSION: u32 = 16;
+pub const VERSION: u32 = 17;
 
 /// The reconnect window: how long the host holds a claim after its connection drops, so the
 /// player or the GM can come back with its token.
@@ -371,7 +371,7 @@ mod tests {
         };
         assert_eq!(
             hello.to_text(),
-            r#"{"payload":{"kind":"hello","version":16,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"payload":{"kind":"hello","version":17,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

@@ -42,6 +42,19 @@ Feature: The GM terminal runs a session
     When a human GM connects with raw messages on a free loopback port
     Then the GM shows protocol JSON
 
+  Scenario: The GM's status holds the gm_notes of only the places that have them, cut at 800 characters, and play never shows them
+    Given a docks session where the shop's gm_notes are "The oil on the shelf is watered." and the street's run to 801 characters
+    When play and a human GM share a free loopback port, both with raw messages
+    And the GM types "status"
+    Then the GM's status holds gm_notes for only the shop, "The oil on the shelf is watered.", and the street, cut at 800 characters
+    When play types "look"
+    And play types "map"
+    And play says "done"
+    Then play shows '"kind":"map"'
+    And play shows '"text":"done"'
+    And play does not show "gm_notes"
+    And play does not show "The oil on the shelf is watered."
+
   Scenario: A second GM is told the GM role is taken
     Given a docks session
     When a human GM connects on a free loopback port

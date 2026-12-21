@@ -67,8 +67,8 @@ impl ActorReply {
 }
 
 /// One place as `perceive` shows it to the model: who and what is there, every exit, its meters
-/// when it has any, and the prose of the place and of each actor there, each cut at
-/// `BODY_CHARS`.
+/// when it has any, the prose of the place and of each actor there, each cut at `BODY_CHARS`,
+/// and the place's `gm_notes` when it has some.
 #[derive(Serialize)]
 pub(super) struct PlaceReply {
     #[serde(rename = "place")]
@@ -80,14 +80,18 @@ pub(super) struct PlaceReply {
     meters: Vec<MeterView>,
     place_items: Vec<ItemStack>,
     place_body: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gm_notes: Option<String>,
     cast: BTreeMap<String, String>,
 }
 
 impl PlaceReply {
-    /// `view` with the prose `pack` holds for the place and for the actors in it.
+    /// `view` with the prose and `gm_notes` `pack` holds for the place, and the prose it holds
+    /// for the actors in it.
     pub(super) fn new(pack: &PackSummary, view: PlaceView) -> Self {
         Self {
             place_body: cut_place_body(pack, &view.place_id),
+            gm_notes: pack.gm_notes.get(&view.place_id).cloned(),
             cast: cut_cast(pack, &view.actor_ids),
             place_id: view.place_id,
             actor_ids: view.actor_ids,
