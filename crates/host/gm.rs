@@ -16,8 +16,8 @@ use crate::protocol::{
 /// Sent from a GM command's run back to the host, which answers the GM and updates its claims.
 pub(super) struct Reply {
     pub(super) payload: HostPayload,
-    /// The speech this command put on the tape. The host sends it to its recipients, and the GM's copy is
-    /// the reply.
+    /// The speech this command put on the tape. The host sends it to its recipients,
+    /// and the GM's copy is the reply.
     pub(super) speech: Option<tape::Line>,
     /// The GM claim is released once this reply is sent.
     pub(super) release_claim: bool,

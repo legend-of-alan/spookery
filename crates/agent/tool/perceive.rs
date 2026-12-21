@@ -13,8 +13,8 @@ const BODY_CHARS: usize = 800;
 
 /// An actor's view as `perceive` shows it to the model: who and what is here, the exits, what the
 /// viewer carries and wields, what keeps it busy, an NPC's notes (a player's view has none),
-/// and the prose of the place and of the viewer and everyone it sees, each cut at the
-/// perceive budget.
+/// and the prose of the place and of the viewer and everyone it sees, each cut at
+/// `BODY_CHARS`.
 #[derive(Serialize)]
 pub(super) struct ActorResult {
     #[serde(rename = "viewer")]
@@ -67,8 +67,8 @@ impl ActorResult {
 }
 
 /// One place as `perceive` shows it to the model: who and what is there, every exit, its meters
-/// when it has any, and the prose of the place and of each actor there, each cut at the perceive
-/// budget.
+/// when it has any, and the prose of the place and of each actor there, each cut at
+/// `BODY_CHARS`.
 #[derive(Serialize)]
 pub(super) struct PlaceResult {
     #[serde(rename = "place")]
@@ -160,11 +160,10 @@ mod tests {
     use crate::tool::emit_result;
 
     #[test]
-    fn a_long_body_is_cut_at_the_budget() {
-        let budget = BODY_CHARS;
+    fn a_long_body_is_cut_at_body_chars() {
         let pack = PackSummary {
-            places: BTreeMap::from([("docks_shop".into(), "Y".repeat(budget + 1))]),
-            cast: BTreeMap::from([("aldric".into(), "Z".repeat(budget + 1))]),
+            places: BTreeMap::from([("docks_shop".into(), "Y".repeat(BODY_CHARS + 1))]),
+            cast: BTreeMap::from([("aldric".into(), "Z".repeat(BODY_CHARS + 1))]),
             ..PackSummary::default()
         };
         let view = serde_json::from_value(json!({
@@ -174,8 +173,8 @@ mod tests {
         .unwrap();
         let seen = emit_result(&pack, HostPayload::View(Box::new(view)));
         for letter in ["Z", "Y"] {
-            assert!(seen.contains(&letter.repeat(budget)), "{seen}");
-            assert!(!seen.contains(&letter.repeat(budget + 1)), "{seen}");
+            assert!(seen.contains(&letter.repeat(BODY_CHARS)), "{seen}");
+            assert!(!seen.contains(&letter.repeat(BODY_CHARS + 1)), "{seen}");
         }
     }
 }

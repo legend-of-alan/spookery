@@ -14,12 +14,14 @@ fn the_gm_perceives(world: &mut World, scope: String, id: String) {
     let pack = support::copy_pack("docks", "scope");
     world.pack_files_before = support::read_files(&pack);
     let session = spookery_engine::peek(&pack).unwrap();
-    let find_refusal = |actor_id: &str, place_id: &str| match scope.as_str() {
-        "actor" => session.perceive(&Presence::default(), actor_id).err(),
-        _ => session.perceive_place(place_id).err(),
+    let is_actor = scope == "actor";
+    let find_refusal = |id: &str| match is_actor {
+        true => session.perceive(&Presence::default(), id).err(),
+        false => session.perceive_place(id).err(),
     };
-    assert_eq!(find_refusal("mira", "docks_shop"), None);
-    world.perceive_refusal = find_refusal(&id, &id);
+    let existing_id = if is_actor { "mira" } else { "docks_shop" };
+    assert_eq!(find_refusal(existing_id), None);
+    world.perceive_refusal = find_refusal(&id);
     drop(session);
     world.pack = Some(pack);
 }

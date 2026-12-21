@@ -70,19 +70,27 @@ fn a_docks_session_with_shop_and_world_meters(world: &mut World) {
 /// Shows the shop's `comfort` at 2 and a world meter `omen` at 1, and gives the shop `damp` and
 /// the world `doom`, which stay hidden.
 pub(crate) fn write_shop_and_world_meters(pack: &Path) {
-    let build_row = |id: &str, more: &str| {
-        format!("  - id: {id}\n    min: 0\n    base_cap: 5\n    max: 5\n    base: 1\n{more}")
+    let build_meter_yaml = |id: &str, extra_line: &str| {
+        format!("  - id: {id}\n    min: 0\n    base_cap: 5\n    max: 5\n    base: 1\n{extra_line}")
     };
-    let shown = "    hidden: false\n";
-    let world_rows = [build_row("omen", shown), build_row("doom", "")].concat();
-    let world_meters = format!("schema: meters\nmeters:\n{world_rows}");
+    let shown_line = "    hidden: false\n";
+    let world_meters_yaml = [
+        build_meter_yaml("omen", shown_line),
+        build_meter_yaml("doom", ""),
+    ]
+    .concat();
+    let world_meters = format!("schema: meters\nmeters:\n{world_meters_yaml}");
     fs::write(pack.join("world/meters.yaml"), world_meters).unwrap();
     let shop_page_path = pack.join("world/places/docks_shop.md");
     let shop_page = fs::read_to_string(&shop_page_path).unwrap();
-    let max = "    max: 3\n";
-    assert!(shop_page.contains(max), "{shop_page}");
-    let shop_rows = format!("{max}{shown}{}", build_row("damp", ""));
-    fs::write(shop_page_path, shop_page.replace(max, &shop_rows)).unwrap();
+    let max_line = "    max: 3\n";
+    assert!(shop_page.contains(max_line), "{shop_page}");
+    let shop_meters_yaml = format!("{max_line}{shown_line}{}", build_meter_yaml("damp", ""));
+    fs::write(
+        shop_page_path,
+        shop_page.replace(max_line, &shop_meters_yaml),
+    )
+    .unwrap();
     support::match_save_to_pack(pack);
 }
 

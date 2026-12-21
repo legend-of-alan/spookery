@@ -208,7 +208,8 @@ fn build_gerund(verb: &str) -> String {
     }
 }
 
-/// The description of the place `place_id`, from its place page. Empty when the pack has no such place.
+/// The description of the place `place_id`, from its place page. Empty when the pack
+/// has no such place.
 pub(crate) fn build_description(defs: &PackDefs, place_id: &str) -> String {
     let Some(def) = defs.places.get(place_id) else {
         return String::new();
