@@ -192,7 +192,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 ### status
 
-The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. `pack` is the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_notes`, the pack's tone and flavor text for the GM from `pack.yaml`, as written. `gm_notes` is left out when the pack has none, as the docks pack below does.
+The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `place` it is in, or `path:<id>` while it walks that path. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. `pack` is the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_notes`, the pack's tone and flavor text for the GM from `pack.yaml`, as written. `gm_notes` is left out when the pack has none, as the docks pack below does.
 
 <!-- example: gm-status -->
 ```json
@@ -213,6 +213,36 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
     "pack_rev": "blake2s:deb05343ba23df83363a359940146b8cb9dd3f5637043b6a512ce495dc0fd236",
     "last_round_at": "2026-01-01T00:00:00Z",
     "queued": [],
+    "actors": [
+      {
+        "id": "aldric",
+        "place": "docks_shop"
+      },
+      {
+        "id": "bram",
+        "place": "docks_street"
+      },
+      {
+        "id": "briar",
+        "place": "gate_yard"
+      },
+      {
+        "id": "harbormouse",
+        "place": "gate_yard"
+      },
+      {
+        "id": "mira",
+        "place": "mira_rooms"
+      },
+      {
+        "id": "rowan",
+        "place": "docks_shop"
+      },
+      {
+        "id": "wren",
+        "place": "docks_street"
+      }
+    ],
     "waiting_on": [
       "rowan"
     ],
@@ -686,6 +716,7 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 15 broke version 14 once, on purpose, so the `view` is the one message that carries a note's text: the `resume` a player got before each `view` left the wire, since every note in it was already in that `view`. There is no alias for the old kind. The session recorded against version 14 was replaced by one recorded against version 15.
 - Version 15 added `show_effects` and `refused` to `committed`, and the version stayed 15 because each only adds.
 - Version 15 added `waiting_on` to `status`, and the version stayed 15 because it only adds.
+- Version 15 added `actors` to `status`, and the version stayed 15 because it only adds.
 - Version 15 kept its number when `/mcp` moved the messages from between calls into tool results and `ToolResult` gained `is_missed_truncated`, because no message changed shape.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

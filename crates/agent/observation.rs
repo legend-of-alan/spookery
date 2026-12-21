@@ -4,7 +4,8 @@
 use serde::{Serialize, Serializer};
 
 use crate::protocol::{
-    self, Audience, CommitPayload, MenuRow, RefusedVerb, Roll, ShowEffect, Speaker, Speech,
+    self, ActorSummary, Audience, CommitPayload, MenuRow, RefusedVerb, Roll, ShowEffect, Speaker,
+    Speech,
 };
 
 /// The starts of the changed keys that only count acts, which a commit result leaves out.
@@ -16,19 +17,19 @@ const ACT_COUNT_KEY_PREFIXES: [&str; 3] = [
 
 /// What the GM can see of the game when a turn starts, sent as the turn's first message on
 /// every model call: the menu, the recent tape, the new player lines, the queued verbs, the
-/// last commit the model has not read, what started the turn, the actors present, the PCs the
-/// round waits for, whether older missed messages were dropped and the world time. Sent from
-/// the agent to the model.
+/// recent commits, what started the turn, every actor and where it is, the PCs the round
+/// waits for, whether older missed messages were dropped and the world time. Sent from the
+/// agent to the model.
 #[derive(Serialize)]
 pub(crate) struct Observation<'c> {
     pub(crate) menu: &'c [MenuRow],
     pub(crate) tape_lines: &'c [TapeLine],
     pub(crate) new_player_lines: &'c [TapeLine],
     pub(crate) queued_verbs: &'c [QueuedVerb],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) last_commit: Option<Commit>,
+    #[serde(skip_serializing_if = "<[Commit]>::is_empty")]
+    pub(crate) recent_commits: &'c [Commit],
     pub(crate) cause: &'c TurnCause,
-    pub(crate) actors_present: &'c [String],
+    pub(crate) actors: &'c [ActorSummary],
     pub(crate) waiting_on: &'c [String],
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_missed_truncated: bool,
@@ -45,7 +46,7 @@ impl Observation<'_> {
 
 /// What started a turn: a player's speech, which the observation shows in
 /// `new_player_lines`, a queued verb, or a commit the agent made without `end_turn` that moved
-/// the world time, which the observation shows in `last_commit`.
+/// the world time, which the observation shows in `recent_commits`.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TurnCause {
@@ -141,9 +142,9 @@ impl From<protocol::QueuedVerb> for QueuedVerb {
 }
 
 /// A commit as the model reads it in the `end_turn` result and the observation's
-/// `last_commit`: the changed keys that are not act counts, the rolls and their dice, the text
-/// rules showed players, and the refused verbs. `last_commit` leaves `show_effects` empty,
-/// since `tape_lines` already holds them.
+/// `recent_commits`: the changed keys that are not act counts, the rolls and their dice, the
+/// text rules showed players, and the refused verbs. `recent_commits` leaves `show_effects`
+/// empty, since `tape_lines` already holds them.
 #[derive(Serialize)]
 pub(crate) struct Commit {
     changed_keys: Vec<String>,
@@ -157,8 +158,8 @@ pub(crate) struct Commit {
 }
 
 impl Commit {
-    /// `commit` as `last_commit` shows it, without the text its rules showed.
-    pub(crate) fn from_last_commit(commit: CommitPayload) -> Self {
+    /// `commit` as `recent_commits` shows it, without the text its rules showed.
+    pub(crate) fn from_recent_commit(commit: CommitPayload) -> Self {
         Self {
             show_effects: Vec::new(),
             ..Self::from(commit)

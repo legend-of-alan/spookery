@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::support::{self, copy_pack};
 use crate::World;
 
-use super::ai_gm_loop::{assert_one_round_plays, list_turn_observations};
+use super::ai_gm_loop::{assert_one_round_plays, list_turn_observations, read_newest_commit};
 use super::host::{self, wait};
 use super::scripted_gm::start_ai_gm;
 use super::travel::start_walk;
@@ -98,8 +98,9 @@ async fn the_ai_gm_connects(world: &mut World) {
 #[when(expr = "the commit starts a narration turn")]
 async fn the_commit_starts_a_narration_turn(world: &mut World) {
     let observations = wait_commit_turn(world).await;
-    let narration = (observations.into_iter()).find(|observation| observation["cause"] == "commit");
-    world.last_observation = narration.expect("a turn caused by a commit");
+    let observation =
+        (observations.into_iter()).find(|observation| observation["cause"] == "commit");
+    world.last_observation = observation.expect("a turn caused by a commit");
 }
 
 /// Every turn's observation so far, read once a commit has started a turn.
@@ -114,10 +115,10 @@ async fn wait_commit_turn(world: &World) -> Vec<Value> {
     .await
 }
 
-#[then(expr = "that observation's last_commit changes {string}")]
+#[then(expr = "that observation's newest commit changes {string}")]
 fn that_observation_changes(world: &mut World, key: String) {
     let observation = &world.last_observation;
-    let changed_keys = observation["last_commit"]["changed_keys"].as_array();
+    let changed_keys = read_newest_commit(observation)["changed_keys"].as_array();
     let has_key = changed_keys.is_some_and(|keys| keys.iter().any(|listed| *listed == key));
     assert!(has_key, "{observation}");
 }
@@ -186,11 +187,29 @@ async fn rowan_arrives_in_miras_rooms(world: &mut World) {
 /// Read once a later turn opened, so every commit before it has had its turn.
 #[then(expr = "the model narrated {int} commits, each in a turn of its own")]
 fn the_model_narrated_each_commit(world: &mut World, count: usize) {
-    let narrations: Vec<Value> = (list_turn_observations(world).into_iter())
-        .filter(|observation| observation["cause"] == "commit")
-        .collect();
-    assert_eq!(narrations.len(), count, "{narrations:?}");
-    for observation in &narrations {
-        assert!(observation.get("last_commit").is_some(), "{observation}");
+    let observations = list_commit_turn_observations(world);
+    assert_eq!(observations.len(), count, "{observations:?}");
+    for (index, observation) in observations.iter().enumerate() {
+        let commits = observation["recent_commits"].as_array();
+        assert_eq!(commits.map(Vec::len), Some(index + 1), "{observation}");
     }
+}
+
+/// `positions` are where each narration turn's `actors` put Rowan, joined by `, `.
+#[then(expr = "those turns read Rowan at {string}")]
+fn those_turns_read_rowan_at(world: &mut World, positions: String) {
+    let observations = list_commit_turn_observations(world);
+    let listed: Vec<&str> = (observations.iter())
+        .flat_map(|observation| observation["actors"].as_array().into_iter().flatten())
+        .filter(|actor| actor["id"] == "rowan")
+        .filter_map(|actor| actor["place"].as_str())
+        .collect();
+    assert_eq!(listed.join(", "), positions, "{observations:?}");
+}
+
+/// The observation of each turn a commit caused, in turn order.
+fn list_commit_turn_observations(world: &World) -> Vec<Value> {
+    (list_turn_observations(world).into_iter())
+        .filter(|observation| observation["cause"] == "commit")
+        .collect()
 }

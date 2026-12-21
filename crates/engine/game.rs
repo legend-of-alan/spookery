@@ -244,16 +244,19 @@ impl ecs::World<Save> {
     /// The actors at `position_text`, a place id or `path:<id>` for those walking that path, in
     /// id order.
     pub(crate) fn list_actor_ids_at(&self, position_text: &str) -> Vec<ActorId> {
-        let mut actor_ids = Vec::new();
-        for (entity_id, position) in self.reader().query::<&component::Position>().iter() {
-            let is_here = position
-                .get()
-                .is_some_and(|position| position.is_at(position_text));
-            if let (pack_defs::entity::Id::Actor(actor_id), true) = (entity_id, is_here) {
-                actor_ids.push(actor_id.clone());
-            }
-        }
-        actor_ids
+        (self.list_actor_positions())
+            .filter(|(_, position)| position.is_at(position_text))
+            .map(|(actor_id, _)| actor_id.clone())
+            .collect()
+    }
+
+    /// Every actor that exists and its position, in id order.
+    pub fn list_actor_positions(&self) -> impl Iterator<Item = (&ActorId, &component::Position)> {
+        let positions = self.reader().query::<&component::Position>();
+        (positions.iter()).filter_map(|(entity_id, position)| match entity_id {
+            pack_defs::entity::Id::Actor(actor_id) => Some((actor_id, position.get()?)),
+            _ => None,
+        })
     }
 
     /// The round's memory lines, in the order they were written.

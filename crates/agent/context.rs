@@ -5,11 +5,14 @@ use std::collections::VecDeque;
 
 use crate::model;
 use crate::observation;
-use crate::protocol::{CommitPayload, HostMessage, HostPayload, HostStatus, PackSummary, Speaker};
+use crate::protocol::{ActorSummary, HostMessage, HostPayload, HostStatus, PackSummary, Speaker};
 use crate::turn::Turn;
 
 /// How many tape lines the prompt's `tape_lines` keeps.
 const RECENT_LINES: usize = 16;
+
+/// How many commits the prompt's `recent_commits` keeps.
+const RECENT_COMMITS: usize = 8;
 
 /// How to be the GM, the same for every pack: the system message starts with it, and the
 /// pack's `gm_notes` follow.
@@ -23,9 +26,9 @@ Each turn starts with the game state as one JSON object:
 - `tape_lines`: recent speech and the text rules showed players, oldest first. `from` is `gm`, `player:<id>`, `npc:<id>`, or `rules` for text a rule showed. `to` is who speech was addressed to, and is left out for `rules`. `recipients` are the players who heard or got it. `text` is what was said or shown.
 - `new_player_lines`: what players said since your last turn, with the same fields. Answer these.
 - `queued_verbs`: verbs and habits waiting for the round. `actor` and `verb` name who does what, and `target` names what it is aimed at, left out when it names nothing.
-- `last_commit`: the round you have not read yet, left out when there is none. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts. The text rules showed players is in `tape_lines`.
-- `cause`: what started this turn, `speech`, `queued_verb` or `commit`.
-- `actors_present`: the actors in play now.
+- `recent_commits`: recent commits, oldest first, left out when there are none. `rolls` give each attempt's `total`, the `success_at` it needed and its `outcome`. `dice` shows the faces. `refused` lists queued verbs that did not happen, with `actor`, `verb`, `code` and, when there is one, a `detail`. `dice` and `refused` are left out when empty. `changed_keys` names what else changed in the state, except the act counts. The text rules showed players is in `tape_lines` while it is recent.
+- `cause`: what started this turn, `speech`, `queued_verb` or `commit`. `commit` means the last entry of `recent_commits`, which you have not narrated yet.
+- `actors`: every actor in the world, NPCs and players' characters, each with its `id` and the `place` it is in, or `path:<id>` while it walks that path.
 - `waiting_on`: the players the round waits for.
 - `is_missed_truncated`: `true` when older `say` and `round` messages from while you were disconnected were dropped, left out otherwise. Treat the tape as missing some history.
 - `world_time`: the current world time in ticks. A busy text such as `until tick 1300` counts to this time.
@@ -48,6 +51,8 @@ pub(crate) struct ClientState {
     pub(crate) pack: PackSummary,
     /// The actors present, as of the last message read.
     pub(crate) actors_present: Vec<String>,
+    /// Every actor and where it is, as of the last status read.
+    actors: Vec<ActorSummary>,
     /// The queued verbs, as of the last message read.
     pub(crate) queued_verbs: Vec<observation::QueuedVerb>,
     /// Player speech read since a turn last showed it to the model.
@@ -57,9 +62,9 @@ pub(crate) struct ClientState {
     tape_lines: Vec<observation::TapeLine>,
     /// The world time, as of the last status or round read.
     pub(crate) world_time_ticks: u64,
-    /// The `committed` reply of a commit the agent made without `end_turn`, without its shown
-    /// text, until the next observation shows it.
-    last_commit: Option<observation::Commit>,
+    /// The newest commits, oldest first, without the text their rules showed, which
+    /// `tape_lines` holds.
+    recent_commits: Vec<observation::Commit>,
     /// The PCs the round waits for, as of the last status read.
     pub(crate) waiting_on: Vec<String>,
     /// Set once a `committed` reply is read, and cleared when a turn starts.
@@ -88,9 +93,9 @@ impl ClientState {
     /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
     /// a queued verb joins the queued verbs and, unless it answers the agent's own `queue`,
     /// starts a turn, a round empties them and moves the world time, presence names the actors
-    /// present, a status names who the round waits for and whether older missed messages were
-    /// dropped, and a `committed` reply adds the text its rules showed players to `tape_lines`
-    /// and marks the turn as committed.
+    /// present, a status names where every actor is, who the round waits for and whether older
+    /// missed messages were dropped, and a `committed` reply joins `recent_commits`, adds the
+    /// text its rules showed players to `tape_lines` and marks the turn as committed.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
@@ -100,7 +105,7 @@ impl ClientState {
                 self.causes.push_back(observation::TurnCause::Speech);
             }
             HostPayload::Say(speech) if matches!(speech.from, Speaker::Gm | Speaker::Npc(_)) => {
-                insert_recent(
+                insert_tape_line(
                     &mut self.tape_lines,
                     observation::TapeLine::from_speech(seq, speech.clone()),
                 );
@@ -131,14 +136,18 @@ impl ClientState {
             }
             HostPayload::Status(status) => {
                 self.world_time_ticks = status.world_time;
+                self.actors = status.actors.clone();
                 self.waiting_on = status.waiting_on.clone();
                 self.is_missed_truncated |= status.is_missed_truncated;
             }
             HostPayload::Committed(commit) => {
                 for effect in &commit.show_effects {
                     let line = observation::TapeLine::from_show_effect(seq, effect.clone());
-                    insert_recent(&mut self.tape_lines, line);
+                    insert_tape_line(&mut self.tape_lines, line);
                 }
+                self.recent_commits
+                    .push(observation::Commit::from_recent_commit(commit.clone()));
+                drop_oldest(&mut self.recent_commits, RECENT_COMMITS);
                 self.is_committed_this_turn = true;
             }
             _ => {}
@@ -158,12 +167,6 @@ impl ClientState {
         }
     }
 
-    /// Keeps the `committed` reply of a commit the agent made without `end_turn` for the next
-    /// observation, without the text its rules showed, which `tape_lines` already holds.
-    pub(crate) fn keep_last_commit(&mut self, commit: CommitPayload) {
-        self.last_commit = Some(observation::Commit::from_last_commit(commit));
-    }
-
     /// Adds the commit turn cause, so the model narrates a round it did not commit itself.
     pub(crate) fn add_commit_cause(&mut self) {
         if !self.causes.contains(&observation::TurnCause::Commit) {
@@ -177,9 +180,9 @@ impl ClientState {
     }
 
     /// The next turn and its cause, when a turn cause waits: it opens with the system message,
-    /// then the observation, which shows the new player lines and `last_commit`. Those lines then
-    /// join `tape_lines` in `seq` order, `last_commit` is taken, a speech or commit the model has
-    /// now read starts no turn, and the new turn has not committed yet.
+    /// then the observation, which shows the new player lines. Those lines then join
+    /// `tape_lines` in `seq` order, a speech or commit the model has now read starts no turn, and
+    /// the new turn has not committed yet.
     pub(crate) fn start_turn(&mut self) -> Option<(observation::TurnCause, Turn)> {
         let cause = self.causes.pop_front()?;
         self.is_committed_this_turn = false;
@@ -188,16 +191,16 @@ impl ClientState {
             tape_lines: &self.tape_lines,
             new_player_lines: &self.new_player_lines,
             queued_verbs: &self.queued_verbs,
-            last_commit: self.last_commit.take(),
+            recent_commits: &self.recent_commits,
             cause: &cause,
-            actors_present: &self.actors_present,
+            actors: &self.actors,
             waiting_on: &self.waiting_on,
             is_missed_truncated: std::mem::take(&mut self.is_missed_truncated),
             world_time_ticks: self.world_time_ticks,
         }
         .to_json();
         for line in std::mem::take(&mut self.new_player_lines) {
-            insert_recent(&mut self.tape_lines, line);
+            insert_tape_line(&mut self.tape_lines, line);
         }
         self.causes
             .retain(|cause| *cause == observation::TurnCause::QueuedVerb);
@@ -221,12 +224,15 @@ impl ClientState {
 
 /// Inserts `line` into the prompt's `tape_lines` before the first line with a higher `seq`, and
 /// drops the oldest past `RECENT_LINES`.
-fn insert_recent(tape_lines: &mut Vec<observation::TapeLine>, line: observation::TapeLine) {
+fn insert_tape_line(tape_lines: &mut Vec<observation::TapeLine>, line: observation::TapeLine) {
     let index = tape_lines.partition_point(|kept| kept.seq <= line.seq);
     tape_lines.insert(index, line);
-    if tape_lines.len() > RECENT_LINES {
-        tape_lines.drain(..tape_lines.len() - RECENT_LINES);
-    }
+    drop_oldest(tape_lines, RECENT_LINES);
+}
+
+/// Drops entries from the front of `entries`, its oldest, until at most `cap` are left.
+fn drop_oldest<T>(entries: &mut Vec<T>, cap: usize) {
+    entries.drain(..entries.len().saturating_sub(cap));
 }
 
 #[cfg(test)]
@@ -245,7 +251,7 @@ mod tests {
                 recipient_ids: Vec::new(),
                 text: index.to_string(),
             };
-            insert_recent(
+            insert_tape_line(
                 &mut tape_lines,
                 observation::TapeLine::from_speech(index, speech),
             );
