@@ -323,12 +323,12 @@ impl<Lock> Session<Lock> {
 
     /// The place `place_id` as it is, for the GM.
     pub fn perceive_place(&self, place_id: &str) -> Result<PlaceView, Reason> {
-        view::build_place_view(self.defs(), self.world(), place_id)
+        view::build_place(self.defs(), self.world(), place_id)
     }
 
     /// The world's meters and every place with its exits, for the GM.
     pub fn perceive_world(&self) -> Result<WorldView, Reason> {
-        view::build_world_view(self.defs(), self.world())
+        view::build_world(self.defs(), self.world())
     }
 
     /// The `help` commands for `actor_id`: what they can do now, and what they can name.

@@ -145,7 +145,7 @@ pub(crate) fn build(
 
 /// The place `place_id` as it is, with every exit that exists there, for the GM. An id no
 /// existing place has is `UNKNOWN_ID`.
-pub(crate) fn build_place_view(
+pub(crate) fn build_place(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     place_id: &str,
@@ -169,10 +169,7 @@ pub(crate) fn build_place_view(
 }
 
 /// The world's meters and every existing place with its exits, for the GM.
-pub(crate) fn build_world_view(
-    defs: &PackDefs,
-    world: &ecs::World<Save>,
-) -> Result<WorldView, Reason> {
+pub(crate) fn build_world(defs: &PackDefs, world: &ecs::World<Save>) -> Result<WorldView, Reason> {
     let place_ids = (world.reader().entity_ids().iter()).filter_map(|id| match id {
         entity::Id::Place(place_id) => Some(place_id.as_str()),
         _ => None,
