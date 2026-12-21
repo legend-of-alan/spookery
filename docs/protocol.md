@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`host.json`](../crates/protocol/schema/host.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v15.jsonl`](../crates/protocol/sessions/v15.jsonl), a player and a GM recorded against version 15. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`v16.jsonl`](../crates/protocol/sessions/v16.jsonl), a player and a GM recorded against version 16. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -46,12 +46,12 @@ The host speaks first, with `version`, the `commands` this connection may send, 
 
 <!-- example: player-hello -->
 ```json
-{"payload":{"kind":"hello","version":15,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
+{"payload":{"kind":"hello","version":16,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
 ```
 
 <!-- example: gm-hello -->
 ```json
-{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}
+{"payload":{"kind":"hello","version":16,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}
 ```
 
 One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
@@ -81,7 +81,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | `cancel` | player | `NoArgs` | `queued` |
 | a pack verb | player | `VerbArgs`: `target`, when the verb takes one | `queued` |
 | `status` | GM | `NoArgs` | `status` |
-| `perceive` | GM | `PerceiveArgs`: `as` | `view` |
+| `perceive` | GM | `PerceiveArgs`: `scope` | `view`, `place_scope` or `world_scope` |
 | `queue` | GM | `QueueArgs`: `actor`, `verb`, `id`, `target`, `to`, `round_index`, `rationale_code` | `queued` |
 | `commit` | GM | `CommitArgs`: `include_round`, `session` | a `round` for each round committed, then `committed` |
 
@@ -333,7 +333,21 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 
 ### perceive
 
-`as` is a bare actor id, not `player:<id>` or `npc:<id>`. A missing `as`, or `gm`, is `UNSCOPED_PERCEIVE`. The reply is the `view` that actor would get.
+`scope` names what the GM reads, and the reply follows it:
+
+- `{"actor": "<id>"}` is the `view` that actor would get. The id is a bare actor id, not `player:<id>` or `npc:<id>`.
+- `{"place": "<id>"}` is a `place_scope`: the place as it is, whatever the actors there can see. It has the place's `name`, its prose as `description`, the ids of the `actors` there, the `items` lying there, and its `meters` when it has any that are not hidden. `exits` holds every exit that exists, even one no actor has had revealed.
+- `"world"` is a `world_scope`: `world_meters`, without hidden ones, and `places`, every place that exists in id order, each with its `id`, `name` and every exit that exists. `actors` in `status` says who is where.
+
+A missing `scope`, or the actor `gm`, is `UNSCOPED_PERCEIVE`. An actor or place id that is not in the world is `UNKNOWN_ID`. An exit in a `place_scope` or `world_scope` has the `path`, `name`, `place`, `place_name` and `locked` of a `view`'s exit. It has no `ticks`, since a path's ticks are read for the actor who walks it.
+
+```json
+{"id":"c4","payload":{"kind":"perceive","args":{"scope":{"place":"docks_shop"}}}}
+```
+
+```json
+"payload":{"kind":"place_scope","place":"docks_shop","name":"Docks Shop","description":"The shop faces the water. Tins sit in a row. Oil is on the shelf.","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","locked":true}],"actors":["aldric","rowan"],"items":[{"id":"lamp_oil","count":4,"name":"Lamp oil"}]}
+```
 
 ### queue
 
@@ -402,7 +416,9 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `attempt_outcome` | the player who rolled | `outcome`: `success`, `partial` or `miss` |
 | `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
 | `status` | the GM | the reply to `status`, with `waiting_on`, the claimed PCs the round waits for |
-| `view` | a player, or the GM on `perceive` | what one actor can see |
+| `view` | a player, or the GM on `perceive` with an actor `scope` | what one actor can see |
+| `place_scope` | the GM | the reply to `perceive` with a place `scope`: `place`, `name`, `description`, `exits`, `actors`, `items` and `meters` |
+| `world_scope` | the GM | the reply to `perceive` with the `world` `scope`: `world_meters` and `places` |
 | `text` | a player | `text`: one text a rule shows that player |
 | `changes` | a player | `viewer` and `changes`: the changes one round showed that player |
 | `help` | the asking player | `commands`, each with `id`, `target`, `names` and `scope` |
@@ -542,7 +558,7 @@ The hello comes as a `spook/event` notification whose params are the message:
 
 <!-- example: mcp-event -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":15,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":16,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}}
 ```
 
 An `initialize` opens a session and is never refused, even when the GM role is claimed. POST it with `Accept` listing both `application/json` and `text/event-stream` and with `Content-Type: application/json`. Keep the `mcp-session-id` response header, and send the negotiated `protocolVersion` as `MCP-Protocol-Version` on every later request.
@@ -663,7 +679,7 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 | `SCHEMA` | Fix the message: its shape, its command, or its arguments. |
 | `NOT_IN_SPEC` | The verb has no rule that applies, its target or the actor in a say's `to` is not in sight, `commit` set `include_round` false with a verb queued, or the claim was released or, over MCP, never held. |
 | `LINE_TOO_LONG` | Send a message under 8 KiB. |
-| `UNSCOPED_PERCEIVE` | Send `perceive` with `as` set to a bare actor id. |
+| `UNSCOPED_PERCEIVE` | Send `perceive` with `scope` set to `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`, with a bare actor id. |
 | `ACTOR_MISMATCH` | That actor is a player's, or the verb is not this actor's. |
 | `NO_EXIT`, `CANT_AFFORD`, `MISSING_ITEM`, `NOT_A_WEAPON`, `BUSY` | The verb was not queued. `BUSY` clears when the character is free. |
 | `AMBIGUOUS_NAME` | Two things in sight, or two PCs, share that name. Name one by an id `detail` lists. |
@@ -718,5 +734,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 15 added `waiting_on` to `status`, and the version stayed 15 because it only adds.
 - Version 15 added `actors` to `status`, and the version stayed 15 because it only adds.
 - Version 15 kept its number when `/mcp` moved the messages from between calls into tool results and `ToolResult` gained `is_missed_truncated`, because no message changed shape.
+- Version 16 broke version 15 once, on purpose, so the GM can read one place or the whole world and not only what one actor sees: the `as` of `perceive` became `scope`, which is `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. It also added the replies `place_scope` and `world_scope`. There is no alias for the old key. The session recorded against version 15 was replaced by one recorded against version 16.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

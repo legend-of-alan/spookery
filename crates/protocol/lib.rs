@@ -31,9 +31,10 @@ impl Outcome {
 }
 
 pub use gm::{
-    parse_args, ActorSummary, Audience, CommitArgs, CommitPayload, ControlType, HostStatus,
-    MenuRow, PackSummary, PerceiveArgs, QueueArgs, QueuedVerb, RefusedVerb, Roll, SayArgs,
-    ShowEffect, StatusPresence, ToolResult,
+    parse_args, ActorSummary, Audience, CommitArgs, CommitPayload, ControlType, ExitSummary,
+    HostStatus, MenuRow, PackSummary, PerceiveArgs, PerceiveScope, PlaceScopeView, PlaceSummary,
+    QueueArgs, QueuedVerb, RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, ToolResult,
+    WorldScopeView,
 };
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};

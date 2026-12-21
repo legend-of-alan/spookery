@@ -302,6 +302,34 @@
           ]
         },
         {
+          "description": "The GM's reply to a `perceive` of one place.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "place_scope"
+            }
+          },
+          "$ref": "#/$defs/PlaceScopeView",
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The GM's reply to a `perceive` of the whole world.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "world_scope"
+            }
+          },
+          "$ref": "#/$defs/WorldScopeView",
+          "required": [
+            "kind"
+          ]
+        },
+        {
           "description": "One text a rule shows this player. The client decides how to present it.",
           "type": "object",
           "properties": {
@@ -948,7 +976,7 @@
       ]
     },
     "View": {
-      "description": "Sent from the host to a player client as the `view` payload and to a GM client as the\n`perceive` reply. Always written `protocol::View`: the engine's `View` is what the\nhost renders this from.",
+      "description": "Sent from the host to a player client as the `view` payload and to a GM client as the\nreply to a `perceive` of one actor. Always written `protocol::View`: the engine's `View` is what the\nhost renders this from.",
       "type": "object",
       "properties": {
         "viewer": {
@@ -1154,6 +1182,130 @@
       "required": [
         "place",
         "name"
+      ]
+    },
+    "ExitSummary": {
+      "description": "An exit with no walker to read its ticks for, in `PlaceScopeView` and `PlaceSummary`, sent\nfrom the host to a GM client. Its fields mean what they do in an `ExitView`.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "place_name": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "name",
+        "place",
+        "place_name",
+        "locked"
+      ]
+    },
+    "PlaceScopeView": {
+      "description": "The payload of the reply to a `perceive` of one place, sent from the host to a GM client: the\nplace as it is, whatever the actors there can see.",
+      "type": "object",
+      "properties": {
+        "place": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "description": "The prose of the place, from its place page.",
+          "type": "string"
+        },
+        "exits": {
+          "description": "Every exit that exists, with those an actor has yet to have revealed.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExitSummary"
+          }
+        },
+        "actors": {
+          "description": "The actors in the place, in id order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "items": {
+          "description": "The items lying in the place.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ItemStack"
+          }
+        },
+        "meters": {
+          "description": "The place's own meters, without hidden ones.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeterView"
+          }
+        }
+      },
+      "required": [
+        "place",
+        "name",
+        "exits",
+        "actors",
+        "items"
+      ]
+    },
+    "PlaceSummary": {
+      "description": "A place and every exit that exists there, in `WorldScopeView`, sent from the host to a GM\nclient.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "exits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExitSummary"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "exits"
+      ]
+    },
+    "WorldScopeView": {
+      "description": "The payload of the reply to a `perceive` of the whole world, sent from the host to a GM\nclient: the world's meters, without hidden ones, and every place that exists, in id order.",
+      "type": "object",
+      "properties": {
+        "world_meters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MeterView"
+          }
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlaceSummary"
+          }
+        }
+      },
+      "required": [
+        "world_meters",
+        "places"
       ]
     }
   }

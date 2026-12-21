@@ -46,7 +46,7 @@ Feature: Coding agents reach the GM
     Then the tools are the GM commands, and each input schema names these fields
       | tool     | fields                                                | required           |
       | status   |                                                       |                    |
-      | perceive | as                                                    | as                 |
+      | perceive | scope                                                 | scope              |
       | queue    | id round_index actor verb target to rationale_code    | actor verb         |
       | say      | to text as                                            | text               |
       | commit   | include_round session                                 | include_round      |

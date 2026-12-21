@@ -17,6 +17,10 @@ Commands:
       Which PCs are claimed, and the queue.
   perceive <actor>
       What that actor sees. A bare actor id.
+  perceive {\"scope\": {\"place\": \"docks_shop\"}}
+      One place, with every exit and who is there.
+  perceive {\"scope\": \"world\"}
+      The world's meters, and every place with its exits.
   say <text>
       Speak to everyone in the session.
   say as <npc> <text>
@@ -199,7 +203,7 @@ fn parse_command(line: &str) -> Option<(&str, Option<Value>)> {
             .and_then(|rest| rest.strip_prefix(npc))
             .map(|text| json!({ "as": npc, "text": text.trim_start() })),
         ("say", [_, ..]) => Some(json!({ "to": "session", "text": rest })),
-        ("perceive", [actor]) => Some(json!({ "as": actor })),
+        ("perceive", [actor]) => Some(json!({ "scope": { "actor": actor } })),
         ("queue", [actor, verb_id]) => Some(json!({ "actor": actor, "verb": verb_id })),
         ("queue", [actor, verb_id, target]) => {
             Some(json!({ "actor": actor, "verb": verb_id, "target": target }))

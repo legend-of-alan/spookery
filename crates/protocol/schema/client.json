@@ -155,14 +155,45 @@
       "description": "The GM's `perceive` command arguments, sent from a GM client to the host.",
       "type": "object",
       "properties": {
-        "as": {
-          "description": "The actor whose view the GM reads. The schema requires it, and the host refuses a call\nwithout it as `UNSCOPED_PERCEIVE`.",
-          "type": "string"
+        "scope": {
+          "description": "What the GM reads. The schema requires it, and the host refuses a call without it as\n`UNSCOPED_PERCEIVE`.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "world"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "place": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "place"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "actor"
+              ],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "additionalProperties": false,
       "required": [
-        "as"
+        "scope"
       ]
     },
     "QueueArgs": {

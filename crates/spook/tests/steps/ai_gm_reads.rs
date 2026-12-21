@@ -13,7 +13,8 @@ use crate::support;
 use crate::World;
 
 use super::ai_gm_loop::{
-    read_last_results, read_perceive_result, wait_observation_with, QUEUE_BRIAR_STRIKE,
+    assert_shop_prose, find_perceive_result, read_last_results, read_perceive_result,
+    wait_observation_with, QUEUE_BRIAR_STRIKE,
 };
 use super::host::{self, wait};
 use super::scripted_gm::{read_tool_results, HOLD};
@@ -27,7 +28,7 @@ const KEYS_WITHOUT_FIELDS: [&str; 2] = ["cast", "to"];
 )]
 fn the_next_turn_perceives_says_and_queues(world: &mut World) {
     world.model.push(&[
-        ("perceive", r#"{"as":"harbormouse"}"#),
+        ("perceive", r#"{"scope":{"actor":"harbormouse"}}"#),
         (
             "say",
             r#"{"to":{"actor":"harbormouse"},"text":"Ask, then.","as":"briar"}"#,
@@ -302,32 +303,123 @@ fn that_observations_tape_lines_read(world: &mut World, step: &Step) {
     assert_eq!(listed, expected, "{observation}");
 }
 
-/// `exits` lists each exit as `path to place`, with ` locked` after a locked one, joined by
-/// `, `.
+/// `exits` lists each exit as `render_exits` writes it.
 #[then(expr = "the perceive as Rowan holds the exits {string}")]
 fn rowans_perceive_holds_the_exits(world: &mut World, exits: String) {
     let result = read_perceive_result(world, "rowan");
-    let listed: Vec<String> = (result["exits"].as_array().into_iter().flatten())
-        .map(|exit| {
-            let locked = if exit["locked"] == true {
-                " locked"
-            } else {
-                ""
-            };
-            let (path, place) = (&exit["path"], &exit["place"]);
-            format!("{path} to {place}{locked}").replace('"', "")
-        })
+    assert_eq!(render_exits(&result["exits"]), exits, "{result}");
+}
+
+/// Each exit as `path to place`, with ` locked` after a locked one, joined by `, `.
+fn render_exits(exits: &Value) -> String {
+    let render_exit = |exit: &Value| {
+        let locked = if exit["locked"] == true {
+            " locked"
+        } else {
+            ""
+        };
+        let (path, place) = (&exit["path"], &exit["place"]);
+        format!("{path} to {place}{locked}").replace('"', "")
+    };
+    let exits: Vec<String> = (exits.as_array().into_iter().flatten())
+        .map(render_exit)
         .collect();
-    assert_eq!(listed.join(", "), exits, "{result}");
+    exits.join(", ")
+}
+
+/// Each entry's `id` and the value under `key`, joined by `, `.
+fn render_entries(entries: &Value, key: &str) -> String {
+    let entries: Vec<String> = (entries.as_array().into_iter().flatten())
+        .map(|entry| format!("{} {}", entry["id"], entry[key]).replace('"', ""))
+        .collect();
+    entries.join(", ")
 }
 
 /// `items` lists each item lying in the place as `id count`, joined by `, `.
 #[then(expr = "the perceive as Rowan holds {string} lying in the place and carries nothing")]
 fn rowans_perceive_holds_the_place_items(world: &mut World, items: String) {
     let result = read_perceive_result(world, "rowan");
-    let listed: Vec<String> = (result["place_items"].as_array().into_iter().flatten())
-        .map(|item| format!("{} {}", item["id"], item["count"]).replace('"', ""))
-        .collect();
-    assert_eq!(listed.join(", "), items, "{result}");
+    assert_eq!(
+        render_entries(&result["place_items"], "count"),
+        items,
+        "{result}"
+    );
     assert_eq!(result["items_carried"], serde_json::json!([]), "{result}");
+}
+
+/// The result of the model's perceive of the shop, which has no `viewer`.
+fn read_shop_result(world: &World) -> Value {
+    find_perceive_result(world, |result| {
+        result["place"] == "docks_shop" && result.get("viewer").is_none()
+    })
+}
+
+/// The result of the model's perceive of the world.
+fn read_world_result(world: &World) -> Value {
+    find_perceive_result(world, |result| result.get("places").is_some())
+}
+
+#[then(regex = r#"^the perceive of the (shop|world) holds exactly "([^"]*)"$"#)]
+fn the_perceive_holds_exactly(world: &mut World, scope: String, keys: String) {
+    let result = match scope.as_str() {
+        "shop" => read_shop_result(world),
+        _ => read_world_result(world),
+    };
+    assert_eq!(join_top_keys(&result), keys, "{result}");
+}
+
+/// `actor_ids` lists every actor in the shop, joined by `, `.
+#[then(expr = "the perceive of the shop holds the actors {string} with the cast's prose")]
+fn the_shop_holds_the_actors(world: &mut World, actor_ids: String) {
+    let result = read_shop_result(world);
+    assert_eq!(host::join_ids(&result["actors"]), actor_ids, "{result}");
+    assert_shop_prose(&result);
+}
+
+/// `items` lists each item as `id count` and `meters` each meter as `id value`, joined by `, `.
+#[then(expr = "the perceive of the shop holds {string} lying in the place and the meter {string}")]
+fn the_shop_holds_the_items_and_meters(world: &mut World, items: String, meters: String) {
+    let result = read_shop_result(world);
+    assert_eq!(
+        render_entries(&result["place_items"], "count"),
+        items,
+        "{result}"
+    );
+    assert_eq!(
+        render_entries(&result["meters"], "value"),
+        meters,
+        "{result}"
+    );
+}
+
+/// `exits` lists each exit as `render_exits` writes it.
+#[then(expr = "the perceive of the shop holds the exits {string}")]
+fn the_shop_holds_the_exits(world: &mut World, exits: String) {
+    let result = read_shop_result(world);
+    assert_eq!(render_exits(&result["exits"]), exits, "{result}");
+}
+
+/// `meters` lists each world meter as `id value`, joined by `, `. Each row is one place: its id,
+/// its name and its exits as `render_exits` writes them.
+#[then(expr = "the perceive of the world holds the world meter {string} and exactly these places:")]
+fn the_world_holds_the_meter_and_places(world: &mut World, step: &Step, meters: String) {
+    let result = read_world_result(world);
+    assert_eq!(
+        render_entries(&result["world_meters"], "value"),
+        meters,
+        "{result}"
+    );
+    let listed: Vec<Vec<String>> = (result["places"].as_array().into_iter().flatten())
+        .map(|place| {
+            assert_eq!(join_top_keys(place), "exits, id, name", "{place}");
+            vec![
+                place["id"].as_str().unwrap_or_default().to_string(),
+                place["name"].as_str().unwrap_or_default().to_string(),
+                render_exits(&place["exits"]),
+            ]
+        })
+        .collect();
+    let table = step.table.as_ref().expect("a table of places");
+    let expected: Vec<Vec<String>> = table.rows.iter().skip(1).cloned().collect();
+    assert_eq!(listed, expected, "{result}");
 }

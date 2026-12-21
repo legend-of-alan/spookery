@@ -11,7 +11,7 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use spookery_protocol::{CommandView, PlaceView};
+use spookery_protocol::{CommandView, PlaceScopeView, PlaceView, WorldScopeView};
 
 use crate::game;
 use crate::game::ecs;
@@ -23,7 +23,7 @@ use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
 use crate::rules::context::Context;
 use crate::rules::gate;
-use crate::rules::view::text;
+use crate::rules::view::{self, text};
 use crate::storage;
 use crate::storage::journal::divergence::Divergence;
 use crate::storage::journal::line;
@@ -316,12 +316,19 @@ impl<Lock> Session<Lock> {
         self.queue.push(intent);
     }
 
-    pub fn perceive(
-        &self,
-        presence: &Presence,
-        viewer_id: &str,
-    ) -> Result<crate::rules::view::View, Reason> {
-        crate::rules::view::build_by_id(self.defs(), self.world(), presence, viewer_id)
+    /// What the actor `viewer_id` sees.
+    pub fn perceive(&self, presence: &Presence, viewer_id: &str) -> Result<view::View, Reason> {
+        view::build_by_id(self.defs(), self.world(), presence, viewer_id)
+    }
+
+    /// The place `place_id` as it is, for the GM.
+    pub fn perceive_place(&self, place_id: &str) -> Result<PlaceScopeView, Reason> {
+        view::build_place_scope(self.defs(), self.world(), place_id)
+    }
+
+    /// The world's meters and its map, for the GM.
+    pub fn perceive_world(&self) -> Result<WorldScopeView, Reason> {
+        view::build_world_scope(self.defs(), self.world())
     }
 
     /// The `help` commands for `actor_id`: what they can do now, and what they can name.

@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 
 use crate::observation;
 use crate::protocol::{
-    self, Audience, ExitView, HostPayload, ItemStack, MeterView, NoteView, PackSummary, Reason,
-    Refusal, Speaker, Speech, CLIENT_SCHEMA,
+    self, Audience, ExitSummary, ExitView, HostPayload, ItemStack, MeterView, NoteView,
+    PackSummary, PlaceScopeView, Reason, Refusal, Speaker, Speech, CLIENT_SCHEMA,
 };
 use crate::{Agent, Connection, Model, ToolCall};
 
@@ -39,7 +39,7 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     json!([
         function(
             perceive,
-            "See what one actor sees now. `as` is the actor's id. The result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
+            "See what one actor sees, or one place, or the whole world, as it is now. `scope` is `{\"actor\": id}`, `{\"place\": id}` or `world`. An actor's result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `wielded_item` is the one it wields. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `wielded_item` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. A place's result holds its `place`, the `actors` there, `place_items`, `place_body` and `cast`, its `meters` when it has any, and every exit in `exits`, even one no actor has found yet. The world's result has the `kind` `world_scope`, the `world_meters`, and `places`, each with its `id`, `name` and every exit in `exits`. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
             args("PerceiveArgs"),
         ),
         function(
@@ -90,11 +90,13 @@ pub(crate) async fn call<M: Model, Conn: Connection>(
     Ok(emit_result(&agent.state().pack, payload))
 }
 
-/// One reply as the model reads it in a tool result: a view as `perceive` shows it, the kept
-/// fields of a `say`, `queued` or `committed` reply, a refusal, and any other reply as sent.
+/// One reply as the model reads it in a tool result: an actor's view or a place as `perceive`
+/// shows it, the kept fields of a `say`, `queued` or `committed` reply, a refusal, and any other
+/// reply, such as the world scope, as sent.
 pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
-        HostPayload::View(view) => return emit_json(&Perceive::new(pack, *view)),
+        HostPayload::View(view) => return emit_json(&ActorScope::new(pack, *view)),
+        HostPayload::PlaceScope(view) => return emit_json(&PlaceScope::new(pack, view)),
         HostPayload::Say(speech) => Reply::Say(Say::from(speech)),
         HostPayload::Queued {
             actor_id,
@@ -147,18 +149,18 @@ impl From<Speech> for Say {
     }
 }
 
-/// A view as `perceive` shows it to the model: who and what is here, the exits, what the
+/// An actor's view as `perceive` shows it to the model: who and what is here, the exits, what the
 /// viewer carries and wields, what keeps it busy, an NPC's notes (a player's view has none),
 /// and the prose of the place and of the viewer and everyone it sees, each cut at the
 /// perceive budget.
 #[derive(Serialize)]
-struct Perceive {
+struct ActorScope {
     #[serde(rename = "viewer")]
     viewer_id: String,
     #[serde(rename = "place")]
     place_id: String,
     visible_actors: Vec<String>,
-    exits: Vec<Exit>,
+    exits: Vec<ExitSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notes: Option<Vec<Note>>,
     meters: Vec<MeterView>,
@@ -173,24 +175,21 @@ struct Perceive {
     cast: BTreeMap<String, String>,
 }
 
-impl Perceive {
+impl ActorScope {
     /// `view` with the prose `pack` holds for its place and for the actors in it.
     fn new(pack: &PackSummary, view: protocol::View) -> Self {
-        let cut = |body: &String| body.chars().take(PERCEIVE_BODY_CHARS).collect::<String>();
-        let cast = std::iter::once(&view.viewer_id)
-            .chain(&view.visible_actors)
-            .filter_map(|id| Some((id.clone(), cut(pack.cast.get(id)?))))
-            .collect();
+        let cast = cut_cast(
+            pack,
+            std::iter::once(&view.viewer_id).chain(&view.visible_actors),
+        );
         let is_npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
         let notes = view.notes.into_iter().map(Note::from).collect();
         Self {
-            place_body: (pack.places.get(&view.position.place_id))
-                .map(cut)
-                .unwrap_or_default(),
+            place_body: cut_place_body(pack, &view.position.place_id),
             viewer_id: view.viewer_id,
             place_id: view.position.place_id,
             visible_actors: view.visible_actors,
-            exits: view.position.exits.into_iter().map(Exit::from).collect(),
+            exits: (view.position.exits.into_iter()).map(drop_ticks).collect(),
             notes: is_npc.then_some(notes),
             meters: view.meters,
             place_items: view.items,
@@ -203,28 +202,67 @@ impl Perceive {
     }
 }
 
-/// One exit from the viewer's place in a perceive result: the path `travel` takes, its name,
-/// where it goes, and whether it is locked.
+/// One place as `perceive` shows it to the model: who and what is there, every exit, its meters
+/// when it has any, and the prose of the place and of each actor there, each cut at the perceive
+/// budget.
 #[derive(Serialize)]
-struct Exit {
-    #[serde(rename = "path")]
-    path_id: String,
-    name: String,
+struct PlaceScope {
     #[serde(rename = "place")]
     place_id: String,
-    place_name: String,
-    locked: bool,
+    #[serde(rename = "actors")]
+    actor_ids: Vec<String>,
+    exits: Vec<ExitSummary>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    meters: Vec<MeterView>,
+    place_items: Vec<ItemStack>,
+    place_body: String,
+    cast: BTreeMap<String, String>,
 }
 
-impl From<ExitView> for Exit {
-    fn from(exit: ExitView) -> Self {
+impl PlaceScope {
+    /// `view` with the prose `pack` holds for the place and for the actors in it.
+    fn new(pack: &PackSummary, view: PlaceScopeView) -> Self {
         Self {
-            path_id: exit.path_id,
-            name: exit.name,
-            place_id: exit.place_id,
-            place_name: exit.place_name,
-            locked: exit.locked,
+            place_body: cut_place_body(pack, &view.place_id),
+            cast: cut_cast(pack, &view.actor_ids),
+            place_id: view.place_id,
+            actor_ids: view.actor_ids,
+            exits: view.exits,
+            meters: view.meters,
+            place_items: view.items,
         }
+    }
+}
+
+/// The first `PERCEIVE_BODY_CHARS` characters of `body`.
+fn cut_body(body: &str) -> String {
+    body.chars().take(PERCEIVE_BODY_CHARS).collect()
+}
+
+/// The prose `pack` holds for the place `place_id`, cut, or empty when it has none, as for a
+/// walker's path.
+fn cut_place_body(pack: &PackSummary, place_id: &str) -> String {
+    (pack.places.get(place_id)).map_or(String::new(), |body| cut_body(body))
+}
+
+/// The prose `pack` holds for each of `actor_ids`, cut, by actor id.
+fn cut_cast<'p>(
+    pack: &PackSummary,
+    actor_ids: impl IntoIterator<Item = &'p String>,
+) -> BTreeMap<String, String> {
+    (actor_ids.into_iter())
+        .filter_map(|id| Some((id.clone(), cut_body(pack.cast.get(id)?))))
+        .collect()
+}
+
+/// `exit` without its ticks, as every perceive result writes exits.
+fn drop_ticks(exit: ExitView) -> ExitSummary {
+    ExitSummary {
+        path_id: exit.path_id,
+        name: exit.name,
+        place_id: exit.place_id,
+        place_name: exit.place_name,
+        locked: exit.locked,
     }
 }
 

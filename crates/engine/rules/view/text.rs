@@ -208,18 +208,9 @@ fn build_gerund(verb: &str) -> String {
     }
 }
 
-/// The description of this actor's current place, from its place page.
-pub(crate) fn build_description(
-    defs: &PackDefs,
-    world: &ecs::World<Save>,
-    actor_id: &ActorId,
-) -> String {
-    let entity_id = entity::Id::Actor(actor_id.clone());
-    let place_id = world
-        .reader()
-        .get::<component::Position>(&entity_id)
-        .place_id();
-    let Some(def) = place_id.and_then(|place_id| defs.places.get(place_id)) else {
+/// The description of the place `id`, from its place page. Empty when the pack has no such place.
+pub(crate) fn build_description(defs: &PackDefs, id: &str) -> String {
+    let Some(def) = defs.places.get(id) else {
         return String::new();
     };
     def.body

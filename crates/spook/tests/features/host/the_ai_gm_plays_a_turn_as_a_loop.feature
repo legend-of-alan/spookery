@@ -18,6 +18,26 @@ Feature: The AI GM plays a turn as a loop
     And the perceive as Rowan holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
     And the perceive as Rowan holds "lamp_oil 4" lying in the place and carries nothing
 
+  Scenario: A perceive of one place holds who and what is there, a perceive of the world holds every place and the world's meters, and each holds the exits
+    Given a docks session with a claimed PC, the NPC Mira in the shop, and a shown meter on the shop and on the world
+    And a scripted model that perceives the shop and the world, then ends the turn
+    When the player says "evening" to the AI GM
+    Then the perceive of the shop holds exactly "actors, cast, exits, meters, place, place_body, place_items"
+    And the perceive of the shop holds the actors "aldric, mira, rowan" with the cast's prose
+    And the perceive of the shop holds "lamp_oil 4" lying in the place and the meter "comfort 2"
+    And the perceive of the shop holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
+    And the perceive of the world holds exactly "kind, places, world_meters"
+    And the perceive of the world holds the world meter "omen 1" and exactly these places:
+      | place        | name         | exits                                                                                                 |
+      | docks_shop   | Docks Shop   | docks_shop.docks_street to docks_street, stairs to mira_rooms locked                                  |
+      | docks_street | Docks Street | docks_shop.docks_street to docks_shop, docks_street.gate_yard to gate_yard                            |
+      | gate_yard    | Gate Yard    | gate_yard.mill_lane to mill_lane locked, gate_yard.loft to loft, gate_yard.wheel_shed to wheel_shed, docks_street.gate_yard to docks_street |
+      | loft         | Loft         | gate_yard.loft to gate_yard                                                                           |
+      | mill_lane    | Mill Lane    | mill_lane.gate_yard to gate_yard                                                                      |
+      | mira_rooms   | Mira's Rooms | stairs to docks_shop locked                                                                           |
+      | wheel_shed   | Wheel Shed   | gate_yard.wheel_shed to gate_yard                                                                     |
+    And each tool's description names each key of its result
+
   Scenario: The model reads the world time, where every actor is, each queued verb's target and who heard each line, in only the fields it needs, each one explained
     Given a docks session with Harbormouse claimed beside Briar
     When the player says "evening" to the AI GM

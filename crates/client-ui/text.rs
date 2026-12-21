@@ -30,7 +30,9 @@ pub fn render(payload: &HostPayload) -> String {
         | HostPayload::Presence { .. }
         | HostPayload::Round { .. }
         | HostPayload::Committed(_)
-        | HostPayload::Status(_) => String::new(),
+        | HostPayload::Status(_)
+        | HostPayload::PlaceScope(_)
+        | HostPayload::WorldScope(_) => String::new(),
     }
 }
 
@@ -173,22 +175,22 @@ pub fn render_view(view: &protocol::View) -> String {
         .iter()
         .map(|item| render_carried_item(item, wielded_item_id.as_ref() == Some(&item.id)))
         .collect();
-    for (title, lines) in [
-        ("Items here:", items_here_lines),
-        ("You carry:", items_carried_lines),
-    ] {
-        if !lines.is_empty() {
-            sections.push(format!("{title}\n{}", lines.join("\n")));
-        }
-    }
-    for (title, meters) in [("Meters:", meters), ("The world:", world_meters)] {
-        if !meters.is_empty() {
-            let lines: Vec<String> = meters.iter().map(render_meter).collect();
-            sections.push(format!("{title}\n{}", lines.join("\n")));
-        }
-    }
+    sections.extend(render_section("Items here:", items_here_lines));
+    sections.extend(render_section("You carry:", items_carried_lines));
+    sections.extend(render_meter_section("Meters:", meters));
+    sections.extend(render_meter_section("The world:", world_meters));
     sections.push(render_exit_section(&position.exits));
     sections.join("\n\n")
+}
+
+/// `title` over `lines`, or `None` when there are none.
+fn render_section(title: &str, lines: Vec<String>) -> Option<String> {
+    (!lines.is_empty()).then(|| format!("{title}\n{}", lines.join("\n")))
+}
+
+/// `title` over one line per meter, or `None` when there are none.
+fn render_meter_section(title: &str, meters: &[MeterView]) -> Option<String> {
+    render_section(title, meters.iter().map(render_meter).collect())
 }
 
 /// One command per line: `look`, `ask Briar`, or `strike <actor>: Briar, Aldric`.

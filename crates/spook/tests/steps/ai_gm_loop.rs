@@ -3,6 +3,7 @@
 //! graph's task timeout, and read each commit once.
 
 use spookery_engine::{component, entity};
+use std::path::Path;
 use std::time::Duration;
 
 use cucumber::{given, then, when};
@@ -30,23 +31,38 @@ const NARRATION: &str = "The street opens past the shop door.";
 #[given(expr = "a docks session with a claimed PC and the NPC Mira in the shop")]
 #[given(expr = "a docks session with a claimed PC and the NPCs Mira and Aldric in the shop")]
 async fn a_docks_session_with_npcs_in_the_shop(world: &mut World) {
-    start_docks_session_with_mira(world, None).await;
+    start_docks_session_with_mira(world, |_| {}).await;
+}
+
+/// The shop's `comfort` stands at 2 and the world's `omen` at 1, and neither is hidden.
+#[given(
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and a shown meter on the shop and on the world"
+)]
+async fn a_docks_session_with_mira_and_shown_meters(world: &mut World) {
+    start_docks_session_with_mira(world, |pack| {
+        let meters = "schema: meters\nmeters:\n  - id: omen\n    min: 0\n    base_cap: 5\n    max: 5\n    base: 1\n    hidden: false\n";
+        std::fs::write(pack.join("world/meters.yaml"), meters).unwrap();
+        let shop_page_path = pack.join("world/places/docks_shop.md");
+        let shop_page = std::fs::read_to_string(&shop_page_path).unwrap();
+        let shown_meter = "    max: 3\n    hidden: false\n";
+        std::fs::write(shop_page_path, shop_page.replace("    max: 3\n", shown_meter)).unwrap();
+        support::match_save_to_pack(pack);
+    })
+    .await;
 }
 
 #[given(
     expr = "a docks session with a claimed PC, the NPC Mira in the shop, and gm_notes {string}"
 )]
 async fn a_docks_session_with_mira_and_gm_notes(world: &mut World, notes: String) {
-    start_docks_session_with_mira(world, Some(&notes)).await;
+    start_docks_session_with_mira(world, |pack| host::append_gm_notes(pack, &notes)).await;
 }
 
-/// Copies the docks pack, writes `notes` into `pack.yaml` when some are given, moves Mira
-/// to the shop, and claims a PC. The notes have to be on disk before the host starts.
-async fn start_docks_session_with_mira(world: &mut World, notes: Option<&str>) {
+/// Copies the docks pack, has `edit_pack` change its files, moves Mira to the shop, and claims a
+/// PC. The files have to be on disk before the host starts.
+async fn start_docks_session_with_mira(world: &mut World, edit_pack: impl FnOnce(&Path)) {
     let pack = copy_pack("docks", "ai-gm-loop");
-    if let Some(notes) = notes {
-        host::append_gm_notes(&pack, notes);
-    }
+    edit_pack(&pack);
     crate::support::edit_save(&pack, |now| {
         now.get_mut::<component::Position>(&entity::Id::Actor("mira".into()))
             .set("docks_shop")
@@ -97,7 +113,9 @@ async fn a_docks_session_with_a_claimed_pc_and_the_ai_gm(world: &mut World) {
     expr = "a scripted model that perceives as Mira, then has Mira say hello, then ends the turn"
 )]
 fn a_model_that_perceives_first(world: &mut World) {
-    world.model.push(&[("perceive", r#"{"as":"mira"}"#)]);
+    world
+        .model
+        .push(&[("perceive", r#"{"scope":{"actor":"mira"}}"#)]);
     world.model.push(&[(
         "say",
         r#"{"to":{"place":"docks_shop"},"text":"hello","as":"mira"}"#,
@@ -108,8 +126,17 @@ fn a_model_that_perceives_first(world: &mut World) {
 #[given(expr = "a scripted model that perceives as Mira and as Rowan, then ends the turn")]
 fn a_model_that_perceives_mira_and_rowan(world: &mut World) {
     world.model.push(&[
-        ("perceive", r#"{"as":"mira"}"#),
-        ("perceive", r#"{"as":"rowan"}"#),
+        ("perceive", r#"{"scope":{"actor":"mira"}}"#),
+        ("perceive", r#"{"scope":{"actor":"rowan"}}"#),
+    ]);
+    world.model.push(&[END_TURN]);
+}
+
+#[given(expr = "a scripted model that perceives the shop and the world, then ends the turn")]
+fn a_model_that_perceives_the_shop_and_the_world(world: &mut World) {
+    world.model.push(&[
+        ("perceive", r#"{"scope":{"place":"docks_shop"}}"#),
+        ("perceive", r#"{"scope":"world"}"#),
     ]);
     world.model.push(&[END_TURN]);
 }
@@ -160,7 +187,9 @@ fn a_model_that_ends_the_turn(world: &mut World) {
 
 #[given(expr = "a scripted model that only ever calls perceive")]
 fn a_model_that_only_perceives(world: &mut World) {
-    world.model.repeat(&[("perceive", r#"{"as":"rowan"}"#)]);
+    world
+        .model
+        .repeat(&[("perceive", r#"{"scope":{"actor":"rowan"}}"#)]);
 }
 
 /// Starts the AI GM with the scenario's model, unless it already runs.
@@ -327,16 +356,22 @@ fn a_perceive_came_before_any_say(world: &mut World) {
 
 /// The perceive result the model read for `viewer`, on its last call.
 pub(super) fn read_perceive_result(world: &World, viewer: &str) -> Value {
+    find_perceive_result(world, |result| result["viewer"] == viewer)
+}
+
+/// The first perceive result of the model's last call that `is_wanted` picks.
+pub(super) fn find_perceive_result(world: &World, is_wanted: impl Fn(&Value) -> bool) -> Value {
     let results = read_last_results(world);
     results
         .iter()
+        .filter(|(tool_id, _)| tool_id == "perceive")
         .filter_map(|(_, result)| serde_json::from_str::<Value>(result).ok())
-        .find(|result| result["viewer"] == viewer)
-        .unwrap_or_else(|| panic!("no perceive as {viewer}\n{results:?}"))
+        .find(is_wanted)
+        .unwrap_or_else(|| panic!("no such perceive result\n{results:?}"))
 }
 
 /// The shop's prose and the prose of each actor in it, and none for Bram in the street.
-fn assert_shop_prose(result: &Value) {
+pub(super) fn assert_shop_prose(result: &Value) {
     let shop = result["place_body"].as_str().unwrap_or_default();
     assert!(shop.starts_with("The shop faces the water."), "{result}");
     for (id, prose) in [

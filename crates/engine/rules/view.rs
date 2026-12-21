@@ -1,4 +1,4 @@
-//! What one viewer is shown.
+//! What one viewer is shown, and what the GM reads of one place and of the whole world.
 
 pub(crate) mod text;
 pub(crate) mod visibility;
@@ -10,8 +10,11 @@ use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::rules::habits;
 use crate::rules::meter;
+use crate::rules::travel;
 use crate::Reason;
-use spookery_protocol::{ItemStack, MeterView, NoteView, PlaceView};
+use spookery_protocol::{
+    ItemStack, MeterView, NoteView, PlaceScopeView, PlaceSummary, PlaceView, WorldScopeView,
+};
 
 /// What one viewer is shown. Returned from the engine to the host, which renders it as
 /// a player or GM view.
@@ -108,7 +111,7 @@ pub(crate) fn build(
     } else {
         habits::list_whose_if_holds(defs, world, presence, viewer_id)
     };
-    let exits = crate::rules::travel::list_visible_exits(defs, world, viewer_id);
+    let exits = travel::list_visible_exits(defs, world, viewer_id);
     let is_past_an_exit = |place_id: &str| exits.iter().any(|exit| exit.place_id == place_id);
     let nearby = text::build_map(defs, world, viewer_id, is_past_an_exit)?;
     let actor_names = visible_actor_ids
@@ -117,7 +120,9 @@ pub(crate) fn build(
         .collect::<Option<_>>()
         .ok_or(Reason::UnknownId)?;
     let place_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
-    let description = text::build_description(defs, world, viewer_id);
+    let description = place_id.map_or(String::new(), |id| {
+        text::build_description(defs, id.as_str())
+    });
     let busy = text::build_busy(defs, world, viewer_id).unwrap_or_default();
 
     Ok(View {
@@ -139,6 +144,52 @@ pub(crate) fn build(
         habit_ids,
         nearby,
         busy,
+    })
+}
+
+/// The place `id` as it is, with every exit that exists there, for the GM. An id no existing
+/// place has is `UNKNOWN_ID`.
+pub(crate) fn build_place_scope(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+    id: &str,
+) -> Result<PlaceScopeView, Reason> {
+    let entity_id = entity::Id::Place(id.into());
+    let reader = world.reader();
+    if !reader.contains(&entity_id) {
+        return Err(Reason::UnknownId);
+    }
+    let actor_ids = world.list_actor_ids_at(id);
+    Ok(PlaceScopeView {
+        place_id: id.to_string(),
+        name: text::get_place_name(defs, id).ok_or(Reason::UnknownId)?,
+        description: text::build_description(defs, id),
+        exits: travel::list_exit_summaries(defs, world, id),
+        actor_ids: actor_ids.iter().map(ActorId::to_string).collect(),
+        items: build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?,
+        meters: list_shown_meters(defs, world, &entity_id),
+    })
+}
+
+/// The world's meters and every existing place with its exits, for the GM.
+pub(crate) fn build_world_scope(
+    defs: &PackDefs,
+    world: &ecs::World<Save>,
+) -> Result<WorldScopeView, Reason> {
+    let place_ids = (world.reader().entity_ids().iter()).filter_map(|id| match id {
+        entity::Id::Place(place_id) => Some(place_id.as_str()),
+        _ => None,
+    });
+    let places = place_ids.map(|id| {
+        Ok(PlaceSummary {
+            id: id.to_string(),
+            name: text::get_place_name(defs, id).ok_or(Reason::UnknownId)?,
+            exits: travel::list_exit_summaries(defs, world, id),
+        })
+    });
+    Ok(WorldScopeView {
+        world_meters: list_shown_meters(defs, world, &entity::Id::World),
+        places: places.collect::<Result<_, Reason>>()?,
     })
 }
 

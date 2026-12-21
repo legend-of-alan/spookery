@@ -204,6 +204,10 @@ _Avoid_: line_column, spot
 What a rule is attached to: a **verb**, **place**, **item**, cast or story.
 _Avoid_: owner
 
+**Perceive scope**:
+What a GM's `perceive` reads: one **actor**'s view, one **place** or the whole world, as in `PerceiveScope`. A rule's **scope** is a different concept.
+_Avoid_: viewer (only an actor scope has one)
+
 **Rule kind**:
 Whether a rule fires on a **verb**, a habit or a **change**, as a rule's `Kind` and `kind`.
 _Avoid_: when (past the pack edge)

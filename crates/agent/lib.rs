@@ -238,7 +238,7 @@ mod tests {
     /// Read as a read that never ends.
     const SILENT: &str = "silent";
 
-    const PERCEIVE: (&str, &str) = ("perceive", r#"{"as":"pc"}"#);
+    const PERCEIVE: (&str, &str) = ("perceive", r#"{"scope":{"actor":"pc"}}"#);
     const SAY: (&str, &str) = ("say", r#"{"to":"session","text":"ok"}"#);
 
     /// What the scripted host sends for one command: `payloads`, the last of them the reply, and

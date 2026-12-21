@@ -9,7 +9,8 @@ use spookery_engine::{tape, ActorId, Presence, Reason};
 use super::host::commit_then_fast_forward;
 use super::message_payload;
 use crate::protocol::{
-    parse_args, CommitArgs, HostPayload, NoArgs, PerceiveArgs, QueueArgs, SayArgs, TokenClaimArgs,
+    parse_args, CommitArgs, HostPayload, NoArgs, PerceiveArgs, PerceiveScope, QueueArgs, SayArgs,
+    TokenClaimArgs,
 };
 
 /// Sent from a GM command's run back to the host, which answers the GM and updates its claims.
@@ -69,7 +70,7 @@ pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, V
             schema_for_type::<NoArgs>(),
         ),
         "perceive" => (
-            "perceive requires as. A missing as is UNSCOPED_PERCEIVE.",
+            "perceive requires scope: \"world\", {\"place\": id} or {\"actor\": id}. An actor scope replies with the view that actor sees, a place scope with the place as it is, and the world scope with the world's meters and every place's exits. A missing scope is UNSCOPED_PERCEIVE.",
             schema_for_type::<PerceiveArgs>(),
         ),
         "queue" => (
@@ -155,9 +156,12 @@ fn perceive(
     arguments: Option<&Map<String, Value>>,
 ) -> Result<Reply, Reason> {
     let args: PerceiveArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
-    let viewer_id = args.viewer_id.ok_or(Reason::UnscopedPerceive)?;
-    let view = session.perceive(presence, &viewer_id)?;
-    Ok(Reply::new(message_payload::build_view(&view)))
+    let payload = match args.scope.ok_or(Reason::UnscopedPerceive)? {
+        PerceiveScope::World => HostPayload::WorldScope(session.perceive_world()?),
+        PerceiveScope::Place(id) => HostPayload::PlaceScope(session.perceive_place(&id)?),
+        PerceiveScope::Actor(id) => message_payload::build_view(&session.perceive(presence, &id)?),
+    };
+    Ok(Reply::new(payload))
 }
 
 fn status(

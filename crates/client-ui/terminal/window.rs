@@ -248,7 +248,9 @@ impl Screen {
             HostPayload::Released
             | HostPayload::Presence { .. }
             | HostPayload::Committed(_)
-            | HostPayload::Status(_) => {}
+            | HostPayload::Status(_)
+            | HostPayload::PlaceScope(_)
+            | HostPayload::WorldScope(_) => {}
         }
     }
 
@@ -498,7 +500,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v15.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v16.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)

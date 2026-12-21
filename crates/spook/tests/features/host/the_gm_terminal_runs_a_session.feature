@@ -106,6 +106,35 @@ Feature: The GM terminal runs a session
     And the GM does not show "mira_rooms"
     And the GM does not show "note_"
 
+  Scenario: The GM perceives one place, then the whole world
+    Given a docks session
+    When a human GM connects on a free loopback port
+    And the GM types 'perceive {"scope": {"place": "docks_shop"}}'
+    Then the GM shows each of these blocks:
+      """
+      Docks Shop
+
+      The shop faces the water. Tins sit in a row. Oil is on the shelf.
+
+      Here: Aldric, Rowan
+
+      Items here:
+      Lamp oil: 4
+
+      Exits:
+      Docks Street
+      stairs to Mira's Rooms (locked)
+      """
+    When the GM types 'perceive {"scope": "world"}'
+    Then the GM shows each of these blocks:
+      """
+      Mira's Rooms
+        stairs to Docks Shop (locked)
+
+      Wheel Shed
+        Gate Yard
+      """
+
   Scenario: An unknown GM command points at help
     Given a docks session
     When a human GM connects on a free loopback port

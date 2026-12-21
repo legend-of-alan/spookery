@@ -3,7 +3,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery_engine::testing as support;
-use spookery_engine::{component, entity, Presence};
+use spookery_engine::{component, entity};
 
 use crate::{build_rowan_presence, World};
 
@@ -144,22 +144,4 @@ fn miras_view_shows_the_trapdoor(world: &mut World) {
 #[then(expr = "Mira's map shows the shop with the trapdoor after that round")]
 fn miras_view_shows_the_trapdoor_after_that_round(world: &mut World) {
     miras_view_shows_the_trapdoor(world);
-}
-
-/// Mira's view, then that of `gm`, a viewer that is no actor.
-#[when(expr = "the GM's own view is perceived")]
-fn the_gms_own_view_is_perceived(world: &mut World) {
-    let pack = support::copy_pack("docks", "scope");
-    world.pack_files_before = support::read_files(&pack);
-    let session = spookery_engine::peek(&pack).unwrap();
-    session.perceive(&Presence::default(), "mira").unwrap();
-    world.perceive_refusal = session.perceive(&Presence::default(), "gm").err();
-    drop(session);
-    world.pack = Some(pack);
-}
-
-#[then(expr = "the perceive is refused {word}")]
-fn the_perceive_is_refused(world: &mut World, code: String) {
-    let refusal = world.perceive_refusal.map(spookery_engine::Reason::as_str);
-    assert_eq!(refusal, Some(code.as_str()));
 }

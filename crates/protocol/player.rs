@@ -1,9 +1,9 @@
-//! The view a player sees, also the GM's `perceive` reply.
+//! The view a player sees, also the reply to the GM's `perceive` of one actor.
 
 use serde::{Deserialize, Serialize};
 
 /// Sent from the host to a player client as the `view` payload and to a GM client as the
-/// `perceive` reply. Always written `protocol::View`: the engine's `View` is what the
+/// reply to a `perceive` of one actor. Always written `protocol::View`: the engine's `View` is what the
 /// host renders this from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
