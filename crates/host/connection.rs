@@ -35,7 +35,7 @@ pub(super) struct Connection {
     pub(super) role: Role,
     /// An MCP GM's connection, whose messages after the hello wait for its tool calls.
     pub(super) is_mcp: bool,
-    pub(super) out: MessageSender,
+    pub(super) messages_tx: MessageSender,
 }
 
 /// The host's end of one connection's message queue. The host sends that connection messages

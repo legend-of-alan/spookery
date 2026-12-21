@@ -66,7 +66,7 @@ pub(super) fn run(
 pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, Value>>)> {
     let described = match command {
         "status" => (
-            "status takes no keys. The reply is which PCs are claimed, the queue and the pack.",
+            "status takes no keys. The reply is which PCs are claimed, the queue, where every actor is and who the round waits for. The pack is in the hello.",
             schema_for_type::<NoArgs>(),
         ),
         "perceive" => (
@@ -173,7 +173,7 @@ fn status(
     Ok(Reply::new(read_status(session, presence)))
 }
 
-/// The `status` payload: the claims, the queue, who the round waits for, and the pack.
+/// The `status` payload: the claims, the queue and who the round waits for.
 pub(super) fn read_status(
     session: &mut spookery_engine::Session,
     presence: &Presence,
@@ -183,7 +183,6 @@ pub(super) fn read_status(
         presence,
         session.queued_intents(),
         &session.list_waiting_actors(presence),
-        session.build_pack_summary(),
     )
 }
 

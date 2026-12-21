@@ -181,7 +181,6 @@ pub struct HostStatus {
     /// The actor ids the round waits for, in `actors_present` order: each claimed PC that is not
     /// busy and has no verb queued.
     pub waiting_on: Vec<String>,
-    pub pack: PackSummary,
     /// Older missed messages were dropped past the host's cap, in the `status` reply to a GM
     /// `claim` by token. Left out when none were.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -285,7 +284,7 @@ pub struct MenuRow {
     pub target: String,
 }
 
-/// Part of `HostStatus`, sent from the host to a GM client.
+/// Part of a GM connection's `hello`, sent from the host to a GM client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PackSummary {
@@ -327,7 +326,7 @@ mod tests {
             assert_eq!(back, v);
         }
         assert_reencodes::<HostStatus>(
-            r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","place":"docks_shop","x":1}],"waiting_on":[],"pack":{"menu":[],"control_types":{},"places":{},"cast":{},"x":1},"x":1}"#,
+            r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","place":"docks_shop","x":1}],"waiting_on":[],"x":1}"#,
         );
         assert_reencodes::<CommitPayload>(
             r#"{"state_rev":3,"changed_keys":["d"],"journal_path":null,"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"x":1}"#,

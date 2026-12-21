@@ -48,6 +48,7 @@ Each turn starts with the game state as one JSON object:
 /// start.
 #[derive(Default)]
 pub(crate) struct ClientState {
+    /// The pack, as of the hello.
     pub(crate) pack: PackSummary,
     /// The actors present, as of the last message read.
     pub(crate) actors_present: Vec<String>,
@@ -75,10 +76,9 @@ pub(crate) struct ClientState {
 }
 
 impl ClientState {
-    /// Fills the state from the first `status`: the pack, the world time, the actors present
-    /// and the queue, which starts a turn when a verb already waits.
+    /// Fills the state from the first `status`: the world time, the actors present and the queue,
+    /// which starts a turn when a verb already waits.
     pub(crate) fn init(&mut self, status: HostStatus) {
-        self.pack = status.pack;
         self.world_time_ticks = status.world_time;
         self.actors_present = status.presence.actors_present;
         self.queued_verbs = status
@@ -89,16 +89,20 @@ impl ClientState {
         self.add_queued_verb_cause(VecDeque::push_front);
     }
 
-    /// Records what one host message shows about the game: a player's speech starts a turn,
-    /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
-    /// a queued verb joins the queued verbs and, unless it answers the agent's own `queue`,
-    /// starts a turn, a round empties them and moves the world time, presence names the actors
-    /// present, a status names where every actor is, who the round waits for and whether older
-    /// missed messages were dropped, and a `committed` reply joins `recent_commits`, adds the
-    /// text its rules showed players to `tape_lines` and marks the turn as committed.
+    /// Records what one host message shows about the game. A player's speech starts a turn. The
+    /// GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`. A queued
+    /// verb joins the queued verbs and, unless it answers the agent's own `queue`, starts a turn.
+    /// A round empties them and moves the world time. Presence names the actors present. A hello
+    /// sets the pack. A status sets the world time, where every actor is and who the round
+    /// waits for, and says whether older missed messages were dropped. A `committed` reply joins
+    /// `recent_commits`, adds the text its rules showed players to `tape_lines` and marks the
+    /// turn as committed.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
+            HostPayload::Hello {
+                pack: Some(pack), ..
+            } => self.pack = pack.clone(),
             HostPayload::Say(speech) if matches!(speech.from, Speaker::Player(_)) => {
                 self.new_player_lines
                     .push(observation::TapeLine::from_speech(seq, speech.clone()));

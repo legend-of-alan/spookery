@@ -160,7 +160,7 @@ impl Host {
         if self
             .claims
             .get_connection(conn_id)
-            .is_some_and(|connection| !connection.out.send(bytes))
+            .is_some_and(|connection| !connection.messages_tx.send(bytes))
         {
             tracing::debug!(conn_id = %conn_id, "outbound queue full or closed");
             self.drop_connection(conn_id);

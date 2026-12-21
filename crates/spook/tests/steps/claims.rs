@@ -1,5 +1,6 @@
 //! Claims: a dropped player holds its PC again with its token and catches up on what it missed,
-//! a dropped GM takes the GM claim back the same way, and a GM releases its claim once.
+//! a dropped GM takes the GM claim back the same way, a GM's connection gets the pack in its
+//! hello, and a GM releases its claim once.
 
 use std::io::Write;
 use std::time::Duration;
@@ -461,6 +462,68 @@ async fn the_gm_takes_the_claim_back_by_token(world: &mut World) {
     let text = support::read_text(&gm.text);
     world.last_reply = text.lines().skip(1).collect::<Vec<_>>().join("\n");
     host::find_live_mut(world).ws_gm = Some(gm);
+}
+
+/// The GM sends `status` on its `/gm` connection, or calls it over `/mcp` when it has none.
+#[when(expr = "the GM reads status")]
+async fn the_gm_reads_status(world: &mut World) {
+    match &host::find_live(world).ws_gm {
+        Some(gm) => {
+            let id = gm.send("status", json!({}));
+            gm.wait_reply(&id).await;
+        }
+        None => {
+            host::send_gm_tool_call(world, 1, "status", "{}").await;
+        }
+    }
+}
+
+/// The GM's hello: the first line on its `/gm` connection, or its `/mcp` event stream's hello.
+#[then(expr = "the GM's hello holds the pack")]
+async fn the_gms_hello_holds_the_pack(world: &mut World) {
+    let hello = match &host::find_live(world).ws_gm {
+        Some(gm) => {
+            wait::text_after(&gm.text, 0, r#""kind":"hello""#).await;
+            parse(
+                support::read_text(&gm.text)
+                    .lines()
+                    .next()
+                    .unwrap_or_default(),
+            )
+        }
+        None => {
+            let gm_text = host::drain_gm_text(world);
+            gm_text
+                .lines()
+                .map(parse)
+                .map(|event| event["params"].clone())
+                .find(|message| message["payload"]["kind"] == "hello")
+                .unwrap_or_else(|| panic!("no hello\n{gm_text}"))
+        }
+    };
+    let pack = &hello["payload"]["pack"];
+    assert!(
+        pack["menu"].as_array().is_some_and(|menu| !menu.is_empty()),
+        "{hello}"
+    );
+}
+
+/// Every status the GM read so far, each a `status` reply on its `/gm` connection or in a
+/// `/mcp` tool result.
+#[then(expr = "no status the GM read holds the pack")]
+async fn no_status_the_gm_read_holds_the_pack(world: &mut World) {
+    let messages: Vec<Value> = match &host::find_live(world).ws_gm {
+        Some(gm) => support::read_text(&gm.text).lines().map(parse).collect(),
+        None => host::read_result_messages(&host::drain_gm_text(world)),
+    };
+    let statuses: Vec<&Value> = messages
+        .iter()
+        .filter(|message| message["payload"]["kind"] == "status")
+        .collect();
+    assert!(!statuses.is_empty(), "no status\n{messages:?}");
+    for status in statuses {
+        assert!(status["payload"].get("pack").is_none(), "{status}");
+    }
 }
 
 #[then(expr = "the GM reads the missed say {string}, then a status that still queues rowan's wait")]

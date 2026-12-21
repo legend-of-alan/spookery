@@ -317,18 +317,18 @@ fn the_try_is_refused(world: &mut World, code: String) {
 }
 
 #[then(
-    expr = "the GM's status lists the loft and Mira, and not the cellar, its keeper or the keeper's habit"
+    expr = "the GM's hello lists the loft and Mira, and not the cellar, its keeper or the keeper's habit"
 )]
-async fn the_gms_status_lists_only_what_exists(world: &mut World) {
+async fn the_gms_hello_lists_only_what_exists(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::claim_gm(world).await;
-    let status = host::send_gm_tool_call(world, 1, "status", "{}").await;
+    let hello = host::drain_gm_text(world);
     for id in ["loft", "mira", "restock_lamp_oil"] {
-        assert!(status.contains(id), "no {id}: {status}");
+        assert!(hello.contains(id), "no {id}: {hello}");
     }
     for id in ["cellar", "cellarer", "dust_casks"] {
-        assert!(!status.contains(id), "{id}: {status}");
+        assert!(!hello.contains(id), "{id}: {hello}");
     }
 }
 
