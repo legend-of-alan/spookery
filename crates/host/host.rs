@@ -253,7 +253,6 @@ impl Host {
             id: conn_id,
             role,
             is_mcp,
-            is_pack_sent: false,
             messages_tx,
         });
         let mut commands: Vec<String> = COMMANDS
@@ -284,6 +283,7 @@ impl Host {
                 open,
                 taken,
                 pc_names,
+                pack: (role == Role::Gm).then(|| self.session.build_pack_summary()),
             },
         };
         self.send(conn_id, hello);

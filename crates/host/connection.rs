@@ -29,14 +29,12 @@ impl ConnId {
 }
 
 /// The host's entry for one open `ConnId`: which role it opened, whether it is an MCP GM's,
-/// whether it was sent the pack, and its outbound queue.
+/// and its outbound queue.
 pub(super) struct Connection {
     pub(super) id: ConnId,
     pub(super) role: Role,
     /// An MCP GM's connection, whose messages after the hello wait for its tool calls.
     pub(super) is_mcp: bool,
-    /// Set once this connection is sent a `status` with the `pack`, so later ones leave it out.
-    pub(super) is_pack_sent: bool,
     pub(super) messages_tx: MessageSender,
 }
 

@@ -1,8 +1,8 @@
 //! Engine output as message payloads. The one place a `protocol::Refusal` is built.
 
 use crate::protocol::{
-    self, ActorSummary, CommitPayload, HostPayload, HostStatus, PackSummary, QueuedVerb,
-    RefusedVerb, Roll, ShowEffect, Speech, StatusPresence,
+    self, ActorSummary, CommitPayload, HostPayload, HostStatus, QueuedVerb, RefusedVerb, Roll,
+    ShowEffect, Speech, StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -174,7 +174,6 @@ pub(super) fn build_status(
     presence: &Presence,
     queued: &[Intent],
     waiting_on: &[ActorId],
-    pack: PackSummary,
 ) -> HostPayload {
     HostPayload::Status(Box::new(HostStatus {
         presence: StatusPresence {
@@ -207,7 +206,6 @@ pub(super) fn build_status(
             })
             .collect(),
         waiting_on: waiting_on.iter().map(ActorId::to_string).collect(),
-        pack: Some(pack),
         is_missed_truncated: false,
     }))
 }

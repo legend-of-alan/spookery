@@ -36,7 +36,7 @@
       "description": "Sent from the host to a client. A client ignores a kind or a field it does not know.",
       "oneOf": [
         {
-          "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id. On a GM connection that took the free GM claim, `token` takes\nthat claim back after a dropped connection.",
+          "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id. On a GM connection that took the free GM claim, `token` takes\nthat claim back after a dropped connection. A GM connection's hello also carries `pack`,\nthe menu, each cast entry's control type, the place and cast prose, and `gm_brief`.",
           "type": "object",
           "properties": {
             "version": {
@@ -74,6 +74,17 @@
             "kind": {
               "type": "string",
               "const": "hello"
+            },
+            "pack": {
+              "description": "On a GM connection only, and left out on a player connection.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PackSummary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -843,17 +854,6 @@
           "items": {
             "type": "string"
           }
-        },
-        "pack": {
-          "description": "Only in the first `status` a GM connection gets, the reply to a GM `claim` by token\nincluded. Every later one leaves it out, so a client keeps it.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PackSummary"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "is_missed_truncated": {
           "description": "Older missed messages were dropped past the host's cap, in the `status` reply to a GM\n`claim` by token. Left out when none were.",

@@ -48,7 +48,7 @@ Each turn starts with the game state as one JSON object:
 /// start.
 #[derive(Default)]
 pub(crate) struct ClientState {
-    /// The pack, as of the last status that held one.
+    /// The pack, as of the hello.
     pub(crate) pack: PackSummary,
     /// The actors present, as of the last message read.
     pub(crate) actors_present: Vec<String>,
@@ -92,14 +92,17 @@ impl ClientState {
     /// Records what one host message shows about the game. A player's speech starts a turn. The
     /// GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`. A queued
     /// verb joins the queued verbs and, unless it answers the agent's own `queue`, starts a turn.
-    /// A round empties them and moves the world time. Presence names the actors present. A status
-    /// sets the pack when it holds one, the world time, where every actor is and who the round
+    /// A round empties them and moves the world time. Presence names the actors present. A hello
+    /// sets the pack. A status sets the world time, where every actor is and who the round
     /// waits for, and says whether older missed messages were dropped. A `committed` reply joins
     /// `recent_commits`, adds the text its rules showed players to `tape_lines` and marks the
     /// turn as committed.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {
+            HostPayload::Hello {
+                pack: Some(pack), ..
+            } => self.pack = pack.clone(),
             HostPayload::Say(speech) if matches!(speech.from, Speaker::Player(_)) => {
                 self.new_player_lines
                     .push(observation::TapeLine::from_speech(seq, speech.clone()));
@@ -136,9 +139,6 @@ impl ClientState {
                 self.actors_present = actors_present.clone();
             }
             HostPayload::Status(status) => {
-                if let Some(pack) = &status.pack {
-                    self.pack = pack.clone();
-                }
                 self.world_time_ticks = status.world_time;
                 self.actors = status.actors.clone();
                 self.waiting_on = status.waiting_on.clone();

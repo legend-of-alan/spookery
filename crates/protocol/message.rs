@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     ActorView, Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage,
-    HostStatus, Outcome, PlaceSummary, PlaceView, Refusal, Speaker, WorldView,
+    HostStatus, Outcome, PackSummary, PlaceSummary, PlaceView, Refusal, Speaker, WorldView,
 };
 
 /// The wire version the hello announces.
@@ -72,7 +72,8 @@ pub enum HostPayload {
     /// The first message on a connection, and the only one with no `seq`. On a player connection,
     /// `open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`
     /// each one's name by id. On a GM connection that took the free GM claim, `token` takes
-    /// that claim back after a dropped connection.
+    /// that claim back after a dropped connection. A GM connection's hello also carries `pack`,
+    /// the menu, each cast entry's control type, the place and cast prose, and `gm_brief`.
     Hello {
         version: u32,
         commands: Vec<String>,
@@ -84,6 +85,9 @@ pub enum HostPayload {
         taken: Vec<String>,
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         pc_names: BTreeMap<String, String>,
+        /// On a GM connection only, and left out on a player connection.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pack: Option<PackSummary>,
     },
     /// The reply to `claim`. `token` takes this PC back after a dropped connection.
     /// `round_index` and `world_time` are the world's round and tick. A new claim carries
@@ -367,6 +371,7 @@ mod tests {
                 open: vec!["rowan".into()],
                 taken: vec!["wren".into()],
                 pc_names: BTreeMap::new(),
+                pack: None,
             },
         };
         assert_eq!(

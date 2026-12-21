@@ -68,6 +68,8 @@ pub(crate) struct Connection {
     /// The id of the message sent last, until its reply is read.
     unanswered_message_id: Mutex<Option<String>>,
     turn_ends: Arc<TurnEnds>,
+    /// The host's hello, handed to the agent before any other message.
+    hello: Mutex<Option<HostMessage>>,
 }
 
 impl Connection {
@@ -85,6 +87,7 @@ impl Connection {
             transcript,
             unanswered_message_id: Mutex::default(),
             turn_ends,
+            hello: Mutex::new(Some(hello.clone())),
         };
         connection.append_to_transcript("get", &hello);
         Ok(connection)
@@ -112,6 +115,9 @@ impl spookery_agent::Connection for Connection {
     }
 
     async fn recv(&self) -> Option<Result<HostMessage, connection::Error>> {
+        if let Some(hello) = self.hello.lock().expect("hello").take() {
+            return Some(Ok(hello));
+        }
         if self.lock_unanswered_message_id().is_none() {
             self.turn_ends.count_if_ending();
         }

@@ -66,7 +66,7 @@ The start fields read the same wherever they sit, and check refuses a bad one at
 
 `commit_every` is optional. It is the number of rounds one journal line holds. The default is 1. Zero is rejected. A session also commits its line at a checkpoint and when it closes, so a crash loses at most the rounds of the line it had not committed.
 
-`gm_brief` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM in the first `status` of its connection, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the claim rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_brief` still gets a working GM.
+`gm_brief` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM in its connection's hello, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the claim rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_brief` still gets a working GM.
 
 ```yaml file=pack.yaml
 schema: pack

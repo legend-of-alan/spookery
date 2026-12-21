@@ -91,14 +91,15 @@ impl Connection {
     /// connection drop, or while opening the connection times out, it opens again until
     /// `RECONNECT_WINDOW` has passed. Returns the
     /// connection and every message up to the claim's `status` reply, that reply last, all within
-    /// `CONNECTION_TIMEOUT` of the open. A refused claim is `Error::Refused`.
+    /// `CONNECTION_TIMEOUT` of the open. The hello the new connection read comes first. A refused
+    /// claim is `Error::Refused`.
     pub async fn claim_gm_by_token(
         addr: SocketAddr,
         claim_token: &str,
         last_seq: u64,
     ) -> Result<(Self, Vec<HostMessage>), Error> {
         let started = tokio::time::Instant::now();
-        let mut connection = loop {
+        let connection = loop {
             match Self::open(addr, "gm").await {
                 Err(Error::Refused(refusal))
                     if refusal.code == Code::Known(Reason::GmTaken)
@@ -112,13 +113,14 @@ impl Connection {
                 {
                     tokio::time::sleep(GM_REOPEN_DELAY).await;
                 }
-                opened => break opened?.0,
+                opened => break opened?,
             }
         };
+        let (mut connection, hello) = connection;
         let args = serde_json::json!({ "token": claim_token, "last_seq": last_seq });
         let id = connection.send("claim", args).await?;
         let claiming = async {
-            let mut messages = Vec::new();
+            let mut messages = vec![hello];
             while let Some(message) = connection.recv().await.transpose()? {
                 if message.reply_to.as_deref() != Some(id.as_str()) {
                     messages.push(message);

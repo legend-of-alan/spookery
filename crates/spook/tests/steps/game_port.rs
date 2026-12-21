@@ -533,6 +533,7 @@ fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
                 open: vec!["rowan".into()],
                 taken: Vec::new(),
                 pc_names: Default::default(),
+                pack: None,
             };
             let _ = socket.send(Message::text(wrap_in_host_message(None, hello).to_text()));
         }

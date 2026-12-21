@@ -1,6 +1,6 @@
 //! Claims: a dropped player holds its PC again with its token and catches up on what it missed,
-//! a dropped GM takes the GM claim back the same way, a GM's connection gets the pack in its first
-//! `status`, and a GM releases its claim once.
+//! a dropped GM takes the GM claim back the same way, a GM's connection gets the pack in its
+//! hello, and a GM releases its claim once.
 
 use std::io::Write;
 use std::time::Duration;
@@ -465,48 +465,65 @@ async fn the_gm_takes_the_claim_back_by_token(world: &mut World) {
 }
 
 /// The GM sends `status` on its `/gm` connection, or calls it over `/mcp` when it has none.
-/// `last_reply` gains the reply as its last line.
 #[when(expr = "the GM reads status")]
 async fn the_gm_reads_status(world: &mut World) {
-    let reply = match &host::find_live(world).ws_gm {
+    match &host::find_live(world).ws_gm {
         Some(gm) => {
             let id = gm.send("status", json!({}));
-            gm.wait_reply(&id).await
+            gm.wait_reply(&id).await;
         }
         None => {
-            let result = host::send_gm_tool_call(world, 1, "status", "{}").await;
-            let messages = host::read_messages(&result);
-            let reply = messages.last();
-            reply
-                .unwrap_or_else(|| panic!("no reply\n{result}"))
-                .to_string()
+            host::send_gm_tool_call(world, 1, "status", "{}").await;
         }
-    };
-    world.last_reply = format!("{}\n{}", world.last_reply, reply.trim())
-        .trim_start()
-        .to_string();
+    }
 }
 
-/// The last two statuses in `last_reply`. After a claim by token, the earlier one is that
-/// claim's reply.
-#[then(
-    expr = "the earlier status holds the pack, and the later one differs only by leaving it out"
-)]
-fn the_earlier_status_holds_the_pack(world: &mut World) {
-    let messages: Vec<Value> = world.last_reply.lines().map(parse).collect();
-    let [.., earlier, later] = messages.as_slice() else {
-        panic!("not two statuses\n{}", world.last_reply);
+/// The GM's hello: the first line on its `/gm` connection, or its `/mcp` event stream's hello.
+#[then(expr = "the GM's hello holds the pack")]
+async fn the_gms_hello_holds_the_pack(world: &mut World) {
+    let hello = match &host::find_live(world).ws_gm {
+        Some(gm) => {
+            wait::text_after(&gm.text, 0, r#""kind":"hello""#).await;
+            parse(
+                support::read_text(&gm.text)
+                    .lines()
+                    .next()
+                    .unwrap_or_default(),
+            )
+        }
+        None => {
+            let gm_text = host::drain_gm_text(world);
+            gm_text
+                .lines()
+                .map(parse)
+                .map(|event| event["params"].clone())
+                .find(|message| message["payload"]["kind"] == "hello")
+                .unwrap_or_else(|| panic!("no hello\n{gm_text}"))
+        }
     };
-    let mut earlier_payload = earlier["payload"].clone();
-    let pack = earlier_payload
-        .as_object_mut()
-        .and_then(|payload| payload.remove("pack"))
-        .unwrap_or_else(|| panic!("no pack\n{earlier}"));
+    let pack = &hello["payload"]["pack"];
     assert!(
         pack["menu"].as_array().is_some_and(|menu| !menu.is_empty()),
-        "{pack}"
+        "{hello}"
     );
-    assert_eq!(later["payload"], earlier_payload);
+}
+
+/// Every status the GM read so far, each a `status` reply on its `/gm` connection or in a
+/// `/mcp` tool result.
+#[then(expr = "no status the GM read holds the pack")]
+async fn no_status_the_gm_read_holds_the_pack(world: &mut World) {
+    let messages: Vec<Value> = match &host::find_live(world).ws_gm {
+        Some(gm) => support::read_text(&gm.text).lines().map(parse).collect(),
+        None => host::read_result_messages(&host::drain_gm_text(world)),
+    };
+    let statuses: Vec<&Value> = messages
+        .iter()
+        .filter(|message| message["payload"]["kind"] == "status")
+        .collect();
+    assert!(!statuses.is_empty(), "no status\n{messages:?}");
+    for status in statuses {
+        assert!(status["payload"].get("pack").is_none(), "{status}");
+    }
 }
 
 #[then(expr = "the GM reads the missed say {string}, then a status that still queues rowan's wait")]
