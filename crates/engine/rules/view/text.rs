@@ -1,6 +1,6 @@
 //! The place name, description and busy line a view carries, and a player's help and map.
 
-use spookery_protocol::{CommandView, PlaceView, Role, COMMANDS};
+use spookery_protocol::{CommandView, PlaceSummary, Role, COMMANDS};
 
 use crate::game::ecs;
 use crate::game::entity::component;
@@ -146,7 +146,7 @@ pub(crate) fn build_map(
     world: &ecs::World<Save>,
     actor_id: &ActorId,
     is_kept: impl Fn(&str) -> bool,
-) -> Result<Vec<PlaceView>, Reason> {
+) -> Result<Vec<PlaceSummary>, Reason> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     if !world.reader().contains(&entity_id) {
         return Err(Reason::UnknownId);
@@ -154,7 +154,7 @@ pub(crate) fn build_map(
     let visits = world.reader().get::<component::Visit>(&entity_id);
     let kept_visits = list_existing_visits(visits).filter(|(place_id, _)| is_kept(place_id));
     let places = kept_visits.map(|(place_id, seen_path_ids)| {
-        Ok(PlaceView {
+        Ok(PlaceSummary {
             place_id: place_id.to_string(),
             name: get_place_name(defs, place_id).ok_or(Reason::UnknownId)?,
             exits: exit::list_existing(defs, world.reader(), place_id)

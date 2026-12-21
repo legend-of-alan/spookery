@@ -47,7 +47,7 @@ impl Terminal {
     pub(crate) fn show(
         &mut self,
         message: &HostMessage,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
     ) -> Result<(), Error> {
         self.last_seq = self.last_seq.max(message.seq.unwrap_or(0));
         match &mut self.surface {
@@ -63,7 +63,7 @@ impl Terminal {
     /// `None` when stdin ends or the player quits the window.
     pub(crate) async fn next_line(
         &mut self,
-        view: Option<&protocol::View>,
+        view: Option<&protocol::ActorView>,
         commands: &[String],
     ) -> Result<Option<String>, Error> {
         match &mut self.surface {

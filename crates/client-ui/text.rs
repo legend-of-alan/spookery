@@ -2,7 +2,7 @@
 
 use crate::protocol::{
     self, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload, ItemStack,
-    MeterView, NoteView, Outcome, PlaceView, Speaker, Speech,
+    MeterView, NoteView, Outcome, PlaceSummary, Speaker, Speech,
 };
 
 pub mod gm;
@@ -21,7 +21,7 @@ pub fn render(payload: &HostPayload) -> String {
         HostPayload::Text { text } => text.clone(),
         HostPayload::Changes { viewer_id, changes } => render_changes(viewer_id, changes),
         HostPayload::Refused(refusal) => refusal.to_string(),
-        HostPayload::View(view) => render_view(view),
+        HostPayload::ActorView(view) => render_view(view),
         HostPayload::Help { commands } => render_help(commands),
         HostPayload::Map { places } => render_map(places),
         HostPayload::Claimed { scrollback, .. } => render_scrollback(scrollback),
@@ -31,8 +31,8 @@ pub fn render(payload: &HostPayload) -> String {
         | HostPayload::Round { .. }
         | HostPayload::Committed(_)
         | HostPayload::Status(_)
-        | HostPayload::PlaceScope(_)
-        | HostPayload::WorldScope(_) => String::new(),
+        | HostPayload::PlaceView(_)
+        | HostPayload::WorldView(_) => String::new(),
     }
 }
 
@@ -102,7 +102,7 @@ impl Renderer {
     /// a claim prints.
     pub(crate) fn should_print(&mut self, message: &HostMessage) -> bool {
         match &message.payload {
-            HostPayload::View(view) => {
+            HostPayload::ActorView(view) => {
                 let is_new_place = view.position.place_id != self.last_place_id;
                 let is_new_busy_text = view.busy != self.last_busy_text;
                 self.last_place_id.clone_from(&view.position.place_id);
@@ -134,8 +134,8 @@ impl Renderer {
     }
 }
 
-pub fn render_view(view: &protocol::View) -> String {
-    let protocol::View {
+pub fn render_view(view: &protocol::ActorView) -> String {
+    let protocol::ActorView {
         viewer_id,
         position,
         description,
@@ -310,7 +310,7 @@ fn is_actor(entity_id: &str) -> bool {
 }
 
 /// Each place, then its exits indented under it.
-pub fn render_map(places: &[PlaceView]) -> String {
+pub fn render_map(places: &[PlaceSummary]) -> String {
     let mut lines = Vec::new();
     for place in places {
         lines.push(place.name.clone());
@@ -339,7 +339,7 @@ fn render_exit_section(lines: Vec<String>) -> String {
 
 /// Each actor `view` shows, as its id and its name.
 pub(crate) fn list_actor_ids_and_names(
-    view: &protocol::View,
+    view: &protocol::ActorView,
 ) -> impl Iterator<Item = (&String, &String)> {
     view.visible_actors.iter().zip(&view.actor_names)
 }

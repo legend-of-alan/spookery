@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage, HostStatus,
-    Outcome, PlaceScopeView, PlaceView, Refusal, Speaker, View, WorldScopeView,
+    ActorView, Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage,
+    HostStatus, Outcome, PlaceSummary, PlaceView, Refusal, Speaker, WorldView,
 };
 
 /// The wire version the hello announces.
@@ -134,11 +134,11 @@ pub enum HostPayload {
     Committed(CommitPayload),
     /// The GM's reply to `status`.
     Status(Box<HostStatus>),
-    View(Box<View>),
+    ActorView(Box<ActorView>),
     /// The GM's reply to a `perceive` of one place.
-    PlaceScope(PlaceScopeView),
+    PlaceView(PlaceView),
     /// The GM's reply to a `perceive` of the whole world.
-    WorldScope(WorldScopeView),
+    WorldView(WorldView),
     /// One text a rule shows this player. The client decides how to present it.
     Text {
         text: String,
@@ -155,7 +155,7 @@ pub enum HostPayload {
     },
     /// The reply to `map`: each place this player visited.
     Map {
-        places: Vec<PlaceView>,
+        places: Vec<PlaceSummary>,
     },
 }
 

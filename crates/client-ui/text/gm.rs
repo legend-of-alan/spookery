@@ -6,8 +6,8 @@ use super::{
     render_speaker_name, render_view,
 };
 use crate::protocol::{
-    CommitPayload, ExitSummary, HostPayload, HostStatus, PlaceScopeView, RefusedVerb, Roll,
-    ShowEffect, WorldScopeView,
+    CommitPayload, ExitSummary, HostPayload, HostStatus, PlaceView, RefusedVerb, Roll, ShowEffect,
+    WorldView,
 };
 
 /// The line `spook gm` prints before the messages it missed when older ones were dropped.
@@ -50,7 +50,7 @@ pub fn render_status(status: &HostStatus) -> String {
 }
 
 /// The place's name and prose, who and what is there, its meters and its exits.
-fn render_place_scope(view: &PlaceScopeView) -> String {
+fn render_place_view(view: &PlaceView) -> String {
     let mut sections = vec![view.name.clone()];
     if !view.description.is_empty() {
         sections.push(view.description.clone());
@@ -67,7 +67,7 @@ fn render_place_scope(view: &PlaceScopeView) -> String {
 }
 
 /// The world's meters, then each place with its exits under it.
-fn render_world_scope(view: &WorldScopeView) -> String {
+fn render_world_view(view: &WorldView) -> String {
     let mut sections = Vec::from_iter(render_meter_section("The world:", &view.world_meters));
     for place in &view.places {
         let mut lines = vec![place.name.clone()];
@@ -141,9 +141,9 @@ pub fn render(payload: &HostPayload) -> String {
             format!("{} queued: {verb_id}", humanize(actor_id))
         }
         HostPayload::Status(status) => render_status(status),
-        HostPayload::View(view) => render_view(view),
-        HostPayload::PlaceScope(view) => render_place_scope(view),
-        HostPayload::WorldScope(view) => render_world_scope(view),
+        HostPayload::ActorView(view) => render_view(view),
+        HostPayload::PlaceView(view) => render_place_view(view),
+        HostPayload::WorldView(view) => render_world_view(view),
         HostPayload::Committed(commit) => render_commit(commit),
         HostPayload::Hello { .. }
         | HostPayload::Claimed { .. }

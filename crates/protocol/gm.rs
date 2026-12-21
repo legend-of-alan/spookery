@@ -42,7 +42,7 @@ pub enum PerceiveScope {
 /// place as it is, whatever the actors there can see.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct PlaceScopeView {
+pub struct PlaceView {
     #[serde(rename = "place")]
     pub place_id: String,
     pub name: String,
@@ -67,23 +67,23 @@ pub struct PlaceScopeView {
 /// client: the world's meters, without hidden ones, and every place that exists, in id order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct WorldScopeView {
+pub struct WorldView {
     pub world_meters: Vec<MeterView>,
-    pub places: Vec<PlaceSummary>,
+    pub places: Vec<WorldPlaceSummary>,
 }
 
-/// A place and every exit that exists there, in `WorldScopeView`, sent from the host to a GM
+/// A place and every exit that exists there, in `WorldView`, sent from the host to a GM
 /// client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct PlaceSummary {
+pub struct WorldPlaceSummary {
     pub id: String,
     pub name: String,
     pub exits: Vec<ExitSummary>,
 }
 
-/// An exit without its ticks, which are read for the actor who walks it, in `PlaceScopeView` and
-/// `PlaceSummary`, sent from the host to a GM client. Its fields mean what they do in an
+/// An exit without its ticks, which are read for the actor who walks it, in `PlaceView` and
+/// `WorldPlaceSummary`, sent from the host to a GM client. Its fields mean what they do in an
 /// `ExitView`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

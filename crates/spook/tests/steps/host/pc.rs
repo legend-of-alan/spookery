@@ -92,7 +92,7 @@ pub(crate) async fn wait_rounds_to_view(world: &World, offset: usize) -> Vec<u64
             };
             match message["payload"]["kind"].as_str() {
                 Some("round") => rounds.extend(message["payload"]["world_time"].as_u64()),
-                Some("view") if !rounds.is_empty() => return Ok(rounds),
+                Some("actor_view") if !rounds.is_empty() => return Ok(rounds),
                 _ => {}
             }
         }
@@ -217,6 +217,6 @@ async fn connect_actor(port: u16, actor_id: &str) -> Connection {
         reply.contains("\"kind\":\"claimed\""),
         "{actor_id} was not claimed\n{reply}"
     );
-    wait::text_after(&connection.text, 0, "\"kind\":\"view\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"actor_view\"").await;
     connection
 }

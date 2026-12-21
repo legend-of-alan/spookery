@@ -157,8 +157,8 @@ fn perceive(
 ) -> Result<Reply, Reason> {
     let args: PerceiveArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
     let payload = match args.scope.ok_or(Reason::UnscopedPerceive)? {
-        PerceiveScope::World => HostPayload::WorldScope(session.perceive_world()?),
-        PerceiveScope::Place(id) => HostPayload::PlaceScope(session.perceive_place(&id)?),
+        PerceiveScope::World => HostPayload::WorldView(session.perceive_world()?),
+        PerceiveScope::Place(id) => HostPayload::PlaceView(session.perceive_place(&id)?),
         PerceiveScope::Actor(id) => message_payload::build_view(&session.perceive(presence, &id)?),
     };
     Ok(Reply::new(payload))

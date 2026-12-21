@@ -24,7 +24,7 @@ async fn a_player_holds_rowan(world: &mut World) {
     let id = connection.send("claim", json!({ "actor": "rowan" }));
     let reply = parse(&connection.wait_reply(&id).await);
     assert_eq!(reply["payload"]["kind"], "claimed", "{reply}");
-    let view = wait::text_after(&connection.text, 0, "\"kind\":\"view\"").await;
+    let view = wait::text_after(&connection.text, 0, "\"kind\":\"actor_view\"").await;
     let view = parse(view.lines().last().unwrap_or_default());
     world.claim_token = reply["payload"]["token"]
         .as_str()
@@ -40,7 +40,7 @@ async fn a_player_holds_rowan(world: &mut World) {
 
 #[given(expr = "rowan looks and says {string}")]
 async fn rowan_looks_and_says(world: &mut World, text: String) {
-    host::send_actor_line(world, "rowan", "look", "\"kind\":\"view\"").await;
+    host::send_actor_line(world, "rowan", "look", "\"kind\":\"actor_view\"").await;
     host::send_actor_line(world, "rowan", &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
@@ -123,7 +123,7 @@ async fn it_holds_rowan_and_catches_up(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
     let id = player.connection.send("look", json!({}));
     let looked = parse(&player.connection.wait_reply(&id).await);
-    assert_eq!(looked["payload"]["kind"], "view", "{looked}");
+    assert_eq!(looked["payload"]["kind"], "actor_view", "{looked}");
 }
 
 #[then(expr = "the catch-up holds no view and no reply to rowan's own commands")]
@@ -136,7 +136,7 @@ fn the_catch_up_holds_no_view_or_reply(world: &mut World) {
         "{missed:?}"
     );
     for message in &missed {
-        assert_ne!(message["payload"]["kind"], "view", "{missed:?}");
+        assert_ne!(message["payload"]["kind"], "actor_view", "{missed:?}");
         assert!(message.get("reply_to").is_none(), "{missed:?}");
     }
 }

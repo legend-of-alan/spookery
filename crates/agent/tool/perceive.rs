@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::protocol::{
-    self, ExitSummary, ExitView, ItemStack, MeterView, NoteView, PackSummary, PlaceScopeView,
+    self, ExitSummary, ExitView, ItemStack, MeterView, NoteView, PackSummary, PlaceView,
 };
 
 /// How much of a place's or a cast member's prose a result keeps, in characters.
@@ -16,7 +16,7 @@ const BODY_CHARS: usize = 800;
 /// and the prose of the place and of the viewer and everyone it sees, each cut at
 /// `BODY_CHARS`.
 #[derive(Serialize)]
-pub(super) struct ActorResult {
+pub(super) struct ActorReply {
     #[serde(rename = "viewer")]
     viewer_id: String,
     #[serde(rename = "place")]
@@ -39,9 +39,9 @@ pub(super) struct ActorResult {
     cast: BTreeMap<String, String>,
 }
 
-impl ActorResult {
+impl ActorReply {
     /// `view` with the prose `pack` holds for its place and for the actors in it.
-    pub(super) fn new(pack: &PackSummary, view: protocol::View) -> Self {
+    pub(super) fn new(pack: &PackSummary, view: protocol::ActorView) -> Self {
         let cast = cut_cast(
             pack,
             std::iter::once(&view.viewer_id).chain(&view.visible_actors),
@@ -70,7 +70,7 @@ impl ActorResult {
 /// when it has any, and the prose of the place and of each actor there, each cut at
 /// `BODY_CHARS`.
 #[derive(Serialize)]
-pub(super) struct PlaceResult {
+pub(super) struct PlaceReply {
     #[serde(rename = "place")]
     place_id: String,
     #[serde(rename = "actors")]
@@ -83,9 +83,9 @@ pub(super) struct PlaceResult {
     cast: BTreeMap<String, String>,
 }
 
-impl PlaceResult {
+impl PlaceReply {
     /// `view` with the prose `pack` holds for the place and for the actors in it.
-    pub(super) fn new(pack: &PackSummary, view: PlaceScopeView) -> Self {
+    pub(super) fn new(pack: &PackSummary, view: PlaceView) -> Self {
         Self {
             place_body: cut_place_body(pack, &view.place_id),
             cast: cut_cast(pack, &view.actor_ids),
@@ -171,7 +171,7 @@ mod tests {
             "notes": [], "items": [], "habits": []
         }))
         .unwrap();
-        let seen = emit_result(&pack, HostPayload::View(Box::new(view)));
+        let seen = emit_result(&pack, HostPayload::ActorView(Box::new(view)));
         for letter in ["Z", "Y"] {
             assert!(seen.contains(&letter.repeat(BODY_CHARS)), "{seen}");
             assert!(!seen.contains(&letter.repeat(BODY_CHARS + 1)), "{seen}");

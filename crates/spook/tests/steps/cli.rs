@@ -158,7 +158,7 @@ async fn play_error_shows(world: &mut World, text: String) {
 
 #[then(expr = "play shows the claim's view right after claimed")]
 async fn play_shows_the_claims_view_right_after_claimed(world: &mut World) {
-    wait_play(world, "\"kind\":\"view\"").await;
+    wait_play(world, "\"kind\":\"actor_view\"").await;
     let stdout = capture_play_stdout(world);
     let kinds: Vec<String> = stdout
         .lines()
@@ -171,7 +171,7 @@ async fn play_shows_the_claims_view_right_after_claimed(world: &mut World) {
         .unwrap_or_else(|| panic!("no claimed message\n{stdout}"));
     assert_eq!(
         kinds.get(claimed_index + 1).map(String::as_str),
-        Some("view"),
+        Some("actor_view"),
         "{stdout}"
     );
 }
@@ -289,7 +289,7 @@ async fn another_player_holds_rowan(world: &mut World) {
 /// Rowan's wait plays one round, and Rowan reads its view.
 #[when(expr = "rowan waits")]
 async fn rowan_waits(world: &mut World) {
-    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"view\"").await;
+    host::send_actor_line(world, "rowan", "wait", "\"kind\":\"actor_view\"").await;
 }
 
 #[given(expr = "a docks session where hp has no name")]

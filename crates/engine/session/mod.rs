@@ -11,7 +11,7 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use spookery_protocol::{CommandView, PlaceScopeView, PlaceView, WorldScopeView};
+use spookery_protocol::{CommandView, PlaceSummary, PlaceView, WorldView};
 
 use crate::game;
 use crate::game::ecs;
@@ -322,13 +322,13 @@ impl<Lock> Session<Lock> {
     }
 
     /// The place `place_id` as it is, for the GM.
-    pub fn perceive_place(&self, place_id: &str) -> Result<PlaceScopeView, Reason> {
-        view::build_place_scope(self.defs(), self.world(), place_id)
+    pub fn perceive_place(&self, place_id: &str) -> Result<PlaceView, Reason> {
+        view::build_place_view(self.defs(), self.world(), place_id)
     }
 
     /// The world's meters and every place with its exits, for the GM.
-    pub fn perceive_world(&self) -> Result<WorldScopeView, Reason> {
-        view::build_world_scope(self.defs(), self.world())
+    pub fn perceive_world(&self) -> Result<WorldView, Reason> {
+        view::build_world_view(self.defs(), self.world())
     }
 
     /// The `help` commands for `actor_id`: what they can do now, and what they can name.
@@ -341,7 +341,7 @@ impl<Lock> Session<Lock> {
     }
 
     /// The `map` for `actor_id`: each place they visited, with the exits they saw there last.
-    pub fn build_map(&self, actor_id: &ActorId) -> Result<Vec<PlaceView>, Reason> {
+    pub fn build_map(&self, actor_id: &ActorId) -> Result<Vec<PlaceSummary>, Reason> {
         text::build_map(self.defs(), self.world(), actor_id, |_| true)
     }
 }

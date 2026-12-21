@@ -177,7 +177,7 @@ impl Claim {
     /// Keeps `message` for a reconnect, unless it is a view or answers the player's own
     /// command. The oldest is dropped past `MISSED_MESSAGE_CAP`.
     pub(super) fn keep(&mut self, message: &HostMessage) {
-        if message.reply_to.is_some() || matches!(message.payload, HostPayload::View(_)) {
+        if message.reply_to.is_some() || matches!(message.payload, HostPayload::ActorView(_)) {
             return;
         }
         if self.kept.len() == MISSED_MESSAGE_CAP {

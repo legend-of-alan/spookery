@@ -279,20 +279,25 @@ async fn each_player_then_gets_one_view_after_the_refusal(world: &mut World) {
         world,
         "rowan",
         world.player_text_offset,
-        "\"kind\":\"view\"",
+        "\"kind\":\"actor_view\"",
     )
     .await;
     let busy_at = rowan
         .find("\"code\":\"BUSY\"")
         .unwrap_or_else(|| panic!("no refusal\n{rowan}"));
     let view_at = rowan
-        .find("\"kind\":\"view\"")
+        .find("\"kind\":\"actor_view\"")
         .unwrap_or_else(|| panic!("no view\n{rowan}"));
     assert!(busy_at < view_at, "{rowan}");
-    assert_eq!(rowan.matches("\"kind\":\"view\"").count(), 1, "{rowan}");
+    assert_eq!(
+        rowan.matches("\"kind\":\"actor_view\"").count(),
+        1,
+        "{rowan}"
+    );
     let wren_text_offset = world.wren_text_offset;
-    let wren = host::wait_actor_from(world, "wren", wren_text_offset, "\"kind\":\"view\"").await;
-    assert_eq!(wren.matches("\"kind\":\"view\"").count(), 1, "{wren}");
+    let wren =
+        host::wait_actor_from(world, "wren", wren_text_offset, "\"kind\":\"actor_view\"").await;
+    assert_eq!(wren.matches("\"kind\":\"actor_view\"").count(), 1, "{wren}");
 }
 
 #[then(expr = "the host prints its status once")]
