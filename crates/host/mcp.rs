@@ -327,12 +327,16 @@ fn list_gm_tools() -> Vec<Tool> {
         .filter(|command| command.role == Role::Gm)
         .filter_map(|command| {
             let (about, schema) = gm::describe(command.id)?;
-            Some(Tool::new(command.id, format!("{about} {GM_NOTES}"), schema))
+            Some(Tool::new(
+                command.id,
+                format!("{about} {RESULT_DESCRIPTION}"),
+                schema,
+            ))
         })
         .collect()
 }
 
-const GM_NOTES: &str = "The result lists every message sent this GM since its last call, then every message the command sent it, its reply last. is_missed_truncated says older messages from between calls were dropped. status reads them without doing anything else. Player verbs stay queued until commit. say does not tick. The GET /mcp event stream takes the GM claim when it is free and carries only its hello, whose token takes the claim back within five minutes after the stream drops: call claim with token and last_seq on a new session.";
+const RESULT_DESCRIPTION: &str = "The result lists every message sent this GM since its last call, then every message the command sent it, its reply last. is_missed_truncated says older messages from between calls were dropped. status reads them without doing anything else. Player verbs stay queued until commit. say does not tick. The GET /mcp event stream takes the GM claim when it is free and carries only its hello, whose token takes the claim back within five minutes after the stream drops: call claim with token and last_seq on a new session.";
 
 #[cfg(test)]
 mod tests {

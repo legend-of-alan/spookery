@@ -38,6 +38,15 @@ Feature: The AI GM plays a turn as a loop
       | wheel_shed   | Wheel Shed   | gate_yard.wheel_shed to gate_yard                                                                     |
     And each tool's description names each key of its result
 
+  Scenario: A perceive of a place holds its gm_notes, and one as an actor there or of a place without them holds none
+    Given a docks session with a claimed PC, the NPC Mira in the shop, and the shop's gm_notes "The oil on the shelf is watered."
+    And a scripted model that perceives the shop, the street and as Mira, then ends the turn
+    When the player says "evening" to the AI GM
+    Then the perceive of the shop holds the gm_notes "The oil on the shelf is watered."
+    And the perceive of the street holds exactly "actors, cast, exits, place, place_body, place_items"
+    And the perceive as Mira holds no gm_notes
+    And each tool's description names each key of its result
+
   Scenario: The model reads the world time, where every actor is, each queued verb's target and who heard each line, in only the fields it needs, each one explained
     Given a docks session with Harbormouse claimed beside Briar
     When the player says "evening" to the AI GM
@@ -107,11 +116,11 @@ Feature: The AI GM plays a turn as a loop
     Then the tape contains the text "welcome"
     And the AI GM is still connected
 
-  Scenario: Every model call carries the pack's gm_notes
-    Given a docks session with a claimed PC, the NPC Mira in the shop, and gm_notes "Keep it grim."
+  Scenario: Every model call carries the pack's gm_brief
+    Given a docks session with a claimed PC, the NPC Mira in the shop, and gm_brief "Keep it grim."
     And a scripted model that perceives as Mira, then has Mira say hello, then ends the turn
     When the player says "evening" to the AI GM
-    Then every model call carries the pack's gm_notes "Keep it grim."
+    Then every model call carries the pack's gm_brief "Keep it grim."
 
   Scenario: The GM reads what its own commit showed in the end_turn result, and recent_commits holds that commit without its show_effects
     Given a docks session with Harbormouse claimed beside Briar

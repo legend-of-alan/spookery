@@ -42,6 +42,39 @@ Feature: The GM terminal runs a session
     When a human GM connects with raw messages on a free loopback port
     Then the GM shows protocol JSON
 
+  Scenario: The GM's perceive of a place holds its gm_notes, cut at 800 characters, and play never shows them
+    Given a docks session where the shop's gm_notes are "The oil on the shelf is watered." and the street's run to 801 characters
+    When play and a human GM share a free loopback port, both with raw messages
+    And the GM types 'perceive {"scope": {"place": "docks_shop"}}'
+    And the GM types 'perceive {"scope": {"place": "docks_street"}}'
+    And the GM types 'perceive {"scope": {"place": "mira_rooms"}}'
+    Then the GM's perceive of the shop holds the gm_notes "The oil on the shelf is watered."
+    And the GM's perceive of the street holds gm_notes cut at 800 characters
+    And the GM's perceive of Mira's Rooms holds no gm_notes
+    When play types "look"
+    And play types "map"
+    And play says "done"
+    Then play shows '"kind":"map"'
+    And play shows '"text":"done"'
+    And play does not show "gm_notes"
+    And play does not show "The oil on the shelf is watered."
+
+  Scenario: A readable GM perceive of a place shows its gm_notes under its prose
+    Given a docks session where the shop's gm_notes are "The oil on the shelf is watered." and the street's run to 801 characters
+    When a human GM connects on a free loopback port
+    And the GM types 'perceive {"scope": {"place": "docks_shop"}}'
+    Then the GM shows each of these blocks:
+      """
+      Docks Shop
+
+      The shop faces the water. Tins sit in a row. Oil is on the shelf.
+
+      GM notes:
+      The oil on the shelf is watered.
+
+      Here: Aldric, Rowan
+      """
+
   Scenario: A second GM is told the GM role is taken
     Given a docks session
     When a human GM connects on a free loopback port

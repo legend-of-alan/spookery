@@ -119,7 +119,7 @@ pub(crate) fn run(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Diagn
     diagnostics.extend(trigger::find_leaks(defs));
     diagnostics.extend(trigger::find_world_change_subjects(defs));
     diagnostics.extend(find_bad_cycle_conds(defs));
-    diagnostics.extend(find_long_gm_notes(defs));
+    diagnostics.extend(find_long_gm_brief(defs));
     diagnostics.extend(find_unset_flags(defs, saved_flag_ids));
     diagnostics
 }
@@ -200,23 +200,23 @@ fn find_unset_flags(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Dia
     diagnostics
 }
 
-/// The longest `gm_notes`, in characters (about 250 tokens), that `spook check` passes without a
+/// The longest `gm_brief`, in characters (about 250 tokens), that `spook check` passes without a
 /// warning. A local model under Ollama may have only a few thousand tokens of context, shared on
-/// every call by the AI GM's instructions, its tools, the game state and the notes.
-const MAX_GM_NOTES_CHARS: usize = 1000;
+/// every call by the AI GM's instructions, its tools, the game state and the brief.
+const MAX_GM_BRIEF_CHARS: usize = 1000;
 
-/// `gm_notes` past `MAX_GM_NOTES_CHARS` is a warning, so an author can still go over on purpose.
-fn find_long_gm_notes(defs: &PackDefs) -> Option<Diagnostic> {
-    let char_count = defs.gm_notes.chars().count();
-    (char_count > MAX_GM_NOTES_CHARS).then(|| {
+/// `gm_brief` past `MAX_GM_BRIEF_CHARS` is a warning, so an author can still go over on purpose.
+fn find_long_gm_brief(defs: &PackDefs) -> Option<Diagnostic> {
+    let char_count = defs.gm_brief.chars().count();
+    (char_count > MAX_GM_BRIEF_CHARS).then(|| {
         Diagnostic::warning(
             "pack.yaml",
             &format!(
-                "gm_notes is {char_count} characters, over the cap of {MAX_GM_NOTES_CHARS} characters"
+                "gm_brief is {char_count} characters, over the cap of {MAX_GM_BRIEF_CHARS} characters"
             ),
             "cut it to the pack's tone, narrative style and story goal",
         )
-        .at_key_path("gm_notes")
+        .at_key_path("gm_brief")
     })
 }
 

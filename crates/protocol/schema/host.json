@@ -756,8 +756,8 @@
             "type": "string"
           }
         },
-        "gm_notes": {
-          "description": "The pack's tone and flavor for the GM, `gm_notes` in `pack.yaml` as written. Left out when\nthe pack has none.",
+        "gm_brief": {
+          "description": "The pack's tone, narrative style and story goal for the GM, `gm_brief` in `pack.yaml` as\nwritten. Left out when the pack has none.",
           "type": "string"
         }
       },
@@ -1260,6 +1260,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "gm_notes": {
+          "description": "The staging only the GM reads, `gm_notes` in the place's file, cut at 800 characters.\nLeft out when the place has none.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

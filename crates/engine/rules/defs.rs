@@ -74,7 +74,7 @@ impl PackDefs {
             control_types,
             places,
             cast,
-            gm_notes: self.gm_notes.clone(),
+            gm_brief: self.gm_brief.clone(),
         }
     }
 

@@ -241,7 +241,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         items,
         checkpoint_every,
         commit_every,
-        gm_notes: pack.gm_notes,
+        gm_brief: pack.gm_brief,
     })
 }
 

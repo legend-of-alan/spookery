@@ -165,6 +165,10 @@ pub(crate) fn build_place(
         actor_ids: actor_ids.iter().map(ActorId::to_string).collect(),
         items: build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?,
         meters: list_shown_meters(defs, world, &entity_id),
+        gm_notes: (defs.places.get(place_id))
+            .map(|def| def.gm_notes.as_str())
+            .filter(|gm_notes| !gm_notes.trim().is_empty())
+            .map(|gm_notes| gm_notes.chars().take(800).collect()),
     })
 }
 

@@ -37,8 +37,8 @@ A def field is a start value or a shared value, never both. A start value is cop
 
 | Entry | Start | Shared |
 |---|---|---|
-| `pack.yaml` | none | `title`, `system`, `gm_notes`, `checkpoint_every`, `commit_every` |
-| A place | `items`, `flags`, `meter_bases` | `name`, `meters`, `rules`, the body |
+| `pack.yaml` | none | `title`, `system`, `gm_brief`, `checkpoint_every`, `commit_every` |
+| A place | `items`, `flags`, `meter_bases` | `name`, `gm_notes`, `meters`, `rules`, the body |
 | A path in `world/map.yaml` | `flags`, `meter_bases` | the `path` line, `name`, `cost`, `if`, `locked_text`, `revealed_by` |
 | An item | none | `name`, `tags`, `rules`, the body |
 | A cast member | `control_type`, `place`, `items`, `flags`, `meter_bases` | `name`, `idle`, `meters`, `rules`, the body |
@@ -66,14 +66,14 @@ The start fields read the same wherever they sit, and check refuses a bad one at
 
 `commit_every` is optional. It is the number of rounds one journal line holds. The default is 1. Zero is rejected. A session also commits its line at a checkpoint and when it closes, so a crash loses at most the rounds of the line it had not committed.
 
-`gm_notes` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the claim rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_notes` still gets a working GM.
+`gm_brief` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM in `status`, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the claim rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_brief` still gets a working GM.
 
 ```yaml file=pack.yaml
 schema: pack
 id: reference
 title: Reference
 system: reference
-gm_notes: >-
+gm_brief: >-
   A cold farmyard at dusk. Narrate in the second person, in short sentences.
 ```
 
@@ -86,6 +86,15 @@ A sentence everyone in the place should read belongs in the body. Words meant fo
 `world/map.yaml` lists every path between places under `paths:`. Each `path` is one place id, then `->` or `<->`, then another place id. `a -> b` is a way from `a` to `b`, and `a <-> b` is a way both ways. A path may have `id`, `flags`, `meter_bases`, `name`, `cost`, `if`, `locked_text`, and `revealed_by`, and on a `<->` line each one holds from both ends. When the two directions differ, write two one-way lines. A place's exits are the paths that leave it, in file order. `name` is what a player reads for the exit at either end; left out, each end reads the name of the place it goes to. A player names an exit by its path's id or name, or by the id or name of the place it goes to; a word that names two exits is refused `AMBIGUOUS_NAME`. Both ends are place ids. `revealed_by` names a flag, and the exit is hidden until it is set: an actor sees the exit in their view and on `map`, and may travel it, once they or the world carry that flag. A place no path reaches from any PC's `place`, counting hidden and locked exits, is a warning. A player's `map` shows each place's exits as they last saw them: at the end of each round, every actor notes the exits they can see where they stand. A hidden exit revealed while they are elsewhere shows on the map only after they go back. Where an exit goes, its ticks and whether it is locked are read when `map` prints.
 
 `items`, `flags` and `meter_bases` are what the place starts with, as [Start and shared fields](#start-and-shared-fields) says.
+
+`gm_notes` is optional text that only the GM reads: 2 or 3 sentences of staging for this place, such as the fiction behind an obstacle, a pacing beat, or a nudge inside the fiction for stuck players. It is not a rule, and it never changes what the engine does. A GM reads them by perceiving the place, which sends them cut at 800 characters, and the AI GM reads them there too. No view, `map` or change a player gets carries them, but anyone who can open the pack folder can read them. Keep in the body whatever players need to finish the story without a GM.
+
+```yaml
+name: Yard
+gm_notes: >-
+  Briar holds the gate because he wants a fair fight, not to stop the flour. If
+  the players stall, let Nell call from the lane.
+```
 
 `meters` lists the meters only this place carries, in the shape of `rules/meters.yaml`. A rule names them, and the place's flags, with `of: place:<id>`, or `of: here` for the actor's own place. `world/places/loft.md` declares `light`.
 

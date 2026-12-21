@@ -61,9 +61,9 @@ fn travel_in_verbs_yaml_teleports(world: &mut World, walk: String) {
     replace_in_file(&pack.join("rules/verbs.yaml"), move_effect, teleport);
 }
 
-#[when(expr = "the pack's gm_notes run to {int} characters")]
-fn the_pack_gm_notes_run_to(world: &mut World, chars: usize) {
-    host::append_gm_notes(host::find_pack(world), &"a".repeat(chars));
+#[when(expr = "the pack's gm_brief runs to {int} characters")]
+fn the_pack_gm_brief_runs_to(world: &mut World, chars: usize) {
+    host::append_gm_brief(host::find_pack(world), &"a".repeat(chars));
 }
 
 #[when(expr = "a verb's if names flag {string}, which no rule sets")]
@@ -345,6 +345,9 @@ fn break_pack(pack: &Path, breakage: &str) {
     match breakage {
         "zero commit_every" | "zero checkpoint_every" => {
             support::add_pack_key(pack, breakage.trim_start_matches("zero "), 0);
+        }
+        "gm_notes in pack.yaml" => {
+            replace_in_file(&pack.join("pack.yaml"), "id: docks-001\n", "id: docks-001\ngm_notes: grim\n");
         }
         "missing when" => replace_in_file(
             &pack.join("rules/verbs.yaml"),

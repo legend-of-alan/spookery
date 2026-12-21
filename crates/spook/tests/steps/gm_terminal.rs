@@ -3,6 +3,7 @@ use std::io::Write;
 
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
+use serde_json::Value;
 
 use crate::support::{self, Process};
 use crate::World;
@@ -17,6 +18,13 @@ const HELLO_JSON: &str = r#"{"payload":{"kind":"hello""#;
 async fn play_and_a_human_gm_share_a_port(world: &mut World) {
     let addr = connect_gm(world, false).await;
     play_as_pc_at(world, &addr, None).await;
+}
+
+#[when(expr = "play and a human GM share a free loopback port, both with raw messages")]
+async fn play_and_a_human_gm_share_a_port_raw(world: &mut World) {
+    let addr = connect_gm(world, true).await;
+    world.play = Some(super::process::spawn_play(&addr, "rowan", &["--raw"]));
+    super::process::wait_play(world, "\"kind\":\"actor_view\"").await;
 }
 
 #[when(expr = "two players and a human GM share a free loopback port")]
@@ -240,6 +248,40 @@ fn the_gm_shows_rolls(world: &mut World, rolls: usize) {
 fn the_gm_shows_protocol_json(world: &mut World) {
     let stdout = capture_gm_stdout(world);
     assert!(stdout.contains(HELLO_JSON), "{stdout}");
+}
+
+#[then(expr = "the GM's perceive of the shop holds the gm_notes {string}")]
+async fn the_gms_shop_perceive_holds_the_gm_notes(world: &mut World, notes: String) {
+    let view = wait_place_view(world, "docks_shop").await;
+    assert_eq!(view["payload"]["gm_notes"], notes, "{view}");
+}
+
+#[then(expr = "the GM's perceive of the street holds gm_notes cut at {int} characters")]
+async fn the_gms_street_perceive_holds_cut_gm_notes(world: &mut World, chars: usize) {
+    let view = wait_place_view(world, "docks_street").await;
+    assert_eq!(view["payload"]["gm_notes"], "n".repeat(chars), "{view}");
+}
+
+#[then(expr = "the GM's perceive of Mira's Rooms holds no gm_notes")]
+async fn the_gms_rooms_perceive_holds_no_gm_notes(world: &mut World) {
+    let view = wait_place_view(world, "mira_rooms").await;
+    assert!(view["payload"].get("gm_notes").is_none(), "{view}");
+}
+
+/// The `place_view` of `place_id` in the raw GM output, once its whole line has arrived.
+async fn wait_place_view(world: &mut World, place_id: &str) -> Value {
+    let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
+    let has_view = |stdout: &str| find_place_view(stdout, place_id).is_some();
+    let stdout = super::process::wait_until(gm, has_view, "a whole place_view line").await;
+    find_place_view(&stdout, place_id).unwrap_or_else(|| panic!("{stdout}"))
+}
+
+fn find_place_view(stdout: &str, place_id: &str) -> Option<Value> {
+    (stdout.lines())
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|message| {
+            message["payload"]["kind"] == "place_view" && message["payload"]["place"] == place_id
+        })
 }
 
 #[then(expr = "the GM shows no protocol JSON")]

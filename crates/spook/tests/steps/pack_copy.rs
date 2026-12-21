@@ -94,6 +94,25 @@ pub(crate) fn write_shop_and_world_meters(pack: &Path) {
     support::match_save_to_pack(pack);
 }
 
+#[given(
+    expr = "a docks session where the shop's gm_notes are {string} and the street's run to {int} characters"
+)]
+fn a_docks_session_with_shop_and_street_gm_notes(world: &mut World, notes: String, chars: usize) {
+    let pack = copy_pack("docks", "gm-notes");
+    add_place_gm_notes(&pack, "docks_shop", &notes);
+    add_place_gm_notes(&pack, "docks_street", &"n".repeat(chars));
+    support::match_save_to_pack(&pack);
+    world.pack = Some(pack);
+}
+
+/// Gives the place `place_id` the `gm_notes` `notes` in its frontmatter.
+pub(crate) fn add_place_gm_notes(pack: &Path, place_id: &str, notes: &str) {
+    let place_page_path = pack.join(format!("world/places/{place_id}.md"));
+    let frontmatter_end = "\n---\n";
+    let notes_and_end = format!("\ngm_notes: {notes}{frontmatter_end}");
+    replace_in_file(&place_page_path, frontmatter_end, &notes_and_end);
+}
+
 #[given(expr = "a docks session where Bram is called {string} and stands in the Gate Yard")]
 fn a_docks_session_where_bram_is_called(world: &mut World, name: String) {
     let pack = copy_pack("docks", "bram-renamed");

@@ -24,7 +24,7 @@ pub(crate) struct Trial {
     /// How the trial ended.
     pub(crate) outcome: Outcome,
     /// Each message the GM's connection sent or read, one JSON line each in the
-    /// `crates/protocol/sessions/v16.jsonl` shape.
+    /// `crates/protocol/sessions/v17.jsonl` shape.
     pub(crate) transcript: Vec<String>,
 }
 

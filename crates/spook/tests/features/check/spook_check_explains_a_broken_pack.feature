@@ -34,6 +34,7 @@ Feature: spook check explains a broken pack
       | missing meters                           | rules/meters.yaml          | NOT_IN_SPEC       | missing                                                                                                                              |
       | zero commit_every                        | pack.yaml                  | SCHEMA            | commit_every is 0                                                                                                                    |
       | zero checkpoint_every                    | pack.yaml                  | SCHEMA            | checkpoint_every is 0                                                                                                                |
+      | gm_notes in pack.yaml                    | pack.yaml                  | SCHEMA            | unknown field 'gm_notes'                                                                                                             |
       | meter min above base_cap                 | rules/meters.yaml          | SCHEMA            | min above base_cap                                                                                                                   |
       | meter base_cap above max                 | rules/meters.yaml          | SCHEMA            | base_cap above max                                                                                                                   |
       | meter base outside its range             | rules/meters.yaml          | SCHEMA            | base outside min and base_cap                                                                                                        |
@@ -254,17 +255,17 @@ Feature: spook check explains a broken pack
     Then the command exits 0
     And stdout says "[]"
 
-  Scenario: Long gm_notes are a warning and the check still exits 0
+  Scenario: A long gm_brief is a warning and the check still exits 0
     Given a docks session
-    When the pack's gm_notes run to 1001 characters
+    When the pack's gm_brief runs to 1001 characters
     And the operator runs spook check
     Then the command exits 0
     And the report names "WARNING"
-    And the report names "gm_notes"
+    And the report names "gm_brief"
     And the report names "1000 characters"
     And the report names "tone"
     And stdout is empty
     When the operator runs spook check --json
     Then the command exits 0
-    And the JSON array is one diagnostic code "WARNING" file "pack.yaml" path "gm_notes"
+    And the JSON array is one diagnostic code "WARNING" file "pack.yaml" path "gm_brief"
     And stderr is empty

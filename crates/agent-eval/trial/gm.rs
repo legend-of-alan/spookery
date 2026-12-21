@@ -72,7 +72,7 @@ pub(crate) struct Connection {
 
 impl Connection {
     /// Opens the GM's connection on `game_addr`. Each message goes to `transcript` as one JSON
-    /// line in the `crates/protocol/sessions/v16.jsonl` shape, the host's hello first.
+    /// line in the `crates/protocol/sessions/v17.jsonl` shape, the host's hello first.
     pub(crate) async fn open(
         game_addr: SocketAddr,
         transcript: Arc<Mutex<Vec<String>>>,

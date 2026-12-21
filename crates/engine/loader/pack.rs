@@ -1,4 +1,4 @@
-//! `pack.yaml`: the pack's id, title, system and the GM's tone and flavor.
+//! `pack.yaml`: the pack's id, title, system and GM brief.
 
 use serde::Deserialize;
 
@@ -62,5 +62,5 @@ pub(super) struct Yaml {
     checkpoint_every: Option<u64>,
     commit_every: Option<u64>,
     #[serde(default)]
-    pub(super) gm_notes: String,
+    pub(super) gm_brief: String,
 }

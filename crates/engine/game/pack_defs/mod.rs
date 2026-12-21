@@ -42,6 +42,7 @@ pub struct PackDefs {
     pub(crate) checkpoint_every: u64,
     /// Rounds one journal line holds. A session also commits its line when it closes.
     pub(crate) commit_every: u64,
-    /// `gm_notes` in `pack.yaml`: tone and flavor for the GM, empty when the pack has none.
-    pub(crate) gm_notes: String,
+    /// `gm_brief` in `pack.yaml`: the tone, narrative style and story goal for the GM, empty when
+    /// the pack has none.
+    pub(crate) gm_brief: String,
 }

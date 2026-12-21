@@ -28,7 +28,7 @@ description: >
 
 - `state/save.yaml` is the save. Don't hand-edit its keys. `pack_rev` in it is a hash of `pack.yaml`, `world/`, `cast/`, `rules/` and `story/`, and only `spook migrate <pack>` stores a new one.
 - After you edit `pack.yaml` or anything under `world/`, `cast/`, `rules/` or `story/`, check reports `PACK_REV_MISMATCH` until you run `spook migrate <pack>`, then check again. Migrate does not fix a shape error.
-- `gm_notes` in `pack.yaml` is the pack's tone, narrative style and story goal only, not how the GM uses its tools. The full rule is in `docs/pack-reference.md`.
+- `gm_brief` in `pack.yaml` is the pack's tone, narrative style and story goal only, not how the GM uses its tools. `gm_notes` in a place file is 2 or 3 sentences of staging only the GM reads. The full rules are in `docs/pack-reference.md`.
 
 ## Worked example
 
