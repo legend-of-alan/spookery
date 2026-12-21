@@ -66,7 +66,7 @@ pub(super) fn run(
 pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, Value>>)> {
     let described = match command {
         "status" => (
-            "status takes no keys. The reply is which PCs are claimed, the queue and the pack.",
+            "status takes no keys. The reply is which PCs are claimed and the queue, and the first status on a connection also holds the pack: keep it, because later ones leave it out.",
             schema_for_type::<NoArgs>(),
         ),
         "perceive" => (

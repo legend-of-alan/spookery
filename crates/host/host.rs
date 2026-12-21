@@ -253,6 +253,7 @@ impl Host {
             id: conn_id,
             role,
             is_mcp,
+            is_pack_sent: false,
             out,
         });
         let mut commands: Vec<String> = COMMANDS

@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`host.json`](../crates/protocol/schema/host.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v17.jsonl`](../crates/protocol/sessions/v17.jsonl), a player and a GM recorded against version 17. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`v18.jsonl`](../crates/protocol/sessions/v18.jsonl), a player and a GM recorded against version 18. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -46,12 +46,12 @@ The host speaks first, with `version`, the `commands` this connection may send, 
 
 <!-- example: player-hello -->
 ```json
-{"payload":{"kind":"hello","version":17,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
+{"payload":{"kind":"hello","version":18,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","exert","strike","take","travel","unwield","use","wait","wield"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"}}}
 ```
 
 <!-- example: gm-hello -->
 ```json
-{"payload":{"kind":"hello","version":17,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}
+{"payload":{"kind":"hello","version":18,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}
 ```
 
 One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
@@ -192,7 +192,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 ### status
 
-The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `place` it is in, or `path:<id>` while it walks that path. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. `pack` is the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. `gm_brief` is left out when the pack has none, as in the docks pack below.
+The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `place` it is in, or `path:<id>` while it walks that path. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. `pack` comes only in the first `status` a connection gets, the reply to a GM `claim` by token included, and every later `status` on that connection leaves it out. A client keeps the last `pack` it got. It is the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. `gm_brief` is left out when the pack has none, as in the docks pack below.
 
 <!-- example: gm-status -->
 ```json
@@ -560,7 +560,7 @@ The hello comes as a `spook/event` notification whose params are the message:
 
 <!-- example: mcp-event -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":17,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":18,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>"}}}
 ```
 
 An `initialize` opens a session and is never refused, even when the GM role is claimed. POST it with `Accept` listing both `application/json` and `text/event-stream` and with `Content-Type: application/json`. Keep the `mcp-session-id` response header, and send the negotiated `protocolVersion` as `MCP-Protocol-Version` on every later request.
@@ -738,5 +738,6 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 15 kept its number when `/mcp` moved the messages from between calls into tool results and `ToolResult` gained `is_missed_truncated`, because no message changed shape.
 - Version 16 broke version 15 once, on purpose, so the GM can read one place or the whole world and not only what one actor sees: the `as` of `perceive` became `scope`, which is `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. It also added the replies `place_view` and `world_view`, and renamed the `view` reply `actor_view`. There is no alias for the old key. The session recorded against version 15 was replaced by one recorded against version 16.
 - Version 17 broke version 16 once, on purpose, so the pack's text for the GM and each place's staging have separate names: `pack.gm_notes` in `status` became `pack.gm_brief`, and each place's GM-only staging is `gm_notes` in the `place_view` of `perceive`. There is no alias for the old key. The session recorded against version 16 was replaced by one recorded against version 17.
+- Version 18 broke version 17 once, on purpose, so the pack goes to each GM connection once and not in every `status`: `pack` in `status` is now optional, and only the first `status` on a connection holds it. A client keeps the last `pack` it got. The session recorded against version 17 was replaced by one recorded against version 18, which differs only in the hello's `version`.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

@@ -845,7 +845,15 @@
           }
         },
         "pack": {
-          "$ref": "#/$defs/PackSummary"
+          "description": "Only in the first `status` a connection gets, a claim's reply included, and left out of\nevery later one. A client keeps it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PackSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "is_missed_truncated": {
           "description": "Older missed messages were dropped past the host's cap, in the `status` reply to a GM\n`claim` by token. Left out when none were.",
@@ -861,8 +869,7 @@
         "last_round_at",
         "queued",
         "actors",
-        "waiting_on",
-        "pack"
+        "waiting_on"
       ]
     },
     "NoteView": {

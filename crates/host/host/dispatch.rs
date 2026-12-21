@@ -139,9 +139,18 @@ impl Host {
     }
 
     /// A message to an MCP tool call's connection goes in that call's result, and one to an MCP
-    /// GM between its calls waits on the GM claim for its next result. A full or closed queue
-    /// drops that connection. The host does not wait.
-    pub(super) fn send(&mut self, conn_id: ConnId, message: HostMessage) {
+    /// GM between its calls waits on the GM claim for its next result. A `status` holds the
+    /// `pack` only the first time one goes to that connection. A full or closed queue drops that
+    /// connection. The host does not wait.
+    pub(super) fn send(&mut self, conn_id: ConnId, mut message: HostMessage) {
+        if let HostPayload::Status(status) = &mut message.payload {
+            let mut connections = self.claims.connections.iter_mut();
+            if let Some(connection) = connections.find(|connection| connection.id == conn_id) {
+                if std::mem::replace(&mut connection.is_pack_sent, true) {
+                    status.pack = None;
+                }
+            }
+        }
         if let Some((_, tool_result)) = self
             .tool_call
             .as_mut()

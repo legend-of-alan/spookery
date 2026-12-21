@@ -1,5 +1,6 @@
 //! Claims: a dropped player holds its PC again with its token and catches up on what it missed,
-//! a dropped GM takes the GM claim back the same way, and a GM releases its claim once.
+//! a dropped GM takes the GM claim back the same way, a GM's connection gets the pack in its first
+//! `status`, and a GM releases its claim once.
 
 use std::io::Write;
 use std::time::Duration;
@@ -461,6 +462,49 @@ async fn the_gm_takes_the_claim_back_by_token(world: &mut World) {
     let text = support::read_text(&gm.text);
     world.last_reply = text.lines().skip(1).collect::<Vec<_>>().join("\n");
     host::find_live_mut(world).ws_gm = Some(gm);
+}
+
+/// The GM sends `status` on its `/gm` connection, or calls it over `/mcp` when it has none.
+/// `last_reply` gains the reply as its last line.
+#[when(expr = "the GM reads status")]
+async fn the_gm_reads_status(world: &mut World) {
+    let reply = match &host::find_live(world).ws_gm {
+        Some(gm) => {
+            let id = gm.send("status", json!({}));
+            gm.wait_reply(&id).await
+        }
+        None => {
+            let result = host::send_gm_tool_call(world, 1, "status", "{}").await;
+            let messages = host::read_messages(&result);
+            let reply = messages.last();
+            reply
+                .unwrap_or_else(|| panic!("no reply\n{result}"))
+                .to_string()
+        }
+    };
+    world.last_reply = format!("{}\n{}", world.last_reply, reply.trim())
+        .trim_start()
+        .to_string();
+}
+
+#[then(
+    expr = "the earlier status holds the pack, and the later one differs only by leaving it out"
+)]
+fn the_earlier_status_holds_the_pack(world: &mut World) {
+    let messages: Vec<Value> = world.last_reply.lines().map(parse).collect();
+    let [.., earlier, later] = messages.as_slice() else {
+        panic!("not two statuses\n{}", world.last_reply);
+    };
+    let mut earlier_payload = earlier["payload"].clone();
+    let pack = earlier_payload
+        .as_object_mut()
+        .and_then(|payload| payload.remove("pack"))
+        .unwrap_or_else(|| panic!("no pack\n{earlier}"));
+    assert!(
+        pack["menu"].as_array().is_some_and(|menu| !menu.is_empty()),
+        "{pack}"
+    );
+    assert_eq!(later["payload"], earlier_payload);
 }
 
 #[then(expr = "the GM reads the missed say {string}, then a status that still queues rowan's wait")]

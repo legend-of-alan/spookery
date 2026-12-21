@@ -207,7 +207,7 @@ pub(super) fn build_status(
             })
             .collect(),
         waiting_on: waiting_on.iter().map(ActorId::to_string).collect(),
-        pack,
+        pack: Some(pack),
         is_missed_truncated: false,
     }))
 }
