@@ -10,7 +10,7 @@ use crate::World;
 /// Perceives an actor or a place that exists, then the one `id` names, on a fresh copy of the
 /// docks pack.
 #[when(regex = r#"^the GM perceives the (actor|place) "([^"]*)"$"#)]
-fn the_gm_perceives(world: &mut World, scope: String, id: String) {
+fn the_gm_reads_a_scope(world: &mut World, scope: String, id: String) {
     let pack = support::copy_pack("docks", "scope");
     world.pack_files_before = support::read_files(&pack);
     let session = spookery_engine::peek(&pack).unwrap();
@@ -27,7 +27,7 @@ fn the_gm_perceives(world: &mut World, scope: String, id: String) {
 }
 
 #[then(expr = "the perceive is refused {word}")]
-fn the_perceive_is_refused(world: &mut World, code: String) {
+fn the_read_is_refused(world: &mut World, code: String) {
     let refusal = world.perceive_refusal.map(spookery_engine::Reason::as_str);
     assert_eq!(refusal, Some(code.as_str()));
 }
