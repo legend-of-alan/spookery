@@ -250,18 +250,6 @@ fn the_gm_shows_protocol_json(world: &mut World) {
     assert!(stdout.contains(HELLO_JSON), "{stdout}");
 }
 
-#[then(expr = "the GM's status holds no gm_notes")]
-async fn the_gms_status_holds_no_gm_notes(world: &mut World) {
-    let gm = world.gm.as_mut().unwrap_or_else(|| panic!("no gm"));
-    let has_status = |stdout: &str| find_status(stdout).is_some();
-    let stdout = super::process::wait_until(gm, has_status, "a whole status line").await;
-    let status = find_status(&stdout).unwrap_or_else(|| panic!("{stdout}"));
-    assert!(
-        status["payload"]["pack"].get("gm_notes").is_none(),
-        "{status}"
-    );
-}
-
 #[then(expr = "the GM's perceive of the shop holds the gm_notes {string}")]
 async fn the_gms_shop_perceive_holds_the_gm_notes(world: &mut World, notes: String) {
     let view = wait_place_view(world, "docks_shop").await;
@@ -328,13 +316,6 @@ async fn the_gm_stderr_shows(world: &mut World, text: String) {
         Err(stderr)
     })
     .await;
-}
-
-/// The first `status` message in raw `stdout`, once its whole line has arrived.
-fn find_status(stdout: &str) -> Option<Value> {
-    (stdout.lines())
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|message| message["payload"]["kind"] == "status")
 }
 
 async fn connect_gm(world: &mut World, raw: bool) -> String {
