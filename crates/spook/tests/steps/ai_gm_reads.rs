@@ -1,6 +1,7 @@
 //! What the model GM reads: the keys of each observation and tool result, the system message
-//! and tool descriptions that explain them, the exits and items a perceive shows, the
-//! recent commits, where each actor is, and the text rules showed players kept in `tape_lines`.
+//! and tool descriptions that explain them, what a perceive shows of an actor, a place and the
+//! world, the recent commits, where each actor is, and the text rules showed players kept in
+//! `tape_lines`.
 
 use std::collections::BTreeSet;
 
@@ -370,7 +371,7 @@ fn the_perceive_holds_exactly(world: &mut World, scope: String, keys: String) {
 
 /// `actor_ids` lists every actor in the shop, joined by `, `.
 #[then(expr = "the perceive of the shop holds the actors {string} with the cast's prose")]
-fn the_shop_holds_the_actors(world: &mut World, actor_ids: String) {
+fn the_shop_perceive_holds_the_actors(world: &mut World, actor_ids: String) {
     let result = read_shop_result(world);
     assert_eq!(host::join_ids(&result["actors"]), actor_ids, "{result}");
     assert_shop_prose(&result);
@@ -378,7 +379,7 @@ fn the_shop_holds_the_actors(world: &mut World, actor_ids: String) {
 
 /// `items` lists each item as `id count` and `meters` each meter as `id value`, joined by `, `.
 #[then(expr = "the perceive of the shop holds {string} lying in the place and the meter {string}")]
-fn the_shop_holds_the_items_and_meters(world: &mut World, items: String, meters: String) {
+fn the_shop_perceive_holds_the_items_and_meters(world: &mut World, items: String, meters: String) {
     let result = read_shop_result(world);
     assert_eq!(
         render_entries(&result["place_items"], "count"),
@@ -394,7 +395,7 @@ fn the_shop_holds_the_items_and_meters(world: &mut World, items: String, meters:
 
 /// `exits` lists each exit as `render_exits` writes it.
 #[then(expr = "the perceive of the shop holds the exits {string}")]
-fn the_shop_holds_the_exits(world: &mut World, exits: String) {
+fn the_shop_perceive_holds_the_exits(world: &mut World, exits: String) {
     let result = read_shop_result(world);
     assert_eq!(render_exits(&result["exits"]), exits, "{result}");
 }
@@ -402,7 +403,7 @@ fn the_shop_holds_the_exits(world: &mut World, exits: String) {
 /// `meters` lists each world meter as `id value`, joined by `, `. Each row is one place: its id,
 /// its name and its exits as `render_exits` writes them.
 #[then(expr = "the perceive of the world holds the world meter {string} and exactly these places:")]
-fn the_world_holds_the_meter_and_places(world: &mut World, step: &Step, meters: String) {
+fn the_world_perceive_holds_the_meter_and_places(world: &mut World, step: &Step, meters: String) {
     let result = read_world_result(world);
     assert_eq!(
         render_entries(&result["world_meters"], "value"),

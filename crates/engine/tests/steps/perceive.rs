@@ -7,26 +7,19 @@ use spookery_protocol::ExitSummary;
 
 use crate::World;
 
-/// Perceives `mira`, who exists, then `id`, on a fresh copy of the docks pack.
-#[when(expr = "the GM perceives the actor {string}")]
-fn the_gm_perceives_the_actor(world: &mut World, id: String) {
+/// Perceives an actor or a place that exists, then the one `id` names, on a fresh copy of the
+/// docks pack.
+#[when(regex = r#"^the GM perceives the (actor|place) "([^"]*)"$"#)]
+fn the_gm_perceives(world: &mut World, scope: String, id: String) {
     let pack = support::copy_pack("docks", "scope");
     world.pack_files_before = support::read_files(&pack);
     let session = spookery_engine::peek(&pack).unwrap();
-    session.perceive(&Presence::default(), "mira").unwrap();
-    world.perceive_refusal = session.perceive(&Presence::default(), &id).err();
-    drop(session);
-    world.pack = Some(pack);
-}
-
-/// Perceives `docks_shop`, which exists, then `id`, on a fresh copy of the docks pack.
-#[when(expr = "the GM perceives the place {string}")]
-fn the_gm_perceives_the_place(world: &mut World, id: String) {
-    let pack = support::copy_pack("docks", "scope");
-    world.pack_files_before = support::read_files(&pack);
-    let session = spookery_engine::peek(&pack).unwrap();
-    session.perceive_place("docks_shop").unwrap();
-    world.perceive_refusal = session.perceive_place(&id).err();
+    let find_refusal = |actor_id: &str, place_id: &str| match scope.as_str() {
+        "actor" => session.perceive(&Presence::default(), actor_id).err(),
+        _ => session.perceive_place(place_id).err(),
+    };
+    assert_eq!(find_refusal("mira", "docks_shop"), None);
+    world.perceive_refusal = find_refusal(&id, &id);
     drop(session);
     world.pack = Some(pack);
 }
@@ -38,8 +31,8 @@ fn the_perceive_is_refused(world: &mut World, code: String) {
 }
 
 /// `exits` lists each path id, with ` locked` after a locked one, joined by `, `.
-#[then(expr = "the place scope of the shop shows the exits {string}")]
-fn the_place_scope_shows_the_exits(world: &mut World, exits: String) {
+#[then(expr = "the place scope and the world scope show the shop with the exits {string}")]
+fn both_scopes_show_the_shops_exits(world: &mut World, exits: String) {
     let session = spookery_engine::peek(world.pack()).unwrap();
     let shop = session.perceive_place("docks_shop").unwrap();
     assert!(shop.actor_ids.contains(&"mira".to_string()), "{shop:?}");
@@ -49,6 +42,9 @@ fn the_place_scope_shows_the_exits(world: &mut World, exits: String) {
     };
     let listed: Vec<String> = shop.exits.iter().map(render_exit).collect();
     assert_eq!(listed.join(", "), exits);
+    let places = session.perceive_world().unwrap().places;
+    let shop_summary = places.iter().find(|place| place.id == "docks_shop");
+    assert_eq!(shop_summary.unwrap().exits, shop.exits);
 }
 
 /// `state` is `open` or `locked`, and the ends are the shop and Mira's rooms.

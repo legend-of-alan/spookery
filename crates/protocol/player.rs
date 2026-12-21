@@ -2,9 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Sent from the host to a player client as the `view` payload and to a GM client as the
-/// reply to a `perceive` of one actor. Always written `protocol::View`: the engine's `View` is what the
-/// host renders this from.
+/// Sent from the host to a player client as the `view` payload and to a GM client as the reply
+/// to a `perceive` of one actor. Always written `protocol::View`: the engine's `View` is what
+/// the host renders this from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct View {
@@ -76,7 +76,7 @@ pub struct NoteView {
     pub text: String,
 }
 
-/// Part of a `View`, sent from the host to a player client.
+/// Part of a `View` or a `PlaceScopeView`, sent from the host to a client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ItemStack {
@@ -87,8 +87,8 @@ pub struct ItemStack {
     pub name: String,
 }
 
-/// Part of a `View`, sent from the host to a player client. `name` is the pack's name for the
-/// meter, left out when it gives none.
+/// Part of a `View`, a `PlaceScopeView` or a `WorldScopeView`, sent from the host to a client.
+/// `name` is the pack's name for the meter, left out when it gives none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct MeterView {

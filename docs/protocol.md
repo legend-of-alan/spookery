@@ -60,7 +60,7 @@ A GM connection that closes or is dropped leaves the GM claim held, like a playe
 
 <!-- example: gm-claim-token -->
 ```json
-{"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":31}}}
+{"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":32}}}
 ```
 
 The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets those after `last_seq`, oldest first, then `status` as the reply, whose `is_missed_truncated` is `true` when a message after `last_seq` was dropped. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. When the window runs out, the host also closes the GM connections that opened while the GM was away. The next GM to connect after that takes the claim under a new token.
@@ -107,12 +107,12 @@ A connection that closes or is dropped leaves its PC held and present, so no oth
 
 <!-- example: player-claim-token -->
 ```json
-{"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":22}}}
+{"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":23}}}
 ```
 
 <!-- example: player-claimed-token -->
 ```json
-{"seq":22,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":21,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
+{"seq":23,"reply_to":"c1","payload":{"kind":"claimed","actor":"rowan","token":"<token>","round_index":2,"world_time":1090,"missed_messages":[{"seq":22,"payload":{"kind":"say","from":"gm","to":"session","text":"still there?"}}]}}
 ```
 
 A new claim's `claimed` carries `scrollback` instead, the newest 20 lines of speech this PC heard before, oldest first.
@@ -149,7 +149,7 @@ A pack verb is a command of its own, its target in `target`. The target is an id
 
 <!-- example: player-queued -->
 ```json
-{"seq":8,"reply_to":"c3","payload":{"kind":"queued","intent":"150ad41608eafe8bfb76d88485e665c77021363782bbb8bc1f5eafb2345ac8b6","actor":"rowan","verb":"exert"}}
+{"seq":9,"reply_to":"c3","payload":{"kind":"queued","intent":"150ad41608eafe8bfb76d88485e665c77021363782bbb8bc1f5eafb2345ac8b6","actor":"rowan","verb":"exert"}}
 ```
 
 `cancel` is a verb too, and a busy player may send it. It drops the PC's own action under way when its rule says `cancellable`, with no refund, and the action never ends. A walk is never cancelled. With nothing to cancel, or an action whose rule does not allow it, `cancel` is refused `INELIGIBLE` and the action still lands.
@@ -158,14 +158,14 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 <!-- example: player-no-exit -->
 ```json
-{"seq":20,"reply_to":"c5","payload":{"kind":"refused","code":"NO_EXIT","detail":"The stair door is locked."}}
+{"seq":21,"reply_to":"c5","payload":{"kind":"refused","code":"NO_EXIT","detail":"The stair door is locked."}}
 ```
 
 `look` takes no round and answers with a fresh `view`. `help` and `map` take none either, and answer with data the client prints. `help` lists the player commands but `claim`, then each pack verb this PC can use here and now. Each command has its `id`, as the player types it, and a `target`: `none`, `actor`, `place`, `path` or `item`. `names` lists what the PC can name for it now, by the names the player reads: the exits from here, the actors or items it may name, or the places it visited. A cast member's or item's verb carries that `scope` id, and its name as its one name, so it reads as `ask Briar`, and it shows only while they are in sight. A verb whose `if` fails now is left out, but cost is not checked. The exits and the busy line are in the `view`, not in `help`.
 
 <!-- example: player-help -->
 ```json
-{"seq":28,"reply_to":"c3","payload":{"kind":"help","commands":[
+{"seq":29,"reply_to":"c3","payload":{"kind":"help","commands":[
   {"id":"release","target":"none"},
   {"id":"say","target":"none"},
   {"id":"look","target":"none"},
@@ -187,7 +187,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 
 <!-- example: player-map -->
 ```json
-{"seq":29,"reply_to":"c4","payload":{"kind":"map","places":[{"place":"docks_shop","name":"Docks Shop","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","ticks":0,"locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","ticks":2,"locked":true}]}]}}
+{"seq":30,"reply_to":"c4","payload":{"kind":"map","places":[{"place":"docks_shop","name":"Docks Shop","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","ticks":0,"locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","ticks":2,"locked":true}]}]}}
 ```
 
 ### status
@@ -336,17 +336,19 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 `scope` names what the GM reads, and the reply follows it:
 
 - `{"actor": "<id>"}` is the `view` that actor would get. The id is a bare actor id, not `player:<id>` or `npc:<id>`.
-- `{"place": "<id>"}` is a `place_scope`: the place as it is, whatever the actors there can see. It has the place's `name`, its prose as `description`, the ids of the `actors` there, the `items` lying there, and its `meters` when it has any that are not hidden. `exits` holds every exit that exists, even one no actor has had revealed.
+- `{"place": "<id>"}` is a `place_scope`: the place as it is, whatever the actors there can see. It has the place's `name`, its prose as `description`, the ids of the `actors` there with their `actor_names`, the `items` lying there, and its `meters` when it has any that are not hidden. `exits` holds every exit that exists, even one not yet revealed to any actor.
 - `"world"` is a `world_scope`: `world_meters`, without hidden ones, and `places`, every place that exists in id order, each with its `id`, `name` and every exit that exists. `actors` in `status` says who is where.
 
-A missing `scope`, or the actor `gm`, is `UNSCOPED_PERCEIVE`. An actor or place id that is not in the world is `UNKNOWN_ID`. An exit in a `place_scope` or `world_scope` has the `path`, `name`, `place`, `place_name` and `locked` of a `view`'s exit. It has no `ticks`, since a path's ticks are read for the actor who walks it.
+A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_PERCEIVE`. An actor or place id that is not in the world is `UNKNOWN_ID`. An exit in a `place_scope` or `world_scope` has the `path`, `name`, `place`, `place_name` and `locked` of a `view`'s exit. It has no `ticks`, since a path's ticks are read for the actor who walks it.
 
+<!-- example: gm-perceive -->
 ```json
-{"id":"c4","payload":{"kind":"perceive","args":{"scope":{"place":"docks_shop"}}}}
+{"id":"p1","payload":{"kind":"perceive","args":{"scope":{"place":"docks_shop"}}}}
 ```
 
+<!-- example: gm-place-scope -->
 ```json
-"payload":{"kind":"place_scope","place":"docks_shop","name":"Docks Shop","description":"The shop faces the water. Tins sit in a row. Oil is on the shelf.","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","locked":true}],"actors":["aldric","rowan"],"items":[{"id":"lamp_oil","count":4,"name":"Lamp oil"}]}
+{"seq":7,"reply_to":"p1","payload":{"kind":"place_scope","place":"docks_shop","name":"Docks Shop","description":"The shop faces the water. Tins sit in a row. Oil is on the shelf.","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","locked":true}],"actors":["aldric","rowan"],"actor_names":["Aldric","Rowan"],"items":[{"id":"lamp_oil","count":4,"name":"Lamp oil"}]}}
 ```
 
 ### queue
@@ -360,7 +362,7 @@ A missing `scope`, or the actor `gm`, is `UNSCOPED_PERCEIVE`. An actor or place 
 
 <!-- example: gm-queued -->
 ```json
-{"seq":7,"reply_to":"c2","payload":{"kind":"queued","intent":"gm-wait","actor":"aldric","verb":"wait"}}
+{"seq":8,"reply_to":"c2","payload":{"kind":"queued","intent":"gm-wait","actor":"aldric","verb":"wait"}}
 ```
 
 ### commit
@@ -374,12 +376,12 @@ A missing `scope`, or the actor `gm`, is `UNSCOPED_PERCEIVE`. An actor or place 
 
 <!-- example: gm-round -->
 ```json
-{"seq":9,"payload":{"kind":"round","round_index":1,"world_time":1085}}
+{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1085}}
 ```
 
 <!-- example: gm-committed -->
 ```json
-{"seq":13,"reply_to":"c3","payload":{"kind":"committed","state_rev":1,"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"journal_path":"state/journal/bundle-0000.frames","rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}
+{"seq":14,"reply_to":"c3","payload":{"kind":"committed","state_rev":1,"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"journal_path":"state/journal/bundle-0000.frames","rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}
 ```
 
 `changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `place`, `path`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and a door opening is `path_flag <path> open`. The keys are:
@@ -417,7 +419,7 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
 | `status` | the GM | the reply to `status`, with `waiting_on`, the claimed PCs the round waits for |
 | `view` | a player, or the GM on `perceive` with an actor `scope` | what one actor can see |
-| `place_scope` | the GM | the reply to `perceive` with a place `scope`: `place`, `name`, `description`, `exits`, `actors`, `items` and `meters` |
+| `place_scope` | the GM | the reply to `perceive` with a place `scope`: `place`, `name`, `description`, `exits`, `actors`, `actor_names`, `items` and `meters` |
 | `world_scope` | the GM | the reply to `perceive` with the `world` `scope`: `world_meters` and `places` |
 | `text` | a player | `text`: one text a rule shows that player |
 | `changes` | a player | `viewer` and `changes`: the changes one round showed that player |
@@ -515,18 +517,18 @@ Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for e
 
 <!-- example: player-round -->
 ```json
-{"seq":9,"payload":{"kind":"round","round_index":1,"world_time":1085}}
+{"seq":10,"payload":{"kind":"round","round_index":1,"world_time":1085}}
 ```
 
 <!-- example: player-roll -->
 ```json
-{"seq":10,"payload":{"kind":"attempt_outcome","outcome":"success"}}
+{"seq":11,"payload":{"kind":"attempt_outcome","outcome":"success"}}
 ```
 
 <!-- example: player-changes -->
 ```json
 {
-  "seq": 18,
+  "seq": 19,
   "payload": {
     "kind": "changes",
     "viewer": "rowan",
@@ -551,7 +553,7 @@ The result's `structuredContent` is `messages`: every message the host sent this
 
 <!-- example: mcp-result -->
 ```json
-{"messages":[{"seq":24,"payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","text":"evening"}},{"seq":25,"reply_to":"1","payload":{"kind":"queued","intent":"mcp-wait","actor":"aldric","verb":"wait"}}]}
+{"messages":[{"seq":25,"payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","text":"evening"}},{"seq":26,"reply_to":"1","payload":{"kind":"queued","intent":"mcp-wait","actor":"aldric","verb":"wait"}}]}
 ```
 
 The hello comes as a `spook/event` notification whose params are the message:
@@ -567,7 +569,7 @@ The session's `GET /mcp` event stream opens the session's GM connection, which t
 
 <!-- example: mcp-gm-taken -->
 ```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"seq":27,"payload":{"kind":"refused","code":"GM_TAKEN"}}}
+{"jsonrpc":"2.0","method":"spook/event","params":{"seq":28,"payload":{"kind":"refused","code":"GM_TAKEN"}}}
 ```
 
 ## Coding agent clients

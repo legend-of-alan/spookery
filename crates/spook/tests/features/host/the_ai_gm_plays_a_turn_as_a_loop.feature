@@ -18,8 +18,8 @@ Feature: The AI GM plays a turn as a loop
     And the perceive as Rowan holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
     And the perceive as Rowan holds "lamp_oil 4" lying in the place and carries nothing
 
-  Scenario: A perceive of one place holds who and what is there, a perceive of the world holds every place and the world's meters, and each holds the exits
-    Given a docks session with a claimed PC, the NPC Mira in the shop, and a shown meter on the shop and on the world
+  Scenario: A perceive of one place holds who and what is there, a perceive of the world holds every place and the world's meters, and each holds the exits, each key explained
+    Given a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world
     And a scripted model that perceives the shop and the world, then ends the turn
     When the player says "evening" to the AI GM
     Then the perceive of the shop holds exactly "actors, cast, exits, meters, place, place_body, place_items"

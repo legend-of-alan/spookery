@@ -2,7 +2,8 @@
 //! `perceive` shows them, and the commit reply.
 
 use super::{
-    humanize, render_item, render_meter_section, render_section, render_speaker_name, render_view,
+    humanize, render_exit_section, render_item, render_meter_section, render_section,
+    render_speaker_name, render_view,
 };
 use crate::protocol::{
     CommitPayload, ExitSummary, HostPayload, HostStatus, PlaceScopeView, RefusedVerb, Roll,
@@ -54,15 +55,14 @@ fn render_place_scope(view: &PlaceScopeView) -> String {
     if !view.description.is_empty() {
         sections.push(view.description.clone());
     }
-    if !view.actor_ids.is_empty() {
-        let names: Vec<String> = view.actor_ids.iter().map(|id| humanize(id)).collect();
-        sections.push(format!("Here: {}", names.join(", ")));
+    if !view.actor_names.is_empty() {
+        sections.push(format!("Here: {}", view.actor_names.join(", ")));
     }
     let item_lines = view.items.iter().map(render_item).collect();
     sections.extend(render_section("Items here:", item_lines));
     sections.extend(render_meter_section("Meters:", &view.meters));
     let exit_lines = view.exits.iter().map(render_exit_summary).collect();
-    sections.extend(render_section("Exits:", exit_lines));
+    sections.push(render_exit_section(exit_lines));
     sections.join("\n\n")
 }
 
@@ -71,8 +71,8 @@ fn render_world_scope(view: &WorldScopeView) -> String {
     let mut sections = Vec::from_iter(render_meter_section("The world:", &view.world_meters));
     for place in &view.places {
         let mut lines = vec![place.name.clone()];
-        let exits = place.exits.iter().map(render_exit_summary);
-        lines.extend(exits.map(|exit| format!("  {exit}")));
+        let exit_lines = place.exits.iter().map(render_exit_summary);
+        lines.extend(exit_lines.map(|line| format!("  {line}")));
         sections.push(lines.join("\n"));
     }
     sections.join("\n\n")

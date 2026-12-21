@@ -157,8 +157,8 @@ The views are trimmed on purpose. Each holds the exits, the items lying in the p
 
 A view does include the Markdown body of its place and of the viewer and each cast member it sees. Each body is cut at 800 characters.
 
-The model can also perceive one place or the whole world, whatever any actor there can see. A place holds every exit and whether it is locked, the actors there, the items lying there, the meters the pack doesn't hide, and the same Markdown bodies. The world holds its meters and every place's name and exits, with no actors, bodies or items.
+The model can also perceive one place or the whole world, whatever any actor there can see. A place holds every exit and whether it is locked, the actors there, the items lying there, the meters the pack doesn't hide, and the same Markdown bodies. The world holds the meters the pack doesn't hide and every place's name and exits, with no actors, bodies or items.
 
-It never sends `save.yaml` or the tape file. Those stay on disk in the pack. A new `spook ai-gm` process starts fresh and remembers nothing from the last one.
+`spook ai-gm` never sends `save.yaml` or the tape file. Those stay on disk in the pack. A new `spook ai-gm` process starts fresh and remembers nothing from the last one.
 
 Log files and levels are in the [style guide](STYLE-GUIDE.md#logs-and-output). Logs never carry game text, prompts or model reply text. `rmcp` at `debug` or `trace` is the exception, and it logs whole MCP messages.

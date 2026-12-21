@@ -11,10 +11,10 @@ Feature: A perceive names one scope
       | the actor "nobody" | UNKNOWN_ID        |
       | the place "attic"  | UNKNOWN_ID        |
 
-  Scenario: The place scope shows an exit no actor there has had revealed
+  Scenario: The place and world scopes show an exit not yet revealed to any actor
     Given the shop has an exit revealed by the found_trapdoor flag
     And Mira is standing in the shop
-    Then the place scope of the shop shows the exits "docks_shop.docks_street, stairs locked, trapdoor"
+    Then the place scope and the world scope show the shop with the exits "docks_shop.docks_street, stairs locked, trapdoor"
 
   Scenario: The world scope shows an exit locked after the round that locks it
     Given Mira opened the stair door

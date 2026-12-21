@@ -49,11 +49,13 @@ pub struct PlaceScopeView {
     /// The prose of the place, from its place page.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    /// Every exit that exists, with those an actor has yet to have revealed.
+    /// Every exit that exists, even one not yet revealed to any actor.
     pub exits: Vec<ExitSummary>,
     /// The actors in the place, in id order.
     #[serde(rename = "actors")]
     pub actor_ids: Vec<String>,
+    /// The name of each of `actors`, in the same order.
+    pub actor_names: Vec<String>,
     /// The items lying in the place.
     pub items: Vec<ItemStack>,
     /// The place's own meters, without hidden ones.
@@ -80,8 +82,9 @@ pub struct PlaceSummary {
     pub exits: Vec<ExitSummary>,
 }
 
-/// An exit with no walker to read its ticks for, in `PlaceScopeView` and `PlaceSummary`, sent
-/// from the host to a GM client. Its fields mean what they do in an `ExitView`.
+/// An exit without its ticks, which are read for the actor who walks it, in `PlaceScopeView` and
+/// `PlaceSummary`, sent from the host to a GM client. Its fields mean what they do in an
+/// `ExitView`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ExitSummary {

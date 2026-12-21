@@ -179,7 +179,9 @@ pub fn render_view(view: &protocol::View) -> String {
     sections.extend(render_section("You carry:", items_carried_lines));
     sections.extend(render_meter_section("Meters:", meters));
     sections.extend(render_meter_section("The world:", world_meters));
-    sections.push(render_exit_section(&position.exits));
+    sections.push(render_exit_section(
+        position.exits.iter().map(render_exit).collect(),
+    ));
     sections.join("\n\n")
 }
 
@@ -330,13 +332,9 @@ pub(crate) fn render_exit(exit: &ExitView) -> String {
     }
 }
 
-/// `Exits:` and one exit per line, or `none`.
-fn render_exit_section(exits: &[ExitView]) -> String {
-    if exits.is_empty() {
-        return "Exits:\nnone".to_string();
-    }
-    let lines: Vec<String> = exits.iter().map(render_exit).collect();
-    format!("Exits:\n{}", lines.join("\n"))
+/// `Exits:` over `lines`, or over `none` when there are none.
+fn render_exit_section(lines: Vec<String>) -> String {
+    render_section("Exits:", lines).unwrap_or_else(|| "Exits:\nnone".to_string())
 }
 
 /// Each actor `view` shows, as its id and its name.
@@ -348,11 +346,11 @@ pub(crate) fn list_actor_ids_and_names(
 
 /// The `Notes:` section, or `None` when it has no lines.
 pub(crate) fn render_notes(notes: &[NoteView]) -> Option<String> {
-    let lines: Vec<&str> = (notes.iter())
-        .map(|note| note.text.trim())
+    let lines = (notes.iter())
+        .map(|note| note.text.trim().to_string())
         .filter(|line| !line.is_empty())
         .collect();
-    (!lines.is_empty()).then(|| format!("Notes:\n{}", lines.join("\n")))
+    render_section("Notes:", lines)
 }
 
 /// `Lamp oil: 4`: the item's name and count.

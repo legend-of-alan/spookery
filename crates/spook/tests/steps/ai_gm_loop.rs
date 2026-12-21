@@ -34,21 +34,11 @@ async fn a_docks_session_with_npcs_in_the_shop(world: &mut World) {
     start_docks_session_with_mira(world, |_| {}).await;
 }
 
-/// The shop's `comfort` stands at 2 and the world's `omen` at 1, and neither is hidden.
 #[given(
-    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and a shown meter on the shop and on the world"
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world"
 )]
-async fn a_docks_session_with_mira_and_shown_meters(world: &mut World) {
-    start_docks_session_with_mira(world, |pack| {
-        let meters = "schema: meters\nmeters:\n  - id: omen\n    min: 0\n    base_cap: 5\n    max: 5\n    base: 1\n    hidden: false\n";
-        std::fs::write(pack.join("world/meters.yaml"), meters).unwrap();
-        let shop_page_path = pack.join("world/places/docks_shop.md");
-        let shop_page = std::fs::read_to_string(&shop_page_path).unwrap();
-        let shown_meter = "    max: 3\n    hidden: false\n";
-        std::fs::write(shop_page_path, shop_page.replace("    max: 3\n", shown_meter)).unwrap();
-        support::match_save_to_pack(pack);
-    })
-    .await;
+async fn a_docks_session_with_mira_and_place_and_world_meters(world: &mut World) {
+    start_docks_session_with_mira(world, super::pack_copy::write_shop_and_world_meters).await;
 }
 
 #[given(

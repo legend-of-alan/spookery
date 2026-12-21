@@ -216,7 +216,7 @@ pub(crate) fn list_exit_summaries(
         .collect()
 }
 
-/// `exit` as it is now, for no walker: where it goes and whether it is locked.
+/// `exit` as it is now, without its ticks: where it goes and whether it is locked.
 fn build_exit_summary(defs: &PackDefs, world: &ecs::World<Save>, exit: Exit<'_>) -> ExitSummary {
     ExitSummary {
         path_id: exit.path_def.id.to_string(),

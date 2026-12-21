@@ -326,7 +326,7 @@ impl<Lock> Session<Lock> {
         view::build_place_scope(self.defs(), self.world(), place_id)
     }
 
-    /// The world's meters and its map, for the GM.
+    /// The world's meters and every place with its exits, for the GM.
     pub fn perceive_world(&self) -> Result<WorldScopeView, Reason> {
         view::build_world_scope(self.defs(), self.world())
     }

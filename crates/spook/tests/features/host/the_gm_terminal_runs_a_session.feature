@@ -106,8 +106,8 @@ Feature: The GM terminal runs a session
     And the GM does not show "mira_rooms"
     And the GM does not show "note_"
 
-  Scenario: The GM perceives one place, then the whole world
-    Given a docks session
+  Scenario: A perceive of a place shows its prose, who and what is there, its shown meters and its exits, and one of the world shows its shown meters and places with their exits
+    Given a docks session with a shown and a hidden meter on the shop and on the world
     When a human GM connects on a free loopback port
     And the GM types 'perceive {"scope": {"place": "docks_shop"}}'
     Then the GM shows each of these blocks:
@@ -121,6 +121,9 @@ Feature: The GM terminal runs a session
       Items here:
       Lamp oil: 4
 
+      Meters:
+      Comfort: 2/3
+
       Exits:
       Docks Street
       stairs to Mira's Rooms (locked)
@@ -128,6 +131,13 @@ Feature: The GM terminal runs a session
     When the GM types 'perceive {"scope": "world"}'
     Then the GM shows each of these blocks:
       """
+      The world:
+      Omen: 1/5
+
+      Docks Shop
+        Docks Street
+        stairs to Mira's Rooms (locked)
+
       Mira's Rooms
         stairs to Docks Shop (locked)
 

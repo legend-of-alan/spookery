@@ -230,7 +230,7 @@ fn build_tool(dimensions: &[Dimension]) -> Value {
         .collect();
     properties.insert("reason".to_string(), json!({ "type": "string" }));
     let required: Vec<&String> = properties.keys().collect();
-    tool::function(
+    tool::build_function(
         TOOL_ID,
         "Record which transcript or set is better on each dimension, and why.",
         &json!({

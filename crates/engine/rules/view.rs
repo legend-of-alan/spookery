@@ -114,11 +114,7 @@ pub(crate) fn build(
     let exits = travel::list_visible_exits(defs, world, viewer_id);
     let is_past_an_exit = |place_id: &str| exits.iter().any(|exit| exit.place_id == place_id);
     let nearby = text::build_map(defs, world, viewer_id, is_past_an_exit)?;
-    let actor_names = visible_actor_ids
-        .iter()
-        .map(|id| defs.get_name(id.as_str()).map(str::to_string))
-        .collect::<Option<_>>()
-        .ok_or(Reason::UnknownId)?;
+    let actor_names = list_actor_names(defs, &visible_actor_ids)?;
     let place_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
     let description = place_id.map_or(String::new(), |id| {
         text::build_description(defs, id.as_str())
@@ -147,24 +143,25 @@ pub(crate) fn build(
     })
 }
 
-/// The place `id` as it is, with every exit that exists there, for the GM. An id no existing
-/// place has is `UNKNOWN_ID`.
+/// The place `place_id` as it is, with every exit that exists there, for the GM. An id no
+/// existing place has is `UNKNOWN_ID`.
 pub(crate) fn build_place_scope(
     defs: &PackDefs,
     world: &ecs::World<Save>,
-    id: &str,
+    place_id: &str,
 ) -> Result<PlaceScopeView, Reason> {
-    let entity_id = entity::Id::Place(id.into());
+    let entity_id = entity::Id::Place(place_id.into());
     let reader = world.reader();
     if !reader.contains(&entity_id) {
         return Err(Reason::UnknownId);
     }
-    let actor_ids = world.list_actor_ids_at(id);
+    let actor_ids = world.list_actor_ids_at(place_id);
     Ok(PlaceScopeView {
-        place_id: id.to_string(),
-        name: text::get_place_name(defs, id).ok_or(Reason::UnknownId)?,
-        description: text::build_description(defs, id),
-        exits: travel::list_exit_summaries(defs, world, id),
+        place_id: place_id.to_string(),
+        name: text::get_place_name(defs, place_id).ok_or(Reason::UnknownId)?,
+        description: text::build_description(defs, place_id),
+        exits: travel::list_exit_summaries(defs, world, place_id),
+        actor_names: list_actor_names(defs, &actor_ids)?,
         actor_ids: actor_ids.iter().map(ActorId::to_string).collect(),
         items: build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?,
         meters: list_shown_meters(defs, world, &entity_id),
@@ -191,6 +188,14 @@ pub(crate) fn build_world_scope(
         world_meters: list_shown_meters(defs, world, &entity::Id::World),
         places: places.collect::<Result<_, Reason>>()?,
     })
+}
+
+/// The name of each of `actor_ids`, in the same order.
+fn list_actor_names(defs: &PackDefs, actor_ids: &[ActorId]) -> Result<Vec<String>, Reason> {
+    (actor_ids.iter())
+        .map(|id| defs.get_name(id.as_str()).map(str::to_string))
+        .collect::<Option<_>>()
+        .ok_or(Reason::UnknownId)
 }
 
 /// Each item of `item_counts`, with its count and name.
