@@ -18,12 +18,13 @@ Feature: The AI GM plays a turn as a loop
     And the perceive as Rowan holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
     And the perceive as Rowan holds "lamp_oil 4" lying in the place and carries nothing
 
-  Scenario: The model reads the world time, each queued verb's target and who heard each line, in only the fields it needs, each one explained
+  Scenario: The model reads the world time, where every actor is, each queued verb's target and who heard each line, in only the fields it needs, each one explained
     Given a docks session with Harbormouse claimed beside Briar
     When the player says "evening" to the AI GM
     And the model's next turn perceives as Harbormouse, has Briar answer, and queues Briar's strike on Harbormouse, then ends the turn, noting the world time
     And the player queues "ask briar" for the AI GM
-    Then that observation holds exactly "actors_present, cause, menu, new_player_lines, queued_verbs, tape_lines, waiting_on, world_time"
+    Then that observation holds exactly "actors, cause, menu, new_player_lines, queued_verbs, tape_lines, waiting_on, world_time"
+    And that observation's actors are at "aldric docks_shop, bram docks_street, briar gate_yard, harbormouse gate_yard, mira mira_rooms, rowan docks_shop, wren docks_street"
     And that observation shows the world time before the round
     And that observation's queued verbs hold "harbormouse ask briar"
     And that observation's tape line "evening" from "player:harbormouse", heard by "harbormouse", holds only from, to, recipients and text
@@ -38,16 +39,17 @@ Feature: The AI GM plays a turn as a loop
     And each tool's description names each key of its result
     And the model's queue parameters are "actor, target, verb"
 
-  Scenario: The GM still reads text a rule showed two rounds ago, which last_commit does not repeat
+  Scenario: The GM still reads text a rule showed two rounds ago, which recent_commits does not repeat
     Given a docks session with Harbormouse claimed beside Briar
     When the player says "evening" to the AI GM
     And Harbormouse queues "ask briar" for the AI GM and says "wait for me" while the model's turn runs
-    Then that observation's last_commit holds no show_effects
-    And the system message names each key of that observation
-    When the player says "first", then queues "wait", and the round commits
+    And the player says "first", then queues "wait", and the round commits
     And the player says "second", then queues "wait", and the round commits
     And the player then says "later"
-    Then that observation's tape lines read:
+    Then that observation's recent_commits hold 3 commits
+    And that observation's recent_commits hold no show_effects
+    And the system message names each key of that observation
+    And that observation's tape lines read:
       | from               | text               | recipients  |
       | player:harbormouse | evening            | harbormouse |
       | player:harbormouse | wait for me        | harbormouse |
@@ -91,23 +93,31 @@ Feature: The AI GM plays a turn as a loop
     When the player says "evening" to the AI GM
     Then every model call carries the pack's gm_notes "Keep it grim."
 
-  Scenario: The GM reads what its own commit showed in the end_turn result, and no last_commit repeats it
+  Scenario: The GM reads what its own commit showed in the end_turn result, and recent_commits holds that commit without its show_effects
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that ends the turn, then says the roll lands
     When the player queues "ask briar" for the AI GM
     Then the end_turn result shows "Briar steps aside." to "harbormouse"
     When the player then says "thanks"
-    Then that observation holds no last_commit
+    Then that observation's recent_commits hold 1 commit
+    And that observation's recent_commits hold no show_effects
 
-  Scenario: The GM reads a turn-end commit once, in the narration turn the commit starts
+  Scenario: The model reads its newest 8 commits, oldest first
+    Given a docks session with Harbormouse claimed beside Briar
+    And a scripted model that queues Briar's strike on Harbormouse and commits, 9 times in one turn
+    When the player says "evening" to the AI GM
+    And the player then says "thanks"
+    Then that observation's recent_commits are the last 8 of the 9 end_turn results, oldest first
+
+  Scenario: The GM reads a turn-end commit in the narration turn the commit starts and in the turn after
     Given a docks session with Harbormouse claimed beside Briar
     And a scripted model that queues Briar's strike on Harbormouse and answers with no tool call
     When the player queues "travel wheel_shed" for the AI GM
     Then one round is committed
     When the commit starts a narration turn
-    Then that observation's last_commit refuses "briar strike NOT_IN_SPEC"
+    Then that observation's newest commit refuses "briar strike NOT_IN_SPEC"
     When the player then says "thanks"
-    Then that observation holds no last_commit
+    Then that observation's newest commit refuses "briar strike NOT_IN_SPEC"
 
   Scenario: A player who can act and has not queued keeps the round open, and the GM's own queue starts no turn
     Given a docks session with Harbormouse and Rowan claimed
@@ -130,7 +140,7 @@ Feature: The AI GM plays a turn as a loop
     And Rowan releases the claim
     Then one round is committed
     When the commit starts a narration turn
-    Then that observation's last_commit changes "world_flag passage"
+    Then that observation's newest commit changes "world_flag passage"
 
   Scenario: With no PC claimed, the NPC verbs the GM queued wait for a player
     Given a docks session with Harbormouse claimed beside Briar
@@ -142,17 +152,18 @@ Feature: The AI GM plays a turn as a loop
     And round index is 0
     And that observation's queued verbs hold "briar wait"
 
-  Scenario: A model GM that connects while every PC is walking plays the walk to its end
+  Scenario: A model GM that connects while every PC is walking plays the walk to its end, and reads where the walker is before each turn
     Given a docks session with Rowan claimed on a three-round walk to Mira's rooms, one round per fast-forward
     When the AI GM connects
     Then Rowan arrives in Mira's rooms with no player input
     When the player then says "home"
     Then the model narrated 3 commits, each in a turn of its own
+    And those turns read Rowan at "path:stairs, path:stairs, mira_rooms"
 
   Scenario: A turn that called end_turn does not commit again at its end
     Given a docks session with Rowan claimed beside a two-round walk to the street, one round per fast-forward
     And a scripted model that ends the turn
     When the player queues "travel docks_shop.docks_street" for the AI GM
     And the player then says "thanks"
-    Then that observation holds no last_commit
+    Then that observation's recent_commits hold 1 commit
     And no turn before that observation narrated a commit

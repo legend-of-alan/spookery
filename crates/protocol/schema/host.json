@@ -683,6 +683,23 @@
         "verb"
       ]
     },
+    "ActorSummary": {
+      "description": "An actor and where it is, in `HostStatus`, sent from the host to a GM client.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "place": {
+          "description": "The id of the place the actor is in, or `path:<id>` while it walks that path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "place"
+      ]
+    },
     "PackSummary": {
       "description": "Part of `HostStatus`, sent from the host to a GM client.",
       "type": "object",
@@ -724,7 +741,7 @@
       ]
     },
     "MenuRow": {
-      "description": "One cast row in a `PackSummary`, sent from the host to a GM client.",
+      "description": "One verb or habit in a `PackSummary`'s `menu`, sent from the host to a GM client.",
       "type": "object",
       "properties": {
         "id": {
@@ -785,6 +802,13 @@
             "$ref": "#/$defs/QueuedVerb"
           }
         },
+        "actors": {
+          "description": "Every actor that exists, PCs and NPCs, in id order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActorSummary"
+          }
+        },
         "waiting_on": {
           "description": "The actor ids the round waits for, in `actors_present` order: each claimed PC that is not\nbusy and has no verb queued.",
           "type": "array",
@@ -808,6 +832,7 @@
         "pack_rev",
         "last_round_at",
         "queued",
+        "actors",
         "waiting_on",
         "pack"
       ]

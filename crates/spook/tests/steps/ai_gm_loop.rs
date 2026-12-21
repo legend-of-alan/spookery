@@ -21,6 +21,10 @@ const GRAPH_TASK_TIMEOUT: Duration = Duration::from_secs(300);
 
 const END_TURN: (&str, &str) = ("end_turn", "{}");
 const QUEUE_MIRA_WAIT: (&str, &str) = ("queue", r#"{"actor":"mira","verb":"wait"}"#);
+pub(super) const QUEUE_BRIAR_STRIKE: (&str, &str) = (
+    "queue",
+    r#"{"actor":"briar","verb":"strike","target":"harbormouse"}"#,
+);
 const NARRATION: &str = "The street opens past the shop door.";
 
 #[given(expr = "a docks session with a claimed PC and the NPC Mira in the shop")]
@@ -136,10 +140,17 @@ fn a_model_that_queues_two_npcs(world: &mut World) {
     expr = "a scripted model that queues Briar's strike on Harbormouse and answers with no tool call"
 )]
 fn a_model_that_queues_a_strike_and_stops(world: &mut World) {
-    world.model.push(&[(
-        "queue",
-        r#"{"actor":"briar","verb":"strike","target":"harbormouse"}"#,
-    )]);
+    world.model.push(&[QUEUE_BRIAR_STRIKE]);
+}
+
+/// Each strike rolls a d20, so the rolls tell the commits apart.
+#[given(
+    expr = "a scripted model that queues Briar's strike on Harbormouse and commits, {int} times in one turn"
+)]
+fn a_model_that_strikes_and_commits(world: &mut World, count: usize) {
+    world
+        .model
+        .push(&[QUEUE_BRIAR_STRIKE, END_TURN].repeat(count));
 }
 
 #[given(expr = "a scripted model that ends the turn")]
@@ -267,16 +278,16 @@ pub(super) fn list_turn_observations(world: &World) -> Vec<Value> {
     calls.iter().filter_map(parse_turn_observation).collect()
 }
 
-#[then(expr = "that observation holds no last_commit")]
-fn that_observation_holds_no_last_commit(world: &mut World) {
-    let observation = &world.last_observation;
-    assert!(observation.get("last_commit").is_none(), "{observation}");
+/// The last entry of the observation's `recent_commits`.
+pub(super) fn read_newest_commit(observation: &Value) -> &Value {
+    let recent_commits = observation["recent_commits"].as_array();
+    (recent_commits.and_then(|commits| commits.last())).unwrap_or_else(|| panic!("{observation}"))
 }
 
-#[then(expr = "that observation's last_commit refuses {string}")]
+#[then(expr = "that observation's newest commit refuses {string}")]
 fn that_observation_refuses(world: &mut World, refused: String) {
     let observation = &world.last_observation;
-    let listed = super::round_output::list_refused_verbs(&observation["last_commit"]);
+    let listed = super::round_output::list_refused_verbs(read_newest_commit(observation));
     assert_eq!(listed, refused, "{observation}");
 }
 

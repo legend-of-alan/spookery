@@ -185,9 +185,9 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
     }
 
     /// Commits once the round waits for no one: while a PC is present, reads `status`, and when
-    /// its `waiting_on` is empty commits and keeps the `committed` reply for the next
-    /// observation. A commit that moved the world time adds the commit turn cause, so the model
-    /// narrates it. With no PC present nothing commits, and the world waits for a player.
+    /// its `waiting_on` is empty commits. A commit that moved the world time adds the commit turn
+    /// cause, so the model narrates it. With no PC present nothing commits, and the world waits
+    /// for a player.
     async fn commit_if_ready(&self) -> graph_flow::Result<()> {
         if self.state().actors_present.is_empty() {
             return Ok(());
@@ -197,11 +197,8 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
             return Ok(());
         }
         let world_time_ticks = self.state().world_time_ticks;
-        let reply = self.commit().await?;
+        self.commit().await?;
         let mut state = self.state();
-        if let HostPayload::Committed(commit) = reply {
-            state.keep_last_commit(commit);
-        }
         if state.world_time_ticks != world_time_ticks {
             state.add_commit_cause();
         }
@@ -228,7 +225,7 @@ mod tests {
     use super::*;
     use crate::protocol::HostMessage;
 
-    const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}}}"#;
+    const STATUS: &str = r#"{"kind":"status","presence":{"players":1,"actors_present":["pc"]},"world_time":0,"round_index":0,"state_rev":1,"pack_rev":"p","last_round_at":"","queued":[],"actors":[],"waiting_on":["pc"],"pack":{"menu":[],"control_types":{"pc":"pc"},"places":{},"cast":{}}}"#;
     const VIEW: &str = r#"{"kind":"view","viewer":"pc","position":{"place":"docks","name":"Docks"},"visible_actors":["pc"],"notes":[],"items":[],"habits":[]}"#;
     const ROUND: &str = r#"{"kind":"round","round_index":1,"world_time":5}"#;
     const QUEUED: &str = r#"{"kind":"queued","intent":"q2","actor":"pc","verb":"wait"}"#;
@@ -430,7 +427,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_round_the_agent_did_not_commit_drops_the_queued_move_cause() {
+    async fn a_round_the_agent_did_not_commit_drops_the_queued_verb_cause() {
         let model = ScriptedModel::new(vec![vec![SAY]]);
         let connection = ScriptedConnection::new(vec![
             status_then_player_say(),

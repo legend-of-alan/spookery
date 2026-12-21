@@ -1,6 +1,6 @@
 //! What the model GM reads: the keys of each observation and tool result, the system message
-//! and tool descriptions that explain them, the exits and items a perceive shows, and the
-//! text rules showed players kept in `tape_lines`.
+//! and tool descriptions that explain them, the exits and items a perceive shows, the
+//! recent commits, where each actor is, and the text rules showed players kept in `tape_lines`.
 
 use std::collections::BTreeSet;
 
@@ -12,9 +12,11 @@ use spookery_engine::testing::replay_world;
 use crate::support;
 use crate::World;
 
-use super::ai_gm_loop::{read_last_results, read_perceive_result, wait_observation_with};
+use super::ai_gm_loop::{
+    read_last_results, read_perceive_result, wait_observation_with, QUEUE_BRIAR_STRIKE,
+};
 use super::host::{self, wait};
-use super::scripted_gm::HOLD;
+use super::scripted_gm::{read_tool_results, HOLD};
 
 /// The keys whose object value holds ids or an audience rather than fields.
 const KEYS_WITHOUT_FIELDS: [&str; 2] = ["cast", "to"];
@@ -30,10 +32,7 @@ fn the_next_turn_perceives_says_and_queues(world: &mut World) {
             "say",
             r#"{"to":{"actor":"harbormouse"},"text":"Ask, then.","as":"briar"}"#,
         ),
-        (
-            "queue",
-            r#"{"actor":"briar","verb":"strike","target":"harbormouse"}"#,
-        ),
+        QUEUE_BRIAR_STRIKE,
     ]);
     world.model.push(&[("end_turn", "{}")]);
     world.world_time_before_ticks = replay_world(host::find_pack(world)).world_time;
@@ -229,12 +228,58 @@ async fn the_player_says_then_queues_and_the_round_commits(
     wait_observation_with(world, &text).await;
 }
 
-#[then(expr = "that observation's last_commit holds no show_effects")]
-fn that_last_commit_holds_no_show_effects(world: &mut World) {
+#[then(expr = "that observation's recent_commits hold {int} commit(s)")]
+fn that_observations_recent_commits_hold(world: &mut World, count: usize) {
     let observation = &world.last_observation;
-    let last_commit = &observation["last_commit"];
-    assert!(last_commit.is_object(), "{observation}");
-    assert!(last_commit.get("show_effects").is_none(), "{observation}");
+    let commits = (observation["recent_commits"].as_array()).expect("recent_commits");
+    assert_eq!(commits.len(), count, "{observation}");
+}
+
+#[then(expr = "that observation's recent_commits hold no show_effects")]
+fn that_observations_recent_commits_hold_no_show_effects(world: &mut World) {
+    let observation = &world.last_observation;
+    let commits = (observation["recent_commits"].as_array()).expect("recent_commits");
+    for commit in commits {
+        assert!(commit.get("show_effects").is_none(), "{observation}");
+    }
+}
+
+/// Each entry is its `end_turn` result without `kind`. A strike shows no text, so neither
+/// the entry nor the result has `show_effects`.
+#[then(
+    expr = "that observation's recent_commits are the last {int} of the {int} end_turn results, oldest first"
+)]
+fn that_observations_recent_commits_are(
+    world: &mut World,
+    kept_count: usize,
+    end_turn_count: usize,
+) {
+    let calls = world.model.calls();
+    let results = (calls.iter().map(|call| read_tool_results(call)))
+        .find(|results| !results.is_empty())
+        .expect("a call with tool results");
+    let commits: Vec<Value> = (results.iter())
+        .filter(|(tool_id, _)| tool_id == "end_turn")
+        .map(|(_, content)| {
+            let mut commit: Value = serde_json::from_str(content).expect("an end_turn result");
+            commit.as_object_mut().expect("an object").remove("kind");
+            commit
+        })
+        .collect();
+    assert_eq!(commits.len(), end_turn_count, "{results:?}");
+    let observation = &world.last_observation;
+    let kept = Value::from(&commits[end_turn_count - kept_count..]);
+    assert_eq!(observation["recent_commits"], kept, "{observation}");
+}
+
+/// `actors` lists each actor as `id place`, joined by `, `.
+#[then(expr = "that observation's actors are at {string}")]
+fn that_observations_actors_are_at(world: &mut World, actors: String) {
+    let observation = &world.last_observation;
+    let listed: Vec<String> = (observation["actors"].as_array().into_iter().flatten())
+        .map(|actor| format!("{} {}", actor["id"], actor["place"]).replace('"', ""))
+        .collect();
+    assert_eq!(listed.join(", "), actors, "{observation}");
 }
 
 /// Each row is one tape line, oldest first: who it is from, its text, and who heard it,

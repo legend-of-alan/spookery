@@ -1,8 +1,8 @@
 //! Engine output as message payloads. The one place a `protocol::Refusal` is built.
 
 use crate::protocol::{
-    self, CommitPayload, HostPayload, HostStatus, PackSummary, QueuedVerb, RefusedVerb, Roll,
-    ShowEffect, Speech, StatusPresence,
+    self, ActorSummary, CommitPayload, HostPayload, HostStatus, PackSummary, QueuedVerb,
+    RefusedVerb, Roll, ShowEffect, Speech, StatusPresence,
 };
 use spookery_engine::{self as engine, tape, ActorId, Intent, Presence};
 
@@ -170,7 +170,7 @@ fn build_refused_verb(report: &engine::roll::Report) -> Option<RefusedVerb> {
 }
 
 pub(super) fn build_status(
-    now: &engine::ecs::World<engine::Save>,
+    world: &engine::ecs::World<engine::Save>,
     presence: &Presence,
     queued: &[Intent],
     waiting_on: &[ActorId],
@@ -185,11 +185,11 @@ pub(super) fn build_status(
                 .map(ActorId::to_string)
                 .collect(),
         },
-        world_time: now.world_time,
-        round_index: now.round_index,
-        state_rev: now.state_rev,
-        pack_rev: now.pack_rev.clone(),
-        last_round_at: now.last_round_at.clone(),
+        world_time: world.world_time,
+        round_index: world.round_index,
+        state_rev: world.state_rev,
+        pack_rev: world.pack_rev.clone(),
+        last_round_at: world.last_round_at.clone(),
         queued: queued
             .iter()
             .filter_map(|intent| {
@@ -198,6 +198,12 @@ pub(super) fn build_status(
                     actor_id: intent.actor_id.as_ref()?.to_string(),
                     verb_id: intent.verb_id.clone(),
                 })
+            })
+            .collect(),
+        actors: (world.list_actor_positions())
+            .map(|(actor_id, position)| ActorSummary {
+                id: actor_id.to_string(),
+                place_id: position.to_string(),
             })
             .collect(),
         waiting_on: waiting_on.iter().map(ActorId::to_string).collect(),
