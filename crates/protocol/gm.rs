@@ -181,8 +181,8 @@ pub struct HostStatus {
     /// The actor ids the round waits for, in `actors_present` order: each claimed PC that is not
     /// busy and has no verb queued.
     pub waiting_on: Vec<String>,
-    /// Only in the first `status` a connection gets, a claim's reply included, and left out of
-    /// every later one. A client keeps it.
+    /// Only in the first `status` a GM connection gets, the reply to a GM `claim` by token
+    /// included. Every later one leaves it out, so a client keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack: Option<PackSummary>,
     /// Older missed messages were dropped past the host's cap, in the `status` reply to a GM

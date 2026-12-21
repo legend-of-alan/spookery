@@ -845,7 +845,7 @@
           }
         },
         "pack": {
-          "description": "Only in the first `status` a connection gets, a claim's reply included, and left out of\nevery later one. A client keeps it.",
+          "description": "Only in the first `status` a GM connection gets, the reply to a GM `claim` by token\nincluded. Every later one leaves it out, so a client keeps it.",
           "anyOf": [
             {
               "$ref": "#/$defs/PackSummary"

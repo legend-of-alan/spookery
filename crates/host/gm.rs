@@ -66,7 +66,7 @@ pub(super) fn run(
 pub(super) fn describe(command: &str) -> Option<(&'static str, Arc<Map<String, Value>>)> {
     let described = match command {
         "status" => (
-            "status takes no keys. The reply is which PCs are claimed and the queue, and the first status on a connection also holds the pack: keep it, because later ones leave it out.",
+            "status takes no keys. The reply is which PCs are claimed, the queue, where every actor is and who the round waits for. The first status on a connection, the reply to claim included, also holds the pack: keep it, because later ones leave it out.",
             schema_for_type::<NoArgs>(),
         ),
         "perceive" => (
@@ -173,7 +173,8 @@ fn status(
     Ok(Reply::new(read_status(session, presence)))
 }
 
-/// The `status` payload: the claims, the queue, who the round waits for, and the pack.
+/// The `status` payload: the claims, the queue, who the round waits for, and the pack,
+/// which `Host::send` leaves out of every `status` after a connection's first.
 pub(super) fn read_status(
     session: &mut spookery_engine::Session,
     presence: &Presence,

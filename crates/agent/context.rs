@@ -89,14 +89,14 @@ impl ClientState {
         self.add_queued_verb_cause(VecDeque::push_front);
     }
 
-    /// Records what one host message shows about the game: a player's speech starts a turn,
-    /// the GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`,
-    /// a queued verb joins the queued verbs and, unless it answers the agent's own `queue`,
-    /// starts a turn, a round empties them and moves the world time, presence names the actors
-    /// present, a status brings the pack when it holds one and names where every actor is, who
-    /// the round waits for and whether older missed messages were dropped, and a `committed`
-    /// reply joins `recent_commits`, adds the text its rules showed players to `tape_lines` and
-    /// marks the turn as committed.
+    /// Records what one host message shows about the game. A player's speech starts a turn. The
+    /// GM's own speech (the reply to its `say`, as the GM or an NPC) joins `tape_lines`. A queued
+    /// verb joins the queued verbs and, unless it answers the agent's own `queue`, starts a turn.
+    /// A round empties them and moves the world time. Presence names the actors present. A status
+    /// sets the pack when it holds one, the world time, where every actor is and who the round
+    /// waits for, and says whether older missed messages were dropped. A `committed` reply joins
+    /// `recent_commits`, adds the text its rules showed players to `tape_lines` and marks the
+    /// turn as committed.
     pub(crate) fn record_message(&mut self, message: &HostMessage) {
         let seq = message.seq.unwrap_or_default();
         match &message.payload {

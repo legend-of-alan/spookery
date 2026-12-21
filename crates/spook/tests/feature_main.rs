@@ -16,8 +16,8 @@ pub struct World {
     pub gm_claim_token: String,
     /// The `seq` of the last message the GM read before its connection dropped.
     pub gm_last_seq: u64,
-    /// The raw wire text a player connection or a GM tool call got last: a reply, a hello, or
-    /// the messages a wait read.
+    /// The raw wire text a player connection or a GM tool call got last: a reply, a hello, the
+    /// messages a wait read, or each status the GM read, one per line.
     pub last_reply: String,
     /// The raw text of the last HTTP response, status line first.
     pub http_response: String,

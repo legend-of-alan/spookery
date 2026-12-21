@@ -76,6 +76,12 @@ impl Claims {
             .find(|connection| connection.id == conn_id)
     }
 
+    pub(super) fn get_connection_mut(&mut self, conn_id: ConnId) -> Option<&mut Connection> {
+        self.connections
+            .iter_mut()
+            .find(|connection| connection.id == conn_id)
+    }
+
     /// Drops the connection. Dropping it is its cancel.
     pub(super) fn take_connection(&mut self, conn_id: ConnId) -> Option<Connection> {
         let index = self

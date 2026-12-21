@@ -235,7 +235,7 @@ impl Host {
         conn_id: ConnId,
         role: Role,
         is_mcp: bool,
-        out: MessageSender,
+        messages_tx: MessageSender,
     ) -> Result<(), Box<HostMessage>> {
         if role == Role::Gm
             && (self.claims.gm_conn_id().is_some() || self.claims.get_connection(conn_id).is_some())
@@ -254,7 +254,7 @@ impl Host {
             role,
             is_mcp,
             is_pack_sent: false,
-            out,
+            messages_tx,
         });
         let mut commands: Vec<String> = COMMANDS
             .iter()

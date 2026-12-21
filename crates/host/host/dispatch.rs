@@ -144,8 +144,7 @@ impl Host {
     /// connection. The host does not wait.
     pub(super) fn send(&mut self, conn_id: ConnId, mut message: HostMessage) {
         if let HostPayload::Status(status) = &mut message.payload {
-            let mut connections = self.claims.connections.iter_mut();
-            if let Some(connection) = connections.find(|connection| connection.id == conn_id) {
+            if let Some(connection) = self.claims.get_connection_mut(conn_id) {
                 if std::mem::replace(&mut connection.is_pack_sent, true) {
                     status.pack = None;
                 }
@@ -169,7 +168,7 @@ impl Host {
         if self
             .claims
             .get_connection(conn_id)
-            .is_some_and(|connection| !connection.out.send(bytes))
+            .is_some_and(|connection| !connection.messages_tx.send(bytes))
         {
             tracing::debug!(conn_id = %conn_id, "outbound queue full or closed");
             self.drop_connection(conn_id);
