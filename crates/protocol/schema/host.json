@@ -740,7 +740,7 @@
       ]
     },
     "PackSummary": {
-      "description": "Part of `HostStatus`, sent from the host to a GM client.",
+      "description": "Part of a GM connection's `hello`, sent from the host to a GM client.",
       "type": "object",
       "properties": {
         "menu": {
