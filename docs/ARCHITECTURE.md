@@ -27,7 +27,7 @@ tests/packs/           docks, the one test pack: a fixture the tests copy, not a
 crates/
   protocol/            spookery-protocol: the message envelope, its payloads, and the command table
   engine/              spookery-engine: world model, rules, rounds, and journal
-  agent/               spookery-agent: the reusable GM brain: connection, model, context (the observation), tool, turn and task (the turn graph)
+  agent/               spookery-agent: the reusable GM brain: connection, model, context (the host's state as the agent has read it), observation (what the model reads first on a turn), tool and turn (the loop that runs one GM turn)
   agent-eval/          spookery-agent-eval: the agent eval harness: case (the case folder), trial (one pass of a case on its own host), judge (the model call that picks the better of two transcripts, or two sets of them) and compare (pairing two out folders' trials, and the report)
     cases/             the shipped cases on the docks pack, listed in docs/agent-evals.md
   client-net/          spookery-client-net: ws, the WebSocket connection to the game port

@@ -6,7 +6,6 @@ use std::collections::VecDeque;
 use crate::model;
 use crate::observation;
 use crate::protocol::{ActorSummary, HostMessage, HostPayload, HostStatus, PackSummary, Speaker};
-use crate::turn::Turn;
 
 /// How many tape lines the prompt's `tape_lines` keeps.
 const RECENT_LINES: usize = 16;
@@ -183,11 +182,11 @@ impl ClientState {
         !self.causes.is_empty()
     }
 
-    /// The next turn and its cause, when a turn cause waits: it opens with the system message,
-    /// then the observation, which shows the new player lines. Those lines then join
+    /// The next turn's cause and its opening messages, when a turn cause waits: the system
+    /// message, then the observation, which shows the new player lines. Those lines then join
     /// `tape_lines` in `seq` order, a speech or commit the model has now read starts no turn, and
     /// the new turn has not committed yet.
-    pub(crate) fn start_turn(&mut self) -> Option<(observation::TurnCause, Turn)> {
+    pub(crate) fn start_turn(&mut self) -> Option<(observation::TurnCause, Vec<model::Message>)> {
         let cause = self.causes.pop_front()?;
         self.is_committed_this_turn = false;
         let prompt = observation::Observation {
@@ -214,7 +213,7 @@ impl ClientState {
             },
             model::Message::User { content: prompt },
         ];
-        Some((cause, Turn { conversation }))
+        Some((cause, conversation))
     }
 
     /// `GM_INSTRUCTIONS`, then the pack's `gm_brief` after a blank line when it has one.
