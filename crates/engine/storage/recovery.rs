@@ -33,7 +33,7 @@ pub(crate) fn run(root: &Path, write_guard: &WriteGuard) -> Result<(), Reason> {
 /// checkpoint file is missing stays open, and the next commit writes that file and closes it.
 pub(crate) fn close_checkpointed(root: &Path, _write_guard: &WriteGuard) -> Result<(), Reason> {
     let mut result = Ok(());
-    for bundle_path in storage::bundle::list_open(root).unwrap_or_default() {
+    for bundle_path in storage::bundle::list_open(root).map_err(|error| error.reason)? {
         let Some(checkpoint) = storage::bundle::read_trailing_checkpoint(&bundle_path) else {
             continue;
         };
