@@ -389,7 +389,7 @@ fn the_loft_perceive_holds_the_first_gm_notes(world: &mut World, chars: usize) {
 }
 
 #[then(expr = "the player was sent a view and no gm_notes")]
-fn the_player_was_sent_no_gm_notes(world: &mut World) {
+fn the_player_was_sent_a_view_and_no_gm_notes(world: &mut World) {
     let text = host::read_player_text(world);
     assert!(text.contains("\"kind\":\"actor_view\""), "{text}");
     assert!(!text.contains("gm_notes"), "{text}");

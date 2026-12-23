@@ -47,8 +47,8 @@ async fn the_gm_says_as(world: &mut World, text: String, place: String, speaker:
     .await;
 }
 
-#[when(expr = "the GM says {string} as {string} and names no listener")]
-async fn the_gm_says_as_and_names_no_listener(world: &mut World, text: String, speaker: String) {
+#[when(expr = "the GM says {string} as {string} and names no audience")]
+async fn the_gm_says_as_and_names_no_audience(world: &mut World, text: String, speaker: String) {
     say_as_gm(world, serde_json::json!({ "text": text, "as": speaker })).await;
 }
 

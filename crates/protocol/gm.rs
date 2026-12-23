@@ -1,4 +1,5 @@
-//! The GM's command arguments, and the payloads of its `perceive`, `status` and `committed` replies.
+//! The GM's command arguments, and the payloads of its `perceive`, `status` and `committed`
+//! replies.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
