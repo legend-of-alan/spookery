@@ -30,11 +30,11 @@ pub(crate) fn write_atomic(target_path: &Path, bytes: &[u8]) -> Result<(), Reaso
     Ok(())
 }
 
-/// `path` with `suffix` added to its file name, such as `save.yaml.tmp`.
-pub(crate) fn add_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut file = path.file_name().unwrap_or_default().to_os_string();
-    file.push(suffix);
-    path.with_file_name(file)
+/// `file_path` with `suffix` added to its file name, such as `save.yaml.tmp`.
+fn add_suffix(file_path: &Path, suffix: &str) -> PathBuf {
+    let mut file_name = file_path.file_name().unwrap_or_default().to_os_string();
+    file_name.push(suffix);
+    file_path.with_file_name(file_name)
 }
 
 pub(crate) fn fsync_file(path: &Path) -> Result<(), Reason> {
@@ -81,7 +81,7 @@ pub(crate) fn fsync_dir(path: &Path) -> Result<(), Reason> {
     }
 }
 
-pub(crate) fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
+fn rename(from: &Path, to: &Path) -> Result<(), Reason> {
     std::fs::rename(from, to).map_err(refuse_io)
 }
 

@@ -557,6 +557,15 @@ fn the_closed_bundle_is_copied_back_beside_its_gzip(world: &mut World) {
     assert!(path.is_file(), "gzip removed");
 }
 
+#[then(expr = "journal bundle {int} is closed")]
+fn journal_bundle_is_closed(world: &mut World, bundle_index: u32) {
+    let pack = host::find_pack(world);
+    let open_path = spookery_engine::testing::journal::build_open_bundle_path(pack, bundle_index);
+    let closed_path = open_path.with_extension("jsonl.gz");
+    assert!(!open_path.exists(), "{} is left", open_path.display());
+    assert!(closed_path.is_file(), "no {}", closed_path.display());
+}
+
 #[when(expr = "the save is kept")]
 fn the_save_is_kept(world: &mut World) {
     let save = host::find_pack(world).join("state/save.yaml");

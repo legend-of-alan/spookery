@@ -104,11 +104,11 @@ pub(crate) fn read_open_lines(pack: &Path) -> Result<Vec<line::Line>, journal::E
     let Some(bundle_path) = find_open(pack) else {
         return Ok(Vec::new());
     };
-    let bundle = bundle_path
+    let bundle_file = bundle_path
         .file_name()
         .unwrap_or_default()
         .to_string_lossy();
-    read_one(&bundle, &bundle_path)
+    read_one(&bundle_file, &bundle_path)
 }
 
 /// Lines in each bundle, in file order. A torn end is not included.
@@ -116,9 +116,9 @@ pub(crate) fn read_lines_by_file(
     pack: &Path,
 ) -> Result<Vec<(String, Vec<line::Line>)>, journal::Error> {
     let mut out = Vec::new();
-    for (bundle, bundle_path) in list(pack)? {
-        let lines = read_one(&bundle, &bundle_path)?;
-        out.push((bundle, lines));
+    for (bundle_file, bundle_path) in list(pack)? {
+        let lines = read_one(&bundle_file, &bundle_path)?;
+        out.push((bundle_file, lines));
     }
     Ok(out)
 }
@@ -136,17 +136,20 @@ pub(crate) fn read_newest_first(
     ))
 }
 
-/// The lines of the one bundle `bundle` at `bundle_path`, in file order, each change line with
+/// The lines of the one bundle `bundle_file` at `bundle_path`, in file order, each change line with
 /// its text hash, and in an open bundle its checksum. A torn end is not included.
 pub(crate) fn read_one(
-    bundle: &str,
+    bundle_file: &str,
     bundle_path: &Path,
 ) -> Result<Vec<line::Line>, journal::Error> {
     let mut position = encoding::BundlePosition::default();
     let mut lines = Vec::new();
-    for (at, (stored, checksum)) in read_texts(bundle, bundle_path)?.into_iter().enumerate() {
+    for (at, (stored, checksum)) in read_texts(bundle_file, bundle_path)?
+        .into_iter()
+        .enumerate()
+    {
         let stored = stored.trim_end();
-        let mut line = decode_line(bundle, at, stored, &mut position)?;
+        let mut line = decode_line(bundle_file, at, stored, &mut position)?;
         if let line::Line::Change(change) = &mut line {
             change.text_hash = encoding::hash_text(stored);
             change.checksum = checksum;
@@ -156,14 +159,14 @@ pub(crate) fn read_one(
     Ok(lines)
 }
 
-/// The stored lines of the bundle `bundle` at `bundle_path`, each with its newline and its
+/// The stored lines of the bundle `bundle_file` at `bundle_path`, each with its newline and its
 /// checksum, which is empty in a closed bundle. A torn end is not included.
 pub(crate) fn read_texts(
-    bundle: &str,
+    bundle_file: &str,
     bundle_path: &Path,
 ) -> Result<Vec<(String, String)>, journal::Error> {
-    if bundle.ends_with(OPEN) {
-        return Ok(read_open_texts(bundle, bundle_path)?.0);
+    if bundle_file.ends_with(OPEN) {
+        return Ok(read_open_texts(bundle_file, bundle_path)?.0);
     }
     let bytes = read_file(bundle_path)?;
     let undecoded = || {
@@ -185,49 +188,51 @@ pub(crate) fn read_texts(
 
 /// The lines of the open bundle at `bundle_path`, and the byte length of those that are whole.
 pub(crate) fn read_open_texts(
-    bundle: &str,
+    bundle_file: &str,
     bundle_path: &Path,
 ) -> Result<(Vec<(String, String)>, usize), journal::Error> {
     let bytes = read_file(bundle_path)?;
-    journal::compression::decode_open_lines(&bytes)
-        .map_err(|detail| journal::Error::new(Path::new(bundle), Reason::JournalDiverged, &detail))
+    journal::compression::decode_open_lines(&bytes).map_err(|detail| {
+        journal::Error::new(Path::new(bundle_file), Reason::JournalDiverged, &detail)
+    })
 }
 
 fn read_file(file_path: &Path) -> Result<Vec<u8>, journal::Error> {
-    fs::read(file_path).map_err(|_| {
+    fs::read(file_path).map_err(|error| {
         journal::Error::new(
             file_path,
-            Reason::StoreIo,
+            refuse_io(error),
             "the journal bundle could not be read",
         )
     })
 }
 
 fn decode_line(
-    bundle: &str,
+    bundle_file: &str,
     at: usize,
     stored: &str,
     position: &mut encoding::BundlePosition,
 ) -> Result<line::Line, journal::Error> {
-    encoding::decode(stored, position).map_err(|error| name_line_error(bundle, position, at, error))
+    encoding::decode(stored, position)
+        .map_err(|error| name_line_error(bundle_file, position, at, error))
 }
 
-/// The journal error of the line at 0-based `at` of `bundle`, which follows `position` and does not
-/// read.
+/// The journal error of the line at 0-based `at` of `bundle_file`, which follows `position` and
+/// does not read.
 fn name_line_error(
-    bundle: &str,
+    bundle_file: &str,
     position: &encoding::BundlePosition,
     at: usize,
     error: DecodeError,
 ) -> journal::Error {
     match error {
         DecodeError::RulesRev => journal::Error::new(
-            Path::new(bundle),
+            Path::new(bundle_file),
             Reason::RulesRevMismatch,
             "written by older rules",
         ),
         DecodeError::Diverged(detail) => journal::Error::new(
-            Path::new(bundle),
+            Path::new(bundle_file),
             Reason::JournalDiverged,
             &format!("{}: {detail}", position.name_line(at)),
         ),
@@ -238,8 +243,8 @@ fn name_line_error(
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn find_open(pack: &Path) -> Option<PathBuf> {
     let files = list(pack).ok()?;
-    let (bundle, bundle_path) = files.last()?;
-    if bundle.ends_with(OPEN) {
+    let (bundle_file, bundle_path) = files.last()?;
+    if bundle_file.ends_with(OPEN) {
         Some(bundle_path.clone())
     } else {
         None
@@ -248,13 +253,13 @@ pub fn find_open(pack: &Path) -> Option<PathBuf> {
 
 /// The checkpoint line at the end of an open bundle, if that is the last line.
 pub(crate) fn read_trailing_checkpoint(bundle_path: &Path) -> Option<line::Checkpoint> {
-    let bundle = bundle_path.file_name()?.to_string_lossy().to_string();
-    if bundle.ends_with(OPEN)
+    let bundle_file = bundle_path.file_name()?.to_string_lossy().to_string();
+    if bundle_file.ends_with(OPEN)
         && !journal::compression::ends_with_checkpoint(&fs::read(bundle_path).ok()?)
     {
         return None;
     }
-    match read_one(&bundle, bundle_path).ok()?.pop()? {
+    match read_one(&bundle_file, bundle_path).ok()?.pop()? {
         line::Line::Checkpoint(checkpoint) => Some(checkpoint),
         line::Line::Change(_) => None,
     }
@@ -282,8 +287,8 @@ pub(crate) fn build_next_path(pack: &Path) -> PathBuf {
         return bundle_path;
     }
     let files = list(pack).unwrap_or_default();
-    let index = files.last().map_or(0, |(bundle, _)| {
-        parse_index(bundle).unwrap_or(0).saturating_add(1)
+    let index = files.last().map_or(0, |(bundle_file, _)| {
+        parse_index(bundle_file).unwrap_or(0).saturating_add(1)
     });
     build_open_path(pack, index)
 }
@@ -298,39 +303,51 @@ pub fn build_open_path(pack: &Path, index: u32) -> PathBuf {
 /// The bundles under `state/journal`, in index order, a closed one over an open one.
 #[cfg_attr(not(feature = "testing"), expect(unreachable_pub))]
 pub fn list(pack: &Path) -> Result<Vec<(String, PathBuf)>, journal::Error> {
-    let journal_dir = pack.join(JOURNAL_DIR);
-    if !journal_dir.is_dir() {
-        return Ok(Vec::new());
-    }
-    let unreadable = || {
-        journal::Error::new(
-            &journal_dir,
-            Reason::StoreIo,
-            "the journal directory could not be read",
-        )
-    };
-    let entries = fs::read_dir(&journal_dir).map_err(|_| unreadable())?;
     let mut by_index: BTreeMap<u32, (String, PathBuf)> = BTreeMap::new();
-    for entry in entries {
-        let entry = entry.map_err(|_| unreadable())?;
-        let bundle = entry.file_name();
-        let bundle = bundle.to_string_lossy().into_owned();
-        let Some(index) = parse_index(&bundle) else {
-            continue;
-        };
-        let replace = match by_index.get(&index) {
-            Some((have, _)) => bundle.ends_with(CLOSED) || !have.ends_with(CLOSED),
-            None => true,
-        };
-        if replace {
-            by_index.insert(index, (bundle, entry.path()));
+    for (index, bundle_file, bundle_path) in list_files(pack)? {
+        if bundle_file.ends_with(CLOSED) || !by_index.contains_key(&index) {
+            by_index.insert(index, (bundle_file, bundle_path));
         }
     }
     Ok(by_index.into_values().collect())
 }
 
-pub(crate) fn parse_index(bundle: &str) -> Option<u32> {
-    let rest = bundle.strip_prefix("bundle-")?;
+/// Every open bundle's path, in index order, even one with a closed bundle beside it, which `list`
+/// leaves out.
+pub(crate) fn list_open(pack: &Path) -> Result<Vec<PathBuf>, journal::Error> {
+    let open_bundle_paths = (list_files(pack)?.into_iter())
+        .filter(|(_, bundle_file, _)| bundle_file.ends_with(OPEN))
+        .map(|(_, _, bundle_path)| bundle_path);
+    Ok(open_bundle_paths.collect())
+}
+
+/// Every bundle file under `state/journal`, in index order, with its index and file name.
+fn list_files(pack: &Path) -> Result<Vec<(u32, String, PathBuf)>, journal::Error> {
+    let journal_dir = pack.join(JOURNAL_DIR);
+    if !journal_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let unreadable = |error| {
+        journal::Error::new(
+            &journal_dir,
+            refuse_io(error),
+            "the journal directory could not be read",
+        )
+    };
+    let mut files = Vec::new();
+    for entry in fs::read_dir(&journal_dir).map_err(unreadable)? {
+        let entry = entry.map_err(unreadable)?;
+        let bundle_file = entry.file_name().to_string_lossy().into_owned();
+        if let Some(index) = parse_index(&bundle_file) {
+            files.push((index, bundle_file, entry.path()));
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn parse_index(bundle_file: &str) -> Option<u32> {
+    let rest = bundle_file.strip_prefix("bundle-")?;
     let digits = rest
         .strip_suffix(CLOSED)
         .or_else(|| rest.strip_suffix(OPEN))?;
