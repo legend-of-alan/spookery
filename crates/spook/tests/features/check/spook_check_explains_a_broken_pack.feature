@@ -70,10 +70,12 @@ Feature: spook check explains a broken pack
       | id: target with no target                | rules/verbs.yaml           | SCHEMA            | in id:, but its target is none                                                                                                       |
       | a save by target with none               | rules/verbs.yaml           | SCHEMA            | in by:, but its target is none                                                                                                       |
       | target on an exit                        | world/map.yaml             | SCHEMA            | but an exit has no target                                                                                                            |
+      | an unknown place in a path's if          | world/map.yaml             | SCHEMA            | path 'docks_shop.docks_street' names 'place:ghost', which is not an entity                                                           |
       | a meter on the wrong actor               | cast/bram.md               | SCHEMA            | only mira carries meter 'shop_day'                                                                                                   |
       | a cast meter that is global              | cast/mira.md               | SCHEMA            | meter 'vigor' is already in rules/meters.yaml                                                                                        |
       | a meter its actor lacks                  | cast/mira.md               | SCHEMA            | mira carries no meter 'dawn'                                                                                                         |
       | self in a world change rule              | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self                                                                                |
+      | self in a world change rule's number     | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self                                                                                |
       | an attempt in a world change rule        | story/tide.yaml            | SCHEMA            | rule 'mark' watches a world change, which has no self                                                                                |
       | a show with no to                        | rules/verbs.yaml           | SCHEMA            | rule 'ring' has a show with no to                                                                                                    |
       | a show to a named actor on an arrival    | story/greet.yaml           | TRIGGER_LEAK      | leak                                                                                                                                 |
@@ -134,6 +136,37 @@ Feature: spook check explains a broken pack
       | a start note to nobody                   | world/world.yaml           | SCHEMA            | notes[0]: a note needs id, text, and to                                                                                              |
       | a start note to a stranger               | world/world.yaml           | SCHEMA            | notes[1].to[1]: to names 'ghost', which is not a cast member                                                                         |
       | a start note listed twice                | world/world.yaml           | SCHEMA            | note 'note_closing_chore' is listed twice                                                                                            |
+
+  Scenario Outline: A rule that names an unknown entity or watches two kinds of change is refused
+    Given a docks session
+    When a story file holds the rule "<rule>"
+    And the save is matched to the pack
+    And the operator runs spook check
+    Then the command exits 1
+    And the report names "<phrase>"
+    When the operator runs spook check --json
+    Then the JSON array is one diagnostic code "SCHEMA" file "story/watch.yaml" path "<path>"
+
+    Examples:
+      | rule                                                                                             | path          | phrase                                                           |
+      | when: { verb: press }, if: [{ flag: { of: ghost, id: lit, is: true } }]                          | rules[0]      | rule 'watch' names 'ghost', which is not an entity               |
+      | when: { verb: press }, if: [{ not: { meter: { of: place:ghost, id: vigor, op: <, value: 1 } } }] | rules[0]      | rule 'watch' names 'place:ghost', which is not an entity         |
+      | when: { verb: press }, if: [{ at: { subject: ghost, place: loft } }]                             | rules[0]      | rule 'watch' names 'ghost', which is not an entity               |
+      | when: { verb: press }, if: [{ at: { subject: self, place: ghost } }]                             | rules[0]      | rule 'watch' names 'place:ghost', which is not an entity         |
+      | when: { verb: press }, if: [{ at: { subject: self, place: path:ghost } }]                        | rules[0]      | rule 'watch' names 'path:ghost', which is not an entity          |
+      | when: { change: { arrive: ghost } }                                                              | rules[0]      | rule 'watch' names 'place:ghost', which is not an entity         |
+      | when: { change: { arrive: loft, subject: ghost } }                                               | rules[0]      | rule 'watch' names 'ghost', which is not an entity               |
+      | when: { change: { leave: ghost } }                                                               | rules[0]      | rule 'watch' names 'place:ghost', which is not an entity         |
+      | when: { verb: press }, do: [{ flag: { of: story:ghost, id: lit, value: true } }]                 | rules[0]      | rule 'watch' names 'story:ghost', which is not an entity         |
+      | when: { verb: press }, do: [{ meter: { of: place:ghost, id: vigor, add: 1 } }]                   | rules[0]      | rule 'watch' names 'place:ghost', which is not an entity         |
+      | when: { verb: press }, do: [{ meter: { of: self, id: vigor, add: place:ghost.vigor } }]          | rules[0]      | expression names 'place:ghost', which is not an entity           |
+      | when: { verb: press }, do: [{ move: { to: ghost, teleport: true } }]                             | rules[0]      | rule 'watch' names 'place:ghost', which is not an entity         |
+      | when: { verb: press }, do: [{ move: { via: ghost } }]                                            | rules[0]      | rule 'watch' names 'path:ghost', which is not an entity          |
+      | when: { verb: press }, do: [{ show: { to: ghost, text: Boo. } }]                                 | rules[0]      | rule 'watch' names 'ghost', which is not an entity               |
+      | when: { verb: press }, do: [{ note: { id: boo, to: [mira, ghost], text: Boo. } }]                | rules[0]      | rule 'watch' names 'ghost', which is not an entity               |
+      | when: { verb: press }, do: [{ note: { id: boo, to: [mira], place: ghost, text: Boo. } }]         | rules[0]      | rule 'watch' names 'place:ghost', which is not an entity         |
+      | when: { change: { leave: loft, flag: lit, becomes: true } }                                      | rules[0].when | a change watches only one of arrive, leave, meter, flag, or item |
+      | when: { change: { meter: vigor, crosses: <=0, item: tonic, gained: true } }                      | rules[0].when | a change watches only one of arrive, leave, meter, flag, or item |
 
   Scenario Outline: Two diagnostics are both reported
     Given a docks session

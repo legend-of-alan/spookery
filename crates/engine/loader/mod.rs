@@ -25,7 +25,9 @@ mod story;
 mod verbs;
 mod world;
 
-use lint::entity_defs::{find_missing_components, find_unknown_meters, EntityDefs};
+use lint::entity_defs::{
+    find_missing_components, find_unknown_entities, find_unknown_meters, EntityDefs,
+};
 use lint::{
     find_unknown_ids_on_paths, find_unknown_modifiers, find_unknown_rule_items, start_fields,
 };
@@ -181,6 +183,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
             stories: &stories,
         };
         diagnostics.extend(find_unknown_meters(&entity_defs, &rules));
+        diagnostics.extend(find_unknown_entities(&entity_defs, &rules));
         diagnostics.extend(find_missing_components(&entity_defs, &rules));
         if let Some((world, note_indexes_by_id)) = &world_and_note_indexes {
             diagnostics.extend(start_fields::run(

@@ -271,9 +271,9 @@ fn shows_to_present(rule: &Rule) -> bool {
     is_found
 }
 
-/// Whether `rule` needs a subject: `self` or `here` named as `of`, `subject` or `to`, a
-/// nested attempt's `by`, a show's `to`, a `move` effect, which moves the subject, or an
-/// attempt, which is the subject's.
+/// Whether `rule` needs a subject: `self` or `here` named as `of`, `subject`, `to`, a nested
+/// attempt's `by` or a show's `to`, or read by a number; a `move` effect, which moves the
+/// subject; or an attempt, which is the subject's.
 fn needs_subject(rule: &Rule) -> bool {
     let mut is_needed = rule.attempt.is_some();
     rule.visit_templates(|effect| match effect {
@@ -287,8 +287,9 @@ fn needs_subject(rule: &Rule) -> bool {
         pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Self_),
         pack_defs::grammar::Object::Here,
     ];
-    let entities = rule.collect_mentions().entities;
-    is_needed || self_or_here.iter().any(|object| entities.contains(object))
+    let mentions = rule.collect_mentions();
+    let mut entities = mentions.entities.iter().chain(&mentions.expr_entities);
+    is_needed || entities.any(|object| self_or_here.contains(object))
 }
 
 fn mark_cycles(next: &[Vec<usize>], in_cycle: &mut [bool]) {

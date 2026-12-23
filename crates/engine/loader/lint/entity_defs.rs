@@ -1,7 +1,7 @@
-//! The pack's fixed entities, and the meters and flags a rule or path names that those
-//! entities cannot carry.
+//! The pack's fixed entities, and the lints on a rule or path that names an entity the pack does
+//! not define, or a meter, flag or item its entity cannot carry.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::diagnostic::Diagnostic;
 use crate::game::ecs::Component as _;
@@ -15,6 +15,8 @@ use crate::loader::map;
 use crate::loader::refusal::{FileText, Locator};
 use crate::rules::travel::exit;
 
+/// Each entity a rule's or path's numbers read that the pack does not define, and each meter they
+/// read that its entity does not carry.
 pub(in crate::loader) fn find_unknown_meters(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
@@ -46,9 +48,50 @@ pub(in crate::loader) fn find_unknown_meters(
     diagnostics
 }
 
+/// Each entity a rule's or path's lines name that the pack does not define, once per rule or path.
+/// `find_unknown_meters` reports those its numbers read, at the number's own file location.
+pub(in crate::loader) fn find_unknown_entities(
+    entity_defs: &EntityDefs,
+    rules: &pack_defs::rule::Rules,
+) -> Vec<Diagnostic> {
+    let rules = (rules.iter()).map(|rule| {
+        let rule_or_path = format!("rule '{}'", rule.local_id);
+        let key_path = format!("rules[{}]", rule.index);
+        (
+            rule.file.as_str(),
+            rule_or_path,
+            key_path,
+            rule.collect_mentions(),
+        )
+    });
+    let paths = (entity_defs.paths.iter().enumerate()).map(|(index, path_def)| {
+        let rule_or_path = format!("path '{}'", path_def.id);
+        let key_path = format!("paths[{index}]");
+        (
+            map::FILE,
+            rule_or_path,
+            key_path,
+            path_def.collect_mentions(),
+        )
+    });
+    let mut diagnostics = Vec::new();
+    for (file, rule_or_path, key_path, mentions) in rules.chain(paths) {
+        let unknown_ids: BTreeSet<String> = (mentions.entities.iter())
+            .filter_map(|object| entity_defs.find_unknown_object_id(object))
+            .collect();
+        diagnostics.extend(unknown_ids.into_iter().map(|id| {
+            let message = format!("{rule_or_path} names '{id}', which is not an entity");
+            Diagnostic::schema_error(file, &message, "name an entity the pack defines")
+                .at_key_path(&key_path)
+        }));
+    }
+    diagnostics
+}
+
 /// Meter effects and conds whose entity is fixed by the pack and does not carry the meter, and
 /// flag effects and conds on a path that cannot carry the flag, and item effects on an entity of a
-/// kind that cannot carry items. Any other entity may carry any flag.
+/// kind that cannot carry items. Any other entity may carry any flag, and `find_unknown_entities`
+/// reports an entity the pack does not define.
 pub(in crate::loader) fn find_missing_components(
     entity_defs: &EntityDefs,
     rules: &pack_defs::rule::Rules,
@@ -72,6 +115,9 @@ pub(in crate::loader) fn find_missing_components(
         let fixed_self_id = resolve_fixed_self_id(rule);
         let target = rule.kind.target_kind();
         for (component_id, of, id) in mentions {
+            if entity_defs.find_unknown_object_id(of).is_some() {
+                continue;
+            }
             let reason = match component_id {
                 Meter::ID => entity_defs.find_meter_not_carried_reason(fixed_self_id, of, id),
                 Item::ID => entity_defs.find_item_not_carried_reason(fixed_self_id, of, target),
@@ -168,10 +214,7 @@ impl EntityDefs<'_> {
         target: TargetKind,
     ) -> Option<String> {
         let path_def = match of {
-            pack_defs::grammar::Object::Path(id) => match self.paths.get(id) {
-                Some(path_def) => Some(path_def),
-                None => return Some(format!("path:{id} is not a path")),
-            },
+            pack_defs::grammar::Object::Path(id) => self.paths.get(id),
             pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Target)
                 if target == TargetKind::Path =>
             {
@@ -242,8 +285,8 @@ impl EntityDefs<'_> {
         }
     }
 
-    /// The unknown meter variables in `exprs`, at `key_path` in `file_text` and at each
-    /// variable's file location.
+    /// The meter variables in `exprs` whose entity is unknown or does not carry the meter, at
+    /// `key_path` in `file_text` and at each variable's file location.
     fn push_unknown_meters(
         &self,
         file_text: &FileText,
@@ -264,18 +307,17 @@ impl EntityDefs<'_> {
                 };
                 let at = Locator::FileLocation(*file_location);
                 let refuse = |message, hint| file_text.refuse_at(key_path, at, message, hint);
-                if let Some(reason) =
+                if let Some(id) = self.find_unknown_object_id(of) {
+                    diagnostics.push(refuse(
+                        format!("expression names '{id}', which is not an entity"),
+                        "use self, target, here, world, place:<id>, story:<id>, or a cast id",
+                    ));
+                } else if let Some(reason) =
                     self.find_meter_not_carried_reason(fixed_self_id, of, meter_id)
                 {
                     diagnostics.push(refuse(
                         format!("expression reads meter '{meter_id}', but {reason}"),
                         "declare the meter on that entity, or read one that exists",
-                    ));
-                }
-                if let Some(id) = self.find_unknown_object_id(of) {
-                    diagnostics.push(refuse(
-                        format!("expression names '{id}', which is not an entity"),
-                        "use self, target, here, world, place:<id>, story:<id>, or a cast id",
                     ));
                 }
             }
