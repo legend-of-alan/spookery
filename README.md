@@ -9,7 +9,7 @@ Creativity isn't utter discord, it's controlled chaos.
 
 You write a world as a pack of plain YAML rules and Markdown pages for places and people. Coding agents like Claude Code and Cursor can build one with `spook new` and `spook check`. Then you host it and play with up to three players and a GM.
 
-Bring your own model key and a model is the GM, or play with no GM. Either way, the engine is the only thing that changes the world. The GM tells the story and asks the engine to commit.
+Bring your own model key and a model is the GM. The engine is the only thing that changes the world. The GM tells the story and asks the engine to commit.
 
 - ⚙️ Play runs in rounds. Everyone queues a verb, and the engine resolves them.
 - 🎲 Dice are seeded. A d20 attempt can partly succeed, and NPCs roll their own attempts.

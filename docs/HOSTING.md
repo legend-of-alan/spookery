@@ -83,7 +83,7 @@ A journal line holds `commit_every` rounds, so the range widens to whole lines, 
 
 ### No GM
 
-You can run a session with no GM. Then nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
+A session with no GM is not a way to play. It covers zero-token idle and downtime ticks when nobody is online, local pack authoring and testing without an API key, and a graceful fallback if the model GM disconnects or is rate limited. Nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
 
 If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
