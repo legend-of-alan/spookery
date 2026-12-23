@@ -20,10 +20,9 @@ pub(crate) struct Launch {
     stderr_drain: Option<JoinHandle<()>>,
 }
 
-/// A `spook run` host started as a child process, with its game and MCP addresses.
-pub struct Subprocess {
-    pub game: SocketAddr,
-    pub mcp_addr: SocketAddr,
+/// A `spook run` host started as a child process, with its game address.
+pub(crate) struct Subprocess {
+    pub game_addr: SocketAddr,
     pub(crate) process: support::Process,
 }
 
@@ -35,7 +34,7 @@ pub(crate) async fn listen(world: &mut World, pack: &Path) {
 pub(crate) async fn listen_with_flags(world: &mut World, pack: &Path, flags: &[&str]) {
     let mut flag_args = vec!["--addr", "127.0.0.1:0"];
     flag_args.extend(flags);
-    let _ = run_with_flags(
+    run_with_flags(
         world,
         env!("CARGO_TARGET_TMPDIR").as_ref(),
         pack,
@@ -45,18 +44,11 @@ pub(crate) async fn listen_with_flags(world: &mut World, pack: &Path, flags: &[&
 }
 
 /// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`, waits for its
-/// addresses and makes it the live host. Returns the game and MCP ports.
-pub(crate) async fn run_with_flags(
-    world: &mut World,
-    dir: &Path,
-    pack: &Path,
-    flags: &[&str],
-) -> (u16, u16) {
+/// address and makes it the live host.
+pub(crate) async fn run_with_flags(world: &mut World, dir: &Path, pack: &Path, flags: &[&str]) {
     drop(world.live.take());
-    let running = wait_addrs(spawn(dir, pack, flags)).await;
-    let ports = (running.game.port(), running.mcp_addr.port());
-    attach(world, pack, running.game, running.mcp_addr).process = Some(running.process);
-    ports
+    let running = wait_until_listening(spawn(dir, pack, flags)).await;
+    attach(world, pack, running.game_addr).process = Some(running.process);
 }
 
 /// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`.
@@ -103,13 +95,12 @@ pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Launch {
     }
 }
 
-pub(crate) async fn wait_addrs(launch: Launch) -> Subprocess {
-    let (launch, game, mcp_addr, seen) = expect_addrs(launch).await;
+pub(crate) async fn wait_until_listening(launch: Launch) -> Subprocess {
+    let (launch, game_addr, seen) = expect_listening(launch).await;
     let stdout = Arc::new(Mutex::new(seen));
     let stdout_drain = support::drain(launch.stdout, Arc::clone(&stdout));
     Subprocess {
-        game,
-        mcp_addr,
+        game_addr,
         process: support::Process {
             command_line: launch.command_line,
             child: launch.child,
@@ -126,12 +117,12 @@ pub(crate) async fn wait_addrs(launch: Launch) -> Subprocess {
 }
 
 /// Reads the launched host's stdout up to its `listening` line, and gives the launch back with
-/// the two addresses and the text so far. Panics if the host exits first.
-async fn expect_addrs(mut launch: Launch) -> (Launch, SocketAddr, SocketAddr, String) {
-    let (stdout, report) = read_addrs(launch.stdout).await;
+/// the game address and the text so far. Panics if the host exits first.
+async fn expect_listening(mut launch: Launch) -> (Launch, SocketAddr, String) {
+    let (stdout, report) = read_printed_game_addr(launch.stdout).await;
     launch.stdout = stdout;
     match report {
-        Ok((game, mcp_addr, seen)) => (launch, game, mcp_addr, seen),
+        Ok((game_addr, seen)) => (launch, game_addr, seen),
         Err(got) => {
             let status = launch
                 .child
@@ -141,7 +132,7 @@ async fn expect_addrs(mut launch: Launch) -> (Launch, SocketAddr, SocketAddr, St
                 let _ = drain.join();
             }
             panic!(
-                "spook run exited {status} before it reported its ports\nstdout:\n{got}\nstderr:\n{}",
+                "spook run exited {status} before it reported its port\nstdout:\n{got}\nstderr:\n{}",
                 support::read_text(&launch.stderr)
             );
         }
@@ -149,11 +140,11 @@ async fn expect_addrs(mut launch: Launch) -> (Launch, SocketAddr, SocketAddr, St
 }
 
 /// Reads the host's stdout up to its `listening` line, on a blocking thread, and gives the
-/// reader back with the two addresses and the text so far. `Err` is the text before stdout
+/// reader back with the game address and the text so far. `Err` is the text before stdout
 /// closed without one.
-pub(super) async fn read_addrs<T: Read + Send + 'static>(
+pub(super) async fn read_printed_game_addr<T: Read + Send + 'static>(
     mut stdout: T,
-) -> (T, Result<(SocketAddr, SocketAddr, String), String>) {
+) -> (T, Result<(SocketAddr, String), String>) {
     support::run_blocking(move || {
         let mut got = Vec::new();
         let mut buf = [0u8; 256];
@@ -162,8 +153,8 @@ pub(super) async fn read_addrs<T: Read + Send + 'static>(
                 Ok(0) => break Err(String::from_utf8_lossy(&got).into_owned()),
                 Ok(n) => {
                     got.extend_from_slice(&buf[..n]);
-                    if let Some((game, mcp_addr)) = find_addrs(&got) {
-                        break Ok((game, mcp_addr, String::from_utf8_lossy(&got).into_owned()));
+                    if let Some(game_addr) = find_game_addr(&got) {
+                        break Ok((game_addr, String::from_utf8_lossy(&got).into_owned()));
                     }
                 }
                 Err(err) => panic!("read stdout: {err}"),
@@ -174,31 +165,29 @@ pub(super) async fn read_addrs<T: Read + Send + 'static>(
     .await
 }
 
-fn find_addrs(buf: &[u8]) -> Option<(SocketAddr, SocketAddr)> {
+fn find_game_addr(buf: &[u8]) -> Option<SocketAddr> {
     let end = buf.iter().rposition(|byte| *byte == b'\n')? + 1;
     let text = std::str::from_utf8(&buf[..end]).unwrap_or_else(|err| panic!("stdout: {err}"));
-    text.lines().find_map(parse_addrs_line)
+    text.lines().find_map(parse_line)
 }
 
-/// The listening line `spook run` wrote, as the addresses it bound.
-pub(crate) fn parse_addrs(stdout: &str) -> (SocketAddr, SocketAddr) {
+/// The game address `spook run` printed.
+pub(crate) fn parse_game_addr(stdout: &str) -> SocketAddr {
     stdout
         .lines()
-        .find_map(parse_addrs_line)
-        .unwrap_or_else(|| panic!("no listening line\n{stdout}"))
+        .find_map(parse_line)
+        .unwrap_or_else(|| panic!("no game address\n{stdout}"))
 }
 
-fn parse_addrs_line(line: &str) -> Option<(SocketAddr, SocketAddr)> {
-    let addrs: protocol::Addrs = serde_json::from_str(line.trim()).ok()?;
-    Some((addrs.game.parse().ok()?, addrs.mcp.parse().ok()?))
+fn parse_line(line: &str) -> Option<SocketAddr> {
+    let game_addr: protocol::GameAddr = serde_json::from_str(line.trim()).ok()?;
+    game_addr.game.parse().ok()
 }
 
 pub(crate) fn stop(world: &mut World) {
     let live = find_live_mut(world);
     live.players.clear();
-    live.ws_gm.take();
     live.gm.take();
-    live.closed_gm.take();
     live.in_process.take();
     if let Some((status, stderr)) = interrupt(world) {
         assert!(status.success(), "host exited {status:?}\n{stderr}");

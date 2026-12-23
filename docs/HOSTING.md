@@ -1,6 +1,6 @@
 # Hosting
 
-How to run a host, be the GM, and what a model GM is sent.
+How to run a host, have a model be the GM, and what a model GM is sent.
 
 ## Host options
 
@@ -9,7 +9,6 @@ These are the host options and the commands that touch a save.
 | Option or command | What it does |
 | --- | --- |
 | `--addr <addr>` | Sets the game address. The default is `127.0.0.1:9737`, and plain `127.0.0.1` means that same port. Only loopback is allowed. Anything else is refused before the pack opens. |
-| `--mcp-addr 127.0.0.1:<port>` | Sets the MCP endpoint's address. By default it's the game port plus one, so `127.0.0.1:9738`. |
 | `--trim-after <rounds>` | On `spook run` and `spook round`, keeps at least the last `<rounds>` rounds in the journal and removes older whole bundles at each checkpoint. The journal then holds at most about `<rounds>` plus one bundle of closed rounds, plus the open bundle, and disk holds about `<rounds>` divided by `checkpoint_every`, plus four, full saves, plus the journal lines. At 300 seconds per idle round, 5,000 rounds is about 17 days. A bundle goes only whole, and the newest closed bundle always stays. Zero is refused before the pack opens. Without it every round is kept. |
 | `spook status <pack>` | Prints the host digest. It doesn't write the pack. |
 | `spook round <pack>` | Commits one round and writes `state/`. |
@@ -84,13 +83,15 @@ A journal line holds `commit_every` rounds, so the range widens to whole lines, 
 
 ### No GM
 
-You can run a session with no GM. Then nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
+A session with no GM is not a way to play. It covers zero-token idle and downtime ticks when nobody is online, local pack authoring and testing without an API key, and a graceful fallback if the model GM disconnects or is rate limited. Nobody narrates and no model gets called. Speech goes on the tape without moving the clock, and each verb commits as its own round.
 
 If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
 ### Model GM
 
 `spook ai-gm` has a model be the GM. It doesn't start the host, so run `spook run` first.
+
+It connects to `/gm` on the game port and claims the GM role, so `--addr` says which host it joins. When its connection drops, it connects again and takes the GM role back with the token from its hello, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and `spook run` prints it as `game`: pass that to `--addr`.
 
 It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, commits the queued verbs as one round: the AI GM sends `commit` for it.
 
@@ -133,18 +134,6 @@ Each model call is one `info` line in the `spook ai-gm` log file: the try count,
 
 `crates/spook/tests/integration/live_round.rs` runs one real round against whatever those variables point at. It's ignored by default. CI runs it as described in [Live AI CI](../CONTRIBUTING.md#live-ai-ci).
 
-### Human GM
-
-`spook gm` lets you play the same GM role. Run `spook run` first, then:
-
-```sh
-spook gm
-```
-
-Type `help` to see the GM commands. A line is a command the hello listed, then its arguments: `queue mira restock_lamp_oil`, `say as aldric Mind the counter.` (heard where Aldric stands), or a JSON object such as `say {"to": {"place": "docks_shop"}, "text": "..."}`. `spook gm --raw` prints each message as one JSON line instead.
-
-`spook gm` and `spook ai-gm` connect to `/gm` on the game port and claim the GM role, so `--addr` points them. When either one's connection drops, it connects again and takes the GM role back with the token from its hello, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
-
 ## Privacy
 
 `spook ai-gm` sends game text to whatever server `SPOOK_GM_URL` names. There's no default. The key comes from `SPOOK_GM_KEY` in your environment and never lives in the pack.
@@ -161,4 +150,4 @@ The model can also perceive one place or the whole world, whatever any actor the
 
 `spook ai-gm` never sends `save.yaml` or the tape file. Those stay on disk in the pack. A new `spook ai-gm` process starts fresh and remembers nothing from the last one.
 
-Log files and levels are in the [style guide](STYLE-GUIDE.md#logs-and-output). Logs never carry game text, prompts or model reply text. `rmcp` at `debug` or `trace` is the exception, and it logs whole MCP messages.
+Log files and levels are in the [style guide](STYLE-GUIDE.md#logs-and-output). Logs never carry game text, prompts or model reply text.

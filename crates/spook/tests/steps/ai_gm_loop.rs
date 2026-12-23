@@ -3,6 +3,7 @@
 //! graph's task timeout, and read each commit once.
 
 use spookery_engine::{component, entity};
+use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
@@ -38,7 +39,7 @@ async fn a_docks_session_with_npcs_in_the_shop(world: &mut World) {
     expr = "a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world"
 )]
 async fn a_docks_session_with_mira_and_place_and_world_meters(world: &mut World) {
-    start_docks_session_with_mira(world, super::pack_copy::write_shop_and_world_meters).await;
+    start_docks_session_with_mira(world, write_shop_and_world_meters).await;
 }
 
 #[given(
@@ -49,14 +50,54 @@ async fn a_docks_session_with_mira_and_gm_brief(world: &mut World, brief: String
 }
 
 #[given(
-    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and the shop's gm_notes {string}"
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, the shop's gm_notes {string} and the loft's of {int} characters"
 )]
-async fn a_docks_session_with_mira_and_shop_gm_notes(world: &mut World, notes: String) {
+async fn a_docks_session_with_mira_and_shop_and_loft_gm_notes(
+    world: &mut World,
+    shop_notes: String,
+    loft_notes_chars: usize,
+) {
     start_docks_session_with_mira(world, |pack| {
-        super::pack_copy::add_place_gm_notes(pack, "docks_shop", &notes);
+        add_place_gm_notes(pack, "docks_shop", &shop_notes);
+        add_place_gm_notes(pack, "loft", &"n".repeat(loft_notes_chars));
         crate::support::match_save_to_pack(pack);
     })
     .await;
+}
+
+/// Gives the place `place_id` the `gm_notes` `notes` in its frontmatter.
+fn add_place_gm_notes(pack: &Path, place_id: &str, notes: &str) {
+    let place_page_path = pack.join(format!("world/places/{place_id}.md"));
+    let frontmatter_end = "\n---\n";
+    let notes_and_end = format!("\ngm_notes: {notes}{frontmatter_end}");
+    super::pack_copy::replace_in_file(&place_page_path, frontmatter_end, &notes_and_end);
+}
+
+/// Shows the shop's `comfort` at 2 and a world meter `omen` at 1, and gives the shop `damp` and
+/// the world `doom`, which stay hidden.
+fn write_shop_and_world_meters(pack: &Path) {
+    let build_meter_yaml = |id: &str, extra_line: &str| {
+        format!("  - id: {id}\n    min: 0\n    base_cap: 5\n    max: 5\n    base: 1\n{extra_line}")
+    };
+    let shown_line = "    hidden: false\n";
+    let world_meters_yaml = [
+        build_meter_yaml("omen", shown_line),
+        build_meter_yaml("doom", ""),
+    ]
+    .concat();
+    let world_meters = format!("schema: meters\nmeters:\n{world_meters_yaml}");
+    fs::write(pack.join("world/meters.yaml"), world_meters).unwrap();
+    let shop_page_path = pack.join("world/places/docks_shop.md");
+    let shop_page = fs::read_to_string(&shop_page_path).unwrap();
+    let max_line = "    max: 3\n";
+    assert!(shop_page.contains(max_line), "{shop_page}");
+    let shop_meters_yaml = format!("{max_line}{shown_line}{}", build_meter_yaml("damp", ""));
+    fs::write(
+        shop_page_path,
+        shop_page.replace(max_line, &shop_meters_yaml),
+    )
+    .unwrap();
+    support::match_save_to_pack(pack);
 }
 
 /// Copies the docks pack, has `edit_pack` change its files, moves Mira to the shop, and claims a
@@ -143,12 +184,13 @@ fn a_model_that_perceives_the_shop_and_the_world(world: &mut World) {
 }
 
 #[given(
-    expr = "a scripted model that perceives the shop, the street and as Mira, then ends the turn"
+    expr = "a scripted model that perceives the shop, the street, the loft and as Mira, then ends the turn"
 )]
-fn a_model_that_perceives_two_places_and_mira(world: &mut World) {
+fn a_model_that_perceives_three_places_and_mira(world: &mut World) {
     world.model.push(&[
         ("perceive", r#"{"scope":{"place":"docks_shop"}}"#),
         ("perceive", r#"{"scope":{"place":"docks_street"}}"#),
+        ("perceive", r#"{"scope":{"place":"loft"}}"#),
         ("perceive", r#"{"scope":{"actor":"mira"}}"#),
     ]);
     world.model.push(&[END_TURN]);
@@ -427,11 +469,12 @@ async fn the_player_saw_mira_say_hello(world: &mut World) {
     super::speech::wait_for_line(world, "rowan", world.player_text_offset, "Mira: hello").await;
 }
 
-#[then(expr = "the model's next call carries the refusal as the tool result")]
-fn the_next_call_carries_the_refusal(world: &mut World) {
+#[then(expr = "the model's next call carries the refusal {string} as the tool result")]
+fn the_next_call_carries_the_refusal(world: &mut World, code: String) {
+    let refusal = format!("\"kind\":\"refused\",\"code\":\"{code}\"");
     let calls = world.model.calls();
     assert!(
-        matches!(calls[1].last(), Some(model::Message::Tool { content, .. }) if content.contains("\"kind\":\"refused\"")),
+        matches!(calls[1].last(), Some(model::Message::Tool { content, .. }) if content.contains(&refusal)),
         "{:?}",
         calls[1].last()
     );

@@ -18,5 +18,5 @@ Game terms for players and pack authors. Code and docs use these words in this s
 | **Intent** | A queued verb or habit, from a player, the GM or the engine's scheduler. |
 | **Effect** | A checked edit to the world, produced from an intent. |
 | **Expression** | A number in a rule. An integer, dice such as `2d6` or `2d20kh1`, a meter read such as `self.might`, and `+`, `-`, `*`, `/`, `min`, and `max`. A condition's value does not roll dice. |
-| **GM** | The storyteller role. Usually an agent that talks to the MCP endpoint. `spook ai-gm` is the built-in model GM. |
+| **GM** | The storyteller role. `spook ai-gm` has a model of your choice play it, over `/gm` on the game port. |
 | **Log** | A `tracing` event about what `spook` did, for an operator or developer. `spook run`, `spook ai-gm`, `spook agent-eval` and the `spook play` window write theirs to `logs/` under the directory they start in, and `spook run` and `spook agent-eval` name the file on stderr. `spook ai-gm` and `spook agent-eval` write their spans, one JSON line per GM turn and per model call, and for `spook agent-eval` per case and per trial, to a `.spans.jsonl` file beside their log. Other commands log to stderr. The journal and the tape are the game record. Neither is a log. |

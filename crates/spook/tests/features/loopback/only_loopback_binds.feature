@@ -12,7 +12,6 @@ Feature: Only loopback binds
       | command | addr          | placement |
       | run     | 0.0.0.0       | after     |
       | play    | 0.0.0.0       | before    |
-      | gm      | 0.0.0.0       | after     |
       | ai-gm   | 0.0.0.0       | after     |
       | round   | 0.0.0.0       | after     |
       | verify  | 10.0.0.1:9737 | after     |

@@ -74,7 +74,7 @@ async fn a_queued_wait_meets_wakes(world: &mut World) {
     advance_and_read_status(world, INTERVAL).await;
     host::find_live_mut(world).players.clear();
     host::claim_rowan(world, &pack).await;
-    let status = host::send_gm_tool_call(world, 4, "status", "{}").await;
+    let status = host::send_gm_command(world, "status", "{}").await;
     let reply = host::read_reply(&status);
     let rows = reply["queued"]
         .as_array()
@@ -155,7 +155,7 @@ async fn idle_is_off_and_the_gm_commits(world: &mut World) {
     host::claim_rowan(world, &pack).await;
     let _ = queue_rowan_wait(world).await;
     assert_eq!(replay_world(&pack).round_index, 0);
-    let done = host::send_gm_tool_call(world, 5, "commit", r#"{"include_round":true}"#).await;
+    let done = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
     assert_eq!(host::read_reply(&done)["kind"], "committed", "{done}");
     let now = replay_world(&pack);
     assert_eq!(now.world_time, 1085);

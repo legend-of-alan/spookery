@@ -1,6 +1,5 @@
-use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use cucumber::{then, when};
 use serde_json::json;
@@ -60,38 +59,6 @@ fn the_socket_was_closed_without_a_reply(world: &mut World) {
         "{}",
         world.player_text_since_offset
     );
-}
-
-#[when(expr = "an HTTP body over 1 MiB is posted")]
-async fn an_http_body_over_a_mebibyte(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
-    let http = host::find_live_mut(world).mcp_port;
-    let body = vec![b'x'; MIB + 1];
-    let request = format!(
-        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{http}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    let mut stream = connect(http);
-    stream
-        .set_read_timeout(Some(support::WAIT_LIMIT))
-        .unwrap_or_else(|err| panic!("timeout: {err}"));
-    stream
-        .write_all(request.as_bytes())
-        .unwrap_or_else(|err| panic!("write HTTP: {err}"));
-    stream
-        .write_all(&body)
-        .unwrap_or_else(|err| panic!("write body: {err}"));
-    let mut buf = String::new();
-    let _ = stream.read_to_string(&mut buf);
-    world.http_response = buf;
-    world.pack = Some(pack);
-}
-
-#[then(expr = "a new GM can connect")]
-async fn a_new_gm_can_connect(world: &mut World) {
-    let port = host::find_live_mut(world).mcp_port;
-    wait::until("a new GM to connect", || try_connect_gm(port)).await;
 }
 
 #[when(expr = "the player sends a binary message")]
@@ -182,7 +149,7 @@ fn the_other_player_commits_inside_the_burst(world: &mut World) {
 #[when(expr = "one player stops reading and the GM says many lines")]
 async fn one_player_stops_reading(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
-    host::listen(world, &pack).await;
+    host::serve_in_process(world, &pack).await;
     host::claim_gm(world).await;
     host::claim_actor(world, &pack, "harbormouse").await;
     let port = host::find_live_mut(world).game_port;
@@ -190,7 +157,7 @@ async fn one_player_stops_reading(world: &mut World) {
     let send_buffer_bytes = measure_granted_send_buffer_bytes(WINDOW_BYTES);
     let quiet = host::Connection::from_stream(stream, port, "player", false);
     quiet.send("claim", json!({ "actor": "rowan" }));
-    host::wait_presence(world, "rowan claimed", |_, present| {
+    host::wait_presence(world, "rowan claimed", |present| {
         present.iter().any(|actor| actor == "rowan")
     })
     .await;
@@ -219,21 +186,14 @@ async fn one_player_stops_reading(world: &mut World) {
         .saturating_add(send_buffer_bytes)
         .saturating_add(queue_bytes)
         .saturating_add(margin_bytes);
-    let start = Instant::now();
     let mut sent_bytes = 0usize;
-    let args = format!(r#"{{"to":"session","text":"{say}"}}"#);
     while is_open(host::find_player_client(world, "rowan")) {
-        if start.elapsed() > support::WAIT_LIMIT || sent_bytes > budget_bytes {
-            let stderr = host::find_live_mut(world)
-                .process
-                .as_ref()
-                .map(|process| support::read_text(&process.stderr))
-                .unwrap_or_default();
-            panic!(
-                "rowan still connected after {sent_bytes} bytes (recv {recv_buffer_bytes}, send {send_buffer_bytes}, message {message_bytes}, queue {queue_bytes}, budget {budget_bytes})\n{stderr}"
-            );
-        }
-        let _ = host::send_gm_tool_call(world, 2, "say", &args).await;
+        assert!(
+            sent_bytes <= budget_bytes,
+            "rowan still connected after {sent_bytes} bytes (recv {recv_buffer_bytes}, send {send_buffer_bytes}, message {message_bytes}, queue {queue_bytes}, budget {budget_bytes})\n{}",
+            host::read_stdout(world)
+        );
+        host::say_lines_as_gm(world, &json!("session"), std::slice::from_ref(&say)).await;
         sent_bytes = sent_bytes.saturating_add(message_bytes);
     }
     world.player_text_since_offset =
@@ -312,24 +272,4 @@ fn measure_granted_send_buffer_bytes(requested_bytes: usize) -> usize {
     drop(listener);
     let _ = client.join();
     size
-}
-
-fn connect(port: u16) -> TcpStream {
-    let addr = format!("127.0.0.1:{port}");
-    let stream = TcpStream::connect(&addr).unwrap_or_else(|err| panic!("connect {addr}: {err}"));
-    stream
-        .set_nodelay(true)
-        .unwrap_or_else(|err| panic!("nodelay: {err}"));
-    stream
-}
-
-async fn try_connect_gm(port: u16) -> Result<(), String> {
-    let mcp_addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    match crate::mcp_client::GmClient::connect(mcp_addr).await {
-        Ok(gm) => {
-            gm.close().await;
-            Ok(())
-        }
-        Err(err) => Err(err.to_string()),
-    }
 }

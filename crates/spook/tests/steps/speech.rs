@@ -1,5 +1,6 @@
 use spookery_engine::testing::{read_position_text, replay_world};
 use std::fs;
+use std::path::PathBuf;
 
 use cucumber::{given, then, when};
 use serde_json::Value;
@@ -38,24 +39,31 @@ async fn say_as_rowan(world: &World, args: Value) {
 
 #[when(expr = "the GM says {string} to the place {string} as {string}")]
 async fn the_gm_says_as(world: &mut World, text: String, place: String, speaker: String) {
-    say_as_gm(world, text, place, Some(speaker)).await;
+    let to = serde_json::json!({ "place": place });
+    say_as_gm(
+        world,
+        serde_json::json!({ "to": to, "text": text, "as": speaker }),
+    )
+    .await;
+}
+
+#[when(expr = "the GM says {string} as {string} and names no audience")]
+async fn the_gm_says_as_and_names_no_audience(world: &mut World, text: String, speaker: String) {
+    say_as_gm(world, serde_json::json!({ "text": text, "as": speaker })).await;
 }
 
 #[when(expr = "the GM says {string} to the place {string}")]
 async fn the_gm_says_to_the_place(world: &mut World, text: String, place: String) {
-    say_as_gm(world, text, place, None).await;
+    let to = serde_json::json!({ "place": place });
+    say_as_gm(world, serde_json::json!({ "to": to, "text": text })).await;
 }
 
-async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Option<String>) {
+async fn say_as_gm(world: &mut World, args: Value) {
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
     world.pack_files_before = support::read_files(host::find_pack(world));
-    let mut args = serde_json::json!({ "to": { "place": place }, "text": text });
-    if let Some(speaker) = speaker {
-        args["as"] = Value::String(speaker);
-    }
-    world.last_reply = host::send_gm_tool_call(world, 1, "say", &args.to_string()).await;
+    world.last_reply = host::send_gm_command(world, "say", &args.to_string()).await;
 }
 
 #[when(expr = "{string} says {string} to the session as {string}")]
@@ -82,12 +90,7 @@ fn that_say_is_refused(world: &mut World) {
 
 #[then(expr = "{string} reads {string} under the GM's seq")]
 async fn reads_under_the_gms_seq(world: &mut World, actor: String, line: String) {
-    let result: Value = serde_json::from_str(&world.last_reply)
-        .unwrap_or_else(|err| panic!("result json: {err}\n{}", world.last_reply));
-    let reply = result["result"]["structuredContent"]["messages"]
-        .as_array()
-        .and_then(|messages| messages.last())
-        .unwrap_or_else(|| panic!("no reply\n{result}"));
+    let reply = host::parse_message(&world.last_reply);
     let speech = wait_for_line(world, &actor, 0, &line).await;
     assert_eq!(speech.seq, reply["seq"].as_u64(), "{reply}");
 }
@@ -200,21 +203,34 @@ fn save_matches_the_bytes_from_before_the_line(world: &mut World) {
     assert_eq!(now, world.now_bytes);
 }
 
-#[given(expr = "a docks session with {string} claimed")]
-async fn a_docks_session_with_one_claimed(world: &mut World, actor: String) {
-    let pack = copy_pack("docks", "speech");
-    host::listen(world, &pack).await;
+#[given(regex = r#"^a docks session with "(\w+)" claimed(, served in this process)?$"#)]
+async fn a_docks_session_with_one_claimed(world: &mut World, actor: String, in_process: String) {
+    let pack = serve_speech_pack(world, !in_process.is_empty()).await;
     host::claim_actor(world, &pack, &actor).await;
-    world.pack = Some(pack);
 }
 
-#[given(expr = "a docks session with {string} and {string} claimed")]
-async fn a_docks_session_with_two_claimed(world: &mut World, first: String, second: String) {
-    let pack = copy_pack("docks", "speech");
-    host::listen(world, &pack).await;
+#[given(regex = r#"^a docks session with "(\w+)" and "(\w+)" claimed(, served in this process)?$"#)]
+async fn a_docks_session_with_two_claimed(
+    world: &mut World,
+    first: String,
+    second: String,
+    in_process: String,
+) {
+    let pack = serve_speech_pack(world, !in_process.is_empty()).await;
     host::claim_actor(world, &pack, &first).await;
     host::claim_actor(world, &pack, &second).await;
-    world.pack = Some(pack);
+}
+
+/// Serves a docks copy, from a `spook run` of its own or in this process on a paused clock.
+async fn serve_speech_pack(world: &mut World, in_process: bool) -> PathBuf {
+    let pack = copy_pack("docks", "speech");
+    if in_process {
+        host::serve_in_process(world, &pack).await;
+    } else {
+        host::listen(world, &pack).await;
+    }
+    world.pack = Some(pack.clone());
+    pack
 }
 
 #[given(expr = "the GM has said {int} numbered lines to {string}")]
@@ -237,7 +253,7 @@ async fn the_gm_has_said_lines_then_more(
 #[when(expr = "{string} leaves and claims again")]
 async fn leaves_and_claims_again(world: &mut World, actor: String) {
     host::release_actor(world, &actor).await;
-    host::wait_presence(world, &format!("{actor} gone"), |_, actors| {
+    host::wait_presence(world, &format!("{actor} gone"), |actors| {
         !actors.contains(&actor)
     })
     .await;
@@ -285,20 +301,14 @@ async fn say_lines(world: &mut World, actor: &str, count: usize) -> Vec<String> 
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
-    let mut texts = Vec::with_capacity(count);
-    for index in 0..count {
-        let text = format!("line{index}");
-        let args = format!(r#"{{"to":{{"actor":"{actor}"}},"text":"{text}"}}"#);
-        let payload = host::call_gm_tool(world, "say", &args).await;
-        let addressed = payload
-            .get("recipients")
-            .and_then(Value::as_array)
-            .is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(actor)));
+    let texts: Vec<String> = (0..count).map(|index| format!("line{index}")).collect();
+    let to = serde_json::json!({ "actor": actor });
+    for speech in host::say_lines_as_gm(world, &to, &texts).await {
+        let recipient_ids = speech["recipients"].as_array();
         assert!(
-            addressed,
-            "say {text} was not addressed to {actor}: {payload}"
+            recipient_ids.is_some_and(|ids| ids.iter().any(|id| id == actor)),
+            "the line was not addressed to {actor}: {speech}"
         );
-        texts.push(text);
     }
     texts
 }

@@ -167,7 +167,7 @@ fn the_commit_reply_shows_a_line(world: &mut World, text: String, recipient_ids:
 
 #[then(expr = "the commit reply shows {string} to {string} once for each round it played")]
 fn the_commit_reply_shows_a_line_each_round(world: &mut World, text: String, recipient_id: String) {
-    let round_count = host::read_messages(&world.last_reply)
+    let round_count = host::parse_messages(&world.last_reply)
         .iter()
         .filter(|message| message["payload"]["kind"] == "round")
         .count();
@@ -184,7 +184,7 @@ fn the_commit_reply_shows_a_line_each_round(world: &mut World, text: String, rec
 /// `actor_ids` are the ids the GM's `status` lists in `waiting_on`, joined by `, `.
 #[then(expr = "the status waits on {string}")]
 async fn the_status_waits_on(world: &mut World, actor_ids: String) {
-    let status = host::call_status(world).await;
+    let status = host::read_status(world).await;
     let waiting_on = host::join_ids(&status["waiting_on"]);
     assert_eq!(waiting_on, actor_ids, "{status}");
 }
@@ -323,7 +323,7 @@ async fn queue_verb(world: &mut World, actor_id: &str, verb_id: &str, target_id:
         None => String::new(),
     };
     let args = format!(r#"{{"actor":"{actor_id}","verb":"{verb_id}"{target_arg}}}"#);
-    let text = host::send_gm_tool_call(world, 4, "queue", &args).await;
+    let text = host::send_gm_command(world, "queue", &args).await;
     assert_eq!(
         host::read_reply(&text)["kind"],
         "queued",

@@ -10,16 +10,16 @@ In the examples, Rowan is the player, in the shop, at game time 1080. A tick is 
 
 ## Connect
 
-The game port is a WebSocket endpoint. A player opens `ws://127.0.0.1:<game>/player` and a GM opens `ws://127.0.0.1:<game>/gm`. The default game port is `127.0.0.1:9737`. The MCP endpoint, for a GM that speaks MCP, is streamable HTTP at `http://127.0.0.1:<mcp>/mcp`, on the game port plus one, so `9738` by default.
+The game port is a WebSocket endpoint. A player opens `ws://127.0.0.1:<game>/player` and a GM opens `ws://127.0.0.1:<game>/gm`. The default game port is `127.0.0.1:9737`. `spook ai-gm`, the model GM, connects to `/gm`, and so does any GM you write.
 
-`--addr 127.0.0.1:0` asks the operating system for the game port, and then the MCP endpoint is a bind of its own. `--mcp-addr` sets the MCP address, port 0 included. Both binds are loopback. Any other address is refused before the pack opens. Once both are bound, and before the host serves, `spook run` prints one line on stdout with the two addresses:
+`--addr 127.0.0.1:0` asks the operating system for the port. The bind is loopback, and any other address is refused before the pack opens. Once the port is bound, and before the host serves, `spook run` prints one line on stdout with the address:
 
 <!-- example: listening -->
 ```json
-{"kind":"listening","game":"127.0.0.1:58439","mcp":"127.0.0.1:58440"}
+{"kind":"listening","game":"127.0.0.1:58439"}
 ```
 
-Both endpoints take `Host: 127.0.0.1` only, so `localhost` is 403. An `Origin`, when sent, is `http://127.0.0.1` on any port. Anything else is 403. There is no account and no connection secret.
+`/player` and `/gm` take `Host: 127.0.0.1` only, so `localhost` is 403. An `Origin`, when sent, is `http://127.0.0.1` on any port. Anything else is 403. There is no account and no connection secret.
 
 ## The envelope
 
@@ -42,7 +42,7 @@ Every message, the client's and the host's alike, is one JSON object in one WebS
 
 ## Hello
 
-The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. On `/gm`, and on the `/mcp` event stream, it also carries `pack`, the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. On a GM connection that takes the GM claim, `token` takes that claim back from a new connection, so treat it as a secret. Each is left out when empty. A player's commands are the host's own and then every verb the pack's rules name.
+The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. On `/gm` it also carries `pack`, the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. On a GM connection that takes the GM claim, `token` takes that claim back from a new connection, so treat it as a secret. Each is left out when empty. A player's commands are the host's own and then every verb the pack's rules name.
 
 <!-- example: player-hello -->
 ```json
@@ -54,7 +54,7 @@ The host speaks first, with `version`, the `commands` this connection may send, 
 {"payload":{"kind":"hello","version":18,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"travel","kind":"verb","target":"path"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"wield","kind":"verb","target":"item"},{"id":"unwield","kind":"verb","target":"none"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"places":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}}}}
 ```
 
-One GM holds the GM claim at a time, on `/gm` or on `/mcp`. A second GM on `/gm` while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
+One GM holds the GM claim at a time. A second GM while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
 
 A GM connection that closes or is dropped leaves the GM claim held, like a player's claim, for the same reconnect window of five minutes. While it is away, no other GM can take the role, player verbs still wait for `commit`, and no round runs. A GM that connects meanwhile opens with a hello that has no `token`. It holds no claim, so its commands are `NOT_IN_SPEC`, and its `claim` with another token is `UNKNOWN_ID`. The returning GM opens a new connection and sends `claim` with `token` and `last_seq`, the last `seq` it read:
 
@@ -459,131 +459,12 @@ Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for e
 }
 ```
 
-## MCP
-
-`/mcp` is a translator onto the GM commands. `tools/list` has one tool per GM command, named after it, in hello order, and each tool's input schema is its command's arguments. A `tools/call` is sent to the host as that command, the arguments as its `args` and the JSON-RPC id as its `id`. A tool that is not a GM command is `SCHEMA`.
-
-<!-- example: mcp-call -->
-```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"queue","arguments":{"actor":"aldric","verb":"wait","id":"mcp-wait"}}}
-```
-
-The result's `structuredContent` is `messages`: every message the host sent this GM since its last call, then every message the command sent it, in order, the reply last. A call from a session that does not hold the GM claim leaves the GM's messages for the GM's next call. `is_missed_truncated` is true when older messages from between calls were dropped, and left out otherwise. `status` reads them without doing anything else.
-
-<!-- example: mcp-result -->
-```json
-{"messages":[{"seq":25,"payload":{"kind":"say","from":"player:rowan","from_name":"Rowan","to":"session","text":"evening"}},{"seq":26,"reply_to":"1","payload":{"kind":"queued","intent":"mcp-wait","actor":"aldric","verb":"wait"}}]}
-```
-
-The hello comes as a `spook/event` notification whose params are the message:
-
-<!-- example: mcp-event -->
-```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"payload":{"kind":"hello","version":18,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"travel","kind":"verb","target":"path"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"wield","kind":"verb","target":"item"},{"id":"unwield","kind":"verb","target":"none"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"places":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}}}}}
-```
-
-An `initialize` opens a session and is never refused, even when the GM role is claimed. POST it with `Accept` listing both `application/json` and `text/event-stream` and with `Content-Type: application/json`. Keep the `mcp-session-id` response header, and send the negotiated `protocolVersion` as `MCP-Protocol-Version` on every later request.
-
-The session's `GET /mcp` event stream opens the session's GM connection, which takes the free GM claim, and its first event is the hello. Call a command only after the hello: a session with no event stream holds no claim, so its tool calls are `NOT_IN_SPEC`. Hold that one stream open. When it closes or a DELETE names the session, the session ends and the GM claim is held for the reconnect window, and `release` releases it at once. Keep the hello's `token`: to come back, open a new session and its event stream, whose hello has no token, and call the `claim` tool with `token` and `last_seq`, the last `seq` the old session read. Its result lists the messages the old session had not read and the `say` and `round` messages kept while it was away, then `status`, and any other session's event stream closes and that session ends. A GET while another session's stream holds the GM claim, or a second GET for a session that already has its stream, is refused on that stream as its only event, and nothing else closes:
-
-<!-- example: mcp-gm-taken -->
-```json
-{"jsonrpc":"2.0","method":"spook/event","params":{"seq":28,"payload":{"kind":"refused","code":"GM_TAKEN"}}}
-```
-
-## Coding agent clients
-
-```sh
-cp -r tests/packs/docks /tmp/docks
-spook run /tmp/docks
-```
-
-Register `http://127.0.0.1:9738/mcp`. The key names below are the ones each client documents for streamable HTTP.
-
-Claude Code:
-
-```sh
-claude mcp add --transport http spook http://127.0.0.1:9738/mcp
-```
-
-Or in `.mcp.json`:
-
-```
-{
-  "mcpServers": {
-    "spook": {
-      "type": "http",
-      "url": "http://127.0.0.1:9738/mcp"
-    }
-  }
-}
-```
-
-Grok Build, in `~/.grok/config.toml`. The key is `url` under `[mcp_servers]`, not a `mcpServers` JSON file.
-
-```toml
-[mcp_servers.spook]
-url = "http://127.0.0.1:9738/mcp"
-```
-
-Cursor, in `.cursor/mcp.json`:
-
-```
-{
-  "mcpServers": {
-    "spook": {
-      "url": "http://127.0.0.1:9738/mcp"
-    }
-  }
-}
-```
-
-Gemini CLI, in `~/.gemini/settings.json`. `httpUrl` is the streamable HTTP key. `url` is SSE.
-
-```
-{
-  "mcpServers": {
-    "spook": {
-      "httpUrl": "http://127.0.0.1:9738/mcp"
-    }
-  }
-}
-```
-
-Windsurf, in `~/.codeium/windsurf/mcp_config.json`. The key is `serverUrl`.
-
-```
-{
-  "mcpServers": {
-    "spook": {
-      "serverUrl": "http://127.0.0.1:9738/mcp"
-    }
-  }
-}
-```
-
-Claude Desktop's config file only takes stdio. `mcp-remote` reaches the MCP endpoint:
-
-```
-{
-  "mcpServers": {
-    "spook": {
-      "command": "npx",
-      "args": ["mcp-remote", "http://127.0.0.1:9738/mcp"]
-    }
-  }
-}
-```
-
-The event stream carries the hello or a refused claim, and nothing else. `release` answers after the GM claim is released.
-
 ## Limits
 
-- A client message is at most 8 KiB. A longer one is `LINE_TOO_LONG` and the connection stays up. One over 64 KiB closes the connection with no reply. An MCP request body is at most 1 MiB, and a longer one is HTTP 413.
+- A client message is at most 8 KiB. A longer one is `LINE_TOO_LONG` and the connection stays up. One over 64 KiB closes the connection with no reply.
 - A connection that sends nothing for 10 seconds after the hello is closed.
 - A player connection may send 5 messages a second, bursting to 10. A message past that waits on its own connection, and other connections are not slowed.
 - Each connection queues at most 512 messages and 64 KiB for sending. A client that stops reading is dropped like any closed connection, and other connections keep their messages.
-- An `/mcp` GM that makes no call keeps at most 256 messages and 64 KiB for its next result, the oldest dropped, and keeps the GM claim.
 - The reconnect window is five minutes. A claim whose connection stays gone past it is released, and the GM hears a `presence` without it.
 - The GM claim has the same reconnect window. Released after it, the GM claim is free for the next GM, and the host console says `gm claim released`.
 
@@ -598,7 +479,7 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 | `PC_TAKEN` | That PC is held. Claim another. |
 | `CHOOSE_PC` | Claim one of the PCs in the hello's `open`. An empty `open` means none is free. |
 | `SCHEMA` | Fix the message: its shape, its command, or its arguments. |
-| `NOT_IN_SPEC` | The verb has no rule that applies, its target or the actor in a say's `to` is not in sight, `commit` set `include_round` false with a verb queued, or the claim was released or, over MCP, never held. |
+| `NOT_IN_SPEC` | The verb has no rule that applies, its target or the actor in a say's `to` is not in sight, `commit` set `include_round` false with a verb queued, or the claim was released or never held. |
 | `LINE_TOO_LONG` | Send a message under 8 KiB. |
 | `UNSCOPED_PERCEIVE` | Send `perceive` with `scope` set to `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`, with a bare actor id. |
 | `ACTOR_MISMATCH` | That actor is a player's, or the verb is not this actor's. |
@@ -613,8 +494,6 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 | `PACK_REV_MISMATCH` | The save does not match the pack. Stop. |
 | `RULES_REV_MISMATCH` | The save was written by other rules. Start a fresh save. This fails at pack open, before any claim. |
 | `TRIGGER_LEAK` | Never sent. `spook check` raises it for a pack whose change rule can show a viewer a change they cannot see. |
-
-The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-Protocol-Version` it does not know, 403 for a wrong `Host` or `Origin`, 405 for a DELETE that names a version with no session, 406 for an `Accept` without both types, and 413 for a body over 1 MiB.
 
 ## Compatibility
 
@@ -654,9 +533,8 @@ The MCP endpoint answers with an HTTP status before any claim: 400 for an `MCP-P
 - Version 15 added `show_effects` and `refused` to `committed`, and the version stayed 15 because each only adds.
 - Version 15 added `waiting_on` to `status`, and the version stayed 15 because it only adds.
 - Version 15 added `actors` to `status`, and the version stayed 15 because it only adds.
-- Version 15 kept its number when `/mcp` moved the messages from between calls into tool results and `ToolResult` gained `is_missed_truncated`, because no message changed shape.
 - Version 16 broke version 15 once, on purpose, so the GM can read one place or the whole world and not only what one actor sees: the `as` of `perceive` became `scope`, which is `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. It also added the replies `place_view` and `world_view`, and renamed the `view` reply `actor_view`. There is no alias for the old key. The session recorded against version 15 was replaced by one recorded against version 16.
 - Version 17 broke version 16 once, on purpose, so the pack's text for the GM and each place's staging have separate names: `pack.gm_notes` in `status` became `pack.gm_brief`, and each place's GM-only staging is `gm_notes` in the `place_view` of `perceive`. There is no alias for the old key. The session recorded against version 16 was replaced by one recorded against version 17.
-- Version 18 broke version 17 once, on purpose, so the pack goes to each GM connection once and not in every `status`: `pack` left `status`, and a GM connection's hello now holds it, on `/gm` and on the `/mcp` event stream. The session recorded against version 17 was replaced by one recorded against version 18.
+- Version 18 broke version 17 once, on purpose, so the pack goes to each GM connection once and not in every `status`: `pack` left `status`, and a GM connection's hello now holds it. The session recorded against version 17 was replaced by one recorded against version 18.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

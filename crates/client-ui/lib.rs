@@ -1,10 +1,9 @@
-//! The human client end of a claim: messages as text, the `spook play` and `spook gm` terminals,
-//! and the `spook play` game window.
+//! The human client end of a claim: messages as text, and the `spook play` terminal and game
+//! window.
 
 use std::fmt;
 use std::io;
 
-pub mod gm;
 pub mod player;
 use spookery_protocol as protocol;
 pub mod terminal;
@@ -12,8 +11,8 @@ pub mod text;
 
 use spookery_client_net::ws;
 
-/// A client failure: what `player::run`, `gm::run` and the terminals return to
-/// `spook`. Display is the line `spook` prints for it.
+/// A client failure: what `player::run` and the terminal return to `spook`. Display is
+/// the line `spook` prints for it.
 #[derive(Debug)]
 pub enum Error {
     /// The terminal could not be read or drawn.
@@ -40,17 +39,4 @@ impl From<ws::Error> for Error {
     fn from(err: ws::Error) -> Self {
         Error::Connection(err)
     }
-}
-
-/// Stdin lines, read on a plain thread so exit never waits for the next Enter.
-fn spawn_stdin_reader() -> tokio::sync::mpsc::UnboundedReceiver<String> {
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        for line in io::stdin().lines().map_while(Result::ok) {
-            if tx.send(line).is_err() {
-                return;
-            }
-        }
-    });
-    rx
 }

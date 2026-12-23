@@ -1,11 +1,11 @@
 #[path = "host/connection.rs"]
 mod connection;
 
+#[path = "host/gm_connection.rs"]
+mod gm_connection;
+
 #[path = "host/journal.rs"]
 mod journal;
-
-#[path = "host/mcp.rs"]
-mod mcp;
 
 #[path = "host/pc.rs"]
 mod pc;
@@ -22,16 +22,13 @@ pub(crate) mod wait;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-
-use crate::mcp_client::GmClient;
 
 use crate::support;
 use crate::World;
 
 pub(crate) use connection::*;
+pub(crate) use gm_connection::*;
 pub(crate) use journal::*;
-pub(crate) use mcp::*;
 pub(crate) use pc::*;
 pub(crate) use subprocess::*;
 pub(crate) use test_thread::*;
@@ -39,19 +36,14 @@ pub(crate) use test_thread::*;
 pub struct Host {
     pub game_port: u16,
     pub players: Vec<PlayerClient>,
-    pub(crate) gm: Option<GmClient>,
-    /// The GM's connection on `/gm` on the game port, holding the GM claim.
-    pub ws_gm: Option<Connection>,
+    /// The GM's connection. It holds the GM claim until it calls `release`.
+    pub gm: Option<Connection>,
     /// A player connection a step opened and did not claim with.
     pub unclaimed: Option<Connection>,
-    /// A second GM connection on `/gm`, which opened while another held the GM claim or after.
+    /// A second GM connection, which opened while another held the GM claim or after.
     pub other_gm: Option<Box<Connection>>,
-    /// The GM client that called `release` and has not been dropped.
-    pub(crate) closed_gm: Option<GmClient>,
-    /// Set when `call_status` opened a GM only to read claims.
+    /// Set when `read_status` opened a GM only to read claims.
     pub gm_probe: bool,
-    pub mcp_port: u16,
-    pub gm_text: Arc<Mutex<String>>,
     pub opened_save: Vec<u8>,
     /// The `state_rev` when the last PC was claimed.
     pub claimed_state_rev: u64,
@@ -74,31 +66,22 @@ pub(crate) fn find_live(world: &World) -> &Host {
         .unwrap_or_else(|| panic!("no host is listening"))
 }
 
-fn attach<'w>(
-    world: &'w mut World,
-    pack: &Path,
-    game: SocketAddr,
-    mcp_addr: SocketAddr,
-) -> &'w mut Host {
+fn attach<'w>(world: &'w mut World, pack: &Path, game_addr: SocketAddr) -> &'w mut Host {
     drop(world.live.take());
-    world.live.insert(build_unconnected(pack, game, mcp_addr))
+    world.live.insert(build_unconnected(pack, game_addr))
 }
 
-/// A host with no connections, listening on `game` and `mcp_addr` over `pack`.
-pub(crate) fn build_unconnected(pack: &Path, game: SocketAddr, mcp_addr: SocketAddr) -> Host {
+/// A host with no connections, listening on `game_addr` over `pack`.
+pub(crate) fn build_unconnected(pack: &Path, game_addr: SocketAddr) -> Host {
     let opened_save = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     Host {
-        game_port: game.port(),
+        game_port: game_addr.port(),
         players: Vec::new(),
         gm: None,
-        ws_gm: None,
         unclaimed: None,
         other_gm: None,
-        closed_gm: None,
         gm_probe: false,
-        mcp_port: mcp_addr.port(),
-        gm_text: Arc::new(Mutex::new(String::new())),
         opened_save,
         claimed_state_rev: 0,
         process: None,
@@ -108,10 +91,6 @@ pub(crate) fn build_unconnected(pack: &Path, game: SocketAddr, mcp_addr: SocketA
 
 pub(crate) fn read_game_addr(world: &World) -> String {
     format!("127.0.0.1:{}", find_live(world).game_port)
-}
-
-pub(crate) fn read_mcp_addr(world: &World) -> String {
-    format!("127.0.0.1:{}", find_live(world).mcp_port)
 }
 
 pub(crate) fn read_stdout(world: &World) -> String {

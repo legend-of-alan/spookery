@@ -38,13 +38,15 @@ Feature: The AI GM plays a turn as a loop
       | wheel_shed   | Wheel Shed   | gate_yard.wheel_shed to gate_yard                                                                     |
     And each tool's description names each key of its result
 
-  Scenario: A perceive of a place holds its gm_notes, and one as an actor there or of a place without them holds none
-    Given a docks session with a claimed PC, the NPC Mira in the shop, and the shop's gm_notes "The oil on the shelf is watered."
-    And a scripted model that perceives the shop, the street and as Mira, then ends the turn
+  Scenario: A perceive of a place holds the first 800 characters of its gm_notes, and one as an actor there or of a place without them holds none
+    Given a docks session with a claimed PC, the NPC Mira in the shop, the shop's gm_notes "The oil on the shelf is watered." and the loft's of 801 characters
+    And a scripted model that perceives the shop, the street, the loft and as Mira, then ends the turn
     When the player says "evening" to the AI GM
     Then the perceive of the shop holds the gm_notes "The oil on the shelf is watered."
+    And the perceive of the loft holds the first 800 characters of its gm_notes
     And the perceive of the street holds exactly "actors, cast, exits, place, place_body, place_items"
     And the perceive as Mira holds no gm_notes
+    And the player was sent a view and no gm_notes
     And each tool's description names each key of its result
 
   Scenario: The model reads the world time, where every actor is, each queued verb's target and who heard each line, in only the fields it needs, each one explained
@@ -90,7 +92,7 @@ Feature: The AI GM plays a turn as a loop
     Given a docks session with a claimed PC and the NPC Mira in the shop
     And a scripted model that queues a verb Mira can't play
     When the host refuses the queue
-    Then the model's next call carries the refusal as the tool result
+    Then the model's next call carries the refusal "UNKNOWN_VERB" as the tool result
     And the scripted model queues wait for Mira and ends the turn
     And one round is committed
 

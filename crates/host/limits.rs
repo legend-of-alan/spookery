@@ -11,9 +11,6 @@ pub(super) const CLIENT_MESSAGE_CAP_BYTES: usize = 8 * 1024;
 /// connection.
 pub(super) const MESSAGE_CAP_BYTES: usize = 64 * 1024;
 
-/// HTTP POST body cap for the GM's MCP connection.
-pub(super) const GM_BODY_CAP_BYTES: usize = 1024 * 1024;
-
 /// Client messages accepted per second after the burst is spent.
 pub(super) const RATE_PER_SEC: u64 = 5;
 
@@ -27,15 +24,11 @@ pub(super) const OUTBOUND_MESSAGE_CAP: usize = 512;
 /// The most PCs players may claim at once. A pack may define more PCs than this.
 pub(super) const PLAYER_CAP: usize = 3;
 
-/// How many messages a claim keeps for a reconnect, and an `/mcp` GM keeps between its tool
-/// calls. Older ones are dropped, and the `claimed` reply or the next tool result says
-/// `is_missed_truncated`.
+/// How many messages a claim keeps for a reconnect. Older ones are dropped, and the reply to
+/// the claim says `is_missed_truncated`.
 pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 
-/// Bytes queued toward one socket before that socket is dropped, and the most an `/mcp` GM keeps
-/// between its tool calls, though its newest message is always kept.
-/// A 512-message queue of long speech fills the tape before a large TCP
-/// window fills, so the byte cap is what drops a stopped reader there.
+/// Bytes queued toward one socket before that socket is dropped.
 pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 
 /// Send buffer a game port socket asks for. The OS may grant more.

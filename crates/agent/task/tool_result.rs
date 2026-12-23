@@ -11,8 +11,7 @@ use crate::turn::TOOL_RESULT;
 use crate::{Agent, Connection, Model};
 
 /// Runs the first waiting tool call, through the host or locally, and adds its one
-/// tool result to the conversation. The turn graph's node, not `protocol::ToolResult`, the MCP
-/// tool call's reply.
+/// tool result to the conversation.
 pub(crate) struct ToolResult<M, Conn>(pub(crate) Arc<Agent<M, Conn>>);
 
 #[async_trait]

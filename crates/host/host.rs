@@ -3,6 +3,7 @@
 
 mod claims;
 mod dispatch;
+mod player;
 mod verification;
 
 use std::collections::BTreeMap;
@@ -19,8 +20,8 @@ use super::gm::{self, Reply};
 use super::message_payload;
 use super::Error;
 use crate::protocol::{
-    is_built_in, parse_args, Audience, ClientMessage, ClientPayload, HostMessage, HostPayload,
-    NoArgs, Role, SayArgs, ToolResult, VerbArgs, COMMANDS, RECONNECT_WINDOW, VERSION,
+    parse_args, ClientMessage, ClientPayload, HostMessage, HostPayload, Role, COMMANDS,
+    RECONNECT_WINDOW, VERSION,
 };
 use claims::{Claim, Claims};
 
@@ -41,15 +42,12 @@ pub fn read_clock_unix_secs() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Sent from the game port, the MCP endpoint, the wake timer and a claim's reconnect timer to
-/// the host thread.
+/// Sent from the game port, the wake timer and a claim's reconnect timer to the host thread.
 pub(super) enum Request {
-    /// A new connection for `role`. A GM connection takes the GM claim when it is free. An
-    /// `is_mcp` GM reads every message after its hello in its tool results.
+    /// A new connection for `role`. A GM connection takes the GM claim when it is free.
     Open {
         conn_id: ConnId,
         role: Role,
-        is_mcp: bool,
         messages_tx: MessageSender,
         reply: oneshot::Sender<Result<(), Box<HostMessage>>>,
     },
@@ -63,14 +61,6 @@ pub(super) enum Request {
     Close {
         conn_id: ConnId,
         ack: oneshot::Sender<()>,
-    },
-    /// One MCP tool call, as a client message. The reply lists the messages the GM claim
-    /// kept since its last call when this connection drives it, then every message the host
-    /// sent this connection while it ran the command, the command's own reply last.
-    ToolCall {
-        conn_id: ConnId,
-        message: ClientMessage,
-        reply: oneshot::Sender<ToolResult>,
     },
     Wake,
     /// Sent by a claim's reconnect timer: release each claim whose connection stayed gone past
@@ -112,8 +102,6 @@ pub(crate) struct Host {
     wake_timer_restart_tx: watch::Sender<u64>,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
     reconnect_timer_tx: Sender<Request>,
-    /// While an MCP tool call runs: its connection, and its result so far.
-    tool_call: Option<(ConnId, ToolResult)>,
     out: Box<dyn Write>,
 }
 
@@ -132,7 +120,6 @@ impl Host {
             verb_ids,
             wake_timer_restart_tx,
             reconnect_timer_tx,
-            tool_call: None,
             out,
         }
     }
@@ -150,11 +137,10 @@ impl Host {
                 Request::Open {
                     conn_id,
                     role,
-                    is_mcp,
                     messages_tx,
                     reply,
                 } => {
-                    let opened = self.open(conn_id, role, is_mcp, messages_tx);
+                    let opened = self.open(conn_id, role, messages_tx);
                     let took = opened.is_ok();
                     if reply.send(opened).is_err() && took {
                         if self.claims.gm_conn_id() == Some(conn_id) {
@@ -174,13 +160,6 @@ impl Host {
                 Request::Close { conn_id, ack } => {
                     self.drop_connection(conn_id);
                     let _ = ack.send(());
-                }
-                Request::ToolCall {
-                    conn_id,
-                    message,
-                    reply,
-                } => {
-                    let _ = reply.send(self.handle_tool_call(conn_id, message));
                 }
                 Request::Wake => handled = self.wake(),
                 Request::ReleaseLapsedClaims => self.release_lapsed_claims(),
@@ -202,44 +181,17 @@ impl Host {
         Ok(())
     }
 
-    /// Runs one MCP tool call. A call from the GM claim's connection starts its result with
-    /// the messages kept since its last call. A call from a connection the host does not know is
-    /// refused `NOT_IN_SPEC`.
-    fn handle_tool_call(&mut self, conn_id: ConnId, message: ClientMessage) -> ToolResult {
-        let (messages, is_missed_truncated) = (self.claims.gm_claim.as_mut())
-            .filter(|claim| claim.conn_id == Some(conn_id))
-            .map(Claim::take_messages_between_calls)
-            .unwrap_or_default();
-        let tool_result = ToolResult {
-            messages,
-            is_missed_truncated,
-        };
-        self.tool_call = Some((conn_id, tool_result));
-        if self.claims.get_connection(conn_id).is_some() {
-            self.handle_message(conn_id, Ok(message));
-        } else {
-            let refused = HostPayload::Refused(Reason::NotInSpec.into());
-            self.reply(conn_id, message.id, refused);
-        }
-        let tool_result = self.tool_call.take().map(|(_, tool_result)| tool_result);
-        tool_result.unwrap_or_default()
-    }
-
     /// Opens the connection and sends its hello. A GM connection takes the free GM claim, and
     /// its hello carries the claim's token. While the GM claim's connection is gone, a GM
-    /// connection opens with no claim. An MCP GM's later messages wait for its next tool call. A
-    /// GM connection while another drives the GM claim, or a second one for an MCP session that
-    /// already has its stream, is refused, and the connection sends that refusal itself.
+    /// connection opens with no claim. A GM connection while another drives the GM claim is
+    /// refused, and the connection sends that refusal itself.
     fn open(
         &mut self,
         conn_id: ConnId,
         role: Role,
-        is_mcp: bool,
         messages_tx: MessageSender,
     ) -> Result<(), Box<HostMessage>> {
-        if role == Role::Gm
-            && (self.claims.gm_conn_id().is_some() || self.claims.get_connection(conn_id).is_some())
-        {
+        if role == Role::Gm && self.claims.gm_conn_id().is_some() {
             tracing::debug!(conn_id = %conn_id, code = Reason::GmTaken.as_str(), "GM claim refused");
             let seq = self.next_seq();
             let refused =
@@ -252,7 +204,6 @@ impl Host {
         self.claims.connections.push(Connection {
             id: conn_id,
             role,
-            is_mcp,
             messages_tx,
         });
         let mut commands: Vec<String> = COMMANDS
@@ -263,7 +214,7 @@ impl Host {
         let (mut open, mut taken, mut pc_names) = (Vec::new(), Vec::new(), BTreeMap::new());
         if role == Role::Pc {
             commands.extend(self.verb_ids.iter().cloned());
-            (open, taken) = self.open_and_taken();
+            (open, taken) = self.list_open_and_taken();
             let defs = self.session.defs();
             let ids = open.iter().chain(&taken);
             let name = |id: &String| defs.cast[id.as_str()].name.clone();
@@ -286,7 +237,7 @@ impl Host {
                 pack: (role == Role::Gm).then(|| self.session.build_pack_summary()),
             },
         };
-        self.send(conn_id, hello);
+        self.send(conn_id, &hello);
         if gm_claim.is_some() && self.claims.get_connection(conn_id).is_some() {
             tracing::info!(conn_id = %conn_id, "GM claim opened");
             self.claims.gm_claim = gm_claim;
@@ -295,7 +246,7 @@ impl Host {
     }
 
     /// The hello's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
-    fn open_and_taken(&self) -> (Vec<String>, Vec<String>) {
+    fn list_open_and_taken(&self) -> (Vec<String>, Vec<String>) {
         let presence = self.claims.build_presence();
         self.session
             .list_pcs()
@@ -324,143 +275,8 @@ impl Host {
         };
         tracing::debug!(conn_id = %conn_id, ?role, command_id = %payload.kind, "command received");
         match role {
-            Role::Pc => self.handle_player_command(conn_id, id, payload),
+            Role::Pc => self.handle_pc_command(conn_id, id, payload),
             Role::Gm => self.handle_gm_command(conn_id, id, payload),
-        }
-    }
-
-    fn handle_player_command(
-        &mut self,
-        conn_id: ConnId,
-        id: Option<String>,
-        payload: ClientPayload,
-    ) {
-        let ClientPayload {
-            kind: command,
-            args,
-        } = payload;
-        let built_in = is_built_in(Role::Pc, &command);
-        if !built_in && !self.verb_ids.contains(&command) {
-            return self.reply(conn_id, id, HostPayload::Refused(Reason::Schema.into()));
-        }
-        if command == "claim" {
-            return self.claim(conn_id, id, &args);
-        }
-        let Some(actor_id) = self
-            .claims
-            .get_pc_claim(conn_id)
-            .map(|claim| claim.actor_id.clone())
-        else {
-            return self.reply(conn_id, id, HostPayload::Refused(Reason::ChoosePc.into()));
-        };
-        let presence = self.claims.build_presence();
-        let payload = match command.as_str() {
-            "release" if try_parse_args::<NoArgs>(&args).is_some() => {
-                return self.release_claim(conn_id, id)
-            }
-            "say" => match try_parse_args::<SayArgs>(&args)
-                .filter(|say_args| say_args.npc_id.is_none())
-            {
-                Some(SayArgs {
-                    to: Some(to), text, ..
-                }) => return self.say_as_player(conn_id, id, &actor_id, &to, &text),
-                _ => HostPayload::Refused(Reason::Schema.into()),
-            },
-            "look" if try_parse_args::<NoArgs>(&args).is_some() => {
-                perceive_view(&self.session, &presence, &actor_id)
-                    .unwrap_or_else(|code| HostPayload::Refused(code.into()))
-            }
-            "help" if try_parse_args::<NoArgs>(&args).is_some() => {
-                match self.session.build_help(&presence, &actor_id) {
-                    Ok(commands) => HostPayload::Help { commands },
-                    Err(code) => HostPayload::Refused(code.into()),
-                }
-            }
-            "map" if try_parse_args::<NoArgs>(&args).is_some() => {
-                match self.session.build_map(&actor_id) {
-                    Ok(places) => HostPayload::Map { places },
-                    Err(code) => HostPayload::Refused(code.into()),
-                }
-            }
-            "release" | "look" | "help" | "map" => HostPayload::Refused(Reason::Schema.into()),
-            _ => match try_parse_args::<VerbArgs>(&args) {
-                Some(verb_args) => {
-                    return self.handle_verb(conn_id, id, &actor_id, &command, verb_args.target)
-                }
-                None => HostPayload::Refused(Reason::Schema.into()),
-            },
-        };
-        self.reply(conn_id, id, payload);
-    }
-
-    fn say_as_player(
-        &mut self,
-        conn_id: ConnId,
-        id: Option<String>,
-        actor_id: &ActorId,
-        to: &Audience,
-        text: &str,
-    ) {
-        let presence = self.claims.build_presence();
-        match self.session.say_as_player(&presence, actor_id, to, text) {
-            Ok(speech) => self.notify_recipients(&speech, Some((conn_id, id))),
-            Err(refusal) => self.reply(conn_id, id, HostPayload::Refused(refusal)),
-        }
-    }
-
-    /// With the GM claim held, even while its connection is gone, a verb waits for `commit`, and
-    /// the GM hears it queued. Without one it commits its own round, and a busy PC's verb
-    /// commits the rounds its action still needs. Either way the reply follows what the verb
-    /// wrote.
-    fn handle_verb(
-        &mut self,
-        conn_id: ConnId,
-        id: Option<String>,
-        actor_id: &ActorId,
-        verb_id: &str,
-        target: Option<String>,
-    ) {
-        let is_gm_claimed = self.claims.gm_claim.is_some();
-        let presence = self.claims.build_presence();
-        let target = target.filter(|target| !target.is_empty());
-        let reply =
-            match self
-                .session
-                .queue_player_verb(&presence, actor_id, verb_id, target.as_deref())
-            {
-                Ok((queued, target)) => HostPayload::Queued {
-                    intent: queued.id,
-                    actor_id: queued.actor_id,
-                    verb_id: queued.verb_id,
-                    target,
-                },
-                Err(refused) if !is_gm_claimed && refused.code == Reason::Busy => {
-                    HostPayload::Refused(message_payload::build_refusal(&refused))
-                }
-                Err(refused) => {
-                    return self.reply(
-                        conn_id,
-                        id,
-                        HostPayload::Refused(message_payload::build_refusal(&refused)),
-                    );
-                }
-            };
-        if is_gm_claimed {
-            let seq = self.next_seq();
-            self.send_to_pc(actor_id, dispatch::stamp_message(seq, id, reply.clone()));
-            return self.send_to_gm(dispatch::stamp_message(seq, None, reply));
-        }
-        match commit_then_fast_forward(&mut self.session, &presence) {
-            Ok(outputs) => {
-                self.reply(conn_id, id, reply);
-                self.notify_after_rounds(&outputs);
-            }
-            Err(code) => {
-                if let HostPayload::Queued { intent, .. } = &reply {
-                    self.session.dequeue_intent(intent);
-                }
-                self.reply(conn_id, id, HostPayload::Refused(code.into()));
-            }
         }
     }
 
@@ -473,7 +289,7 @@ impl Host {
         }
         let presence = self.claims.build_presence();
         let reply = gm::run(&mut self.session, &presence, &payload.kind, &payload.args)
-            .unwrap_or_else(Reply::refused);
+            .unwrap_or_else(Reply::new_refusal);
         self.notify_after_rounds(&reply.outputs);
         match &reply.speech {
             Some(speech) => self.notify_recipients(speech, Some((conn_id, id))),
@@ -615,7 +431,7 @@ impl Host {
 
 /// A command's arguments, or `None` when they do not fit its type.
 fn try_parse_args<T: serde::de::DeserializeOwned>(args: &Map<String, Value>) -> Option<T> {
-    parse_args(Some(args)).ok()
+    parse_args(args).ok()
 }
 
 fn perceive_view(

@@ -1,11 +1,10 @@
-//! Readable text for player messages, and the pieces the GM text and the window share.
+//! Readable text for player messages, and the pieces the game window reuses.
 
 use crate::protocol::{
     self, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload, ItemStack,
     MeterView, NoteView, Outcome, PlaceSummary, Speaker, Speech,
 };
 
-pub mod gm;
 pub(crate) mod pc_picker;
 
 /// Readable text for one player payload. Empty means print nothing.
@@ -44,7 +43,8 @@ fn render_speech(speech: &Speech) -> String {
 pub(crate) fn render_speaker_label(speech: &Speech) -> &str {
     match &speech.from {
         Speaker::Player(_) => "You",
-        Speaker::Gm | Speaker::Npc(_) => render_speaker_name(speech),
+        Speaker::Gm => "GM",
+        Speaker::Npc(_) => &speech.from_name,
     }
 }
 
@@ -134,7 +134,7 @@ impl Renderer {
     }
 }
 
-pub fn render_view(view: &protocol::ActorView) -> String {
+fn render_view(view: &protocol::ActorView) -> String {
     let protocol::ActorView {
         viewer_id,
         position,
@@ -196,7 +196,7 @@ fn render_meter_section(title: &str, meters: &[MeterView]) -> Option<String> {
 }
 
 /// One command per line: `look`, `ask Briar`, or `strike <actor>: Briar, Aldric`.
-pub fn render_help(commands: &[CommandView]) -> String {
+pub(crate) fn render_help(commands: &[CommandView]) -> String {
     let lines: Vec<String> = commands.iter().map(render_command).collect();
     lines.join("\n")
 }
@@ -310,7 +310,7 @@ fn is_actor(entity_id: &str) -> bool {
 }
 
 /// Each place, then its exits indented under it.
-pub fn render_map(places: &[PlaceSummary]) -> String {
+pub(crate) fn render_map(places: &[PlaceSummary]) -> String {
     let mut lines = Vec::new();
     for place in places {
         lines.push(place.name.clone());
@@ -394,14 +394,6 @@ pub(crate) fn humanize(id: &str) -> String {
     titled.push(first.to_ascii_uppercase());
     titled.push_str(chars.as_str());
     titled
-}
-
-/// The name speech shows for who spoke: `GM`, or the speaking actor's name.
-fn render_speaker_name(speech: &Speech) -> &str {
-    match speech.from {
-        Speaker::Gm => "GM",
-        Speaker::Player(_) | Speaker::Npc(_) => &speech.from_name,
-    }
 }
 
 /// What a refusal prints on stderr: the code in raw mode, the sentence in text mode.

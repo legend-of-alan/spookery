@@ -1,7 +1,5 @@
 Feature: The AI GM plays through model failures
 
-  The nothing-listening outline also covers spook gm.
-
   Scenario: The AI GM with an extra argument is a usage error
     Given a docks session
     When the operator runs ai-gm with an extra argument
@@ -10,16 +8,11 @@ Feature: The AI GM plays through model failures
     And stdout is empty
     And nothing was dialed
 
-  Scenario Outline: spook <command> with nothing listening leaves the pack
+  Scenario: spook ai-gm with nothing listening leaves the pack
     Given a docks session
-    When the operator runs <command> with nothing listening
+    When the operator runs ai-gm with nothing listening
     Then the command exits 1
     And the pack bytes are unchanged
-
-    Examples:
-      | command |
-      | gm      |
-      | ai-gm   |
 
   Scenario Outline: A missing model setting does not dial
     Given a docks session
@@ -121,7 +114,7 @@ Feature: The AI GM plays through model failures
 
   Scenario: The AI GM reads that older messages it missed were dropped
     Given a docks session served in this process with the scripted AI GM behind a proxy that can drop, and a claimed PC
-    When the GM client's connection drops while the proxy holds new connections
+    When the AI GM's connection drops while the proxy holds new connections
     And rowan says 300 lines
-    And the proxy lets the GM client connect again
+    And the proxy lets the AI GM connect again
     Then the model's observation says older missed messages were dropped

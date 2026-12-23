@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use spookery_client_net::ws;
 use spookery_model::http_model::HttpModel;
-use spookery_protocol::{Addrs, HostPayload};
+use spookery_protocol::{GameAddr, HostPayload};
 use tokio::sync::{oneshot, Notify};
 use tokio::task::JoinSet;
 use tracing::Instrument;
@@ -126,15 +126,15 @@ async fn run_hosted(
     let lock = spookery_engine::lock::take(pack_dir).map_err(|err| err.to_string())?;
     let session =
         spookery_engine::startup::resume(pack_dir, lock).map_err(|err| err.to_string())?;
-    let (addrs_reader, addrs_writer) = io::pipe().map_err(|err| err.to_string())?;
+    let (out_reader, out_writer) = io::pipe().map_err(|err| err.to_string())?;
     let mut config = spookery_host::Config::new(SocketAddr::from(([127, 0, 0, 1], 0)));
-    config.out = Box::new(addrs_writer);
+    config.out = Box::new(out_writer);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
     let host = tokio::spawn(spookery_host::serve(session, config, async {
         let _ = stop_rx.await;
     }));
     let trial = async {
-        let game_addr = read_game_addr(addrs_reader).await?;
+        let game_addr = read_game_addr(out_reader).await?;
         run_gm_turns(case, game_addr, http_model, timeout).await
     }
     .await;
@@ -160,8 +160,8 @@ async fn read_game_addr(reader: io::PipeReader) -> Result<SocketAddr, String> {
     let line = (line_rx.await)
         .map_err(|_| not_listening())?
         .map_err(|err| err.to_string())?;
-    let addrs: Addrs = serde_json::from_str(&line).map_err(|_| not_listening())?;
-    addrs.game.parse().map_err(|_| not_listening())
+    let game_addr: GameAddr = serde_json::from_str(&line).map_err(|_| not_listening())?;
+    game_addr.game.parse().map_err(|_| not_listening())
 }
 
 /// Connects the agent as the GM on `game_addr`, sends the players' lines once it listens, and

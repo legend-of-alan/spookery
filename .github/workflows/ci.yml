@@ -101,17 +101,18 @@ jobs:
           spookery-engine spookery-protocol normal - -
           spookery-host spookery-engine dev - testing
           spookery-host spookery-engine normal - -
-          spookery-host spookery-protocol normal - schema
+          spookery-host spookery-protocol normal - -
           spookery-model spookery-agent normal - -
           spookery-model spookery-protocol dev - -
           spookery-protocol feature schema dep:schemars
+          spookery-protocol spookery-protocol dev - schema
           EOF
           cargo tree -e normal -p spookery-engine --locked | (! grep -E 'tracing-subscriber|opentelemetry')
-          cargo tree -e normal -p spookery-client-net --locked | (! grep -E 'spookery-engine|spookery-host|spookery-agent|reqwest|ratatui|rmcp|tracing-subscriber|opentelemetry')
-          cargo tree -e normal -p spookery-client-ui --locked | (! grep -E 'spookery-agent|reqwest|rmcp|tracing-subscriber|opentelemetry')
-          cargo tree -e normal -p spookery-model --locked | (! grep -E 'spookery-engine|spookery-host|spookery-client-net|spookery-client-ui|ratatui|tungstenite|rmcp|tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-client-net --locked | (! grep -E 'spookery-engine|spookery-host|spookery-agent|reqwest|ratatui|tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-client-ui --locked | (! grep -E 'spookery-agent|reqwest|tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-model --locked | (! grep -E 'spookery-engine|spookery-host|spookery-client-net|spookery-client-ui|ratatui|tungstenite|tracing-subscriber|opentelemetry')
           cargo tree -e normal -p spookery-client-ui --locked --depth 1 | (! grep -E 'tokio-tungstenite')
-          cargo tree -e normal -p spookery-agent --locked | (! grep -E 'reqwest|rmcp|socket2|mio|tokio-macros|tracing-subscriber|opentelemetry')
+          cargo tree -e normal -p spookery-agent --locked | (! grep -E 'reqwest|socket2|mio|tokio-macros|tracing-subscriber|opentelemetry')
           # The agent awaits its adapters on the caller's runtime: it never builds, enters or blocks on one.
           (! grep -rnE 'tokio::runtime|Handle::current|block_on|spawn_blocking' crates/agent --include='*.rs')
           # Naming rule 8: in each Rust file this change touches, no type, trait or function name starts
@@ -145,8 +146,8 @@ jobs:
           done
           cargo tree -e normal -p spookery-host --locked | (! grep -E 'reqwest|tracing-subscriber|opentelemetry')
           cargo tree -e normal -p spookery-agent-eval --locked | (! grep -E 'tracing-subscriber|opentelemetry')
-          # Only the `spook play` and `spook gm` terminals and the engine bench print. Library code hands output to a writer.
-          (! grep -rnE '\b(e?print(ln)?!|io::std(out|err)\(\))' crates/{engine,protocol,agent,agent-eval,host,client-net,client-ui,model} --include='*.rs' | grep -vE '^crates/(client-ui/(terminal|gm)\.rs|engine/benches/[^:]*):')
+          # Only the `spook play` terminal and the engine bench print. Library code hands output to a writer.
+          (! grep -rnE '\b(e?print(ln)?!|io::std(out|err)\(\))' crates/{engine,protocol,agent,agent-eval,host,client-net,client-ui,model} --include='*.rs' | grep -vE '^crates/(client-ui/terminal\.rs|engine/benches/[^:]*):')
           # Rust source has no plain comments: only ///, //! and the rule-8 marker on an item's line or
           # the next one (docs/STYLE-GUIDE.md No plain comments).
           git ls-files -z '*.rs' | xargs -0 awk -v item_re="$item_re" 'FNR == 1 { on_item = 0 } { after_item = on_item; on_item = $0 ~ item_re }
