@@ -1,87 +1,31 @@
-//! One GM turn and the graph that runs it: `model_call` for tool calls, `tool_result` for
-//! each one, and `turn_end`. The graph owns every transition inside a turn; its context
-//! holds only what the edges read.
+//! One GM turn: it handles one turn cause, may span several model calls, and is not a Spookery
+//! round.
 
-use std::sync::Arc;
+use std::future::Future;
+use std::time::Duration;
 
-use graph_flow::{Graph, GraphBuilder, Session};
 use tracing::Instrument;
 
 use crate::model;
 use crate::observation;
-use crate::task;
-use crate::{Agent, Connection, Model, ToolCall};
+use crate::tool;
+use crate::{Agent, Connection, Error, Model, ToolCall};
 
 /// The most model calls one turn makes. It stops a model that never ends its turn.
-pub(crate) const MAX_MODEL_CALLS: usize = 20;
+const MAX_MODEL_CALLS: usize = 20;
 
-/// The graph's nodes.
-pub(crate) const MODEL_CALL: &str = "model_call";
-pub(crate) const TOOL_RESULT: &str = "tool_result";
-pub(crate) const TURN_END: &str = "turn_end";
+/// The longest one step of a turn may take: a model call, a tool call or the commit that ends
+/// the turn.
+const STEP_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// How many model calls this turn made.
-pub(crate) const MODEL_CALL_COUNT: &str = "model_call_count";
-/// Set when the model is done, its call failed or the turn reached `MAX_MODEL_CALLS`.
-pub(crate) const DONE: &str = "done";
-
-/// One GM turn: it handles one turn cause, may span several model calls, and is not a Spookery round.
-#[derive(Default)]
-pub(crate) struct Turn {
-    pub(crate) conversation: Vec<model::Message>,
-}
-
-impl Turn {
-    /// The first call of the model's last reply that has no tool result yet. Each call's
-    /// result follows its reply in order, so the results after the reply count the calls run.
-    pub(crate) fn next_call(&self) -> Option<ToolCall> {
-        self.conversation
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(i, message)| match message {
-                model::Message::Assistant { tool_calls } => {
-                    let results_after = self.conversation.len() - i - 1;
-                    Some(tool_calls.get(results_after).cloned())
-                }
-                _ => None,
-            })
-            .flatten()
-    }
-}
-
-fn is_done(context: &graph_flow::Context) -> bool {
-    context.get(DONE).unwrap_or_default()
-}
-
-/// Built once per `run`.
-pub(crate) fn build_graph<M: Model, Conn: Connection>(agent: &Arc<Agent<M, Conn>>) -> Graph {
-    GraphBuilder::new("gm_turn")
-        .add_task(Arc::new(task::ModelCall(Arc::clone(agent))))
-        .add_task(Arc::new(task::ToolResult(Arc::clone(agent))))
-        .add_task(Arc::new(task::TurnEnd(Arc::clone(agent))))
-        .add_conditional_edge(MODEL_CALL, is_done, TURN_END, TOOL_RESULT)
-        .add_conditional_edge(
-            TOOL_RESULT,
-            {
-                let agent = Arc::clone(agent);
-                move |_: &graph_flow::Context| agent.turn().next_call().is_some()
-            },
-            TOOL_RESULT,
-            MODEL_CALL,
-        )
-        .build()
-        .expect("turn graph")
-}
-
-/// Runs `turn`, which `cause` started, through `graph` to its end, inside a `gm_turn` span
-/// that holds the turn's model calls and records their count, even for a turn that fails.
+/// Runs one turn to its end. `cause` started it, and `conversation` holds its opening messages.
+/// The `gm_turn` span around it holds the turn's model calls and records their count, even for a
+/// turn that fails.
 pub(crate) async fn run<M: Model, Conn: Connection>(
-    graph: &Graph,
     agent: &Agent<M, Conn>,
-    turn: Turn,
+    conversation: Vec<model::Message>,
     cause: observation::TurnCause,
-) -> graph_flow::Result<()> {
+) -> Result<(), Error> {
     let span = tracing::info_span!(
         "gm_turn",
         spookery.role = "gm",
@@ -91,10 +35,8 @@ pub(crate) async fn run<M: Model, Conn: Connection>(
     );
     async {
         let start = std::time::Instant::now();
-        *agent.turn() = turn;
-        let mut session = Session::new_from_task(String::new(), MODEL_CALL);
-        let result = graph.execute_session(&mut session).await;
-        let model_call_count: usize = session.context.get(MODEL_CALL_COUNT).unwrap_or_default();
+        let mut model_call_count = 0;
+        let result = run_steps(agent, conversation, &mut model_call_count).await;
         span.record("spookery.model_call_count", model_call_count);
         result?;
         tracing::info!(elapsed_ms = start.elapsed().as_millis(), "GM turn ended");
@@ -102,4 +44,76 @@ pub(crate) async fn run<M: Model, Conn: Connection>(
     }
     .instrument(span.clone())
     .await
+}
+
+/// Calls the model and answers each of its tool calls in order until it is done. Then, unless
+/// the turn already committed, commits if the round waits for no one.
+async fn run_steps<M: Model, Conn: Connection>(
+    agent: &Agent<M, Conn>,
+    mut conversation: Vec<model::Message>,
+    model_call_count: &mut usize,
+) -> Result<(), Error> {
+    loop {
+        let tool_calls = request_tool_calls(agent, &conversation, model_call_count).await?;
+        if tool_calls.is_empty() {
+            break;
+        }
+        conversation.push(model::Message::Assistant {
+            tool_calls: tool_calls.clone(),
+        });
+        for tool_call in tool_calls {
+            let content = run_with_timeout(agent, tool::handle(agent, &tool_call)).await?;
+            conversation.push(model::Message::Tool {
+                tool_call_id: tool_call.id,
+                content,
+            });
+        }
+    }
+    let is_committed = agent.state().is_committed_this_turn;
+    if !is_committed {
+        run_with_timeout(agent, agent.commit_if_ready()).await?;
+    }
+    Ok(())
+}
+
+/// The model's next tool calls, or an empty list when it is done, its call failed or the turn
+/// reached `MAX_MODEL_CALLS`. The last two are reported.
+async fn request_tool_calls<M: Model, Conn: Connection>(
+    agent: &Agent<M, Conn>,
+    conversation: &[model::Message],
+    model_call_count: &mut usize,
+) -> Result<Vec<ToolCall>, Error> {
+    if *model_call_count >= MAX_MODEL_CALLS {
+        (agent.report)(&format!(
+            "model call limit: the GM turn stopped after {MAX_MODEL_CALLS} model calls"
+        ));
+        return Ok(Vec::new());
+    }
+    *model_call_count += 1;
+    let model_call = async { Ok(agent.model.request_tool_calls(conversation).await) };
+    Ok(run_with_timeout(agent, model_call)
+        .await?
+        .unwrap_or_else(|err| {
+            (agent.report)(&err.to_string());
+            Vec::new()
+        }))
+}
+
+/// Runs `step` for at most `STEP_TIMEOUT`. A step that runs out of time fails with
+/// `Error::Unanswered` when a command is in flight, and otherwise with `Error::ModelTimedOut`,
+/// since only a model call sends no command.
+async fn run_with_timeout<M: Model, Conn: Connection, T>(
+    agent: &Agent<M, Conn>,
+    step: impl Future<Output = Result<T, Error>>,
+) -> Result<T, Error> {
+    match tokio::time::timeout(STEP_TIMEOUT, step).await {
+        Ok(result) => result,
+        Err(_) => Err(match agent.command_id_in_flight().take() {
+            Some(command_id) => {
+                tracing::debug!(command_id, "the reply did not come in time");
+                Error::Unanswered { command_id }
+            }
+            None => Error::ModelTimedOut,
+        }),
+    }
 }

@@ -1,6 +1,6 @@
 //! The AI GM's turn loop against a real host: perceive first, carry the pack's gm_brief,
 //! recover from a refusal, queue several NPCs, stop at the model call limit, outwait the
-//! graph's task timeout, and read each commit once.
+//! GM turn's step timeout, and read each commit once.
 
 use spookery_engine::{component, entity};
 use std::path::Path;
@@ -17,8 +17,8 @@ use crate::World;
 use super::host::{self, wait};
 use super::scripted_gm::{read_tool_results, start_ai_gm};
 
-/// graph-flow's default task timeout, which the turn graph keeps.
-const GRAPH_TASK_TIMEOUT: Duration = Duration::from_secs(300);
+/// The longest the agent lets one step of a GM turn take.
+const STEP_TIMEOUT: Duration = Duration::from_secs(300);
 
 const END_TURN: (&str, &str) = ("end_turn", "{}");
 const QUEUE_MIRA_WAIT: (&str, &str) = ("queue", r#"{"actor":"mira","verb":"wait"}"#);
@@ -277,11 +277,10 @@ async fn the_gms_turn_runs(world: &mut World) {
     host::wait_rounds_to_view(world, world.player_text_offset).await;
 }
 
-#[when(expr = "the session stays quiet for longer than the graph's task timeout")]
+#[when(expr = "the session stays quiet for longer than the GM turn's step timeout")]
 async fn the_session_stays_quiet(world: &mut World) {
     let gm = world.ai_gm.as_ref().expect("the AI GM runs");
-    gm.advance(GRAPH_TASK_TIMEOUT + Duration::from_secs(1))
-        .await;
+    gm.advance(STEP_TIMEOUT + Duration::from_secs(1)).await;
 }
 
 /// The tool results the model's last call carried, in order, each beside its tool's id.

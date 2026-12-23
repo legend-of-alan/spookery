@@ -1,4 +1,4 @@
-//! The Spookery AI GM. `run` connects as the GM and runs each turn through a graph that
+//! The Spookery AI GM. `run` connects as the GM and runs each turn as a loop that
 //! awaits two adapters the client implements: a `Model` and a `Connection`. It reads the
 //! host's one ordered stream and decides from everything up to the last `seq` it read.
 
@@ -6,15 +6,13 @@ pub mod connection;
 mod context;
 pub mod model;
 mod observation;
-mod task;
 pub mod tool;
 mod turn;
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 
-use graph_flow::GraphError;
 use serde_json::{json, Value};
 use spookery_protocol as protocol;
 
@@ -23,7 +21,6 @@ use crate::context::ClientState;
 pub use crate::model::{CompletionError, Model, ToolCall};
 use crate::protocol::{ClientMessage, CommitArgs, HostPayload, Refusal};
 pub use crate::tool::TOOLS;
-use crate::turn::Turn;
 
 /// Why `run` stopped before the host closed the connection. Display is the line the client prints.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,10 +31,10 @@ pub enum Error {
     Unexpected,
     /// The connection could not be opened, or failed between turns.
     Connection(connection::Error),
-    /// `command` was sent and its reply never read, so the host may have applied it.
-    Unanswered { command: String },
-    /// The turn graph stopped with no command in flight.
-    Graph(String),
+    /// No reply to the command `command_id` was read, so the host may have applied it.
+    Unanswered { command_id: String },
+    /// The model did not answer in time.
+    ModelTimedOut,
 }
 
 impl fmt::Display for Error {
@@ -48,11 +45,11 @@ impl fmt::Display for Error {
             }
             Error::Unexpected => f.write_str("unexpected status reply"),
             Error::Connection(err) => err.fmt(f),
-            Error::Unanswered { command } => write!(
+            Error::Unanswered { command_id } => write!(
                 f,
-                "no reply was read to {command}, so the host may have applied it; restart spook ai-gm to read the host's state again"
+                "no reply was read to {command_id}, so the host may have applied it; restart spook ai-gm to read the host's state again"
             ),
-            Error::Graph(detail) => write!(f, "the GM turn stopped: {detail}"),
+            Error::ModelTimedOut => f.write_str("the GM turn stopped: the model call timed out"),
         }
     }
 }
@@ -66,27 +63,25 @@ pub async fn run<M: Model, Conn: Connection>(
     connection: Conn,
     report: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<(), Error> {
-    let agent = Arc::new(Agent {
+    let agent = Agent {
         model,
         connection,
         report: Box::new(report),
         state: Mutex::default(),
-        turn: Mutex::default(),
-        last_id: AtomicU64::new(0),
-        in_flight: Mutex::new(None),
-        closed: AtomicBool::new(false),
-    });
-    let graph = turn::build_graph(&agent);
+        last_message_number: AtomicU64::new(0),
+        command_id_in_flight: Mutex::new(None),
+        is_closed: AtomicBool::new(false),
+    };
     match agent.send_command("status", json!({})).await {
         Ok(HostPayload::Status(status)) => agent.state().init(*status),
         Ok(HostPayload::Refused(refusal)) => return Err(Error::Refused(refusal)),
         Ok(_) => return Err(Error::Unexpected),
-        Err(err) => return agent.end_run(err),
+        Err(err) => return agent.ignore_err_if_closed(err),
     }
     let has_queued_verbs = !agent.state().queued_verbs.is_empty();
     if !has_queued_verbs {
         if let Err(err) = agent.commit_if_ready().await {
-            return agent.end_run(err);
+            return agent.ignore_err_if_closed(err);
         }
     }
     (agent.report)("listening");
@@ -94,12 +89,12 @@ pub async fn run<M: Model, Conn: Connection>(
         let is_turn_due = agent.state().is_turn_due();
         if is_turn_due {
             if let Err(err) = agent.send_command("status", json!({})).await {
-                return agent.end_run(err);
+                return agent.ignore_err_if_closed(err);
             }
             let turn = agent.state().start_turn();
-            if let Some((cause, turn)) = turn {
-                if let Err(err) = turn::run(&graph, &agent, turn, cause).await {
-                    return agent.end_run(err);
+            if let Some((cause, conversation)) = turn {
+                if let Err(err) = turn::run(&agent, conversation, cause).await {
+                    return agent.ignore_err_if_closed(err);
                 }
             }
             continue;
@@ -112,26 +107,25 @@ pub async fn run<M: Model, Conn: Connection>(
         agent.state().record_message(&message);
         if matches!(message.payload, HostPayload::Presence { .. }) {
             if let Err(err) = agent.commit_if_ready().await {
-                return agent.end_run(err);
+                return agent.ignore_err_if_closed(err);
             }
         }
     }
 }
 
-/// The AI GM on one connection: the adapters, the client state read so far, the turn being
-/// run, and the command in flight. `run` and the turn graph's tasks hold it in an `Arc`.
+/// The AI GM on one connection: the adapters, the client state read so far, and the
+/// command in flight.
 struct Agent<M, Conn> {
     model: M,
     connection: Conn,
     report: Box<dyn Fn(&str) + Send + Sync>,
     state: Mutex<ClientState>,
-    turn: Mutex<Turn>,
     /// The number in the last message id.
-    last_id: AtomicU64,
-    /// The command sent whose reply has not been read.
-    in_flight: Mutex<Option<String>>,
+    last_message_number: AtomicU64,
+    /// The id of the command sent whose reply has not been read.
+    command_id_in_flight: Mutex<Option<String>>,
     /// Set once the host closed the connection.
-    closed: AtomicBool,
+    is_closed: AtomicBool,
 }
 
 impl<M: Model, Conn: Connection> Agent<M, Conn> {
@@ -139,44 +133,49 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
         self.state.lock().expect("client state")
     }
 
-    fn turn(&self) -> MutexGuard<'_, Turn> {
-        self.turn.lock().expect("turn")
+    fn command_id_in_flight(&self) -> MutexGuard<'_, Option<String>> {
+        self.command_id_in_flight.lock().expect("in flight")
     }
 
-    /// Sends `command` with `args`, a JSON object, and reads until its reply. Every message on
-    /// the way, the reply included, goes to the client state. A reply that can't be read is
-    /// an error, and `end_run` says why.
-    async fn send_command(&self, command: &str, args: Value) -> graph_flow::Result<HostPayload> {
-        let id = format!("a{}", self.last_id.fetch_add(1, Ordering::Relaxed) + 1);
-        let lost = || GraphError::TaskExecutionFailed(String::new());
-        *self.in_flight.lock().expect("in flight") = Some(command.to_string());
-        let message = ClientMessage::new(&id, command, args);
+    /// Sends the command `command_id` with `args`, a JSON object, and reads until its reply. Every
+    /// message on the way, the reply included, goes to the client state. A command that can't be
+    /// sent, or whose reply can't be read, is `Error::Unanswered`.
+    async fn send_command(&self, command_id: &str, args: Value) -> Result<HostPayload, Error> {
+        let id = format!(
+            "a{}",
+            self.last_message_number.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        let build_unanswered = || Error::Unanswered {
+            command_id: command_id.to_string(),
+        };
+        *self.command_id_in_flight() = Some(command_id.to_string());
+        let message = ClientMessage::new(&id, command_id, args);
         self.connection.send(message).await.map_err(|error| {
-            tracing::debug!(command_id = command, %error, "the command could not be sent");
-            lost()
+            tracing::debug!(command_id, %error, "the command could not be sent");
+            build_unanswered()
         })?;
         loop {
             let message = match self.connection.recv().await {
                 Some(Ok(message)) => message,
                 Some(Err(error)) => {
-                    tracing::debug!(command_id = command, %error, "the reply could not be read");
-                    return Err(lost());
+                    tracing::debug!(command_id, %error, "the reply could not be read");
+                    return Err(build_unanswered());
                 }
                 None => {
-                    self.closed.store(true, Ordering::Relaxed);
-                    return Err(lost());
+                    self.is_closed.store(true, Ordering::Relaxed);
+                    return Err(build_unanswered());
                 }
             };
             self.state().record_message(&message);
             if message.reply_to.as_deref() == Some(id.as_str()) {
-                self.in_flight.lock().expect("in flight").take();
+                self.command_id_in_flight().take();
                 return Ok(message.payload);
             }
         }
     }
 
     /// Commits whatever is queued with its round, an empty queue included: the host's reply.
-    async fn commit(&self) -> graph_flow::Result<HostPayload> {
+    async fn commit(&self) -> Result<HostPayload, Error> {
         let args = json!(CommitArgs {
             include_round: true,
             session_id: None
@@ -184,11 +183,11 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
         self.send_command("commit", args).await
     }
 
-    /// Commits once the round waits for no one: while a PC is present, reads `status`, and when
+    /// Commits if the round waits for no one: while a PC is present, reads `status`, and when
     /// its `waiting_on` is empty commits. A commit that moved the world time adds the commit turn
     /// cause, so the model narrates it. With no PC present nothing commits, and the world waits
     /// for a player.
-    async fn commit_if_ready(&self) -> graph_flow::Result<()> {
+    async fn commit_if_ready(&self) -> Result<(), Error> {
         if self.state().actors_present.is_empty() {
             return Ok(());
         }
@@ -205,22 +204,20 @@ impl<M: Model, Conn: Connection> Agent<M, Conn> {
         Ok(())
     }
 
-    /// How `run` ends once the connection or the graph stopped with `detail`: quietly when
-    /// the host closed the connection, and otherwise naming the command in flight.
-    fn end_run(&self, detail: impl fmt::Display) -> Result<(), Error> {
-        if self.closed.load(Ordering::Relaxed) {
+    /// How `run` ends once a command or a turn failed with `err`: quietly when the host closed
+    /// the connection.
+    fn ignore_err_if_closed(&self, err: Error) -> Result<(), Error> {
+        if self.is_closed.load(Ordering::Relaxed) {
             return Ok(());
         }
-        Err(match self.in_flight.lock().expect("in flight").take() {
-            Some(command) => Error::Unanswered { command },
-            None => Error::Graph(detail.to_string()),
-        })
+        Err(err)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
+    use std::sync::Arc;
 
     use super::*;
     use crate::protocol::HostMessage;
@@ -237,37 +234,39 @@ mod tests {
     const BROKEN: &str = "broken";
     /// Read as a read that never ends.
     const SILENT: &str = "silent";
+    /// Read as the host closing the connection.
+    const CLOSED: &str = "closed";
 
     const PERCEIVE: (&str, &str) = ("perceive", r#"{"scope":{"actor":"pc"}}"#);
     const SAY: (&str, &str) = ("say", r#"{"to":"session","text":"ok"}"#);
 
     /// What the scripted host sends for one command: `payloads`, the last of them the reply, and
-    /// then `then`, which arrive while the agent waits.
+    /// then `later_payloads`, which arrive while the agent waits.
     struct Answer {
-        command: &'static str,
+        command_id: &'static str,
         payloads: Vec<&'static str>,
-        then: Vec<&'static str>,
+        later_payloads: Vec<&'static str>,
     }
 
-    fn answer(command: &'static str, payloads: &[&'static str]) -> Answer {
+    fn build_answer(command_id: &'static str, payloads: &[&'static str]) -> Answer {
         Answer {
-            command,
+            command_id,
             payloads: payloads.to_vec(),
-            then: Vec::new(),
+            later_payloads: Vec::new(),
         }
     }
 
     /// The agent's first status, then a player's speech that starts a turn.
-    fn status_then_player_say() -> Answer {
+    fn build_status_then_player_say() -> Answer {
         Answer {
-            then: vec![PLAYER_SAY],
-            ..answer("status", &[STATUS])
+            later_payloads: vec![PLAYER_SAY],
+            ..build_answer("status", &[STATUS])
         }
     }
 
     /// A status whose `waiting_on` names the PC, so the round waits and no commit follows it.
-    fn answer_waiting_status() -> Answer {
-        answer("status", &[STATUS])
+    fn build_waiting_status() -> Answer {
+        build_answer("status", &[STATUS])
     }
 
     /// A host that answers each command in the order scripted, and closes once nothing is
@@ -276,7 +275,7 @@ mod tests {
     struct ScriptedConnection {
         answers: Mutex<VecDeque<Answer>>,
         inbox: Mutex<VecDeque<HostMessage>>,
-        commands: Mutex<Vec<String>>,
+        command_ids: Mutex<Vec<String>>,
         seq: AtomicU64,
     }
 
@@ -290,7 +289,7 @@ mod tests {
 
         fn push(&self, payload: &str, reply_to: Option<&str>) {
             let payload = match payload {
-                BROKEN | SILENT => json!({"kind": "text", "text": payload}),
+                BROKEN | SILENT | CLOSED => json!({"kind": "text", "text": payload}),
                 payload => serde_json::from_str(payload).unwrap(),
             };
             self.inbox.lock().unwrap().push_back(HostMessage {
@@ -301,11 +300,11 @@ mod tests {
             });
         }
 
-        /// The commands sent, but the `status` reads the agent makes on its own.
-        fn commands(&self) -> Vec<String> {
-            let commands = self.commands.lock().unwrap();
-            (commands.iter())
-                .filter(|command| *command != "status")
+        /// The ids of the commands sent, but the `status` reads the agent makes on its own.
+        fn list_command_ids(&self) -> Vec<String> {
+            let command_ids = self.command_ids.lock().unwrap();
+            (command_ids.iter())
+                .filter(|command_id| *command_id != "status")
                 .cloned()
                 .collect()
         }
@@ -316,7 +315,7 @@ mod tests {
             let answer = self.answers.lock().unwrap().pop_front();
             let answer = answer.unwrap_or_else(|| panic!("unscripted {:?}", message.payload));
             assert_eq!(
-                message.payload.kind, answer.command,
+                message.payload.kind, answer.command_id,
                 "{:?}",
                 message.payload
             );
@@ -325,10 +324,10 @@ mod tests {
                 self.push(payload, None);
             }
             self.push(reply, message.id.as_deref());
-            for payload in &answer.then {
+            for payload in &answer.later_payloads {
                 self.push(payload, None);
             }
-            self.commands.lock().unwrap().push(message.payload.kind);
+            self.command_ids.lock().unwrap().push(message.payload.kind);
             Ok(())
         }
 
@@ -339,6 +338,7 @@ mod tests {
                     Some(Err(connection::Error("reset".to_string())))
                 }
                 HostPayload::Text { text } if text == SILENT => std::future::pending().await,
+                HostPayload::Text { text } if text == CLOSED => None,
                 _ => Some(Ok(message)),
             }
         }
@@ -372,7 +372,7 @@ mod tests {
         ) -> Result<Vec<ToolCall>, CompletionError> {
             self.calls.lock().unwrap().push(messages.to_vec());
             let reply = self.replies.lock().unwrap().pop_front().unwrap_or_default();
-            let calls = reply
+            let tool_calls = reply
                 .iter()
                 .enumerate()
                 .map(|(index, (tool_id, arguments))| ToolCall {
@@ -381,7 +381,7 @@ mod tests {
                     arguments: arguments.to_string(),
                 })
                 .collect();
-            Ok(calls)
+            Ok(tool_calls)
         }
     }
 
@@ -394,11 +394,11 @@ mod tests {
             ("end_turn", "{}"),
         ]]);
         let connection = ScriptedConnection::new(vec![
-            status_then_player_say(),
-            answer_waiting_status(),
-            answer_waiting_status(),
-            answer("perceive", &[VIEW]),
-            answer("commit", &[COMMITTED]),
+            build_status_then_player_say(),
+            build_waiting_status(),
+            build_waiting_status(),
+            build_answer("perceive", &[VIEW]),
+            build_answer("commit", &[COMMITTED]),
         ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
@@ -423,42 +423,79 @@ mod tests {
         assert_eq!([results[1].1, results[2].1], [refused, refused]);
         let committed = r#"{"kind":"committed","changed_keys":[],"rolls":[]}"#;
         assert_eq!(results[3].1, committed);
-        assert_eq!(connection.commands(), ["perceive", "commit"]);
+        assert_eq!(connection.list_command_ids(), ["perceive", "commit"]);
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_round_the_agent_did_not_commit_drops_the_queued_verb_cause() {
         let model = ScriptedModel::new(vec![vec![SAY]]);
         let connection = ScriptedConnection::new(vec![
-            status_then_player_say(),
-            answer_waiting_status(),
-            answer_waiting_status(),
-            answer("say", &[QUEUED, ROUND, GM_SAY]),
-            answer_waiting_status(),
+            build_status_then_player_say(),
+            build_waiting_status(),
+            build_waiting_status(),
+            build_answer("say", &[QUEUED, ROUND, GM_SAY]),
+            build_waiting_status(),
         ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
             Ok(())
         );
         assert_eq!(model.calls().len(), 2);
-        assert_eq!(connection.commands(), ["say"]);
+        assert_eq!(connection.list_command_ids(), ["say"]);
     }
 
-    /// A read that fails, and a read the graph's task timeout cuts off.
+    /// A read that fails, and a read the turn's step timeout cuts off.
     #[tokio::test(start_paused = true)]
     async fn a_lost_reply_stops_the_agent_naming_the_command() {
         for lost in [BROKEN, SILENT] {
             let model = ScriptedModel::new(vec![vec![PERCEIVE, SAY]]);
             let connection = ScriptedConnection::new(vec![
-                status_then_player_say(),
-                answer_waiting_status(),
-                answer_waiting_status(),
-                answer("perceive", &[lost, VIEW]),
+                build_status_then_player_say(),
+                build_waiting_status(),
+                build_waiting_status(),
+                build_answer("perceive", &[lost, VIEW]),
             ]);
-            let command = "perceive".to_string();
+            let command_id = "perceive".to_string();
             let result = run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await;
-            assert_eq!(result, Err(Error::Unanswered { command }), "{lost}");
-            assert_eq!(connection.commands(), ["perceive"], "{lost}");
+            assert_eq!(result, Err(Error::Unanswered { command_id }), "{lost}");
+            assert_eq!(connection.list_command_ids(), ["perceive"], "{lost}");
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_host_that_closes_before_its_reply_stops_the_agent_without_an_error() {
+        let model = ScriptedModel::new(vec![vec![PERCEIVE]]);
+        let connection = ScriptedConnection::new(vec![
+            build_status_then_player_say(),
+            build_waiting_status(),
+            build_waiting_status(),
+            build_answer("perceive", &[CLOSED, VIEW]),
+        ]);
+        assert_eq!(run(model, connection, |_| {}).await, Ok(()));
+    }
+
+    /// A model whose reply never comes.
+    struct SilentModel;
+
+    impl Model for SilentModel {
+        async fn request_tool_calls(
+            &self,
+            _messages: &[model::Message],
+        ) -> Result<Vec<ToolCall>, CompletionError> {
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_model_that_never_replies_stops_the_agent() {
+        let connection = ScriptedConnection::new(vec![
+            build_status_then_player_say(),
+            build_waiting_status(),
+            build_waiting_status(),
+        ]);
+        assert_eq!(
+            run(SilentModel, connection, |_| {}).await,
+            Err(Error::ModelTimedOut)
+        );
     }
 }

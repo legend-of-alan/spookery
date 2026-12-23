@@ -12,7 +12,7 @@ use crate::observation;
 use crate::protocol::{
     Audience, HostPayload, PackSummary, Reason, Refusal, Speaker, Speech, CLIENT_SCHEMA,
 };
-use crate::{Agent, Connection, Model, ToolCall};
+use crate::{Agent, Connection, Error, Model, ToolCall};
 
 /// The ids of the tools that each send the host command of the same id.
 const HOST_COMMAND_IDS: [&str; 3] = ["perceive", "say", "queue"];
@@ -68,10 +68,10 @@ pub fn build_function(tool_id: &str, description: &str, parameters: &Value) -> V
 
 /// Answers `tool_call`: the host's reply to the command it asks for, or the agent's own
 /// answer when no command goes out.
-pub(crate) async fn call<M: Model, Conn: Connection>(
+pub(crate) async fn handle<M: Model, Conn: Connection>(
     agent: &Agent<M, Conn>,
     tool_call: &ToolCall,
-) -> graph_flow::Result<String> {
+) -> Result<String, Error> {
     tracing::debug!(tool_id = %tool_call.tool_id, "tool call");
     let args = match tool_call.arguments.trim() {
         "" => Some(json!({})),
