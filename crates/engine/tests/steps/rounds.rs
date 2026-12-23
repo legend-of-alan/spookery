@@ -490,12 +490,12 @@ fn make_mira_ineligible(pack: &Path) {
     support::match_save_to_pack(pack);
 }
 
-/// A cast member nell the save does not list, and a rule that marks her or reads her vigor
-/// into Rowan.
+/// A cast member nell the save does not list, and a rule that marks her, leaves her a memory or
+/// reads her vigor into Rowan.
 #[given(
-    regex = r#"^the docks pack has a cast member nell the save does not list and a rule "([^"]+)" that (marks her|reads her vigor)$"#
+    regex = r#"^the docks pack has a cast member nell the save does not list and a rule "([^"]+)" that (marks her|leaves her a memory|reads her vigor)$"#
 )]
-fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect: String) {
+fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect_phrase: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
     support::commit_empty_round(&pack);
     fs::write(
@@ -503,8 +503,9 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
         "---\nschema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
     )
     .unwrap();
-    let effect = match effect.as_str() {
+    let effect_yaml = match effect_phrase.as_str() {
         "marks her" => "flag: { of: nell, id: marked, value: true }",
+        "leaves her a memory" => "memory: { to: nell, text: Rowan called. }",
         _ => "meter: { of: self, id: vigor, add: \"nell.vigor\" }",
     };
     support::append(
@@ -514,7 +515,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
   - id: {rule_id}
     when: {{ verb: {rule_id} }}
     do:
-      - {effect}
+      - {effect_yaml}
 "
         ),
     );

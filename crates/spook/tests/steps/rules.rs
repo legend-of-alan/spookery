@@ -930,6 +930,20 @@ fn briar_holds_ask_with_miras_note_not_due(world: &mut World) {
 }
 
 #[given(
+    expr = "briar's ask then leaves the memory {string} with its target and {string} with the actor who plays it"
+)]
+fn briars_ask_leaves_two_memories(world: &mut World, target_text: String, self_text: String) {
+    let pack = host::find_pack(world);
+    let effects = format!(
+        "      - memory: {{ to: target, text: {target_text} }}
+      - memory: {{ to: self, text: {self_text} }}
+"
+    );
+    insert_before_fence(&pack.join("cast/briar.md"), &effects);
+    match_save_to_pack(pack);
+}
+
+#[given(
     expr = "briar's cast file holds a verb \"ask\" that targets an actor, and the save puts briar in the lane"
 )]
 fn briar_holds_ask_in_the_lane(world: &mut World) {
