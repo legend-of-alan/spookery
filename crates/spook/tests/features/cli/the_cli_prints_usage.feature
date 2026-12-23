@@ -16,7 +16,6 @@ Feature: The CLI prints usage
       | command            |
       | run                |
       | play               |
-      | gm                 |
       | ai-gm              |
       | agent-eval         |
       | agent-eval run     |

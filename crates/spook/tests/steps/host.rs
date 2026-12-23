@@ -1,8 +1,8 @@
 #[path = "host/connection.rs"]
 mod connection;
 
-#[path = "host/gm.rs"]
-mod gm;
+#[path = "host/gm_connection.rs"]
+mod gm_connection;
 
 #[path = "host/journal.rs"]
 mod journal;
@@ -27,7 +27,7 @@ use crate::support;
 use crate::World;
 
 pub(crate) use connection::*;
-pub(crate) use gm::*;
+pub(crate) use gm_connection::*;
 pub(crate) use journal::*;
 pub(crate) use pc::*;
 pub(crate) use subprocess::*;

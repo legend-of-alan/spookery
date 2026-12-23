@@ -39,16 +39,3 @@ impl From<ws::Error> for Error {
         Error::Connection(err)
     }
 }
-
-/// Stdin lines, read on a plain thread so exit never waits for the next Enter.
-fn spawn_stdin_reader() -> tokio::sync::mpsc::UnboundedReceiver<String> {
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        for line in io::stdin().lines().map_while(Result::ok) {
-            if tx.send(line).is_err() {
-                return;
-            }
-        }
-    });
-    rx
-}

@@ -289,8 +289,7 @@ async fn listen_and_claim_both(world: &mut World, pack: &Path) {
 async fn queue_mira(world: &mut World, verb_id: &str) {
     let args = format!(r#"{{"actor":"mira","verb":"{verb_id}"}}"#);
     let text = host::send_gm_command(world, "queue", &args).await;
-    assert!(text.contains("\"id\""), "{text}");
-    assert!(!text.contains("UNKNOWN_ID"), "{text}");
+    assert_eq!(host::read_reply(&text)["kind"], "queued", "{text}");
 }
 
 fn insert_brace_habit(pack: &Path) {

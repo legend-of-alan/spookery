@@ -398,7 +398,7 @@ async fn a_round_commits(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let before = replay_world(&pack).round_index;
     let queued = host::send_gm_command(world, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
-    assert!(queued.contains("\"id\""), "{queued}");
+    assert_eq!(host::read_reply(&queued)["kind"], "queued", "{queued}");
     let committed = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
     assert_eq!(replay_world(&pack).round_index, before + 1, "{committed}");
 }
