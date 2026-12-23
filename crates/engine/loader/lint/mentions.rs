@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
-use crate::game::pack_defs::entity::{ActorId, PlaceId};
+use crate::game::pack_defs::entity::{ActorId, PathId, PlaceId};
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{
     ChangeWatch, EffectTemplate, MoveDestination, Rule, ShowAudience, TargetKind,
@@ -103,10 +103,14 @@ impl<'l> Mentions<'l> {
         self.entities.push(pack_defs::grammar::Object::Place(id));
     }
 
+    fn add_path_id(&mut self, id: PathId) {
+        self.entities.push(pack_defs::grammar::Object::Path(id));
+    }
+
     /// Where an `at` cond or a change watch says an actor is: a place id, or `path:<id>`.
     fn add_position(&mut self, position_text: &str) {
         match position_text.strip_prefix("path:") {
-            Some(path_id) => (self.entities).push(pack_defs::grammar::Object::Path(path_id.into())),
+            Some(path_id) => self.add_path_id(path_id.into()),
             None => self.add_place_id(position_text.into()),
         }
     }
@@ -171,8 +175,9 @@ impl Rule {
                     MoveDestination::Via(via) if via == "target" => {
                         mentions.add_target("move via:", &[TargetKind::Path]);
                     }
-                    MoveDestination::Via(path_id) => (mentions.entities)
-                        .push(pack_defs::grammar::Object::Path(path_id.as_str().into())),
+                    MoveDestination::Via(path_id) => {
+                        mentions.add_path_id(path_id.as_str().into());
+                    }
                     MoveDestination::Place(place_id) => {
                         mentions.add_place_id(place_id.as_str().into());
                     }
