@@ -47,7 +47,7 @@ async fn the_operator_traces_round(world: &mut World, round_index: u64) {
 
 /// Each journal line of the docks holds one round, so every line of a round carries its prefix.
 #[then(expr = "every trace line starts with its round, its state_rev and an event word")]
-fn every_trace_line_starts_with_its_prefix(world: &mut World) {
+fn every_line_starts_with_its_prefix(world: &mut World) {
     assert!(!world.stdout.is_empty());
     let mut state_revs = std::collections::BTreeMap::new();
     for line in world.stdout.lines() {
@@ -82,7 +82,7 @@ fn each_round_line_gives_its_recorded_time(world: &mut World) {
 }
 
 #[then(expr = "the trace has these lines, each after its round's prefix")]
-fn the_trace_has_these_lines(world: &mut World, step: &Step) {
+fn has_these_lines(world: &mut World, step: &Step) {
     let table = step.table.as_ref().expect("a table of lines");
     for row in table.rows.iter().skip(1) {
         let round_index: u64 = row[0].parse().unwrap();
@@ -99,7 +99,7 @@ fn the_trace_has_these_lines(world: &mut World, step: &Step) {
 }
 
 #[then(expr = "the trace shows the memory {string} left with {word}")]
-fn the_trace_shows_the_memory(world: &mut World, text: String, actor_id: String) {
+fn shows_the_memory(world: &mut World, text: String, actor_id: String) {
     let has_memory = world.stdout.lines().any(|line| {
         let Some((_, json)) = line.split_once(" {") else {
             return false;
@@ -116,7 +116,7 @@ fn the_trace_shows_the_memory(world: &mut World, text: String, actor_id: String)
 }
 
 #[then(expr = "the trace holds rounds {int} to {int}")]
-fn the_trace_holds_rounds(world: &mut World, first: u64, last: u64) {
+fn holds_rounds(world: &mut World, first: u64, last: u64) {
     let traced: BTreeSet<u64> = world
         .stdout
         .lines()
@@ -139,7 +139,7 @@ fn the_event_words_of_round_are(world: &mut World, round_index: u64, words: Stri
 }
 
 #[then(expr = "the trace prints no migrate")]
-fn the_trace_prints_no_migrate(world: &mut World) {
+fn prints_no_migrate(world: &mut World) {
     assert!(!world.stdout.contains(" pack_rev "), "{}", world.stdout);
 }
 
