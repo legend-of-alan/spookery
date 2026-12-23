@@ -469,11 +469,12 @@ async fn the_player_saw_mira_say_hello(world: &mut World) {
     super::speech::wait_for_line(world, "rowan", world.player_text_offset, "Mira: hello").await;
 }
 
-#[then(expr = "the model's next call carries the refusal as the tool result")]
-fn the_next_call_carries_the_refusal(world: &mut World) {
+#[then(expr = "the model's next call carries the refusal {string} as the tool result")]
+fn the_next_call_carries_the_refusal(world: &mut World, code: String) {
+    let refusal = format!("\"kind\":\"refused\",\"code\":\"{code}\"");
     let calls = world.model.calls();
     assert!(
-        matches!(calls[1].last(), Some(model::Message::Tool { content, .. }) if content.contains("\"kind\":\"refused\"")),
+        matches!(calls[1].last(), Some(model::Message::Tool { content, .. }) if content.contains(&refusal)),
         "{:?}",
         calls[1].last()
     );

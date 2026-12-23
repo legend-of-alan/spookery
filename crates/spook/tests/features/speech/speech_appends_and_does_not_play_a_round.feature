@@ -51,10 +51,11 @@ Feature: Speech appends to the tape and does not play a round
     And "rowan" leaves and claims again
     Then the newest replayed line is "still here"
 
-  Scenario: The GM says a line as Aldric
+  Scenario: A line the GM says as Aldric goes to the place he stands in when it names no listener
     Given a docks session with "rowan" claimed
-    When the GM says "Mind the counter." to the place "docks_shop" as "aldric"
+    When the GM says "Mind the counter." as "aldric" and names no listener
     Then "rowan" reads "Aldric: Mind the counter." under the GM's seq
+    And the tape line is said to the place "docks_shop"
 
   Scenario Outline: The GM can't speak as a PC, a missing actor or an NPC somewhere else
     Given a docks session with "rowan" claimed

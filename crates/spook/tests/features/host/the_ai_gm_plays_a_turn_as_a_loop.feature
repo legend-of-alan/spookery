@@ -46,6 +46,7 @@ Feature: The AI GM plays a turn as a loop
     And the perceive of the loft holds the first 800 characters of its gm_notes
     And the perceive of the street holds exactly "actors, cast, exits, place, place_body, place_items"
     And the perceive as Mira holds no gm_notes
+    And the player was sent a view and no gm_notes
     And each tool's description names each key of its result
 
   Scenario: The model reads the world time, where every actor is, each queued verb's target and who heard each line, in only the fields it needs, each one explained
@@ -91,7 +92,7 @@ Feature: The AI GM plays a turn as a loop
     Given a docks session with a claimed PC and the NPC Mira in the shop
     And a scripted model that queues a verb Mira can't play
     When the host refuses the queue
-    Then the model's next call carries the refusal as the tool result
+    Then the model's next call carries the refusal "UNKNOWN_VERB" as the tool result
     And the scripted model queues wait for Mira and ends the turn
     And one round is committed
 

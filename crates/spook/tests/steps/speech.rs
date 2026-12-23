@@ -39,23 +39,30 @@ async fn say_as_rowan(world: &World, args: Value) {
 
 #[when(expr = "the GM says {string} to the place {string} as {string}")]
 async fn the_gm_says_as(world: &mut World, text: String, place: String, speaker: String) {
-    say_as_gm(world, text, place, Some(speaker)).await;
+    let to = serde_json::json!({ "place": place });
+    say_as_gm(
+        world,
+        serde_json::json!({ "to": to, "text": text, "as": speaker }),
+    )
+    .await;
+}
+
+#[when(expr = "the GM says {string} as {string} and names no listener")]
+async fn the_gm_says_as_and_names_no_listener(world: &mut World, text: String, speaker: String) {
+    say_as_gm(world, serde_json::json!({ "text": text, "as": speaker })).await;
 }
 
 #[when(expr = "the GM says {string} to the place {string}")]
 async fn the_gm_says_to_the_place(world: &mut World, text: String, place: String) {
-    say_as_gm(world, text, place, None).await;
+    let to = serde_json::json!({ "place": place });
+    say_as_gm(world, serde_json::json!({ "to": to, "text": text })).await;
 }
 
-async fn say_as_gm(world: &mut World, text: String, place: String, speaker: Option<String>) {
+async fn say_as_gm(world: &mut World, args: Value) {
     if host::find_live_mut(world).gm.is_none() {
         host::claim_gm(world).await;
     }
     world.pack_files_before = support::read_files(host::find_pack(world));
-    let mut args = serde_json::json!({ "to": { "place": place }, "text": text });
-    if let Some(speaker) = speaker {
-        args["as"] = Value::String(speaker);
-    }
     world.last_reply = host::send_gm_command(world, "say", &args.to_string()).await;
 }
 

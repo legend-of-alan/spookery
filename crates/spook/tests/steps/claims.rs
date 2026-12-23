@@ -191,8 +191,17 @@ async fn a_second_player_is_refused(world: &mut World, code: String) {
 
 #[then(expr = "the GM heard a presence without rowan")]
 async fn the_gm_heard_a_presence_without_rowan(world: &mut World) {
-    host::wait_presence(world, "a presence without rowan", |actor_ids| {
-        !actor_ids.iter().any(|id| id == "rowan")
+    wait::until("a presence without rowan", async || {
+        let text = host::read_gm_text(world);
+        let messages = host::parse_messages(&text);
+        let newest = messages
+            .iter()
+            .rfind(|message| message["payload"]["kind"] == "presence");
+        if newest.is_some_and(|message| !message.to_string().contains("\"rowan\"")) {
+            Ok(())
+        } else {
+            Err(text)
+        }
     })
     .await;
 }
