@@ -75,11 +75,7 @@ fn the_host_reports_the_game_port(world: &mut World) {
         .map(|process| support::read_text(&process.stdout))
         .unwrap_or_default();
     let game_port = live.game_port;
-    assert_eq!(
-        host::parse_listening_addr(&stdout).port(),
-        game_port,
-        "{stdout}"
-    );
+    assert_eq!(host::parse_game_addr(&stdout).port(), game_port, "{stdout}");
     assert_ne!(game_port, 0, "{stdout}");
     assert_eq!(
         stdout

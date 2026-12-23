@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use super::{attach, find_live, read_listening_addr};
+use super::{attach, find_live, read_printed_game_addr};
 use crate::support;
 use crate::World;
 
@@ -70,7 +70,7 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
             }
         });
     });
-    let (out_reader, report) = read_listening_addr(out_reader).await;
+    let (out_reader, report) = read_printed_game_addr(out_reader).await;
     let (game_addr, seen) = match report {
         Ok(report) => report,
         Err(got) => {

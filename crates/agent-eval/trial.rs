@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use spookery_client_net::ws;
 use spookery_model::http_model::HttpModel;
-use spookery_protocol::{HostPayload, ListeningLine};
+use spookery_protocol::{GameAddr, HostPayload};
 use tokio::sync::{oneshot, Notify};
 use tokio::task::JoinSet;
 use tracing::Instrument;
@@ -160,8 +160,8 @@ async fn read_game_addr(reader: io::PipeReader) -> Result<SocketAddr, String> {
     let line = (line_rx.await)
         .map_err(|_| not_listening())?
         .map_err(|err| err.to_string())?;
-    let listening_line: ListeningLine = serde_json::from_str(&line).map_err(|_| not_listening())?;
-    listening_line.game.parse().map_err(|_| not_listening())
+    let game_addr: GameAddr = serde_json::from_str(&line).map_err(|_| not_listening())?;
+    game_addr.game.parse().map_err(|_| not_listening())
 }
 
 /// Connects the agent as the GM on `game_addr`, sends the players' lines once it listens, and

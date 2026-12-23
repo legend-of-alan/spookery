@@ -67,7 +67,7 @@ pub async fn serve(
     let idle_rounds = time.idle_rounds;
     let idle_period = std::time::Duration::from_secs(time.round_every_real_seconds);
     let first_wait = idle_rounds.then(|| tokio::time::sleep(idle_period));
-    print_listening_line(&mut *config.out, game_addr)?;
+    print_game_addr(&mut *config.out, game_addr)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(ws::serve(
@@ -104,8 +104,8 @@ pub async fn serve(
     done.unwrap_or(Err(Error::Reason(Reason::NotInSpec)))
 }
 
-fn print_listening_line(out: &mut dyn Write, game_addr: SocketAddr) -> Result<(), Error> {
-    let line = serde_json::to_string(&protocol::ListeningLine {
+fn print_game_addr(out: &mut dyn Write, game_addr: SocketAddr) -> Result<(), Error> {
+    let line = serde_json::to_string(&protocol::GameAddr {
         game: game_addr.to_string(),
     })
     .map_err(|err| Error::Io(err.into()))?;

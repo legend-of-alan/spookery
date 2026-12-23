@@ -119,7 +119,7 @@ pub(crate) async fn wait_until_listening(launch: Launch) -> Subprocess {
 /// Reads the launched host's stdout up to its `listening` line, and gives the launch back with
 /// the game address and the text so far. Panics if the host exits first.
 async fn expect_listening(mut launch: Launch) -> (Launch, SocketAddr, String) {
-    let (stdout, report) = read_listening_addr(launch.stdout).await;
+    let (stdout, report) = read_printed_game_addr(launch.stdout).await;
     launch.stdout = stdout;
     match report {
         Ok((game_addr, seen)) => (launch, game_addr, seen),
@@ -142,7 +142,7 @@ async fn expect_listening(mut launch: Launch) -> (Launch, SocketAddr, String) {
 /// Reads the host's stdout up to its `listening` line, on a blocking thread, and gives the
 /// reader back with the game address and the text so far. `Err` is the text before stdout
 /// closed without one.
-pub(super) async fn read_listening_addr<T: Read + Send + 'static>(
+pub(super) async fn read_printed_game_addr<T: Read + Send + 'static>(
     mut stdout: T,
 ) -> (T, Result<(SocketAddr, String), String>) {
     support::run_blocking(move || {
@@ -153,7 +153,7 @@ pub(super) async fn read_listening_addr<T: Read + Send + 'static>(
                 Ok(0) => break Err(String::from_utf8_lossy(&got).into_owned()),
                 Ok(n) => {
                     got.extend_from_slice(&buf[..n]);
-                    if let Some(game_addr) = find_listening_addr(&got) {
+                    if let Some(game_addr) = find_game_addr(&got) {
                         break Ok((game_addr, String::from_utf8_lossy(&got).into_owned()));
                     }
                 }
@@ -165,23 +165,23 @@ pub(super) async fn read_listening_addr<T: Read + Send + 'static>(
     .await
 }
 
-fn find_listening_addr(buf: &[u8]) -> Option<SocketAddr> {
+fn find_game_addr(buf: &[u8]) -> Option<SocketAddr> {
     let end = buf.iter().rposition(|byte| *byte == b'\n')? + 1;
     let text = std::str::from_utf8(&buf[..end]).unwrap_or_else(|err| panic!("stdout: {err}"));
-    text.lines().find_map(parse_listening_line)
+    text.lines().find_map(parse_line)
 }
 
-/// The listening line `spook run` wrote, as the game address it bound.
-pub(crate) fn parse_listening_addr(stdout: &str) -> SocketAddr {
+/// The game address `spook run` printed.
+pub(crate) fn parse_game_addr(stdout: &str) -> SocketAddr {
     stdout
         .lines()
-        .find_map(parse_listening_line)
-        .unwrap_or_else(|| panic!("no listening line\n{stdout}"))
+        .find_map(parse_line)
+        .unwrap_or_else(|| panic!("no game address\n{stdout}"))
 }
 
-fn parse_listening_line(line: &str) -> Option<SocketAddr> {
-    let listening_line: protocol::ListeningLine = serde_json::from_str(line.trim()).ok()?;
-    listening_line.game.parse().ok()
+fn parse_line(line: &str) -> Option<SocketAddr> {
+    let game_addr: protocol::GameAddr = serde_json::from_str(line.trim()).ok()?;
+    game_addr.game.parse().ok()
 }
 
 pub(crate) fn stop(world: &mut World) {

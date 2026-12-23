@@ -53,11 +53,11 @@ pub type ClientMessage = Message<ClientPayload>;
 /// Sent from the host to a client.
 pub type HostMessage = Message<HostPayload>;
 
-/// The listening line `spook run` prints on stdout once the game port is bound: the game
-/// port's address.
+/// The address the game port is bound to, which `spook run` prints on stdout as one JSON line
+/// before it serves.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename = "listening")]
-pub struct ListeningLine {
+pub struct GameAddr {
     pub game: String,
 }
 
