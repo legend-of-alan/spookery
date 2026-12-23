@@ -11,7 +11,7 @@ use tokio::time;
 use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
 use crate::gm;
-use crate::limits::{MISSED_MESSAGE_CAP, OUTBOUND_CAP_BYTES, PLAYER_CAP};
+use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP};
 use crate::message_payload;
 use crate::protocol::{
     ClaimArgs, HostMessage, HostPayload, Role, TokenClaimArgs, RECONNECT_WINDOW,
@@ -101,11 +101,6 @@ pub(super) struct Claim {
     kept: VecDeque<HostMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
     last_lost_seq: u64,
-    /// While an `/mcp` GM drives the GM claim: the messages sent it since its last tool call,
-    /// oldest first, which its next call's result lists first. Empty on every other claim.
-    messages_between_calls: Vec<HostMessage>,
-    /// Older messages from between calls were dropped since the GM's last tool call.
-    is_between_calls_truncated: bool,
 }
 
 impl Claim {
@@ -117,8 +112,6 @@ impl Claim {
             dropped_at: None,
             kept: VecDeque::new(),
             last_lost_seq: 0,
-            messages_between_calls: Vec::new(),
-            is_between_calls_truncated: false,
         }
     }
 
@@ -139,39 +132,6 @@ impl Claim {
     fn is_lapsed(&self, now: time::Instant) -> bool {
         self.dropped_at
             .is_some_and(|dropped_at| now.duration_since(dropped_at) >= RECONNECT_WINDOW)
-    }
-
-    /// Keeps `message` for the `/mcp` GM's next tool result, which keeps the newest
-    /// `MISSED_MESSAGE_CAP` and drops the oldest while more than one totals over
-    /// `OUTBOUND_CAP_BYTES`.
-    pub(super) fn keep_between_calls(&mut self, message: HostMessage) {
-        let messages = &mut self.messages_between_calls;
-        messages.push(message);
-        let message_bytes: Vec<usize> = messages
-            .iter()
-            .map(|message| message.to_text().len())
-            .collect();
-        let mut total_bytes: usize = message_bytes.iter().sum();
-        let mut dropped_count = 0;
-        while messages.len() - dropped_count > MISSED_MESSAGE_CAP
-            || (messages.len() - dropped_count > 1 && total_bytes > OUTBOUND_CAP_BYTES)
-        {
-            total_bytes -= message_bytes[dropped_count];
-            dropped_count += 1;
-        }
-        messages.drain(..dropped_count);
-        if dropped_count > 0 {
-            self.is_between_calls_truncated = true;
-        }
-    }
-
-    /// The messages kept for the `/mcp` GM's next tool result, and whether older ones were
-    /// dropped. Both are cleared after.
-    pub(super) fn take_messages_between_calls(&mut self) -> (Vec<HostMessage>, bool) {
-        (
-            std::mem::take(&mut self.messages_between_calls),
-            std::mem::take(&mut self.is_between_calls_truncated),
-        )
     }
 
     /// Keeps `message` for a reconnect, unless it is a view or answers the player's own
@@ -326,10 +286,9 @@ impl Host {
     }
 
     /// The GM's `claim` takes the GM claim back by its token onto this connection, and closes
-    /// every other GM connection. The reply is `status`, after the messages that waited for an
-    /// `/mcp` GM's next tool result and then the `say` and `round` messages kept past
-    /// `last_seq`. `claim` with `actor`, or from the connection that drives the GM claim, is
-    /// `SCHEMA`.
+    /// every other GM connection. The reply is `status`, after the `say` and `round` messages
+    /// kept past `last_seq`. `claim` with `actor`, or from the connection that drives the GM
+    /// claim, is `SCHEMA`.
     pub(super) fn claim_gm_by_token(
         &mut self,
         conn_id: ConnId,
@@ -347,19 +306,11 @@ impl Host {
         };
         claim.conn_id = Some(conn_id);
         claim.dropped_at = None;
-        let (mut missed_messages, mut is_missed_truncated) = claim.take_messages_between_calls();
-        let (kept_messages, is_kept_truncated) = claim.list_messages_after(last_seq);
-        missed_messages.extend(kept_messages);
-        is_missed_truncated |= is_kept_truncated;
+        let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq);
         tracing::info!(conn_id = %conn_id, "GM claim taken back by token");
         self.close_gm_connections_except(Some(conn_id));
         for message in missed_messages {
-            self.send(conn_id, message);
-        }
-        if let Some((_, tool_result)) =
-            (self.tool_call.as_mut()).filter(|(tool_call_conn_id, _)| *tool_call_conn_id == conn_id)
-        {
-            tool_result.is_missed_truncated |= is_missed_truncated;
+            self.send(conn_id, &message);
         }
         let presence = self.claims.build_presence();
         let mut reply = gm::read_status(&mut self.session, &presence);

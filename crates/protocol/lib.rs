@@ -33,8 +33,8 @@ impl Outcome {
 pub use gm::{
     parse_args, ActorSummary, Audience, CommitArgs, CommitPayload, ControlType, ExitSummary,
     HostStatus, MenuRow, PackSummary, PerceiveArgs, PerceiveScope, PlaceView, QueueArgs,
-    QueuedVerb, RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, ToolResult,
-    WorldPlaceSummary, WorldView,
+    QueuedVerb, RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, WorldPlaceSummary,
+    WorldView,
 };
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};
@@ -53,19 +53,12 @@ pub type ClientMessage = Message<ClientPayload>;
 /// Sent from the host to a client.
 pub type HostMessage = Message<HostPayload>;
 
-/// The listening line `spook run` prints on stdout once both ports are bound: the game port
-/// and the MCP address.
+/// The listening line `spook run` prints on stdout once the game port is bound: the game
+/// port's address.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename = "listening")]
 pub struct Addrs {
     pub game: String,
-    pub mcp: String,
-}
-
-/// The MCP address for a fixed game port: the next port, on the same address.
-pub fn default_mcp_addr(game: std::net::SocketAddr) -> Option<std::net::SocketAddr> {
-    let port = game.port().checked_add(1)?;
-    Some(std::net::SocketAddr::new(game.ip(), port))
 }
 
 /// The published client schema, `schema/client.json`. Its `$defs` hold each command's `args`.

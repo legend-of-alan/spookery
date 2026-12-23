@@ -20,7 +20,7 @@ use super::message_payload;
 use super::Error;
 use crate::protocol::{
     is_built_in, parse_args, Audience, ClientMessage, ClientPayload, HostMessage, HostPayload,
-    NoArgs, Role, SayArgs, ToolResult, VerbArgs, COMMANDS, RECONNECT_WINDOW, VERSION,
+    NoArgs, Role, SayArgs, VerbArgs, COMMANDS, RECONNECT_WINDOW, VERSION,
 };
 use claims::{Claim, Claims};
 
@@ -41,15 +41,12 @@ pub fn read_clock_unix_secs() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Sent from the game port, the MCP endpoint, the wake timer and a claim's reconnect timer to
-/// the host thread.
+/// Sent from the game port, the wake timer and a claim's reconnect timer to the host thread.
 pub(super) enum Request {
-    /// A new connection for `role`. A GM connection takes the GM claim when it is free. An
-    /// `is_mcp` GM reads every message after its hello in its tool results.
+    /// A new connection for `role`. A GM connection takes the GM claim when it is free.
     Open {
         conn_id: ConnId,
         role: Role,
-        is_mcp: bool,
         messages_tx: MessageSender,
         reply: oneshot::Sender<Result<(), Box<HostMessage>>>,
     },
@@ -63,14 +60,6 @@ pub(super) enum Request {
     Close {
         conn_id: ConnId,
         ack: oneshot::Sender<()>,
-    },
-    /// One MCP tool call, as a client message. The reply lists the messages the GM claim
-    /// kept since its last call when this connection drives it, then every message the host
-    /// sent this connection while it ran the command, the command's own reply last.
-    ToolCall {
-        conn_id: ConnId,
-        message: ClientMessage,
-        reply: oneshot::Sender<ToolResult>,
     },
     Wake,
     /// Sent by a claim's reconnect timer: release each claim whose connection stayed gone past
@@ -112,8 +101,6 @@ pub(crate) struct Host {
     wake_timer_restart_tx: watch::Sender<u64>,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
     reconnect_timer_tx: Sender<Request>,
-    /// While an MCP tool call runs: its connection, and its result so far.
-    tool_call: Option<(ConnId, ToolResult)>,
     out: Box<dyn Write>,
 }
 
@@ -132,7 +119,6 @@ impl Host {
             verb_ids,
             wake_timer_restart_tx,
             reconnect_timer_tx,
-            tool_call: None,
             out,
         }
     }
@@ -150,11 +136,10 @@ impl Host {
                 Request::Open {
                     conn_id,
                     role,
-                    is_mcp,
                     messages_tx,
                     reply,
                 } => {
-                    let opened = self.open(conn_id, role, is_mcp, messages_tx);
+                    let opened = self.open(conn_id, role, messages_tx);
                     let took = opened.is_ok();
                     if reply.send(opened).is_err() && took {
                         if self.claims.gm_conn_id() == Some(conn_id) {
@@ -174,13 +159,6 @@ impl Host {
                 Request::Close { conn_id, ack } => {
                     self.drop_connection(conn_id);
                     let _ = ack.send(());
-                }
-                Request::ToolCall {
-                    conn_id,
-                    message,
-                    reply,
-                } => {
-                    let _ = reply.send(self.handle_tool_call(conn_id, message));
                 }
                 Request::Wake => handled = self.wake(),
                 Request::ReleaseLapsedClaims => self.release_lapsed_claims(),
@@ -202,44 +180,17 @@ impl Host {
         Ok(())
     }
 
-    /// Runs one MCP tool call. A call from the GM claim's connection starts its result with
-    /// the messages kept since its last call. A call from a connection the host does not know is
-    /// refused `NOT_IN_SPEC`.
-    fn handle_tool_call(&mut self, conn_id: ConnId, message: ClientMessage) -> ToolResult {
-        let (messages, is_missed_truncated) = (self.claims.gm_claim.as_mut())
-            .filter(|claim| claim.conn_id == Some(conn_id))
-            .map(Claim::take_messages_between_calls)
-            .unwrap_or_default();
-        let tool_result = ToolResult {
-            messages,
-            is_missed_truncated,
-        };
-        self.tool_call = Some((conn_id, tool_result));
-        if self.claims.get_connection(conn_id).is_some() {
-            self.handle_message(conn_id, Ok(message));
-        } else {
-            let refused = HostPayload::Refused(Reason::NotInSpec.into());
-            self.reply(conn_id, message.id, refused);
-        }
-        let tool_result = self.tool_call.take().map(|(_, tool_result)| tool_result);
-        tool_result.unwrap_or_default()
-    }
-
     /// Opens the connection and sends its hello. A GM connection takes the free GM claim, and
     /// its hello carries the claim's token. While the GM claim's connection is gone, a GM
-    /// connection opens with no claim. An MCP GM's later messages wait for its next tool call. A
-    /// GM connection while another drives the GM claim, or a second one for an MCP session that
-    /// already has its stream, is refused, and the connection sends that refusal itself.
+    /// connection opens with no claim. A GM connection while another drives the GM claim is
+    /// refused, and the connection sends that refusal itself.
     fn open(
         &mut self,
         conn_id: ConnId,
         role: Role,
-        is_mcp: bool,
         messages_tx: MessageSender,
     ) -> Result<(), Box<HostMessage>> {
-        if role == Role::Gm
-            && (self.claims.gm_conn_id().is_some() || self.claims.get_connection(conn_id).is_some())
-        {
+        if role == Role::Gm && self.claims.gm_conn_id().is_some() {
             tracing::debug!(conn_id = %conn_id, code = Reason::GmTaken.as_str(), "GM claim refused");
             let seq = self.next_seq();
             let refused =
@@ -252,7 +203,6 @@ impl Host {
         self.claims.connections.push(Connection {
             id: conn_id,
             role,
-            is_mcp,
             messages_tx,
         });
         let mut commands: Vec<String> = COMMANDS
@@ -286,7 +236,7 @@ impl Host {
                 pack: (role == Role::Gm).then(|| self.session.build_pack_summary()),
             },
         };
-        self.send(conn_id, hello);
+        self.send(conn_id, &hello);
         if gm_claim.is_some() && self.claims.get_connection(conn_id).is_some() {
             tracing::info!(conn_id = %conn_id, "GM claim opened");
             self.claims.gm_claim = gm_claim;

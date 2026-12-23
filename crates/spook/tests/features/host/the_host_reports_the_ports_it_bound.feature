@@ -1,9 +1,9 @@
-Feature: The host reports the ports it bound
+Feature: The host reports the port it bound
 
-  Scenario: A host started on port 0 reports its game port, its MCP address and its log file
+  Scenario: A host started on port 0 reports its game port and its log file
     Given a docks session
     When the host listens on port 0
-    Then the host reports the game port and the MCP address
+    Then the host reports the game port
     And the host names its log file in the directory it started in, and the file says the pack opened
     And the pack holds no log file
 

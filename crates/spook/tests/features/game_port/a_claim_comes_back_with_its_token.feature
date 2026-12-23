@@ -1,7 +1,7 @@
 Feature: A claim comes back with its token
 
   Scenario: A player who drops takes rowan back and catches up
-    Given a docks session with a GM
+    Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
     And rowan looks and says "back soon"
     When the connection drops without release and 100 host messages pass
@@ -44,7 +44,7 @@ Feature: A claim comes back with its token
     And a GM intent for rowan is accepted
 
   Scenario: Catch-up keeps the newest 256 messages and says when older ones are gone
-    Given a docks session with a GM
+    Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
     When the connection drops without release and 300 host messages pass
     And the player reconnects with token t1
@@ -65,7 +65,7 @@ Feature: A claim comes back with its token
     And status shows players 1 and actors_present "rowan"
 
   Scenario: A GM comes back with its token inside the reconnect window, reads what it missed, closes the other GM connection, and keeps the claim past the earlier timer
-    Given a docks session with a GM on the game port, served in this process
+    Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
     When the GM's connection drops
     And another GM connects on the game port
@@ -79,8 +79,8 @@ Feature: A claim comes back with its token
     When 200 seconds pass on the host's clock
     Then the GM commits rowan's wait and rowan hears the round
 
-  Scenario: A GM on /gm that missed more than 256 messages reads that older ones were dropped
-    Given a docks session with a GM on the game port, served in this process
+  Scenario: A GM that missed more than 256 messages reads that older ones were dropped
+    Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
     When the GM's connection drops
     And rowan says 300 lines
@@ -88,7 +88,7 @@ Feature: A claim comes back with its token
     Then the GM reads the newest 256 missed says, then a status with is_missed_truncated
 
   Scenario: Another GM cannot take the GM claim while the GM is away, and the claim is released once the window runs out
-    Given a docks session with a GM on the game port, served in this process
+    Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
     When the GM's connection drops
     And another GM connects on the game port

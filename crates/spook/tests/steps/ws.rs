@@ -59,12 +59,10 @@ async fn it_gets(world: &mut World, text: String) {
 
 #[when(expr = "a GM connects on the game port")]
 async fn a_gm_connects_on_the_game_port(world: &mut World) {
-    let connection = host::Connection::open(host::find_live_mut(world).game_port, "gm").await;
-    wait::text_after(&connection.text, 0, "\"kind\":\"hello\"").await;
-    host::find_live_mut(world).ws_gm = Some(connection);
+    host::claim_gm(world).await;
 }
 
-#[then(expr = "the WebSocket GM hears the wait queued under the player's reply seq")]
+#[then(expr = "the GM hears the wait queued under the player's reply seq")]
 async fn the_gm_hears_the_wait_queued(world: &mut World) {
     let queued = |text: &str| {
         parse_messages(text)
@@ -74,32 +72,26 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
     let player = queued(&host::read_player_text(world))
         .unwrap_or_else(|| panic!("no queued reply\n{}", host::read_player_text(world)));
     assert!(player.get("reply_to").is_some(), "{player}");
-    let gm = expect_gm_connection(world);
-    let heard = wait::text_after(&gm.text, 0, "\"kind\":\"queued\"").await;
+    let heard = host::wait_gm(world, "\"kind\":\"queued\"").await;
     let heard = queued(&heard).unwrap_or_else(|| panic!("{heard}"));
     assert_eq!(heard["payload"]["actor"], "rowan", "{heard}");
     assert_eq!(heard["seq"], player["seq"], "{heard}\n{player}");
     assert!(heard.get("reply_to").is_none(), "{heard}");
 }
 
-#[when(expr = "the WebSocket GM commits")]
-async fn the_gm_commits_on_the_game_port(world: &mut World) {
-    world.last_reply = send_gm_command(world, "commit", json!({ "include_round": true })).await;
-}
-
-#[then(expr = "the WebSocket GM gets the round and then the commit reply")]
+#[then(expr = "the GM gets the round and then the commit reply")]
 fn the_gm_gets_the_round_then_the_reply(world: &mut World) {
-    let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
-    assert_eq!(reply["payload"]["kind"], "committed", "{reply}");
-    let round = parse_messages(&support::read_text(&expect_gm_connection(world).text))
-        .into_iter()
-        .find(|message| message["payload"]["kind"] == "round")
-        .unwrap_or_else(|| panic!("no round before the reply"));
+    let messages = host::parse_messages(&world.last_reply);
+    let kinds: Vec<&Value> = messages
+        .iter()
+        .map(|message| &message["payload"]["kind"])
+        .collect();
+    assert_eq!(kinds, ["round", "committed"], "{messages:?}");
     assert!(
-        round["seq"].as_u64() < reply["seq"].as_u64(),
-        "{round}\n{reply}"
+        messages[0]["seq"].as_u64() < messages[1]["seq"].as_u64(),
+        "{messages:?}"
     );
-    world.player_text_since_offset = round.to_string();
+    world.player_text_since_offset = messages[0].to_string();
 }
 
 #[then(expr = "the player hears that round under the same seq")]
@@ -113,13 +105,13 @@ async fn the_player_hears_that_round(world: &mut World) {
     assert_eq!(heard, round);
 }
 
-#[when(expr = "the WebSocket GM says {string}")]
-async fn the_gm_says_on_the_game_port(world: &mut World, text: String) {
-    world.last_reply =
-        send_gm_command(world, "say", json!({ "to": "session", "text": text })).await;
+#[when(expr = "the GM says {string} to the session")]
+async fn the_gm_says_to_the_session(world: &mut World, text: String) {
+    let args = json!({ "to": "session", "text": text }).to_string();
+    world.last_reply = host::send_gm_command(world, "say", &args).await;
 }
 
-#[then(expr = "the WebSocket GM's reply is its own speech")]
+#[then(expr = "the GM's reply is its own speech")]
 fn the_gm_reply_is_its_own_speech(world: &mut World) {
     let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
     assert_eq!(reply["payload"]["kind"], "say", "{reply}");
@@ -142,22 +134,17 @@ async fn the_player_hears_the_gm_say(world: &mut World, text: String) {
     assert!(said, "{heard}");
 }
 
-#[when(expr = "the WebSocket GM releases the claim")]
-async fn the_gm_releases_the_claim(world: &mut World) {
-    world.last_reply = send_gm_command(world, "release", json!({})).await;
-}
-
-#[then(expr = "the WebSocket GM is told the role is free")]
+#[then(expr = "the GM is told the role is free")]
 async fn the_gm_is_told_the_role_is_free(world: &mut World) {
-    let reply: Value = serde_json::from_str(&world.last_reply).unwrap();
-    assert_eq!(reply["payload"]["kind"], "released", "{reply}");
-    let refused = send_gm_command(world, "status", json!({})).await;
+    let reply = host::read_reply(&world.last_reply);
+    assert_eq!(reply["kind"], "released", "{reply}");
+    let refused = host::send_gm_command(world, "status", "{}").await;
     assert!(refused.contains("\"code\":\"NOT_IN_SPEC\""), "{refused}");
 }
 
-#[then(expr = "every message the WebSocket GM got after the hello has a larger seq")]
+#[then(expr = "every message the GM got after the hello has a larger seq")]
 fn every_gm_message_has_a_larger_seq(world: &mut World) {
-    let text = support::read_text(&expect_gm_connection(world).text);
+    let text = host::read_gm_text(world);
     let seqs: Vec<u64> = parse_messages(&text)
         .iter()
         .skip(1)
@@ -168,21 +155,6 @@ fn every_gm_message_has_a_larger_seq(world: &mut World) {
         })
         .collect();
     assert!(seqs.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
-}
-
-/// Sends one GM command and returns its reply line.
-async fn send_gm_command(world: &World, command: &str, args: Value) -> String {
-    let gm = expect_gm_connection(world);
-    let id = gm.send(command, args);
-    gm.wait_reply(&id).await
-}
-
-fn expect_gm_connection(world: &World) -> &host::Connection {
-    world
-        .live
-        .as_ref()
-        .and_then(|live| live.ws_gm.as_ref())
-        .unwrap_or_else(|| panic!("no GM on the game port"))
 }
 
 fn expect_unclaimed_connection(world: &World) -> &host::Connection {

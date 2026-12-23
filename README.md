@@ -93,7 +93,6 @@ Test packs live in `tests/packs`. `tests/packs/docks` is the one the engine and 
 | `spook trace <pack> <from> [<to>]` | Prints past rounds as text, with the rule behind each effect |
 | `spook check <pack>` | Reports pack problems without writing anything |
 | `spook verify <pack>` | Replays the journal and checks that it rebuilds the save |
-| `spook gm` | Lets you be the GM |
 | `spook ai-gm` | Has a model be the GM |
 
 Run `spook --help` for the full list.
@@ -104,11 +103,11 @@ Run `spook --help` for the full list.
 - [docs/first-pack.md](docs/first-pack.md) walks you through making a pack.
 - [docs/pack-reference.md](docs/pack-reference.md) lists every pack field.
 - [docs/engine-guarantees.md](docs/engine-guarantees.md) says what the engine promises.
-- [docs/protocol.md](docs/protocol.md) is the protocol for clients and GMs, including how to hook up a coding agent.
+- [docs/protocol.md](docs/protocol.md) is the protocol for player clients and GMs.
 - [CONTRIBUTING.md](CONTRIBUTING.md) covers issues, PR titles and CI. Design, style and testing conventions are in [docs/DESIGN-PRINCIPLES.md](docs/DESIGN-PRINCIPLES.md), [docs/STYLE-GUIDE.md](docs/STYLE-GUIDE.md) and [docs/TESTING-PRINCIPLES.md](docs/TESTING-PRINCIPLES.md).
 
 ## License
 
-The engine is open source under AGPL-3.0. Runtime code, its tests, and the repo's tooling and scripts are AGPL-3.0-or-later. The `spookery-protocol`, `spookery-agent`, `spookery-client-net`, `spookery-client-ui` and `spookery-model` crates are MIT, so a game client can reuse the wire codec, the GM brain, the connection, the terminals and the model client freely. Docs, schemas and packs are CC BY 4.0.
+The engine is open source under AGPL-3.0. Runtime code, its tests, and the repo's tooling and scripts are AGPL-3.0-or-later. The `spookery-protocol`, `spookery-agent`, `spookery-client-net`, `spookery-client-ui` and `spookery-model` crates are MIT, so a game client can reuse the wire codec, the GM brain, the connection, the terminal and the model client freely. Docs, schemas and packs are CC BY 4.0.
 
 The copyright and license split are in [NOTICE](NOTICE). The full terms are in [LICENSE-AGPL](LICENSE-AGPL), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-CC-BY](LICENSE-CC-BY). If AGPL doesn't fit your project, open an issue and we can talk.

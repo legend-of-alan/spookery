@@ -32,14 +32,14 @@ Feature: Speech appends to the tape and does not play a round
     And round index is 0
 
   Scenario: A rejoining player gets the newest speech
-    Given a docks session with "rowan" claimed
+    Given a docks session with "rowan" claimed, served in this process
     And the GM has said 300 numbered lines to "rowan"
     When "rowan" leaves and claims again
     Then the replayed lines are "line280" through "line299", in order
     And the replayed lines ride in the claim's reply
 
   Scenario: Speech for someone else doesn't use up the replay window
-    Given a docks session with "rowan" and "wren" claimed
+    Given a docks session with "rowan" and "wren" claimed, served in this process
     And the GM has said 300 lines to "wren" and then 3 lines to "rowan"
     When "rowan" leaves and claims again
     Then "rowan" gets exactly those 3 lines, in order

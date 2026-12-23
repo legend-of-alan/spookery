@@ -36,12 +36,11 @@ struct Acceptor {
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
     tx: Sender<Request>,
-    next_conn_id: Arc<AtomicU64>,
     first_message_timeout: Duration,
 ) {
     let acceptor = Acceptor {
         tx,
-        next_conn_id,
+        next_conn_id: Arc::new(AtomicU64::new(1)),
         first_message_timeout,
     };
     let app = axum::Router::new()
@@ -111,7 +110,6 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
     let open = Request::Open {
         conn_id,
         role,
-        is_mcp: false,
         messages_tx,
         reply: reply_tx,
     };

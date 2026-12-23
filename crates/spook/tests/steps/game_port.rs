@@ -163,10 +163,8 @@ async fn three_players_claim(world: &mut World) {
 
 #[then(expr = "the hello is refused with {string}")]
 fn the_hello_is_refused_with(world: &mut World, code: String) {
-    let tcp = format!("\"code\":\"{code}\"");
-    let http = format!("[{code}]");
     assert!(
-        world.last_reply.contains(&tcp) || world.last_reply.contains(&http),
+        world.last_reply.contains(&format!("\"code\":\"{code}\"")),
         "hello reply:\n{}",
         world.last_reply
     );
@@ -383,7 +381,7 @@ async fn leaves_and_a_round_commits(world: &mut World, actor: String) {
 #[when(expr = "{string} leaves")]
 async fn leaves(world: &mut World, actor: String) {
     host::release_actor(world, &actor).await;
-    host::wait_presence(world, &format!("{actor} gone"), |_, actors| {
+    host::wait_presence(world, &format!("{actor} gone"), |actors| {
         !actors.contains(&actor)
     })
     .await;
@@ -399,10 +397,9 @@ async fn a_round_commits(world: &mut World) {
     }
     let pack = host::find_pack(world).to_path_buf();
     let before = replay_world(&pack).round_index;
-    let queued =
-        host::send_gm_tool_call(world, 5, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
+    let queued = host::send_gm_command(world, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
     assert!(queued.contains("\"id\""), "{queued}");
-    let committed = host::send_gm_tool_call(world, 6, "commit", r#"{"include_round":true}"#).await;
+    let committed = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
     assert_eq!(replay_world(&pack).round_index, before + 1, "{committed}");
 }
 
@@ -446,7 +443,7 @@ async fn the_gm_says_a_line_to_the_session(world: &mut World) {
         host::claim_gm(world).await;
     }
     let args = format!(r#"{{"to":"session","text":"{SESSION_LINE}"}}"#);
-    world.last_reply = host::send_gm_tool_call(world, 3, "say", &args).await;
+    world.last_reply = host::send_gm_command(world, "say", &args).await;
 }
 
 #[then(expr = "{string} hears it and {string} does not")]

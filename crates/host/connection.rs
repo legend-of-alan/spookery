@@ -3,14 +3,13 @@
 use std::fmt;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::task::{ready, Context, Poll};
 
 use tokio::sync::{mpsc, watch};
 
 use super::limits::{OUTBOUND_CAP_BYTES, OUTBOUND_MESSAGE_CAP};
 use crate::protocol::Role;
 
-/// One connection's id, on the game port or the MCP endpoint.
+/// One game port connection's id.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct ConnId(u64);
 
@@ -22,19 +21,17 @@ impl fmt::Display for ConnId {
 }
 
 impl ConnId {
-    /// The next id from the one counter both ports share.
+    /// The next id from the game port's one counter.
     pub(crate) fn new(next: &AtomicU64) -> Self {
         Self(next.fetch_add(1, Ordering::Relaxed))
     }
 }
 
-/// The host's entry for one open `ConnId`: which role it opened, whether it is an MCP GM's,
-/// and its outbound queue.
+/// The host's entry for one open `ConnId`: which role it opened and its
+/// outbound queue.
 pub(super) struct Connection {
     pub(super) id: ConnId,
     pub(super) role: Role,
-    /// An MCP GM's connection, whose messages after the hello wait for its tool calls.
-    pub(super) is_mcp: bool,
     pub(super) messages_tx: MessageSender,
 }
 
@@ -46,7 +43,7 @@ pub(super) struct MessageSender {
     _cancel: watch::Sender<()>,
 }
 
-/// The writer's end of one connection's message queue. That connection's socket or event
+/// The writer's end of one connection's message queue. That connection's socket
 /// writer reads from it. A message's bytes stay counted until it is written.
 pub(super) struct MessageReceiver {
     rx: mpsc::Receiver<Vec<u8>>,
@@ -83,18 +80,6 @@ impl MessageSender {
                 }
             })
             .is_ok()
-    }
-}
-
-impl MessageReceiver {
-    /// The next message, or `None` once the queue is closed and empty. Its bytes are released
-    /// as it is handed on, for a writer that cannot see the send.
-    pub(super) fn poll_message(&mut self, cx: &mut Context<'_>) -> Poll<Option<Vec<u8>>> {
-        let message = ready!(self.rx.poll_recv(cx));
-        if let Some(bytes) = &message {
-            release(&self.queued_bytes, bytes.len());
-        }
-        Poll::Ready(message)
     }
 }
 

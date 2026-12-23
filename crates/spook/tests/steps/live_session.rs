@@ -27,8 +27,7 @@ async fn the_player_travels_to(world: &mut World, place: String) {
 
 #[when(expr = "the GM commits the round")]
 async fn the_gm_commits_the_round(world: &mut World) {
-    world.last_reply =
-        host::send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+    world.last_reply = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[then(expr = "the player line is queued")]

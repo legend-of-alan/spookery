@@ -4,10 +4,6 @@
 #[allow(dead_code)]
 mod support;
 
-#[path = "mcp_client.rs"]
-#[allow(dead_code)]
-mod mcp_client;
-
 #[path = "steps/host.rs"]
 #[allow(dead_code)]
 mod host;
@@ -66,14 +62,8 @@ mod scripted_gm;
 #[path = "steps/round_output.rs"]
 mod round_output;
 
-#[path = "steps/mcp.rs"]
-mod mcp;
-
 #[path = "steps/new.rs"]
 mod new;
-
-#[path = "steps/gm_terminal.rs"]
-mod gm_terminal;
 
 #[path = "steps/refusal.rs"]
 mod refusal;

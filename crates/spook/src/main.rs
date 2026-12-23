@@ -52,9 +52,6 @@ enum Command {
     Run {
         /// Pack directory.
         pack: PathBuf,
-        /// MCP endpoint address. Defaults to the game port plus one. Port 0 lets the OS choose.
-        #[arg(long = "mcp-addr", value_name = "127.0.0.1:<port>")]
-        mcp_addr: Option<String>,
         #[command(flatten)]
         journal_trim: JournalTrim,
     },
@@ -67,13 +64,6 @@ enum Command {
         /// Print plain lines even at a terminal.
         #[arg(long)]
         plain: bool,
-    },
-    /// Be the GM.
-    #[cfg(feature = "client")]
-    Gm {
-        /// Print each protocol message as one JSON line.
-        #[arg(long)]
-        raw: bool,
     },
     /// Have the model be the GM on the game port.
     #[cfg(feature = "client")]
@@ -241,12 +231,7 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
     let (log_path, _exporter) = init_telemetry(&cli.command)?;
     match cli.command {
         #[cfg(feature = "host")]
-        Command::Run {
-            pack,
-            mcp_addr,
-            journal_trim,
-        } => {
-            let mcp_addr = parse_mcp_addr(mcp_addr)?;
+        Command::Run { pack, journal_trim } => {
             let lock = spookery_engine::lock::take(&pack).map_err(|e| e.to_string())?;
             let mut session =
                 spookery_engine::startup::resume(&pack, lock).map_err(|e| e.to_string())?;
@@ -255,7 +240,6 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
                 eprintln!("logging to {}", log_path.display());
             }
             let mut config = spookery_host::Config::new(addr);
-            config.mcp_addr = mcp_addr;
             config.out = Box::new(std::io::stdout());
             let interrupt = tokio::spawn(wait_for_interrupt());
             let shutdown = async {
@@ -289,10 +273,6 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             }
             run_result.map(drop).map_err(|err| err.to_string())
         }
-        #[cfg(feature = "client")]
-        Command::Gm { raw } => spookery::gm::run(addr, raw)
-            .await
-            .map_err(|err| err.to_string()),
         #[cfg(feature = "client")]
         Command::AiGm => {
             let model = spookery_model::http_model::Settings::from_env()
@@ -556,9 +536,4 @@ fn parse_loopback(addr: &str) -> Result<SocketAddr, String> {
         .parse::<u16>()
         .map_err(|_| "NOT_IN_SPEC".to_string())?;
     Ok(SocketAddr::from(([127, 0, 0, 1], port)))
-}
-
-#[cfg(feature = "host")]
-fn parse_mcp_addr(mcp_addr: Option<String>) -> Result<Option<SocketAddr>, String> {
-    mcp_addr.as_deref().map(parse_loopback).transpose()
 }

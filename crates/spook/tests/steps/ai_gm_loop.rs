@@ -49,14 +49,27 @@ async fn a_docks_session_with_mira_and_gm_brief(world: &mut World, brief: String
 }
 
 #[given(
-    expr = "a docks session with a claimed PC, the NPC Mira in the shop, and the shop's gm_notes {string}"
+    expr = "a docks session with a claimed PC, the NPC Mira in the shop, the shop's gm_notes {string} and the loft's of {int} characters"
 )]
-async fn a_docks_session_with_mira_and_shop_gm_notes(world: &mut World, notes: String) {
+async fn a_docks_session_with_mira_and_shop_and_loft_gm_notes(
+    world: &mut World,
+    shop_notes: String,
+    loft_notes_chars: usize,
+) {
     start_docks_session_with_mira(world, |pack| {
-        super::pack_copy::add_place_gm_notes(pack, "docks_shop", &notes);
+        add_place_gm_notes(pack, "docks_shop", &shop_notes);
+        add_place_gm_notes(pack, "loft", &"n".repeat(loft_notes_chars));
         crate::support::match_save_to_pack(pack);
     })
     .await;
+}
+
+/// Gives the place `place_id` the `gm_notes` `notes` in its frontmatter.
+fn add_place_gm_notes(pack: &Path, place_id: &str, notes: &str) {
+    let place_page_path = pack.join(format!("world/places/{place_id}.md"));
+    let frontmatter_end = "\n---\n";
+    let notes_and_end = format!("\ngm_notes: {notes}{frontmatter_end}");
+    super::pack_copy::replace_in_file(&place_page_path, frontmatter_end, &notes_and_end);
 }
 
 /// Copies the docks pack, has `edit_pack` change its files, moves Mira to the shop, and claims a
@@ -143,12 +156,13 @@ fn a_model_that_perceives_the_shop_and_the_world(world: &mut World) {
 }
 
 #[given(
-    expr = "a scripted model that perceives the shop, the street and as Mira, then ends the turn"
+    expr = "a scripted model that perceives the shop, the street, the loft and as Mira, then ends the turn"
 )]
-fn a_model_that_perceives_two_places_and_mira(world: &mut World) {
+fn a_model_that_perceives_three_places_and_mira(world: &mut World) {
     world.model.push(&[
         ("perceive", r#"{"scope":{"place":"docks_shop"}}"#),
         ("perceive", r#"{"scope":{"place":"docks_street"}}"#),
+        ("perceive", r#"{"scope":{"place":"loft"}}"#),
         ("perceive", r#"{"scope":{"actor":"mira"}}"#),
     ]);
     world.model.push(&[END_TURN]);

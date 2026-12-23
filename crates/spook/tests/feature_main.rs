@@ -16,15 +16,9 @@ pub struct World {
     pub gm_claim_token: String,
     /// The `seq` of the last message the GM read before its connection dropped.
     pub gm_last_seq: u64,
-    /// The raw wire text a player connection or a GM tool call got last: a reply, a hello, or
+    /// The raw wire text a player connection or a GM command got last: a reply, a hello, or
     /// the messages a wait read.
     pub last_reply: String,
-    /// The raw text of the last HTTP response, status line first.
-    pub http_response: String,
-    /// The text an MCP event stream opened with.
-    pub event_stream_text: String,
-    /// The tools `tools/list` gave the GM, each as JSON.
-    pub gm_tools: Vec<serde_json::Value>,
     /// Whether the AI GM dialed the address it was given.
     pub is_ai_gm_dialed: bool,
     /// What queuing a verb gave: `queued` or the queued intent's target and verb, else the
@@ -96,8 +90,6 @@ pub struct World {
     pub player_text_offset: usize,
     /// The `seq` of the last message a claim saw, sent back as `last_seq`.
     pub last_seq: u64,
-    /// The MCP port a step connects to.
-    pub mcp_port: u16,
     pub host_text_offset: usize,
     pub wren_text_offset: usize,
     /// The player text a step's line added since its offset.
@@ -111,10 +103,6 @@ pub struct World {
     pub now_bytes: Vec<u8>,
     pub state_files: Vec<(PathBuf, Vec<u8>)>,
     pub(crate) play: Option<support::Process>,
-    #[allow(dead_code, reason = "a drop guard; only features_host spawns these plays")]
-    pub(crate) plays: Vec<support::Process>,
-    #[allow(dead_code, reason = "only features_host runs the gm terminal")]
-    pub(crate) gm: Option<support::Process>,
     pub summary: Vec<String>,
     pub seen: Vec<(String, Vec<String>)>,
     pub shown_texts: Vec<(String, String)>,
@@ -123,11 +111,6 @@ pub struct World {
     pub listeners: Vec<TcpListener>,
     /// Who is present for each pack copy's rounds.
     pub presences: Vec<(PathBuf, spookery_engine::Presence)>,
-    pub(crate) http_gm: Option<mcp_client::GmClient>,
-    /// An MCP session opened over plain HTTP, and its event streams.
-    pub(crate) mcp_session: Option<mcp_client::RawSession>,
-    /// The host the WebSocket GM connects to, beside `live`, and the pack copy it runs.
-    pub ws_host: Option<(host::Subprocess, PathBuf)>,
     /// A recorded session's lines, each one message a connection sent or got.
     pub recorded: Vec<serde_json::Value>,
     /// The connections a recorded session was replayed on, by the name the recording gives each.
@@ -138,8 +121,7 @@ pub struct World {
     pub model: scripted_gm::ScriptedModel,
     /// The AI GM once it connects, run in this process.
     pub ai_gm: Option<scripted_gm::AiGm>,
-    /// The proxy the AI GM or the `spook gm` terminal connects through, when a step can drop its
-    /// connections.
+    /// The proxy the AI GM connects through, when a step can drop its connections.
     pub gm_proxy: Option<scripted_gm::DroppingProxy>,
     /// World time before a scenario's player acts.
     pub world_time_before_ticks: u64,
@@ -190,7 +172,6 @@ const HOST: &[&str] = &[
     "host",
     "limits",
     "loopback",
-    "mcp",
     "new",
     "speech",
 ];
@@ -215,18 +196,12 @@ fn read_scenario_limit() -> usize {
 }
 
 fn tear_down(world: &mut World) {
-    world.http_gm.take();
-    world.mcp_session.take();
     drop(world.live.take());
     drop(world.second_live.take());
     if !world.second_pack_dir.as_os_str().is_empty() {
         let _ = std::fs::remove_dir_all(&world.second_pack_dir);
     }
     world.ai_gm.take();
-    if let Some((host, pack)) = world.ws_host.take() {
-        drop(host);
-        let _ = std::fs::remove_dir_all(pack);
-    }
     world.listeners.clear();
     world.presences.clear();
     for mut child in world.children.drain(..) {

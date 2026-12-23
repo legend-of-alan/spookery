@@ -1,13 +1,12 @@
-//! The GM's command arguments, the payloads of its `perceive`, `status` and `committed` replies,
-//! and the result `/mcp` answers a tool call with.
+//! The GM's command arguments, the payloads of its `perceive`, `status` and `committed` replies.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{HostMessage, ItemStack, MeterView, Outcome, Refusal};
+use crate::{ItemStack, MeterView, Outcome, Refusal};
 
-/// Deserialize a tool's arguments. `None` is `{}`; the argument types decide what is required.
+/// Deserialize a command's arguments. `None` is `{}`; the argument types decide what is required.
 pub fn parse_args<T: DeserializeOwned>(
     arguments: Option<&Map<String, Value>>,
 ) -> Result<T, serde_json::Error> {
@@ -296,18 +295,6 @@ pub struct PackSummary {
     /// written. Left out when the pack has none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub gm_brief: String,
-}
-
-/// The structured content of an `/mcp` tool result, sent from the host to an MCP GM client:
-/// every message sent this GM since its last call, then every message the call's command sent
-/// it, in order, its reply last.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ToolResult {
-    pub messages: Vec<HostMessage>,
-    /// Older messages from between calls were dropped past the host's caps. Left out when none
-    /// were.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_missed_truncated: bool,
 }
 
 #[cfg(test)]

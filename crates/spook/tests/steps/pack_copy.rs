@@ -60,13 +60,6 @@ pub(crate) fn a_docks_session(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[given(expr = "a docks session with a shown and a hidden meter on the shop and on the world")]
-fn a_docks_session_with_shop_and_world_meters(world: &mut World) {
-    let pack = copy_pack("docks", "shown-meters");
-    write_shop_and_world_meters(&pack);
-    world.pack = Some(pack);
-}
-
 /// Shows the shop's `comfort` at 2 and a world meter `omen` at 1, and gives the shop `damp` and
 /// the world `doom`, which stay hidden.
 pub(crate) fn write_shop_and_world_meters(pack: &Path) {
@@ -92,25 +85,6 @@ pub(crate) fn write_shop_and_world_meters(pack: &Path) {
     )
     .unwrap();
     support::match_save_to_pack(pack);
-}
-
-#[given(
-    expr = "a docks session where the shop's gm_notes are {string} and the street's run to {int} characters"
-)]
-fn a_docks_session_with_shop_and_street_gm_notes(world: &mut World, notes: String, chars: usize) {
-    let pack = copy_pack("docks", "gm-notes");
-    add_place_gm_notes(&pack, "docks_shop", &notes);
-    add_place_gm_notes(&pack, "docks_street", &"n".repeat(chars));
-    support::match_save_to_pack(&pack);
-    world.pack = Some(pack);
-}
-
-/// Gives the place `place_id` the `gm_notes` `notes` in its frontmatter.
-pub(crate) fn add_place_gm_notes(pack: &Path, place_id: &str, notes: &str) {
-    let place_page_path = pack.join(format!("world/places/{place_id}.md"));
-    let frontmatter_end = "\n---\n";
-    let notes_and_end = format!("\ngm_notes: {notes}{frontmatter_end}");
-    replace_in_file(&place_page_path, frontmatter_end, &notes_and_end);
 }
 
 #[given(expr = "a docks session where Bram is called {string} and stands in the Gate Yard")]

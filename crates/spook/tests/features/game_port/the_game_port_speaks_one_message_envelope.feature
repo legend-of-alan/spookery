@@ -11,13 +11,13 @@ Feature: The game port speaks one message envelope
     Given a docks session with a claimed PC
     When a GM connects on the game port
     And the player waits
-    Then the WebSocket GM hears the wait queued under the player's reply seq
-    When the WebSocket GM commits
-    Then the WebSocket GM gets the round and then the commit reply
+    Then the GM hears the wait queued under the player's reply seq
+    When the GM commits the round
+    Then the GM gets the round and then the commit reply
     And the player hears that round under the same seq
-    When the WebSocket GM says "good evening"
-    Then the WebSocket GM's reply is its own speech
+    When the GM says "good evening" to the session
+    Then the GM's reply is its own speech
     And the player hears the GM say "good evening"
-    When the WebSocket GM releases the claim
-    Then the WebSocket GM is told the role is free
-    And every message the WebSocket GM got after the hello has a larger seq
+    When the GM releases its claim and stays connected
+    Then the GM is told the role is free
+    And every message the GM got after the hello has a larger seq
