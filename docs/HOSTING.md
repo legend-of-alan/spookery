@@ -91,7 +91,7 @@ If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
 `spook ai-gm` has a model be the GM. It doesn't start the host, so run `spook run` first.
 
-It connects to `/gm` on the game port and claims the GM role, so `--addr` points it. When its connection drops, it connects again and takes the GM role back with the token from its hello, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
+It connects to `/gm` on the game port and claims the GM role, so `--addr` says which host it joins. When its connection drops, it connects again and takes the GM role back with the token from its hello, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and the listening line tells you: pass `game` to `--addr`.
 
 It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, commits the queued verbs as one round: the AI GM sends `commit` for it.
 

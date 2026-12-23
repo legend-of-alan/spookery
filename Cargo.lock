@@ -3221,7 +3221,6 @@ dependencies = [
  "futures-util",
  "insta",
  "ratatui",
- "serde",
  "serde_json",
  "spookery-client-net",
  "spookery-protocol",

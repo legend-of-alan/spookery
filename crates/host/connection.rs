@@ -27,8 +27,7 @@ impl ConnId {
     }
 }
 
-/// The host's entry for one open `ConnId`: which role it opened and its
-/// outbound queue.
+/// The host's entry for one open `ConnId`: which role it opened and its outbound queue.
 pub(super) struct Connection {
     pub(super) id: ConnId,
     pub(super) role: Role,
@@ -38,7 +37,7 @@ pub(super) struct Connection {
 /// The host's end of one connection's message queue. The host sends that connection messages
 /// with it. Also holds the connection's cancel: dropping it cancels the connection.
 pub(super) struct MessageSender {
-    tx: mpsc::Sender<Vec<u8>>,
+    tx: mpsc::Sender<String>,
     queued_bytes: Arc<AtomicUsize>,
     _cancel: watch::Sender<()>,
 }
@@ -46,14 +45,14 @@ pub(super) struct MessageSender {
 /// The writer's end of one connection's message queue. That connection's socket
 /// writer reads from it. A message's bytes stay counted until it is written.
 pub(super) struct MessageReceiver {
-    rx: mpsc::Receiver<Vec<u8>>,
+    rx: mpsc::Receiver<String>,
     queued_bytes: Arc<AtomicUsize>,
     pub(super) cancel: watch::Receiver<()>,
 }
 
 impl MessageSender {
     /// Queues one message. False when the queue is full or closed.
-    pub(super) fn send(&self, message: Vec<u8>) -> bool {
+    pub(super) fn send(&self, message: String) -> bool {
         let message_bytes = message.len();
         if !self.reserve(message_bytes) {
             return false;
@@ -65,7 +64,7 @@ impl MessageSender {
         true
     }
 
-    /// An empty queue takes one message of any size, so a welcome still fits.
+    /// An empty queue takes one message of any size, so a long hello still fits.
     fn reserve(&self, message_bytes: usize) -> bool {
         self.queued_bytes
             .try_update(Ordering::AcqRel, Ordering::Acquire, |total_bytes| {
@@ -114,7 +113,7 @@ pub(super) fn open_queue() -> (MessageSender, MessageReceiver) {
 /// Sends each queued message to `sink` until the queue closes, the connection is
 /// cancelled, or `sink` fails. A message's bytes are released once it is sent.
 pub(super) async fn write_messages(
-    mut sink: impl AsyncFnMut(&[u8]) -> bool,
+    mut sink: impl AsyncFnMut(String) -> bool,
     mut messages_rx: MessageReceiver,
 ) {
     loop {
@@ -123,16 +122,17 @@ pub(super) async fn write_messages(
             message = messages_rx.rx.recv() => message,
             _ = messages_rx.cancel.changed() => break,
         };
-        let Some(bytes) = message else {
+        let Some(text) = message else {
             break;
         };
+        let message_bytes = text.len();
         tokio::select! {
             biased;
-            sent = sink(&bytes) => {
+            sent = sink(text) => {
                 if !sent {
                     break;
                 }
-                release(&messages_rx.queued_bytes, bytes.len());
+                release(&messages_rx.queued_bytes, message_bytes);
             }
             _ = messages_rx.cancel.changed() => break,
         }
@@ -147,26 +147,26 @@ mod tests {
     fn the_message_cap_rejects_before_the_byte_cap() {
         let (messages_tx, _messages_rx) = open_queue();
         for _ in 0..OUTBOUND_MESSAGE_CAP {
-            assert!(messages_tx.send(b"n".to_vec()));
+            assert!(messages_tx.send("n".to_string()));
         }
-        assert!(!messages_tx.send(b"n".to_vec()));
+        assert!(!messages_tx.send("n".to_string()));
     }
 
     #[tokio::test]
     async fn the_byte_cap_rejects_until_a_message_is_written() {
         let (messages_tx, mut messages_rx) = open_queue();
-        assert!(messages_tx.send(vec![b'a'; OUTBOUND_CAP_BYTES + 8]));
+        assert!(messages_tx.send("a".repeat(OUTBOUND_CAP_BYTES + 8)));
         assert!(
-            !messages_tx.send(b"n".to_vec()),
+            !messages_tx.send("n".to_string()),
             "a second message was queued past the byte cap"
         );
-        let bytes = messages_rx.rx.recv().await.expect("message");
-        assert_eq!(bytes.len(), OUTBOUND_CAP_BYTES + 8);
+        let message = messages_rx.rx.recv().await.expect("message");
+        assert_eq!(message.len(), OUTBOUND_CAP_BYTES + 8);
         assert!(
-            !messages_tx.send(b"n".to_vec()),
+            !messages_tx.send("n".to_string()),
             "a taken message was released before it was written"
         );
-        release(&messages_rx.queued_bytes, bytes.len());
-        assert!(messages_tx.send(b"n".to_vec()));
+        release(&messages_rx.queued_bytes, message.len());
+        assert!(messages_tx.send("n".to_string()));
     }
 }

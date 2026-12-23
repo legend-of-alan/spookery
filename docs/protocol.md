@@ -12,7 +12,7 @@ In the examples, Rowan is the player, in the shop, at game time 1080. A tick is 
 
 The game port is a WebSocket endpoint. A player opens `ws://127.0.0.1:<game>/player` and a GM opens `ws://127.0.0.1:<game>/gm`. The default game port is `127.0.0.1:9737`. `spook ai-gm`, the model GM, connects to `/gm`, and so does any GM you write.
 
-`--addr 127.0.0.1:0` asks the operating system for the port. The bind is loopback, and any other address is refused before the pack opens. Once it is bound, and before the host serves, `spook run` prints one line on stdout with the address:
+`--addr 127.0.0.1:0` asks the operating system for the port. The bind is loopback, and any other address is refused before the pack opens. Once the port is bound, and before the host serves, `spook run` prints one line on stdout with the address:
 
 <!-- example: listening -->
 ```json

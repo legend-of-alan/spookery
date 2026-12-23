@@ -213,7 +213,7 @@ impl Host {
         let (mut open, mut taken, mut pc_names) = (Vec::new(), Vec::new(), BTreeMap::new());
         if role == Role::Pc {
             commands.extend(self.verb_ids.iter().cloned());
-            (open, taken) = self.open_and_taken();
+            (open, taken) = self.list_open_and_taken();
             let defs = self.session.defs();
             let ids = open.iter().chain(&taken);
             let name = |id: &String| defs.cast[id.as_str()].name.clone();
@@ -245,7 +245,7 @@ impl Host {
     }
 
     /// The hello's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
-    fn open_and_taken(&self) -> (Vec<String>, Vec<String>) {
+    fn list_open_and_taken(&self) -> (Vec<String>, Vec<String>) {
         let presence = self.claims.build_presence();
         self.session
             .list_pcs()
@@ -423,7 +423,7 @@ impl Host {
         }
         let presence = self.claims.build_presence();
         let reply = gm::run(&mut self.session, &presence, &payload.kind, &payload.args)
-            .unwrap_or_else(Reply::refused);
+            .unwrap_or_else(Reply::new_refusal);
         self.notify_after_rounds(&reply.outputs);
         match &reply.speech {
             Some(speech) => self.notify_recipients(speech, Some((conn_id, id))),
@@ -565,7 +565,7 @@ impl Host {
 
 /// A command's arguments, or `None` when they do not fit its type.
 fn try_parse_args<T: serde::de::DeserializeOwned>(args: &Map<String, Value>) -> Option<T> {
-    parse_args(Some(args)).ok()
+    parse_args(args).ok()
 }
 
 fn perceive_view(

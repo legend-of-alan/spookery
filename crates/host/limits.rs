@@ -29,8 +29,6 @@ pub(super) const PLAYER_CAP: usize = 3;
 pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 
 /// Bytes queued toward one socket before that socket is dropped.
-/// A 512-message queue of long speech fills the tape before a large TCP
-/// window fills, so the byte cap is what drops a stopped reader there.
 pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 
 /// Send buffer a game port socket asks for. The OS may grant more.

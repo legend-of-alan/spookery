@@ -42,7 +42,7 @@ pub struct Host {
     pub unclaimed: Option<Connection>,
     /// A second GM connection, which opened while another held the GM claim or after.
     pub other_gm: Option<Box<Connection>>,
-    /// Set when `call_status` opened a GM only to read claims.
+    /// Set when `read_status` opened a GM only to read claims.
     pub gm_probe: bool,
     pub opened_save: Vec<u8>,
     /// The `state_rev` when the last PC was claimed.
@@ -66,17 +66,17 @@ pub(crate) fn find_live(world: &World) -> &Host {
         .unwrap_or_else(|| panic!("no host is listening"))
 }
 
-fn attach<'w>(world: &'w mut World, pack: &Path, game: SocketAddr) -> &'w mut Host {
+fn attach<'w>(world: &'w mut World, pack: &Path, game_addr: SocketAddr) -> &'w mut Host {
     drop(world.live.take());
-    world.live.insert(build_unconnected(pack, game))
+    world.live.insert(build_unconnected(pack, game_addr))
 }
 
-/// A host with no connections, listening on `game` over `pack`.
-pub(crate) fn build_unconnected(pack: &Path, game: SocketAddr) -> Host {
+/// A host with no connections, listening on `game_addr` over `pack`.
+pub(crate) fn build_unconnected(pack: &Path, game_addr: SocketAddr) -> Host {
     let opened_save = fs::read(pack.join("state/save.yaml"))
         .unwrap_or_else(|err| panic!("read save.yaml: {err}"));
     Host {
-        game_port: game.port(),
+        game_port: game_addr.port(),
         players: Vec::new(),
         gm: None,
         unclaimed: None,

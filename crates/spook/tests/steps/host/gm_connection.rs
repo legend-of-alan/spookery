@@ -72,7 +72,7 @@ pub(crate) fn read_gm_text(world: &World) -> String {
 }
 
 /// Waits until the GM text contains `pattern`, and returns that text.
-pub(crate) async fn wait_gm(world: &World, pattern: &str) -> String {
+pub(crate) async fn wait_gm_text(world: &World, pattern: &str) -> String {
     wait::text_after(&find_gm(world).text, 0, pattern).await
 }
 
@@ -96,7 +96,7 @@ pub(crate) async fn release_probe_gm(world: &mut World) {
 
 /// How many players the GM's `status` says are present, and their actor ids.
 pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
-    let status = call_status(world).await;
+    let status = read_status(world).await;
     let player_count = status["presence"]["players"]
         .as_u64()
         .unwrap_or_else(|| panic!("players\n{status}")) as u32;
@@ -106,7 +106,7 @@ pub(crate) async fn read_presence(world: &mut World) -> (u32, Vec<String>) {
 }
 
 /// The payload of the GM's `status`. Without a GM it connects one to ask.
-pub(crate) async fn call_status(world: &mut World) -> Value {
+pub(crate) async fn read_status(world: &mut World) -> Value {
     if find_live(world).gm.is_none() {
         claim_gm(world).await;
         find_live_mut(world).gm_probe = true;
@@ -143,7 +143,7 @@ pub(crate) async fn wait_presence(
     label: &str,
     done: impl Fn(&[String]) -> bool,
 ) {
-    call_status(world).await;
+    read_status(world).await;
     wait::until(label, async || {
         let text = read_gm_text(world);
         let newest = parse_messages(&text)

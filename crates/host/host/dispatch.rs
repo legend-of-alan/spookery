@@ -95,11 +95,6 @@ impl Host {
         }
     }
 
-    /// A message that answers nothing.
-    pub(super) fn notify(&mut self, conn_id: ConnId, payload: HostPayload) {
-        self.reply(conn_id, None, payload);
-    }
-
     /// A message that answers nothing, to a PC.
     pub(super) fn notify_pc(&mut self, actor_id: &ActorId, payload: HostPayload) {
         let seq = self.next_seq();
@@ -140,11 +135,11 @@ impl Host {
     /// Queues the message on its connection. A full or closed queue drops that connection. The
     /// host does not wait.
     pub(super) fn send(&mut self, conn_id: ConnId, message: &HostMessage) {
-        let bytes = message.to_text().into_bytes();
+        let text = message.to_text();
         if self
             .claims
             .get_connection(conn_id)
-            .is_some_and(|connection| !connection.messages_tx.send(bytes))
+            .is_some_and(|connection| !connection.messages_tx.send(text))
         {
             tracing::debug!(conn_id = %conn_id, "outbound queue full or closed");
             self.drop_connection(conn_id);

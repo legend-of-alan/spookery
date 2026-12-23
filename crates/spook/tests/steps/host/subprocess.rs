@@ -21,8 +21,8 @@ pub(crate) struct Launch {
 }
 
 /// A `spook run` host started as a child process, with its game address.
-pub struct Subprocess {
-    pub game: SocketAddr,
+pub(crate) struct Subprocess {
+    pub game_addr: SocketAddr,
     pub(crate) process: support::Process,
 }
 
@@ -48,7 +48,7 @@ pub(crate) async fn listen_with_flags(world: &mut World, pack: &Path, flags: &[&
 pub(crate) async fn run_with_flags(world: &mut World, dir: &Path, pack: &Path, flags: &[&str]) {
     drop(world.live.take());
     let running = wait_until_listening(spawn(dir, pack, flags)).await;
-    attach(world, pack, running.game).process = Some(running.process);
+    attach(world, pack, running.game_addr).process = Some(running.process);
 }
 
 /// Starts `spook run` on `pack` in `dir`, where it writes its `logs/`.
@@ -96,11 +96,11 @@ pub(crate) fn spawn(dir: &Path, pack: &Path, flags: &[&str]) -> Launch {
 }
 
 pub(crate) async fn wait_until_listening(launch: Launch) -> Subprocess {
-    let (launch, game, seen) = expect_listening(launch).await;
+    let (launch, game_addr, seen) = expect_listening(launch).await;
     let stdout = Arc::new(Mutex::new(seen));
     let stdout_drain = support::drain(launch.stdout, Arc::clone(&stdout));
     Subprocess {
-        game,
+        game_addr,
         process: support::Process {
             command_line: launch.command_line,
             child: launch.child,
@@ -122,7 +122,7 @@ async fn expect_listening(mut launch: Launch) -> (Launch, SocketAddr, String) {
     let (stdout, report) = read_listening_addr(launch.stdout).await;
     launch.stdout = stdout;
     match report {
-        Ok((game, seen)) => (launch, game, seen),
+        Ok((game_addr, seen)) => (launch, game_addr, seen),
         Err(got) => {
             let status = launch
                 .child
@@ -153,8 +153,8 @@ pub(super) async fn read_listening_addr<T: Read + Send + 'static>(
                 Ok(0) => break Err(String::from_utf8_lossy(&got).into_owned()),
                 Ok(n) => {
                     got.extend_from_slice(&buf[..n]);
-                    if let Some(game) = find_listening_addr(&got) {
-                        break Ok((game, String::from_utf8_lossy(&got).into_owned()));
+                    if let Some(game_addr) = find_listening_addr(&got) {
+                        break Ok((game_addr, String::from_utf8_lossy(&got).into_owned()));
                     }
                 }
                 Err(err) => panic!("read stdout: {err}"),
@@ -180,8 +180,8 @@ pub(crate) fn parse_listening_addr(stdout: &str) -> SocketAddr {
 }
 
 fn parse_listening_line(line: &str) -> Option<SocketAddr> {
-    let addrs: protocol::Addrs = serde_json::from_str(line.trim()).ok()?;
-    addrs.game.parse().ok()
+    let listening_line: protocol::ListeningLine = serde_json::from_str(line.trim()).ok()?;
+    listening_line.game.parse().ok()
 }
 
 pub(crate) fn stop(world: &mut World) {

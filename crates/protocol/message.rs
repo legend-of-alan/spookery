@@ -332,7 +332,6 @@ mod tests {
     }
 
     /// Writes this build's schema to a temp dir when the published one differs.
-    #[cfg(feature = "schema")]
     #[test]
     fn the_published_schema_matches_this_build() {
         let published_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schema");

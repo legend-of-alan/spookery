@@ -127,10 +127,7 @@ async fn run(socket: WebSocket, acceptor: Acceptor, role: Role) {
     }
     let mut cancel_rx = messages_rx.cancel.clone();
     let writer = tokio::spawn(write_messages(
-        async move |message: &[u8]| match std::str::from_utf8(message) {
-            Ok(text) => sink.send(Message::text(text)).await.is_ok(),
-            Err(_) => false,
-        },
+        async move |text: String| sink.send(Message::text(text)).await.is_ok(),
         messages_rx,
     ));
     let mut bucket = TokenBucket::new(RATE_PER_SEC, BURST);

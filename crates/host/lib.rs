@@ -62,12 +62,12 @@ pub async fn serve(
     let listener = tokio::net::TcpListener::bind(config.addr)
         .await
         .map_err(Error::Io)?;
-    let game = listener.local_addr().map_err(Error::Io)?;
+    let game_addr = listener.local_addr().map_err(Error::Io)?;
     let time = &session.defs().world.time;
     let idle_rounds = time.idle_rounds;
     let idle_period = std::time::Duration::from_secs(time.round_every_real_seconds);
     let first_wait = idle_rounds.then(|| tokio::time::sleep(idle_period));
-    print_addrs(&mut *config.out, game)?;
+    print_listening_line(&mut *config.out, game_addr)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(ws::serve(
@@ -104,9 +104,9 @@ pub async fn serve(
     done.unwrap_or(Err(Error::Reason(Reason::NotInSpec)))
 }
 
-fn print_addrs(out: &mut dyn Write, game: SocketAddr) -> Result<(), Error> {
-    let line = serde_json::to_string(&protocol::Addrs {
-        game: game.to_string(),
+fn print_listening_line(out: &mut dyn Write, game_addr: SocketAddr) -> Result<(), Error> {
+    let line = serde_json::to_string(&protocol::ListeningLine {
+        game: game_addr.to_string(),
     })
     .map_err(|err| Error::Io(err.into()))?;
     writeln!(out, "{line}")

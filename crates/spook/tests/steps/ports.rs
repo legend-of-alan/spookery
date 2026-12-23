@@ -74,9 +74,13 @@ fn the_host_reports_the_game_port(world: &mut World) {
         .as_ref()
         .map(|process| support::read_text(&process.stdout))
         .unwrap_or_default();
-    let game = live.game_port;
-    assert_eq!(host::parse_listening_addr(&stdout).port(), game, "{stdout}");
-    assert_ne!(game, 0, "{stdout}");
+    let game_port = live.game_port;
+    assert_eq!(
+        host::parse_listening_addr(&stdout).port(),
+        game_port,
+        "{stdout}"
+    );
+    assert_ne!(game_port, 0, "{stdout}");
     assert_eq!(
         stdout
             .lines()
@@ -85,7 +89,7 @@ fn the_host_reports_the_game_port(world: &mut World) {
         1,
         "{stdout}"
     );
-    TcpStream::connect(("127.0.0.1", game)).unwrap_or_else(|err| panic!("game: {err}"));
+    TcpStream::connect(("127.0.0.1", game_port)).unwrap_or_else(|err| panic!("game: {err}"));
 }
 
 #[when(expr = "two hosts listen on port 0 at the same time")]
@@ -99,9 +103,9 @@ async fn two_hosts_listen_on_port_0_at_the_same_time(world: &mut World) {
     let started_second = host::spawn(dir, &second_pack, &flags);
     let first = host::wait_until_listening(started_first).await;
     let second = host::wait_until_listening(started_second).await;
-    let mut first_host = host::build_unconnected(&first_pack, first.game);
+    let mut first_host = host::build_unconnected(&first_pack, first.game_addr);
     first_host.process = Some(first.process);
-    let mut second_host = host::build_unconnected(&second_pack, second.game);
+    let mut second_host = host::build_unconnected(&second_pack, second.game_addr);
     second_host.process = Some(second.process);
     world.live = Some(first_host);
     world.second_live = Some(Box::new(second_host));

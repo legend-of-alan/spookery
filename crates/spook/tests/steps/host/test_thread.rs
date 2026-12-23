@@ -71,7 +71,7 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
         });
     });
     let (out_reader, report) = read_listening_addr(out_reader).await;
-    let (game, seen) = match report {
+    let (game_addr, seen) = match report {
         Ok(report) => report,
         Err(got) => {
             let _ = thread.join();
@@ -81,7 +81,7 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
     };
     let stdout = Arc::new(Mutex::new(seen));
     drop(support::drain(out_reader, Arc::clone(&stdout)));
-    attach(world, pack, game).in_process = Some(InProcess {
+    attach(world, pack, game_addr).in_process = Some(InProcess {
         stdout,
         stderr,
         advance,

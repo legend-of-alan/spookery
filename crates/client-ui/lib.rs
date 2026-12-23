@@ -1,5 +1,5 @@
-//! The human client end of a claim: messages as text, and the `spook play`
-//! terminal and game window.
+//! The human client end of a claim: messages as text, and the `spook play` terminal and game
+//! window.
 
 use std::fmt;
 use std::io;
@@ -11,7 +11,8 @@ pub mod text;
 
 use spookery_client_net::ws;
 
-/// A client failure: what `player::run` and the terminal return to `spook`. Display is the line `spook` prints for it.
+/// A client failure: what `player::run` and the terminal return to `spook`. Display is
+/// the line `spook` prints for it.
 #[derive(Debug)]
 pub enum Error {
     /// The terminal could not be read or drawn.

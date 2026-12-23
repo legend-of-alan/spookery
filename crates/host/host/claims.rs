@@ -194,7 +194,7 @@ impl Host {
             claim.conn_id = Some(conn_id);
             claim.dropped_at = None;
         }
-        self.notify(conn_id, view);
+        self.notify_pc(&actor_id, view);
         if fresh {
             self.announce_presence();
         }

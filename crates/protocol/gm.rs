@@ -1,4 +1,4 @@
-//! The GM's command arguments, the payloads of its `perceive`, `status` and `committed` replies.
+//! The GM's command arguments, and the payloads of its `perceive`, `status` and `committed` replies.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -6,11 +6,9 @@ use serde_json::{Map, Value};
 
 use crate::{ItemStack, MeterView, Outcome, Refusal};
 
-/// Deserialize a command's arguments. `None` is `{}`; the argument types decide what is required.
-pub fn parse_args<T: DeserializeOwned>(
-    arguments: Option<&Map<String, Value>>,
-) -> Result<T, serde_json::Error> {
-    serde_json::from_value(Value::Object(arguments.cloned().unwrap_or_default()))
+/// Deserialize a command's arguments. The argument types decide what is required.
+pub fn parse_args<T: DeserializeOwned>(args: &Map<String, Value>) -> Result<T, serde_json::Error> {
+    serde_json::from_value(Value::Object(args.clone()))
 }
 
 /// The GM's `perceive` command arguments, sent from a GM client to the host.
@@ -320,21 +318,21 @@ mod tests {
         );
         let m =
             serde_json::from_str(r#"{"actor":"a","verb":"m","target":"t","to":["b"]}"#).unwrap();
-        let c: QueueArgs = parse_args(Some(&m)).unwrap();
+        let c: QueueArgs = parse_args(&m).unwrap();
         assert_eq!(c.actor_id.as_deref(), Some("a"));
         assert_eq!(c.verb_id.as_deref(), Some("m"));
         assert_eq!(c.target.as_deref(), Some("t"));
         assert_eq!(c.message_to, Some(vec!["b".to_string()]));
         let nested =
             serde_json::from_str(r#"{"actor":"a","verb":"m","args":{"to":["b"]}}"#).unwrap();
-        assert!(parse_args::<QueueArgs>(Some(&nested)).is_err());
+        assert!(parse_args::<QueueArgs>(&nested).is_err());
     }
 
     #[test]
     fn an_intent_call_names_only_the_set_fields() {
         let call = |raw: &str| {
             let args = serde_json::from_str(raw).unwrap();
-            serde_json::to_string(&parse_args::<QueueArgs>(Some(&args)).unwrap()).unwrap()
+            serde_json::to_string(&parse_args::<QueueArgs>(&args).unwrap()).unwrap()
         };
         let bare = r#"{"actor":"mira","verb":"restock_lamp_oil"}"#;
         assert_eq!(call(bare), bare);
@@ -343,15 +341,15 @@ mod tests {
     }
 
     #[test]
-    fn missing_arguments_are_an_empty_object() {
+    fn the_argument_types_decide_what_is_required() {
         let args = |raw: &str| serde_json::from_str::<Map<String, Value>>(raw).unwrap();
-        let read = parse_args::<PerceiveArgs>(Some(&args(r#"{"scope":{"actor":"rowan"}}"#)));
+        let read = parse_args::<PerceiveArgs>(&args(r#"{"scope":{"actor":"rowan"}}"#));
         let scope = PerceiveScope::Actor("rowan".into());
         assert_eq!(read.unwrap().scope, Some(scope));
-        assert_eq!(parse_args::<PerceiveArgs>(None).unwrap().scope, None);
+        assert_eq!(parse_args::<PerceiveArgs>(&Map::new()).unwrap().scope, None);
         let extra = args(r#"{"scope":"world","focus":"place"}"#);
-        assert!(parse_args::<PerceiveArgs>(Some(&extra)).is_err());
-        assert!(parse_args::<CommitArgs>(None).is_err());
-        assert!(parse_args::<SayArgs>(None).is_err());
+        assert!(parse_args::<PerceiveArgs>(&extra).is_err());
+        assert!(parse_args::<CommitArgs>(&Map::new()).is_err());
+        assert!(parse_args::<SayArgs>(&Map::new()).is_err());
     }
 }

@@ -1,4 +1,4 @@
-//! Readable text for player messages, and the pieces the window shares.
+//! Readable text for player messages, and the pieces the game window reuses.
 
 use crate::protocol::{
     self, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload, ItemStack,
@@ -196,7 +196,7 @@ fn render_meter_section(title: &str, meters: &[MeterView]) -> Option<String> {
 }
 
 /// One command per line: `look`, `ask Briar`, or `strike <actor>: Briar, Aldric`.
-pub fn render_help(commands: &[CommandView]) -> String {
+pub(crate) fn render_help(commands: &[CommandView]) -> String {
     let lines: Vec<String> = commands.iter().map(render_command).collect();
     lines.join("\n")
 }
@@ -310,7 +310,7 @@ fn is_actor(entity_id: &str) -> bool {
 }
 
 /// Each place, then its exits indented under it.
-pub fn render_map(places: &[PlaceSummary]) -> String {
+pub(crate) fn render_map(places: &[PlaceSummary]) -> String {
     let mut lines = Vec::new();
     for place in places {
         lines.push(place.name.clone());

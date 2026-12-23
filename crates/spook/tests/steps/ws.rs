@@ -72,7 +72,7 @@ async fn the_gm_hears_the_wait_queued(world: &mut World) {
     let player = queued(&host::read_player_text(world))
         .unwrap_or_else(|| panic!("no queued reply\n{}", host::read_player_text(world)));
     assert!(player.get("reply_to").is_some(), "{player}");
-    let heard = host::wait_gm(world, "\"kind\":\"queued\"").await;
+    let heard = host::wait_gm_text(world, "\"kind\":\"queued\"").await;
     let heard = queued(&heard).unwrap_or_else(|| panic!("{heard}"));
     assert_eq!(heard["payload"]["actor"], "rowan", "{heard}");
     assert_eq!(heard["seq"], player["seq"], "{heard}\n{player}");

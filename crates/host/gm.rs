@@ -32,7 +32,7 @@ impl Reply {
     }
 
     /// The reply to a refused command.
-    pub(super) fn refused(code: Reason) -> Self {
+    pub(super) fn new_refusal(code: Reason) -> Self {
         Self::new(HostPayload::Refused(code.into()))
     }
 }
@@ -45,7 +45,6 @@ pub(super) fn run(
     command: &str,
     args: &Map<String, Value>,
 ) -> Result<Reply, Reason> {
-    let args = Some(args);
     match command {
         "status" => status(session, presence, args),
         "perceive" => perceive(session, presence, args),
@@ -61,9 +60,9 @@ pub(super) fn run(
 fn say(
     session: &mut spookery_engine::Session,
     presence: &Presence,
-    arguments: Option<&Map<String, Value>>,
+    args: &Map<String, Value>,
 ) -> Result<Reply, Reason> {
-    let args: SayArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
+    let args: SayArgs = parse_args(args).map_err(|_| Reason::Schema)?;
     let npc_id = args.npc_id.as_deref().map(ActorId::from);
     let speech = session.say_as_gm(presence, npc_id.as_ref(), args.to.as_ref(), &args.text)?;
     let mut reply = Reply::new(HostPayload::Say(message_payload::build_speech(
@@ -73,8 +72,8 @@ fn say(
     Ok(reply)
 }
 
-fn release(arguments: Option<&Map<String, Value>>) -> Result<Reply, Reason> {
-    parse_args::<NoArgs>(arguments).map_err(|_| Reason::Schema)?;
+fn release(args: &Map<String, Value>) -> Result<Reply, Reason> {
+    parse_args::<NoArgs>(args).map_err(|_| Reason::Schema)?;
     Ok(Reply {
         release_claim: true,
         ..Reply::new(HostPayload::Released)
@@ -85,9 +84,9 @@ fn release(arguments: Option<&Map<String, Value>>) -> Result<Reply, Reason> {
 fn commit(
     session: &mut spookery_engine::Session,
     presence: &Presence,
-    arguments: Option<&Map<String, Value>>,
+    args: &Map<String, Value>,
 ) -> Result<Reply, Reason> {
-    let include_round = parse_args::<CommitArgs>(arguments)
+    let include_round = parse_args::<CommitArgs>(args)
         .map_err(|_| Reason::Schema)?
         .include_round;
     if !session.queued_intents().is_empty() && !include_round {
@@ -112,9 +111,9 @@ fn commit(
 fn perceive(
     session: &mut spookery_engine::Session,
     presence: &Presence,
-    arguments: Option<&Map<String, Value>>,
+    args: &Map<String, Value>,
 ) -> Result<Reply, Reason> {
-    let args: PerceiveArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
+    let args: PerceiveArgs = parse_args(args).map_err(|_| Reason::Schema)?;
     let payload = match args.scope.ok_or(Reason::UnscopedPerceive)? {
         PerceiveScope::World => HostPayload::WorldView(session.perceive_world()?),
         PerceiveScope::Place(id) => HostPayload::PlaceView(session.perceive_place(&id)?),
@@ -126,9 +125,9 @@ fn perceive(
 fn status(
     session: &mut spookery_engine::Session,
     presence: &Presence,
-    arguments: Option<&Map<String, Value>>,
+    args: &Map<String, Value>,
 ) -> Result<Reply, Reason> {
-    parse_args::<NoArgs>(arguments).map_err(|_| Reason::Schema)?;
+    parse_args::<NoArgs>(args).map_err(|_| Reason::Schema)?;
     Ok(Reply::new(read_status(session, presence)))
 }
 
@@ -149,9 +148,9 @@ pub(super) fn read_status(
 fn queue(
     session: &mut spookery_engine::Session,
     presence: &Presence,
-    arguments: Option<&Map<String, Value>>,
+    args: &Map<String, Value>,
 ) -> Result<Reply, Reason> {
-    let args: QueueArgs = parse_args(arguments).map_err(|_| Reason::Schema)?;
+    let args: QueueArgs = parse_args(args).map_err(|_| Reason::Schema)?;
     if let Some(actor_id) = &args.actor_id {
         if presence
             .actors_present
