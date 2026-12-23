@@ -14,9 +14,12 @@ Feature: One GM and up to three players
     And players is 1
     And the present actor is rowan
 
-  Scenario: A GM claim writes nothing
+  Scenario: A GM claim writes nothing, and another GM is refused and disconnected while it is held
     Given a docks session with a GM
-    Then save.yaml is unchanged since the session opened
+    When another GM connects on the game port
+    Then the hello is refused with "GM_TAKEN"
+    And that GM's connection is closed
+    And save.yaml is unchanged since the session opened
     And players is 0
 
   Scenario: A claim for an NPC is refused

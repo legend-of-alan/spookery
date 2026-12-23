@@ -323,7 +323,8 @@ async fn the_gms_hello_lists_only_what_exists(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::claim_gm(world).await;
-    let hello = host::drain_gm_text(world);
+    let hello = host::read_gm_text(world);
+    let hello = hello.lines().next().unwrap_or_default();
     for id in ["loft", "mira", "restock_lamp_oil"] {
         assert!(hello.contains(id), "no {id}: {hello}");
     }
@@ -463,7 +464,7 @@ async fn nothing_advances_until_commit(world: &mut World) {
     let (_, text_since_offset) = host::send_player_line(world, "wait", "BUSY").await;
     assert!(text_since_offset.contains("BUSY"), "{text_since_offset}");
     assert_eq!(replay_world(&pack).world_time, before);
-    let _ = host::send_gm_tool_call(world, 9, "commit", r#"{"include_round":true}"#).await;
+    let _ = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
     assert!(replay_world(&pack).world_time > before);
 }
 
@@ -631,7 +632,7 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
 async fn commit_line(world: &mut World, line: &str) {
     let offset = host::write_player_line(world, line);
     host::wait_player_from(world, offset, "\"kind\":\"queued\"").await;
-    host::send_gm_tool_call(world, 2, "commit", r#"{"include_round":true}"#).await;
+    host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[given(expr = "the two-way path between the shop and the street takes {int} ticks")]

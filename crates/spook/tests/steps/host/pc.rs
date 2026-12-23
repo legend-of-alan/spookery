@@ -114,7 +114,7 @@ pub(crate) async fn wait_actor_from(
     wait::text_after(find_player_client(world, actor_id).text(), offset, pattern).await
 }
 
-/// Waits until a player or the WebSocket GM hears the round that ends at
+/// Waits until a player or the GM hears the round that ends at
 /// `world_time`, and returns that line.
 pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
     let tag = format!("\"world_time\":{world_time}}}");
@@ -123,7 +123,7 @@ pub(crate) async fn wait_round(world: &World, world_time: u64) -> String {
         .players
         .iter()
         .map(PlayerClient::text)
-        .chain(live.ws_gm.as_ref().map(|gm| &gm.text))
+        .chain(live.gm.as_ref().map(|gm| &gm.text))
         .collect();
     wait::until(
         &format!("the round at world_time {world_time}"),

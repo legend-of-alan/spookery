@@ -381,6 +381,20 @@ fn the_shop_perceive_holds_the_gm_notes(world: &mut World, notes: String) {
     assert_eq!(result["gm_notes"], notes, "{result}");
 }
 
+/// The pack repeats one letter for the loft's notes.
+#[then(expr = "the perceive of the loft holds the first {int} characters of its gm_notes")]
+fn the_loft_perceive_holds_the_first_gm_notes(world: &mut World, chars: usize) {
+    let result = read_place_result(world, "loft");
+    assert_eq!(result["gm_notes"], "n".repeat(chars), "{result}");
+}
+
+#[then(expr = "the player was sent a view and no gm_notes")]
+fn the_player_was_sent_a_view_and_no_gm_notes(world: &mut World) {
+    let text = host::read_player_text(world);
+    assert!(text.contains("\"kind\":\"actor_view\""), "{text}");
+    assert!(!text.contains("gm_notes"), "{text}");
+}
+
 #[then(expr = "the perceive as Mira holds no gm_notes")]
 fn miras_perceive_holds_no_gm_notes(world: &mut World) {
     let result = read_perceive_result(world, "mira");

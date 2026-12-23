@@ -29,15 +29,15 @@ async fn the_operator_runs_with_an_extra_argument(world: &mut World) {
     host::run(world, &["ai-gm", "extra", "--addr", &addr]).await;
 }
 
-#[when(regex = r"^the operator runs (gm|ai-gm) with nothing listening$")]
-fn the_operator_runs_with_nothing_listening(world: &mut World, gm_command: String) {
+#[when(expr = "the operator runs ai-gm with nothing listening")]
+fn the_operator_runs_with_nothing_listening(world: &mut World) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
-    command.args([gm_command.as_str(), "--addr", "127.0.0.1:1"]);
+    command.args(["ai-gm", "--addr", "127.0.0.1:1"]);
     command.current_dir(env!("CARGO_TARGET_TMPDIR"));
     apply_model_env(&mut command, None);
     let output = command
         .output()
-        .unwrap_or_else(|err| panic!("spawn {gm_command}: {err}"));
+        .unwrap_or_else(|err| panic!("spawn ai-gm: {err}"));
     world.exit_code = output.status.code();
     world.stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     world.stderr = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -110,15 +110,6 @@ async fn the_gm_is_pointed_at_a_game_port(world: &mut World) {
 #[then(expr = "the AI GM dialed that address")]
 fn the_gm_dialed_that_address(world: &mut World) {
     assert!(world.is_ai_gm_dialed);
-}
-
-#[then(expr = "the player saw speech from the GM")]
-fn the_player_saw_speech(world: &mut World) {
-    assert!(
-        world.player_text_since_offset.contains("{\"kind\":\"say\""),
-        "{}",
-        world.player_text_since_offset
-    );
 }
 
 #[when(
@@ -430,11 +421,27 @@ async fn put_behind_a_proxy(world: &mut World, pack: PathBuf) {
 
 #[when(expr = "the AI GM's connection drops")]
 async fn the_ai_gms_connection_drops(world: &mut World) {
-    let proxy = world
+    find_gm_proxy(world).drop_connections().await;
+}
+
+/// The AI GM's connection closes, and the proxy keeps the connection it opens next waiting.
+#[when(expr = "the AI GM's connection drops while the proxy holds new connections")]
+async fn the_ai_gms_connection_drops_and_new_ones_wait(world: &mut World) {
+    let proxy = find_gm_proxy(world);
+    proxy.hold_new_connections();
+    proxy.drop_connections().await;
+}
+
+#[when(expr = "the proxy lets the AI GM connect again")]
+fn the_proxy_lets_the_ai_gm_connect_again(world: &mut World) {
+    find_gm_proxy(world).release_new_connections();
+}
+
+fn find_gm_proxy(world: &World) -> &DroppingProxy {
+    world
         .gm_proxy
         .as_ref()
-        .unwrap_or_else(|| panic!("no proxy in front of the AI GM"));
-    proxy.drop_connections().await;
+        .unwrap_or_else(|| panic!("no proxy in front of the AI GM"))
 }
 
 #[given(expr = "a scripted model that says {string} to the session")]

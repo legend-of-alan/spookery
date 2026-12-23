@@ -3,14 +3,13 @@
 use std::fmt;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::task::{ready, Context, Poll};
 
 use tokio::sync::{mpsc, watch};
 
 use super::limits::{OUTBOUND_CAP_BYTES, OUTBOUND_MESSAGE_CAP};
 use crate::protocol::Role;
 
-/// One connection's id, on the game port or the MCP endpoint.
+/// One game port connection's id.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct ConnId(u64);
 
@@ -22,41 +21,38 @@ impl fmt::Display for ConnId {
 }
 
 impl ConnId {
-    /// The next id from the one counter both ports share.
+    /// The next id from the game port's one counter.
     pub(crate) fn new(next: &AtomicU64) -> Self {
         Self(next.fetch_add(1, Ordering::Relaxed))
     }
 }
 
-/// The host's entry for one open `ConnId`: which role it opened, whether it is an MCP GM's,
-/// and its outbound queue.
+/// The host's entry for one open `ConnId`: which role it opened and its outbound queue.
 pub(super) struct Connection {
     pub(super) id: ConnId,
     pub(super) role: Role,
-    /// An MCP GM's connection, whose messages after the hello wait for its tool calls.
-    pub(super) is_mcp: bool,
     pub(super) messages_tx: MessageSender,
 }
 
 /// The host's end of one connection's message queue. The host sends that connection messages
 /// with it. Also holds the connection's cancel: dropping it cancels the connection.
 pub(super) struct MessageSender {
-    tx: mpsc::Sender<Vec<u8>>,
+    tx: mpsc::Sender<String>,
     queued_bytes: Arc<AtomicUsize>,
     _cancel: watch::Sender<()>,
 }
 
-/// The writer's end of one connection's message queue. That connection's socket or event
+/// The writer's end of one connection's message queue. That connection's socket
 /// writer reads from it. A message's bytes stay counted until it is written.
 pub(super) struct MessageReceiver {
-    rx: mpsc::Receiver<Vec<u8>>,
+    rx: mpsc::Receiver<String>,
     queued_bytes: Arc<AtomicUsize>,
     pub(super) cancel: watch::Receiver<()>,
 }
 
 impl MessageSender {
     /// Queues one message. False when the queue is full or closed.
-    pub(super) fn send(&self, message: Vec<u8>) -> bool {
+    pub(super) fn send(&self, message: String) -> bool {
         let message_bytes = message.len();
         if !self.reserve(message_bytes) {
             return false;
@@ -68,7 +64,7 @@ impl MessageSender {
         true
     }
 
-    /// An empty queue takes one message of any size, so a welcome still fits.
+    /// An empty queue takes one message of any size, so a long hello still fits.
     fn reserve(&self, message_bytes: usize) -> bool {
         self.queued_bytes
             .try_update(Ordering::AcqRel, Ordering::Acquire, |total_bytes| {
@@ -83,18 +79,6 @@ impl MessageSender {
                 }
             })
             .is_ok()
-    }
-}
-
-impl MessageReceiver {
-    /// The next message, or `None` once the queue is closed and empty. Its bytes are released
-    /// as it is handed on, for a writer that cannot see the send.
-    pub(super) fn poll_message(&mut self, cx: &mut Context<'_>) -> Poll<Option<Vec<u8>>> {
-        let message = ready!(self.rx.poll_recv(cx));
-        if let Some(bytes) = &message {
-            release(&self.queued_bytes, bytes.len());
-        }
-        Poll::Ready(message)
     }
 }
 
@@ -129,7 +113,7 @@ pub(super) fn open_queue() -> (MessageSender, MessageReceiver) {
 /// Sends each queued message to `sink` until the queue closes, the connection is
 /// cancelled, or `sink` fails. A message's bytes are released once it is sent.
 pub(super) async fn write_messages(
-    mut sink: impl AsyncFnMut(&[u8]) -> bool,
+    mut sink: impl AsyncFnMut(String) -> bool,
     mut messages_rx: MessageReceiver,
 ) {
     loop {
@@ -138,16 +122,17 @@ pub(super) async fn write_messages(
             message = messages_rx.rx.recv() => message,
             _ = messages_rx.cancel.changed() => break,
         };
-        let Some(bytes) = message else {
+        let Some(text) = message else {
             break;
         };
+        let message_bytes = text.len();
         tokio::select! {
             biased;
-            sent = sink(&bytes) => {
+            sent = sink(text) => {
                 if !sent {
                     break;
                 }
-                release(&messages_rx.queued_bytes, bytes.len());
+                release(&messages_rx.queued_bytes, message_bytes);
             }
             _ = messages_rx.cancel.changed() => break,
         }
@@ -162,26 +147,26 @@ mod tests {
     fn the_message_cap_rejects_before_the_byte_cap() {
         let (messages_tx, _messages_rx) = open_queue();
         for _ in 0..OUTBOUND_MESSAGE_CAP {
-            assert!(messages_tx.send(b"n".to_vec()));
+            assert!(messages_tx.send("n".to_string()));
         }
-        assert!(!messages_tx.send(b"n".to_vec()));
+        assert!(!messages_tx.send("n".to_string()));
     }
 
     #[tokio::test]
     async fn the_byte_cap_rejects_until_a_message_is_written() {
         let (messages_tx, mut messages_rx) = open_queue();
-        assert!(messages_tx.send(vec![b'a'; OUTBOUND_CAP_BYTES + 8]));
+        assert!(messages_tx.send("a".repeat(OUTBOUND_CAP_BYTES + 8)));
         assert!(
-            !messages_tx.send(b"n".to_vec()),
+            !messages_tx.send("n".to_string()),
             "a second message was queued past the byte cap"
         );
-        let bytes = messages_rx.rx.recv().await.expect("message");
-        assert_eq!(bytes.len(), OUTBOUND_CAP_BYTES + 8);
+        let message = messages_rx.rx.recv().await.expect("message");
+        assert_eq!(message.len(), OUTBOUND_CAP_BYTES + 8);
         assert!(
-            !messages_tx.send(b"n".to_vec()),
+            !messages_tx.send("n".to_string()),
             "a taken message was released before it was written"
         );
-        release(&messages_rx.queued_bytes, bytes.len());
-        assert!(messages_tx.send(b"n".to_vec()));
+        release(&messages_rx.queued_bytes, message.len());
+        assert!(messages_tx.send("n".to_string()));
     }
 }

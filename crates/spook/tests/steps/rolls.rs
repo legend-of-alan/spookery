@@ -107,7 +107,7 @@ async fn the_player_sees_a_success(world: &mut World) {
 
 #[then(expr = "the GM sees the exert faces")]
 async fn the_gm_sees_the_exert_faces(world: &mut World) {
-    let text = host::wait_gm(world, "\"rolls\"").await;
+    let text = host::wait_gm_text(world, "\"rolls\"").await;
     assert_dice_line_total(&read_committed(&text), "", 1, 0, "success");
 }
 
@@ -288,9 +288,8 @@ async fn listen_and_claim_both(world: &mut World, pack: &Path) {
 
 async fn queue_mira(world: &mut World, verb_id: &str) {
     let args = format!(r#"{{"actor":"mira","verb":"{verb_id}"}}"#);
-    let text = host::send_gm_tool_call(world, 4, "queue", &args).await;
-    assert!(text.contains("\"id\""), "{text}");
-    assert!(!text.contains("UNKNOWN_ID"), "{text}");
+    let text = host::send_gm_command(world, "queue", &args).await;
+    assert_eq!(host::read_reply(&text)["kind"], "queued", "{text}");
 }
 
 fn insert_brace_habit(pack: &Path) {
@@ -314,7 +313,7 @@ fn set_vigor(pack: &Path, actor_id: &str, base: i64) {
 }
 
 async fn assert_gm_dice_line_total(world: &mut World, vigor: i64, success_at: i64, outcome: &str) {
-    let text = host::wait_gm(world, "\"rolls\"").await;
+    let text = host::wait_gm_text(world, "\"rolls\"").await;
     assert_dice_line_total(&read_committed(&text), "", vigor, success_at, outcome);
 }
 
@@ -532,7 +531,7 @@ async fn the_player_sees_outcome_and_no_faces(world: &mut World, outcome: String
 
 #[then(expr = "the GM sees outcome {string} and the faces")]
 async fn the_gm_sees_outcome_and_the_faces(world: &mut World, outcome: String) {
-    let text = host::wait_gm(world, "\"rolls\"").await;
+    let text = host::wait_gm_text(world, "\"rolls\"").await;
     assert_outcome_dice(&read_committed(&text), &outcome);
 }
 
@@ -544,7 +543,7 @@ async fn the_player_does_not_see_outcome(world: &mut World, outcome: String) {
         "{}",
         world.player_text_since_offset
     );
-    let text = host::wait_gm(world, "\"rolls\"").await;
+    let text = host::wait_gm_text(world, "\"rolls\"").await;
     assert!(!text.contains(&word), "{text}");
 }
 

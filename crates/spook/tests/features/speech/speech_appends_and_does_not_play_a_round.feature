@@ -32,14 +32,14 @@ Feature: Speech appends to the tape and does not play a round
     And round index is 0
 
   Scenario: A rejoining player gets the newest speech
-    Given a docks session with "rowan" claimed
+    Given a docks session with "rowan" claimed, served in this process
     And the GM has said 300 numbered lines to "rowan"
     When "rowan" leaves and claims again
     Then the replayed lines are "line280" through "line299", in order
     And the replayed lines ride in the claim's reply
 
   Scenario: Speech for someone else doesn't use up the replay window
-    Given a docks session with "rowan" and "wren" claimed
+    Given a docks session with "rowan" and "wren" claimed, served in this process
     And the GM has said 300 lines to "wren" and then 3 lines to "rowan"
     When "rowan" leaves and claims again
     Then "rowan" gets exactly those 3 lines, in order
@@ -51,10 +51,11 @@ Feature: Speech appends to the tape and does not play a round
     And "rowan" leaves and claims again
     Then the newest replayed line is "still here"
 
-  Scenario: The GM says a line as Aldric
+  Scenario: A line the GM says as Aldric with no audience goes to the place where Aldric stands
     Given a docks session with "rowan" claimed
-    When the GM says "Mind the counter." to the place "docks_shop" as "aldric"
+    When the GM says "Mind the counter." as "aldric" and names no audience
     Then "rowan" reads "Aldric: Mind the counter." under the GM's seq
+    And the tape line is said to the place "docks_shop"
 
   Scenario Outline: The GM can't speak as a PC, a missing actor or an NPC somewhere else
     Given a docks session with "rowan" claimed

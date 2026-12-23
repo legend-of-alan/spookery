@@ -280,9 +280,8 @@ rules.
 Tested in `features/rules/triggers.feature`,
 `features/rules/change_rules_fire_after_each_action.feature`,
 `features/rules/triggers_show_the_place_what_happened.feature`,
-`features/rules/a_world_change_rule_runs_once.feature`,
-`features/host/a_round_returns_its_output.feature`, and
-`features/host/a_commit_shows_the_gm_what_changed.feature`.
+`features/rules/a_world_change_rule_runs_once.feature`, and
+`features/host/a_round_returns_its_output.feature`.
 
 ## Meters
 
@@ -457,7 +456,6 @@ fail `spook check`.
 Tested in `features/rules/rules_live_with_their_scope.feature`,
 `features/items/items_are_real.feature`,
 `features/round/a_rules_effects_are_all_or_nothing.feature`,
-`features/host/the_gm_terminal_runs_a_session.feature`,
 `features/game_port/one_gm_and_three_players.feature`,
 `features/game_port/a_claim_comes_back_with_its_token.feature`,
 `features/game_port/a_gm_claim_is_released_once.feature`,

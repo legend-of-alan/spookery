@@ -136,9 +136,9 @@ fn the_gm_sees_no_roll(world: &mut World) {
 async fn the_gm_has_queued_twelve_waits(world: &mut World) {
     let pack = support::copy_pack("docks", "intent-limit");
     claim_gm_and_harbormouse(world, pack).await;
-    for (call_id, actor_id) in (10..22).zip(["rowan", "wren"].into_iter().cycle()) {
+    for actor_id in ["rowan", "wren"].into_iter().cycle().take(12) {
         let args = format!(r#"{{"actor":"{actor_id}","verb":"wait"}}"#);
-        let reply = host::send_gm_tool_call(world, call_id, "queue", &args).await;
+        let reply = host::send_gm_command(world, "queue", &args).await;
         assert_eq!(host::read_reply(&reply)["kind"], "queued", "{reply}");
     }
 }
@@ -178,7 +178,7 @@ async fn harbormouse_queues(world: &mut World, line: String) {
 #[when(expr = "the GM sends Harbormouse's strike on {word}")]
 async fn the_gm_sends_harbormouses_strike(world: &mut World, target: String) {
     let args = format!(r#"{{"actor":"harbormouse","verb":"strike","target":"{target}"}}"#);
-    world.last_reply = host::send_gm_tool_call(world, 4, "queue", &args).await;
+    world.last_reply = host::send_gm_command(world, "queue", &args).await;
 }
 
 #[then(expr = "the GM's queue is refused {string}")]
@@ -272,8 +272,8 @@ async fn harbormouse_saps_bram(world: &mut World) {
 
 #[then(expr = "play does not show the intent ids the GM saw queued")]
 fn play_does_not_show_the_intent_ids(world: &mut World) {
-    let gm_text = host::drain_gm_text(world);
-    let ids: Vec<String> = host::read_result_messages(&gm_text)
+    let gm_text = host::read_gm_text(world);
+    let ids: Vec<String> = host::parse_messages(&gm_text)
         .iter()
         .map(|message| &message["payload"])
         .filter(|payload| payload["kind"] == "queued")

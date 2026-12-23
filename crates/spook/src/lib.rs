@@ -1,10 +1,10 @@
-//! The `spook` library: the protocol, the GM agent, the AI GM client, and the `spook play` and
-//! `spook gm` terminals.
+//! The `spook` library: the protocol, the GM agent, the AI GM client, and the `spook play`
+//! terminal.
 
 #[cfg(feature = "client")]
 pub use spookery_agent as agent;
 #[cfg(feature = "client")]
 pub mod ai_gm;
 #[cfg(feature = "client")]
-pub use spookery_client_ui::{gm, player, terminal};
+pub use spookery_client_ui::{player, terminal};
 pub use spookery_protocol as protocol;

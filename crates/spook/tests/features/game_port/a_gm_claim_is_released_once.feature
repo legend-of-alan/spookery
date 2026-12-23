@@ -6,21 +6,21 @@ Feature: A GM claim is released once
     Then the host confirms the GM claim is released
     And a player can claim and wait
 
-  Scenario: A closed GM session cannot call tools
+  Scenario: A GM that released its claim cannot say a line
     Given a docks session with a GM
-    When the GM releases its claim and keeps the session
+    When the GM releases its claim and stays connected
     Then the host confirms the GM claim is released
-    When another GM connects
-    And the closed session calls say
-    Then that call is refused and nothing was written
+    When another GM connects on the game port
+    And the released GM says a line
+    Then that command is refused and nothing was written
 
   Scenario: A release with a key is refused SCHEMA and the GM can still say
     Given a docks session with a GM
-    When the GM calls release with a key
-    Then that call is refused with "SCHEMA"
+    When the GM sends release with a key
+    Then that command is refused with "SCHEMA"
     And the GM can still say
 
   Scenario: A released GM claim's token takes nothing back
-    Given a docks session with a GM on the game port, served in this process
-    When the GM releases its claim on the game port
+    Given a docks session with a GM
+    When the GM releases its claim and stays connected
     Then the GM's claim with its token is refused with "UNKNOWN_ID"

@@ -51,8 +51,8 @@ async fn the_gm_queues_aldrics_wait_and_commits(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::claim_gm(world).await;
-    host::send_gm_tool_call(world, 6, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
-    world.stdout = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
+    host::send_gm_command(world, "queue", r#"{"actor":"aldric","verb":"wait"}"#).await;
+    world.stdout = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[when(
@@ -179,11 +179,11 @@ async fn the_player_hits_and_the_gm_commits(world: &mut World, hits: String) {
     let _ = host::send_player_line(world, line, "\"kind\":\"queued\"").await;
     if hits.ends_with("rouse") {
         let queued =
-            host::send_gm_tool_call(world, 6, "queue", r#"{"actor":"mira","verb":"rouse"}"#).await;
+            host::send_gm_command(world, "queue", r#"{"actor":"mira","verb":"rouse"}"#).await;
         assert!(!queued.contains("\"refused\""), "{queued}");
     }
     world.player_text_offset = host::read_player_text_offset(world);
-    world.stdout = host::send_gm_tool_call(world, 7, "commit", r#"{"include_round":true}"#).await;
+    world.stdout = host::send_gm_command(world, "commit", r#"{"include_round":true}"#).await;
 }
 
 #[then(expr = "Rowan's vigor is {int}")]

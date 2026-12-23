@@ -48,6 +48,11 @@ async fn a_claimed_pc_plays_a_verb(world: &mut World) {
     host::wait_committed_wait(&pack, "rowan", 0).await;
 }
 
+#[when(expr = "spook run stops")]
+fn spook_run_stops(world: &mut World) {
+    host::find_live_mut(world).process.take();
+}
+
 #[when(expr = "spook run is stopped while the GM is in the session")]
 fn spook_run_is_stopped_while_the_gm_is_in_the_session(world: &mut World) {
     assert!(host::find_live_mut(world).gm.is_some(), "no GM claim");

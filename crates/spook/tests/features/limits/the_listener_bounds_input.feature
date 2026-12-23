@@ -13,12 +13,6 @@ Feature: The listener bounds input
     And save.yaml is unchanged since the session opened
     And a player can claim and wait
 
-  Scenario: An HTTP body over 1 MiB is refused and the GM role stays free
-    Given a docks session
-    When an HTTP body over 1 MiB is posted
-    Then the response status is 413
-    And a new GM can connect
-
   Scenario: A binary message is refused and the connection stays usable
     Given a docks session with a claimed PC
     When the player sends a binary message

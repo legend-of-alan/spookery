@@ -4,10 +4,6 @@
 #[allow(dead_code)]
 mod support;
 
-#[path = "mcp_client.rs"]
-#[allow(dead_code)]
-mod mcp_client;
-
 #[path = "steps/scripted_gm.rs"]
 #[allow(dead_code)]
 mod scripted_gm;

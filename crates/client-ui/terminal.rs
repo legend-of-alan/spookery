@@ -1,6 +1,8 @@
 //! The play terminal: plain lines or the game window.
 
-use tokio::sync::mpsc::UnboundedReceiver;
+use std::io;
+
+use tokio::sync::mpsc;
 
 use crate::protocol::{self, HostMessage, HostPayload};
 use crate::text;
@@ -37,7 +39,7 @@ impl Terminal {
             surface: Surface::Plain(Plain {
                 renderer: text::Renderer::new(),
                 is_raw: raw,
-                stdin_lines: crate::spawn_stdin_reader(),
+                stdin_lines: spawn_stdin_reader(),
             }),
             last_seq: 0,
         }
@@ -87,7 +89,7 @@ impl Terminal {
 struct Plain {
     renderer: text::Renderer,
     is_raw: bool,
-    stdin_lines: UnboundedReceiver<String>,
+    stdin_lines: mpsc::UnboundedReceiver<String>,
 }
 
 impl Plain {
@@ -112,4 +114,17 @@ impl Plain {
             println!("{content}");
         }
     }
+}
+
+/// Stdin lines, read on a plain thread so exit never waits for the next Enter.
+fn spawn_stdin_reader() -> mpsc::UnboundedReceiver<String> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for line in io::stdin().lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                return;
+            }
+        }
+    });
+    rx
 }

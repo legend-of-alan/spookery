@@ -66,22 +66,17 @@ fn the_pack_holds_no_log_file(world: &mut World) {
     }
 }
 
-#[then(expr = "the host reports the game port and the MCP address")]
-fn the_host_reports_the_game_port_and_the_mcp_addr(world: &mut World) {
+#[then(expr = "the host reports the game port")]
+fn the_host_reports_the_game_port(world: &mut World) {
     let live = host::find_live_mut(world);
     let stdout = live
         .process
         .as_ref()
         .map(|process| support::read_text(&process.stdout))
         .unwrap_or_default();
-    let game = live.game_port;
-    let mcp_port = live.mcp_port;
-    let (reported_game, reported_mcp_addr) = host::parse_addrs(&stdout);
-    assert_eq!(reported_game.port(), game, "{stdout}");
-    assert_eq!(reported_mcp_addr.port(), mcp_port, "{stdout}");
-    assert_ne!(game, mcp_port, "{stdout}");
-    assert_ne!(game, 0, "{stdout}");
-    assert_ne!(mcp_port, 0, "{stdout}");
+    let game_port = live.game_port;
+    assert_eq!(host::parse_game_addr(&stdout).port(), game_port, "{stdout}");
+    assert_ne!(game_port, 0, "{stdout}");
     assert_eq!(
         stdout
             .lines()
@@ -90,8 +85,7 @@ fn the_host_reports_the_game_port_and_the_mcp_addr(world: &mut World) {
         1,
         "{stdout}"
     );
-    TcpStream::connect(("127.0.0.1", game)).unwrap_or_else(|err| panic!("game: {err}"));
-    TcpStream::connect(("127.0.0.1", mcp_port)).unwrap_or_else(|err| panic!("mcp: {err}"));
+    TcpStream::connect(("127.0.0.1", game_port)).unwrap_or_else(|err| panic!("game: {err}"));
 }
 
 #[when(expr = "two hosts listen on port 0 at the same time")]
@@ -103,11 +97,11 @@ async fn two_hosts_listen_on_port_0_at_the_same_time(world: &mut World) {
     let flags = ["--addr", "127.0.0.1:0"];
     let started_first = host::spawn(dir, &first_pack, &flags);
     let started_second = host::spawn(dir, &second_pack, &flags);
-    let first = host::wait_addrs(started_first).await;
-    let second = host::wait_addrs(started_second).await;
-    let mut first_host = host::build_unconnected(&first_pack, first.game, first.mcp_addr);
+    let first = host::wait_until_listening(started_first).await;
+    let second = host::wait_until_listening(started_second).await;
+    let mut first_host = host::build_unconnected(&first_pack, first.game_addr);
     first_host.process = Some(first.process);
-    let mut second_host = host::build_unconnected(&second_pack, second.game, second.mcp_addr);
+    let mut second_host = host::build_unconnected(&second_pack, second.game_addr);
     second_host.process = Some(second.process);
     world.live = Some(first_host);
     world.second_live = Some(Box::new(second_host));
@@ -116,12 +110,9 @@ async fn two_hosts_listen_on_port_0_at_the_same_time(world: &mut World) {
 #[then(expr = "the hosts report distinct addresses")]
 fn the_hosts_report_distinct_addresses(world: &mut World) {
     let hosts = [host::find_live(world), find_second_live(world)];
-    let ports: Vec<u16> = hosts
-        .iter()
-        .flat_map(|live| [live.game_port, live.mcp_port])
-        .collect();
+    let ports = hosts.map(|live| live.game_port);
     let distinct: BTreeSet<u16> = ports.iter().copied().collect();
-    assert_eq!(distinct.len(), 4, "{ports:?}");
+    assert_eq!(distinct.len(), 2, "{ports:?}");
     for port in &ports {
         TcpStream::connect(("127.0.0.1", *port))
             .unwrap_or_else(|err| panic!("connect {port}: {err}"));

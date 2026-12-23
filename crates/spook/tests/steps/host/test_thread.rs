@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use super::{attach, find_live, read_addrs};
+use super::{attach, find_live, read_printed_game_addr};
 use crate::support;
 use crate::World;
 
@@ -42,7 +42,6 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
     let stderr = Arc::new(Mutex::new(String::new()));
     let loopback: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let mut config = spookery_host::Config::new(loopback);
-    config.mcp_addr = Some(loopback);
     config.out = Box::new(out_writer);
     let (advance, mut advances) = tokio::sync::mpsc::unbounded_channel::<Advance>();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
@@ -71,18 +70,18 @@ pub(crate) async fn serve_in_process(world: &mut World, pack: &Path) {
             }
         });
     });
-    let (out_reader, report) = read_addrs(out_reader).await;
-    let (game, mcp_addr, seen) = match report {
+    let (out_reader, report) = read_printed_game_addr(out_reader).await;
+    let (game_addr, seen) = match report {
         Ok(report) => report,
         Err(got) => {
             let _ = thread.join();
             let stderr = support::read_text(&stderr);
-            panic!("serve ended before it reported its ports\nstdout:\n{got}\nstderr:\n{stderr}");
+            panic!("serve ended before it reported its port\nstdout:\n{got}\nstderr:\n{stderr}");
         }
     };
     let stdout = Arc::new(Mutex::new(seen));
     drop(support::drain(out_reader, Arc::clone(&stdout)));
-    attach(world, pack, game, mcp_addr).in_process = Some(InProcess {
+    attach(world, pack, game_addr).in_process = Some(InProcess {
         stdout,
         stderr,
         advance,

@@ -31,14 +31,14 @@ crates/
   agent-eval/          spookery-agent-eval: the agent eval harness: case (the case folder), trial (one pass of a case on its own host), judge (the model call that picks the better of two transcripts, or two sets of them) and compare (pairing two out folders' trials, and the report)
     cases/             the shipped cases on the docks pack, listed in docs/agent-evals.md
   client-net/          spookery-client-net: ws, the WebSocket connection to the game port
-  client-ui/           spookery-client-ui: player and gm (the human clients), terminal (plain lines or the play window), text
+  client-ui/           spookery-client-ui: player (the human client), terminal (plain lines or the play window), text
   model/               spookery-model: http_model (the HTTP client the AI GM runs on) and chat_completions (the request and reply it speaks)
-  host/                spookery-host: the host, the game port's WebSocket endpoint, MCP endpoint, GM commands, claims, connections, wake timer
+  host/                spookery-host: the host, the game port's WebSocket endpoint, GM commands, claims, connections, wake timer
   spook/               package and binary spook, library spookery, with ai_gm (the AI GM client)
     tests/features/    BDD scenarios
 ```
 
-`spook run`, `spook play`, `spook gm` and `spook ai-gm` are one bundled implementation of the protocol. `protocol`, `agent`, `client-net` and `model` are built so others can write their own clients and GMs against the same host.
+`spook run`, `spook play` and `spook ai-gm` are one bundled implementation of the protocol. `protocol`, `agent`, `client-net` and `model` are built so others can write their own clients and GMs against the same host.
 
 ## Crates
 
@@ -52,5 +52,5 @@ crates/
 - `agent-eval` runs cases through the real host and agent, so it is AGPL like `engine` and `host`. It depends on `agent`, `client-net`, `engine`, `host`, `model` and `protocol`, and only `spook` imports it, behind its `agent-eval` feature, which `default` leaves off.
 - `spook` is the clap binary, and its `host` and `client` features each build alone.
 - Crates other than `spook` keep sources at the crate root (`lib.rs`, not `src/lib.rs`).
-- The host's ports, wire format and MCP setup are in `docs/protocol.md`.
+- The host's port and wire format are in `docs/protocol.md`.
 - The public surface is the `pub mod` and re-export lists in `crates/engine/lib.rs`, and the `unreachable_pub` lint enforces it.
