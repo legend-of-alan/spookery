@@ -64,6 +64,7 @@ Feature: Startup repairs the journal and verify finds any edit
     When the operator plays 2 rounds
     And the closed bundle is written back as the open bundle
     And the operator plays a round
+    Then journal bundle 0 is closed
     When the operator runs verify
     Then the command exits 0
 
@@ -73,6 +74,7 @@ Feature: Startup repairs the journal and verify finds any edit
     When the operator plays 2 rounds
     And the closed bundle is copied back beside its gzip as an open bundle
     And the session is opened again
+    Then journal bundle 0 is closed
     When the operator runs verify
     Then the command exits 0
 

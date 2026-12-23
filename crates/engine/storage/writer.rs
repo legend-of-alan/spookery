@@ -11,7 +11,7 @@ use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::storage;
 use crate::storage::bundle::tip;
-use crate::storage::durability::{fsync_dir, fsync_file, fsync_open_file, refuse_io, write_atomic};
+use crate::storage::durability::{fsync_dir, fsync_open_file, refuse_io, write_atomic};
 use crate::storage::journal;
 use crate::storage::journal::line;
 use crate::storage::lock_guard::WriteGuard;
@@ -22,7 +22,6 @@ use crate::storage::save;
 use crate::Reason;
 
 pub struct Output {
-    pub state_rev: u64,
     /// The bundle the round's line went to. `None` while its line is still pending.
     pub journal_path: Option<String>,
     /// The round's index and the world time it ended at.
@@ -50,10 +49,17 @@ pub(crate) fn commit_round(
 ) -> Result<Output, Reason> {
     let started = std::time::Instant::now();
     pending.push(world, round)?;
-    let due = is_checkpoint_due(defs.checkpoint_every, world.round_index);
+    let checkpoint_due = is_checkpoint_due(defs.checkpoint_every, world.round_index);
     let is_full = pending.rounds().len() as u64 >= defs.commit_every;
-    let journal_path = if due || is_full {
-        let committed = commit_line(root, world, pending, due, trim_after, write_guard);
+    let journal_path = if checkpoint_due || is_full {
+        let committed = commit_line(
+            root,
+            world,
+            pending,
+            checkpoint_due,
+            trim_after,
+            write_guard,
+        );
         Some(committed.inspect_err(|_| pending.pop())?)
     } else {
         None
@@ -63,16 +69,15 @@ pub(crate) fn commit_round(
         world_time = world.world_time,
         state_rev = world.state_rev,
         line_committed = journal_path.is_some(),
-        checkpoint_committed = due,
+        checkpoint_committed = checkpoint_due,
         elapsed_ms = started.elapsed().as_millis(),
         "round committed"
     );
     Ok(Output {
-        state_rev: world.state_rev,
         journal_path,
         round_index: world.round_index,
         world_time: world.world_time,
-        checkpoint_committed: due,
+        checkpoint_committed: checkpoint_due,
     })
 }
 
@@ -234,7 +239,7 @@ fn store_checkpoint(
 ) -> Result<(), Reason> {
     let state_rev = checkpoint.state_rev;
     let json = serde_json::to_string(&journal::refs::LatestCheckpoint {
-        rules_rev: crate::storage::save::RULES_REV,
+        rules_rev: save::RULES_REV,
         state_rev,
         round_index: checkpoint.round_index,
         state_hash: checkpoint.state_hash.clone(),
@@ -244,22 +249,16 @@ fn store_checkpoint(
         &root.join(journal::refs::LATEST_CHECKPOINT_FILE),
         json.as_bytes(),
     )?;
-    let save_path = root.join(save::FILE);
     let base_path = root.join(storage::bundle::BASE_FILE);
     if !base_path.is_file() {
-        fs::copy(&save_path, &base_path).map_err(refuse_io)?;
-        fsync_file(&base_path)?;
-        if let Some(parent) = base_path.parent() {
-            fsync_dir(parent)?;
-        }
-    }
-    let checkpoint_path = storage::bundle::build_checkpoint_path(root, state_rev);
-    if let Some(parent) = checkpoint_path.parent() {
-        fs::create_dir_all(parent).map_err(refuse_io)?;
+        let save_bytes_before = fs::read(root.join(save::FILE)).map_err(refuse_io)?;
+        write_atomic(&base_path, &save_bytes_before)?;
     }
     save::file::write(root, save_bytes)?;
-    write_atomic(&checkpoint_path, save_bytes)?;
-    Ok(())
+    write_atomic(
+        &storage::bundle::build_checkpoint_path(root, state_rev),
+        save_bytes,
+    )
 }
 
 /// A checkpointed bundle that could not be closed stays open, and the next commit closes it.

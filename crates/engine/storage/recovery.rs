@@ -2,12 +2,12 @@
 //! and put a lost `save.yaml` back from the journal.
 
 use std::fs::{self, OpenOptions};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::game::Save;
 use crate::hash::compute_blake2s_tagged;
 use crate::storage;
-use crate::storage::durability::{add_suffix, fsync_dir, fsync_file, refuse_io, rename};
+use crate::storage::durability::{fsync_dir, fsync_file, refuse_io, write_atomic};
 use crate::storage::journal;
 use crate::storage::journal::divergence;
 use crate::storage::journal::line;
@@ -33,7 +33,7 @@ pub(crate) fn run(root: &Path, write_guard: &WriteGuard) -> Result<(), Reason> {
 /// checkpoint file is missing stays open, and the next commit writes that file and closes it.
 pub(crate) fn close_checkpointed(root: &Path, _write_guard: &WriteGuard) -> Result<(), Reason> {
     let mut result = Ok(());
-    for bundle_path in list_open_bundles(root) {
+    for bundle_path in storage::bundle::list_open(root).map_err(|error| error.reason)? {
         let Some(checkpoint) = storage::bundle::read_trailing_checkpoint(&bundle_path) else {
             continue;
         };
@@ -71,11 +71,8 @@ fn close_bundle(
     if !is_stored(&root.join(save::FILE)) || !is_stored(&checkpoint_path) {
         return Ok(());
     }
-    let temp_path = add_suffix(&closed_path, ".tmp");
     let gz_bytes = journal::compression::gzip_bytes(&bytes).map_err(refuse_io)?;
-    fs::write(&temp_path, gz_bytes).map_err(refuse_io)?;
-    fsync_file(&temp_path)?;
-    rename(&temp_path, &closed_path)?;
+    write_atomic(&closed_path, &gz_bytes)?;
     remove_open_bundle(bundle_path)
 }
 
@@ -98,25 +95,6 @@ fn remove_open_bundle(bundle_path: &Path) -> Result<(), Reason> {
         fsync_dir(parent)?;
     }
     Ok(())
-}
-
-fn list_open_bundles(root: &Path) -> Vec<PathBuf> {
-    let dir = root.join(storage::bundle::JOURNAL_DIR);
-    let Ok(entries) = fs::read_dir(&dir) else {
-        return Vec::new();
-    };
-    let mut bundle_paths = Vec::new();
-    for entry in entries.flatten() {
-        let file = entry.file_name();
-        let Some(file) = file.to_str() else {
-            continue;
-        };
-        if file.ends_with(storage::bundle::OPEN) && storage::bundle::parse_index(file).is_some() {
-            bundle_paths.push(entry.path());
-        }
-    }
-    bundle_paths.sort();
-    bundle_paths
 }
 
 fn cut_torn_end(root: &Path) -> Result<(), Reason> {
