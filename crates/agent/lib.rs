@@ -242,14 +242,14 @@ mod tests {
 
     /// What the scripted host sends for one command: `payloads`, the last of them the reply, and
     /// then `later_payloads`, which arrive while the agent waits.
-    struct Answer {
+    struct Reply {
         command_id: &'static str,
         payloads: Vec<&'static str>,
         later_payloads: Vec<&'static str>,
     }
 
-    fn build_answer(command_id: &'static str, payloads: &[&'static str]) -> Answer {
-        Answer {
+    fn build_reply(command_id: &'static str, payloads: &[&'static str]) -> Reply {
+        Reply {
             command_id,
             payloads: payloads.to_vec(),
             later_payloads: Vec::new(),
@@ -257,32 +257,32 @@ mod tests {
     }
 
     /// The agent's first status, then a player's speech that starts a turn.
-    fn build_status_then_player_say() -> Answer {
-        Answer {
+    fn build_status_then_player_say() -> Reply {
+        Reply {
             later_payloads: vec![PLAYER_SAY],
-            ..build_answer("status", &[STATUS])
+            ..build_reply("status", &[STATUS])
         }
     }
 
     /// A status whose `waiting_on` names the PC, so the round waits and no commit follows it.
-    fn build_waiting_status() -> Answer {
-        build_answer("status", &[STATUS])
+    fn build_waiting_status() -> Reply {
+        build_reply("status", &[STATUS])
     }
 
     /// A host that answers each command in the order scripted, and closes once nothing is
     /// left to read.
     #[derive(Default)]
     struct ScriptedConnection {
-        answers: Mutex<VecDeque<Answer>>,
+        replies: Mutex<VecDeque<Reply>>,
         inbox: Mutex<VecDeque<HostMessage>>,
         command_ids: Mutex<Vec<String>>,
         seq: AtomicU64,
     }
 
     impl ScriptedConnection {
-        fn new(answers: Vec<Answer>) -> Arc<Self> {
+        fn new(replies: Vec<Reply>) -> Arc<Self> {
             Arc::new(Self {
-                answers: Mutex::new(answers.into()),
+                replies: Mutex::new(replies.into()),
                 ..Self::default()
             })
         }
@@ -312,19 +312,19 @@ mod tests {
 
     impl Connection for Arc<ScriptedConnection> {
         async fn send(&self, message: ClientMessage) -> Result<(), connection::Error> {
-            let answer = self.answers.lock().unwrap().pop_front();
-            let answer = answer.unwrap_or_else(|| panic!("unscripted {:?}", message.payload));
+            let scripted = self.replies.lock().unwrap().pop_front();
+            let scripted = scripted.unwrap_or_else(|| panic!("unscripted {:?}", message.payload));
             assert_eq!(
-                message.payload.kind, answer.command_id,
+                message.payload.kind, scripted.command_id,
                 "{:?}",
                 message.payload
             );
-            let (reply, before) = answer.payloads.split_last().unwrap();
+            let (reply, before) = scripted.payloads.split_last().unwrap();
             for payload in before {
                 self.push(payload, None);
             }
             self.push(reply, message.id.as_deref());
-            for payload in &answer.later_payloads {
+            for payload in &scripted.later_payloads {
                 self.push(payload, None);
             }
             self.command_ids.lock().unwrap().push(message.payload.kind);
@@ -397,8 +397,8 @@ mod tests {
             build_status_then_player_say(),
             build_waiting_status(),
             build_waiting_status(),
-            build_answer("perceive", &[VIEW]),
-            build_answer("commit", &[COMMITTED]),
+            build_reply("perceive", &[VIEW]),
+            build_reply("commit", &[COMMITTED]),
         ]);
         assert_eq!(
             run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await,
@@ -433,7 +433,7 @@ mod tests {
             build_status_then_player_say(),
             build_waiting_status(),
             build_waiting_status(),
-            build_answer("say", &[QUEUED, ROUND, GM_SAY]),
+            build_reply("say", &[QUEUED, ROUND, GM_SAY]),
             build_waiting_status(),
         ]);
         assert_eq!(
@@ -453,7 +453,7 @@ mod tests {
                 build_status_then_player_say(),
                 build_waiting_status(),
                 build_waiting_status(),
-                build_answer("perceive", &[lost, VIEW]),
+                build_reply("perceive", &[lost, VIEW]),
             ]);
             let command_id = "perceive".to_string();
             let result = run(Arc::clone(&model), Arc::clone(&connection), |_| {}).await;
@@ -469,7 +469,7 @@ mod tests {
             build_status_then_player_say(),
             build_waiting_status(),
             build_waiting_status(),
-            build_answer("perceive", &[CLOSED, VIEW]),
+            build_reply("perceive", &[CLOSED, VIEW]),
         ]);
         assert_eq!(run(model, connection, |_| {}).await, Ok(()));
     }
