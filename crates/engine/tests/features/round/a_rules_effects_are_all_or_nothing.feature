@@ -7,15 +7,16 @@ Feature: A rule's effects are all or nothing
     And Rowan's rest is 3
     And Rowan's verb is refused OUT_OF_RANGE
 
-  Scenario: An effect on a cast member the save does not list is refused UNKNOWN_ID
-    Given the docks pack has a cast member nell the save does not list and a rule "mark" that marks her
-    When Rowan plays mark
+  Scenario Outline: With nell a cast member the save does not list, a rule that <effect> is refused UNKNOWN_ID
+    Given the docks pack has a cast member nell the save does not list and a rule "<verb>" that <effect>
+    When Rowan plays <verb>
     Then Rowan's verb is refused UNKNOWN_ID
 
-  Scenario: A meter read on a cast member the save does not list is refused UNKNOWN_ID
-    Given the docks pack has a cast member nell the save does not list and a rule "peek" that reads her vigor
-    When Rowan plays peek
-    Then Rowan's verb is refused UNKNOWN_ID
+    Examples:
+      | verb | effect              |
+      | mark | marks her           |
+      | peek | reads her vigor     |
+      | tell | leaves her a memory |
 
   Scenario: A refused change rule sets neither of its flags
     Given a street rule that sets 2 flags and then takes 1 lamp oil when Rowan arrives

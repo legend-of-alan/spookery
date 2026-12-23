@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
+use serde_json::Value;
 use spookery_engine::testing::journal;
 use spookery_engine::{component, entity};
 
@@ -95,6 +96,23 @@ fn the_trace_has_these_lines(world: &mut World, step: &Step) {
             row[1], world.stdout
         );
     }
+}
+
+#[then(expr = "the trace shows the memory {string} left with {word}")]
+fn the_trace_shows_the_memory(world: &mut World, text: String, actor_id: String) {
+    let has_memory = world.stdout.lines().any(|line| {
+        let Some((_, json)) = line.split_once(" {") else {
+            return false;
+        };
+        serde_json::from_str::<Value>(&format!("{{{json}")).is_ok_and(|effect| {
+            effect["kind"] == "memory" && effect["actor"] == actor_id && effect["text"] == text
+        })
+    });
+    assert!(
+        has_memory,
+        "no memory {text:?} with {actor_id}\n{}",
+        world.stdout
+    );
 }
 
 #[then(expr = "the trace holds rounds {int} to {int}")]

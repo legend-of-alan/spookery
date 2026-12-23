@@ -407,6 +407,14 @@ fn the_dawn_rule_shows(world: &mut World, text: String, of: String) {
     add_to_dawn_rule(host::find_pack(world), &(show + &add_morning(&of)));
 }
 
+#[given(expr = "that rule leaves the memory {string} with {word}")]
+fn the_dawn_rule_leaves_a_memory(world: &mut World, text: String, actor_id: String) {
+    support::append(
+        &host::find_pack(world).join("story/vigil.yaml"),
+        &format!("      - memory: {{ to: {actor_id}, text: {text} }}\n"),
+    );
+}
+
 #[given(
     expr = "story\\/vigil.yaml has a change rule that watches dawn cross {string} and adds 1 to meter morning of {string}"
 )]

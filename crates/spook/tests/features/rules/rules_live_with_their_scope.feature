@@ -53,11 +53,15 @@ Feature: Rules live with their scope
     Given a verb with a time cost and a nested attempt
     Then spook check is quiet about the time and the nested attempt
 
-  Scenario: A cast member's rule is at hand while they share the place
+  Scenario: A cast member's rule is at hand while they share the place, and leaves a memory with its target and with the actor who plays it
     Given briar's cast file holds a verb "ask" that targets an actor and sets the world flag passage, and Mira's door note is not due
+    And briar's ask then leaves the memory "Harbormouse asked." with its target and "Briar listened." with the actor who plays it
     When harbormouse, in the yard with briar, plays ask briar
     Then "harbormouse" is shown "Briar steps aside."
     And the world has flag passage
+    When the operator traces round 1
+    Then the trace shows the memory "Harbormouse asked." left with briar
+    And the trace shows the memory "Briar listened." left with harbormouse
 
   Scenario: A cast member's rule needs its cast member named
     Given briar's cast file holds a verb "ask" that targets an actor and sets the world flag passage, and Mira's door note is not due

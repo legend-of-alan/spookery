@@ -289,8 +289,9 @@ fn remember(
     mut tags: Vec<String>,
     text: Option<String>,
 ) -> Result<(), Reason> {
-    if intent.actor_id.as_ref() != Some(actor_id) {
-        return Err(Reason::ActorMismatch);
+    let entity_id = entity::Id::Actor(actor_id.clone());
+    if !world.reader().contains(&entity_id) {
+        return Err(Reason::UnknownId);
     }
     if text.as_ref().is_some_and(|text| text.chars().count() > 240) {
         return Err(Reason::Schema);
