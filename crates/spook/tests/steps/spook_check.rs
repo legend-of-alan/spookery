@@ -91,6 +91,13 @@ rules:
     write_file(host::find_pack(world), "story/watch.yaml", &story_yaml);
 }
 
+#[when(expr = "a story file holds the rule {string}")]
+fn a_story_file_holds_the_rule(world: &mut World, rule_yaml: String) {
+    let story_yaml =
+        format!("schema: story\nid: watch\nrules:\n  - {{ id: watch, {rule_yaml} }}\n");
+    write_file(host::find_pack(world), "story/watch.yaml", &story_yaml);
+}
+
 #[when(expr = "an exit's revealed_by names flag {string}, which no rule sets")]
 fn an_exit_names_an_unset_flag(world: &mut World, flag: String) {
     let path_line = format!("  - path: loft -> mill_lane\n    revealed_by: {flag}\n");
@@ -569,6 +576,11 @@ fn break_pack(pack: &Path, breakage: &str) {
             let fields = "    do:\n      - flag: { of: self, id: saw_tide, value: true }\n";
             write_tide_story(pack, fields);
         }
+        "self in a world change rule's number" => {
+            add_verb_rule(pack, "turn_tide", TURN_TIDE);
+            let fields = "    do:\n      - meter: { of: rowan, id: vigor, add: self.vigor }\n";
+            write_tide_story(pack, fields);
+        }
         "an attempt in a world change rule" => {
             add_verb_rule(pack, "turn_tide", TURN_TIDE);
             write_tide_story(pack, "    attempt:\n      total: 2d6\n      success_at: 7\n");
@@ -648,6 +660,11 @@ fn break_pack(pack: &Path, breakage: &str) {
             &pack.join("state/save.yaml"),
             "    tonic: 1\n",
             "    tonic: 1\n    ghost: 1\n",
+        ),
+        "an unknown place in a path's if" => add_after(
+            &pack.join("world/map.yaml"),
+            "  - path: docks_shop <-> docks_street\n",
+            "    if:\n      - at: { subject: self, place: ghost }\n",
         ),
         "an unknown rule item" => add_verb_rule(
             pack,

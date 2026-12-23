@@ -255,8 +255,18 @@ fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind,
     }
 }
 
-/// The watch in `yaml`, with `here` on a place rule read as that place's id.
+/// The one watch in `yaml`, with `here` on a place rule read as that place's id.
 fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch, String> {
+    let watched_ids = [
+        &yaml.arrive_place_id,
+        &yaml.leave_place_id,
+        &yaml.meter_id,
+        &yaml.flag_id,
+        &yaml.item_id,
+    ];
+    if watched_ids.into_iter().flatten().count() > 1 {
+        return Err("a change watches only one of arrive, leave, meter, flag, or item".to_string());
+    }
     let here_id = match scope {
         Scope::Place(id) => Some(id.as_str()),
         _ => None,
