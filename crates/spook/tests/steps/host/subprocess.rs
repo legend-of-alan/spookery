@@ -180,8 +180,8 @@ pub(crate) fn parse_listening_addr(stdout: &str) -> SocketAddr {
 }
 
 fn parse_listening_line(line: &str) -> Option<SocketAddr> {
-    let listening_line: protocol::ListeningLine = serde_json::from_str(line.trim()).ok()?;
-    listening_line.game.parse().ok()
+    let listening: protocol::Listening = serde_json::from_str(line.trim()).ok()?;
+    listening.game.parse().ok()
 }
 
 pub(crate) fn stop(world: &mut World) {

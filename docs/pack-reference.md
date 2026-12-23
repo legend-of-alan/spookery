@@ -87,7 +87,7 @@ A sentence everyone in the place should read belongs in the body. Words meant fo
 
 `items`, `flags` and `meter_bases` are what the place starts with, as [Start and shared fields](#start-and-shared-fields) says.
 
-`gm_notes` is optional text that only the GM reads: 2 or 3 sentences of staging for this place, such as the fiction behind an obstacle, a pacing beat, or a nudge inside the fiction for stuck players. It is not a rule, and it never changes what the engine does. A GM reads them by perceiving the place, which sends them cut at 800 characters, and the AI GM reads them there too. No view, `map` or change a player gets carries them, but anyone who can open the pack folder can read them. Keep in the body whatever players need to finish the story without a GM.
+`gm_notes` is optional text that only the GM reads: 2 or 3 sentences of staging for this place, such as the fiction behind an obstacle, a pacing beat, or a nudge inside the fiction for stuck players. It is not a rule, and it never changes what the engine does. A GM reads them by perceiving the place, which sends them cut at 800 characters, and the AI GM reads them there too. No view, `map` or change a player gets carries them, but anyone who can open the pack folder can read them. Keep in the body whatever players need to follow the story.
 
 ```yaml
 name: Yard

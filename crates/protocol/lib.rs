@@ -57,7 +57,7 @@ pub type HostMessage = Message<HostPayload>;
 /// port's address.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename = "listening")]
-pub struct ListeningLine {
+pub struct Listening {
     pub game: String,
 }
 

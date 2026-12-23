@@ -105,7 +105,7 @@ pub async fn serve(
 }
 
 fn print_listening_line(out: &mut dyn Write, game_addr: SocketAddr) -> Result<(), Error> {
-    let line = serde_json::to_string(&protocol::ListeningLine {
+    let line = serde_json::to_string(&protocol::Listening {
         game: game_addr.to_string(),
     })
     .map_err(|err| Error::Io(err.into()))?;
