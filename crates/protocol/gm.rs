@@ -179,7 +179,7 @@ pub struct HostStatus {
     /// The actor ids the round waits for, in `actors_present` order: each claimed PC that is not
     /// busy and has no verb queued.
     pub waiting_on: Vec<String>,
-    /// Older missed messages were dropped past the host's cap, in the `status` reply to a GM
+    /// Older missed messages were dropped past the host's caps, in the `status` reply to a GM
     /// `claim` by token. Left out when none were.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_missed_truncated: bool,

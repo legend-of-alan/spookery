@@ -93,7 +93,7 @@ pub enum HostPayload {
     /// `round_index` and `world_time` are the world's round and tick. A new claim carries
     /// `scrollback`, the speech this PC heard before, oldest first. A claim by token carries
     /// `missed_messages`, the messages sent to this PC after the `last_seq` it named, and
-    /// `is_missed_truncated` when more than `MISSED_MESSAGE_CAP` messages were missed.
+    /// `is_missed_truncated` when older ones were dropped past the host's caps.
     Claimed {
         #[serde(rename = "actor")]
         actor_id: String,

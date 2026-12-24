@@ -115,6 +115,6 @@ Feature: The AI GM plays through model failures
   Scenario: The AI GM reads that older messages it missed were dropped
     Given a docks session served in this process with the scripted AI GM behind a proxy that can drop, and a claimed PC
     When the AI GM's connection drops while the proxy holds new connections
-    And rowan says 300 lines
+    And rowan says 300 lines of 8 bytes
     And the proxy lets the AI GM connect again
     Then the model's observation says older missed messages were dropped

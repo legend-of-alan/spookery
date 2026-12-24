@@ -63,7 +63,7 @@ A GM connection that closes or is dropped leaves the GM claim held, like a playe
 {"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":32}}}
 ```
 
-The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets those after `last_seq`, oldest first, then `status` as the reply, whose `is_missed_truncated` is `true` when a message after `last_seq` was dropped. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. When the window runs out, the host also closes the GM connections that opened while the GM was away. The next GM to connect after that takes the claim under a new token.
+The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets the newest of those after `last_seq`, at most 256 and as many as fit in 48 KiB with the `status`, oldest first, then `status` as the reply, whose `is_missed_truncated` is `true` when a message after `last_seq` was dropped. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. When the window runs out, the host also closes the GM connections that opened while the GM was away. The next GM to connect after that takes the claim under a new token.
 
 ## Commands
 
@@ -72,7 +72,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | Command | Role | `args` | Reply |
 |---|---|---|---|
 | `claim` | player | `ClaimArgs`: `actor`, or `token` and `last_seq` | `claimed`, then an `actor_view` |
-| `claim` | GM | `TokenClaimArgs`: `token` and `last_seq` | the messages kept after `last_seq`, then `status`, with `is_missed_truncated` when older ones were dropped |
+| `claim` | GM | `TokenClaimArgs`: `token` and `last_seq` | the newest messages kept after `last_seq` that fit, then `status`, with `is_missed_truncated` when older ones were dropped |
 | `release` | both | `NoArgs` | `released` |
 | `say` | both | `SayArgs`: `to` and `text`, and for the GM `as` | the sender's own `say` |
 | `look` | player | `NoArgs` | `actor_view` |
@@ -103,7 +103,7 @@ A connection that closes or is dropped leaves its PC held and present, so no oth
 {"seq":3,"payload":{"kind":"presence","actors_present":["rowan"]}}
 ```
 
-`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A claim keeps no `actor_view` and no reply to a command its player sent, so the speech, texts and changes the player missed come back, then one current `actor_view`. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `actor_view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`, and so is the token of a claim the host released when its reconnect window ran out.
+`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the newest kept messages after `last_seq` that fit in 48 KiB with the view after them, oldest first. A claim keeps no `actor_view` and no reply to a command its player sent, so the speech, texts and changes the player missed come back, then one current `actor_view`. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `actor_view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`, and so is the token of a claim the host released when its reconnect window ran out.
 
 <!-- example: player-claim-token -->
 ```json
