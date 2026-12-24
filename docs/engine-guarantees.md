@@ -474,8 +474,9 @@ Tested in `features/rules/rules_live_with_their_scope.feature`,
 The engine reads no asset while it plays, and saves and journals hold ids only. So
 swapping an asset under a campaign leaves `pack_rev` as it was, and the save loads and
 verifies with no migrate. The host serves a pack's assets as one file named by its
-hash, to loopback clients only, and refuses to start when `spook check` would refuse
-an asset or find a place's scene or an actor's sheet missing. A client that kept the file under its hash fetches it once.
+hash, to loopback clients only. It refuses to start when an asset is unusable, or when
+the asset manifest, a place's scene or an actor's sheet is missing. A client that kept
+the file under its hash fetches it once.
 
 Tested in `features/game_port/a_packs_assets_are_served_by_hash.feature`,
 `features/commit/migrate_fits_the_save_after_an_edit.feature`, and

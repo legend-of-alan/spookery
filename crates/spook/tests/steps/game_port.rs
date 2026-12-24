@@ -3,7 +3,7 @@
 
 use spookery::protocol::{AssetBundle, HostMessage, HostPayload, VERSION};
 use spookery_engine::testing::{add_actor, read_act, remove_actor, replay_world};
-use spookery_engine::{component, entity, Note};
+use spookery_engine::{component, compute_blake2s_hex, entity, Note};
 use std::fs;
 use std::io::ErrorKind;
 use std::net;
@@ -499,11 +499,15 @@ fn a_stub_host(world: &mut World, behavior: String) {
         .try_clone()
         .unwrap_or_else(|err| panic!("clone: {err}"));
     world.listeners.push(listener);
+    let kept_dir = support::build_shared_cache_dir().join("spookery/assets");
+    fs::create_dir_all(&kept_dir).unwrap();
+    fs::write(kept_dir.join(compute_blake2s_hex(b"")), b"").unwrap();
     std::thread::spawn(move || serve_stub_host(&listener_for_thread, stop));
 }
 
 /// Answers play's connections up to `stop` until play closes the last one it opens. Play
-/// opens one connection for the picker and, once a PC is chosen, one to claim it.
+/// opens one connection for the picker and, once a PC is chosen, one to claim it. The login
+/// names an empty bundle that play has kept already, so play opens none to fetch it.
 fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
     let connections_to_serve = match stop {
         StubHostStop::Login | StubHostStop::Claim => 2,
@@ -528,7 +532,7 @@ fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
                 pc_names: Default::default(),
                 pack: None,
                 asset_bundle: AssetBundle {
-                    hash: String::new(),
+                    hash: compute_blake2s_hex(b""),
                     url: String::new(),
                     bytes: 0,
                 },

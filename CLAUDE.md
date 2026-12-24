@@ -10,7 +10,7 @@ Guidance for coding agents.
 - State guidance as positive assertions of what we aim for. Use a negative only for a real design constraint, and guard against a past decision only when explicitly instructed.
 - Spookery is pre-release, so saves, packs, the protocol and the journal keep one format path, with no backward-compatibility shims or deprecated aliases. `spook migrate` fits a save to the current pack after the pack files change.
 
-Spookery is a Rust workspace that hosts a "pack" (a folder of YAML files, with optional assets) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
+Spookery is a Rust workspace that hosts a "pack" (a folder of YAML files and the assets a graphics client draws) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
 
 ## Commands
 

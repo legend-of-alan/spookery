@@ -25,7 +25,7 @@ use host::{Host, Request};
 pub enum Error {
     Reason(Reason),
     Io(io::Error),
-    /// The pack declares assets it cannot serve.
+    /// An asset the pack needs is missing, or one it names is unusable.
     Assets(Vec<Diagnostic>),
 }
 

@@ -188,7 +188,12 @@ impl Drop for Process {
 }
 
 pub(crate) fn spawn(args: &[&str]) -> Process {
-    spawn_with_cache_dir(args, &Path::new(env!("CARGO_TARGET_TMPDIR")).join("cache"))
+    spawn_with_cache_dir(args, &build_shared_cache_dir())
+}
+
+/// The user's cache directory of each `spook` that a scenario gives none of its own.
+pub(crate) fn build_shared_cache_dir() -> std::path::PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join("cache")
 }
 
 /// Starts `spook` with `args`, and with `cache_dir` as the user's cache directory.
