@@ -5,7 +5,7 @@
 //! `ExitReason::HostClosed` so the caller can print `host closed` after the terminal is restored.
 
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
@@ -23,12 +23,12 @@ pub enum ExitReason {
     HostClosed,
 }
 
-/// Connects, claims a PC, and runs until the player leaves or the host closes. The pack's assets are
-/// kept under `cache_dir`.
+/// Connects, claims a PC, and runs until the player leaves or the host closes. The pack's assets
+/// are fetched while the player picks a PC, and kept under `cache_dir` when there is one.
 pub async fn run(
     addr: SocketAddr,
     terminal: &mut Terminal,
-    cache_dir: &Path,
+    cache_dir: Option<PathBuf>,
 ) -> Result<ExitReason, Error> {
     let (connection, login) = ws::Connection::open(addr, "player").await?;
     let commands = match &login.payload {
@@ -40,17 +40,20 @@ pub async fn run(
         _ => Vec::new(),
     };
     terminal.show(&login, None)?;
-    if let HostPayload::Login {
-        asset_bundle: Some(bundle),
-        ..
-    } = &login.payload
-    {
-        keep_assets(addr, bundle, cache_dir).await;
-    }
     drop(connection);
+    let asset_bundle = match login.payload {
+        HostPayload::Login { asset_bundle, .. } => asset_bundle,
+        _ => None,
+    };
+    let keeping = asset_bundle
+        .zip(cache_dir)
+        .map(|(bundle, cache_dir)| tokio::spawn(keep_assets(addr, bundle, cache_dir)));
     let Some(pc_choice) = terminal.next_line(None, &commands).await? else {
         return Ok(ExitReason::PlayerLeft);
     };
+    if let Some(keeping) = keeping {
+        let _ = keeping.await;
+    }
     let actor_id = pc_choice.trim();
     if actor_id.is_empty() {
         return Err(Error::Message("SCHEMA".into()));
@@ -116,8 +119,8 @@ pub async fn run(
 
 /// Keeps the assets `bundle` names under `cache_dir`. The terminal draws none of them, so play goes
 /// on without them.
-async fn keep_assets(addr: SocketAddr, bundle: &AssetBundle, cache_dir: &Path) {
-    if let Err(error) = assets::fetch(addr, bundle, cache_dir).await {
+async fn keep_assets(addr: SocketAddr, bundle: AssetBundle, cache_dir: PathBuf) {
+    if let Err(error) = assets::fetch(addr, &bundle, &cache_dir).await {
         tracing::warn!(%error, "the pack's assets are not kept");
     }
 }

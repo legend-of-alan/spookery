@@ -8,6 +8,8 @@ use cucumber::World as _;
 #[derive(Default, cucumber::World)]
 pub struct World {
     pub pack: Option<PathBuf>,
+    /// The user cache directory `spook play` runs with, when a scenario gives it one of its own.
+    pub play_cache_dir: Option<PathBuf>,
     /// The refusals a verb or a round gave, as `actor CODE` entries or bare codes.
     pub refusals: String,
     /// The token a player's claim got back.
@@ -207,6 +209,10 @@ fn tear_down(world: &mut World) {
     for mut child in world.children.drain(..) {
         let _ = child.kill();
         let _ = child.wait();
+    }
+    drop(world.play.take());
+    if let Some(cache_dir) = world.play_cache_dir.take() {
+        let _ = std::fs::remove_dir_all(cache_dir);
     }
     if let Some(pack) = world.pack.take() {
         let _ = std::fs::remove_dir_all(pack);

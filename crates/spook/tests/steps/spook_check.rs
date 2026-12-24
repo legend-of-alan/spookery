@@ -347,12 +347,12 @@ fn declare_ending_meter(pack: &Path, meter_id: &str) {
     replace_in_file(&pack.join("story/ending.yaml"), "id: ending\n", &meters);
 }
 
-/// Breaks the pack copy the way `breakage` names.
 /// Replaces the first `from` in the pack's asset manifest with `to`.
 fn replace_in_manifest(pack: &Path, from: &str, to: &str) {
     replace_in_file(&pack.join("assets/manifest.yaml"), from, to);
 }
 
+/// Breaks the pack copy the way `breakage` names.
 fn break_pack(pack: &Path, breakage: &str) {
     match breakage {
         "zero commit_every" | "zero checkpoint_every" => {
@@ -645,8 +645,24 @@ fn break_pack(pack: &Path, breakage: &str) {
             "slot: hand\n",
             "slot: belt\n",
         ),
-        "a slot listed twice" => {
-            support::append(&pack.join("world/slots.yaml"), "  - hand\n");
+        "a slot listed twice" => replace_in_file(
+            &pack.join("world/slots.yaml"),
+            "  - hand\n",
+            "  - hand\n  - hand\n",
+        ),
+        "a save with gear in another slot" => replace_in_file(
+            &pack.join("state/save.yaml"),
+            "equipped: {}\n",
+            "equipped:\n  rowan:\n    body: latch\n",
+        ),
+        "a missing portrait" => {
+            replace_in_manifest(pack, "  rowan:\n", "  rowan:\n    portrait: actors/ghost.png\n");
+        }
+        "a scene that is no glTF" => {
+            let scene_path = pack.join("world/places/docks_shop.glb");
+            let mut scene = fs::read(&scene_path).unwrap();
+            scene[0] = b'x';
+            fs::write(scene_path, scene).unwrap();
         }
         "a missing sheet file" => {
             fs::remove_file(pack.join("assets/actors/rowan.png")).unwrap();

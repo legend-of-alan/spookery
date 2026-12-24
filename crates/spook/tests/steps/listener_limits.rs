@@ -86,8 +86,8 @@ async fn a_socket_connects_and_sends_nothing(world: &mut World) {
     world.silent_closed = true;
 }
 
-#[then(expr = "the socket is closed before the login")]
-fn the_socket_is_closed_before_the_login(world: &mut World) {
+#[then(expr = "the socket is closed")]
+fn the_socket_is_closed(world: &mut World) {
     assert!(world.silent_closed);
 }
 

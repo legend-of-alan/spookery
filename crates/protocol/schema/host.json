@@ -1241,7 +1241,7 @@
           "type": "string"
         },
         "description": {
-          "description": "The prose of the place, from its place page.",
+          "description": "The prose of the place, from its place file.",
           "type": "string"
         },
         "exits": {

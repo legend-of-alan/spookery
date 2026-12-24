@@ -67,8 +67,8 @@ pub async fn serve(
     mut config: Config,
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), Error> {
-    let bundle = assets::build_bundle(&session)?;
-    let asset_bundle = bundle.as_ref().map(|bundle| bundle.summary.clone());
+    let served_bundle = assets::build_bundle(&session)?;
+    let asset_bundle = served_bundle.as_ref().map(|bundle| bundle.summary.clone());
     let listener = tokio::net::TcpListener::bind(config.addr)
         .await
         .map_err(Error::Io)?;
@@ -84,7 +84,7 @@ pub async fn serve(
         listener,
         tx.clone(),
         config.first_message_timeout,
-        assets::build_router(bundle),
+        assets::build_router(served_bundle),
     ));
     let (wake_timer_restart_tx, wake_timer_restart_rx) = tokio::sync::watch::channel(0u64);
     if let Some(first_wait) = first_wait {

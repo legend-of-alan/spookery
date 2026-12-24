@@ -18,16 +18,16 @@ impl ecs::Component for Item {
 }
 
 impl ecs::Mut<'_, Item> {
-    /// Move the count of `entry_id` the entity holds as `shift_count` says. A count of 0 is no
+    /// Move the count of `item_id` the entity holds as `shift_count` says. A count of 0 is no
     /// entry. An actor loses the gear they no longer hold from its slot.
-    pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
+    pub fn shift(&mut self, item_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.check_write()?;
-        let entry = (self.id.clone(), entry_id.to_string());
+        let entry = (self.id.clone(), item_id.to_string());
         let current = self.store().get(&entry).copied().unwrap_or(0);
         let next = shift_count(current, delta, max)?;
         let build_value = |count: u32| Some(ChangeValue::Number(count.into()));
         let change = Change::new(
-            self.build_change_key(Some(entry_id)),
+            self.build_change_key(Some(item_id)),
             build_value(current),
             build_value(next),
         );
@@ -35,10 +35,10 @@ impl ecs::Mut<'_, Item> {
         let next = (next > 0).then_some(next);
         store.set(transaction, entry, next, [change.into()]);
         let reader = self.writer.reader();
-        if !reader.get::<Item>(self.id).contains(entry_id) {
+        if !reader.get::<Item>(self.id).contains(item_id) {
             let slots = reader.get::<Equipped>(self.id);
             let slot_id = (slots.iter())
-                .find(|(_, item_id)| *item_id == entry_id)
+                .find(|(_, gear_id)| *gear_id == item_id)
                 .map(|(slot_id, _)| slot_id.to_string());
             if let Some(slot_id) = slot_id {
                 (self.writer.get_mut::<Equipped>(self.id)).set(&slot_id, None)?;

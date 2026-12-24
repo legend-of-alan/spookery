@@ -24,7 +24,7 @@ fn read_asset_bundle(world: &World) -> Value {
 
 /// The status and body of `GET <url>` on the game port, asked for as host `host_name`, or as the
 /// address itself.
-async fn get(world: &World, url: &str, host_name: Option<&str>) -> (u16, Vec<u8>) {
+async fn send_get(world: &World, url: &str, host_name: Option<&str>) -> (u16, Vec<u8>) {
     let addr = host::read_game_addr(world);
     let host_name = host_name.unwrap_or(&addr);
     let request = format!("GET {url} HTTP/1.1\r\nHost: {host_name}\r\nConnection: close\r\n\r\n");
@@ -45,14 +45,13 @@ async fn get(world: &World, url: &str, host_name: Option<&str>) -> (u16, Vec<u8>
     (status, body)
 }
 
-/// The file play keeps, by the hash its name says, in the one directory it keeps them in.
-fn find_kept_file() -> Option<(String, PathBuf)> {
-    let files = fs::read_dir(support::build_cache_dir().join("spookery/assets")).ok()?;
+/// The one file play keeps.
+fn find_kept_file(world: &World) -> PathBuf {
+    let cache_dir = world.play_cache_dir.as_ref().unwrap();
+    let files = fs::read_dir(cache_dir.join("spookery/assets")).unwrap();
     let mut paths: Vec<PathBuf> = files.map(|entry| entry.unwrap().path()).collect();
-    assert!(paths.len() <= 1, "{paths:?}");
-    let path = paths.pop()?;
-    let hash = path.file_name()?.to_str()?.to_string();
-    Some((hash, path))
+    assert_eq!(paths.len(), 1, "{paths:?}");
+    paths.remove(0)
 }
 
 #[given(expr = "a docks session without assets")]
@@ -70,7 +69,7 @@ fn a_docks_session_that_declares_none(world: &mut World) {
 )]
 async fn a_get_returns_the_bundle(world: &mut World) {
     let bundle = read_asset_bundle(world);
-    let (status, body) = get(world, bundle["url"].as_str().unwrap(), None).await;
+    let (status, body) = send_get(world, bundle["url"].as_str().unwrap(), None).await;
     assert_eq!(status, 200);
     assert_eq!(Some(body.len() as u64), bundle["bytes"].as_u64());
     assert_eq!(compute_blake2s_hex(&body), bundle["hash"].as_str().unwrap());
@@ -81,14 +80,14 @@ async fn a_get_returns_the_bundle(world: &mut World) {
 #[then(expr = "a GET of another hash is answered with {int}")]
 async fn a_get_of_another_hash(world: &mut World, status: u16) {
     let url = format!("/assets/{}", "0".repeat(64));
-    assert_eq!(get(world, &url, None).await.0, status);
+    assert_eq!(send_get(world, &url, None).await.0, status);
 }
 
 #[then(expr = "a GET of the login's asset bundle for the host {string} is answered with {int}")]
 async fn a_get_for_another_host(world: &mut World, host_name: String, status: u16) {
     let bundle = read_asset_bundle(world);
     let url = bundle["url"].as_str().unwrap();
-    assert_eq!(get(world, url, Some(&host_name)).await.0, status);
+    assert_eq!(send_get(world, url, Some(&host_name)).await.0, status);
 }
 
 #[then(expr = "the login names no asset bundle")]
@@ -102,30 +101,35 @@ fn the_login_names_no_asset_bundle(world: &mut World) {
 }
 
 #[given(expr = "play has kept no assets")]
-fn play_has_kept_nothing(_world: &mut World) {
-    let _ = fs::remove_dir_all(support::build_cache_dir());
-    assert!(find_kept_file().is_none());
+fn play_has_kept_nothing(world: &mut World) {
+    world.play_cache_dir = Some(support::create_fresh_dir("play-cache"));
 }
 
-/// Dates the kept file at the epoch, so a later step can tell whether it was written again.
 #[then(expr = "play has kept the pack's assets")]
-fn play_has_kept_the_bundle(_world: &mut World) {
-    let (hash, path) = find_kept_file().expect("play kept no assets");
-    assert_eq!(compute_blake2s_hex(&fs::read(&path).unwrap()), hash);
-    let file = fs::File::options().write(true).open(&path).unwrap();
+fn play_has_kept_the_bundle(world: &mut World) {
+    let path = find_kept_file(world);
+    let hash = compute_blake2s_hex(&fs::read(&path).unwrap());
+    assert_eq!(path.file_name().unwrap(), hash.as_str());
+}
+
+#[when(expr = "the kept assets are dated 1970")]
+fn the_kept_assets_are_dated_1970(world: &mut World) {
+    let file = fs::File::options()
+        .write(true)
+        .open(find_kept_file(world))
+        .unwrap();
     file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
 }
 
-#[then(expr = "play has not fetched the assets again")]
-fn play_has_not_fetched_the_assets_again(_world: &mut World) {
-    let (_, path) = find_kept_file().expect("play kept no assets");
-    let modified = fs::metadata(path).unwrap().modified().unwrap();
-    assert_eq!(modified, SystemTime::UNIX_EPOCH);
+#[then(expr = "the kept assets are still dated 1970")]
+fn the_kept_assets_are_still_dated_1970(world: &mut World) {
+    let metadata = fs::metadata(find_kept_file(world)).unwrap();
+    assert_eq!(metadata.modified().unwrap(), SystemTime::UNIX_EPOCH);
 }
 
 #[when(expr = "the kept assets are damaged")]
-fn the_kept_assets_are_damaged(_world: &mut World) {
-    let (_, path) = find_kept_file().expect("play kept no assets");
+fn the_kept_assets_are_damaged(world: &mut World) {
+    let path = find_kept_file(world);
     let mut content = fs::read(&path).unwrap();
     *content.last_mut().unwrap() ^= 1;
     fs::write(path, content).unwrap();

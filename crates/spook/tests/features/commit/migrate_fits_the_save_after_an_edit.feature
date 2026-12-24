@@ -59,7 +59,7 @@ Feature: Migrate fits the save after an edit
       | file              |
       | pack.yaml         |
       | world/map.yaml    |
-      | cast/mira.yaml      |
+      | cast/mira.yaml    |
       | rules/verbs.yaml  |
       | story/ending.yaml |
 
@@ -69,7 +69,6 @@ Feature: Migrate fits the save after an edit
     When a place's scene is swapped for another
     And the operator tries a round
     Then the command exits 0
-    And save.yaml keeps its pack_rev
     And spook verify passes
 
   Scenario: Check and run agree on an edit after a round

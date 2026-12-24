@@ -9,9 +9,9 @@ Feature: spook agent-eval compare judges two out folders of the same cases in bo
     And agent-eval compare warned <warning_count> times that the judge's record_verdict is invalid
 
     Examples:
-      | answers                                                                   | verdicts          | warning_count |
-      | "first first tie", then "second second tie"                               | a, a, tie         | 0             |
-      | "second first tie", then "first first first"                              | b, unsure, unsure | 0             |
+      | answers                                                                  | verdicts          | warning_count |
+      | "first first tie", then "second second tie"                              | a, a, tie         | 0             |
+      | "second first tie", then "first first first"                             | b, unsure, unsure | 0             |
       | invalid arguments, then "second second second", then "first first first" | b, b, b           | 1             |
 
   Scenario: The judge reads both orders under one system message with only its own tool, forced by name, sees each transcript's host lines, and is asked once more with the error, all inside one eval_judge span
@@ -87,10 +87,10 @@ Feature: spook agent-eval compare judges two out folders of the same cases in bo
     And the judge was asked 0 times
 
     Examples:
-      | defect                                   | error                        |
-      | is missing                               | runs/b                       |
-      | has a trial folder named "x"             | x is not a trial folder      |
-      | has a result.json with outcome "lost"    | result.json: unknown variant |
+      | defect                                | error                        |
+      | is missing                            | runs/b                       |
+      | has a trial folder named "x"          | x is not a trial folder      |
+      | has a result.json with outcome "lost" | result.json: unknown variant |
 
   Scenario Outline: A judge error stops the compare with exit code 1, naming the pair
     Given two out folders of one case, where A's GM says "alpha" in 1 trial and B's says "beta" in 1 trial
@@ -100,7 +100,7 @@ Feature: spook agent-eval compare judges two out folders of the same cases in bo
     And agent-eval stopped on an error naming "docks_greeting/1: <error>"
 
     Examples:
-      | answers                                    | error                                                                                |
-      | 401                                        | model call returned 401                                                              |
-      | plain text                                 | the judge replied without a record_verdict call                                      |
+      | answers                                    | error                                                                               |
+      | 401                                        | model call returned 401                                                             |
+      | plain text                                 | the judge replied without a record_verdict call                                     |
       | invalid arguments, then "both first first" | the judge's record_verdict is still invalid: coherence must be first, second or tie |

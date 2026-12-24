@@ -40,7 +40,8 @@ pub use gm::{
 pub use message::{generate_client_schema, generate_host_schema};
 pub use message::{
     is_built_in, AssetBundle, ClaimArgs, ClientPayload, Command, HostPayload, Message, NoArgs,
-    Role, Speech, TokenClaimArgs, VerbArgs, COMMANDS, RECONNECT_WINDOW, VERSION,
+    Role, Speech, TokenClaimArgs, VerbArgs, ASSET_BUNDLE_CAP_BYTES, COMMANDS, RECONNECT_WINDOW,
+    VERSION,
 };
 pub use player::{
     is_named, ActorView, ChangeValue, ChangeView, CommandView, ExitView, ItemStack, MeterView,

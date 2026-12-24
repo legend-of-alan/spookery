@@ -148,7 +148,7 @@ The views are trimmed on purpose. Each holds the exits, the items lying in the p
 
 A view does include the `description` of its place and the `examine` of the viewer and each cast member it sees. Each is cut at 800 characters.
 
-The model can also perceive one place or the whole world, whatever any actor there can see. A place holds every exit and whether it is locked, the actors there, the items lying there, the meters the pack doesn't hide, the same prose, and the place's `gm_notes` when the pack gives it some. The world holds the meters the pack doesn't hide and every place's name and exits, with no actors, bodies or items.
+The model can also perceive one place or the whole world, whatever any actor there can see. A place holds every exit and whether it is locked, the actors there, the items lying there, the meters the pack doesn't hide, the same prose, and the place's `gm_notes` when the pack gives it some. The world holds the meters the pack doesn't hide and every place's name and exits, with no actors, prose or items.
 
 `spook ai-gm` never sends `save.yaml` or the tape file. Those stay on disk in the pack. A new `spook ai-gm` process starts fresh and remembers nothing from the last one.
 

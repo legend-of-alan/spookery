@@ -187,18 +187,18 @@ impl Drop for Process {
     }
 }
 
-/// The user cache directory of every `spook` this test program spawns.
-pub(crate) fn build_cache_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("spook-cache-{}", std::process::id()))
+pub(crate) fn spawn(args: &[&str]) -> Process {
+    spawn_with_cache_dir(args, &Path::new(env!("CARGO_TARGET_TMPDIR")).join("cache"))
 }
 
-pub(crate) fn spawn(args: &[&str]) -> Process {
+/// Starts `spook` with `args`, and with `cache_dir` as the user's cache directory.
+pub(crate) fn spawn_with_cache_dir(args: &[&str], cache_dir: &Path) -> Process {
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command.args(args);
     command
         .current_dir(env!("CARGO_TARGET_TMPDIR"))
-        .env("LOCALAPPDATA", build_cache_dir())
-        .env("XDG_CACHE_HOME", build_cache_dir())
+        .env("LOCALAPPDATA", cache_dir)
+        .env("XDG_CACHE_HOME", cache_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

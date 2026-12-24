@@ -60,7 +60,7 @@ pub fn run(pack: &Path, from: u64, to: u64) -> Result<Option<Report>, divergence
                 || change.rounds.is_empty() && is_in_range(last_round_index)
         })
         .collect();
-    let current_files = pack_files::read_yaml(pack)?;
+    let current_files = pack_files::read_yaml_files(pack)?;
     let current_pack_rev = loader::hash_files(&current_files);
     let mut stretches = Vec::new();
     for end_rev in list_stretch_end_revs(&changes, base_save.state_rev) {

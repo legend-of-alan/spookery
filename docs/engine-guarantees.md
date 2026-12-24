@@ -39,7 +39,7 @@ take `state/.pack.lock`.
 Apart from creating an empty `state/.pack.rw.lock` when it is missing, it
 writes nothing under `state/`, and it leaves a running host's commit alone.
 `spook fork` and `spook trace` read the same way, and write nothing in the pack they read. The
-new pack `spook fork` writes holds only the files `pack_rev` covers and one
+new pack `spook fork` writes holds only the pack's files, its assets included, and one
 `state/save.yaml`, and that save keeps its `world_id`.
 `COMMIT_CONFLICT` means only that the lock is held. A disk that refuses a write,
 a flush, a rename or a read is `STORE_IO`, and a journal line that no longer
@@ -434,7 +434,7 @@ A refusal names one code, and the refused change is not kept.
 `MISSING_ITEM` is using an item the actor does not hold, taking one that is not
 there, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
 pass below zero from a count above zero, and the rest of that rule is not kept.
-`NOT_GEAR` is equipping an item with no slot. Gear the actor stops holding leaves its
+`NOT_GEAR` is equipping or unequipping an item with no slot. Gear the actor stops holding leaves its
 slot. `UNKNOWN_VERB` is a
 verb the actor does not have. `SESSION_FULL` is a fourth player, and `GM_TAKEN`
 a second GM while a GM connection holds the GM claim. `PC_TAKEN` is a claim for
@@ -484,7 +484,7 @@ Tested in `features/game_port/a_packs_assets_are_served_by_hash.feature`,
 ## Bounds
 
 The host binds loopback only. Any other address is refused before the pack opens,
-and the pack is unchanged. A player line with no end, a login that never
+and the pack is unchanged. A player line with no end, a first message that never
 ends, and an HTTP body over the size cap are refused. The save stays, and
 another player can still claim a PC. Invalid text from a player is refused, and
 that player can still play. A flood from one player does not stop another's

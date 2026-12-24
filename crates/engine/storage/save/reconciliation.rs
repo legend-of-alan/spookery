@@ -133,9 +133,9 @@ pub(crate) fn check(
             diagnostics.push(refuse_unknown_item(FILE, item_id, &key_path));
         }
     }
-    let equipped = reader.query::<&component::Equipped>();
+    let equipped_query = reader.query::<&component::Equipped>();
     for (entity_id, slot_id, item_id) in
-        (equipped.iter()).flat_map(|(_, equipped)| equipped.iter_with_id())
+        (equipped_query.iter()).flat_map(|(_, equipped)| equipped.iter_with_id())
     {
         let entity_text = render_entity(entity_id);
         let key_path = format!("equipped.{entity_id}.{slot_id}");

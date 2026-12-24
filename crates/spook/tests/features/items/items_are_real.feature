@@ -38,23 +38,32 @@ Feature: Items are real
     When rowan drops lamp_oil
     Then rowan is told MISSING_ITEM and still has no lamp_oil
 
-  Scenario: Gear in two slots applies at once, and the first slot's rule is picked first
+  Scenario: Gear in two slots applies at once, and the rule of the slot the pack lists first is picked first
     Given harbormouse holds a poisoned_dagger for the hand and an oilskin for the body, each with a strike rule
-    When Harbormouse types "equip poisoned_dagger"
-    Then the GM summary lists "actor_equipped harbormouse hand"
     When Harbormouse types "equip oilskin"
+    Then the GM summary lists "actor_equipped harbormouse body"
+    When Harbormouse types "equip poisoned_dagger"
     Then harbormouse's hand slot is poisoned_dagger
     And harbormouse's body slot is oilskin
     When Harbormouse types "attack wren"
     Then wren's hp is 5
     When Harbormouse types "strike wren"
-    Then wren's hp is 4
-    When Harbormouse types "unequip oilskin"
-    Then harbormouse's body slot is empty
-    And harbormouse's hand slot is poisoned_dagger
+    Then wren's hp is 1
+    When Harbormouse types "unequip poisoned_dagger"
+    Then harbormouse's hand slot is empty
+    And harbormouse's body slot is oilskin
     When Harbormouse types "strike wren"
     Then wren's hp is 0
     And spook verify passes
+
+  Scenario: Gear takes the place of what was in its slot, and unequipping gear that is not there changes nothing
+    Given harbormouse holds a poisoned_dagger and a latch, both for the hand
+    When Harbormouse types "equip latch"
+    Then harbormouse's hand slot is latch
+    When Harbormouse types "equip poisoned_dagger"
+    Then harbormouse's hand slot is poisoned_dagger
+    When Harbormouse types "unequip latch"
+    Then harbormouse's hand slot is poisoned_dagger
 
   Scenario: An item without a slot is not gear
     Given a docks session

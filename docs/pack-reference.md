@@ -936,7 +936,7 @@ One effect under each dash. The rules in `rules/verbs.yaml` are the examples. `s
 
 `flag` sets a flag on its `of` or takes it off. Any actor, place, story or the world may carry any flag but `busy`, and a `flags` list starts an entity with some. A flag that is not set reads false. Check warns about a flag a condition or a path's `revealed_by` names that no rule or flags list sets and no save holds, which is most often a misspelt id.
 
-`equip` puts gear the actor holds into its slot, in place of what was there. `unequip` empties the slot that gear is in. Gear the actor stops holding leaves its slot by itself. `equip` is refused `NOT_GEAR` for an item with no `slot`, and `MISSING_ITEM` for gear the actor does not hold. `subject` on those effects, and on `has_item`, `at`, and `equipped`, is the subject of that verb. `to` on `modifier` and `memory` is who the modifier or the memory line lands on: an actor, as `subject` is. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes.
+`equip` puts gear the actor holds into its slot, in place of what was there. `unequip` empties the slot that gear is in. Gear the actor stops holding leaves its slot by itself. `equip` and `unequip` are refused `NOT_GEAR` for an item with no `slot`, and `equip` is refused `MISSING_ITEM` for gear the actor does not hold. `subject` on those effects, and on `has_item`, `at`, and `equipped`, is the subject of that verb. `to` on `modifier` and `memory` is who the modifier or the memory line lands on: an actor, as `subject` is. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes.
 
 ## Check codes
 

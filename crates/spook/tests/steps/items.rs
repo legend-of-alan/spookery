@@ -335,9 +335,22 @@ fn harbormouse_holds_a_dagger_and_an_oilskin(world: &mut World) {
     let pack = support::copy_pack("docks", "equip");
     add_attack_rules(&pack, &format!("{DAGGER_ATTACK}{DAGGER_STRIKE}"));
     write_gear(&pack, "oilskin", "body", OILSKIN_STRIKE);
+    let slots = "schema: slots\nslots:\n  - hand\n  - body\n";
+    fs::write(pack.join("world/slots.yaml"), slots).unwrap();
     support::edit_save(&pack, |now| {
         hold_dagger(now, false);
         give(now, "harbormouse", "oilskin");
+    });
+    world.pack = Some(pack);
+}
+
+#[given(expr = "harbormouse holds a poisoned_dagger and a latch, both for the hand")]
+fn harbormouse_holds_a_dagger_and_a_latch(world: &mut World) {
+    let pack = support::copy_pack("docks", "equip-replace");
+    add_attack_rules(&pack, DAGGER_ATTACK);
+    support::edit_save(&pack, |now| {
+        hold_dagger(now, false);
+        give(now, "harbormouse", "latch");
     });
     world.pack = Some(pack);
 }

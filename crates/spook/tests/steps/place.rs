@@ -17,8 +17,7 @@ fn rowan_starts_in_docks_street(world: &mut World) {
     world.pack = Some(pack);
 }
 
-/// The street's exits stay hidden behind
-/// the `street_mapped` flag, which Rowan does not carry.
+/// The street's exits stay hidden behind the `street_mapped` flag, which Rowan does not carry.
 #[given(
     expr = "a docks copy where rowan carries two tonics and has the latch equipped, the world shows dawn and the street's exits are hidden"
 )]
@@ -123,8 +122,7 @@ async fn i_see_the_lines(world: &mut World, first: String, second: String, third
     .await;
 }
 
-/// Writes `rules` into the docks file at `file`, in place of `from`, then
-/// claims rowan.
+/// Writes `rules` into the docks file at `file`, in place of `from`, then claims rowan.
 async fn add_rule_and_join(world: &mut World, label: &str, file: &str, from: &str, rules: &str) {
     let pack = crate::support::copy_pack("docks", label);
     let path = pack.join(file);

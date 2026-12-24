@@ -43,8 +43,8 @@ async fn a_player_claims(world: &mut World, actor: String) {
     world.last_reply = host::claim(world, &actor).await;
 }
 
-#[then(expr = "the login reply does not contain {string}")]
-fn the_login_reply_does_not_contain(world: &mut World, needle: String) {
+#[then(expr = "the claim's reply does not contain {string}")]
+fn the_claims_reply_does_not_contain(world: &mut World, needle: String) {
     assert!(!world.last_reply.contains(&needle), "{}", world.last_reply);
 }
 
@@ -159,11 +159,12 @@ async fn three_players_claim(world: &mut World) {
     claim_three(world, &pack).await;
 }
 
-#[then(expr = "the login is refused with {string}")]
-fn the_login_is_refused_with(world: &mut World, code: String) {
+#[then(expr = "the claim is refused with {string}")]
+#[then(expr = "the command is refused with {string}")]
+fn it_is_refused_with(world: &mut World, code: String) {
     assert!(
         world.last_reply.contains(&format!("\"code\":\"{code}\"")),
-        "login reply:\n{}",
+        "reply:\n{}",
         world.last_reply
     );
 }

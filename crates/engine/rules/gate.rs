@@ -77,11 +77,11 @@ pub(crate) fn read_actor_or_item_id(target: &Target) -> Option<&str> {
     }
 }
 
-/// The rule of the gear the actor has equipped, the first slot in the pack's list first, then the rule of the item or cast member `target_id` names, then the
-/// place's own, then the shared verb. Only `when: verb` rules are read, never a habit. A
-/// cast member's rule is reached only by naming them, and the gate takes it only while they
-/// are in sight (`can_name`). A place's rule is picked only there, so its `here` is that
-/// place.
+/// The rule of the actor's equipped gear, in the pack's slot order, then the rule of the item or
+/// cast member `target_id` names, then the place's own, then the shared verb. Only `when: verb`
+/// rules are read, never a habit. A cast member's rule is reached only by naming them, and the gate
+/// takes it only while they are in sight (`can_name`). A place's rule is picked only there, so its
+/// `here` is that place.
 pub(crate) fn find_verb_rule<'d>(
     defs: &'d PackDefs,
     world: &ecs::World<Save>,

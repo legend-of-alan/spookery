@@ -6,6 +6,6 @@ pub struct Def {
     pub tags: Vec<String>,
     /// The slot it is equipped in when it is gear, one of `PackDefs::slot_ids`.
     pub slot_id: Option<String>,
-    /// What an actor sees up close, empty when the pack gives none. Nothing reads it yet.
+    /// Prose about the item, empty when the pack gives none.
     pub examine: String,
 }

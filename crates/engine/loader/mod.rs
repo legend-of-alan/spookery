@@ -36,18 +36,17 @@ use lint::{
 use refusal::{Diagnostics, FileText, Locator};
 
 /// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the optional
-/// `world/slots.yaml`; the items and places under
-/// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
-/// `rules/meters.yaml`, then each cast and place file's own meters; the optional
-/// `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/` and each story's own
-/// meters; rule ids across files; lints across files, start fields among them; and
-/// `checkpoint_every` and `commit_every`.
+/// `world/slots.yaml`; the items and places under `world/`, `world/map.yaml` and the optional
+/// `world/meters.yaml` and `world/world.yaml`; `rules/meters.yaml`, then each cast and place file's
+/// own meters; the optional `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/`
+/// and each story's own meters; rule ids across files; lints across files, start fields among them;
+/// and `checkpoint_every` and `commit_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     run_with(&pack_files::Reader::Dir(root))
 }
 
-/// `run` for a pack held in memory as `files`, each as `pack_files::read_yaml` gives it. A file is
-/// found only by its exact path, letter case included.
+/// `run` for a pack held in memory as `files`, each as `pack_files::read_yaml_files` gives it. A
+/// file is found only by its exact path, letter case included.
 pub(crate) fn run_files(files: &[(String, Vec<u8>)]) -> Result<PackDefs, Vec<Diagnostic>> {
     run_with(&pack_files::Reader::Memory(files))
 }
@@ -74,7 +73,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     } else {
         Some(Vec::new())
     };
-    for yaml_file in reader.collect_yaml("world/items") {
+    for yaml_file in reader.collect_yaml_files("world/items") {
         let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
@@ -86,7 +85,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         );
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    for yaml_file in reader.collect_yaml("world/places") {
+    for yaml_file in reader.collect_yaml_files("world/places") {
         let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
@@ -131,7 +130,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
             .read_text(file)
             .and_then(|text| meters::load(file, &text, None)),
     );
-    for yaml_file in reader.collect_yaml("cast") {
+    for yaml_file in reader.collect_yaml_files("cast") {
         let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
@@ -269,13 +268,14 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     })
 }
 
-/// The pack's `pack_rev`: a hash of the files `pack_files::read_yaml` reads. Any edit to a file that
-/// `run` reads moves it.
+/// The pack's `pack_rev`: a hash of the files `pack_files::read_yaml_files` reads. Any edit to
+/// a file that `run` reads moves it.
 pub fn hash(root: &Path) -> Result<String, Reason> {
-    Ok(hash_files(&pack_files::read_yaml(root)?))
+    Ok(hash_files(&pack_files::read_yaml_files(root)?))
 }
 
-/// The `pack_rev` of a pack that holds `files`, sorted by path as `pack_files::read_yaml` gives them.
+/// The `pack_rev` of a pack that holds `files`, sorted by path as
+/// `pack_files::read_yaml_files` gives them.
 pub(crate) fn hash_files(files: &[(String, Vec<u8>)]) -> String {
     let mut preimage = Vec::new();
     for (file, bytes) in files {
@@ -314,7 +314,7 @@ mod tests {
             fs::write(pack.join(file), bytes).unwrap();
         }
         fs::remove_file(pack.join("rules/verbs.yaml")).unwrap();
-        let files = pack_files::read_yaml(&pack).unwrap();
+        let files = pack_files::read_yaml_files(&pack).unwrap();
 
         let from_dir = run(&pack).err().expect("the pack is broken");
         let from_memory = run_files(&files).err().expect("the pack is broken");

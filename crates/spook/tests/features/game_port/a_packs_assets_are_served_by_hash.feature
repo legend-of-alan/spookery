@@ -17,8 +17,9 @@ Feature: A pack's assets are served by hash
     And play has kept no assets
     When play joins the session as "rowan"
     Then play has kept the pack's assets
-    When play joins the session as "rowan"
-    Then play has not fetched the assets again
+    When the kept assets are dated 1970
+    And play joins the session as "rowan"
+    Then the kept assets are still dated 1970
     When the kept assets are damaged
     And play joins the session as "rowan"
     Then play has kept the pack's assets

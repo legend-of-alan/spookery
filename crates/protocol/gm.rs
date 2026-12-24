@@ -44,7 +44,7 @@ pub struct PlaceView {
     #[serde(rename = "place")]
     pub place_id: String,
     pub name: String,
-    /// The prose of the place, from its place page.
+    /// The prose of the place, from its place file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     /// Every exit that exists, even one not yet revealed to any actor.

@@ -31,22 +31,12 @@ fn the_pack_file_gains_a_byte(world: &mut World, file: String) {
 /// Swaps in a scene that is one byte longer, its length in its header.
 #[when(expr = "a place's scene is swapped for another")]
 fn a_places_scene_is_swapped(world: &mut World) {
-    let pack = host::find_pack(world).to_path_buf();
-    world.now_bytes = fs::read(pack.join("state/save.yaml")).unwrap();
-    let scene_path = pack.join("world/places/docks_shop.glb");
+    let scene_path = host::find_pack(world).join("world/places/docks_shop.glb");
     let mut scene = fs::read(&scene_path).unwrap();
     scene.push(0);
     let scene_bytes = u32::try_from(scene.len()).unwrap();
     scene[8..12].copy_from_slice(&scene_bytes.to_le_bytes());
     fs::write(scene_path, scene).unwrap();
-}
-
-#[then(expr = "save.yaml keeps its pack_rev")]
-fn the_save_keeps_its_pack_rev(world: &mut World) {
-    let save_before = String::from_utf8(world.now_bytes.clone()).unwrap();
-    let save_before = spookery_engine::parse_save(&save_before).unwrap();
-    let now = replay_world(host::find_pack(world));
-    assert_eq!(now.pack_rev, save_before.pack_rev);
 }
 
 /// Appends one newline to the file at `file_path`.

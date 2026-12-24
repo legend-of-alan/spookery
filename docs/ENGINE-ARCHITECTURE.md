@@ -43,7 +43,7 @@ block-beta
 - `session` commits, and writes `save.yaml` and the latest checkpoint for `startup`.
 - Entry points that write take the `PackGuard`.
 
-Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: `migrate.rs` reads the journal and a checkpoint itself.
+Some modules still reach storage I/O or do I/O in an open row, and they stay as they are for now: `loader/` reads the pack's own files, and `migrate.rs` reads the journal and a checkpoint itself.
 
 ## Invariants
 

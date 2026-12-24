@@ -39,7 +39,7 @@ pub struct PackDefs {
     pub modifiers: BTreeMap<String, modifier::Def>,
     pub items: BTreeMap<String, item::Def>,
     /// The slots gear is equipped in, in the order `world/slots.yaml` lists them: the order their
-    /// rules are looked up in, and the order a client draws them in.
+    /// gear's rules are tried in, and the order a client draws that gear in.
     pub slot_ids: Vec<String>,
     /// Rounds between journal checkpoints. `save.yaml` is rewritten then.
     pub(crate) checkpoint_every: u64,

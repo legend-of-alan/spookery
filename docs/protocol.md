@@ -27,9 +27,9 @@ A pack may have [assets](pack-reference.md#assets) for a graphics client. The ho
 
 - `hash` is the BLAKE2s-256 of the file, as 64 lowercase hex digits. The same assets have the same hash on every host, so a client that keeps the file under its hash fetches it once.
 - `url` is the path to `GET` on the game port, `/assets/<hash>`.
-- `bytes` is the file's length.
+- `bytes` is the file's length, at most 256 MiB. `spook run` refuses to start on more.
 
-The answer is the file and nothing else. A hash the host does not serve is 404, and the `Host` and `Origin` rules above hold here too. Check the file against `hash` before you use it.
+The answer is the file and nothing else. A hash the host does not serve is 404, and the `Host` and `Origin` rules above hold here too. Check the file against `hash` before you use it. The answer has no CORS header, so a page in a browser cannot read it.
 
 The file is an 8-byte big-endian length, an index of that many bytes, and then the bytes of each asset one after another. The index is one JSON object:
 
@@ -343,7 +343,7 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 
 | Kind | Who gets it | What it says |
 |---|---|---|
-| `login` | the new connection | `version`, `commands`, `open`, `taken`, `asset_bundle` |
+| `login` | the new connection | `version`, `commands`, `open`, `taken`, `pc_names`, `asset_bundle`, and for the GM `token` and `pack` |
 | `claimed` | the claiming player | `actor`, `token`, `round_index`, `world_time`, and `scrollback` or `missed_messages` and `is_missed_truncated` |
 | `released` | the releasing connection | the PC or GM claim is released |
 | `presence` | the GM | `actors_present` after a claim starts or ends |

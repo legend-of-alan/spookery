@@ -1,6 +1,6 @@
-//! The game port: the WebSocket endpoints `/player` and `/gm`, and the assets beside them. One text message is one
-//! `ClientMessage` in and one `HostMessage` out. It frames messages and knows no
-//! rules.
+//! The game port: the WebSocket endpoints `/player` and `/gm`, and the assets beside
+//! them. One text message is one `ClientMessage` in and one `HostMessage` out. It frames messages
+//! and knows no rules.
 
 use std::io;
 use std::sync::atomic::AtomicU64;

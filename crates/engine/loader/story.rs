@@ -28,7 +28,7 @@ pub(super) fn load(
 ) -> (Vec<Rule>, BTreeMap<StoryId, pack_defs::story::Def>) {
     let mut rules = Vec::new();
     let mut stories = BTreeMap::new();
-    for yaml_file in reader.collect_yaml("story") {
+    for yaml_file in reader.collect_yaml_files("story") {
         let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };

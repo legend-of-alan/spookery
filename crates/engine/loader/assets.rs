@@ -17,25 +17,25 @@ const SCHEMA: &str = "assets";
 
 /// Every asset a pack declares. Each file is a path from the pack root joined by `/`.
 #[derive(Default, Serialize)]
-pub struct Manifest {
+pub struct Assets {
     /// Each place's glTF scene, by place id.
     #[serde(rename = "scenes")]
-    pub scene_files: BTreeMap<String, String>,
+    pub(crate) scene_files: BTreeMap<String, String>,
     /// By actor id.
-    pub actors: BTreeMap<String, Actor>,
+    pub(crate) actors: BTreeMap<String, ActorArt>,
     /// The paper-doll layer of each gear, by item id.
-    pub gear: BTreeMap<String, Sheet>,
+    pub(crate) gear: BTreeMap<String, Sheet>,
 }
 
-impl Manifest {
-    /// Every file the manifest names, each once, in path order.
+impl Assets {
+    /// Every file the assets name, each once, in path order.
     pub fn list_files(&self) -> BTreeSet<&str> {
         let sheets = self.actors.values().map(|actor| &actor.sheet);
         let sheet_files = sheets.chain(self.gear.values()).map(|sheet| &sheet.file);
         let portrait_files = self
             .actors
             .values()
-            .filter_map(|a| a.portrait_file.as_ref());
+            .filter_map(|actor| actor.portrait_file.as_ref());
         (self.scene_files.values())
             .chain(sheet_files)
             .chain(portrait_files)
@@ -44,12 +44,13 @@ impl Manifest {
     }
 }
 
+/// What a client draws one actor with.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Actor {
-    pub sheet: Sheet,
+pub struct ActorArt {
+    pub(crate) sheet: Sheet,
     #[serde(rename = "portrait", skip_serializing_if = "Option::is_none")]
-    pub portrait_file: Option<String>,
+    pub(crate) portrait_file: Option<String>,
 }
 
 /// A PNG sprite sheet: one row for each direction, and in each row the frames of `idle`, `walk`,
@@ -57,43 +58,43 @@ pub struct Actor {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sheet {
-    pub file: String,
+    pub(crate) file: String,
     /// 5 for S, SE, E, NE and N, which a client mirrors for SW, W and NW, or 8 for S, SE, E, NE, N,
     /// NW, W and SW.
-    pub directions: u32,
-    pub animations: BTreeMap<String, Animation>,
+    pub(crate) directions: u32,
+    pub(crate) animations: BTreeMap<String, Animation>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Animation {
-    pub frames: u32,
+    pub(crate) frames: u32,
     /// Frames shown in a second.
-    pub fps: u32,
+    pub(crate) fps: u32,
 }
 
 /// The assets of the pack at `root`, whose defs are `defs`, or `None` when it declares none. Every
 /// file named is there, inside the pack, and its header reads as what it should be.
-pub fn load(root: &Path, defs: &PackDefs) -> Result<Option<Manifest>, Vec<Diagnostic>> {
+pub fn load(root: &Path, defs: &PackDefs) -> Result<Option<Assets>, Vec<Diagnostic>> {
     let reader = Reader::Dir(root);
     let mut diagnostics = Diagnostics::default();
-    let mut manifest = Manifest::default();
+    let mut assets = Assets::default();
     if reader.is_file(FILE) {
         let yaml = reader.read_text(FILE).and_then(|text| parse(&text));
-        manifest = diagnostics.keep(yaml).unwrap_or_default();
+        assets = diagnostics.keep(yaml).unwrap_or_default();
     }
     for (place_id, place) in &defs.places {
         if let Some(scene) = &place.scene {
-            (manifest.scene_files).insert(place_id.to_string(), scene.file.clone());
+            (assets.scene_files).insert(place_id.to_string(), scene.file.clone());
         }
     }
-    diagnostics.extend(lint::assets::run(root, defs, &manifest));
-    let is_empty = manifest.list_files().is_empty();
-    diagnostics.into_result((!is_empty).then_some(manifest))
+    diagnostics.extend(lint::assets::run(root, defs, &assets));
+    let is_empty = assets.list_files().is_empty();
+    diagnostics.into_result((!is_empty).then_some(assets))
 }
 
-/// The manifest `text` holds, with each file's path made one from the pack root.
-fn parse(text: &str) -> Result<Manifest, Vec<Diagnostic>> {
+/// The assets the manifest `text` names, with each file's path made one from the pack root.
+fn parse(text: &str) -> Result<Assets, Vec<Diagnostic>> {
     let Yaml {
         _schema,
         mut actors,
@@ -107,7 +108,7 @@ fn parse(text: &str) -> Result<Manifest, Vec<Diagnostic>> {
     for sheet in gear.values_mut() {
         add_dir(&mut sheet.file);
     }
-    Ok(Manifest {
+    Ok(Assets {
         scene_files: BTreeMap::new(),
         actors,
         gear,
@@ -120,7 +121,7 @@ struct Yaml {
     #[serde(rename = "schema")]
     _schema: String,
     #[serde(default)]
-    actors: BTreeMap<String, Actor>,
+    actors: BTreeMap<String, ActorArt>,
     #[serde(default)]
     gear: BTreeMap<String, Sheet>,
 }
