@@ -15,7 +15,7 @@ pub struct Def {
     pub(crate) gm_notes: String,
     /// What an actor there reads, empty when the pack gives none.
     pub description: String,
-    pub(crate) scene: Option<Scene>,
+    pub(crate) scene: Scene,
 }
 
 /// The scene a client draws for a place. Only `loader::assets` and its lint read it.

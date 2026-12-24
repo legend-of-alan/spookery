@@ -42,12 +42,10 @@ pub(super) fn add(
     if let Some(own) = diagnostics.keep(meters::compile(file_text, yaml.meters, Some(entity_id))) {
         meters.push((file_text.file.to_string(), own));
     }
-    let build_scene = |scene: String| {
-        let dir = file_text.file.rsplit_once('/').map_or("", |(dir, _)| dir);
-        pack_defs::place::Scene {
-            place_file: file_text.file.to_string(),
-            file: format!("{dir}/{scene}"),
-        }
+    let dir = file_text.file.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let scene = pack_defs::place::Scene {
+        place_file: file_text.file.to_string(),
+        file: format!("{dir}/{}", yaml.scene_file),
     };
     places.insert(
         id,
@@ -58,7 +56,7 @@ pub(super) fn add(
             name: yaml.name.unwrap_or_else(|| yaml.id.clone()),
             gm_notes: yaml.gm_notes,
             description: yaml.description,
-            scene: yaml.scene.map(build_scene),
+            scene,
         },
     );
     diagnostics.keep(rule_list::compiler::compile_rules(
@@ -92,7 +90,8 @@ struct Yaml {
     #[serde(default)]
     description: String,
     /// The `.glb` file beside this one that a client draws the place with.
-    scene: Option<String>,
+    #[serde(rename = "scene")]
+    scene_file: String,
     #[serde(default)]
     gm_notes: String,
     #[serde(default)]

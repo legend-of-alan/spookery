@@ -68,7 +68,7 @@ pub async fn serve(
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), Error> {
     let served_bundle = assets::build_bundle(&session)?;
-    let asset_bundle = served_bundle.as_ref().map(|bundle| bundle.summary.clone());
+    let asset_bundle = served_bundle.summary.clone();
     let listener = tokio::net::TcpListener::bind(config.addr)
         .await
         .map_err(Error::Io)?;

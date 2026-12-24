@@ -73,24 +73,20 @@ pub struct Animation {
     pub(crate) fps: u32,
 }
 
-/// The assets of the pack at `root`, whose defs are `defs`, or `None` when it declares none. Every
-/// file named is there, inside the pack, and its header reads as what it should be.
-pub fn load(root: &Path, defs: &PackDefs) -> Result<Option<Assets>, Vec<Diagnostic>> {
-    let reader = Reader::Dir(root);
+/// The assets of the pack at `root`, whose defs are `defs`. Every actor has a sheet, and every file
+/// named is there, inside the pack, and its header reads as what it should be.
+pub fn load(root: &Path, defs: &PackDefs) -> Result<Assets, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
-    let mut assets = Assets::default();
-    if reader.is_file(FILE) {
-        let yaml = reader.read_text(FILE).and_then(|text| parse(&text));
-        assets = diagnostics.keep(yaml).unwrap_or_default();
-    }
-    for (place_id, place) in &defs.places {
-        if let Some(scene) = &place.scene {
-            (assets.scene_files).insert(place_id.to_string(), scene.file.clone());
-        }
-    }
+    diagnostics.extend(lint::assets::find_bad_scenes(root, defs));
+    let text = Reader::Dir(root).read_text(FILE);
+    let Some(mut assets) = diagnostics.keep(text.and_then(|text| parse(&text))) else {
+        return diagnostics.into_result(Assets::default());
+    };
+    assets.scene_files = (defs.places.iter())
+        .map(|(place_id, place)| (place_id.to_string(), place.scene.file.clone()))
+        .collect();
     diagnostics.extend(lint::assets::run(root, defs, &assets));
-    let is_empty = assets.list_files().is_empty();
-    diagnostics.into_result((!is_empty).then_some(assets))
+    diagnostics.into_result(assets)
 }
 
 /// The assets the manifest `text` names, with each file's path made one from the pack root.

@@ -1,4 +1,4 @@
-use spookery_engine::testing::{is_busy, read_position_text, replay_world};
+use spookery_engine::testing::{add_actor, is_busy, read_position_text, replay_world};
 use std::fs;
 use std::path::Path;
 
@@ -75,7 +75,7 @@ fn add_trapdoor(pack: &Path) {
     );
     fs::write(
         pack.join("world/places/cellar.yaml"),
-        "schema: place\nid: cellar\nname: Cellar\ndescription: Under the shop.\n",
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the shop.\n",
     )
     .unwrap();
 }
@@ -224,10 +224,11 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
         .unwrap();
     let cellar_path = "  - path: docks_shop <-> cellar\n    id: hatch\n";
     fs::write(&map_path, format!("{head}{cellar_path}{tail}")).unwrap();
-    let cellar = "schema: place\nid: cellar\nname: Cellar\ndescription: A cellar.\n";
+    let cellar =
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: A cellar.\n";
     fs::write(pack.join("world/places/cellar.yaml"), cellar).unwrap();
     let keeper = "schema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\nexamine: Counts casks.\n";
-    fs::write(pack.join("cast/cellarer.yaml"), keeper).unwrap();
+    add_actor(pack, "cellarer", keeper);
     let bell = "schema: story\nid: bell\nrules:\n  - id: ring\n    when: { change: { arrive: docks_street, subject: pc } }\n    do: [flag: { of: world, id: rang, value: true }]\n";
     fs::write(pack.join("story/bell.yaml"), bell).unwrap();
 }
@@ -413,11 +414,11 @@ async fn both_busy_without_a_gm(world: &mut World) {
             "stairs",
         );
     });
-    fs::write(
-        pack.join("cast/pc-nell.yaml"),
+    add_actor(
+        &pack,
+        "nell",
         "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine: Nell.\n",
-    )
-    .unwrap();
+    );
     edit_save(&pack, |now| {
         start_walk(
             &defs,

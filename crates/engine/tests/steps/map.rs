@@ -53,7 +53,7 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
     );
     fs::write(
         pack.join("world/places/cellar.yaml"),
-        "schema: place\nid: cellar\nname: Cellar\ndescription: Under the shop.\n",
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the shop.\n",
     )
     .unwrap();
     let dig = "  - id: dig

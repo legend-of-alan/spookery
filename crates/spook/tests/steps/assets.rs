@@ -11,7 +11,6 @@ use serde_json::Value;
 use spookery_engine::compute_blake2s_hex;
 
 use super::host::{self, wait};
-use super::pack_copy::replace_in_file;
 use crate::support;
 use crate::World;
 
@@ -62,16 +61,6 @@ fn find_kept_file(world: &World) -> Result<PathBuf, String> {
     }
 }
 
-#[given(expr = "a docks session without assets")]
-fn a_docks_session_that_declares_none(world: &mut World) {
-    let pack = support::copy_pack("docks", "no-assets");
-    fs::remove_dir_all(pack.join("assets")).unwrap();
-    let place_path = pack.join("world/places/docks_shop.yaml");
-    replace_in_file(&place_path, "scene: docks_shop.glb\n", "");
-    support::match_save_to_pack(&pack);
-    world.pack = Some(pack);
-}
-
 #[then(
     expr = "a GET of the login's asset bundle returns exactly its bytes, which hash to its hash"
 )]
@@ -106,16 +95,6 @@ async fn a_get_for_another_host(world: &mut World, host_name: String, status: u1
     let bundle = read_asset_bundle(world);
     let url = bundle["url"].as_str().unwrap();
     assert_eq!(send_get(world, url, Some(&host_name)).await.0, status);
-}
-
-#[then(expr = "the login names no asset bundle")]
-fn the_login_names_no_asset_bundle(world: &mut World) {
-    assert_eq!(
-        read_asset_bundle(world),
-        Value::Null,
-        "{}",
-        world.last_reply
-    );
 }
 
 #[given(expr = "a client that has kept no assets")]

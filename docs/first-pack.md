@@ -13,6 +13,7 @@ The pack is a waystation with two places, so travel has somewhere to go.
 - `yard` and `lane` are the places. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
 - `ada` is the PC. The cast file `cast/pc-ada.yaml` has `control_type: pc` and `place: yard`, where `ada` starts, and `state/save.yaml` has `ada` spawned there. A player claims `ada` to play her.
 - `keeper` is an NPC who starts in the lane, as `place: lane` in `cast/keeper.yaml` says. One habit, `tend_the_yard`, runs while no PC is claimed and sets the flag `tended`.
+- `assets/manifest.yaml` names the sprite sheet a graphics client draws each actor with. Every actor needs one, so a cast member you add gets a row there too.
 
 `rules/meters.yaml` defines the meter the attempt uses:
 
@@ -36,14 +37,21 @@ The starter has no `world/world.yaml`, so its game time runs at the defaults and
 
 ## Add a place
 
-A place is a file under `world/places/`. `description` is what everyone in the place reads. `name` is the name they see. Without one they see the id.
+A place is a file under `world/places/`. `description` is what everyone in the place reads. `name` is the name they see. Without one they see the id. `scene` is the file beside it that a graphics client draws the place with.
 
 ```yaml path=world/places/porch.yaml mode=create
 schema: place
 id: porch
 name: Porch
+scene: porch.glb
 description: |
   The porch faces the yard. The porch is dry.
+```
+
+Every place needs a scene, and `spook new` wrote a placeholder for each of its own. Copy one until you have art:
+
+```sh
+cp /tmp/mypack/world/places/yard.glb /tmp/mypack/world/places/porch.glb
 ```
 
 The porch needs a path to the yard, or `spook check` warns that the porch cannot be reached. One two-way line in `world/map.yaml` gives the yard an exit to the porch and the porch an exit back to the yard.

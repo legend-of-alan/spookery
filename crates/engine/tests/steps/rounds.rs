@@ -5,7 +5,7 @@ use cucumber::{given, then, when};
 use spookery_engine::{self as engine, component, entity, round};
 
 use crate::{build_rowan_presence, World};
-use spookery_engine::testing::{self as support, read_act, read_position_text};
+use spookery_engine::testing::{self as support, add_actor, read_act, read_position_text};
 
 #[given(
     expr = "a docks rule overreach that costs {int} rest, adds {int} lamp oil and then removes {int}"
@@ -496,11 +496,11 @@ fn make_mira_ineligible(pack: &Path) {
 fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effect_phrase: String) {
     let pack = support::copy_pack("docks", "unlisted-actor");
     support::commit_empty_round(&pack);
-    fs::write(
-        pack.join("cast/pc-nell.yaml"),
+    add_actor(
+        &pack,
+        "nell",
         "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine: Nell.\n",
-    )
-    .unwrap();
+    );
     let effect_yaml = match effect_phrase.as_str() {
         "marks her" => "flag: { of: nell, id: marked, value: true }",
         "leaves her a memory" => "memory: { to: nell, text: Rowan called. }",

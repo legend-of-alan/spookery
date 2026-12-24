@@ -44,7 +44,7 @@ fn append_story_rule(pack: &Path, story: &str, effect: &str) {
 /// Write `world/places/attic.yaml`, above the shop, with these extra keys.
 fn write_attic(world: &mut World, keys: &str) {
     let text = format!(
-        "schema: place\nid: attic\nname: Attic\n{keys}description: The attic is over the shop.\n"
+        "schema: place\nid: attic\nname: Attic\nscene: placeholder.glb\n{keys}description: The attic is over the shop.\n"
     );
     fs::write(
         find_or_copy_pack(world).join("world/places/attic.yaml"),

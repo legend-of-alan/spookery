@@ -1,0 +1,22 @@
+schema: assets
+actors:
+  ada:
+    sheet:
+      file: actors/ada.png
+      directions: 5
+      animations:
+        idle: { frames: 2, fps: 2 }
+        walk: { frames: 4, fps: 8 }
+        attack: { frames: 3, fps: 10 }
+        hit: { frames: 1, fps: 1 }
+        ko: { frames: 1, fps: 1 }
+  keeper:
+    sheet:
+      file: actors/keeper.png
+      directions: 5
+      animations:
+        idle: { frames: 2, fps: 2 }
+        walk: { frames: 4, fps: 8 }
+        attack: { frames: 3, fps: 10 }
+        hit: { frames: 1, fps: 1 }
+        ko: { frames: 1, fps: 1 }

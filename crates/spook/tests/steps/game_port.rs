@@ -1,8 +1,8 @@
 //! Game-port sessions: who claims and who is present, say routing, a habit gated on the player
 //! count, and play against a stub host.
 
-use spookery::protocol::{HostMessage, HostPayload, VERSION};
-use spookery_engine::testing::{read_act, replay_world};
+use spookery::protocol::{AssetBundle, HostMessage, HostPayload, VERSION};
+use spookery_engine::testing::{add_actor, read_act, remove_actor, replay_world};
 use spookery_engine::{component, entity, Note};
 use std::fs;
 use std::io::ErrorKind;
@@ -146,7 +146,7 @@ idle:
   eligible: false
 examine: Lark watches the street from a dry doorway.
 ";
-    fs::write(pack.join("cast/pc-lark.yaml"), cast).unwrap_or_else(|err| panic!("cast: {err}"));
+    add_actor(&pack, "lark", cast);
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("four-pc pack: {err}"));
     world.pack = Some(pack);
@@ -180,10 +180,8 @@ async fn the_present_actors_are_the_three_docks_pcs(world: &mut World) {
 #[given(expr = "a one-player docks session")]
 async fn a_one_player_docks_session(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "one-pc");
-    fs::remove_file(pack.join("cast/pc-harbormouse.yaml"))
-        .unwrap_or_else(|err| panic!("remove harbormouse: {err}"));
-    fs::remove_file(pack.join("cast/pc-wren.yaml"))
-        .unwrap_or_else(|err| panic!("remove wren: {err}"));
+    remove_actor(&pack, "cast/pc-harbormouse.yaml", "harbormouse");
+    remove_actor(&pack, "cast/pc-wren.yaml", "wren");
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
     host::listen(world, &pack).await;
@@ -529,7 +527,11 @@ fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
                 taken: Vec::new(),
                 pc_names: Default::default(),
                 pack: None,
-                asset_bundle: None,
+                asset_bundle: AssetBundle {
+                    hash: String::new(),
+                    url: String::new(),
+                    bytes: 0,
+                },
             };
             let _ = socket.send(Message::text(wrap_in_host_message(None, login).to_text()));
         }

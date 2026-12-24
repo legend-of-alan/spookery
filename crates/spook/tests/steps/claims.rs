@@ -74,11 +74,22 @@ async fn seconds_pass_on_the_hosts_clock(world: &mut World, seconds: u64) {
     host::advance(world, Duration::from_secs(seconds)).await;
 }
 
-#[when(expr = "the connection drops without release and {int} host messages pass")]
-async fn the_connection_drops_and_messages_pass(world: &mut World, count: usize) {
-    the_connection_drops_without_release(world).await;
-    let texts: Vec<String> = (1..=count).map(|index| format!("line {index}")).collect();
-    host::say_lines_as_gm(world, &json!("session"), &texts).await;
+#[when(expr = "the connection drops without release and {int} host messages of {int} bytes pass")]
+async fn the_connection_drops_and_messages_pass(
+    world: &mut World,
+    count: usize,
+    text_bytes: usize,
+) {
+    close_rowan(world).await;
+    world.missed_texts = build_texts(count, text_bytes);
+    host::say_lines_as_gm(world, &json!("session"), &world.missed_texts).await;
+}
+
+/// `count` numbered texts, oldest first, each padded to `text_bytes`.
+fn build_texts(count: usize, text_bytes: usize) -> Vec<String> {
+    (1..=count)
+        .map(|index| format!("{:.<text_bytes$}", format!("line {index}")))
+        .collect()
 }
 
 #[when(expr = "the GM commits a round of Aldric's wait")]
@@ -117,8 +128,12 @@ async fn the_player_reconnects(world: &mut World) {
 #[then(expr = "it holds rowan again and receives the messages after its last seq")]
 async fn it_holds_rowan_and_catches_up(world: &mut World) {
     let missed = read_missed_messages(world, false);
-    let texts: Vec<String> = (1..=100).map(|index| format!("line {index}")).collect();
-    assert_eq!(list_texts(&missed), texts);
+    assert_eq!(list_texts(&missed), world.missed_texts);
+    rowan_can_look(world).await;
+}
+
+#[then(expr = "rowan can look")]
+async fn rowan_can_look(world: &mut World) {
     let player = host::find_player_client(world, "rowan");
     let id = player.connection.send("look", json!({}));
     let looked = host::parse_message(&player.connection.wait_reply(&id).await);
@@ -165,11 +180,10 @@ fn each_answer_said_the_round_and_tick(
     }
 }
 
-#[then(expr = "it holds rowan again with a gap and the newest 256 messages")]
-fn it_holds_rowan_with_a_gap(world: &mut World) {
+#[then(expr = "it holds rowan again with a gap and the newest {int} messages")]
+fn it_holds_rowan_with_a_gap(world: &mut World, kept_count: usize) {
     let missed = read_missed_messages(world, true);
-    let texts: Vec<String> = (45..=300).map(|index| format!("line {index}")).collect();
-    assert_eq!(list_texts(&missed), texts);
+    assert_eq!(list_texts(&missed), list_newest_texts(world, kept_count));
 }
 
 #[then(expr = "a GM intent for rowan is refused while it is held")]
@@ -240,6 +254,10 @@ fn list_texts(missed: &[Value]) -> Vec<String> {
         .filter(|message| message["payload"]["kind"] == "say");
     let texts = says.map(|message| message["payload"]["text"].as_str().unwrap_or_default());
     texts.map(str::to_string).collect()
+}
+
+fn list_newest_texts(world: &World, count: usize) -> &[String] {
+    &world.missed_texts[world.missed_texts.len() - count..]
 }
 
 async fn queue_rowan_wait(world: &mut World) -> Value {
@@ -367,7 +385,11 @@ fn that_command_is_refused_with(world: &mut World, code: String) {
 #[then(expr = "the GM can still say")]
 async fn the_gm_can_still_say(world: &mut World) {
     let text = host::send_gm_command(world, "say", r#"{"to":"session","text":"still here"}"#).await;
-    assert!(text.contains("\"seq\":"), "the GM lost its claim\n{text}");
+    assert_eq!(
+        host::read_reply(&text)["kind"],
+        "say",
+        "the GM lost its claim\n{text}"
+    );
 }
 
 /// The GM's connection closes, and the host lets go of it. `gm_last_seq` keeps the
@@ -401,19 +423,21 @@ async fn rowan_says(world: &mut World, text: String) {
 
 /// Sends the lines `MESSAGES_PER_SECOND` at a time, waiting for the last of each batch to come back
 /// before the host's clock moves on a second.
-#[when(expr = "rowan says {int} lines")]
-async fn rowan_says_lines(world: &mut World, count: usize) {
-    let mut batch_offset = None;
-    for index in 1..=count {
-        let offset = host::write_actor_line(world, "rowan", &format!("say line {index}"));
-        batch_offset.get_or_insert(offset);
-        if index % host::MESSAGES_PER_SECOND == 0 || index == count {
-            let last_line = format!("\"text\":\"line {index}\"");
-            host::wait_actor_from(world, "rowan", batch_offset.take().unwrap_or(0), &last_line)
-                .await;
-            host::advance(world, Duration::from_secs(1)).await;
+#[when(expr = "rowan says {int} lines of {int} bytes")]
+async fn rowan_says_lines(world: &mut World, count: usize, text_bytes: usize) {
+    let texts = build_texts(count, text_bytes);
+    for batch in texts.chunks(host::MESSAGES_PER_SECOND) {
+        let offset = host::find_player_client(world, "rowan")
+            .connection
+            .text_offset();
+        for text in batch {
+            host::write_actor_line(world, "rowan", &format!("say {text}"));
         }
+        let last_text = format!("\"text\":\"{}\"", batch[batch.len() - 1]);
+        host::wait_actor_from(world, "rowan", offset, &last_text).await;
+        host::advance(world, Duration::from_secs(1)).await;
     }
+    world.missed_texts = texts;
 }
 
 /// A new GM connection claims with the GM's token, after the last `seq` the old one read.
@@ -498,14 +522,16 @@ fn that_status_leaves_out_is_missed_truncated(world: &mut World) {
     );
 }
 
-#[then(expr = "the GM reads the newest 256 missed says, then a status with is_missed_truncated")]
-fn the_gm_reads_the_newest_missed_says_then_a_truncated_status(world: &mut World) {
+#[then(expr = "the GM reads the newest {int} missed says, then a status with is_missed_truncated")]
+fn the_gm_reads_the_newest_missed_says_then_a_truncated_status(
+    world: &mut World,
+    kept_count: usize,
+) {
     let messages: Vec<Value> = world.last_reply.lines().map(host::parse_message).collect();
     let (status, says) = messages.split_last().unwrap_or_else(|| panic!("no reply"));
     assert_eq!(status["payload"]["kind"], "status", "{status}");
     assert_eq!(status["payload"]["is_missed_truncated"], true, "{status}");
-    let texts: Vec<String> = (45..=300).map(|index| format!("line {index}")).collect();
-    assert_eq!(list_texts(says), texts);
+    assert_eq!(list_texts(says), list_newest_texts(world, kept_count));
 }
 
 #[then(expr = "the GM commits rowan's wait and rowan hears the round")]

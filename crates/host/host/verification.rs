@@ -58,9 +58,11 @@ mod tests {
         testing::match_save_to_pack(&pack);
         let (wake_timer_restart_tx, _) = watch::channel(0);
         let (reconnect_timer_tx, _) = std::sync::mpsc::channel();
+        let session = testing::resume(&pack);
+        let asset_bundle = crate::assets::build_bundle(&session).unwrap().summary;
         let mut host = Host::new(
-            testing::resume(&pack),
-            None,
+            session,
+            asset_bundle,
             wake_timer_restart_tx,
             reconnect_timer_tx,
             Box::new(std::io::sink()),

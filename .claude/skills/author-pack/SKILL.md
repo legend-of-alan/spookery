@@ -30,7 +30,7 @@ description: >
 - After you edit `pack.yaml` or a `.yaml` file under `world/`, `cast/`, `rules/` or `story/`, check reports `PACK_REV_MISMATCH` until you run `spook migrate <pack>`, then check again. Migrate does not fix a shape error.
 - Every pack file is YAML. A place's prose is its `description`, and an item's or a cast member's is `examine`, each written as a block after `|`.
 - Gear is an item with a `slot`, and the slots are listed in `world/slots.yaml` in draw order. Without rules that use `equip` and `unequip`, no player can equip it.
-- Assets are optional: a place's `scene` and the sprites in `assets/manifest.yaml`. Check reads only their headers, so look at an image yourself. Changing one needs no migrate.
+- Every place needs a `scene`, a `.glb` file beside it, and every actor a sprite sheet in `assets/manifest.yaml`. Gear layers and portraits are optional. A new place or actor can start with a copy of a placeholder from `spook new`. Check reads only their headers, so look at an image yourself. Changing one needs no migrate.
 - `gm_brief` in `pack.yaml` is the pack's tone, narrative style and story goal only, not how the GM uses its tools. `gm_notes` in a place file is 2 or 3 sentences of staging only the GM reads. The full rules are in `docs/pack-reference.md`.
 
 ## Worked example

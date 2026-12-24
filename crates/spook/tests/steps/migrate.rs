@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::testing::{add_actor, read_position_text, remove_actor, replay_world};
 use spookery_engine::{component, entity, Modifier, Presence};
 use std::fs;
 use std::path::Path;
@@ -297,7 +297,7 @@ fn the_pack_drops_a_path(world: &mut World) {
 fn the_pack_adds_a_store_room(world: &mut World) {
     let path = host::find_pack(world).join("world/places/store_room.yaml");
     let meters = "meters:\n  - id: draught\n    base: 2\n    min: 0\n    base_cap: 3\n    max: 3\n";
-    let head = "schema: place\nid: store_room\nitems:\n  chock: 2\nname: Store Room\n";
+    let head = "schema: place\nid: store_room\nitems:\n  chock: 2\nname: Store Room\nscene: placeholder.glb\n";
     fs::write(path, format!("{head}{meters}description: Crates.\n")).unwrap();
 }
 
@@ -307,7 +307,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
     let body = "schema: modifiers\nmodifiers:\n  - id: fatigue\n    meter: vigor\n";
     fs::write(pack.join("rules/modifiers.yaml"), body).unwrap();
     let porter = "schema: cast\nid: porter\ncontrol_type: npc\nplace: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine: The porter slumps against a crate.\n";
-    fs::write(pack.join("cast/porter.yaml"), porter).unwrap();
+    add_actor(pack, "porter", porter);
     let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
         let until = now.world_time + 1000;
@@ -327,7 +327,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
 #[when(expr = "the pack drops the porter")]
 fn the_pack_drops_the_porter(world: &mut World) {
     let pack = host::find_pack(world);
-    fs::remove_file(pack.join("cast/porter.yaml")).unwrap();
+    remove_actor(pack, "cast/porter.yaml", "porter");
     world.pack_files_before = support::read_files(pack);
 }
 

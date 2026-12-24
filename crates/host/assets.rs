@@ -22,13 +22,11 @@ pub(super) struct Bundle {
     content: Bytes,
 }
 
-/// The bundle of the assets of the session's pack as they are now, or `None` when it has none. One
-/// over `ASSET_BUNDLE_CAP_BYTES`, which no client would fetch, is an error.
-pub(super) fn build_bundle(session: &Session) -> Result<Option<Bundle>, Error> {
+/// The bundle of the assets of the session's pack as they are now. One over
+/// `ASSET_BUNDLE_CAP_BYTES`, which no client would fetch, is an error.
+pub(super) fn build_bundle(session: &Session) -> Result<Bundle, Error> {
     let (root, defs) = (session.root(), session.defs());
-    let Some(pack_assets) = assets::load(root, defs).map_err(Error::Assets)? else {
-        return Ok(None);
-    };
+    let pack_assets = assets::load(root, defs).map_err(Error::Assets)?;
     let files = (pack_assets.list_files().into_iter())
         .map(|file| Ok((file.to_string(), fs::read(root.join(file))?)))
         .collect::<Result<BTreeMap<_, _>, _>>()
@@ -42,14 +40,14 @@ pub(super) fn build_bundle(session: &Session) -> Result<Option<Bundle>, Error> {
         return Err(Error::Io(io::Error::other(message)));
     }
     let hash = compute_blake2s_hex(&content);
-    Ok(Some(Bundle {
+    Ok(Bundle {
         summary: AssetBundle {
             url: format!("/assets/{hash}"),
             hash,
             bytes: content.len() as u64,
         },
         content: content.into(),
-    }))
+    })
 }
 
 /// The start of a bundle, which says what the files after it are for.
@@ -91,24 +89,24 @@ fn encode(slot_ids: &[String], pack_assets: &Assets, files: &BTreeMap<String, Ve
 }
 
 /// `GET /assets/<hash>`: the bundle, to a loopback client that names its hash.
-pub(super) fn build_router(bundle: Option<Bundle>) -> axum::Router {
+pub(super) fn build_router(bundle: Bundle) -> axum::Router {
     axum::Router::new()
         .route("/assets/{hash}", axum::routing::get(serve_bundle))
         .with_state(bundle)
 }
 
 async fn serve_bundle(
-    State(bundle): State<Option<Bundle>>,
+    State(bundle): State<Bundle>,
     Path(hash): Path<String>,
     headers: HeaderMap,
 ) -> Response {
     if !is_loopback(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match bundle {
-        Some(bundle) if bundle.summary.hash == hash => bundle.content.into_response(),
-        _ => StatusCode::NOT_FOUND.into_response(),
+    if bundle.summary.hash != hash {
+        return StatusCode::NOT_FOUND.into_response();
     }
+    bundle.content.into_response()
 }
 
 #[cfg(test)]

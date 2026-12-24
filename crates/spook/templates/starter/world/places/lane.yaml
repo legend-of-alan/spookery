@@ -1,5 +1,6 @@
 schema: place
 id: lane
 name: Lane
+scene: lane.glb
 description: |
   The lane leaves the yard. The lane is open.

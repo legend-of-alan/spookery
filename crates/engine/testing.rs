@@ -83,6 +83,31 @@ pub fn list_refusals<'r>(
     refused.collect::<Vec<_>>().join(", ")
 }
 
+/// The sheet a test actor is drawn with, which `docks` ships.
+const PLACEHOLDER_SHEET: &str = "{ file: actors/placeholder.png, directions: 5, animations: { idle: { frames: 1, fps: 1 }, walk: { frames: 1, fps: 1 }, attack: { frames: 1, fps: 1 }, hit: { frames: 1, fps: 1 }, ko: { frames: 1, fps: 1 } } }";
+
+/// Write `cast_yaml` as the cast file of `actor_id`, and give the actor the placeholder sheet.
+pub fn add_actor(pack: &Path, actor_id: &str, cast_yaml: &str) {
+    fs::write(pack.join(format!("cast/{actor_id}.yaml")), cast_yaml).unwrap();
+    let manifest_path = pack.join("assets/manifest.yaml");
+    let manifest = fs::read_to_string(&manifest_path).unwrap();
+    let (head, rows) = manifest.split_once("actors:\n").unwrap();
+    let row = format!("  {actor_id}: {{ sheet: {PLACEHOLDER_SHEET} }}\n");
+    fs::write(manifest_path, format!("{head}actors:\n{row}{rows}")).unwrap();
+}
+
+/// Remove `cast_file` and the one-line sheet of its actor, `actor_id`.
+pub fn remove_actor(pack: &Path, cast_file: &str, actor_id: &str) {
+    fs::remove_file(pack.join(cast_file)).unwrap();
+    let manifest_path = pack.join("assets/manifest.yaml");
+    let manifest = fs::read_to_string(&manifest_path).unwrap();
+    let row_start = format!("  {actor_id}: {{");
+    let is_kept = |line: &&str| !line.starts_with(&row_start);
+    let kept_manifest: String = manifest.split_inclusive('\n').filter(is_kept).collect();
+    assert_ne!(kept_manifest, manifest, "{actor_id} has no one-line sheet");
+    fs::write(manifest_path, kept_manifest).unwrap();
+}
+
 /// Every file under `root` except the pack lock files, by its path from `root`, with its bytes, in
 /// path order.
 pub fn read_files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {

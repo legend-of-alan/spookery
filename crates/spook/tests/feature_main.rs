@@ -18,6 +18,8 @@ pub struct World {
     pub gm_claim_token: String,
     /// The `seq` of the last message the GM read before its connection dropped.
     pub gm_last_seq: u64,
+    /// The text of each line said while a connection was gone, oldest first.
+    pub missed_texts: Vec<String>,
     /// The raw wire text a player connection or a GM command got last: a reply, a login, or
     /// the messages a wait read.
     pub last_reply: String,

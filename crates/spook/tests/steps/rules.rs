@@ -248,6 +248,7 @@ fn verb_travel_and_the_ferry_rule(world: &mut World) {
 schema: place
 id: ferry_dock
 name: Ferry Dock
+scene: placeholder.glb
 rules:
   - id: travel
     when:

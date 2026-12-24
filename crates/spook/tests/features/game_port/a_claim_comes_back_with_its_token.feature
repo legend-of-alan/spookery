@@ -4,7 +4,7 @@ Feature: A claim comes back with its token
     Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
     And rowan looks and says "back soon"
-    When the connection drops without release and 100 host messages pass
+    When the connection drops without release and 100 host messages of 8 bytes pass
     And the GM commits a round of Aldric's wait
     And the player reconnects with token t1
     Then it holds rowan again and receives the messages after its last seq
@@ -43,12 +43,18 @@ Feature: A claim comes back with its token
     Then the reconnect is refused with "UNKNOWN_ID"
     And a GM intent for rowan is accepted
 
-  Scenario: Catch-up keeps the newest 256 messages and says when older ones are gone
+  Scenario Outline: Catch-up holds the newest messages, at most 256 and 48 KiB with the view, and says when older ones are gone
     Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
-    When the connection drops without release and 300 host messages pass
+    When the connection drops without release and <count> host messages of <text_bytes> bytes pass
     And the player reconnects with token t1
-    Then it holds rowan again with a gap and the newest 256 messages
+    Then it holds rowan again with a gap and the newest <kept> messages
+    And rowan can look
+
+    Examples:
+      | count | text_bytes | kept |
+      | 300   | 8          | 256  |
+      | 40    | 4000       | 11   |
 
   Scenario: A player who quits play gives rowan back
     Given a docks session
@@ -79,13 +85,19 @@ Feature: A claim comes back with its token
     When 200 seconds pass on the host's clock
     Then the GM commits rowan's wait and rowan hears the round
 
-  Scenario: A GM that missed more than 256 messages reads that older ones were dropped
+  Scenario Outline: A GM that missed more than 256 messages or 48 KiB reads the newest, then that older ones were dropped, and keeps its claim
     Given a docks session with a GM, served in this process
     And a player claimed rowan and got token t1
     When the GM's connection drops
-    And rowan says 300 lines
+    And rowan says <count> lines of <text_bytes> bytes
     And the GM connects again and claims with its token
-    Then the GM reads the newest 256 missed says, then a status with is_missed_truncated
+    Then the GM reads the newest <kept> missed says, then a status with is_missed_truncated
+    And the GM can still say
+
+    Examples:
+      | count | text_bytes | kept |
+      | 300   | 8          | 256  |
+      | 40    | 4000       | 11   |
 
   Scenario: Another GM cannot take the GM claim while the GM is away, and the claim is released once the window runs out
     Given a docks session with a GM, served in this process

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery::protocol::{self, ChangeView};
-use spookery_engine::testing::replay_world;
+use spookery_engine::testing::{add_actor, replay_world};
 use spookery_engine::{self as engine, ecs, entity, Presence, RecipientText, Save};
 use spookery_engine::{component, emit_save, parse_save};
 
@@ -252,6 +252,7 @@ fn nell_enters_the_bog(world: &mut World) {
 schema: place
 id: bog
 name: Bog
+scene: placeholder.glb
 rules:
   - id: sink
     when:
@@ -370,7 +371,7 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
     );
     fs::write(
         pack.join("world/places/cellar.yaml"),
-        "schema: place\nid: cellar\nname: Cellar\ndescription: Under the street.\n",
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the street.\n",
     )
     .unwrap();
     add_verb(
@@ -800,8 +801,9 @@ fn add_bell(pack: &Path) {
 }
 
 fn write_nell(pack: &Path) {
-    fs::write(
-        pack.join("cast/pc-nell.yaml"),
+    add_actor(
+        pack,
+        "nell",
         "\
 schema: cast
 id: nell
@@ -812,8 +814,7 @@ idle:
   eligible: false
 examine: Nell walks the docks.
 ",
-    )
-    .unwrap();
+    );
 }
 
 /// Make `id`, whom the pack's cast adds, present at `place_id` with the meters `from` has.

@@ -5,39 +5,62 @@ use std::io;
 use std::path::Path;
 
 /// Files of the starter pack, in write order.
-const FILES: &[(&str, &str)] = &[
-    ("pack.yaml", include_str!("../templates/starter/pack.yaml")),
+const FILES: &[(&str, &[u8])] = &[
+    (
+        "pack.yaml",
+        include_bytes!("../templates/starter/pack.yaml"),
+    ),
     (
         "world/places/yard.yaml",
-        include_str!("../templates/starter/world/places/yard.yaml"),
+        include_bytes!("../templates/starter/world/places/yard.yaml"),
+    ),
+    (
+        "world/places/yard.glb",
+        include_bytes!("../templates/starter/world/places/yard.glb"),
     ),
     (
         "world/places/lane.yaml",
-        include_str!("../templates/starter/world/places/lane.yaml"),
+        include_bytes!("../templates/starter/world/places/lane.yaml"),
+    ),
+    (
+        "world/places/lane.glb",
+        include_bytes!("../templates/starter/world/places/lane.glb"),
     ),
     (
         "world/map.yaml",
-        include_str!("../templates/starter/world/map.yaml"),
+        include_bytes!("../templates/starter/world/map.yaml"),
     ),
     (
         "cast/keeper.yaml",
-        include_str!("../templates/starter/cast/keeper.yaml"),
+        include_bytes!("../templates/starter/cast/keeper.yaml"),
     ),
     (
         "cast/pc-ada.yaml",
-        include_str!("../templates/starter/cast/pc-ada.yaml"),
+        include_bytes!("../templates/starter/cast/pc-ada.yaml"),
     ),
     (
         "rules/verbs.yaml",
-        include_str!("../templates/starter/rules/verbs.yaml"),
+        include_bytes!("../templates/starter/rules/verbs.yaml"),
     ),
     (
         "rules/meters.yaml",
-        include_str!("../templates/starter/rules/meters.yaml"),
+        include_bytes!("../templates/starter/rules/meters.yaml"),
+    ),
+    (
+        "assets/manifest.yaml",
+        include_bytes!("../templates/starter/assets/manifest.yaml"),
+    ),
+    (
+        "assets/actors/ada.png",
+        include_bytes!("../templates/starter/assets/actors/ada.png"),
+    ),
+    (
+        "assets/actors/keeper.png",
+        include_bytes!("../templates/starter/assets/actors/keeper.png"),
     ),
     (
         "state/save.yaml",
-        include_str!("../templates/starter/state/save.yaml"),
+        include_bytes!("../templates/starter/state/save.yaml"),
     ),
 ];
 

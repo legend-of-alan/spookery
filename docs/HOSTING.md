@@ -29,7 +29,7 @@ While `spook run` serves a pack, `round` and `migrate` on that pack exit 1 with 
 
 At a terminal, `spook play` opens a game window: the transcript on the left, the place and the places past its exits on the right, a tab box with your meters (F2), what you carry (F3) and your notes (F4), and the line you type at the bottom. Pressing the open tab's key again hides the box. From 120 columns the place and the tab box stand side by side. F1 shows the commands you can use, and Esc closes them. Tab completes a command, Up and Down walk what you typed, PgUp and PgDn scroll the transcript, and typing quit or Ctrl+C releases your character. Piped, or with `--plain`, it prints plain lines instead, which suits screen readers. It prints the room when you arrive somewhere, when what keeps you busy changes, and when you ask with `look`, not after every round. `--raw` prints each protocol message as one JSON line.
 
-When the pack has assets, `spook play` keeps them as one file under `spookery/assets` in your user cache directory (`%LOCALAPPDATA%` on Windows, `$XDG_CACHE_HOME` or `~/.cache` elsewhere), so the next session with the same assets downloads nothing. The terminal draws none of them, and you can delete the directory at any time.
+`spook play` keeps the pack's assets as one file under `spookery/assets` in your user cache directory (`%LOCALAPPDATA%` on Windows, `$XDG_CACHE_HOME` or `~/.cache` elsewhere), so the next session with the same assets downloads nothing. The terminal draws none of them, and you can delete the directory at any time.
 
 If you join as a character another player already claimed, `spook play` exits 1 with `That character is already taken. [PC_TAKEN]`. A fourth player gets `The session is full. [SESSION_FULL]`.
 

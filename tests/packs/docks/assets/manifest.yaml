@@ -11,6 +11,12 @@ actors:
         attack: { frames: 1, fps: 1 }
         hit: { frames: 1, fps: 1 }
         ko: { frames: 1, fps: 1 }
+  aldric: { sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frames: 1, fps: 1 }, walk: { frames: 1, fps: 1 }, attack: { frames: 1, fps: 1 }, hit: { frames: 1, fps: 1 }, ko: { frames: 1, fps: 1 } } } }
+  bram: { sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frames: 1, fps: 1 }, walk: { frames: 1, fps: 1 }, attack: { frames: 1, fps: 1 }, hit: { frames: 1, fps: 1 }, ko: { frames: 1, fps: 1 } } } }
+  briar: { sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frames: 1, fps: 1 }, walk: { frames: 1, fps: 1 }, attack: { frames: 1, fps: 1 }, hit: { frames: 1, fps: 1 }, ko: { frames: 1, fps: 1 } } } }
+  mira: { sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frames: 1, fps: 1 }, walk: { frames: 1, fps: 1 }, attack: { frames: 1, fps: 1 }, hit: { frames: 1, fps: 1 }, ko: { frames: 1, fps: 1 } } } }
+  harbormouse: { sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frames: 1, fps: 1 }, walk: { frames: 1, fps: 1 }, attack: { frames: 1, fps: 1 }, hit: { frames: 1, fps: 1 }, ko: { frames: 1, fps: 1 } } } }
+  wren: { sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frames: 1, fps: 1 }, walk: { frames: 1, fps: 1 }, attack: { frames: 1, fps: 1 }, hit: { frames: 1, fps: 1 }, ko: { frames: 1, fps: 1 } } } }
 gear:
   latch:
     file: gear/latch.png

@@ -41,12 +41,8 @@ pub async fn run(
     };
     terminal.show(&login, None)?;
     drop(connection);
-    let asset_bundle = match login.payload {
-        HostPayload::Login { asset_bundle, .. } => asset_bundle,
-        _ => None,
-    };
-    if let Some((bundle, cache_dir)) = asset_bundle.zip(cache_dir) {
-        tokio::spawn(keep_assets(addr, bundle, cache_dir));
+    if let (HostPayload::Login { asset_bundle, .. }, Some(cache_dir)) = (login.payload, cache_dir) {
+        tokio::spawn(keep_assets(addr, asset_bundle, cache_dir));
     }
     let Some(pc_choice) = terminal.next_line(None, &commands).await? else {
         return Ok(ExitReason::PlayerLeft);

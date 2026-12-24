@@ -2,7 +2,7 @@
 
 Reference for people and agents writing a pack. The walkthrough is [Write your first pack](first-pack.md). What the engine promises is [Engine guarantees](engine-guarantees.md).
 
-`spook check <pack>` is the authority for keys. An unknown key is rejected. `spook check --json <pack>` prints one array of `file`, `line`, `column`, `path`, `code`, `message`, and `hint`. The fences below are one pack that `spook check` accepts. No test checks them, so whoever adds, renames or removes a key updates them by hand. A rule that names `oil`, `knife`, or `nerve` uses the item and meter files on this page.
+`spook check <pack>` is the authority for keys. An unknown key is rejected. `spook check --json <pack>` prints one array of `file`, `line`, `column`, `path`, `code`, `message`, and `hint`. The fences below are one pack that `spook check` accepts once the scene and sprite files they name are beside them. No test checks them, so whoever adds, renames or removes a key updates them by hand. A rule that names `oil`, `knife`, or `nerve` uses the item and meter files on this page.
 
 The first key in each file is `schema`, with no version suffix.
 
@@ -16,7 +16,7 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 | `rules/verbs.yaml` | Shared verb rules. Tag `verbs`. |
 | `rules/meters.yaml` | The meters every actor carries. Tag `meters`. |
 | `rules/modifiers.yaml` | Optional. Modifiers that move an actor's meter for a while. Tag `modifiers`. |
-| `world/places/<id>.yaml` | One place: its description, the meters only it carries, and that place's rules. Tag `place`. |
+| `world/places/<id>.yaml` | One place: its description, its scene, the meters only it carries, and that place's rules. Tag `place`. |
 | `world/map.yaml` | Every path between places. Tag `map`. Required; `paths: []` when there are none. |
 | `world/items/<id>.yaml` | One item: name, slot, tags, prose, and that item's rules. Tag `item`. |
 | `world/slots.yaml` | Optional. The slots gear is equipped into, in the order it is drawn. Tag `slots`. |
@@ -24,7 +24,7 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 | `world/world.yaml` | Optional. The flags, meter bases and notes the world starts with, how its game time runs against real time, and its cycles. Tag `world`. |
 | `cast/<name>.yaml` | One NPC or PC template, the meters only it carries, and its rules. Tag `cast`. |
 | `story/<id>.yaml` | Rules owned by a story, and the meters only it carries. Tag `story`. |
-| `assets/manifest.yaml` | Optional. The sprites a graphics client draws actors and gear with. Tag `assets`. See [Assets](#assets). |
+| `assets/manifest.yaml` | The sprites a graphics client draws actors and gear with. Tag `assets`. See [Assets](#assets). |
 | `state/save.yaml` | The live world. It is the save, not a pack file. |
 
 A rule's file is the one it lives in. The full id is `verb:<id>`, `place:<place>/<id>`, `item:<item>/<id>`, `cast:<actor>/<id>`, or `story:<story>/<id>`. `spook check --rules <pack>` prints those ids when the pack has no problems.
@@ -84,7 +84,7 @@ gm_brief: >-
 
 `description` is what a viewer reads of the place. Write it as a YAML block, `description: |`, with each line indented below it.
 
-`scene` is optional and names a `.glb` file beside the place file, which a graphics client draws the place with. See [Assets](#assets).
+`scene` is required. It names a `.glb` file beside the place file, which a graphics client draws the place with. See [Assets](#assets).
 
 A sentence everyone in the place should read belongs in the `description`. Words meant for one reader go in a `note`, and what someone has found out is a flag on them or on the world. See [Effects](#effects).
 
@@ -115,6 +115,7 @@ A walk that takes ticks puts the traveller on the path as soon as it starts. The
 schema: place
 id: yard
 name: Yard
+scene: yard.glb
 description: |
   Gravel underfoot. The yard gate stands open.
 rules:
@@ -171,6 +172,7 @@ items:
 flags:
   - swept
 name: Lane
+scene: lane.glb
 description: |
   The lane runs past the yard. The lane is empty.
 ```
@@ -179,6 +181,7 @@ description: |
 schema: place
 id: loft
 name: Loft
+scene: loft.glb
 description: |
   Rope, and a view of the yard. The loft smells of rope.
 meters:
@@ -194,6 +197,7 @@ meters:
 schema: place
 id: cellar
 name: Cellar
+scene: cellar.glb
 description: |
   Stone, and a low door. The cellar is dark.
 ```
@@ -801,23 +805,33 @@ rules:
 
 ## Assets
 
-Assets are the files a graphics client draws a pack with. All of them are optional, one place, actor or gear at a time, and a pack without any plays the same. The engine reads none of them while it plays. The host sends them to each client as one [asset bundle](protocol.md#assets).
+Assets are the files a graphics client draws a pack with. Every place needs a scene and every actor a sprite sheet, so `assets/manifest.yaml` is required. Gear layers and portraits are optional. The engine reads none of them while it plays. The host sends them to each client as one [asset bundle](protocol.md#assets).
 
-- A place names its scene with `scene: yard.glb`, a binary glTF 2.0 file beside the place file.
+- A place names its scene with `scene: yard.glb`, a binary glTF 2.0 file beside the place file. Places may share one.
 - `assets/manifest.yaml` lists the sprites, each a path from `assets/` with `/` and no `..`.
 - The scenes and sprites hold at most 255 MiB together.
 
-`actors` holds a `sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `gear` holds a sheet for each item that has a `slot`, by item id. A client draws it over the sheet of the actor who has it equipped, in slot order, so draw both with the same frames.
+`actors` holds a `sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `gear` may hold a sheet for an item that has a `slot`, by item id. A client draws it over the sheet of the actor who has it equipped, in slot order, so draw both with the same frames.
 
 A sheet is a PNG `file` cut into frames of one size with no padding. It has one row for each of its `directions`, and each row holds the frames of `idle`, `walk`, `attack`, `hit` and `ko`, in that order. Each of those five has its number of `frames` and its `fps`, the frames shown in a second. `directions: 5` draws S, SE, E, NE and N, top to bottom, and a client mirrors them for SW, W and NW. `directions: 8` draws S, SE, E, NE, N, NW, W and SW.
 
-```yaml
+```yaml file=assets/manifest.yaml
 schema: assets
 actors:
   ada:
     portrait: actors/ada_portrait.png
     sheet:
       file: actors/ada.png
+      directions: 5
+      animations:
+        idle: { frames: 2, fps: 2 }
+        walk: { frames: 4, fps: 8 }
+        attack: { frames: 3, fps: 10 }
+        hit: { frames: 1, fps: 1 }
+        ko: { frames: 1, fps: 1 }
+  keeper:
+    sheet:
+      file: actors/keeper.png
       directions: 5
       animations:
         idle: { frames: 2, fps: 2 }
@@ -837,7 +851,7 @@ gear:
       ko: { frames: 1, fps: 1 }
 ```
 
-`spook check` reads each file's header and refuses a missing file, one outside the pack, a scene that is not a whole binary glTF 2.0 file, and a sheet whose size does not fit its frames and directions. `spook run` refuses to start on the same problems. An asset may change under a campaign without a migrate, and the host sends the new files the next time it starts. `packs/demo-d20` has a placeholder for everything.
+`spook check` refuses a missing manifest, a place with no scene and an actor with no sheet. It reads each file's header and refuses a missing file, one outside the pack, a scene that is not a whole binary glTF 2.0 file, and a sheet whose size does not fit its frames and directions. `spook run` refuses to start on the same problems. An asset may change under a campaign without a migrate, and the host sends the new files the next time it starts. `packs/demo-d20` has a placeholder for everything, and `spook new` writes one for each place and actor. Copy those until you have art.
 
 ## Meters
 

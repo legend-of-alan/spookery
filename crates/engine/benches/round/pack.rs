@@ -26,8 +26,7 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
             "schema: cast\nid: extra_{n}\ncontrol_type: npc\nplace: docks_shop\n\
              name: Extra {n}\nidle:\n  eligible: false\nexamine: A dock hand.\n"
         );
-        fs::write(pack_dir.join(format!("cast/extra_{n}.yaml")), text)
-            .expect("the cast file writes");
+        testing::add_actor(&pack_dir, &format!("extra_{n}"), &text);
     }
     if workload.mode == Mode::Pending {
         let past_last = workload.rounds + 1;

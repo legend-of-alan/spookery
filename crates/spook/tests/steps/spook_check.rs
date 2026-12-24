@@ -655,6 +655,15 @@ fn break_pack(pack: &Path, breakage: &str) {
             "equipped: {}\n",
             "equipped:\n  rowan:\n    body: latch\n",
         ),
+        "a missing asset manifest" => {
+            fs::remove_file(pack.join("assets/manifest.yaml")).unwrap();
+        }
+        "a place with no scene" => replace_in_file(
+            &pack.join("world/places/loft.yaml"),
+            "scene: placeholder.glb\n",
+            "",
+        ),
+        "an actor with no sheet" => replace_in_manifest(pack, "  wren: {", "  ghost: {"),
         "assets too large together" => {
             let portrait_path = pack.join("assets/actors/rowan_portrait.png");
             let portrait = fs::File::options().write(true).open(portrait_path).unwrap();

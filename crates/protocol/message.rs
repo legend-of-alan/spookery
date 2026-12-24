@@ -88,15 +88,14 @@ pub enum HostPayload {
         /// On a GM connection only, and left out on a player connection.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pack: Option<PackSummary>,
-        /// The pack's assets, left out when it has none.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        asset_bundle: Option<AssetBundle>,
+        /// The pack's assets.
+        asset_bundle: AssetBundle,
     },
     /// The reply to `claim`. `token` takes this PC back after a dropped connection.
     /// `round_index` and `world_time` are the world's round and tick. A new claim carries
     /// `scrollback`, the speech this PC heard before, oldest first. A claim by token carries
     /// `missed_messages`, the messages sent to this PC after the `last_seq` it named, and
-    /// `is_missed_truncated` when more than `MISSED_MESSAGE_CAP` messages were missed.
+    /// `is_missed_truncated` when older ones were dropped past the host's caps.
     Claimed {
         #[serde(rename = "actor")]
         actor_id: String,
@@ -391,12 +390,16 @@ mod tests {
                 taken: vec!["wren".into()],
                 pc_names: BTreeMap::new(),
                 pack: None,
-                asset_bundle: None,
+                asset_bundle: AssetBundle {
+                    hash: "ab12".into(),
+                    url: "/assets/ab12".into(),
+                    bytes: 9,
+                },
             },
         };
         assert_eq!(
             login.to_text(),
-            r#"{"payload":{"kind":"login","version":19,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            r#"{"payload":{"kind":"login","version":19,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

@@ -23,7 +23,7 @@ The game port is a WebSocket endpoint. A player opens `ws://127.0.0.1:<game>/pla
 
 ## Assets
 
-A pack may have [assets](pack-reference.md#assets) for a graphics client. The host makes them one file when it starts, and the `asset_bundle` of each `login` names it:
+Every pack has [assets](pack-reference.md#assets) for a graphics client. The host makes them one file when it starts, and the `asset_bundle` of each `login` names it:
 
 - `hash` is the BLAKE2s-256 of the file, as 64 lowercase hex digits. The same assets have the same hash on every host, so a client that keeps the file under its hash fetches it once.
 - `url` is the path to `GET` on the game port, `/assets/<hash>`.
@@ -59,16 +59,16 @@ Every message, the client's and the host's alike, is one JSON object in one WebS
 
 ## Login
 
-The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. On `/gm` it also carries `pack`, the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. On a GM connection that takes the GM claim, `token` takes that claim back from a new connection, so treat it as a secret. Each is left out when empty. On both, `asset_bundle` says where to get the pack's [assets](#assets), and is left out when the pack has none. A player's commands are the host's own and then every verb the pack's rules name.
+The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. On `/gm` it also carries `pack`, the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. On a GM connection that takes the GM claim, `token` takes that claim back from a new connection, so treat it as a secret. Each is left out when empty. On both, `asset_bundle` says where to get the pack's [assets](#assets). A player's commands are the host's own and then every verb the pack's rules name.
 
 <!-- example: player-login -->
 ```json
-{"payload":{"kind":"login","version":19,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","equip","exert","strike","take","travel","unequip","use","wait"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"},"asset_bundle":{"hash":"eeef7b57239edd7073ca7d6a51800314260fe7871b1b3e753f15380899533274","url":"/assets/eeef7b57239edd7073ca7d6a51800314260fe7871b1b3e753f15380899533274","bytes":1785}}}
+{"payload":{"kind":"login","version":19,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","equip","exert","strike","take","travel","unequip","use","wait"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"},"asset_bundle":{"hash":"da40f929133d6687bf21c9bb3a8e207da9665c7024d9d2d9dcd5150829eb205c","url":"/assets/da40f929133d6687bf21c9bb3a8e207da9665c7024d9d2d9dcd5150829eb205c","bytes":4312}}}
 ```
 
 <!-- example: gm-login -->
 ```json
-{"payload":{"kind":"login","version":19,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"travel","kind":"verb","target":"path"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"equip","kind":"verb","target":"item"},{"id":"unequip","kind":"verb","target":"item"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"places":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}},"asset_bundle":{"hash":"eeef7b57239edd7073ca7d6a51800314260fe7871b1b3e753f15380899533274","url":"/assets/eeef7b57239edd7073ca7d6a51800314260fe7871b1b3e753f15380899533274","bytes":1785}}}
+{"payload":{"kind":"login","version":19,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"travel","kind":"verb","target":"path"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"equip","kind":"verb","target":"item"},{"id":"unequip","kind":"verb","target":"item"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"places":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}},"asset_bundle":{"hash":"da40f929133d6687bf21c9bb3a8e207da9665c7024d9d2d9dcd5150829eb205c","url":"/assets/da40f929133d6687bf21c9bb3a8e207da9665c7024d9d2d9dcd5150829eb205c","bytes":4312}}}
 ```
 
 One GM holds the GM claim at a time. A second GM while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
@@ -80,7 +80,7 @@ A GM connection that closes or is dropped leaves the GM claim held, like a playe
 {"id":"c1","payload":{"kind":"claim","args":{"token":"<token>","last_seq":32}}}
 ```
 
-The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets those after `last_seq`, oldest first, then `status` as the reply, whose `is_missed_truncated` is `true` when a message after `last_seq` was dropped. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. When the window runs out, the host also closes the GM connections that opened while the GM was away. The next GM to connect after that takes the claim under a new token.
+The GM claim moves to the new connection, and the host closes every other GM connection. The claim kept each `say` and `round` sent while the GM was away, and the GM gets the newest of those after `last_seq`, at most 256 and as many as fit in 48 KiB with the `status`, oldest first, then `status` as the reply, whose `is_missed_truncated` is `true` when a message after `last_seq` was dropped. `claim` with `actor`, or from the connection that holds the GM claim, is `SCHEMA`. A token the GM claim does not hold is `UNKNOWN_ID`, and so is the token of a GM claim that was released or whose window ran out. When the window runs out, the host also closes the GM connections that opened while the GM was away. The next GM to connect after that takes the claim under a new token.
 
 ## Commands
 
@@ -89,7 +89,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | Command | Role | `args` | Reply |
 |---|---|---|---|
 | `claim` | player | `ClaimArgs`: `actor`, or `token` and `last_seq` | `claimed`, then an `actor_view` |
-| `claim` | GM | `TokenClaimArgs`: `token` and `last_seq` | the messages kept after `last_seq`, then `status`, with `is_missed_truncated` when older ones were dropped |
+| `claim` | GM | `TokenClaimArgs`: `token` and `last_seq` | the newest messages kept after `last_seq` that fit, then `status`, with `is_missed_truncated` when older ones were dropped |
 | `release` | both | `NoArgs` | `released` |
 | `say` | both | `SayArgs`: `to` and `text`, and for the GM `as` | the sender's own `say` |
 | `look` | player | `NoArgs` | `actor_view` |
@@ -120,7 +120,7 @@ A connection that closes or is dropped leaves its PC held and present, so no oth
 {"seq":3,"payload":{"kind":"presence","actors_present":["rowan"]}}
 ```
 
-`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the kept messages after `last_seq`, oldest first. A claim keeps no `actor_view` and no reply to a command its player sent, so the speech, texts and changes the player missed come back, then one current `actor_view`. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `actor_view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`, and so is the token of a claim the host released when its reconnect window ran out.
+`round_index` and `world_time` in `claimed` are the world's round and tick when it answers, so a client can show them before the next `round`. `token` in `claimed` takes the PC back from a new connection, so treat it as a secret. A held claim keeps the newest 256 messages sent to it. `claim` with `token` and `last_seq`, the last `seq` the old connection read, answers with `missed_messages`, the newest kept messages after `last_seq` that fit in 48 KiB with the view after them, oldest first. A claim keeps no `actor_view` and no reply to a command its player sent, so the speech, texts and changes the player missed come back, then one current `actor_view`. A missing `last_seq` means 0. `is_missed_truncated` is `true` when a message after `last_seq` was dropped. The `actor_view` after it is current either way. A connection that held the claim before lets go of it and stays up. A released claim's token is `UNKNOWN_ID`, and so is the token of a claim the host released when its reconnect window ran out.
 
 <!-- example: player-claim-token -->
 ```json
@@ -227,7 +227,7 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
     "world_time": 1080,
     "round_index": 0,
     "state_rev": 0,
-    "pack_rev": "blake2s:871bbc532c5d9ca5fe97fa32ba117f301cf9408c5c41ee1b69b931b37c4cfb83",
+    "pack_rev": "blake2s:cba69838f4e7c6335661b2a36813404ef123f31d7c04e65e42be51db90fa8f23",
     "last_round_at": "2026-01-01T00:00:00Z",
     "queued": [],
     "actors": [

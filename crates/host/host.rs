@@ -98,8 +98,8 @@ pub(crate) struct Host {
     seq: u64,
     /// The pack's verbs, which are player commands too.
     verb_ids: Vec<String>,
-    /// What each login says of the pack's assets, when it has some.
-    asset_bundle: Option<AssetBundle>,
+    /// What each login says of the pack's assets.
+    asset_bundle: AssetBundle,
     /// Each send restarts the wake timer.
     wake_timer_restart_tx: watch::Sender<u64>,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
@@ -110,7 +110,7 @@ pub(crate) struct Host {
 impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
-        asset_bundle: Option<AssetBundle>,
+        asset_bundle: AssetBundle,
         wake_timer_restart_tx: watch::Sender<u64>,
         reconnect_timer_tx: Sender<Request>,
         out: Box<dyn Write>,

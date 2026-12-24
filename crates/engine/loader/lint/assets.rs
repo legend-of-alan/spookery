@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::diagnostic::Diagnostic;
+use crate::game::pack_defs::entity::ActorId;
 use crate::game::pack_defs::PackDefs;
 use crate::loader::assets::{self, Assets, Sheet};
 use header::AssetError;
@@ -17,29 +18,38 @@ const ANIMATION_IDS: [&str; 5] = ["idle", "walk", "attack", "hit", "ko"];
 /// The most a pack's asset files hold together. The bundle keeps 1 MiB for the index before them.
 const FILES_CAP_BYTES: u64 = ASSET_BUNDLE_CAP_BYTES - (1 << 20);
 
-/// Each unknown id, broken sheet and unusable file in `pack_assets`, the assets of the pack at
-/// `root`, and files too large together for a client to fetch.
-pub(in crate::loader) fn run(
-    root: &Path,
-    defs: &PackDefs,
-    pack_assets: &Assets,
-) -> Vec<Diagnostic> {
+/// Each place whose scene is not a usable file of the pack at `root`.
+pub(in crate::loader) fn find_bad_scenes(root: &Path, defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for scene in defs
-        .places
-        .values()
-        .filter_map(|place| place.scene.as_ref())
-    {
+    for scene in defs.places.values().map(|place| &place.scene) {
         let checked = header::read(root, &scene.file).and_then(|header| header.check_glb());
         diagnostics.extend(checked.err().map(|error| {
             Diagnostic::schema_error(&scene.place_file, &error.message, error.hint)
                 .at_key_path("scene")
         }));
     }
+    diagnostics
+}
+
+/// Each actor without a sheet, unknown id, broken sheet and unusable image in `pack_assets`, the
+/// assets of the pack at `root`, and files too large together for a client to fetch.
+pub(in crate::loader) fn run(
+    root: &Path,
+    defs: &PackDefs,
+    pack_assets: &Assets,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
     let mut refuse = |key_path: String, error: AssetError| {
         let diagnostic = Diagnostic::schema_error(assets::FILE, &error.message, error.hint);
         diagnostics.push(diagnostic.at_key_path(key_path));
     };
+    for actor_id in defs.cast.keys().map(ActorId::as_str) {
+        if !pack_assets.actors.contains_key(actor_id) {
+            let message = format!("actor '{actor_id}' has no sprite sheet");
+            let error = AssetError::new(message, "add the actor and its sheet");
+            refuse(format!("actors.{actor_id}"), error);
+        }
+    }
     for (actor_id, actor) in &pack_assets.actors {
         let key_path = format!("actors.{actor_id}");
         if !defs.cast.contains_key(actor_id.as_str()) {

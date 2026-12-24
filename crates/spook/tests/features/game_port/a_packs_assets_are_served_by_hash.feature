@@ -7,11 +7,6 @@ Feature: A pack's assets are served by hash
     And a GET of another hash is answered with 404
     And a GET of the login's asset bundle for the host "example.com" is answered with 403
 
-  Scenario: A pack without assets names no asset bundle
-    Given a docks session without assets
-    When a player connects to the game port
-    Then the login names no asset bundle
-
   Scenario: A client fetches a pack's assets once, and again when its copy is damaged
     Given a docks session
     And a client that has kept no assets

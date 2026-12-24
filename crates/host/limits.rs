@@ -31,6 +31,11 @@ pub(super) const MISSED_MESSAGE_CAP: usize = 256;
 /// Bytes queued toward one socket before that socket is dropped.
 pub(super) const OUTBOUND_CAP_BYTES: usize = 64 * 1024;
 
+/// The most bytes of missed messages a claim by token sends, counted with the view or `status`
+/// after them. The outbound queue has room left for the reply's envelope, whose `reply_to` can be
+/// as long as a client message.
+pub(super) const RECONNECT_CAP_BYTES: usize = OUTBOUND_CAP_BYTES - 2 * CLIENT_MESSAGE_CAP_BYTES;
+
 /// Send buffer a game port socket asks for. The OS may grant more.
 pub(super) const REQUESTED_SEND_BUFFER_BYTES: usize = 8 * 1024;
 
@@ -51,8 +56,8 @@ const MILLITOKENS_PER_TOKEN: u128 = 1000;
 pub(super) struct TokenBucket {
     rate_per_sec: u128,
     burst: u128,
-    tokens: u128,
-    updated: time::Instant,
+    millitokens: u128,
+    updated_at: time::Instant,
 }
 
 impl TokenBucket {
@@ -61,59 +66,61 @@ impl TokenBucket {
         Self {
             rate_per_sec: u128::from(rate_per_sec),
             burst,
-            tokens: burst * MILLITOKENS_PER_TOKEN,
-            updated: time::Instant::now(),
+            millitokens: burst * MILLITOKENS_PER_TOKEN,
+            updated_at: time::Instant::now(),
         }
     }
 
     /// Spends one token when one is available.
     pub(super) fn try_take(&mut self, now: time::Instant) -> bool {
         self.refill(now);
-        if self.tokens >= MILLITOKENS_PER_TOKEN {
-            self.tokens -= MILLITOKENS_PER_TOKEN;
+        if self.millitokens >= MILLITOKENS_PER_TOKEN {
+            self.millitokens -= MILLITOKENS_PER_TOKEN;
             true
         } else {
             false
         }
     }
 
-    /// How long until one line token is available. Zero means one is ready.
+    /// How long until one token is available. Zero means one is ready.
     pub(super) fn measure_token_wait(&mut self, now: time::Instant) -> Duration {
         self.refill(now);
-        if self.tokens >= MILLITOKENS_PER_TOKEN {
+        if self.millitokens >= MILLITOKENS_PER_TOKEN {
             return Duration::ZERO;
         }
         if self.rate_per_sec == 0 {
             return Duration::from_secs(60);
         }
-        let need = MILLITOKENS_PER_TOKEN - self.tokens;
-        let per_ns = self.rate_per_sec.saturating_mul(MILLITOKENS_PER_TOKEN);
-        let need_ns = need.saturating_mul(1_000_000_000).div_ceil(per_ns);
-        let residual = now.saturating_duration_since(self.updated).as_nanos();
+        let need = MILLITOKENS_PER_TOKEN - self.millitokens;
+        let millitokens_per_sec = self.rate_per_sec.saturating_mul(MILLITOKENS_PER_TOKEN);
+        let need_ns = need
+            .saturating_mul(1_000_000_000)
+            .div_ceil(millitokens_per_sec);
+        let residual = now.saturating_duration_since(self.updated_at).as_nanos();
         let ns = need_ns.saturating_sub(residual);
         Duration::from_nanos(u64::try_from(ns).unwrap_or(u64::MAX))
     }
 
     fn refill(&mut self, now: time::Instant) {
         let cap = self.burst.saturating_mul(MILLITOKENS_PER_TOKEN);
-        if self.rate_per_sec == 0 || self.tokens >= cap {
-            self.updated = now;
+        if self.rate_per_sec == 0 || self.millitokens >= cap {
+            self.updated_at = now;
             return;
         }
-        let elapsed_ns = now.saturating_duration_since(self.updated).as_nanos();
-        let per_ns = self.rate_per_sec.saturating_mul(MILLITOKENS_PER_TOKEN);
-        let refill = elapsed_ns.saturating_mul(per_ns) / 1_000_000_000;
+        let elapsed_ns = now.saturating_duration_since(self.updated_at).as_nanos();
+        let millitokens_per_sec = self.rate_per_sec.saturating_mul(MILLITOKENS_PER_TOKEN);
+        let refill = elapsed_ns.saturating_mul(millitokens_per_sec) / 1_000_000_000;
         if refill == 0 {
             return;
         }
-        let added = refill.min(cap - self.tokens);
-        let consumed_ns = added.saturating_mul(1_000_000_000) / per_ns;
-        self.tokens = self.tokens.saturating_add(added);
-        self.updated += Duration::from_nanos(u64::try_from(consumed_ns).unwrap_or(u64::MAX));
+        let added = refill.min(cap - self.millitokens);
+        let consumed_ns = added.saturating_mul(1_000_000_000) / millitokens_per_sec;
+        self.millitokens = self.millitokens.saturating_add(added);
+        self.updated_at += Duration::from_nanos(u64::try_from(consumed_ns).unwrap_or(u64::MAX));
     }
 }
 
-/// Waits until a line token is ready. False means the connection was dropped.
+/// Waits until a token is ready. False means the connection was dropped.
 pub(super) async fn wait_for_token(
     bucket: &mut TokenBucket,
     cancel: &mut tokio::sync::watch::Receiver<()>,
