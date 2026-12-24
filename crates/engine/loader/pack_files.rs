@@ -143,10 +143,9 @@ fn read_entries(
 }
 
 /// Pushes `(file, bytes)` onto `out` for the file at `entry_path`, or for each file under it in
-/// file-name order at each level, where `file` is the path from `root` joined by `/`. A file that
-/// `is_wanted` refuses is never opened. Nothing at
-/// `entry_path`, not even a link, pushes nothing. An unreadable entry, such as a link to a missing
-/// file, is `Reason::Schema`.
+/// file-name order at each level, where `file` is the path from `root` joined by `/`. A file for
+/// which `is_wanted` is false is never opened. Nothing at `entry_path`, not even a link, pushes
+/// nothing. An unreadable entry, such as a link to a missing file, is `Reason::Schema`.
 fn collect_entry(
     entry_path: &Path,
     root: &Path,

@@ -8,7 +8,7 @@ use cucumber::World as _;
 #[derive(Default, cucumber::World)]
 pub struct World {
     pub pack: Option<PathBuf>,
-    /// The user cache directory `spook play` runs with, when a scenario gives it one of its own.
+    /// The user cache directory a client keeps assets under, when a scenario gives it one.
     pub play_cache_dir: Option<PathBuf>,
     /// The refusals a verb or a round gave, as `actor CODE` entries or bare codes.
     pub refusals: String,

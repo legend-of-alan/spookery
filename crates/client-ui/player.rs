@@ -24,7 +24,7 @@ pub enum ExitReason {
 }
 
 /// Connects, claims a PC, and runs until the player leaves or the host closes. The pack's assets
-/// are fetched while the player picks a PC, and kept under `cache_dir` when there is one.
+/// are fetched beside play, and kept under `cache_dir` when there is one.
 pub async fn run(
     addr: SocketAddr,
     terminal: &mut Terminal,
@@ -45,15 +45,12 @@ pub async fn run(
         HostPayload::Login { asset_bundle, .. } => asset_bundle,
         _ => None,
     };
-    let keeping = asset_bundle
-        .zip(cache_dir)
-        .map(|(bundle, cache_dir)| tokio::spawn(keep_assets(addr, bundle, cache_dir)));
+    if let Some((bundle, cache_dir)) = asset_bundle.zip(cache_dir) {
+        tokio::spawn(keep_assets(addr, bundle, cache_dir));
+    }
     let Some(pc_choice) = terminal.next_line(None, &commands).await? else {
         return Ok(ExitReason::PlayerLeft);
     };
-    if let Some(keeping) = keeping {
-        let _ = keeping.await;
-    }
     let actor_id = pc_choice.trim();
     if actor_id.is_empty() {
         return Err(Error::Message("SCHEMA".into()));

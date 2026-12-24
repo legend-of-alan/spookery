@@ -2,18 +2,20 @@
 
 mod header;
 
+use std::fs;
 use std::path::Path;
 
 use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs::PackDefs;
 use crate::loader::assets::{self, Assets, Sheet};
 use header::AssetError;
+use spookery_protocol::ASSET_BUNDLE_CAP_BYTES;
 
 /// The animations of every sheet.
 const ANIMATION_IDS: [&str; 5] = ["idle", "walk", "attack", "hit", "ko"];
 
 /// Each unknown id, broken sheet and unusable file in `pack_assets`, the assets of the pack at
-/// `root`.
+/// `root`, and files too large together for a client to fetch.
 pub(in crate::loader) fn run(
     root: &Path,
     defs: &PackDefs,
@@ -76,6 +78,18 @@ pub(in crate::loader) fn run(
         for error in list_sheet_errors(root, sheet) {
             refuse(key_path.clone(), error);
         }
+    }
+    let total_bytes: u64 = (pack_assets.list_files().into_iter())
+        .filter_map(|file| Some(fs::metadata(root.join(file)).ok()?.len()))
+        .sum();
+    if total_bytes > ASSET_BUNDLE_CAP_BYTES {
+        let message = format!(
+            "the assets are {} MiB together, over {} MiB",
+            total_bytes >> 20,
+            ASSET_BUNDLE_CAP_BYTES >> 20
+        );
+        let hint = "make the files smaller, or name fewer";
+        diagnostics.push(Diagnostic::schema_error(assets::FILE, &message, hint));
     }
     diagnostics
 }

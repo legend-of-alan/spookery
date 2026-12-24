@@ -1,6 +1,7 @@
 schema: assets
 actors:
   rowan:
+    portrait: actors/rowan_portrait.png
     sheet:
       file: actors/rowan.png
       directions: 5

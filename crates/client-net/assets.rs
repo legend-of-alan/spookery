@@ -37,19 +37,19 @@ pub async fn fetch(
         ));
     }
     let cached_path = cache_dir.join(&bundle.hash);
-    let (expected, path) = (bundle.clone(), cached_path.clone());
-    if run_blocking(move || Ok(is_kept(&expected, &path))).await? {
+    let (expected_bundle, blocking_path) = (bundle.clone(), cached_path.clone());
+    if run_blocking(move || Ok(is_kept(&expected_bundle, &blocking_path))).await? {
         return Ok(cached_path);
     }
     let content = download(addr, bundle).await?;
-    let (expected, path) = (bundle.clone(), cached_path.clone());
+    let (expected_bundle, blocking_path) = (bundle.clone(), cached_path.clone());
     run_blocking(move || {
-        if !matches(&expected, &content) {
+        if !matches(&expected_bundle, &content) {
             return Err(build_invalid_data_error(
                 "The host did not send the assets it named.",
             ));
         }
-        store(&path, &content)
+        store(&blocking_path, &content)
     })
     .await?;
     Ok(cached_path)
@@ -83,7 +83,8 @@ fn store(cached_path: &Path, content: &[u8]) -> io::Result<()> {
     stored
 }
 
-/// What the host at `addr` answers to a GET of `bundle`, at most as long as it says.
+/// The body the host at `addr` answers a GET of `bundle` with. It reads no more than `bundle.bytes`
+/// and `HEAD_CAP_BYTES` together.
 async fn download(addr: SocketAddr, bundle: &AssetBundle) -> io::Result<Vec<u8>> {
     let mut stream = timeout(CONNECTION_TIMEOUT, TcpStream::connect(addr)).await??;
     let request = format!(

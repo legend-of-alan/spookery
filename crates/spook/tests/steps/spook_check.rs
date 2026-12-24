@@ -656,7 +656,7 @@ fn break_pack(pack: &Path, breakage: &str) {
             "equipped:\n  rowan:\n    body: latch\n",
         ),
         "a missing portrait" => {
-            replace_in_manifest(pack, "  rowan:\n", "  rowan:\n    portrait: actors/ghost.png\n");
+            fs::remove_file(pack.join("assets/actors/rowan_portrait.png")).unwrap();
         }
         "a scene that is no glTF" => {
             let scene_path = pack.join("world/places/docks_shop.glb");

@@ -12,14 +12,20 @@ Feature: A pack's assets are served by hash
     When a player connects to the game port
     Then the login names no asset bundle
 
-  Scenario: Play keeps a pack's assets for its next session, and fetches a damaged copy again
+  Scenario: A client fetches a pack's assets once, and again when its copy is damaged
     Given a docks session
-    And play has kept no assets
-    When play joins the session as "rowan"
-    Then play has kept the pack's assets
-    When the kept assets are dated 1970
-    And play joins the session as "rowan"
+    And a client that has kept no assets
+    When a player connects to the game port
+    And the client fetches the assets the login names
+    And the kept assets are dated 1970
+    And the client fetches the assets the login names
     Then the kept assets are still dated 1970
     When the kept assets are damaged
-    And play joins the session as "rowan"
-    Then play has kept the pack's assets
+    And the client fetches the assets the login names
+    Then the client has kept the pack's assets
+
+  Scenario: Play keeps a pack's assets
+    Given a docks session
+    And a client that has kept no assets
+    When play joins the session as "rowan"
+    Then the client has kept the pack's assets

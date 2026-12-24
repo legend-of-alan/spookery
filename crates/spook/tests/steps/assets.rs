@@ -10,7 +10,7 @@ use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::compute_blake2s_hex;
 
-use super::host;
+use super::host::{self, wait};
 use super::pack_copy::replace_in_file;
 use crate::support;
 use crate::World;
@@ -45,13 +45,21 @@ async fn send_get(world: &World, url: &str, host_name: Option<&str>) -> (u16, Ve
     (status, body)
 }
 
-/// The one file play keeps.
-fn find_kept_file(world: &World) -> PathBuf {
+/// Where the client keeps its assets.
+fn build_kept_dir(world: &World) -> PathBuf {
     let cache_dir = world.play_cache_dir.as_ref().unwrap();
-    let files = fs::read_dir(cache_dir.join("spookery/assets")).unwrap();
+    cache_dir.join("spookery/assets")
+}
+
+/// The one file the client keeps, or what it keeps instead.
+fn find_kept_file(world: &World) -> Result<PathBuf, String> {
+    let kept_dir = build_kept_dir(world);
+    let files = fs::read_dir(&kept_dir).map_err(|err| format!("{}: {err}", kept_dir.display()))?;
     let mut paths: Vec<PathBuf> = files.map(|entry| entry.unwrap().path()).collect();
-    assert_eq!(paths.len(), 1, "{paths:?}");
-    paths.remove(0)
+    match paths.len() {
+        1 => Ok(paths.remove(0)),
+        _ => Err(format!("{paths:?}")),
+    }
 }
 
 #[given(expr = "a docks session without assets")]
@@ -73,8 +81,18 @@ async fn a_get_returns_the_bundle(world: &mut World) {
     assert_eq!(status, 200);
     assert_eq!(Some(body.len() as u64), bundle["bytes"].as_u64());
     assert_eq!(compute_blake2s_hex(&body), bundle["hash"].as_str().unwrap());
-    let scene = fs::read(host::find_pack(world).join("world/places/docks_shop.glb")).unwrap();
-    assert!(body.windows(scene.len()).any(|window| window == scene));
+    for file in [
+        "world/places/docks_shop.glb",
+        "assets/actors/rowan.png",
+        "assets/actors/rowan_portrait.png",
+        "assets/gear/latch.png",
+    ] {
+        let asset = fs::read(host::find_pack(world).join(file)).unwrap();
+        assert!(
+            body.windows(asset.len()).any(|window| window == asset),
+            "{file}"
+        );
+    }
 }
 
 #[then(expr = "a GET of another hash is answered with {int}")]
@@ -100,37 +118,57 @@ fn the_login_names_no_asset_bundle(world: &mut World) {
     );
 }
 
-#[given(expr = "play has kept no assets")]
-fn play_has_kept_nothing(world: &mut World) {
+#[given(expr = "a client that has kept no assets")]
+fn a_client_that_has_kept_nothing(world: &mut World) {
     world.play_cache_dir = Some(support::create_fresh_dir("play-cache"));
 }
 
-#[then(expr = "play has kept the pack's assets")]
-fn play_has_kept_the_bundle(world: &mut World) {
-    let path = find_kept_file(world);
-    let hash = compute_blake2s_hex(&fs::read(&path).unwrap());
-    assert_eq!(path.file_name().unwrap(), hash.as_str());
+#[when(expr = "the client fetches the assets the login names")]
+async fn the_client_fetches_what_the_login_names(world: &mut World) {
+    let addr = host::read_game_addr(world).parse().unwrap();
+    let bundle = serde_json::from_value(read_asset_bundle(world)).unwrap();
+    spookery_client_net::assets::fetch(addr, &bundle, &build_kept_dir(world))
+        .await
+        .unwrap();
+}
+
+#[then(expr = "the client has kept the pack's assets")]
+async fn the_client_has_kept_the_bundle(world: &mut World) {
+    wait::until("the kept assets", async || {
+        let kept_path = find_kept_file(world)?;
+        let content = fs::read(&kept_path).map_err(|err| err.to_string())?;
+        let hash = compute_blake2s_hex(&content);
+        if kept_path
+            .file_name()
+            .is_some_and(|name| name == hash.as_str())
+        {
+            Ok(())
+        } else {
+            Err(format!("{} holds {hash}", kept_path.display()))
+        }
+    })
+    .await;
 }
 
 #[when(expr = "the kept assets are dated 1970")]
 fn the_kept_assets_are_dated_1970(world: &mut World) {
     let file = fs::File::options()
         .write(true)
-        .open(find_kept_file(world))
+        .open(find_kept_file(world).unwrap())
         .unwrap();
     file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
 }
 
 #[then(expr = "the kept assets are still dated 1970")]
 fn the_kept_assets_are_still_dated_1970(world: &mut World) {
-    let metadata = fs::metadata(find_kept_file(world)).unwrap();
+    let metadata = fs::metadata(find_kept_file(world).unwrap()).unwrap();
     assert_eq!(metadata.modified().unwrap(), SystemTime::UNIX_EPOCH);
 }
 
 #[when(expr = "the kept assets are damaged")]
 fn the_kept_assets_are_damaged(world: &mut World) {
-    let path = find_kept_file(world);
-    let mut content = fs::read(&path).unwrap();
+    let kept_path = find_kept_file(world).unwrap();
+    let mut content = fs::read(&kept_path).unwrap();
     *content.last_mut().unwrap() ^= 1;
-    fs::write(path, content).unwrap();
+    fs::write(kept_path, content).unwrap();
 }
