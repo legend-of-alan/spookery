@@ -655,6 +655,11 @@ fn break_pack(pack: &Path, breakage: &str) {
             "equipped: {}\n",
             "equipped:\n  rowan:\n    body: latch\n",
         ),
+        "assets too large together" => {
+            let portrait_path = pack.join("assets/actors/rowan_portrait.png");
+            let portrait = fs::File::options().write(true).open(portrait_path).unwrap();
+            portrait.set_len(255 << 20).unwrap();
+        }
         "a missing portrait" => {
             fs::remove_file(pack.join("assets/actors/rowan_portrait.png")).unwrap();
         }

@@ -805,6 +805,7 @@ Assets are the files a graphics client draws a pack with. All of them are option
 
 - A place names its scene with `scene: yard.glb`, a binary glTF 2.0 file beside the place file.
 - `assets/manifest.yaml` lists the sprites, each a path from `assets/` with `/` and no `..`.
+- The scenes and sprites hold at most 255 MiB together.
 
 `actors` holds a `sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `gear` holds a sheet for each item that has a `slot`, by item id. A client draws it over the sheet of the actor who has it equipped, in slot order, so draw both with the same frames.
 

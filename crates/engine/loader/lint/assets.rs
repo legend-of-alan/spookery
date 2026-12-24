@@ -14,6 +14,9 @@ use spookery_protocol::ASSET_BUNDLE_CAP_BYTES;
 /// The animations of every sheet.
 const ANIMATION_IDS: [&str; 5] = ["idle", "walk", "attack", "hit", "ko"];
 
+/// The most a pack's asset files hold together. The bundle keeps 1 MiB for the index before them.
+const FILES_CAP_BYTES: u64 = ASSET_BUNDLE_CAP_BYTES - (1 << 20);
+
 /// Each unknown id, broken sheet and unusable file in `pack_assets`, the assets of the pack at
 /// `root`, and files too large together for a client to fetch.
 pub(in crate::loader) fn run(
@@ -82,12 +85,9 @@ pub(in crate::loader) fn run(
     let total_bytes: u64 = (pack_assets.list_files().into_iter())
         .filter_map(|file| Some(fs::metadata(root.join(file)).ok()?.len()))
         .sum();
-    if total_bytes > ASSET_BUNDLE_CAP_BYTES {
-        let message = format!(
-            "the assets are {} MiB together, over {} MiB",
-            total_bytes >> 20,
-            ASSET_BUNDLE_CAP_BYTES >> 20
-        );
+    if total_bytes > FILES_CAP_BYTES {
+        let message =
+            format!("the assets are {total_bytes} bytes together, over {FILES_CAP_BYTES}");
         let hint = "make the files smaller, or name fewer";
         diagnostics.push(Diagnostic::schema_error(assets::FILE, &message, hint));
     }

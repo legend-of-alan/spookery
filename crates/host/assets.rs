@@ -36,9 +36,8 @@ pub(super) fn build_bundle(session: &Session) -> Result<Option<Bundle>, Error> {
     let content = encode(&defs.slot_ids, &pack_assets, &files);
     if content.len() as u64 > ASSET_BUNDLE_CAP_BYTES {
         let message = format!(
-            "The pack's assets are {} MiB, over the {} MiB a client fetches.",
-            content.len() >> 20,
-            ASSET_BUNDLE_CAP_BYTES >> 20
+            "The asset bundle is {} bytes, over the {ASSET_BUNDLE_CAP_BYTES} a client fetches.",
+            content.len()
         );
         return Err(Error::Io(io::Error::other(message)));
     }

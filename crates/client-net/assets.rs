@@ -25,7 +25,8 @@ pub async fn fetch(
     bundle: &AssetBundle,
     cache_dir: &Path,
 ) -> io::Result<PathBuf> {
-    let is_hash = bundle.hash.len() == 64 && bundle.hash.bytes().all(|b| b.is_ascii_hexdigit());
+    let is_hash = bundle.hash.len() == 64
+        && (bundle.hash.bytes()).all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
     if !is_hash {
         return Err(build_invalid_data_error(
             "The host sent an asset hash that is not one.",
@@ -91,7 +92,7 @@ async fn download(addr: SocketAddr, bundle: &AssetBundle) -> io::Result<Vec<u8>>
         "GET /assets/{} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n",
         bundle.hash
     );
-    stream.write_all(request.as_bytes()).await?;
+    timeout(CONNECTION_TIMEOUT, stream.write_all(request.as_bytes())).await??;
     let mut stream = stream.take(bundle.bytes + HEAD_CAP_BYTES);
     let mut response = Vec::new();
     while timeout(CONNECTION_TIMEOUT, stream.read_buf(&mut response)).await?? > 0 {}
