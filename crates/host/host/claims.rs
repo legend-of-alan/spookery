@@ -11,7 +11,7 @@ use tokio::time;
 use super::{perceive_view, try_parse_args, Host};
 use crate::connection::{ConnId, Connection};
 use crate::gm;
-use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP};
+use crate::limits::{MISSED_MESSAGE_CAP, PLAYER_CAP, RECONNECT_CAP_BYTES};
 use crate::message_payload;
 use crate::protocol::{
     ClaimArgs, HostMessage, HostPayload, Role, TokenClaimArgs, RECONNECT_WINDOW,
@@ -63,6 +63,14 @@ impl Claims {
             .find(|claim| claim.conn_id == Some(conn_id))
     }
 
+    /// The PC held by the claim `token` names.
+    fn get_actor_by_token(&self, token: &str) -> Option<ActorId> {
+        self.pc_claims
+            .iter()
+            .find(|claim| claim.token == token)
+            .map(|claim| claim.actor_id.clone())
+    }
+
     /// The claim on the PC `actor_id`.
     pub(super) fn get_actor_claim_mut(&mut self, actor_id: &ActorId) -> Option<&mut Claim> {
         self.pc_claims
@@ -98,7 +106,7 @@ pub(super) struct Claim {
     /// When its latest connection dropped. `None` while a connection drives it.
     pub(super) dropped_at: Option<time::Instant>,
     /// The newest `MISSED_MESSAGE_CAP` messages sent to this claim, oldest first.
-    kept: VecDeque<HostMessage>,
+    kept_messages: VecDeque<HostMessage>,
     /// The `seq` of the newest message dropped past `MISSED_MESSAGE_CAP`, or 0.
     last_lost_seq: u64,
 }
@@ -110,7 +118,7 @@ impl Claim {
             actor_id,
             conn_id: None,
             dropped_at: None,
-            kept: VecDeque::new(),
+            kept_messages: VecDeque::new(),
             last_lost_seq: 0,
         }
     }
@@ -140,23 +148,38 @@ impl Claim {
         if message.reply_to.is_some() || matches!(message.payload, HostPayload::ActorView(_)) {
             return;
         }
-        if self.kept.len() == MISSED_MESSAGE_CAP {
-            if let Some(lost) = self.kept.pop_front() {
+        if self.kept_messages.len() == MISSED_MESSAGE_CAP {
+            if let Some(lost) = self.kept_messages.pop_front() {
                 self.last_lost_seq = lost.seq.unwrap_or(self.last_lost_seq);
             }
         }
-        self.kept.push_back(message.clone());
+        self.kept_messages.push_back(message.clone());
     }
 
-    /// The kept messages after `last_seq`, and whether any were dropped past `MISSED_MESSAGE_CAP`.
-    fn list_messages_after(&self, last_seq: u64) -> (Vec<HostMessage>, bool) {
-        let missed_messages = self
-            .kept
-            .iter()
-            .filter(|message| message.seq.is_some_and(|seq| seq > last_seq))
-            .cloned()
-            .collect();
-        (missed_messages, last_seq < self.last_lost_seq)
+    /// The newest kept messages after `last_seq` that fit in `RECONNECT_CAP_BYTES` with
+    /// the payload sent after them, oldest first. Also whether any message after `last_seq` was
+    /// dropped or left out.
+    fn list_messages_after(
+        &self,
+        last_seq: u64,
+        view_or_status: &HostPayload,
+    ) -> (Vec<HostMessage>, bool) {
+        let mut total_bytes = serde_json::to_string(view_or_status)
+            .expect("a HostPayload always serializes")
+            .len();
+        let mut is_missed_truncated = last_seq < self.last_lost_seq;
+        let mut missed_messages = VecDeque::new();
+        let newest_first = (self.kept_messages.iter().rev())
+            .take_while(|message| message.seq.is_some_and(|seq| seq > last_seq));
+        for message in newest_first {
+            total_bytes += message.to_text().len() + ",".len();
+            if total_bytes > RECONNECT_CAP_BYTES {
+                is_missed_truncated = true;
+                break;
+            }
+            missed_messages.push_front(message.clone());
+        }
+        (missed_messages.into(), is_missed_truncated)
     }
 }
 
@@ -167,72 +190,62 @@ impl Host {
     pub(super) fn claim(&mut self, conn_id: ConnId, id: Option<String>, args: &Map<String, Value>) {
         let claim_args = try_parse_args::<ClaimArgs>(args)
             .filter(|_| self.claims.get_pc_claim(conn_id).is_none());
-        let fresh = matches!(claim_args, Some(ClaimArgs::Actor { .. }));
-        let taken = match claim_args {
-            Some(ClaimArgs::Actor { actor_id }) => self.claim_free_pc(&actor_id),
-            Some(ClaimArgs::Token(TokenClaimArgs { token, last_seq })) => {
-                self.claim_by_token(&token, last_seq)
-            }
+        let is_new_claim = matches!(claim_args, Some(ClaimArgs::Actor { .. }));
+        let claimed_pc = match claim_args {
+            Some(ClaimArgs::Actor { actor_id }) => self
+                .claim_free_pc(&actor_id)
+                .map(|(actor_id, scrollback)| (actor_id, scrollback, 0)),
+            Some(ClaimArgs::Token(TokenClaimArgs { token, last_seq })) => self
+                .claims
+                .get_actor_by_token(&token)
+                .map(|actor_id| (actor_id, Vec::new(), last_seq))
+                .ok_or(Reason::UnknownId),
             None => Err(Reason::Schema),
         };
-        let (token, actor_id, claim_reply) = match taken {
-            Ok(taken) => taken,
+        let (actor_id, scrollback, last_seq) = match claimed_pc {
+            Ok(claimed_pc) => claimed_pc,
             Err(code) => return self.reply(conn_id, id, HostPayload::Refused(code.into())),
         };
         let view = match perceive_view(&self.session, &self.claims.build_presence(), &actor_id) {
             Ok(view) => view,
             Err(code) => {
-                if fresh {
-                    self.claims.pc_claims.retain(|claim| claim.token != token);
+                if is_new_claim {
+                    self.claims
+                        .pc_claims
+                        .retain(|claim| claim.actor_id != actor_id);
                 }
                 return self.reply(conn_id, id, HostPayload::Refused(code.into()));
             }
         };
+        let claim = (self.claims.get_actor_claim_mut(&actor_id)).expect("a claimed PC has a claim");
+        let world = self.session.world();
+        let claim_reply = build_claim_reply(world, claim, &scrollback, last_seq, &view);
         self.reply(conn_id, id, claim_reply);
-        tracing::info!(conn_id = %conn_id, actor_id = %actor_id, by_token = !fresh, "PC claimed");
+        tracing::info!(conn_id = %conn_id, actor_id = %actor_id, by_token = !is_new_claim, "PC claimed");
         if let Some(claim) = self.claims.get_actor_claim_mut(&actor_id) {
             claim.conn_id = Some(conn_id);
             claim.dropped_at = None;
         }
         self.notify_pc(&actor_id, view);
-        if fresh {
+        if is_new_claim {
             self.announce_presence();
         }
     }
 
-    /// A new claim on a free PC, named by id or name, under a new token, with the speech this PC
-    /// heard before.
-    fn claim_free_pc(&mut self, text: &str) -> Result<(String, ActorId, HostPayload), Reason> {
+    /// Opens a claim on a free PC under a new token. Returns the PC and the
+    /// speech it heard before.
+    fn claim_free_pc(&mut self, id_or_name: &str) -> Result<(ActorId, Vec<tape::Line>), Reason> {
         let presence = self.claims.build_presence();
         if presence.actors_present.len() >= PLAYER_CAP {
             return Err(Reason::SessionFull);
         }
-        let actor_id = self.session.resolve_pc(text)?.ok_or(Reason::Schema)?;
+        let actor_id = self.session.resolve_pc(id_or_name)?.ok_or(Reason::Schema)?;
         if presence.actors_present.contains(&actor_id) {
             return Err(Reason::PcTaken);
         }
         let scrollback = self.session.read_player_scrollback(&actor_id)?;
-        let claim = Claim::new(actor_id.clone());
-        let claim_reply = build_claim_reply(self.session.world(), &claim, &scrollback, 0);
-        let token = claim.token.clone();
-        self.claims.pc_claims.push(claim);
-        Ok((token, actor_id, claim_reply))
-    }
-
-    /// The held claim `token` names, with what was sent to it after `last_seq`.
-    fn claim_by_token(
-        &mut self,
-        token: &str,
-        last_seq: u64,
-    ) -> Result<(String, ActorId, HostPayload), Reason> {
-        let claim = self
-            .claims
-            .pc_claims
-            .iter()
-            .find(|claim| claim.token == token)
-            .ok_or(Reason::UnknownId)?;
-        let claim_reply = build_claim_reply(self.session.world(), claim, &[], last_seq);
-        Ok((token.to_string(), claim.actor_id.clone(), claim_reply))
+        self.claims.pc_claims.push(Claim::new(actor_id.clone()));
+        Ok((actor_id, scrollback))
     }
 
     pub(super) fn release_claim(&mut self, conn_id: ConnId, id: Option<String>) {
@@ -286,8 +299,8 @@ impl Host {
     }
 
     /// The GM's `claim` takes the GM claim back by its token onto this connection, and closes
-    /// every other GM connection. The reply is `status`, after the `say` and `round` messages
-    /// kept past `last_seq`. `claim` with `actor`, or from the connection that drives the GM
+    /// every other GM connection. The reply is `status`, after the newest `say` and `round`
+    /// messages past `last_seq`. `claim` with `actor`, or from the connection that drives the GM
     /// claim, is `SCHEMA`.
     pub(super) fn claim_gm_by_token(
         &mut self,
@@ -300,20 +313,20 @@ impl Host {
         let Some(TokenClaimArgs { token, last_seq }) = token_args else {
             return self.reply(conn_id, id, HostPayload::Refused(Reason::Schema.into()));
         };
+        let presence = self.claims.build_presence();
         let Some(claim) = (self.claims.gm_claim.as_mut()).filter(|claim| claim.token == token)
         else {
             return self.reply(conn_id, id, HostPayload::Refused(Reason::UnknownId.into()));
         };
         claim.conn_id = Some(conn_id);
         claim.dropped_at = None;
-        let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq);
+        let mut reply = gm::read_status(&mut self.session, &presence);
+        let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq, &reply);
         tracing::info!(conn_id = %conn_id, "GM claim taken back by token");
         self.close_gm_connections_except(Some(conn_id));
         for message in missed_messages {
             self.send(conn_id, &message);
         }
-        let presence = self.claims.build_presence();
-        let mut reply = gm::read_status(&mut self.session, &presence);
         if let HostPayload::Status(status) = &mut reply {
             status.is_missed_truncated = is_missed_truncated;
         }
@@ -322,14 +335,15 @@ impl Host {
 }
 
 /// The reply to a claim: the PC, its token, the round and tick of `world`, `scrollback`, and the
-/// messages `claim` kept after `last_seq`.
+/// newest messages after `last_seq` that fit with the `view` sent after it.
 fn build_claim_reply(
     world: &engine::ecs::World<engine::Save>,
     claim: &Claim,
     scrollback: &[tape::Line],
     last_seq: u64,
+    view: &HostPayload,
 ) -> HostPayload {
-    let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq);
+    let (missed_messages, is_missed_truncated) = claim.list_messages_after(last_seq, view);
     HostPayload::Claimed {
         actor_id: claim.actor_id.to_string(),
         token: claim.token.clone(),

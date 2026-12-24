@@ -94,7 +94,7 @@
           ]
         },
         {
-          "description": "The reply to `claim`. `token` takes this PC back after a dropped connection.\n`round_index` and `world_time` are the world's round and tick. A new claim carries\n`scrollback`, the speech this PC heard before, oldest first. A claim by token carries\n`missed_messages`, the messages sent to this PC after the `last_seq` it named, and\n`is_missed_truncated` when more than `MISSED_MESSAGE_CAP` messages were missed.",
+          "description": "The reply to `claim`. `token` takes this PC back after a dropped connection.\n`round_index` and `world_time` are the world's round and tick. A new claim carries\n`scrollback`, the speech this PC heard before, oldest first. A claim by token carries\n`missed_messages`, the messages sent to this PC after the `last_seq` it named, and\n`is_missed_truncated` when older ones were dropped past the host's caps.",
           "type": "object",
           "properties": {
             "actor": {
@@ -856,7 +856,7 @@
           }
         },
         "is_missed_truncated": {
-          "description": "Older missed messages were dropped past the host's cap, in the `status` reply to a GM\n`claim` by token. Left out when none were.",
+          "description": "Older missed messages were dropped past the host's caps, in the `status` reply to a GM\n`claim` by token. Left out when none were.",
           "type": "boolean"
         }
       },
