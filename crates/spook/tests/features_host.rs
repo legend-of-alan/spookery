@@ -74,6 +74,9 @@ mod one_writer;
 #[path = "steps/ws.rs"]
 mod ws;
 
+#[path = "steps/assets.rs"]
+mod assets;
+
 #[path = "steps/claims.rs"]
 mod claims;
 

@@ -97,7 +97,7 @@ impl Plain {
     fn print(&mut self, message: &HostMessage) {
         let payload = &message.payload;
         let content = match payload {
-            HostPayload::Hello {
+            HostPayload::Login {
                 open,
                 taken,
                 pc_names,

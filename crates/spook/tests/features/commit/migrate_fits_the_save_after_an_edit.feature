@@ -59,9 +59,18 @@ Feature: Migrate fits the save after an edit
       | file              |
       | pack.yaml         |
       | world/map.yaml    |
-      | cast/mira.md      |
+      | cast/mira.yaml      |
       | rules/verbs.yaml  |
       | story/ending.yaml |
+
+  Scenario: A swapped asset needs no migrate
+    Given a docks session
+    And one round has committed
+    When a place's scene is swapped for another
+    And the operator tries a round
+    Then the command exits 0
+    And save.yaml keeps its pack_rev
+    And spook verify passes
 
   Scenario: Check and run agree on an edit after a round
     Given a docks session

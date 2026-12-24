@@ -1,0 +1,7 @@
+schema: item
+id: lamp_oil
+name: Lamp oil
+examine: |
+  A tin of lamp oil.
+tags: []
+rules: []

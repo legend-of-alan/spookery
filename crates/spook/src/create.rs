@@ -8,24 +8,24 @@ use std::path::Path;
 const FILES: &[(&str, &str)] = &[
     ("pack.yaml", include_str!("../templates/starter/pack.yaml")),
     (
-        "world/places/yard.md",
-        include_str!("../templates/starter/world/places/yard.md"),
+        "world/places/yard.yaml",
+        include_str!("../templates/starter/world/places/yard.yaml"),
     ),
     (
-        "world/places/lane.md",
-        include_str!("../templates/starter/world/places/lane.md"),
+        "world/places/lane.yaml",
+        include_str!("../templates/starter/world/places/lane.yaml"),
     ),
     (
         "world/map.yaml",
         include_str!("../templates/starter/world/map.yaml"),
     ),
     (
-        "cast/keeper.md",
-        include_str!("../templates/starter/cast/keeper.md"),
+        "cast/keeper.yaml",
+        include_str!("../templates/starter/cast/keeper.yaml"),
     ),
     (
-        "cast/pc-ada.md",
-        include_str!("../templates/starter/cast/pc-ada.md"),
+        "cast/pc-ada.yaml",
+        include_str!("../templates/starter/cast/pc-ada.yaml"),
     ),
     (
         "rules/verbs.yaml",

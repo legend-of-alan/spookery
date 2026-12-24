@@ -1,4 +1,4 @@
-//! The game port's WebSocket endpoint: `/player` and `/gm`. One text message is one
+//! The game port: the WebSocket endpoints `/player` and `/gm`, and the assets beside them. One text message is one
 //! `ClientMessage` in and one `HostMessage` out. It frames messages and knows no
 //! rules.
 
@@ -32,11 +32,12 @@ struct Acceptor {
     first_message_timeout: Duration,
 }
 
-/// Serve the endpoint until the listener fails.
+/// Serve the endpoints and `assets_router` until the listener fails.
 pub(super) async fn serve(
     listener: tokio::net::TcpListener,
     tx: Sender<Request>,
     first_message_timeout: Duration,
+    assets_router: axum::Router,
 ) {
     let acceptor = Acceptor {
         tx,
@@ -45,7 +46,8 @@ pub(super) async fn serve(
     };
     let app = axum::Router::new()
         .route("/{endpoint}", axum::routing::get(upgrade))
-        .with_state(acceptor);
+        .with_state(acceptor)
+        .merge(assets_router);
     let listener = listener.tap_io(|stream| {
         if let Err(error) = set_socket_options(stream) {
             tracing::warn!(%error, "could not set socket options");
@@ -91,7 +93,7 @@ async fn upgrade(
 
 /// The `Host` is `127.0.0.1`, and a browser's `Origin`, when it sends one, is too, so a page
 /// on another site cannot reach the game port through a name that resolves to loopback.
-fn is_loopback(headers: &HeaderMap) -> bool {
+pub(super) fn is_loopback(headers: &HeaderMap) -> bool {
     let named = |value: Option<&str>, prefix: &str| {
         value
             .and_then(|value| value.strip_prefix(prefix))

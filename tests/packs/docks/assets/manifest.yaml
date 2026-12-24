@@ -1,0 +1,22 @@
+schema: assets
+actors:
+  rowan:
+    sheet:
+      file: actors/rowan.png
+      directions: 5
+      animations:
+        idle: { frames: 1, fps: 1 }
+        walk: { frames: 1, fps: 1 }
+        attack: { frames: 1, fps: 1 }
+        hit: { frames: 1, fps: 1 }
+        ko: { frames: 1, fps: 1 }
+gear:
+  latch:
+    file: gear/latch.png
+    directions: 5
+    animations:
+      idle: { frames: 1, fps: 1 }
+      walk: { frames: 1, fps: 1 }
+      attack: { frames: 1, fps: 1 }
+      hit: { frames: 1, fps: 1 }
+      ko: { frames: 1, fps: 1 }

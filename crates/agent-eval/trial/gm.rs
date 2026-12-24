@@ -68,28 +68,28 @@ pub(crate) struct Connection {
     /// The id of the message sent last, until its reply is read.
     unanswered_message_id: Mutex<Option<String>>,
     turn_ends: Arc<TurnEnds>,
-    /// The host's hello, handed to the agent before any other message.
-    hello: Mutex<Option<HostMessage>>,
+    /// The host's login, handed to the agent before any other message.
+    login: Mutex<Option<HostMessage>>,
 }
 
 impl Connection {
     /// Opens the GM's connection on `game_addr`. Each message goes to `transcript` as one JSON
-    /// line in the `crates/protocol/sessions/v18.jsonl` shape, the host's hello first.
+    /// line in the `crates/protocol/sessions/v19.jsonl` shape, the host's login first.
     pub(crate) async fn open(
         game_addr: SocketAddr,
         transcript: Arc<Mutex<Vec<String>>>,
         turn_ends: Arc<TurnEnds>,
     ) -> Result<Self, String> {
-        let (ws_connection, hello) = (ws::Connection::open(game_addr, "gm").await)
+        let (ws_connection, login) = (ws::Connection::open(game_addr, "gm").await)
             .map_err(|err| format!("the GM could not connect: {err}"))?;
         let connection = Self {
             connection: tokio::sync::Mutex::new(ws_connection),
             transcript,
             unanswered_message_id: Mutex::default(),
             turn_ends,
-            hello: Mutex::new(Some(hello.clone())),
+            login: Mutex::new(Some(login.clone())),
         };
-        connection.append_to_transcript("get", &hello);
+        connection.append_to_transcript("get", &login);
         Ok(connection)
     }
 
@@ -115,8 +115,8 @@ impl spookery_agent::Connection for Connection {
     }
 
     async fn recv(&self) -> Option<Result<HostMessage, connection::Error>> {
-        if let Some(hello) = self.hello.lock().expect("hello").take() {
-            return Some(Ok(hello));
+        if let Some(login) = self.login.lock().expect("login").take() {
+            return Some(Ok(login));
         }
         if self.lock_unanswered_message_id().is_none() {
             self.turn_ends.count_if_ending();

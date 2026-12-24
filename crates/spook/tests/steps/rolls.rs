@@ -293,7 +293,7 @@ async fn queue_mira(world: &mut World, verb_id: &str) {
 }
 
 fn insert_brace_habit(pack: &Path) {
-    let path = pack.join("cast/mira.md");
+    let path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read mira: {err}"));
     let next = text.replacen(
         "rules:\n  - id: leave_door_note\n",

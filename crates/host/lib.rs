@@ -1,5 +1,6 @@
 //! The Spookery host: bind the game port, then run `Host`, the one owner of the session.
 
+mod assets;
 mod connection;
 mod gm;
 mod host;
@@ -15,7 +16,7 @@ use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use spookery_engine::Reason;
+use spookery_engine::{Diagnostic, Reason};
 use spookery_protocol as protocol;
 
 use host::{Host, Request};
@@ -24,6 +25,8 @@ use host::{Host, Request};
 pub enum Error {
     Reason(Reason),
     Io(io::Error),
+    /// The pack declares assets it cannot serve.
+    Assets(Vec<Diagnostic>),
 }
 
 impl std::fmt::Display for Error {
@@ -31,6 +34,10 @@ impl std::fmt::Display for Error {
         match self {
             Self::Reason(code) => write!(f, "{code}"),
             Self::Io(err) => write!(f, "{err}"),
+            Self::Assets(diagnostics) => {
+                let lines: Vec<String> = diagnostics.iter().map(Diagnostic::to_string).collect();
+                f.write_str(&lines.join("\n"))
+            }
         }
     }
 }
@@ -53,12 +60,15 @@ impl Config {
 
 /// Bind the game port, report it and serve on the caller's runtime until
 /// `shutdown` resolves. `session` owns the pack lock until the host ends.
-/// Returns the host's result. A host that ends on its own, on a store error, ends `serve` too.
+/// Returns the host's result. A pack whose assets do not pass `spook check` is refused before the
+/// port is bound. A host that ends on its own, on a store error, ends `serve` too.
 pub async fn serve(
     session: spookery_engine::Session,
     mut config: Config,
     shutdown: impl Future<Output = ()>,
 ) -> Result<(), Error> {
+    let bundle = assets::build_bundle(&session)?;
+    let asset_bundle = bundle.as_ref().map(|bundle| bundle.summary.clone());
     let listener = tokio::net::TcpListener::bind(config.addr)
         .await
         .map_err(Error::Io)?;
@@ -74,6 +84,7 @@ pub async fn serve(
         listener,
         tx.clone(),
         config.first_message_timeout,
+        assets::build_router(bundle),
     ));
     let (wake_timer_restart_tx, wake_timer_restart_rx) = tokio::sync::watch::channel(0u64);
     if let Some(first_wait) = first_wait {
@@ -88,6 +99,7 @@ pub async fn serve(
     let mut host_task = tokio::task::spawn_blocking(move || {
         Host::new(
             session,
+            asset_bundle,
             wake_timer_restart_tx,
             reconnect_timer_tx,
             config.out,

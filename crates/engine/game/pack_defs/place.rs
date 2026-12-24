@@ -13,5 +13,15 @@ pub struct Def {
     pub name: String,
     /// Staging only the GM reads, empty when the pack gives none.
     pub(crate) gm_notes: String,
-    pub body: String,
+    /// What an actor there reads, empty when the pack gives none.
+    pub description: String,
+    pub(crate) scene: Option<Scene>,
+}
+
+/// The scene a client draws for a place. Only `loader::assets` and its lint read it.
+pub(crate) struct Scene {
+    /// The place file that names it.
+    pub(crate) place_file: String,
+    /// The scene's file beside that one, as a path from the pack root.
+    pub(crate) file: String,
 }

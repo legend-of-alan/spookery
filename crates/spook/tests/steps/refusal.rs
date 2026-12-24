@@ -76,7 +76,7 @@ fn dropping_the_tonic_locks_the_loft(world: &mut World) {
     let pack = support::copy_pack("docks", "locked-loft");
     let door = "    if:\n      - has_item: { subject: self, id: tonic }\n    locked_text: The loft door is locked.\n";
     support::split_path(&pack, ["gate_yard", "loft"], [door, ""]);
-    let path = pack.join("world/places/gate_yard.md");
+    let path = pack.join("world/places/gate_yard.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read yard: {err}"));
     let drop = "rules:
   - id: drop
@@ -222,7 +222,7 @@ async fn harbormouses_message_has_no_missing_field(world: &mut World, code: Stri
 #[given(expr = "Bram can pay for a habit until Harbormouse spends Bram's vigor")]
 async fn bram_can_pay_until_harbormouse_spends_brams_vigor(world: &mut World) {
     let pack = support::copy_pack("docks", "bram-vigor");
-    let path = pack.join("cast/bram.md");
+    let path = pack.join("cast/bram.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read bram: {err}"));
     let next = replace_idle_and_rules(
         &text,
@@ -293,12 +293,10 @@ async fn claim_gm_and_harbormouse(world: &mut World, pack: std::path::PathBuf) {
     world.pack = Some(pack);
 }
 
-/// Replace a cast file's `idle` block and the rest of its frontmatter with `block`.
+/// Replace a cast file's `idle` block and every key after it with `block`.
 fn replace_idle_and_rules(text: &str, block: &str) -> String {
     let start = text.find("idle:\n").expect("the idle block");
-    let end = text.find("\n---\n").expect("the frontmatter end");
-    assert!(start < end, "the idle block is outside the frontmatter");
-    let next = format!("{}{}{}", &text[..start], block, &text[end + 1..]);
+    let next = format!("{}{block}", &text[..start]);
     assert_ne!(text, next, "the habit was not inserted");
     next
 }

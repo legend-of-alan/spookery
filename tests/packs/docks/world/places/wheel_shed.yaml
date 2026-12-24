@@ -1,0 +1,7 @@
+schema: place
+id: wheel_shed
+items:
+  chock: 1
+name: Wheel Shed
+description: |
+  The shed smells of grease. A nail by the door holds a wooden chock.

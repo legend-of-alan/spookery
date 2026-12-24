@@ -65,7 +65,7 @@ fn the_stair_door_needs_the_key(world: &mut World) {
     do:
       - flag: { of: world, id: creaked, value: true }";
     rounds::add_place_rules(&pack, "docks_shop", bolt);
-    let cast_file = pack.join("cast/mira.md");
+    let cast_file = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&cast_file).unwrap();
     fs::write(
         &cast_file,

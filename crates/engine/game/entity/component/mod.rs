@@ -2,6 +2,7 @@
 
 pub(in crate::game) mod act;
 pub(in crate::game) mod control_type;
+pub(in crate::game) mod equipped;
 pub(in crate::game) mod flag;
 pub(in crate::game) mod item;
 pub(crate) mod meter;
@@ -9,11 +10,11 @@ pub(crate) mod modifier;
 pub(in crate::game) mod note;
 pub(in crate::game) mod position;
 pub(in crate::game) mod visit;
-pub(in crate::game) mod wielded_item_id;
 
 pub(crate) use act::WindowCount;
 pub use act::{Act, PendingAction};
 pub use control_type::ControlType;
+pub use equipped::Equipped;
 pub use flag::Flag;
 pub use item::Item;
 pub use meter::Meter;
@@ -21,7 +22,6 @@ pub use modifier::Modifier;
 pub use note::Note;
 pub use position::Position;
 pub use visit::Visit;
-pub use wielded_item_id::WieldedItemId;
 
 use crate::game::change;
 use crate::game::ecs;

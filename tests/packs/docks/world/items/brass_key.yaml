@@ -1,0 +1,7 @@
+schema: item
+id: brass_key
+name: Brass key
+examine: |
+  A small brass key.
+tags: []
+rules: []

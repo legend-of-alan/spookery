@@ -77,8 +77,8 @@ pub struct Save {
     control_types: undo::Store<BTreeMap<pack_defs::entity::Id, component::ControlType>>,
     #[serde(default, with = "entity::rows::values")]
     positions: undo::Store<BTreeMap<pack_defs::entity::Id, component::Position>>,
-    #[serde(default, with = "entity::rows::values")]
-    wielded_item_ids: undo::Store<BTreeMap<pack_defs::entity::Id, String>>,
+    #[serde(default, with = "entity::rows")]
+    equipped: undo::Store<ecs::Map<pack_defs::entity::Id, component::Equipped>>,
     #[serde(default, with = "entity::rows")]
     visits: undo::Store<ecs::Map<pack_defs::entity::Id, component::Visit>>,
     #[serde(default, with = "entity::rows::values")]
@@ -111,7 +111,7 @@ impl Save {
             entity_ids: _,
             control_types: _,
             positions: _,
-            wielded_item_ids: _,
+            equipped: _,
             visits: _,
             acts: _,
             items: _,
@@ -185,7 +185,7 @@ impl ecs::Rollback for Save {
             entity_ids,
             control_types,
             positions,
-            wielded_item_ids,
+            equipped,
             visits,
             acts,
             items,
@@ -198,7 +198,7 @@ impl ecs::Rollback for Save {
             ("entity_ids", entity_ids),
             (component::ControlType::STORE_ID, control_types),
             (component::Position::STORE_ID, positions),
-            (component::WieldedItemId::STORE_ID, wielded_item_ids),
+            (component::Equipped::STORE_ID, equipped),
             (component::Visit::STORE_ID, visits),
             (component::Act::STORE_ID, acts),
             (component::Item::STORE_ID, items),
@@ -303,7 +303,7 @@ impl ecs::Writer<'_, Save> {
             entity_ids,
             control_types,
             positions,
-            wielded_item_ids,
+            equipped,
             visits,
             acts,
             items,
@@ -314,7 +314,7 @@ impl ecs::Writer<'_, Save> {
         } = save;
         control_types.remove_entity(transaction, entity_id);
         positions.remove_entity(transaction, entity_id);
-        wielded_item_ids.remove_entity(transaction, entity_id);
+        equipped.remove_entity(transaction, entity_id);
         visits.remove_entity(transaction, entity_id);
         acts.remove_entity(transaction, entity_id);
         items.remove_entity(transaction, entity_id);

@@ -314,7 +314,7 @@ const LUCK_ROW: &str = "  - id: luck
 #[given(expr = "rowan carries meter \"luck\" and the world carries meter \"tide\"")]
 fn rowan_and_the_world_carry(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    let rowan = pack.join("cast/pc-rowan.md");
+    let rowan = pack.join("cast/pc-rowan.yaml");
     replace_in_file(
         &rowan,
         "meters:
@@ -345,7 +345,7 @@ meters:
 #[when(expr = "the pack drops luck and tide")]
 fn the_pack_drops_luck_and_tide(world: &mut World) {
     let pack = world.pack.clone().unwrap();
-    replace_in_file(&pack.join("cast/pc-rowan.md"), LUCK_ROW, "");
+    replace_in_file(&pack.join("cast/pc-rowan.yaml"), LUCK_ROW, "");
     fs::remove_file(pack.join("world/meters.yaml")).unwrap();
 }
 

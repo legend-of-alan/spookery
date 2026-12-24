@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::diagnostic::{parse_tagged, Diagnostic};
+use crate::diagnostic::parse_tagged;
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, StoryId};
 use crate::game::pack_defs::rule::{Rule, Scope};
@@ -26,28 +26,16 @@ pub(super) fn load(
     world_meters: Option<&BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
 ) -> (Vec<Rule>, BTreeMap<StoryId, pack_defs::story::Def>) {
-    let mut files = Vec::new();
-    if reader.is_dir("story") && reader.collect_files("story", &mut files).is_err() {
-        diagnostics.push(pack_files::refuse_unreadable_dir("story"));
-    }
     let mut rules = Vec::new();
     let mut stories = BTreeMap::new();
-    for (file, bytes) in files {
-        if !file.ends_with(".yaml") {
-            continue;
-        }
-        let Ok(text) = std::str::from_utf8(&bytes) else {
-            diagnostics.push(Diagnostic::schema_error(
-                &file,
-                "this file is not UTF-8 text",
-                "save it as UTF-8",
-            ));
+    for yaml_file in reader.collect_yaml("story") {
+        let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
-        let Some(yaml) = diagnostics.keep(parse_tagged::<Yaml>(&file, text, SCHEMA, true)) else {
+        let Some(yaml) = diagnostics.keep(parse_tagged::<Yaml>(file, text, SCHEMA, true)) else {
             continue;
         };
-        let file_text = FileText { file: &file, text };
+        let file_text = FileText { file, text };
         let empty_words = ("id is empty", "set id to a short story id");
         let duplicate_words = ("story", "is already defined", "keep one story with this id");
         let is_duplicate = stories.contains_key(yaml.id.as_str());
@@ -79,8 +67,7 @@ pub(super) fn load(
                 name,
             },
         );
-        let compiled =
-            rule_list::compiler::compile_rules(&file, yaml.rules, &Scope::Story(yaml.id));
+        let compiled = rule_list::compiler::compile_rules(file, yaml.rules, &Scope::Story(yaml.id));
         rules.extend(diagnostics.keep(compiled).unwrap_or_default());
     }
     (rules, stories)

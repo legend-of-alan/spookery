@@ -187,11 +187,18 @@ impl Drop for Process {
     }
 }
 
+/// The user cache directory of every `spook` this test program spawns.
+pub(crate) fn build_cache_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("spook-cache-{}", std::process::id()))
+}
+
 pub(crate) fn spawn(args: &[&str]) -> Process {
     let mut command = Command::new(env!("CARGO_BIN_EXE_spook"));
     command.args(args);
     command
         .current_dir(env!("CARGO_TARGET_TMPDIR"))
+        .env("LOCALAPPDATA", build_cache_dir())
+        .env("XDG_CACHE_HOME", build_cache_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -259,25 +266,6 @@ pub(crate) fn split_path(pack: &Path, [a, b]: [&str; 2], [a_fields, b_fields]: [
     assert!(text.contains(&line), "no {line} in the map");
     let split = format!("  - path: {a} -> {b}\n{a_fields}  - path: {b} -> {a}\n{b_fields}");
     std::fs::write(&path, text.replacen(&line, &split, 1)).unwrap();
-}
-
-/// Insert `block`, whole top-level keys such as `rules:`, at the end of the frontmatter of the
-/// Markdown file at `path`.
-pub(crate) fn insert_before_fence(path: &Path, block: &str) {
-    let text = std::fs::read_to_string(path).unwrap();
-    let index = text
-        .find("\n---\n")
-        .unwrap_or_else(|| panic!("no fence in {}", path.display()));
-    let mut next = text[..index].to_string();
-    if !next.ends_with('\n') {
-        next.push('\n');
-    }
-    next.push_str(block);
-    if !block.ends_with('\n') {
-        next.push('\n');
-    }
-    next.push_str(&text[index + 1..]);
-    std::fs::write(path, next).unwrap();
 }
 
 pub(crate) fn build_pack_arg(pack: &Path) -> String {

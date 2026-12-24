@@ -21,7 +21,7 @@ Feature: spook agent-eval compare judges two out folders of the same cases in bo
     Then the command exits 0
     And the judge was asked under one system message with the run's model, with record_verdict forced as its only tool, on coherence, fun_and_immersion and challenge
     And the judge was asked once more after its invalid record_verdict, with its call and the error as the tool's answer
-    And the judge read alpha's transcript before beta's, then beta's before alpha's, each with its committed line and without its hello
+    And the judge read alpha's transcript before beta's, then beta's before alpha's, each with its committed line and without its login
     And the comparison kept the reason of each order's answer, A first and then B first
     And agent-eval's span file holds an eval_judge span for trial 1 with its three chat spans inside it
 

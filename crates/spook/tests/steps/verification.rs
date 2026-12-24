@@ -14,7 +14,7 @@ fn each_journal_line_holds_n_rounds(world: &mut World, rounds: u64) {
 
 #[when(expr = "Mira restocks lamp oil all day")]
 fn mira_restocks_lamp_oil_all_day(world: &mut World) {
-    let path = host::find_pack(world).join("cast/mira.md");
+    let path = host::find_pack(world).join("cast/mira.yaml");
     let day = "          from: 480\n          to: 960\n";
     replace_in_file(&path, day, "          from: 0\n          to: 1439\n");
 }

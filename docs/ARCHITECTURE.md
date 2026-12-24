@@ -30,10 +30,10 @@ crates/
   agent/               spookery-agent: the reusable GM brain: connection, model, context (the host's state as the agent has read it), observation (what the model reads first on a turn), tool and turn (the loop that runs one GM turn)
   agent-eval/          spookery-agent-eval: the agent eval harness: case (the case folder), trial (one pass of a case on its own host), judge (the model call that picks the better of two transcripts, or two sets of them) and compare (pairing two out folders' trials, and the report)
     cases/             the shipped cases on the docks pack, listed in docs/agent-evals.md
-  client-net/          spookery-client-net: ws, the WebSocket connection to the game port
+  client-net/          spookery-client-net: ws, the WebSocket connection to the game port, and assets, which fetches a pack's asset bundle once and keeps it by hash
   client-ui/           spookery-client-ui: player (the human client), terminal (plain lines or the play window), text
   model/               spookery-model: http_model (the HTTP client the AI GM runs on) and chat_completions (the request and reply it speaks)
-  host/                spookery-host: the host, the game port's WebSocket endpoint, GM commands, claims, connections, wake timer
+  host/                spookery-host: the host, the game port's WebSocket endpoint, the asset bundle beside it, GM commands, claims, connections, wake timer
   spook/               package and binary spook, library spookery, with ai_gm (the AI GM client)
     tests/features/    BDD scenarios
 ```

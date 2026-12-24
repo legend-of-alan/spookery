@@ -1,0 +1,5 @@
+schema: place
+id: lane
+name: Lane
+description: |
+  The lane leaves the yard. The lane is open.

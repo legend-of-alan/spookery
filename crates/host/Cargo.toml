@@ -22,6 +22,7 @@ tracing = "0.1.44"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 spookery-engine = { path = "../engine", features = ["testing"] }
 tokio = { version = "1", features = ["test-util"] }
 

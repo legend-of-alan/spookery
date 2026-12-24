@@ -1,7 +1,7 @@
 schema: save
 world: demo-d20
-pack_rev: blake2s:9c65d3c61bc9990e4112ffa5cbffdcc9cd30056ae8195b416ffffd106bc78c6c
-rules_rev: 40
+pack_rev: blake2s:bfea572e22903e245abab39612350e9133c61b208c12a169e145ac7ff2b523a6
+rules_rev: 41
 state_rev: 0
 round_index: 0
 world_time: 1080
@@ -35,7 +35,7 @@ positions:
   goblin: loft
   nell: lane
   oden: shed
-wielded_item_ids: {}
+equipped: {}
 visits:
   corin:
     yard:

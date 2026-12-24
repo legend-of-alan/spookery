@@ -41,12 +41,16 @@ fn append_story_rule(pack: &Path, story: &str, effect: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// Write `world/places/attic.md`, above the shop, with these extra keys.
+/// Write `world/places/attic.yaml`, above the shop, with these extra keys.
 fn write_attic(world: &mut World, keys: &str) {
     let text = format!(
-        "---\nschema: place\nid: attic\nname: Attic\n{keys}---\nThe attic is over the shop.\n"
+        "schema: place\nid: attic\nname: Attic\n{keys}description: The attic is over the shop.\n"
     );
-    fs::write(find_or_copy_pack(world).join("world/places/attic.md"), text).unwrap();
+    fs::write(
+        find_or_copy_pack(world).join("world/places/attic.yaml"),
+        text,
+    )
+    .unwrap();
     let ladder = "  - path: attic -> docks_shop\n    id: ladder\n";
     crate::support::append(&find_or_copy_pack(world).join("world/map.yaml"), ladder);
 }
@@ -209,7 +213,7 @@ fn the_gm_sees_the_siege_flag(world: &mut World) {
 }
 
 #[given(
-    expr = "world\\/places\\/attic.md declares {string} with hidden false and {string} with no hidden key"
+    expr = "world\\/places\\/attic.yaml declares {string} with hidden false and {string} with no hidden key"
 )]
 fn attic_declares_shown_and_hidden(world: &mut World, shown: String, hidden: String) {
     let rows = format_meter_entry(&shown, Some(false)) + &format_meter_entry(&hidden, None);
@@ -274,12 +278,12 @@ fn mira_sees_neither(world: &mut World) {
     );
 }
 
-#[given(expr = "the docks pack gains world\\/places\\/attic.md")]
+#[given(expr = "the docks pack gains world\\/places\\/attic.yaml")]
 fn the_docks_pack_gains_the_attic(world: &mut World) {
     write_attic(world, "");
 }
 
-#[given(expr = "the docks pack gains world\\/places\\/attic.md, spawned before round 1")]
+#[given(expr = "the docks pack gains world\\/places\\/attic.yaml, spawned before round 1")]
 fn the_docks_pack_gains_the_attic_spawned_before_round_1(world: &mut World) {
     write_attic(world, "");
     crate::support::match_save_to_pack(find_or_copy_pack(world));

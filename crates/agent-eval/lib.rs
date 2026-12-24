@@ -4,14 +4,14 @@
 //! where the pack folder is a path from the case folder to a pack with its own
 //! `state/save.yaml`, and `gm_turns`, at least 1, is how many GM turns end a trial. Unknown keys
 //! are an error. `seats.jsonl` holds the players' lines in the
-//! `crates/protocol/sessions/v18.jsonl` shape: `send` lines only, each with an `id` and a
+//! `crates/protocol/sessions/v19.jsonl` shape: `send` lines only, each with an `id` and a
 //! `connection` of `player:<actor>`. Each line is sent after the reply to the one before.
 //!
 //! Each trial runs on a fresh copy of the pack in a temp folder, so the case and its pack are
 //! never written and every trial starts from the same bytes. The out folder holds one folder per
 //! trial, `<case_id>/<trial_index>/`, counted from 1, where `case_id` is the case folder's name.
 //! It holds `transcript.jsonl`, each message the GM's connection sent and read in the
-//! `v18.jsonl` shape, and `result.json`: `{"outcome": "done"}`, `{"outcome": "timed_out"}` or
+//! `v19.jsonl` shape, and `result.json`: `{"outcome": "done"}`, `{"outcome": "timed_out"}` or
 //! `{"outcome": "agent_failed", "error": "..."}`.
 //!
 //! `compare::run` reads two such out folders and has a judge model pick the better GM on each

@@ -73,7 +73,7 @@ fn no_roll_is_reported(world: &mut World) {
 )]
 fn a_docks_pack_where_aldric_holds_a_timed_verb(world: &mut World) {
     let pack = support::copy_pack("docks", "timed-target");
-    let path = pack.join("cast/aldric.md");
+    let path = pack.join("cast/aldric.yaml");
     let text = fs::read_to_string(&path).unwrap();
     let rule = "  eligible: false
 rules:
@@ -81,9 +81,9 @@ rules:
     when: { verb: ask, target: actor }
     cost: { ticks: 10 }
     do: [meter: { of: target, id: rest, add: -1 }]
----";
-    let next = text.replacen("  eligible: false\n---", rule, 1);
-    assert_ne!(next, text, "aldric's front matter moved");
+";
+    let next = text.replacen("  eligible: false\n", rule, 1);
+    assert_ne!(next, text, "aldric's idle block moved");
     fs::write(&path, next).unwrap();
     support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
@@ -413,14 +413,12 @@ fn walk_rowan(
     (ecs_world, output)
 }
 
-/// Give `place`, which has no rules, its own `rules:` list at the end of its frontmatter.
+/// Give `place`, which has no rules, its own `rules:` list at the end of its file.
 pub(crate) fn add_place_rules(pack: &Path, place: &str, rules: &str) {
-    let path = pack.join(format!("world/places/{place}.md"));
+    let path = pack.join(format!("world/places/{place}.yaml"));
     let text = fs::read_to_string(&path).unwrap();
     assert!(!text.contains("\nrules:"), "{place} has rules already");
-    let next = text.replacen("\n---\n", &format!("\nrules:\n{rules}\n---\n"), 1);
-    assert_ne!(next, text, "{place} has no closing fence");
-    fs::write(&path, next).unwrap();
+    support::append(&path, &format!("rules:\n{rules}\n"));
 }
 
 /// How many rolls `reports` holds for `actor_id`.
@@ -482,7 +480,7 @@ pub(crate) fn build_intent(
 }
 
 fn make_mira_ineligible(pack: &Path) {
-    let path = pack.join("cast/mira.md");
+    let path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&path).unwrap();
     let next = text.replace("  eligible: true\n", "  eligible: false\n");
     assert_ne!(text, next, "mira was already ineligible");
@@ -499,8 +497,8 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
     let pack = support::copy_pack("docks", "unlisted-actor");
     support::commit_empty_round(&pack);
     fs::write(
-        pack.join("cast/pc-nell.md"),
-        "---\nschema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
+        pack.join("cast/pc-nell.yaml"),
+        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine: Nell.\n",
     )
     .unwrap();
     let effect_yaml = match effect_phrase.as_str() {

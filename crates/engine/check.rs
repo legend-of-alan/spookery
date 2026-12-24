@@ -28,6 +28,7 @@ pub fn run(root: &Path) -> Vec<Diagnostic> {
         Err(more) => diagnostics.extend(more),
     }
     if let Some(defs) = &defs {
+        diagnostics.extend(loader::assets::load(root, defs).err().unwrap_or_default());
         let world = save.map(ecs::World::new);
         let saved_flag_ids = world
             .as_ref()

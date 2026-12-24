@@ -158,13 +158,13 @@ fn render_meter_gauge(
         .unfilled_style(palette.style(MULBERRY))
 }
 
-/// Each item the PC carries, the wielded one in gold.
+/// Each item the PC carries, equipped gear in gold.
 fn draw_carried_items(frame: &mut Frame, area: Rect, view: &protocol::ActorView, palette: Palette) {
     let mut item_list_items: Vec<ListItem> = (view.items_carried.iter())
         .map(|item| {
-            let is_wielded = view.wielded_item_id.as_ref() == Some(&item.id);
-            let color = if is_wielded { GOLD } else { PARCHMENT };
-            let line = text::render_carried_item(item, is_wielded);
+            let is_equipped = text::is_equipped(&view.equipped, item);
+            let color = if is_equipped { GOLD } else { PARCHMENT };
+            let line = text::render_carried_item(item, is_equipped);
             ListItem::new(palette.span(line, color))
         })
         .collect();

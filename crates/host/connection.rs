@@ -64,7 +64,7 @@ impl MessageSender {
         true
     }
 
-    /// An empty queue takes one message of any size, so a long hello still fits.
+    /// An empty queue takes one message of any size, so a long login still fits.
     fn reserve(&self, message_bytes: usize) -> bool {
         self.queued_bytes
             .try_update(Ordering::AcqRel, Ordering::Acquire, |total_bytes| {

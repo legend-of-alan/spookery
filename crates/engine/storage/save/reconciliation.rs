@@ -16,7 +16,7 @@ use super::FILE;
 /// in `entity_ids`, every id there the pack lacks and, before round 1, every id the pack defines
 /// that is not there, every component on an entity of a kind that cannot have it or that does not
 /// exist, every actor without a control type or a position, every carried meter with no row, every
-/// actor in a place or on a path that does not exist, every meter, item and wielded item the pack
+/// actor in a place or on a path that does not exist, every meter, item and equipped gear the pack
 /// does not define, every meter outside its rules, every modifier the pack no longer gives that
 /// meter, and every empty id or zero count.
 pub(crate) fn check(
@@ -36,7 +36,7 @@ pub(crate) fn check(
     let mut diagnostics = diagnose_entity_ids(defs, world, has_round);
     diagnostics.extend(diagnose_store::<component::ControlType>(reader));
     diagnostics.extend(diagnose_store::<component::Position>(reader));
-    diagnostics.extend(diagnose_store::<component::WieldedItemId>(reader));
+    diagnostics.extend(diagnose_store::<component::Equipped>(reader));
     diagnostics.extend(diagnose_store::<component::Visit>(reader));
     diagnostics.extend(diagnose_store::<component::Act>(reader));
     diagnostics.extend(diagnose_store::<component::Item>(reader));
@@ -133,25 +133,25 @@ pub(crate) fn check(
             diagnostics.push(refuse_unknown_item(FILE, item_id, &key_path));
         }
     }
-    for (entity_id, wielded_item) in reader.query::<&component::WieldedItemId>().iter() {
-        let Some(item_id) = wielded_item.get() else {
-            continue;
-        };
+    let equipped = reader.query::<&component::Equipped>();
+    for (entity_id, slot_id, item_id) in
+        (equipped.iter()).flat_map(|(_, equipped)| equipped.iter_with_id())
+    {
         let entity_text = render_entity(entity_id);
-        let key_path = format!("wielded_item_ids.{entity_id}");
+        let key_path = format!("equipped.{entity_id}.{slot_id}");
         let Some(item) = defs.items.get(item_id) else {
             diagnostics.push(refuse_unknown_item(FILE, item_id, &key_path));
             continue;
         };
-        let (message, hint) = if !item.tags.iter().any(|tag| tag == "weapon") {
+        let (message, hint) = if item.slot_id.as_ref().is_none_or(|id| id != slot_id) {
             (
-                format!("{entity_text} wields '{item_id}', which is not a weapon"),
-                "wield an item tagged weapon, or clear its wielded_item_ids row",
+                format!("{entity_text} has '{item_id}' in slot '{slot_id}', which is not its slot"),
+                "equip gear in the slot its item file names, or clear the row",
             )
         } else if !reader.get::<component::Item>(entity_id).contains(item_id) {
             (
-                format!("{entity_text} wields '{item_id}' without holding it"),
-                "put the item in items or clear wielded_item_ids",
+                format!("{entity_text} has '{item_id}' equipped without holding it"),
+                "put the item in items or clear the row",
             )
         } else {
             continue;

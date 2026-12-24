@@ -39,8 +39,8 @@ pub use gm::{
 #[cfg(feature = "schema")]
 pub use message::{generate_client_schema, generate_host_schema};
 pub use message::{
-    is_built_in, ClaimArgs, ClientPayload, Command, HostPayload, Message, NoArgs, Role, Speech,
-    TokenClaimArgs, VerbArgs, COMMANDS, RECONNECT_WINDOW, VERSION,
+    is_built_in, AssetBundle, ClaimArgs, ClientPayload, Command, HostPayload, Message, NoArgs,
+    Role, Speech, TokenClaimArgs, VerbArgs, COMMANDS, RECONNECT_WINDOW, VERSION,
 };
 pub use player::{
     is_named, ActorView, ChangeValue, ChangeView, CommandView, ExitView, ItemStack, MeterView,
@@ -94,7 +94,7 @@ pub enum Reason {
     MissingItem,
     LineTooLong,
     CantAfford,
-    NotAWeapon,
+    NotGear,
     NoExit,
     Busy,
     TriggerLeak,
@@ -128,7 +128,7 @@ impl Reason {
             Reason::MissingItem => "MISSING_ITEM",
             Reason::LineTooLong => "LINE_TOO_LONG",
             Reason::CantAfford => "CANT_AFFORD",
-            Reason::NotAWeapon => "NOT_A_WEAPON",
+            Reason::NotGear => "NOT_GEAR",
             Reason::NoExit => "NO_EXIT",
             Reason::Busy => "BUSY",
             Reason::TriggerLeak => "TRIGGER_LEAK",
@@ -230,7 +230,7 @@ impl fmt::Display for Refusal {
             Reason::GmTaken => "The GM role is already taken.",
             Reason::PcTaken => "That character is already taken.",
             Reason::MissingItem => "You do not have that.",
-            Reason::NotAWeapon => "That is not a weapon.",
+            Reason::NotGear => "That is not gear you can equip.",
             Reason::LineTooLong => "That line is too long.",
             Reason::ChoosePc => "Choose a character.",
             Reason::NoExit => match named {
@@ -338,7 +338,7 @@ mod tests {
         Reason::MissingItem,
         Reason::LineTooLong,
         Reason::CantAfford,
-        Reason::NotAWeapon,
+        Reason::NotGear,
         Reason::NoExit,
         Reason::Busy,
         Reason::AmbiguousName,
@@ -372,7 +372,7 @@ mod tests {
             | Reason::MissingItem
             | Reason::LineTooLong
             | Reason::CantAfford
-            | Reason::NotAWeapon
+            | Reason::NotGear
             | Reason::NoExit
             | Reason::Busy
             | Reason::AmbiguousName => ALL.contains(&reason),

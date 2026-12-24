@@ -1,0 +1,7 @@
+schema: place
+id: loft
+items:
+  latch: 1
+name: Loft
+description: |
+  A ladder leads to a dry loft above the yard.

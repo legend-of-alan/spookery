@@ -7,7 +7,7 @@ Spookery is a text RPG engine for shared, living worlds. Let a model run an RPG 
 
 Creativity isn't utter discord, it's controlled chaos.
 
-You write a world as a pack of plain YAML rules and Markdown pages for places and people. Coding agents like Claude Code and Cursor can build one with `spook new` and `spook check`. Then you host it and play with up to three players and a GM.
+You write a world as a pack of plain YAML files for rules, places and people. Coding agents like Claude Code and Cursor can build one with `spook new` and `spook check`. Then you host it and play with up to three players and a GM.
 
 Bring your own model key and a model is the GM. The engine is the only thing that changes the world. The GM tells the story and asks the engine to commit.
 

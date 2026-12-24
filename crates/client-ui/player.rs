@@ -5,14 +5,15 @@
 //! `ExitReason::HostClosed` so the caller can print `host closed` after the terminal is restored.
 
 use std::net::SocketAddr;
+use std::path::Path;
 
 use serde_json::{json, Value};
 
-use crate::protocol::{self, HostMessage, HostPayload, Reason, Refusal};
+use crate::protocol::{self, AssetBundle, HostMessage, HostPayload, Reason, Refusal};
 use crate::terminal::Terminal;
 use crate::text;
 use crate::Error;
-use spookery_client_net::ws;
+use spookery_client_net::{assets, ws};
 
 /// How the player client exited.
 pub enum ExitReason {
@@ -22,18 +23,30 @@ pub enum ExitReason {
     HostClosed,
 }
 
-/// Connects, claims a PC, and runs until the player leaves or the host closes.
-pub async fn run(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason, Error> {
-    let (connection, hello) = ws::Connection::open(addr, "player").await?;
-    let commands = match &hello.payload {
-        HostPayload::Hello { commands, .. } => commands
+/// Connects, claims a PC, and runs until the player leaves or the host closes. The pack's assets are
+/// kept under `cache_dir`.
+pub async fn run(
+    addr: SocketAddr,
+    terminal: &mut Terminal,
+    cache_dir: &Path,
+) -> Result<ExitReason, Error> {
+    let (connection, login) = ws::Connection::open(addr, "player").await?;
+    let commands = match &login.payload {
+        HostPayload::Login { commands, .. } => commands
             .iter()
             .filter(|command| *command != "claim" && *command != "release")
             .cloned()
             .collect(),
         _ => Vec::new(),
     };
-    terminal.show(&hello, None)?;
+    terminal.show(&login, None)?;
+    if let HostPayload::Login {
+        asset_bundle: Some(bundle),
+        ..
+    } = &login.payload
+    {
+        keep_assets(addr, bundle, cache_dir).await;
+    }
     drop(connection);
     let Some(pc_choice) = terminal.next_line(None, &commands).await? else {
         return Ok(ExitReason::PlayerLeft);
@@ -99,6 +112,14 @@ pub async fn run(addr: SocketAddr, terminal: &mut Terminal) -> Result<ExitReason
     }
     connection.release().await?;
     Ok(ExitReason::PlayerLeft)
+}
+
+/// Keeps the assets `bundle` names under `cache_dir`. The terminal draws none of them, so play goes
+/// on without them.
+async fn keep_assets(addr: SocketAddr, bundle: &AssetBundle, cache_dir: &Path) {
+    if let Err(error) = assets::fetch(addr, bundle, cache_dir).await {
+        tracing::warn!(%error, "the pack's assets are not kept");
+    }
 }
 
 /// Opens a connection again and takes the PC back by its claim token, after the last `seq` shown.

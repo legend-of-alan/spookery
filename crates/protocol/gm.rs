@@ -282,7 +282,7 @@ pub struct MenuRow {
     pub target: String,
 }
 
-/// Part of a GM connection's `hello`, sent from the host to a GM client.
+/// Part of a GM connection's `login`, sent from the host to a GM client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PackSummary {

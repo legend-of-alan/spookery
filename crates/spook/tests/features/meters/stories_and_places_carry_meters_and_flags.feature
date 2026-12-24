@@ -21,14 +21,14 @@ Feature: Stories and places carry meters and flags
     Then rowan's and wren's change lines show dread
 
   Scenario: A place flag is set and tested on its place
-    Given the docks pack gains world/places/attic.md
+    Given the docks pack gains world/places/attic.yaml
     And a rule sets flag lamp_lit of "place:attic" to true
     When the rule runs
     Then a rule testing flag lamp_lit of "place:attic" is true sees it as set
     And the GM sees the flag change on the attic
 
   Scenario: A place meter shown by the pack reaches the players in the place
-    Given world/places/attic.md declares "light" with hidden false and "draft" with no hidden key
+    Given world/places/attic.yaml declares "light" with hidden false and "draft" with no hidden key
     And rowan stands in the attic and Mira stands in the shop
     When a rule adds 1 to meters light and draft of "place:attic"
     Then rowan's change line shows light and not draft
@@ -36,18 +36,18 @@ Feature: Stories and places carry meters and flags
     And the GM sees both light and draft
 
   Scenario: A place flag is never shown to players
-    Given the docks pack gains world/places/attic.md
+    Given the docks pack gains world/places/attic.yaml
     And rowan stands in the attic
     When a rule sets flag lamp_lit of "place:attic" to true
     Then rowan's change line does not show it
 
   Scenario: An item can be put in a place spawned from a pack file added before round 1
-    Given the docks pack gains world/places/attic.md, spawned before round 1
+    Given the docks pack gains world/places/attic.yaml, spawned before round 1
     When a rule adds 1 to item lamp_oil of "place:attic"
     Then the attic holds 1 lamp_oil
     And spook verify passes on this pack
 
   Scenario: A note can be left in a place spawned from a pack file added before round 1
-    Given the docks pack gains world/places/attic.md, spawned before round 1
+    Given the docks pack gains world/places/attic.yaml, spawned before round 1
     When a rule leaves a note in the attic
     Then rowan, standing in the attic, perceives the note

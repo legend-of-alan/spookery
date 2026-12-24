@@ -1,5 +1,4 @@
-//! A pack's files as text, from its directory or from memory, and each Markdown page split at its
-//! frontmatter.
+//! A pack's files, from its directory or from memory.
 
 use std::fs;
 use std::path::Path;
@@ -7,15 +6,6 @@ use std::path::Path;
 use crate::diagnostic::Diagnostic;
 use crate::loader::refusal::{FileText, Locator};
 use crate::Reason;
-
-/// A Markdown file split at its frontmatter fence. `text` is the whole file, and
-/// `frontmatter` starts at the opening fence, so its line numbers are the file's.
-pub(super) struct Page {
-    pub file: String,
-    pub text: String,
-    pub frontmatter: String,
-    pub body: String,
-}
 
 /// Reads one pack's files for a load: from the pack directory, or from files in memory, each
 /// as its path from the pack root joined by `/` and its bytes.
@@ -25,47 +15,36 @@ pub(super) enum Reader<'f> {
 }
 
 impl Reader<'_> {
-    /// Each `.md` file under `dir` in file-name order, split at its frontmatter, or its UTF-8
-    /// or frontmatter refusal. An unreadable directory comes first; the files read before it
-    /// failed still follow.
-    pub(super) fn collect_markdown(&self, dir: &str) -> Vec<Result<Page, Vec<Diagnostic>>> {
+    /// Each `.yaml` file under `dir` in file-name order, as its path and text, or its UTF-8
+    /// refusal. An unreadable directory comes first; the files read before it failed still follow.
+    pub(super) fn collect_yaml(&self, dir: &str) -> Vec<Result<(String, String), Vec<Diagnostic>>> {
         let mut files = Vec::new();
-        let mut pages = Vec::new();
+        let mut yaml_files = Vec::new();
         if self.collect_files(dir, &mut files).is_err() {
-            pages.push(Err(vec![refuse_unreadable_dir(dir)]));
+            yaml_files.push(Err(vec![FileText::without_text(dir).refuse_at(
+                dir,
+                Locator::Nowhere,
+                format!("could not read {dir}/"),
+                "check that the directory is readable",
+            )]));
         }
-        for (file, bytes) in files {
-            if !file.ends_with(".md") {
-                continue;
-            }
-            let Ok(text) = String::from_utf8(bytes) else {
-                pages.push(Err(vec![Diagnostic::schema_error(
+        for (file, bytes) in files.into_iter().filter(|(file, _)| is_yaml(file)) {
+            yaml_files.push(match String::from_utf8(bytes) {
+                Ok(text) => Ok((file, text)),
+                Err(_) => Err(vec![Diagnostic::schema_error(
                     &file,
                     "this file is not UTF-8 text",
                     "save it as UTF-8",
                 )
-                .at_key_path("schema")]));
-                continue;
-            };
-            let split = split_frontmatter(&file, &text)
-                .map(|(frontmatter, body)| (frontmatter.to_string(), body.to_string()));
-            pages.push(split.map(|(frontmatter, body)| Page {
-                file,
-                text,
-                frontmatter,
-                body,
-            }));
+                .at_key_path("schema")]),
+            });
         }
-        pages
+        yaml_files
     }
 
-    /// Pushes each file under the top-level `dir` onto `out`, in file-name order at each level. No
+    /// Pushes each file under `dir` onto `out`, in file-name order at each level. No
     /// `dir` pushes nothing, and an unreadable entry is `Reason::Schema`.
-    pub(super) fn collect_files(
-        &self,
-        dir: &str,
-        out: &mut Vec<(String, Vec<u8>)>,
-    ) -> Result<(), Reason> {
+    fn collect_files(&self, dir: &str, out: &mut Vec<(String, Vec<u8>)>) -> Result<(), Reason> {
         match self {
             Self::Dir(root) => collect_entry(&root.join(dir), root, out),
             Self::Memory(files) => {
@@ -112,18 +91,15 @@ impl Reader<'_> {
             Self::Memory(files) => get_bytes(files, file).is_some(),
         }
     }
-
-    pub(super) fn is_dir(&self, dir: &str) -> bool {
-        match self {
-            Self::Dir(root) => root.join(dir).is_dir(),
-            Self::Memory(files) => files.iter().any(|(file, _)| is_under(file, dir)),
-        }
-    }
 }
 
-/// Whether `file` is under the top-level `dir`.
 fn is_under(file: &str, dir: &str) -> bool {
-    file.split_once('/').is_some_and(|(first, _)| first == dir)
+    file.strip_prefix(dir)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn is_yaml(file: &str) -> bool {
+    file.ends_with(".yaml")
 }
 
 fn get_bytes<'f>(files: &'f [(String, Vec<u8>)], file: &str) -> Option<&'f [u8]> {
@@ -131,21 +107,27 @@ fn get_bytes<'f>(files: &'f [(String, Vec<u8>)], file: &str) -> Option<&'f [u8]>
     entry.map(|(_, bytes)| bytes.as_slice())
 }
 
-pub(super) fn refuse_unreadable_dir(dir: &str) -> Diagnostic {
-    FileText::without_text(dir).refuse_at(
-        dir,
-        Locator::Nowhere,
-        format!("could not read {dir}/"),
-        "check that the directory is readable",
+/// The files the loader reads: `pack.yaml` and every `.yaml` file under `world/`, `cast/`, `rules/`
+/// and `story/`, each as its path from `root` joined by `/` and its bytes, sorted by path. Nothing
+/// is parsed. An unreadable file is `Reason::Schema`.
+pub(crate) fn read_yaml(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Reason> {
+    let mut files = read_entries(root, &["pack.yaml", "world", "cast", "rules", "story"])?;
+    files.retain(|(file, _)| is_yaml(file));
+    Ok(files)
+}
+
+/// Every file an author ships, as `read_yaml` gives them: those it reads, any other file beside
+/// them, such as a place's scene, and `assets/`.
+pub(crate) fn read_all(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Reason> {
+    read_entries(
+        root,
+        &["pack.yaml", "world", "cast", "rules", "story", "assets"],
     )
 }
 
-/// `pack.yaml` and every file under `world/`, `cast/`, `rules/` and `story/`, each as its path
-/// from `root` joined by `/` and its bytes, sorted by path. Nothing is parsed. An unreadable file
-/// is `Reason::Schema`.
-pub(crate) fn read_all(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Reason> {
+fn read_entries(root: &Path, entry_paths: &[&str]) -> Result<Vec<(String, Vec<u8>)>, Reason> {
     let mut files = Vec::new();
-    for entry_path in ["pack.yaml", "world", "cast", "rules", "story"] {
+    for entry_path in entry_paths {
         collect_entry(&root.join(entry_path), root, &mut files)?;
     }
     files.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
@@ -184,38 +166,4 @@ fn collect_entry(
         collect_entry(&entry.path(), root, out)?;
     }
     Ok(())
-}
-
-/// The frontmatter, opening fence included and closing fence left out, and the body after it.
-fn split_frontmatter<'a>(file: &str, text: &'a str) -> Result<(&'a str, &'a str), Vec<Diagnostic>> {
-    let rest = match text
-        .strip_prefix("---\n")
-        .or_else(|| text.strip_prefix("---\r\n"))
-    {
-        Some(rest) => rest,
-        None => {
-            return Err(vec![Diagnostic::schema_error(
-                file,
-                "this file has no YAML frontmatter",
-                "start with a --- line and close the header with ---",
-            )
-            .at_line(1, Some(1))]);
-        }
-    };
-    let fence_end = text.len() - rest.len();
-    if let Some(index) = rest.find("\n---\n") {
-        return Ok((&text[..fence_end + index], &rest[index + 5..]));
-    }
-    if let Some(index) = rest.find("\n---\r\n") {
-        return Ok((&text[..fence_end + index], &rest[index + 6..]));
-    }
-    if rest.ends_with("\n---") {
-        return Ok((&text[..text.len() - 4], ""));
-    }
-    Err(vec![Diagnostic::schema_error(
-        file,
-        "this file has no closing frontmatter fence",
-        "close the header with a --- line",
-    )
-    .at_line(1, Some(1))])
 }

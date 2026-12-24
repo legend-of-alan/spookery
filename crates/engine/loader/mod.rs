@@ -10,6 +10,7 @@ use crate::game::pack_defs::PackDefs;
 use crate::hash::compute_blake2s_tagged;
 use crate::Reason;
 
+pub mod assets;
 mod cast;
 mod item;
 pub(crate) mod lint;
@@ -21,6 +22,7 @@ pub(crate) mod pack_files;
 mod place;
 mod refusal;
 mod rule_list;
+mod slots;
 mod story;
 mod verbs;
 mod world;
@@ -33,7 +35,8 @@ use lint::{
 };
 use refusal::{Diagnostics, FileText, Locator};
 
-/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
+/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the optional
+/// `world/slots.yaml`; the items and places under
 /// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
 /// `rules/meters.yaml`, then each cast and place file's own meters; the optional
 /// `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/` and each story's own
@@ -43,7 +46,7 @@ pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     run_with(&pack_files::Reader::Dir(root))
 }
 
-/// `run` for a pack held in memory as `files`, each as `pack_files::read_all` gives it. A file is
+/// `run` for a pack held in memory as `files`, each as `pack_files::read_yaml` gives it. A file is
 /// found only by its exact path, letter case included.
 pub(crate) fn run_files(files: &[(String, Vec<u8>)]) -> Result<PackDefs, Vec<Diagnostic>> {
     run_with(&pack_files::Reader::Memory(files))
@@ -62,23 +65,38 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
             .read_text("pack.yaml")
             .and_then(|text| pack::load(&text)),
     );
-    for page in reader.collect_markdown("world") {
-        let Some(page) = diagnostics.keep(page) else {
+    let slot_ids = if reader.is_file(slots::FILE) {
+        diagnostics.keep(
+            reader
+                .read_text(slots::FILE)
+                .and_then(|text| slots::load(&text)),
+        )
+    } else {
+        Some(Vec::new())
+    };
+    for yaml_file in reader.collect_yaml("world/items") {
+        let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
-        let rules = if page.file.starts_with("world/items/") {
-            item::add(page, &mut items, &mut diagnostics)
-        } else if page.file.starts_with("world/places/") {
-            place::add(
-                page,
-                &mut places,
-                &mut files_by_entity_id,
-                &mut place_meters,
-                &mut diagnostics,
-            )
-        } else {
-            None
+        let rules = item::add(
+            &FileText { file, text },
+            slot_ids.as_deref(),
+            &mut items,
+            &mut diagnostics,
+        );
+        unsorted_rules.extend(rules.unwrap_or_default());
+    }
+    for yaml_file in reader.collect_yaml("world/places") {
+        let Some((file, text)) = &diagnostics.keep(yaml_file) else {
+            continue;
         };
+        let rules = place::add(
+            &FileText { file, text },
+            &mut places,
+            &mut files_by_entity_id,
+            &mut place_meters,
+            &mut diagnostics,
+        );
         unsorted_rules.extend(rules.unwrap_or_default());
     }
     let path_defs = diagnostics.keep(
@@ -113,12 +131,12 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
             .read_text(file)
             .and_then(|text| meters::load(file, &text, None)),
     );
-    for page in reader.collect_markdown("cast") {
-        let Some(page) = diagnostics.keep(page) else {
+    for yaml_file in reader.collect_yaml("cast") {
+        let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
         let rules = cast::add(
-            page,
+            &FileText { file, text },
             &mut cast,
             &mut files_by_entity_id,
             meters.as_mut(),
@@ -216,6 +234,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         Some(meters),
         Some(world_meters),
         Some(modifiers),
+        Some(slot_ids),
         Some(checkpoint_every),
         Some(commit_every),
     ) = (
@@ -225,6 +244,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         meters,
         world_meters,
         modifiers,
+        slot_ids,
         checkpoint_every,
         commit_every,
     )
@@ -242,19 +262,20 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         world_meters,
         modifiers,
         items,
+        slot_ids,
         checkpoint_every,
         commit_every,
         gm_brief: pack.gm_brief,
     })
 }
 
-/// The pack's `pack_rev`: a hash of the files `pack_files::read_all` reads. Any edit to a file that
+/// The pack's `pack_rev`: a hash of the files `pack_files::read_yaml` reads. Any edit to a file that
 /// `run` reads moves it.
 pub fn hash(root: &Path) -> Result<String, Reason> {
-    Ok(hash_files(&pack_files::read_all(root)?))
+    Ok(hash_files(&pack_files::read_yaml(root)?))
 }
 
-/// The `pack_rev` of a pack that holds `files`, sorted by path as `pack_files::read_all` gives them.
+/// The `pack_rev` of a pack that holds `files`, sorted by path as `pack_files::read_yaml` gives them.
 pub(crate) fn hash_files(files: &[(String, Vec<u8>)]) -> String {
     let mut preimage = Vec::new();
     for (file, bytes) in files {
@@ -283,8 +304,8 @@ mod tests {
         }
         let story_yaml = "schema: story\nid: pier\nrules: []\n";
         for (file, bytes) in [
-            ("world/places/pier.md", b"no frontmatter".as_slice()),
-            ("world/places/pier/end.md", b"\xff"),
+            ("world/places/pier.yaml", b"id: pier\n".as_slice()),
+            ("world/places/pier/end.yaml", b"\xff"),
             ("story/pier.yaml", story_yaml.as_bytes()),
             ("story/pier/end.yaml", story_yaml.as_bytes()),
             ("story/tide.yaml", b"\xff"),
@@ -293,7 +314,7 @@ mod tests {
             fs::write(pack.join(file), bytes).unwrap();
         }
         fs::remove_file(pack.join("rules/verbs.yaml")).unwrap();
-        let files = pack_files::read_all(&pack).unwrap();
+        let files = pack_files::read_yaml(&pack).unwrap();
 
         let from_dir = run(&pack).err().expect("the pack is broken");
         let from_memory = run_files(&files).err().expect("the pack is broken");
@@ -305,8 +326,8 @@ mod tests {
         assert_eq!(
             reported_files,
             [
-                "world/places/pier/end.md",
-                "world/places/pier.md",
+                "world/places/pier/end.yaml",
+                "world/places/pier.yaml",
                 "rules/meters.yaml",
                 "rules/verbs.yaml",
                 "story/pier.yaml",

@@ -106,14 +106,14 @@ async fn judge_case(
     ))
 }
 
-/// A trial's transcript as the judge reads it: every line except the `hello`, as written.
+/// A trial's transcript as the judge reads it: every line except the `login`, as written.
 fn render_transcript(trial: &trial::Trial) -> String {
-    let is_hello = |line: &str| {
+    let is_login = |line: &str| {
         serde_json::from_str::<serde_json::Value>(line)
-            .is_ok_and(|message| message["get"]["payload"]["kind"] == "hello")
+            .is_ok_and(|message| message["get"]["payload"]["kind"] == "login")
     };
     (trial.transcript.iter())
-        .filter(|line| !is_hello(line))
+        .filter(|line| !is_login(line))
         .map(|line| format!("{line}\n"))
         .collect()
 }

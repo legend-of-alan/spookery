@@ -1,7 +1,7 @@
 //! A fresh docks copy shaped for one workload.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use spookery_engine::testing;
 
@@ -15,7 +15,7 @@ const IDLE_NPCS: [&str; 3] = ["bram", "briar", "mira"];
 pub(crate) fn build(workload: &Workload) -> PathBuf {
     let pack_dir = testing::copy_pack("docks", "bench");
     for npc_id in IDLE_NPCS {
-        let cast_path = pack_dir.join(format!("cast/{npc_id}.md"));
+        let cast_path = pack_dir.join(format!("cast/{npc_id}.yaml"));
         let text = fs::read_to_string(&cast_path).expect("the cast file reads");
         let ineligible_text = text.replace("  eligible: true\n", "  eligible: false\n");
         assert_ne!(ineligible_text, text, "{npc_id} was already ineligible");
@@ -23,10 +23,11 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
     }
     for n in DOCKS_ACTOR_COUNT..workload.actors {
         let text = format!(
-            "---\nschema: cast\nid: extra_{n}\ncontrol_type: npc\nplace: docks_shop\n\
-             name: Extra {n}\nidle:\n  eligible: false\n---\nA dock hand.\n"
+            "schema: cast\nid: extra_{n}\ncontrol_type: npc\nplace: docks_shop\n\
+             name: Extra {n}\nidle:\n  eligible: false\nexamine: A dock hand.\n"
         );
-        fs::write(pack_dir.join(format!("cast/extra_{n}.md")), text).expect("the cast file writes");
+        fs::write(pack_dir.join(format!("cast/extra_{n}.yaml")), text)
+            .expect("the cast file writes");
     }
     if workload.mode == Mode::Pending {
         let past_last = workload.rounds + 1;
@@ -34,7 +35,10 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
         testing::append(&pack_dir.join("pack.yaml"), &settings);
     }
     match workload.shape {
-        Shape::Cascade => add_street_cascade(&pack_dir),
+        Shape::Cascade => {
+            let street_path = pack_dir.join("world/places/docks_street.yaml");
+            testing::append(&street_path, STREET_CASCADE);
+        }
         Shape::Refused => testing::append(&pack_dir.join("rules/verbs.yaml"), OVERREACH),
         Shape::Quiet | Shape::Simple | Shape::Rolls => {}
     }
@@ -76,12 +80,3 @@ const STREET_CASCADE: &str = "rules:
       - flag: { of: place:docks_street, id: b, value: false }
       - flag: { of: place:docks_street, id: c, value: false }
 ";
-
-/// Put `STREET_CASCADE` in the street's front matter.
-fn add_street_cascade(pack_dir: &Path) {
-    let street_path = pack_dir.join("world/places/docks_street.md");
-    let text = fs::read_to_string(&street_path).expect("the street reads");
-    let cascaded_text = text.replacen("\n---\n", &format!("\n{STREET_CASCADE}---\n"), 1);
-    assert_ne!(cascaded_text, text, "the street has no front matter");
-    fs::write(&street_path, cascaded_text).expect("the street writes");
-}

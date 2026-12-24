@@ -60,6 +60,7 @@ mod tests {
         let (reconnect_timer_tx, _) = std::sync::mpsc::channel();
         let mut host = Host::new(
             testing::resume(&pack),
+            None,
             wake_timer_restart_tx,
             reconnect_timer_tx,
             Box::new(std::io::sink()),

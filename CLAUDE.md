@@ -10,7 +10,7 @@ Guidance for coding agents.
 - State guidance as positive assertions of what we aim for. Use a negative only for a real design constraint, and guard against a past decision only when explicitly instructed.
 - Spookery is pre-release, so saves, packs, the protocol and the journal keep one format path, with no backward-compatibility shims or deprecated aliases. `spook migrate` fits a save to the current pack after the pack files change.
 
-Spookery is a Rust workspace that hosts a "pack" (a folder of YAML rules and Markdown pages) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
+Spookery is a Rust workspace that hosts a "pack" (a folder of YAML files, with optional assets) as a living world for up to three players and one GM. The GM may be a human or a model, but only the engine changes the world: dice are seeded, every commit is journaled, and `spook verify` replays the journal to prove the save.
 
 ## Commands
 
@@ -38,7 +38,7 @@ cargo test -p spook --test features_world -- --name "Locked exit"
 ## Tests
 
 - Scenarios live in `crates/engine/tests/features/<folder>` and `crates/spook/tests/features/<folder>`. A new spook folder runs without being listed, and a new step module is registered with `#[path]` in `features_host.rs` or `features_world.rs`.
-- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v18.jsonl` and the examples in `docs/protocol.md` move with it.
+- `tests/packs/docks` is the one test pack. Tests copy it with `testing::copy_pack` and never write into `packs/` or `tests/packs/`. A pack file edit there moves its `pack_rev`, so `crates/protocol/sessions/v19.jsonl` and the examples in `docs/protocol.md` move with it.
 
 ## PRs
 

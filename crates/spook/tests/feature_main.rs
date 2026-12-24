@@ -12,11 +12,11 @@ pub struct World {
     pub refusals: String,
     /// The token a player's claim got back.
     pub claim_token: String,
-    /// The token the GM's hello carried.
+    /// The token the GM's login carried.
     pub gm_claim_token: String,
     /// The `seq` of the last message the GM read before its connection dropped.
     pub gm_last_seq: u64,
-    /// The raw wire text a player connection or a GM command got last: a reply, a hello, or
+    /// The raw wire text a player connection or a GM command got last: a reply, a login, or
     /// the messages a wait read.
     pub last_reply: String,
     /// Whether the AI GM dialed the address it was given.

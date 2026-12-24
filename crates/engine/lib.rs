@@ -35,6 +35,7 @@ pub use game::entity::component;
 pub use game::entity::component::{Meter, Modifier, Note};
 pub use game::pack_defs::entity::{ActorId, PathId, PlaceId, StoryId};
 pub use game::{Presence, Save};
+pub use hash::compute_blake2s_hex;
 pub use intent::{Intent, Source, Target};
 pub use migrate::{pack as migrate_pack, Report as MigrateReport};
 pub use rules::gate::Refusal;

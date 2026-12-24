@@ -18,7 +18,8 @@ pub struct Def {
     pub meter_bases: BTreeMap<String, i64>,
     /// The name a player reads, the id when the pack gives none.
     pub name: String,
-    pub body: String,
+    /// What an actor sees up close, empty when the pack gives none.
+    pub examine: String,
     pub idle: Option<IdleProfile>,
 }
 

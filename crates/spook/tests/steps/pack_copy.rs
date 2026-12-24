@@ -63,7 +63,7 @@ pub(crate) fn a_docks_session(world: &mut World) {
 #[given(expr = "a docks session where Bram is called {string} and stands in the Gate Yard")]
 fn a_docks_session_where_bram_is_called(world: &mut World, name: String) {
     let pack = copy_pack("docks", "bram-renamed");
-    let bram = pack.join("cast/bram.md");
+    let bram = pack.join("cast/bram.yaml");
     let text = fs::read_to_string(&bram).unwrap_or_else(|err| panic!("bram: {err}"));
     let renamed = text.replace("name: Bram", &format!("name: {name}"));
     fs::write(&bram, renamed).unwrap_or_else(|err| panic!("bram: {err}"));
@@ -80,9 +80,9 @@ fn a_docks_session_where_bram_is_called(world: &mut World, name: String) {
 fn a_docks_session_where_three_have_no_name(world: &mut World) {
     let pack = copy_pack("docks", "no-names");
     for (file, line) in [
-        ("world/places/docks_shop.md", "name: Docks Shop\n"),
-        ("cast/aldric.md", "name: Aldric\n"),
-        ("world/items/lamp_oil.md", "name: Lamp oil\n"),
+        ("world/places/docks_shop.yaml", "name: Docks Shop\n"),
+        ("cast/aldric.yaml", "name: Aldric\n"),
+        ("world/items/lamp_oil.yaml", "name: Lamp oil\n"),
     ] {
         let file_path = pack.join(file);
         let text = fs::read_to_string(&file_path).unwrap_or_else(|err| panic!("{file}: {err}"));

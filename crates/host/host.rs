@@ -1,5 +1,5 @@
 //! The host, the one owner of the session and its claims: connections, commands, say and rounds.
-//! Every message it sends but a hello takes the next `seq` from its one counter.
+//! Every message it sends but a login takes the next `seq` from its one counter.
 
 mod claims;
 mod dispatch;
@@ -20,8 +20,8 @@ use super::gm::{self, Reply};
 use super::message_payload;
 use super::Error;
 use crate::protocol::{
-    parse_args, ClientMessage, ClientPayload, HostMessage, HostPayload, Role, COMMANDS,
-    RECONNECT_WINDOW, VERSION,
+    parse_args, AssetBundle, ClientMessage, ClientPayload, HostMessage, HostPayload, Role,
+    COMMANDS, RECONNECT_WINDOW, VERSION,
 };
 use claims::{Claim, Claims};
 
@@ -98,6 +98,8 @@ pub(crate) struct Host {
     seq: u64,
     /// The pack's verbs, which are player commands too.
     verb_ids: Vec<String>,
+    /// What each login says of the pack's assets, when it has some.
+    asset_bundle: Option<AssetBundle>,
     /// Each send restarts the wake timer.
     wake_timer_restart_tx: watch::Sender<u64>,
     /// A claim's reconnect timer sends `Request::ReleaseLapsedClaims` through it.
@@ -108,6 +110,7 @@ pub(crate) struct Host {
 impl Host {
     pub(crate) fn new(
         session: spookery_engine::Session,
+        asset_bundle: Option<AssetBundle>,
         wake_timer_restart_tx: watch::Sender<u64>,
         reconnect_timer_tx: Sender<Request>,
         out: Box<dyn Write>,
@@ -118,6 +121,7 @@ impl Host {
             claims: Claims::default(),
             seq: 0,
             verb_ids,
+            asset_bundle,
             wake_timer_restart_tx,
             reconnect_timer_tx,
             out,
@@ -181,8 +185,8 @@ impl Host {
         Ok(())
     }
 
-    /// Opens the connection and sends its hello. A GM connection takes the free GM claim, and
-    /// its hello carries the claim's token. While the GM claim's connection is gone, a GM
+    /// Opens the connection and sends its login. A GM connection takes the free GM claim, and
+    /// its login carries the claim's token. While the GM claim's connection is gone, a GM
     /// connection opens with no claim. A GM connection while another drives the GM claim is
     /// refused, and the connection sends that refusal itself.
     fn open(
@@ -220,11 +224,11 @@ impl Host {
             let name = |id: &String| defs.cast[id.as_str()].name.clone();
             pc_names = ids.map(|id| (id.clone(), name(id))).collect();
         }
-        let hello = HostMessage {
+        let login = HostMessage {
             id: None,
             seq: None,
             reply_to: None,
-            payload: HostPayload::Hello {
+            payload: HostPayload::Login {
                 version: VERSION,
                 commands,
                 token: gm_claim
@@ -235,9 +239,10 @@ impl Host {
                 taken,
                 pc_names,
                 pack: (role == Role::Gm).then(|| self.session.build_pack_summary()),
+                asset_bundle: self.asset_bundle.clone(),
             },
         };
-        self.send(conn_id, &hello);
+        self.send(conn_id, &login);
         if gm_claim.is_some() && self.claims.get_connection(conn_id).is_some() {
             tracing::info!(conn_id = %conn_id, "GM claim opened");
             self.claims.gm_claim = gm_claim;
@@ -245,7 +250,7 @@ impl Host {
         Ok(())
     }
 
-    /// The hello's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
+    /// The login's `open` and `taken`: the PCs nobody holds now, and the PCs held now.
     fn list_open_and_taken(&self) -> (Vec<String>, Vec<String>) {
         let presence = self.claims.build_presence();
         self.session

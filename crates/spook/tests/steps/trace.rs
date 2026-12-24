@@ -196,5 +196,5 @@ fn the_stored_pack_version_is_put_back_damaged(world: &mut World) {
     let pack = host::find_pack(world);
     let version_dir = read_save_version_dir(pack);
     fs::rename(build_aside_dir(pack), &version_dir).unwrap();
-    damage_stored_file(pack, &version_dir, "cast/mira.md");
+    damage_stored_file(pack, &version_dir, "cast/mira.yaml");
 }

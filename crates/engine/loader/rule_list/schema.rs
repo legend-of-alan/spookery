@@ -130,7 +130,7 @@ pub(in crate::loader) enum CondYaml {
     Cycle(CycleYaml),
     Players(PlayersYaml),
     NoteExists(String),
-    Wielding(WieldingYaml),
+    Equipped(GearYaml),
     All(Vec<CondYaml>),
     Any(Vec<CondYaml>),
     Not(Box<CondYaml>),
@@ -145,9 +145,10 @@ pub(in crate::loader) struct HasItemYaml {
     pub(super) count: Option<Spanned<ExprYaml>>,
 }
 
+/// Gear `id` on `subject`: what `equipped` asks about, and what `equip` and `unequip` change.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::loader) struct WieldingYaml {
+pub(in crate::loader) struct GearYaml {
     pub(super) subject: Spanned<String>,
     pub(super) id: String,
 }
@@ -250,8 +251,8 @@ pub(super) enum EffectYaml {
     Show(ShowYaml),
     Memory(MemoryYaml),
     Item(ItemEffectYaml),
-    Wield(WieldYaml),
-    Unwield(UnwieldYaml),
+    Equip(GearYaml),
+    Unequip(GearYaml),
     Attempt(AttemptEffectYaml),
 }
 
@@ -323,19 +324,6 @@ pub(super) struct ItemEffectYaml {
     pub id: String,
     pub add: Spanned<ExprYaml>,
     pub max: Option<Spanned<ExprYaml>>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct WieldYaml {
-    pub subject: Spanned<String>,
-    pub id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct UnwieldYaml {
-    pub subject: Spanned<String>,
 }
 
 /// A nested `attempt:`: `by` (`self` when left out) rolls `total` against `success_at`, and the

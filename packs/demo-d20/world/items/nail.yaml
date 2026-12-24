@@ -1,0 +1,7 @@
+schema: item
+id: nail
+name: Rune-cut iron nail
+examine: |
+  A rune-cut iron nail, made to ward the wheel on the cart in the yard.
+tags: []
+rules: []

@@ -129,7 +129,7 @@ struct Screen {
     input_line: InputLine,
 }
 
-/// Every PC the hello lists, and the open one Enter would choose.
+/// Every PC the login lists, and the open one Enter would choose.
 struct PcPicker {
     rows: Vec<text::pc_picker::Row>,
     list_state: ListState,
@@ -195,7 +195,7 @@ impl Screen {
     fn push_payload(&mut self, payload: &HostPayload, answers_own_command: bool) {
         let palette = self.palette;
         match payload {
-            HostPayload::Hello {
+            HostPayload::Login {
                 open,
                 taken,
                 pc_names,
@@ -500,7 +500,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v18.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v19.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)
@@ -514,7 +514,7 @@ mod tests {
 
     /// Replays Rowan's side of the recorded docks session: shows each message Rowan got, picks
     /// Rowan at the picker, types each command Rowan sent, and stops before the first command
-    /// named `stop`. Returns the latest view and the hello command list.
+    /// named `stop`. Returns the latest view and the login command list.
     fn replay_until(screen: &mut Screen, stop: &str) -> (Option<protocol::ActorView>, Vec<String>) {
         let mut view = None;
         let mut commands = Vec::new();
@@ -536,7 +536,7 @@ mod tests {
                 continue;
             }
             let message: HostMessage = serde_json::from_value(row["get"].clone()).unwrap();
-            if let HostPayload::Hello {
+            if let HostPayload::Login {
                 commands: listed, ..
             } = &message.payload
             {
@@ -546,7 +546,7 @@ mod tests {
                 view = Some((**new_view).clone());
             }
             screen.show(&message);
-            if matches!(message.payload, HostPayload::Hello { .. }) {
+            if matches!(message.payload, HostPayload::Login { .. }) {
                 press(screen, KeyCode::Down, &commands);
                 assert_eq!(
                     press(screen, KeyCode::Enter, &commands),
@@ -653,8 +653,8 @@ mod tests {
     }
 
     /// Rowan's recorded session up to `release`, and Rowan's last view there as this build sends
-    /// it: carrying and wielding a tin of lamp oil, with Hp named Health and one world meter,
-    /// since no docks item is a weapon and docks has no world meter.
+    /// it: carrying and equipping a tin of lamp oil, with Hp named Health and one world meter,
+    /// since docks lamp oil is not gear and docks has no world meter.
     fn claim_rowan_carrying_oil(screen: &mut Screen) -> (protocol::ActorView, Vec<String>) {
         let (view, commands) = replay_until(screen, "release");
         let mut view = view.unwrap();
@@ -664,7 +664,7 @@ mod tests {
             name: "Lamp oil".into(),
         };
         view.items_carried = vec![lamp_oil];
-        view.wielded_item_id = Some("lamp_oil".into());
+        view.equipped = [("hand".into(), "lamp_oil".into())].into();
         let hp = view
             .meters
             .iter_mut()
@@ -688,7 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn f3_shows_what_the_pc_carries_with_the_wielded_item_marked() {
+    fn f3_shows_what_the_pc_carries_with_equipped_gear_marked() {
         let mut screen = Screen::new(true);
         let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         press(&mut screen, KeyCode::F(3), &commands);
@@ -763,14 +763,14 @@ mod tests {
     #[test]
     fn the_picker_lists_each_pc_by_name() {
         let mut screen = Screen::new(true);
-        let hello = (RECORDING.lines())
+        let login = (RECORDING.lines())
             .map(|row| serde_json::from_str::<Value>(row).unwrap())
             .find(|row| {
-                row["connection"] == "player:rowan" && row["get"]["payload"]["kind"] == "hello"
+                row["connection"] == "player:rowan" && row["get"]["payload"]["kind"] == "login"
             })
             .unwrap();
-        let hello: HostMessage = serde_json::from_value(hello["get"].clone()).unwrap();
-        screen.show(&hello);
+        let login: HostMessage = serde_json::from_value(login["get"].clone()).unwrap();
+        screen.show(&login);
         assert_screen("picker", &mut screen, None);
     }
 

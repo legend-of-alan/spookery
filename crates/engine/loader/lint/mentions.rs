@@ -39,7 +39,7 @@ impl<'l> Mentions<'l> {
         let mut mentions = Mentions::default();
         for cond in conds {
             cond.visit(|cond| match cond {
-                Cond::HasItem { subject, id, .. } | Cond::Wielding { subject, id } => {
+                Cond::HasItem { subject, id, .. } | Cond::Equipped { subject, id } => {
                     mentions.add_actor("subject:", subject);
                     mentions.add_item_id("id:", id);
                 }
@@ -164,7 +164,7 @@ impl Rule {
                 EffectTemplate::Modifier { to, .. } | EffectTemplate::Memory { to, .. } => {
                     mentions.add_actor("to:", to);
                 }
-                EffectTemplate::Wield { subject, .. } | EffectTemplate::Unwield { subject } => {
+                EffectTemplate::Equip { subject, .. } | EffectTemplate::Unequip { subject, .. } => {
                     mentions.add_actor("subject:", subject);
                 }
                 EffectTemplate::Attempt { by, .. } => mentions.add_actor("by:", by),
@@ -202,7 +202,10 @@ impl Rule {
                 }
                 EffectTemplate::Show { .. } => {}
             }
-            if let EffectTemplate::Item { id, .. } | EffectTemplate::Wield { id, .. } = effect {
+            if let EffectTemplate::Item { id, .. }
+            | EffectTemplate::Equip { id, .. }
+            | EffectTemplate::Unequip { id, .. } = effect
+            {
                 mentions.add_item_id("id:", id);
             }
         });

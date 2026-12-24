@@ -136,12 +136,13 @@ pub(crate) enum EffectTemplate {
         add: Expr,
         max: Option<Expr>,
     },
-    Wield {
+    Equip {
         subject: grammar::Actor,
         id: String,
     },
-    Unwield {
+    Unequip {
         subject: grammar::Actor,
+        id: String,
     },
     /// A nested attempt with its own outcome: `attempt` rolls on the rule's dice and is told to
     /// `by`, and its outcome picks the one list whose effects run. `self` is still the rule's

@@ -214,7 +214,7 @@ pub(crate) fn build_description(defs: &PackDefs, place_id: &str) -> String {
     let Some(def) = defs.places.get(place_id) else {
         return String::new();
     };
-    def.body
+    def.description
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())

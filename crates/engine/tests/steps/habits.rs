@@ -98,11 +98,11 @@ fn create_bare_pack(
     );
     write_text(&pack.join("world/map.yaml"), "schema: map\npaths: []\n");
     write_text(
-        &pack.join(format!("world/places/{place_id}.md")),
-        &format!("---\nschema: place\nid: {place_id}\nname: {place_name}\n---\nA {place_id}.\n"),
+        &pack.join(format!("world/places/{place_id}.yaml")),
+        &format!("schema: place\nid: {place_id}\nname: {place_name}\ndescription: A {place_id}.\n"),
     );
     for (actor_id, text) in cast_files {
-        write_text(&pack.join(format!("cast/{actor_id}.md")), text);
+        write_text(&pack.join(format!("cast/{actor_id}.yaml")), text);
     }
     for file in ["verbs.yaml", "meters.yaml"] {
         let dest_path = pack.join("rules").join(file);
@@ -322,7 +322,6 @@ fn fifty_npcs_share_one_round(world: &mut World) {
             let actor_id = format!("n{index}");
             let text = format!(
                 "\
----
 schema: cast
 id: {actor_id}
 control_type: npc
@@ -333,8 +332,7 @@ rules:
   - id: hold
     when: habit
     do: []
----
-{actor_id}
+examine: {actor_id}
 "
             );
             (actor_id, text)
@@ -439,14 +437,12 @@ fn the_wait_lands_and_mira_leaves_no_note(world: &mut World) {
 
 #[given(expr = "a bare pack whose last round was at {string}")]
 fn a_bare_pack_whose_last_round_was_at(world: &mut World, last_round_at: String) {
-    let rowan = "---
-schema: cast
+    let rowan = "schema: cast
 id: rowan
 control_type: pc
 place: gate
 name: Rowan
----
-Rowan.
+examine: Rowan.
 ";
     let cast_files = [("rowan".to_string(), rowan.to_string())];
     let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files, &last_round_at);
@@ -541,7 +537,7 @@ rules:
           id: assassination_debt
           add: 1
 ";
-    let cast_path = pack.join("cast/mira.md");
+    let cast_path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&cast_path).unwrap();
     write_text(&cast_path, &text.replacen("rules:\n", rule, 1));
     match_save_to_pack(pack);

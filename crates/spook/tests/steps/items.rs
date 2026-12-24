@@ -33,16 +33,12 @@ fn count(pack: &Path, actor: &str, item: &str) -> u32 {
         .unwrap_or(0)
 }
 
-fn read_wielded_item_id(pack: &Path, actor_id: &str) -> Option<String> {
-    let (now, entity_id) = (
-        support::replay_world(pack),
-        entity::Id::Actor(actor_id.into()),
-    );
-    let wielded_item_id = now
-        .reader()
-        .get::<component::WieldedItemId>(&entity_id)
-        .get();
-    wielded_item_id.map(String::from)
+/// The gear `actor_id` has in slot `slot_id`, or `empty`.
+fn read_slot(pack: &Path, actor_id: &str, slot_id: &str) -> String {
+    let now = support::replay_world(pack);
+    let entity_id = entity::Id::Actor(actor_id.into());
+    let gear_id = (now.reader().get::<component::Equipped>(&entity_id)).get(slot_id);
+    gear_id.map_or("empty", String::as_str).to_string()
 }
 
 /// One line with no GM: queue it, then commit its round.
@@ -64,21 +60,16 @@ fn handle_verb(
         .unwrap_or_else(|err| panic!("{line}: {err}")))
 }
 
-fn write_dagger(pack: &Path, rules: &str) {
-    let path = pack.join("world/items/poisoned_dagger.md");
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
+/// Write gear `item_id`, which goes in slot `slot_id` and has `rules`.
+fn write_gear(pack: &Path, item_id: &str, slot_id: &str, rules: &str) {
+    let path = pack.join(format!("world/items/{item_id}.yaml"));
     let section = if rules.is_empty() {
         "rules: []\n".to_string()
     } else {
         format!("rules:\n{rules}")
     };
-    fs::write(
-        path,
-        format!(
-            "---\nschema: item\nid: poisoned_dagger\nname: Poisoned dagger\ntags:\n  - weapon\n{section}---\n\nA dark blade.\n"
-        ),
-    )
-    .unwrap();
+    let head = format!("schema: item\nid: {item_id}\nname: {item_id}\nslot: {slot_id}\ntags: []\n");
+    fs::write(path, head + &section).unwrap();
 }
 
 const DAGGER_ATTACK: &str = "
@@ -87,7 +78,7 @@ const DAGGER_ATTACK: &str = "
       verb: attack
       target: actor
     if:
-      - wielding:
+      - equipped:
           subject: self
           id: poisoned_dagger
     attempt:
@@ -112,6 +103,18 @@ const DAGGER_STRIKE: &str = "
           add: -4
 ";
 
+const OILSKIN_STRIKE: &str = "
+  - id: strike
+    when:
+      verb: strike
+      target: actor
+    do:
+      - meter:
+          of: target
+          id: hp
+          add: -1
+";
+
 const BARE_HANDS_ATTACK: &str = "
   - id: attack
     when:
@@ -128,20 +131,20 @@ const BARE_HANDS_ATTACK: &str = "
 ";
 
 fn add_attack_rules(pack: &Path, attack: &str) {
-    write_dagger(pack, attack);
+    write_gear(pack, "poisoned_dagger", "hand", attack);
     let mut verbs = fs::read_to_string(pack.join("rules/verbs.yaml")).unwrap();
     verbs.push_str(BARE_HANDS_ATTACK);
     fs::write(pack.join("rules/verbs.yaml"), verbs).unwrap();
 }
 
-fn hold_dagger(now: &mut ecs::Writer<'_, Save>, wield: bool) {
+fn hold_dagger(now: &mut ecs::Writer<'_, Save>, equip: bool) {
     now.get_mut::<component::Position>(&entity::Id::Actor("wren".into()))
         .set("gate_yard")
         .unwrap();
     give(now, "harbormouse", "poisoned_dagger");
-    if wield {
-        now.get_mut::<component::WieldedItemId>(&entity::Id::Actor("harbormouse".into()))
-            .set(Some("poisoned_dagger"))
+    if equip {
+        now.get_mut::<component::Equipped>(&entity::Id::Actor("harbormouse".into()))
+            .set("hand", Some("poisoned_dagger"))
             .unwrap();
     }
 }
@@ -323,49 +326,62 @@ fn the_drop_was_missing(world: &mut World) {
     );
 }
 
-#[given(expr = "harbormouse holds a poisoned_dagger tagged weapon")]
-fn harbormouse_holds_a_dagger(world: &mut World) {
-    let pack = support::copy_pack("docks", "wield");
-    write_dagger(&pack, "");
-    support::edit_save(&pack, |now| give(now, "harbormouse", "poisoned_dagger"));
+/// Both have a strike rule, and the dagger an attack rule too, so `strike` shows whose rule is
+/// picked first and `attack` that the dagger's own rule still applies.
+#[given(
+    expr = "harbormouse holds a poisoned_dagger for the hand and an oilskin for the body, each with a strike rule"
+)]
+fn harbormouse_holds_a_dagger_and_an_oilskin(world: &mut World) {
+    let pack = support::copy_pack("docks", "equip");
+    add_attack_rules(&pack, &format!("{DAGGER_ATTACK}{DAGGER_STRIKE}"));
+    write_gear(&pack, "oilskin", "body", OILSKIN_STRIKE);
+    support::edit_save(&pack, |now| {
+        hold_dagger(now, false);
+        give(now, "harbormouse", "oilskin");
+    });
     world.pack = Some(pack);
 }
 
-#[then(expr = "harbormouse's wielded slot is poisoned_dagger")]
-fn harbormouse_wielded_slot_is_poisoned_dagger(world: &mut World) {
-    assert_eq!(
-        read_wielded_item_id(world.pack.as_ref().unwrap(), "harbormouse").as_deref(),
-        Some("poisoned_dagger")
-    );
+#[given(expr = "a latch lies where harbormouse stands")]
+fn a_latch_lies_where_harbormouse_stands(world: &mut World) {
+    let pack = support::copy_pack("docks", "equip-unheld");
+    support::edit_save(&pack, |now| {
+        support::put_items(now, &entity::Id::Place("gate_yard".into()), "latch", 1);
+    });
+    world.pack = Some(pack);
 }
 
-#[then(expr = "it is refused with NOT_A_WEAPON and the slot is unchanged")]
-fn tonic_is_not_a_weapon(world: &mut World) {
-    assert_eq!(world.refusals, "harbormouse NOT_A_WEAPON");
-    assert_eq!(
-        read_wielded_item_id(world.pack.as_ref().unwrap(), "harbormouse"),
-        None
-    );
+#[then(expr = "harbormouse's {word} slot is {word}")]
+fn harbormouse_slot_is(world: &mut World, slot_id: String, gear_id: String) {
+    let pack = world.pack.as_ref().unwrap();
+    assert_eq!(read_slot(pack, "harbormouse", &slot_id), gear_id);
 }
 
-#[given(expr = "harbormouse wields poisoned_dagger")]
-fn harbormouse_wields_poisoned_dagger(world: &mut World) {
+#[then(expr = "it is refused with {word} and harbormouse's hand slot is empty")]
+fn it_is_refused_and_the_hand_is_empty(world: &mut World, code: String) {
+    assert_eq!(world.refusals, format!("harbormouse {code}"));
+    let pack = world.pack.as_ref().unwrap();
+    assert_eq!(read_slot(pack, "harbormouse", "hand"), "empty");
+}
+
+#[given(expr = "harbormouse has poisoned_dagger equipped")]
+fn harbormouse_has_the_dagger_equipped(world: &mut World) {
     let pack = support::copy_pack("docks", "armed");
     add_attack_rules(&pack, DAGGER_ATTACK);
     support::edit_save(&pack, |now| hold_dagger(now, true));
     world.pack = Some(pack);
 }
 
-#[given(expr = "harbormouse wields a poisoned_dagger with a strike rule")]
-fn harbormouse_wields_a_poisoned_dagger_with_a_strike_rule(world: &mut World) {
+#[given(expr = "harbormouse has a poisoned_dagger with a strike rule equipped")]
+fn harbormouse_has_a_dagger_with_a_strike_rule_equipped(world: &mut World) {
     let pack = support::copy_pack("docks", "armed-strike");
-    write_dagger(&pack, DAGGER_STRIKE);
+    write_gear(&pack, "poisoned_dagger", "hand", DAGGER_STRIKE);
     support::edit_save(&pack, |now| hold_dagger(now, true));
     world.pack = Some(pack);
 }
 
-#[given(expr = "harbormouse wields nothing")]
-fn harbormouse_wields_nothing(world: &mut World) {
+#[given(expr = "harbormouse has nothing equipped")]
+fn harbormouse_has_nothing_equipped(world: &mut World) {
     let pack = support::copy_pack("docks", "bare");
     add_attack_rules(&pack, DAGGER_ATTACK);
     support::edit_save(&pack, |now| hold_dagger(now, false));
@@ -386,12 +402,12 @@ fn harbormouse_drops_poisoned_dagger(world: &mut World) {
         .unwrap_or_else(|err| panic!("{}", err.code.as_str()));
 }
 
-#[then(expr = "harbormouse's wielded slot is empty in the same round")]
+#[then(expr = "harbormouse's hand slot empties in the same round")]
 fn the_slot_clears_in_the_round(world: &mut World) {
     let pack = world.pack.as_ref().unwrap();
     let now = support::replay_world(pack);
     assert_eq!(now.round_index, 1);
-    assert_eq!(read_wielded_item_id(pack, "harbormouse"), None);
+    assert_eq!(read_slot(pack, "harbormouse", "hand"), "empty");
     assert_eq!(
         now.reader()
             .get::<component::Item>(&entity::Id::Actor("harbormouse".into()))
@@ -434,15 +450,17 @@ fn wren_rolls_a_nested_attempt_on_a_seeded_roll(world: &mut World) {
         ),
     )
     .unwrap();
-    write_dagger(
+    write_gear(
         &pack,
+        "poisoned_dagger",
+        "hand",
         "
   - id: attack
     when:
       verb: attack
       target: actor
     if:
-      - wielding:
+      - equipped:
           subject: self
           id: poisoned_dagger
     attempt:

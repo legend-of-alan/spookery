@@ -1,0 +1,4 @@
+schema: slots
+slots:
+  - body
+  - hand

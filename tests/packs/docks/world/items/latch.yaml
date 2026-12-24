@@ -1,0 +1,8 @@
+schema: item
+id: latch
+name: Iron latch
+examine: |
+  A bent iron latch, pulled off a smaller door.
+slot: hand
+tags: []
+rules: []

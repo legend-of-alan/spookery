@@ -1,0 +1,25 @@
+schema: item
+id: tonic
+name: Bitter tonic
+examine: |
+  A green glass vial. It smells of pine and regret.
+tags:
+  - consumable
+  - healing
+rules:
+  - id: use
+    when:
+      verb: use
+      target: item
+    if:
+      - has_item:
+          subject: self
+          id: tonic
+    cost:
+      items:
+        tonic: 1
+    do:
+      - meter:
+          of: self
+          id: hp
+          add: 4

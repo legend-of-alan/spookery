@@ -31,7 +31,7 @@ impl Drop for Connection {
 }
 
 impl Connection {
-    /// Dials `/{endpoint}` on the game port and starts the reader. The hello is the first line.
+    /// Dials `/{endpoint}` on the game port and starts the reader. The login is the first line.
     pub async fn open(port: u16, endpoint: &str) -> Self {
         let endpoint = endpoint.to_string();
         support::run_blocking(move || {

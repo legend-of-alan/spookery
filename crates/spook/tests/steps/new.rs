@@ -183,7 +183,7 @@ fn the_keeper_habit_has_set_tended(world: &mut World) {
 async fn the_keepers_cast_file_puts_the_keeper_in_the_yard(world: &mut World) {
     let untouched_pack_dir = world.untouched_pack_dir.clone();
     super::pack_copy::replace_in_file(
-        &untouched_pack_dir.join("cast/keeper.md"),
+        &untouched_pack_dir.join("cast/keeper.yaml"),
         "place: lane\n",
         "place: yard\n",
     );

@@ -1,4 +1,4 @@
-//! `world/places/*.md`: a place, and the meters it carries.
+//! `world/places/*.yaml`: a place, and the meters it carries.
 
 use std::collections::BTreeMap;
 
@@ -9,7 +9,6 @@ use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, PlaceId};
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
-use crate::loader::pack_files::Page;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, schema::RuleYaml};
 
@@ -19,34 +18,37 @@ const SCHEMA: &str = "place";
 /// every actor carries have loaded.
 pub(super) type MetersByFile = Vec<(String, BTreeMap<String, pack_defs::meter::Def>)>;
 
-/// One place page into `places`, its file into `files_by_entity_id` and its meters into `meters`,
+/// One place file into `places`, its file into `files_by_entity_id` and its meters into `meters`,
 /// and its rules.
 pub(super) fn add(
-    page: Page,
+    file_text: &FileText<'_>,
     places: &mut BTreeMap<PlaceId, pack_defs::place::Def>,
     files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     meters: &mut MetersByFile,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
-    let yaml = diagnostics.keep(parse(&page.file, &page.frontmatter))?;
-    let page_text = FileText {
-        file: &page.file,
-        text: &page.text,
-    };
+    let yaml = diagnostics.keep(parse(file_text))?;
     let duplicate_words = ("place", "is already defined", "keep one place with this id");
     let is_duplicate = places.contains_key(yaml.id.as_str());
     if let Some(diagnostic) = is_duplicate
-        .then(|| page_text.refuse_duplicate(&yaml.id, "id", Locator::Nowhere, duplicate_words))
+        .then(|| file_text.refuse_duplicate(&yaml.id, "id", Locator::Nowhere, duplicate_words))
     {
         diagnostics.push(diagnostic);
         return None;
     }
     let id: PlaceId = yaml.id.clone().into();
     let entity_id = entity::Id::Place(id.clone());
-    files_by_entity_id.insert(entity_id.clone(), page.file.clone());
-    if let Some(own) = diagnostics.keep(meters::compile(&page_text, yaml.meters, Some(entity_id))) {
-        meters.push((page.file.clone(), own));
+    files_by_entity_id.insert(entity_id.clone(), file_text.file.to_string());
+    if let Some(own) = diagnostics.keep(meters::compile(file_text, yaml.meters, Some(entity_id))) {
+        meters.push((file_text.file.to_string(), own));
     }
+    let build_scene = |scene: String| {
+        let dir = file_text.file.rsplit_once('/').map_or("", |(dir, _)| dir);
+        pack_defs::place::Scene {
+            place_file: file_text.file.to_string(),
+            file: format!("{dir}/{scene}"),
+        }
+    };
     places.insert(
         id,
         pack_defs::place::Def {
@@ -55,22 +57,19 @@ pub(super) fn add(
             meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or_else(|| yaml.id.clone()),
             gm_notes: yaml.gm_notes,
-            body: page.body,
+            description: yaml.description,
+            scene: yaml.scene.map(build_scene),
         },
     );
     diagnostics.keep(rule_list::compiler::compile_rules(
-        &page.file,
+        file_text.file,
         yaml.rules,
         &Scope::Place(yaml.id),
     ))
 }
 
-fn parse(file: &str, frontmatter: &str) -> Result<Yaml, Vec<Diagnostic>> {
-    let yaml: Yaml = parse_tagged(file, frontmatter, SCHEMA, true)?;
-    let file_text = FileText {
-        file,
-        text: frontmatter,
-    };
+fn parse(file_text: &FileText<'_>) -> Result<Yaml, Vec<Diagnostic>> {
+    let yaml: Yaml = parse_tagged(file_text.file, file_text.text, SCHEMA, true)?;
     let mut diagnostics = Diagnostics::default();
     let empty_words = ("id is empty", "set id to a short place id");
     diagnostics.extend(file_text.refuse_empty(&yaml.id, "id", Locator::Key("id:"), empty_words));
@@ -90,6 +89,10 @@ struct Yaml {
     #[serde(default)]
     meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
+    #[serde(default)]
+    description: String,
+    /// The `.glb` file beside this one that a client draws the place with.
+    scene: Option<String>,
     #[serde(default)]
     gm_notes: String,
     #[serde(default)]

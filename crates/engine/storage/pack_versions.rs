@@ -38,7 +38,7 @@ fn try_store(root: &Path, pack_rev: &str) -> Result<(), Reason> {
     if read(root, pack_rev).is_some() {
         return Ok(());
     }
-    let files = pack_files::read_all(root)?;
+    let files = pack_files::read_yaml(root)?;
     if loader::hash_files(&files) != pack_rev {
         return Ok(());
     }

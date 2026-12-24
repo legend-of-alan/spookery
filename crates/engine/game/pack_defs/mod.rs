@@ -38,6 +38,9 @@ pub struct PackDefs {
     /// The modifiers `rules/modifiers.yaml` defines. Each one modifies an actor meter.
     pub modifiers: BTreeMap<String, modifier::Def>,
     pub items: BTreeMap<String, item::Def>,
+    /// The slots gear is equipped in, in the order `world/slots.yaml` lists them: the order their
+    /// rules are looked up in, and the order a client draws them in.
+    pub slot_ids: Vec<String>,
     /// Rounds between journal checkpoints. `save.yaml` is rewritten then.
     pub(crate) checkpoint_every: u64,
     /// Rounds one journal line holds. A session also commits its line when it closes.

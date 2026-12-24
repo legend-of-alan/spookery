@@ -3,6 +3,8 @@
 pub(crate) mod text;
 pub(crate) mod visibility;
 
+use std::collections::BTreeMap;
+
 use crate::game::ecs;
 use crate::game::entity::component::{self, Meter, Note};
 use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
@@ -23,7 +25,7 @@ pub struct View {
     pub viewer_id: ActorId,
     /// Where the viewer is, with the exits they see there.
     pub place: PlaceSummary,
-    /// The prose of the viewer's place, from its place page.
+    /// The prose of the viewer's place, from its place file.
     pub description: String,
     pub visible_actor_ids: Vec<ActorId>,
     pub actor_names: Vec<String>,
@@ -31,8 +33,8 @@ pub struct View {
     /// The items lying in the viewer's place.
     pub items: Vec<ItemStack>,
     pub items_carried: Vec<ItemStack>,
-    /// Which of `items_carried` the viewer wields.
-    pub wielded_item_id: Option<String>,
+    /// Which of `items_carried` the viewer has equipped, by slot id.
+    pub equipped: BTreeMap<String, String>,
     /// The viewer's own meters. A hidden meter is not here.
     pub meters: Vec<MeterView>,
     /// The world's meters. A hidden one is not here.
@@ -100,8 +102,9 @@ pub(crate) fn build(
         None => Vec::new(),
     };
     let items_carried = build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?;
-    let wielded_item_id =
-        (reader.get::<component::WieldedItemId>(&entity_id).get()).map(str::to_string);
+    let equipped = (reader.get::<component::Equipped>(&entity_id).iter())
+        .map(|(slot_id, item_id)| (slot_id.to_string(), item_id.clone()))
+        .collect();
 
     let meters = list_shown_meters(defs, world, &entity_id);
     let world_meters = list_shown_meters(defs, world, &entity::Id::World);
@@ -134,7 +137,7 @@ pub(crate) fn build(
         notes,
         items,
         items_carried,
-        wielded_item_id,
+        equipped,
         meters,
         world_meters,
         habit_ids,

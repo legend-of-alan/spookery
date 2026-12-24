@@ -1,0 +1,9 @@
+schema: cast
+id: aldric
+control_type: npc
+place: docks_shop
+name: Aldric
+examine: |
+  Aldric sweeps the shop and greets the dock hands.
+idle:
+  eligible: false

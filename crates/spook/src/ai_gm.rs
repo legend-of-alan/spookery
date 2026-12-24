@@ -18,11 +18,11 @@ pub async fn run(
     model: impl Model,
     out: impl Write + Send + 'static,
 ) -> Result<(), spookery_agent::Error> {
-    let (connection, hello) = ws::Connection::open(addr, "gm")
+    let (connection, login) = ws::Connection::open(addr, "gm")
         .await
         .map_err(|err| spookery_agent::Error::Connection(to_connection_error(err)))?;
-    let claim_token = match &hello.payload {
-        HostPayload::Hello { token, .. } => token.clone(),
+    let claim_token = match &login.payload {
+        HostPayload::Login { token, .. } => token.clone(),
         _ => String::new(),
     };
     let out = std::sync::Mutex::new(out);
@@ -37,7 +37,7 @@ pub async fn run(
             connection,
             last_seq: 0,
             awaited_reply_id: None,
-            unread_messages: VecDeque::from([hello]),
+            unread_messages: VecDeque::from([login]),
         }),
     };
     spookery_agent::run(model, gm_connection, report).await
@@ -58,7 +58,7 @@ struct ConnectionState {
     last_seq: u64,
     /// The id of the command sent last, until its reply is handed to the agent.
     awaited_reply_id: Option<String>,
-    /// The hello not yet handed to the agent, then the messages the claim by token caught up
+    /// The login not yet handed to the agent, then the messages the claim by token caught up
     /// on, its `status` reply last.
     unread_messages: VecDeque<HostMessage>,
 }

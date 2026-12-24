@@ -3,7 +3,7 @@ source: crates/client-ui/terminal/window.rs
 expression: "region_text(screen, Some(view), pick_rect)"
 ---
 ╭ Stats │ Carried │ Known ───────╮
-│Lamp oil: 1 (in hand)           │
+│Lamp oil: 1 (equipped)          │
 │                                │
 │                                │
 │                                │

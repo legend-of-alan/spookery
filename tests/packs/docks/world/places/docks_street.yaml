@@ -1,0 +1,5 @@
+schema: place
+id: docks_street
+name: Docks Street
+description: |
+  The street runs between the shop and the rooms. The street is quiet.

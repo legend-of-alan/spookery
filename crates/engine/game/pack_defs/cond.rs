@@ -36,7 +36,8 @@ pub enum Cond {
         value: Expr,
     },
     NoteExists(String),
-    Wielding {
+    /// The subject has gear `id` in its slot.
+    Equipped {
         subject: grammar::Actor,
         id: String,
     },
