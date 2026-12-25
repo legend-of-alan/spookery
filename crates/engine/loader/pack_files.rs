@@ -123,7 +123,7 @@ pub(crate) fn read_yaml_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Rea
 }
 
 /// Every file an author ships, in the shape `read_yaml_files` gives: the YAML files, any other file
-/// beside them, such as a place's scene, and `assets/`.
+/// beside them, such as an area's mesh, and `assets/`.
 pub(crate) fn read_all(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Reason> {
     let entry_paths = ["pack.yaml", "world", "cast", "rules", "story", "assets"];
     read_entries(root, &entry_paths, |_| true)

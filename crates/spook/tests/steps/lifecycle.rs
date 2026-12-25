@@ -233,18 +233,18 @@ fn wrens_look_does_not_show_rowan(world: &mut World) {
     );
 }
 
-#[then(expr = "Rowan's look and every place change Rowan saw last round name {string}")]
-fn rowans_look_and_last_round_place_changes_name(world: &mut World, name: String) {
+#[then(expr = "Rowan's look and every area change Rowan saw last round name {string}")]
+fn rowans_look_and_last_round_area_changes_name(world: &mut World, name: String) {
     let session = open(world.pack.as_ref().unwrap());
     let view = session.perceive(&build_presence(), "rowan").unwrap();
-    assert_eq!(view.place.name, name);
+    assert_eq!(view.area.name, name);
     let changes = world.rowan_last_round_changes.iter();
-    let place_changes: Vec<_> = (changes.into_iter())
-        .filter(|change| change.component_id == "place")
+    let area_changes: Vec<_> = (changes.into_iter())
+        .filter(|change| change.component_id == "area")
         .collect();
-    assert!(!place_changes.is_empty(), "Rowan saw no place change");
-    for place_change in place_changes {
-        assert_eq!(place_change.entry_name, name, "{place_change:?}");
+    assert!(!area_changes.is_empty(), "Rowan saw no area change");
+    for area_change in area_changes {
+        assert_eq!(area_change.entry_name, name, "{area_change:?}");
     }
 }
 
@@ -263,7 +263,7 @@ fn the_street_exit_shows(world: &mut World, rowan_ticks: u64, wren_ticks: u64) {
     let street_ticks = |viewer_id| {
         let view = session.perceive(&build_presence(), viewer_id).unwrap();
         let street =
-            (view.place.exits.iter()).find(|exit| exit.path_id == "docks_shop.docks_street");
+            (view.area.exits.iter()).find(|exit| exit.path_id == "docks_shop.docks_street");
         street.unwrap().ticks
     };
     assert_eq!(street_ticks("rowan"), rowan_ticks);

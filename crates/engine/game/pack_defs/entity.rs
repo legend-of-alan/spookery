@@ -1,4 +1,4 @@
-//! Any entity's id, as the journal spells it, and the id of an actor, of a place, of a story and
+//! Any entity's id, as the journal spells it, and the id of an actor, of an area, of a story and
 //! of a path.
 
 use std::borrow::Borrow;
@@ -7,12 +7,12 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 /// The entity a component is on, as the journal writes it: `world`,
-/// `{actor: id}`, `{place: id}`, `{path: id}` or `{story: id}`.
+/// `{actor: id}`, `{area: id}`, `{path: id}` or `{story: id}`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Id {
     Actor(ActorId),
-    Place(PlaceId),
+    Area(AreaId),
     Path(PathId),
     Story(StoryId),
     World,
@@ -24,7 +24,7 @@ pub(crate) const NOT_AN_ID_MESSAGE: &str = "is not an entity id";
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Actor,
-    Place,
+    Area,
     Path,
     Story,
     World,
@@ -34,7 +34,7 @@ impl Id {
     pub fn kind(&self) -> Kind {
         match self {
             Self::Actor(_) => Kind::Actor,
-            Self::Place(_) => Kind::Place,
+            Self::Area(_) => Kind::Area,
             Self::Path(_) => Kind::Path,
             Self::Story(_) => Kind::Story,
             Self::World => Kind::World,
@@ -46,7 +46,7 @@ impl Id {
         let (prefix, id) = text.split_once(':').unwrap_or(("", text));
         match (prefix, id) {
             (_, "") => None,
-            ("place", id) => Some(Self::Place(id.into())),
+            ("area", id) => Some(Self::Area(id.into())),
             ("path", id) => Some(Self::Path(id.into())),
             ("story", id) => Some(Self::Story(id.into())),
             ("", "world") => Some(Self::World),
@@ -55,13 +55,13 @@ impl Id {
     }
 }
 
-/// The entity as a rule's `of` names it: an actor id, `place:<id>`, `path:<id>`, `story:<id>`
+/// The entity as a rule's `of` names it: an actor id, `area:<id>`, `path:<id>`, `story:<id>`
 /// or `world`.
 impl fmt::Display for Id {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Actor(id) => write!(f, "{id}"),
-            Self::Place(id) => write!(f, "place:{id}"),
+            Self::Area(id) => write!(f, "area:{id}"),
             Self::Path(id) => write!(f, "path:{id}"),
             Self::Story(id) => write!(f, "story:{id}"),
             Self::World => write!(f, "world"),
@@ -128,8 +128,8 @@ string_id! {
 }
 
 string_id! {
-    /// A place's id, as the pack's places key them.
-    PlaceId
+    /// An area's id, as the pack's areas key them.
+    AreaId
 }
 
 string_id! {
@@ -138,7 +138,7 @@ string_id! {
 }
 
 string_id! {
-    /// A path's id: the first place its `world/map.yaml` line names, a dot, and the word a player
+    /// A path's id: the first area its `world/map.yaml` line names, a dot, and the word a player
     /// types there, such as `docks_shop.stairs`.
     PathId
 }

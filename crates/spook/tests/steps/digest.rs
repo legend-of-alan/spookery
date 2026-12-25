@@ -11,19 +11,19 @@ use super::host;
 
 const METERS: &str = "\
 meter rowan assassination_debt 2 6
-meter place:docks_shop comfort 2 3
+meter area:docks_shop comfort 2 3
 meter mira shop_day 1 1
 ";
 
 /// `shop_day` sorts last, so its meter line ends every host printout.
 const PRINTOUT_END: &str = "meter mira shop_day ";
 
-const DOOR_NOTE: &str = "effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"place\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}";
+const DOOR_NOTE: &str = "effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"area\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}";
 
 const HOST: &str = "\
-effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"place\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}
+effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"area\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}
 meter rowan assassination_debt 2 6
-meter place:docks_shop comfort 2 3
+meter area:docks_shop comfort 2 3
 meter mira shop_day 1 1
 ";
 
@@ -56,7 +56,7 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
     assert_eq!(
         now.reader()
-            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
+            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(4u32)
@@ -310,7 +310,7 @@ async fn the_player_view_lists_the_door_message(world: &mut World) {
             {
                 "id": "note_mira_door",
                 "to": ["rowan"],
-                "place": "docks_shop",
+                "area": "docks_shop",
                 "text": "Back at dusk. Oil on the shelf."
             }
         ])
@@ -337,7 +337,7 @@ fn the_shop_lists_the_oil(world: &mut World) {
     let pack = host::find_pack(world);
     let opened = spookery_engine::peek(pack).unwrap();
     let shop = opened.perceive(&Presence::default(), "rowan").unwrap();
-    assert_eq!(shop.place.place_id, "docks_shop");
+    assert_eq!(shop.area.area_id, "docks_shop");
     assert_eq!(
         shop.items,
         vec![ItemStack {
@@ -347,6 +347,6 @@ fn the_shop_lists_the_oil(world: &mut World) {
         }]
     );
     let rooms = opened.perceive(&Presence::default(), "mira").unwrap();
-    assert_eq!(rooms.place.place_id, "mira_rooms");
+    assert_eq!(rooms.area.area_id, "mira_rooms");
     assert!(rooms.items.iter().all(|item| item.id != "lamp_oil"));
 }

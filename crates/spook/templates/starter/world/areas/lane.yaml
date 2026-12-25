@@ -1,6 +1,6 @@
-schema: place
+schema: area
 id: lane
 name: Lane
-scene: lane.glb
+mesh: lane.glb
 description: |
   The lane leaves the yard. The lane is open.

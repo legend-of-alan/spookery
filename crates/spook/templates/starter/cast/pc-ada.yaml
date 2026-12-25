@@ -1,7 +1,7 @@
 schema: cast
 id: ada
 control_type: pc
-place: yard
+area: yard
 name: Ada
 examine_text: |
   Ada starts in the yard.

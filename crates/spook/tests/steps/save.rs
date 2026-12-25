@@ -41,14 +41,14 @@ fn world_time_is(world: &mut World, world_time_ticks: u64) {
     );
 }
 
-#[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
-#[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<place>\S+|"[^"]+")$"#)]
-fn is_in(world: &mut World, actor: String, place: String) {
+#[given(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<area>\S+|"[^"]+")$"#)]
+#[then(regex = r#"^(?P<actor>\S+) is (?:in|at) (?P<area>\S+|"[^"]+")$"#)]
+fn is_in(world: &mut World, actor: String, area: String) {
     let pack = host::find_pack(world);
     let (defs, now) = (support::load_defs(pack), replay_world(pack));
-    let [actor_id, place_id] =
-        [&actor, &place].map(|text| support::resolve_id(&defs, text.trim_matches('"')));
-    assert_eq!(read_position_text(&now, &actor_id), place_id);
+    let [actor_id, area_id] =
+        [&actor, &area].map(|text| support::resolve_id(&defs, text.trim_matches('"')));
+    assert_eq!(read_position_text(&now, &actor_id), area_id);
 }
 
 #[then(regex = r"^(?P<actor>\S+) (?P<has>has|does not have) flag (?P<flag>\S+)$")]

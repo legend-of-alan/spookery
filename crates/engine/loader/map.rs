@@ -1,4 +1,4 @@
-//! `world/map.yaml`: every path between places, and the index of each place's exits.
+//! `world/map.yaml`: every path between areas, and the index of each area's exits.
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,7 @@ use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
-use crate::game::pack_defs::entity::{PathId, PlaceId};
+use crate::game::pack_defs::entity::{AreaId, PathId};
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::TargetKind;
 use crate::loader::lint::mentions;
@@ -36,9 +36,9 @@ fn compile(index: usize, entry: &PathYaml) -> Result<pack_defs::path::Def, Vec<D
         vec![Diagnostic::schema_error(FILE, message, hint)
             .at_key_path(format!("paths[{index}]{field}"))]
     };
-    let Some((end_place_ids, bidirectional)) = split_ends(&entry.path) else {
+    let Some((end_area_ids, bidirectional)) = split_ends(&entry.path) else {
         let message = format!(
-            "path '{}' needs two place ids joined by -> or <->",
+            "path '{}' needs two area ids joined by -> or <->",
             entry.path
         );
         return Err(refuse(
@@ -48,7 +48,7 @@ fn compile(index: usize, entry: &PathYaml) -> Result<pack_defs::path::Def, Vec<D
         ));
     };
     let id = match entry.id.as_deref() {
-        None => PathId::from(format!("{}.{}", end_place_ids[0], end_place_ids[1])),
+        None => PathId::from(format!("{}.{}", end_area_ids[0], end_area_ids[1])),
         Some(id) if !id.is_empty() && !id.contains('.') => PathId::from(id),
         Some(id) => {
             let message = format!("path id '{id}' is not one word");
@@ -83,7 +83,7 @@ fn compile(index: usize, entry: &PathYaml) -> Result<pack_defs::path::Def, Vec<D
         flag_ids: entry.flag_ids.clone(),
         meter_bases: entry.meter_bases.clone(),
         name: entry.name.clone(),
-        end_place_ids,
+        end_area_ids,
         bidirectional,
         cost,
         if_,
@@ -107,18 +107,21 @@ fn compile(index: usize, entry: &PathYaml) -> Result<pack_defs::path::Def, Vec<D
     Ok(path_def)
 }
 
-/// `a -> b` or `a <-> b` as its two place ids and whether it goes both ways, or `None` for
+/// `a -> b` or `a <-> b` as its two area ids and whether it goes both ways, or `None` for
 /// any other line.
-fn split_ends(line: &str) -> Option<([PlaceId; 2], bool)> {
+fn split_ends(line: &str) -> Option<([AreaId; 2], bool)> {
     let (bidirectional, (first, second)) = match line.split_once("<->") {
         Some(ends) => (true, ends),
         None => (false, line.split_once("->")?),
     };
-    let place = |end: &str| {
+    let parse_area_id = |end: &str| {
         let end = end.trim();
-        (!end.is_empty() && !end.contains(char::is_whitespace)).then(|| PlaceId::from(end))
+        (!end.is_empty() && !end.contains(char::is_whitespace)).then(|| AreaId::from(end))
     };
-    Some(([place(first)?, place(second)?], bidirectional))
+    Some((
+        [parse_area_id(first)?, parse_area_id(second)?],
+        bidirectional,
+    ))
 }
 
 impl pack_defs::path::Def {
@@ -135,11 +138,11 @@ impl pack_defs::path::Def {
 }
 
 impl pack_defs::path::Paths {
-    /// Index each path's id and each place's exits from `path_defs`, in file order: a path goes
-    /// under its first place, and under its second too when it goes both ways. Two paths with one
+    /// Index each path's id and each area's exits from `path_defs`, in file order: a path goes
+    /// under its first area, and under its second too when it goes both ways. Two paths with one
     /// id are refused.
     pub(super) fn new(path_defs: Vec<pack_defs::path::Def>) -> Result<Self, Vec<Diagnostic>> {
-        let mut exit_def_indexes_by_place_id: BTreeMap<PlaceId, Vec<usize>> = BTreeMap::new();
+        let mut exit_def_indexes_by_area_id: BTreeMap<AreaId, Vec<usize>> = BTreeMap::new();
         let mut def_index_by_path_id = BTreeMap::new();
         let mut diagnostics = Diagnostics::default();
         for (index, path_def) in path_defs.iter().enumerate() {
@@ -155,9 +158,9 @@ impl pack_defs::path::Paths {
                 diagnostics
                     .push(Diagnostic::schema_error(FILE, &message, hint).at_key_path(key_path));
             }
-            let ends = path_def.end_place_ids.iter();
-            for from_place_id in ends.take(if path_def.bidirectional { 2 } else { 1 }) {
-                (exit_def_indexes_by_place_id.entry(from_place_id.clone()))
+            let ends = path_def.end_area_ids.iter();
+            for from_area_id in ends.take(if path_def.bidirectional { 2 } else { 1 }) {
+                (exit_def_indexes_by_area_id.entry(from_area_id.clone()))
                     .or_default()
                     .push(index);
             }
@@ -165,7 +168,7 @@ impl pack_defs::path::Paths {
         diagnostics.into_result(())?;
         Ok(Self {
             path_defs,
-            exit_def_indexes_by_place_id,
+            exit_def_indexes_by_area_id,
             def_index_by_path_id,
         })
     }

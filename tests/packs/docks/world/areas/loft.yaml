@@ -1,8 +1,8 @@
-schema: place
+schema: area
 id: loft
 items:
   latch: 1
 name: Loft
-scene: placeholder.glb
+mesh: placeholder.glb
 description: |
   A ladder leads to a dry loft above the yard.

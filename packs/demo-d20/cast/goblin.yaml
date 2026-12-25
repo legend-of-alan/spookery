@@ -1,7 +1,7 @@
 schema: cast
 id: goblin
 control_type: npc
-place: loft
+area: loft
 items:
   nail: 1
 name: Goblin
@@ -21,7 +21,7 @@ rules:
     if:
       - at:
           subject: corin
-          place: loft
+          area: loft
       - meter:
           of: goblin
           id: nerve

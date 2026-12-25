@@ -14,7 +14,7 @@ use crate::workload::{Mode, Shape, Workload};
 /// The NPCs that queue `wait`, in turn. Bram is not one, so his walk is his only intent.
 const WAITERS: [&str; 3] = ["aldric", "briar", "mira"];
 
-/// Who strikes whom, in turn. Each pair shares a place.
+/// Who strikes whom, in turn. Each pair shares an area.
 const STRIKES: [(&str, &str); 4] = [
     ("rowan", "aldric"),
     ("aldric", "rowan"),
@@ -120,7 +120,7 @@ fn check_output(
     }
     if workload.shape == Shape::Cascade && round_number > 1 {
         let is_changed = |flag_id: &str| {
-            let key = format!("place_flag docks_street {flag_id}");
+            let key = format!("area_flag docks_street {flag_id}");
             output.changed_keys.contains(&key)
         };
         if !["a", "b", "c"].into_iter().all(is_changed) {

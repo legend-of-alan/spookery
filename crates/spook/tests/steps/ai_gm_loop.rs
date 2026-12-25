@@ -38,7 +38,7 @@ async fn a_docks_session_with_npcs_in_the_shop(world: &mut World) {
 #[given(
     expr = "a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world"
 )]
-async fn a_docks_session_with_mira_and_place_and_world_meters(world: &mut World) {
+async fn a_docks_session_with_mira_and_area_and_world_meters(world: &mut World) {
     start_docks_session_with_mira(world, write_shop_and_world_meters).await;
 }
 
@@ -58,17 +58,17 @@ async fn a_docks_session_with_mira_and_shop_and_loft_gm_notes(
     loft_notes_chars: usize,
 ) {
     start_docks_session_with_mira(world, |pack| {
-        add_place_gm_notes(pack, "docks_shop", &shop_notes);
-        add_place_gm_notes(pack, "loft", &"n".repeat(loft_notes_chars));
+        add_area_gm_notes(pack, "docks_shop", &shop_notes);
+        add_area_gm_notes(pack, "loft", &"n".repeat(loft_notes_chars));
         crate::support::match_save_to_pack(pack);
     })
     .await;
 }
 
-/// Gives the place `place_id` the `gm_notes` `notes`.
-fn add_place_gm_notes(pack: &Path, place_id: &str, notes: &str) {
-    let place_path = pack.join(format!("world/places/{place_id}.yaml"));
-    support::append(&place_path, &format!("gm_notes: {notes}\n"));
+/// Gives the area `area_id` the `gm_notes` `notes`.
+fn add_area_gm_notes(pack: &Path, area_id: &str, notes: &str) {
+    let area_path = pack.join(format!("world/areas/{area_id}.yaml"));
+    support::append(&area_path, &format!("gm_notes: {notes}\n"));
 }
 
 /// Shows the shop's `comfort` at 2 and a world meter `omen` at 1, and gives the shop `damp` and
@@ -85,7 +85,7 @@ fn write_shop_and_world_meters(pack: &Path) {
     .concat();
     let world_meters = format!("schema: meters\nmeters:\n{world_meters_yaml}");
     fs::write(pack.join("world/meters.yaml"), world_meters).unwrap();
-    let shop_path = pack.join("world/places/docks_shop.yaml");
+    let shop_path = pack.join("world/areas/docks_shop.yaml");
     let shop_yaml = fs::read_to_string(&shop_path).unwrap();
     let max_line = "    max: 3\n";
     assert!(shop_yaml.contains(max_line), "{shop_yaml}");
@@ -107,12 +107,12 @@ async fn start_docks_session_with_mira(world: &mut World, edit_pack: impl FnOnce
     let ecs_world = replay_world(&pack);
     for npc in ["mira", "aldric"] {
         let npc = entity::Id::Actor(npc.into());
-        let place = ecs_world
+        let area_id = ecs_world
             .reader()
             .get::<component::Position>(&npc)
-            .place_id();
+            .area_id();
         assert_eq!(
-            place.map(|place| place.as_str()),
+            area_id.map(|area_id| area_id.as_str()),
             Some("docks_shop"),
             "{npc}"
         );
@@ -154,7 +154,7 @@ fn a_model_that_perceives_first(world: &mut World) {
         .push(&[("perceive", r#"{"scope":{"actor":"mira"}}"#)]);
     world.model.push(&[(
         "say",
-        r#"{"to":{"place":"docks_shop"},"text":"hello","as":"mira"}"#,
+        r#"{"to":{"area":"docks_shop"},"text":"hello","as":"mira"}"#,
     )]);
     world.model.push(&[END_TURN]);
 }
@@ -171,7 +171,7 @@ fn a_model_that_perceives_mira_and_rowan(world: &mut World) {
 #[given(expr = "a scripted model that perceives the shop and the world, then ends the turn")]
 fn a_model_that_perceives_the_shop_and_the_world(world: &mut World) {
     world.model.push(&[
-        ("perceive", r#"{"scope":{"place":"docks_shop"}}"#),
+        ("perceive", r#"{"scope":{"area":"docks_shop"}}"#),
         ("perceive", r#"{"scope":"world"}"#),
     ]);
     world.model.push(&[END_TURN]);
@@ -180,11 +180,11 @@ fn a_model_that_perceives_the_shop_and_the_world(world: &mut World) {
 #[given(
     expr = "a scripted model that perceives the shop, the street, the loft and as Mira, then ends the turn"
 )]
-fn a_model_that_perceives_three_places_and_mira(world: &mut World) {
+fn a_model_that_perceives_three_areas_and_mira(world: &mut World) {
     world.model.push(&[
-        ("perceive", r#"{"scope":{"place":"docks_shop"}}"#),
-        ("perceive", r#"{"scope":{"place":"docks_street"}}"#),
-        ("perceive", r#"{"scope":{"place":"loft"}}"#),
+        ("perceive", r#"{"scope":{"area":"docks_shop"}}"#),
+        ("perceive", r#"{"scope":{"area":"docks_street"}}"#),
+        ("perceive", r#"{"scope":{"area":"loft"}}"#),
         ("perceive", r#"{"scope":{"actor":"mira"}}"#),
     ]);
     world.model.push(&[END_TURN]);
@@ -420,7 +420,7 @@ pub(super) fn find_perceive_result(world: &World, is_wanted: impl Fn(&Value) -> 
 
 /// The shop's prose and the prose of each actor in it, and none for Bram in the street.
 pub(super) fn assert_shop_prose(result: &Value) {
-    let shop = result["place_body"].as_str().unwrap_or_default();
+    let shop = result["area_body"].as_str().unwrap_or_default();
     assert!(shop.starts_with("The shop faces the water."), "{result}");
     for (id, prose) in [
         ("aldric", "Aldric sweeps the shop"),
@@ -435,7 +435,7 @@ pub(super) fn assert_shop_prose(result: &Value) {
 
 /// The note is the one whose text is `text`, left to the ids `to_ids` lists, joined by `, `.
 #[then(
-    expr = "the perceive as Mira holds the cast's prose and Mira's note {string} to {string}, with no place"
+    expr = "the perceive as Mira holds the cast's prose and Mira's note {string} to {string}, with no area"
 )]
 fn miras_perceive_holds_her_note(world: &mut World, text: String, to_ids: String) {
     let result = read_perceive_result(world, "mira");
@@ -447,7 +447,7 @@ fn miras_perceive_holds_her_note(world: &mut World, text: String, to_ids: String
         .find(|note| note["text"] == text.as_str())
         .unwrap_or_else(|| panic!("{result}"));
     assert_eq!(host::join_ids(&note["to"]), to_ids, "{note}");
-    assert!(note.get("place").is_none(), "{note}");
+    assert!(note.get("area").is_none(), "{note}");
 }
 
 #[then(expr = "the perceive as Rowan holds the cast's prose but no notes")]

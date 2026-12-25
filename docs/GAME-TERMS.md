@@ -10,8 +10,8 @@ Game terms for players and pack authors. Code and docs use these words in this s
 | **Claim** | A hold on a role. A player claims one player character, and the GM claims the GM role. |
 | **`spook`** | The program that loads a pack. It is the only thing that writes the pack's state. |
 | **Engine** | The code that decides what is legal, rolls attempts and decides what each player and the GM see. |
-| **Path** | A way from one place to another, one-way or both, in `world/map.yaml`. It is an entity, `path:<id>`, whose id is its `id`, or else its two place ids joined by a dot, and a door is a path's `open` flag. |
-| **Exit** | A path as seen from a place it leaves. It reads as its path's `name`, or else as the name of the place it goes to. |
+| **Path** | A way from one area to another, one-way or both, in `world/map.yaml`. It is an entity, `path:<id>`, whose id is its `id`, or else its two area ids joined by a dot, and a door is a path's `open` flag. |
+| **Exit** | A path as seen from an area it leaves. It reads as its path's `name`, or else as the name of the area it goes to. |
 | **Tick** | The only unit of game time. The engine counts world time in ticks. A pack names its own cycles, such as a day or a tide, in `world/world.yaml`. Talking takes no ticks. Moving and acting do. Players and the GM see plain ticks. |
 | **Speech** | One spoken line on the session tape. The command that writes it is `say`. Talking takes no ticks. |
 | **Round** | One batch of work, in which queued intents are settled together and the results are journaled. A round writes some ticks, but it is not a unit of time. |

@@ -1,10 +1,10 @@
-//! Lints on start fields: the places, items, flags, meter bases and notes entities start with.
+//! Lints on start fields: the areas, items, flags, meter bases and notes entities start with.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{self, PlaceId};
+use crate::game::pack_defs::entity::{self, AreaId};
 use crate::game::pack_defs::grammar::Object;
 use crate::game::pack_defs::rule::TargetKind;
 use crate::game::pack_defs::start;
@@ -15,7 +15,7 @@ use crate::loader::{map, world};
 use crate::rules::meter;
 
 /// The refusals of every start field in `entity_defs` and `world_def`, with `items` the pack's
-/// items. `files_by_entity_id` holds each actor's, place's and story's file, and
+/// items. `files_by_entity_id` holds each actor's, area's and story's file, and
 /// `note_indexes_by_id` each note's index in `world/world.yaml`.
 pub(in crate::loader) fn run(
     entity_defs: &EntityDefs,
@@ -27,12 +27,12 @@ pub(in crate::loader) fn run(
     let mut diagnostics = Vec::new();
     let EntityDefs {
         cast,
-        places,
+        areas,
         paths,
         stories,
         ..
     } = entity_defs;
-    let all_start_values = start::list_values(cast, places, paths, stories, world_def);
+    let all_start_values = start::list_values(cast, areas, paths, stories, world_def);
     for start_values in all_start_values {
         let (file, key_prefix) = match &start_values.entity_id {
             entity::Id::World => (world::FILE, String::new()),
@@ -43,9 +43,9 @@ pub(in crate::loader) fn run(
             entity_id => (files_by_entity_id[entity_id].as_str(), String::new()),
         };
         let pack_entry = PackEntry { file, key_prefix };
-        diagnostics.extend(find_unknown_place(
+        diagnostics.extend(find_unknown_area(
             entity_defs,
-            start_values.place_id,
+            start_values.area_id,
             &pack_entry,
         ));
         diagnostics.extend(find_bad_items(items, &start_values, &pack_entry));
@@ -62,8 +62,8 @@ pub(in crate::loader) fn run(
             key_prefix: format!("notes[{}].", note_indexes_by_id[id]),
         };
         diagnostics.extend(find_unknown_to_ids(entity_defs, note, &pack_entry));
-        let place_id = note.place_id.as_ref();
-        diagnostics.extend(find_unknown_place(entity_defs, place_id, &pack_entry));
+        let area_id = note.area_id.as_ref();
+        diagnostics.extend(find_unknown_area(entity_defs, area_id, &pack_entry));
     }
     diagnostics
 }
@@ -85,15 +85,15 @@ impl PackEntry<'_> {
     }
 }
 
-/// A `place` that is not a place.
-fn find_unknown_place(
+/// An `area` that is not an area.
+fn find_unknown_area(
     entity_defs: &EntityDefs,
-    place_id: Option<&PlaceId>,
+    area_id: Option<&AreaId>,
     pack_entry: &PackEntry,
 ) -> Option<Diagnostic> {
-    let place_id = place_id.filter(|id| !entity_defs.places.contains_key(*id))?;
-    let message = format!("place names '{place_id}', which is not a place");
-    Some(pack_entry.refuse("place", message, "name a place from world/places"))
+    let area_id = area_id.filter(|id| !entity_defs.areas.contains_key(*id))?;
+    let message = format!("area names '{area_id}', which is not an area");
+    Some(pack_entry.refuse("area", message, "name an area from world/areas"))
 }
 
 /// Items that do not exist or have count 0.

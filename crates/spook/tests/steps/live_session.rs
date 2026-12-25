@@ -18,9 +18,9 @@ async fn the_player_waits(world: &mut World) {
 }
 
 #[when(expr = "the player travels to {string}")]
-async fn the_player_travels_to(world: &mut World, place: String) {
+async fn the_player_travels_to(world: &mut World, area: String) {
     let (offset, text_since_offset) =
-        host::send_player_line(world, &format!("travel {place}"), "\"kind\":").await;
+        host::send_player_line(world, &format!("travel {area}"), "\"kind\":").await;
     world.player_text_offset = offset;
     world.player_text_since_offset = text_since_offset;
 }

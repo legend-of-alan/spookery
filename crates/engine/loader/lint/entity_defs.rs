@@ -8,7 +8,7 @@ use crate::game::ecs::Component as _;
 use crate::game::entity::component::{Flag, Item, Meter};
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
-use crate::game::pack_defs::entity::{self, ActorId, PlaceId, StoryId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId, StoryId};
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{EffectTemplate, Rule, Scope, TargetKind};
 use crate::loader::map;
@@ -150,18 +150,18 @@ fn resolve_fixed_self_id(rule: &Rule) -> Option<&str> {
     }
 }
 
-/// The meters each entity carries, and the cast, places, exits and stories an `of` may name.
+/// The meters each entity carries, and the cast, areas, exits and stories an `of` may name.
 pub(in crate::loader) struct EntityDefs<'d> {
     pub meters: &'d BTreeMap<String, pack_defs::meter::Def>,
     pub world_meters: &'d BTreeMap<String, pack_defs::meter::Def>,
     pub cast: &'d BTreeMap<ActorId, pack_defs::cast::Def>,
-    pub places: &'d BTreeMap<PlaceId, pack_defs::place::Def>,
+    pub areas: &'d BTreeMap<AreaId, pack_defs::area::Def>,
     pub paths: &'d pack_defs::path::Paths,
     pub stories: &'d BTreeMap<StoryId, pack_defs::story::Def>,
 }
 
 impl EntityDefs<'_> {
-    /// The one entity `of` names whatever the round: `world`, a place, a path, a story, a cast id,
+    /// The one entity `of` names whatever the round: `world`, an area, a path, a story, a cast id,
     /// or `self` on a cast member's own habit. `None` when only play time knows it.
     fn find_fixed_entity_id(
         &self,
@@ -170,7 +170,7 @@ impl EntityDefs<'_> {
     ) -> Option<entity::Id> {
         match of {
             pack_defs::grammar::Object::World => Some(entity::Id::World),
-            pack_defs::grammar::Object::Place(id) => Some(entity::Id::Place(id.clone())),
+            pack_defs::grammar::Object::Area(id) => Some(entity::Id::Area(id.clone())),
             pack_defs::grammar::Object::Story(id) => Some(entity::Id::Story(id.clone())),
             pack_defs::grammar::Object::Path(id) => Some(entity::Id::Path(id.clone())),
             pack_defs::grammar::Object::Actor(pack_defs::grammar::Actor::Id(id))
@@ -260,7 +260,7 @@ impl EntityDefs<'_> {
         }
     }
 
-    /// The id `of` gives when no place, path, story or cast member has it.
+    /// The id `of` gives when no area, path, story or cast member has it.
     fn find_unknown_object_id(&self, of: &pack_defs::grammar::Object) -> Option<String> {
         match of {
             pack_defs::grammar::Object::Actor(
@@ -268,8 +268,8 @@ impl EntityDefs<'_> {
             )
             | pack_defs::grammar::Object::Here
             | pack_defs::grammar::Object::World => None,
-            pack_defs::grammar::Object::Place(id) if self.places.contains_key(id) => None,
-            pack_defs::grammar::Object::Place(id) => Some(format!("place:{id}")),
+            pack_defs::grammar::Object::Area(id) if self.areas.contains_key(id) => None,
+            pack_defs::grammar::Object::Area(id) => Some(format!("area:{id}")),
             pack_defs::grammar::Object::Story(id) if self.stories.contains_key(id) => None,
             pack_defs::grammar::Object::Story(id) => Some(format!("story:{id}")),
             pack_defs::grammar::Object::Path(id) if self.paths.get(id).is_some() => None,
@@ -310,7 +310,7 @@ impl EntityDefs<'_> {
                 if let Some(id) = self.find_unknown_object_id(of) {
                     diagnostics.push(refuse(
                         format!("expression names '{id}', which is not an entity"),
-                        "use self, target, here, world, place:<id>, story:<id>, or a cast id",
+                        "use self, target, here, world, area:<id>, story:<id>, or a cast id",
                     ));
                 } else if let Some(reason) =
                     self.find_meter_not_carried_reason(fixed_self_id, of, meter_id)

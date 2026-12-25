@@ -1,7 +1,7 @@
 schema: cast
 id: harbormouse
 control_type: pc
-place: gate_yard
+area: gate_yard
 items:
   tonic: 1
 meter_bases:

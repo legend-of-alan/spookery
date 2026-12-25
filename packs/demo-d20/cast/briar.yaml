@@ -1,7 +1,7 @@
 schema: cast
 id: briar
 control_type: npc
-place: yard
+area: yard
 flags:
   - warden
 meter_bases:
@@ -24,7 +24,7 @@ rules:
           id: note_gate_watch
           to:
             - corin
-          place: yard
+          area: yard
           text: The yard stays watched.
   - id: strike
     when:

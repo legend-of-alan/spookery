@@ -6,7 +6,7 @@ use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use crate::game::pack_defs::entity::{ActorId, PlaceId};
+use crate::game::pack_defs::entity::{ActorId, AreaId};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,9 +59,9 @@ pub(super) struct WhenMapYaml {
 #[serde(deny_unknown_fields)]
 pub(super) struct ChangeYaml {
     #[serde(rename = "arrive")]
-    pub arrive_place_id: Option<String>,
+    pub arrive_area_id: Option<String>,
     #[serde(rename = "leave")]
-    pub leave_place_id: Option<String>,
+    pub leave_area_id: Option<String>,
     pub subject: Option<String>,
     #[serde(rename = "meter")]
     pub meter_id: Option<String>,
@@ -175,8 +175,8 @@ pub(in crate::loader) struct FlagCondYaml {
 #[serde(deny_unknown_fields)]
 pub(in crate::loader) struct AtYaml {
     pub(super) subject: Spanned<String>,
-    #[serde(rename = "place")]
-    pub(super) place_id: String,
+    #[serde(rename = "area")]
+    pub(super) area_id: String,
 }
 
 #[derive(Deserialize)]
@@ -298,8 +298,8 @@ pub(in crate::loader) struct NoteYaml {
     pub id: String,
     #[serde(rename = "to", default)]
     pub to_ids: Vec<ActorId>,
-    #[serde(rename = "place")]
-    pub place_id: Option<PlaceId>,
+    #[serde(rename = "area")]
+    pub area_id: Option<AreaId>,
     pub text: String,
 }
 

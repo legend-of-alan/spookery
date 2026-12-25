@@ -28,15 +28,15 @@ fn the_pack_file_gains_a_byte(world: &mut World, file: String) {
     world.now_bytes = fs::read(pack.join("state/save.yaml")).unwrap();
 }
 
-/// Swaps in a scene that is one byte longer, its length in its header.
-#[when(expr = "a place's scene is swapped for another")]
-fn a_places_scene_is_swapped(world: &mut World) {
-    let scene_path = host::find_pack(world).join("world/places/docks_shop.glb");
-    let mut scene = fs::read(&scene_path).unwrap();
-    scene.push(0);
-    let scene_bytes = u32::try_from(scene.len()).unwrap();
-    scene[8..12].copy_from_slice(&scene_bytes.to_le_bytes());
-    fs::write(scene_path, scene).unwrap();
+/// Swaps in a mesh that is one byte longer, its length in its header.
+#[when(expr = "an area's mesh is swapped for another")]
+fn an_areas_mesh_is_swapped(world: &mut World) {
+    let mesh_path = host::find_pack(world).join("world/areas/docks_shop.glb");
+    let mut mesh = fs::read(&mesh_path).unwrap();
+    mesh.push(0);
+    let mesh_bytes = u32::try_from(mesh.len()).unwrap();
+    mesh[8..12].copy_from_slice(&mesh_bytes.to_le_bytes());
+    fs::write(mesh_path, mesh).unwrap();
 }
 
 /// Appends one newline to the file at `file_path`.
@@ -177,7 +177,7 @@ fn state_rev_is_2(world: &mut World) {
     assert_eq!(read_position_text(&now, "rowan"), "docks_shop");
     assert_eq!(
         now.reader()
-            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
+            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(4u32)
@@ -242,7 +242,7 @@ fn the_save_lists_no_meters_on(world: &mut World, entity_text: String) {
 #[then(expr = "the shop has {int} lamp oil")]
 fn the_shop_has_lamp_oil(world: &mut World, count: u32) {
     let now = replay_world(host::find_pack(world));
-    let shop = entity::Id::Place("docks_shop".into());
+    let shop = entity::Id::Area("docks_shop".into());
     let stock = now.reader().get::<component::Item>(&shop);
     assert_eq!(stock.get("lamp_oil").copied(), Some(count));
 }
@@ -295,9 +295,9 @@ fn the_pack_drops_a_path(world: &mut World) {
 
 #[when(expr = "the pack adds a store room with no path, a chock and a draught meter")]
 fn the_pack_adds_a_store_room(world: &mut World) {
-    let path = host::find_pack(world).join("world/places/store_room.yaml");
+    let path = host::find_pack(world).join("world/areas/store_room.yaml");
     let meters = "meters:\n  - id: draught\n    base: 2\n    min: 0\n    base_cap: 3\n    max: 3\n";
-    let head = "schema: place\nid: store_room\nitems:\n  chock: 2\nname: Store Room\nscene: placeholder.glb\n";
+    let head = "schema: area\nid: store_room\nitems:\n  chock: 2\nname: Store Room\nmesh: placeholder.glb\n";
     fs::write(path, format!("{head}{meters}description: Crates.\n")).unwrap();
 }
 
@@ -306,7 +306,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
     let pack = host::find_pack(world);
     let body = "schema: modifiers\nmodifiers:\n  - id: fatigue\n    meter: vigor\n";
     fs::write(pack.join("rules/modifiers.yaml"), body).unwrap();
-    let porter = "schema: cast\nid: porter\ncontrol_type: npc\nplace: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine_text: The porter slumps against a crate.\n";
+    let porter = "schema: cast\nid: porter\ncontrol_type: npc\narea: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine_text: The porter slumps against a crate.\n";
     add_actor(pack, "porter", porter);
     let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
@@ -332,49 +332,49 @@ fn the_pack_drops_the_porter(world: &mut World) {
 }
 
 #[when(expr = "harbormouse walks to {word}")]
-fn harbormouse_walks_to(world: &mut World, place_id: String) {
+fn harbormouse_walks_to(world: &mut World, area_id: String) {
     let mut session = super::save::open(host::find_pack(world));
     let harbormouse = "harbormouse".into();
     let presence = Presence {
         players: 1,
         actors_present: vec!["harbormouse".into()],
     };
-    let queued = session.queue_player_verb(&presence, &harbormouse, "travel", Some(&place_id));
+    let queued = session.queue_player_verb(&presence, &harbormouse, "travel", Some(&area_id));
     queued.unwrap_or_else(|refusal| panic!("{refusal:?}"));
     for _ in 0..10 {
         session.commit_round(&presence).unwrap();
-        if read_position_text(session.world(), "harbormouse") == place_id {
+        if read_position_text(session.world(), "harbormouse") == area_id {
             return;
         }
     }
-    panic!("harbormouse did not reach {place_id}");
+    panic!("harbormouse did not reach {area_id}");
 }
 
-#[when(expr = "the pack drops the place {word} and its paths")]
-fn the_pack_drops_a_place(world: &mut World, place_id: String) {
+#[when(expr = "the pack drops the area {word} and its paths")]
+fn the_pack_drops_an_area(world: &mut World, area_id: String) {
     let pack = host::find_pack(world);
-    fs::remove_file(pack.join(format!("world/places/{place_id}.yaml"))).unwrap();
+    fs::remove_file(pack.join(format!("world/areas/{area_id}.yaml"))).unwrap();
     let map_path = pack.join("world/map.yaml");
     let map = fs::read_to_string(&map_path).unwrap();
     let is_kept =
-        |line: &&str| !(line.starts_with("  - path: ") && line.ends_with(&format!(" {place_id}")));
+        |line: &&str| !(line.starts_with("  - path: ") && line.ends_with(&format!(" {area_id}")));
     let kept: Vec<&str> = map.lines().filter(is_kept).collect();
     fs::write(&map_path, format!("{}\n", kept.join("\n"))).unwrap();
     world.pack_files_before = support::read_files(pack);
 }
 
 #[then(expr = "harbormouse's map and help answer, and the map leaves out {word}")]
-fn harbormouses_map_and_help_answer(world: &mut World, place_id: String) {
+fn harbormouses_map_and_help_answer(world: &mut World, area_id: String) {
     let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     let harbormouse = "harbormouse".into();
     let entity_id = entity::Id::Actor(Clone::clone(&harbormouse));
     let visits = (session.world().reader()).get::<component::Visit>(&entity_id);
-    let has_visit = visits.iter().any(|(visited_id, _)| visited_id == place_id);
-    assert!(has_visit, "harbormouse never visited {place_id}");
+    let has_visit = visits.iter().any(|(visited_id, _)| visited_id == area_id);
+    assert!(has_visit, "harbormouse never visited {area_id}");
     let map = session.build_map(&harbormouse).expect("the map answers");
-    let place_ids: Vec<&str> = map.iter().map(|place| place.place_id.as_str()).collect();
-    assert!(place_ids.contains(&"gate_yard"), "{place_ids:?}");
-    assert!(!place_ids.contains(&place_id.as_str()), "{place_ids:?}");
+    let area_ids: Vec<&str> = map.iter().map(|area| area.area_id.as_str()).collect();
+    assert!(area_ids.contains(&"gate_yard"), "{area_ids:?}");
+    assert!(!area_ids.contains(&area_id.as_str()), "{area_ids:?}");
     let help = session.build_help(&Presence::default(), &harbormouse);
     help.expect("help answers");
 }

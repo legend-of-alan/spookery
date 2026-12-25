@@ -13,38 +13,38 @@ Feature: The AI GM plays a turn as a loop
     Given a docks session with a claimed PC and the NPC Mira in the shop
     And a scripted model that perceives as Mira and as Rowan, then ends the turn
     When the player says "evening" to the AI GM
-    Then the perceive as Mira holds the cast's prose and Mira's note "Sweep the floor before closing." to "mira", with no place
+    Then the perceive as Mira holds the cast's prose and Mira's note "Sweep the floor before closing." to "mira", with no area
     And the perceive as Rowan holds the cast's prose but no notes
     And the perceive as Rowan holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
-    And the perceive as Rowan holds "lamp_oil 4" lying in the place and carries nothing
+    And the perceive as Rowan holds "lamp_oil 4" lying in the area and carries nothing
 
-  Scenario: A perceive of one place holds who and what is there, a perceive of the world holds every place and the world's meters, and each holds the exits, each key explained
+  Scenario: A perceive of one area holds who and what is there, a perceive of the world holds every area and the world's meters, and each holds the exits, each key explained
     Given a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world
     And a scripted model that perceives the shop and the world, then ends the turn
     When the player says "evening" to the AI GM
-    Then the perceive of the shop holds exactly "actors, cast, exits, meters, place, place_body, place_items"
+    Then the perceive of the shop holds exactly "actors, area, area_body, area_items, cast, exits, meters"
     And the perceive of the shop holds the actors "aldric, mira, rowan" with the cast's prose
-    And the perceive of the shop holds "lamp_oil 4" lying in the place and the meter "comfort 2"
+    And the perceive of the shop holds "lamp_oil 4" lying in the area and the meter "comfort 2"
     And the perceive of the shop holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
-    And the perceive of the world holds exactly "kind, places, world_meters"
-    And the perceive of the world holds the world meter "omen 1" and exactly these places:
-      | place        | name         | exits                                                                                                 |
-      | docks_shop   | Docks Shop   | docks_shop.docks_street to docks_street, stairs to mira_rooms locked                                  |
-      | docks_street | Docks Street | docks_shop.docks_street to docks_shop, docks_street.gate_yard to gate_yard                            |
+    And the perceive of the world holds exactly "areas, kind, world_meters"
+    And the perceive of the world holds the world meter "omen 1" and exactly these areas:
+      | area         | name         | exits                                                                                                                                       |
+      | docks_shop   | Docks Shop   | docks_shop.docks_street to docks_street, stairs to mira_rooms locked                                                                        |
+      | docks_street | Docks Street | docks_shop.docks_street to docks_shop, docks_street.gate_yard to gate_yard                                                                  |
       | gate_yard    | Gate Yard    | gate_yard.mill_lane to mill_lane locked, gate_yard.loft to loft, gate_yard.wheel_shed to wheel_shed, docks_street.gate_yard to docks_street |
-      | loft         | Loft         | gate_yard.loft to gate_yard                                                                           |
-      | mill_lane    | Mill Lane    | mill_lane.gate_yard to gate_yard                                                                      |
-      | mira_rooms   | Mira's Rooms | stairs to docks_shop locked                                                                           |
-      | wheel_shed   | Wheel Shed   | gate_yard.wheel_shed to gate_yard                                                                     |
+      | loft         | Loft         | gate_yard.loft to gate_yard                                                                                                                 |
+      | mill_lane    | Mill Lane    | mill_lane.gate_yard to gate_yard                                                                                                            |
+      | mira_rooms   | Mira's Rooms | stairs to docks_shop locked                                                                                                                 |
+      | wheel_shed   | Wheel Shed   | gate_yard.wheel_shed to gate_yard                                                                                                           |
     And each tool's description names each key of its result
 
-  Scenario: A perceive of a place holds the first 800 characters of its gm_notes, and one as an actor there or of a place without them holds none
+  Scenario: A perceive of an area holds the first 800 characters of its gm_notes, and one as an actor there or of an area without them holds none
     Given a docks session with a claimed PC, the NPC Mira in the shop, the shop's gm_notes "The oil on the shelf is watered." and the loft's of 801 characters
     And a scripted model that perceives the shop, the street, the loft and as Mira, then ends the turn
     When the player says "evening" to the AI GM
     Then the perceive of the shop holds the gm_notes "The oil on the shelf is watered."
     And the perceive of the loft holds the first 800 characters of its gm_notes
-    And the perceive of the street holds exactly "actors, cast, exits, place, place_body, place_items"
+    And the perceive of the street holds exactly "actors, area, area_body, area_items, cast, exits"
     And the perceive as Mira holds no gm_notes
     And the player was sent a view and no gm_notes
     And each tool's description names each key of its result
@@ -60,11 +60,11 @@ Feature: The AI GM plays a turn as a loop
     And that observation's queued verbs hold "harbormouse ask briar"
     And that observation's tape line "evening" from "player:harbormouse", heard by "harbormouse", holds only from, to, recipients and text
     And the model's tool results hold exactly these keys:
-      | tool     | keys                                                                                                   |
-      | perceive | cast, exits, habits, items_carried, meters, place, place_body, place_items, viewer, visible_actors     |
-      | say      | from, kind, recipients, text, to                                                                       |
-      | queue    | actor, kind, target, verb                                                                              |
-      | end_turn | changed_keys, dice, kind, rolls, show_effects                                                          |
+      | tool     | keys                                                                                            |
+      | perceive | area, area_body, area_items, cast, exits, habits, items_carried, meters, viewer, visible_actors |
+      | say      | from, kind, recipients, text, to                                                                |
+      | queue    | actor, kind, target, verb                                                                       |
+      | end_turn | changed_keys, dice, kind, rolls, show_effects                                                   |
     And the end_turn result changes no act count
     And the system message names each key of that observation
     And each tool's description names each key of its result

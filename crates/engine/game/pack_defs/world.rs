@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::entity::{ActorId, PlaceId};
+use super::entity::{ActorId, AreaId};
 
 #[derive(Default)]
 pub struct Def {
@@ -51,7 +51,7 @@ pub struct Note {
     /// The actors who read it wherever they are.
     pub to_ids: Vec<ActorId>,
     /// Where it lies, for anyone standing there to read.
-    pub place_id: Option<PlaceId>,
+    pub area_id: Option<AreaId>,
     /// What it says.
     pub text: String,
 }

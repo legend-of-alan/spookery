@@ -86,10 +86,10 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let is_set = (world.reader().get::<component::Flag>(&entity_id)).contains(flag_id);
             Ok(is_set == *is)
         }
-        Cond::At { subject, place_id } => {
+        Cond::At { subject, area_id } => {
             let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
             let position = world.reader().get::<component::Position>(&entity_id).get();
-            Ok(position.is_some_and(|position| position.is_at(place_id)))
+            Ok(position.is_some_and(|position| position.is_at(area_id)))
         }
         Cond::Cycle { id, from, to } => {
             let cycles = &context.defs.world.cycles;

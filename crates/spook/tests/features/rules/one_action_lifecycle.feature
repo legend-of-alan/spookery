@@ -11,7 +11,7 @@ Feature: One action lifecycle
     Then Rowan holds 1 lamp_oil
     And Rowan has used the act of round 1
 
-  Scenario: A walker is on the stairs and in neither place
+  Scenario: A walker is on the stairs and in neither area
     Given the stairs take 10 ticks and Rowan holds the brass key
     When Rowan plays "travel stairs"
     Then Rowan is at path:stairs
@@ -26,12 +26,12 @@ Feature: One action lifecycle
     When Rowan plays "travel docks_street"
     Then Rowan is at <where out>
     And Rowan's look shows "<busy line out>"
-    And Rowan's look and every place change Rowan saw last round name "Docks Street"
+    And Rowan's look and every area change Rowan saw last round name "Docks Street"
     When rounds pass until tick <turn back tick>
     And Rowan plays "travel docks_shop"
     Then Rowan is at <where back>
     And Rowan's look shows "<busy line back>"
-    And Rowan's look and every place change Rowan saw last round name "Docks Shop"
+    And Rowan's look and every area change Rowan saw last round name "Docks Shop"
 
     Examples:
       | ticks | where out                    | busy line out                       | turn back tick | where back                   | busy line back                    |

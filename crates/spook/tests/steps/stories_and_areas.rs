@@ -1,4 +1,4 @@
-//! Meters and flags that a story or a place carries.
+//! Meters and flags that a story or an area carries.
 
 use std::fs;
 use std::path::Path;
@@ -41,13 +41,13 @@ fn append_story_rule(pack: &Path, story: &str, effect: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// Write `world/places/attic.yaml`, above the shop, with these extra keys.
+/// Write `world/areas/attic.yaml`, above the shop, with these extra keys.
 fn write_attic(world: &mut World, keys: &str) {
     let text = format!(
-        "schema: place\nid: attic\nname: Attic\nscene: placeholder.glb\n{keys}description: The attic is over the shop.\n"
+        "schema: area\nid: attic\nname: Attic\nmesh: placeholder.glb\n{keys}description: The attic is over the shop.\n"
     );
     fs::write(
-        find_or_copy_pack(world).join("world/places/attic.yaml"),
+        find_or_copy_pack(world).join("world/areas/attic.yaml"),
         text,
     )
     .unwrap();
@@ -127,7 +127,7 @@ fn rowan_and_wren_see_dread(world: &mut World) {
 
 #[then(expr = "the GM sees both light and draft")]
 fn the_gm_sees_light_and_draft(world: &mut World) {
-    for key in ["place_meter attic light", "place_meter attic draft"] {
+    for key in ["area_meter attic light", "area_meter attic draft"] {
         assert_gm_saw(world, key);
     }
 }
@@ -213,7 +213,7 @@ fn the_gm_sees_the_siege_flag(world: &mut World) {
 }
 
 #[given(
-    expr = "world\\/places\\/attic.yaml declares {string} with hidden false and {string} with no hidden key"
+    expr = "world\\/areas\\/attic.yaml declares {string} with hidden false and {string} with no hidden key"
 )]
 fn attic_declares_shown_and_hidden(world: &mut World, shown: String, hidden: String) {
     let rows = format_meter_entry(&shown, Some(false)) + &format_meter_entry(&hidden, None);
@@ -222,7 +222,7 @@ fn attic_declares_shown_and_hidden(world: &mut World, shown: String, hidden: Str
 
 #[then(expr = "the GM sees the flag change on the attic")]
 fn the_gm_sees_the_attic_flag(world: &mut World) {
-    assert_gm_saw(world, "place_flag attic lamp_lit");
+    assert_gm_saw(world, "area_flag attic lamp_lit");
 }
 
 #[given(expr = "rowan stands in the attic and Mira stands in the shop")]
@@ -263,7 +263,7 @@ fn a_verb_sets_and_runs(world: &mut World, id: String, of: String) {
 fn rowan_sees_light_not_draft(world: &mut World) {
     let seen = list_seen(world, "rowan");
     assert!(
-        seen.contains(&"place_meter attic light".to_string()),
+        seen.contains(&"area_meter attic light".to_string()),
         "{seen:?}"
     );
     assert!(seen.iter().all(|key| !key.contains("draft")), "{seen:?}");
@@ -273,17 +273,17 @@ fn rowan_sees_light_not_draft(world: &mut World) {
 fn mira_sees_neither(world: &mut World) {
     let seen = list_seen(world, "mira");
     assert!(
-        seen.iter().all(|key| !key.starts_with("place_meter")),
+        seen.iter().all(|key| !key.starts_with("area_meter")),
         "{seen:?}"
     );
 }
 
-#[given(expr = "the docks pack gains world\\/places\\/attic.yaml")]
+#[given(expr = "the docks pack gains world\\/areas\\/attic.yaml")]
 fn the_docks_pack_gains_the_attic(world: &mut World) {
     write_attic(world, "");
 }
 
-#[given(expr = "the docks pack gains world\\/places\\/attic.yaml, spawned before round 1")]
+#[given(expr = "the docks pack gains world\\/areas\\/attic.yaml, spawned before round 1")]
 fn the_docks_pack_gains_the_attic_spawned_before_round_1(world: &mut World) {
     write_attic(world, "");
     crate::support::match_save_to_pack(find_or_copy_pack(world));
@@ -305,7 +305,7 @@ fn a_rule_gives_lamp_oil(world: &mut World, of: String) {
 #[then(expr = "the attic holds 1 lamp_oil")]
 fn the_attic_holds_lamp_oil(world: &mut World) {
     let now = replay_world(world.pack.as_deref().unwrap());
-    let attic = entity::Id::Place("attic".into());
+    let attic = entity::Id::Area("attic".into());
     let oil = now.reader().get::<component::Item>(&attic).get("lamp_oil");
     assert_eq!(oil, Some(&1));
 }
@@ -316,7 +316,7 @@ fn a_rule_leaves_a_note_in_the_attic(world: &mut World) {
           id: note_attic
           to:
             - mira
-          place: attic
+          area: attic
           text: Mind the ladder.
 ";
     let pack = world.pack.clone().unwrap();
@@ -342,7 +342,7 @@ fn rowan_in_the_attic_perceives_the_note(world: &mut World) {
 
 #[then(expr = "rowan's change line does not show it")]
 fn rowan_does_not_see_the_flag(world: &mut World) {
-    assert_gm_saw(world, "place_flag attic lamp_lit");
+    assert_gm_saw(world, "area_flag attic lamp_lit");
     let seen = list_seen(world, "rowan");
     assert!(seen.iter().all(|key| !key.contains("lamp_lit")), "{seen:?}");
 }

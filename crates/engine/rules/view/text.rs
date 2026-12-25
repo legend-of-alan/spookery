@@ -1,6 +1,6 @@
-//! The place name, description and busy line a view carries, and a player's help and map.
+//! The area name, description and busy line a view carries, and a player's help and map.
 
-use spookery_protocol::{CommandView, PlaceSummary, Role, COMMANDS};
+use spookery_protocol::{AreaSummary, CommandView, Role, COMMANDS};
 
 use crate::game::ecs;
 use crate::game::entity::component;
@@ -42,7 +42,7 @@ pub(crate) fn build_help(
     let ids = gate::list_ids(defs, world, presence, actor_id);
     let find_name = |id: &String| match ids.iter().find(|named_id| named_id.id == *id) {
         Some(named_id) => Ok(named_id.name.clone()),
-        None => get_place_name(defs, id).ok_or(Reason::UnknownId),
+        None => get_area_name(defs, id).ok_or(Reason::UnknownId),
     };
     let rule_target_ids: Vec<Option<&str>> = std::iter::once(None)
         .chain(ids.iter().map(|named_id| Some(named_id.id.as_str())))
@@ -86,7 +86,7 @@ pub(crate) fn build_help(
 }
 
 /// The ids the actor can name now for a command that takes `kind`: the exits from here, the
-/// actors or items among `ids`, or the places they visited.
+/// actors or items among `ids`, or the areas they visited.
 fn list_target_ids(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -100,8 +100,8 @@ fn list_target_ids(
         TargetKind::Path => world
             .reader()
             .get::<component::Position>(&entity_id)
-            .place_id()
-            .map(|place_id| travel::list_visible_exits_at(defs, world, actor_id, place_id.as_str()))
+            .area_id()
+            .map(|area_id| travel::list_visible_exits_at(defs, world, actor_id, area_id.as_str()))
             .unwrap_or_default()
             .into_iter()
             .map(|exit| exit.path_id)
@@ -118,8 +118,8 @@ fn list_target_ids(
             .filter(|named_id| defs.items.contains_key(&named_id.id))
             .map(|named_id| named_id.id.clone())
             .collect(),
-        TargetKind::Place => list_existing_visits(world.reader().get(&entity_id))
-            .map(|(place_id, _)| place_id.to_string())
+        TargetKind::Area => list_existing_visits(world.reader().get(&entity_id))
+            .map(|(area_id, _)| area_id.to_string())
             .collect(),
     };
     let mut unique = Vec::new();
@@ -131,33 +131,33 @@ fn list_target_ids(
     unique
 }
 
-/// Each visit in `visits` whose place still exists: the place's id, with the paths seen there.
+/// Each visit in `visits` whose area still exists: the area's id, with the paths seen there.
 fn list_existing_visits<'w, 'id>(
     visits: ecs::Ref<'w, 'id, component::Visit>,
 ) -> impl Iterator<Item = (&'w str, &'w Vec<String>)> + use<'w, 'id> {
     let reader = visits.reader;
-    (visits.iter()).filter(move |(id, _)| reader.contains(&entity::Id::Place((*id).into())))
+    (visits.iter()).filter(move |(id, _)| reader.contains(&entity::Id::Area((*id).into())))
 }
 
-/// `map`: each existing place in the actor's `visits` that `is_kept` keeps by id, with the exits
+/// `map`: each existing area in the actor's `visits` that `is_kept` keeps by id, with the exits
 /// they saw there last. Where an exit goes, its ticks and whether it is locked are read now.
 pub(crate) fn build_map(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     actor_id: &ActorId,
     is_kept: impl Fn(&str) -> bool,
-) -> Result<Vec<PlaceSummary>, Reason> {
+) -> Result<Vec<AreaSummary>, Reason> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     if !world.reader().contains(&entity_id) {
         return Err(Reason::UnknownId);
     }
     let visits = world.reader().get::<component::Visit>(&entity_id);
-    let kept_visits = list_existing_visits(visits).filter(|(place_id, _)| is_kept(place_id));
-    let places = kept_visits.map(|(place_id, seen_path_ids)| {
-        Ok(PlaceSummary {
-            place_id: place_id.to_string(),
-            name: get_place_name(defs, place_id).ok_or(Reason::UnknownId)?,
-            exits: exit::list_existing(defs, world.reader(), place_id)
+    let kept_visits = list_existing_visits(visits).filter(|(area_id, _)| is_kept(area_id));
+    let areas = kept_visits.map(|(area_id, seen_path_ids)| {
+        Ok(AreaSummary {
+            area_id: area_id.to_string(),
+            name: get_area_name(defs, area_id).ok_or(Reason::UnknownId)?,
+            exits: exit::list_existing(defs, world.reader(), area_id)
                 .filter(|exit| {
                     seen_path_ids
                         .iter()
@@ -167,7 +167,7 @@ pub(crate) fn build_map(
                 .collect(),
         })
     });
-    places.collect()
+    areas.collect()
 }
 
 /// What keeps this actor busy, and until when: `on the stairs until tick 1300` on a walk,
@@ -208,10 +208,10 @@ fn build_gerund(verb: &str) -> String {
     }
 }
 
-/// The description of the place `place_id`, from its place file. Empty when the pack
-/// has no such place.
-pub(crate) fn build_description(defs: &PackDefs, place_id: &str) -> String {
-    let Some(def) = defs.places.get(place_id) else {
+/// The description of the area `area_id`, from its area file. Empty when the pack
+/// has no such area.
+pub(crate) fn build_description(defs: &PackDefs, area_id: &str) -> String {
+    let Some(def) = defs.areas.get(area_id) else {
         return String::new();
     };
     def.description
@@ -222,7 +222,7 @@ pub(crate) fn build_description(defs: &PackDefs, place_id: &str) -> String {
         .join("\n")
 }
 
-/// The name a player reads for the place `id`, or `None` when the pack has no such place.
-pub(crate) fn get_place_name(defs: &PackDefs, id: &str) -> Option<String> {
-    defs.places.get(id).map(|place| place.name.clone())
+/// The name a player reads for the area `id`, or `None` when the pack has no such area.
+pub(crate) fn get_area_name(defs: &PackDefs, id: &str) -> Option<String> {
+    defs.areas.get(id).map(|area| area.name.clone())
 }

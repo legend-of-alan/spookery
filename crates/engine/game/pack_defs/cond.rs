@@ -23,7 +23,7 @@ pub enum Cond {
     },
     At {
         subject: grammar::Actor,
-        place_id: String,
+        area_id: String,
     },
     /// A tick of cycle `id` in `from..to`, wrapping past the cycle's end when `from > to`.
     Cycle {

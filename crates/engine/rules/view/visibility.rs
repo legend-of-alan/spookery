@@ -8,7 +8,7 @@ use crate::game::change::Change;
 use crate::game::ecs::{self, Component as _};
 use crate::game::entity::component::{Act, Equipment, Item, Meter, Modifier, Note, Position};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::Save;
 use crate::rules::effect::{self, Effect};
@@ -79,7 +79,7 @@ pub(crate) fn show_to(
 
 /// The entry a player is sent for a change they may know, or none while its value has no wire
 /// meaning: a modifier's and busy's values are the journal's. The protocol calls a
-/// position `place`.
+/// position `area`.
 fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     let key = &change.key;
     if [Modifier::ID, Act::BUSY].contains(&key.component_id) {
@@ -87,7 +87,7 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     }
     let entity_name = match &key.entity_id {
         entity::Id::Actor(id) => defs.get_name(id.as_str()).map(str::to_string),
-        entity::Id::Place(id) => text::get_place_name(defs, id.as_str()),
+        entity::Id::Area(id) => text::get_area_name(defs, id.as_str()),
         entity::Id::Path(_) => None,
         entity::Id::Story(id) => defs.get_name(id.as_str()).map(str::to_string),
         entity::Id::World => None,
@@ -106,7 +106,7 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     };
     Some(ChangeView {
         component_id: match key.component_id {
-            Position::ID => "place".to_string(),
+            Position::ID => "area".to_string(),
             component_id => component_id.to_string(),
         },
         entity_id: key.entity_id.to_string(),
@@ -118,14 +118,14 @@ fn to_change_view(defs: &PackDefs, change: &Change) -> Option<ChangeView> {
     })
 }
 
-/// The name a player reads for a `position` change's `after_position_text`: the place's name, or for
+/// The name a player reads for a `position` change's `after_position_text`: the area's name, or for
 /// `path:<id>` the name of the exit that path leaves `before_position_text` by.
 fn find_position_change_name(
     defs: &PackDefs,
     before_position_text: Option<&str>,
     after_position_text: &str,
 ) -> Option<String> {
-    if let Some(name) = text::get_place_name(defs, after_position_text) {
+    if let Some(name) = text::get_area_name(defs, after_position_text) {
         return Some(name);
     }
     let Ok(pack_defs::grammar::Object::Path(path_id)) =
@@ -171,8 +171,8 @@ fn can_see(
         (Meter::ID, entity::Id::World | entity::Id::Story(_)) => {
             is_shown(defs, &key.entity_id, entry_id)
         }
-        (Meter::ID, entity::Id::Place(place)) => {
-            read_place_id(world, viewer_id) == Some(place.as_str())
+        (Meter::ID, entity::Id::Area(area_id)) => {
+            read_area_id(world, viewer_id) == Some(area_id.as_str())
                 && is_shown(defs, &key.entity_id, entry_id)
         }
         (Meter::ID, entity::Id::Actor(actor_id)) => {
@@ -181,18 +181,18 @@ fn can_see(
         (Modifier::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id && defs.modifiers.get(entry_id).is_some_and(|def| !def.hidden)
         }
-        (Item::ID, entity::Id::Place(place)) => {
-            read_place_id(world, viewer_id) == Some(place.as_str())
+        (Item::ID, entity::Id::Area(area_id)) => {
+            read_area_id(world, viewer_id) == Some(area_id.as_str())
         }
         (Note::ID, entity::Id::World) => can_see_note(world, viewer_id, entry_id),
         (Position::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id
-                || shares_place(world, viewer_id, actor_id)
+                || shares_area(world, viewer_id, actor_id)
                 || is_at(world, viewer_id, change.before.as_ref())
                 || is_at(world, viewer_id, change.after.as_ref())
         }
         (Act::BUSY | Item::ID | Equipment::ID, entity::Id::Actor(actor_id)) => {
-            viewer_id == actor_id || shares_place(world, viewer_id, actor_id)
+            viewer_id == actor_id || shares_area(world, viewer_id, actor_id)
         }
         _ => false,
     }
@@ -204,10 +204,10 @@ fn is_shown(defs: &PackDefs, entity_id: &entity::Id, meter_id: &str) -> bool {
         .is_some_and(|def| !def.hidden)
 }
 
-/// The place `viewer_id` stands in, `None` while they walk.
-fn read_place_id<'w>(world: &'w ecs::World<Save>, viewer_id: &ActorId) -> Option<&'w str> {
+/// The area `viewer_id` stands in, `None` while they walk.
+fn read_area_id<'w>(world: &'w ecs::World<Save>, viewer_id: &ActorId) -> Option<&'w str> {
     let position = read_position(world, viewer_id);
-    position.and_then(Position::place_id).map(PlaceId::as_str)
+    position.and_then(Position::area_id).map(AreaId::as_str)
 }
 
 /// Where `actor_id` stands.
@@ -216,8 +216,8 @@ fn read_position<'w>(world: &'w ecs::World<Save>, actor_id: &ActorId) -> Option<
     world.reader().get::<Position>(&entity_id).get()
 }
 
-/// The viewer stands where `actor_id` does: in one place, or on one path either way.
-fn shares_place(world: &ecs::World<Save>, viewer_id: &ActorId, actor_id: &ActorId) -> bool {
+/// The viewer stands where `actor_id` does: in one area, or on one path either way.
+fn shares_area(world: &ecs::World<Save>, viewer_id: &ActorId, actor_id: &ActorId) -> bool {
     match (
         read_position(world, viewer_id),
         read_position(world, actor_id),
@@ -236,5 +236,5 @@ fn is_at(world: &ecs::World<Save>, viewer_id: &ActorId, change_side: Option<&Cha
 
 fn can_see_note(world: &ecs::World<Save>, viewer_id: &ActorId, id: &str) -> bool {
     let note = world.reader().get::<Note>(&entity::Id::World).get(id);
-    note.is_some_and(|note| note.is_read_by(viewer_id, read_place_id(world, viewer_id)))
+    note.is_some_and(|note| note.is_read_by(viewer_id, read_area_id(world, viewer_id)))
 }

@@ -1,4 +1,4 @@
-//! A pack's assets: each place's scene, and the sprites `assets/manifest.yaml` declares. The host
+//! A pack's assets: each area's mesh, and the sprites `assets/manifest.yaml` declares. The host
 //! bundles them for clients, and no round, save, journal or replay reads one.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,9 +18,9 @@ const SCHEMA: &str = "assets";
 /// Every asset a pack declares. Each file is a path from the pack root joined by `/`.
 #[derive(Default, Serialize)]
 pub struct Assets {
-    /// Each place's glTF scene, by place id.
-    #[serde(rename = "scenes")]
-    pub(crate) scene_paths: BTreeMap<String, String>,
+    /// Each area's glTF mesh, by area id.
+    #[serde(rename = "meshes")]
+    pub(crate) mesh_paths: BTreeMap<String, String>,
     /// By actor id.
     pub(crate) actors: BTreeMap<String, ActorGraphics>,
     /// The sprite sheet each item is drawn with over its actor, by item id.
@@ -38,7 +38,7 @@ impl Assets {
             .actors
             .values()
             .filter_map(|actor| actor.portrait_path.as_ref());
-        (self.scene_paths.values())
+        (self.mesh_paths.values())
             .chain(sprite_sheet_paths)
             .chain(portrait_paths)
             .map(String::as_str)
@@ -81,13 +81,13 @@ pub struct AnimationSpec {
 /// be.
 pub fn load(root: &Path, defs: &PackDefs) -> Result<Assets, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
-    diagnostics.extend(lint::assets::find_bad_scenes(root, defs));
+    diagnostics.extend(lint::assets::find_bad_meshes(root, defs));
     let text = Reader::Dir(root).read_text(FILE);
     let Some(mut assets) = diagnostics.keep(text.and_then(|text| parse(&text))) else {
         return diagnostics.into_result(Assets::default());
     };
-    assets.scene_paths = (defs.places.iter())
-        .map(|(place_id, place)| (place_id.to_string(), place.scene.scene_path.clone()))
+    assets.mesh_paths = (defs.areas.iter())
+        .map(|(area_id, area)| (area_id.to_string(), area.mesh.mesh_path.clone()))
         .collect();
     diagnostics.extend(lint::assets::run(root, defs, &assets));
     diagnostics.into_result(assets)
@@ -109,7 +109,7 @@ fn parse(text: &str) -> Result<Assets, Vec<Diagnostic>> {
         add_dir(&mut sprite_sheet.file);
     }
     Ok(Assets {
-        scene_paths: BTreeMap::new(),
+        mesh_paths: BTreeMap::new(),
         actors,
         equipment,
     })

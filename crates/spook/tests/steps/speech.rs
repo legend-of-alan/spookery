@@ -17,10 +17,10 @@ async fn the_player_says(world: &mut World, text: String) {
     let _ = host::send_player_line(world, &format!("say {text}"), "\"kind\":\"say\"").await;
 }
 
-#[when(expr = "the player says {string} to the place")]
-async fn the_player_says_to_the_place(world: &mut World, text: String) {
-    let place = read_position_text(&replay_world(host::find_pack(world)), "rowan");
-    let args = serde_json::json!({ "to": { "place": place }, "text": text });
+#[when(expr = "the player says {string} to the area")]
+async fn the_player_says_to_the_area(world: &mut World, text: String) {
+    let area_id = read_position_text(&replay_world(host::find_pack(world)), "rowan");
+    let args = serde_json::json!({ "to": { "area": area_id }, "text": text });
     say_as_rowan(world, args).await;
 }
 
@@ -37,9 +37,9 @@ async fn say_as_rowan(world: &World, args: Value) {
     assert!(reply.contains("\"kind\":\"say\""), "{reply}");
 }
 
-#[when(expr = "the GM says {string} to the place {string} as {string}")]
-async fn the_gm_says_as(world: &mut World, text: String, place: String, speaker: String) {
-    let to = serde_json::json!({ "place": place });
+#[when(expr = "the GM says {string} to the area {string} as {string}")]
+async fn the_gm_says_as(world: &mut World, text: String, area_id: String, speaker: String) {
+    let to = serde_json::json!({ "area": area_id });
     say_as_gm(
         world,
         serde_json::json!({ "to": to, "text": text, "as": speaker }),
@@ -52,9 +52,9 @@ async fn the_gm_says_as_and_names_no_audience(world: &mut World, text: String, s
     say_as_gm(world, serde_json::json!({ "text": text, "as": speaker })).await;
 }
 
-#[when(expr = "the GM says {string} to the place {string}")]
-async fn the_gm_says_to_the_place(world: &mut World, text: String, place: String) {
-    let to = serde_json::json!({ "place": place });
+#[when(expr = "the GM says {string} to the area {string}")]
+async fn the_gm_says_to_the_area(world: &mut World, text: String, area_id: String) {
+    let to = serde_json::json!({ "area": area_id });
     say_as_gm(world, serde_json::json!({ "to": to, "text": text })).await;
 }
 

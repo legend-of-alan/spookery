@@ -1,6 +1,6 @@
 Feature: Play shows readable text
 
-  Scenario: A docks session shows the place and who is present
+  Scenario: A docks session shows the area and who is present
     Given a docks session
     When play joins the session with --plain
     Then play shows "You are in Docks Shop."
@@ -16,7 +16,7 @@ Feature: Play shows readable text
     Then play shows "You: hi"
     When play types "tell aldric good evening"
     Then play shows "You: good evening"
-    When play types "say place hi there"
+    When play types "say area hi there"
     Then play shows "You: hi there"
     And play shows no protocol JSON
 
@@ -98,11 +98,11 @@ Feature: Play shows readable text
     And play types "drop Bitter tonic"
     Then play shows "You dropped the Bitter tonic."
 
-  Scenario: A move to another place shows the place's name
+  Scenario: A move to another area shows the area's name
     Given a docks session
     When play joins the session as "harbormouse"
     And play types "travel Loft"
-    Then play shows "Your place is now Loft."
+    Then play shows "Your area is now Loft."
 
   Scenario: Changes the player may not know stay hidden
     Given a docks session where a spill leaves Briar a note and costs Briar 1 hp
@@ -113,7 +113,7 @@ Feature: Play shows readable text
     And play does not show "Briar's hp"
     And play does not show "the sealed name"
 
-  Scenario: The room prints on arrival and on look, not after every round
+  Scenario: The area prints on arrival and on look, not after every round
     Given a docks session
     When play joins the session as "harbormouse"
     And play types "use Bitter tonic"
@@ -128,7 +128,7 @@ Feature: Play shows readable text
     Then play shows "You: there"
     And play shows "You are in Loft." 1 time
 
-  Scenario: A timed action reprints the room once
+  Scenario: A timed action reprints the area once
     Given a docks session where a chant takes 20 ticks
     When play joins the session as "harbormouse"
     And another player holds rowan

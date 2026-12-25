@@ -14,7 +14,7 @@ _Avoid_: owner, carrier, holder, bearer, held
 Plain data on an **entity**, as a Bevy [Component](https://docs.rs/bevy_ecs/0.20.1/bevy_ecs/component/trait.Component.html) is, with at most one value of each component on an entity.
 
 **Entity kind**:
-What an **entity** is: **actor**, **place**, path, story or world.
+What an **entity** is: **actor**, **area**, path, story or world.
 _Avoid_: collection, type
 
 **KINDS**:
@@ -48,9 +48,13 @@ _Avoid_: static field
 An **entity** that acts, such as a player character or an NPC.
 _Avoid_: character, creature, person
 
-**Place**:
+**Area**:
 An **entity** an **actor** can be in.
-_Avoid_: room, location, site
+_Avoid_: place, room, location, site
+
+**Area mesh**:
+The `.glb` file a graphics client draws an **area** with, as `mesh` in the area's file.
+_Avoid_: scene
 
 **Position**:
 Where an **actor** is.
@@ -61,7 +65,7 @@ The pack's tone, narrative style and story goal for the GM, as `gm_brief` in `pa
 _Avoid_: GM notes
 
 **GM notes**:
-Staging for one **place** that only the GM reads, as `gm_notes` in the place's file. A `note` is text an **actor** reads.
+Staging for one **area** that only the GM reads, as `gm_notes` in the area's file. A `note` is text an **actor** reads.
 _Avoid_: GM brief
 
 **Item**:
@@ -77,7 +81,7 @@ Where an **actor** equips one **item**: `legs`, `body`, `head`, `weapon` or `acc
 _Avoid_: gear slot, layer
 
 **Asset**:
-A file only a graphics client uses: a **place**'s scene, or a sprite sheet or portrait that the asset manifest names.
+A file only a graphics client uses: an **area mesh**, or a sprite sheet or portrait that the asset manifest names.
 
 **Asset bundle**:
 All of a pack's **assets** as the one file the host serves and a client caches, named by its hash. It is not a journal bundle, which holds **lines**. In journal code and docs a bare "bundle" is a journal bundle, and in asset code it is an asset bundle.
@@ -171,7 +175,7 @@ What a **message** carries.
 _Avoid_: body
 
 **Audience**:
-Who a speaker addresses, as in `to: Audience`: the **session**, a **place** or one **actor**.
+Who a speaker addresses, as in `to: Audience`: the **session**, an **area** or one **actor**.
 _Avoid_: listener, hearer
 
 **Tape line**:
@@ -223,11 +227,11 @@ A line and column in a file, written `file_location`.
 _Avoid_: line_column, spot
 
 **Scope**:
-What a rule is attached to: a **verb**, **place**, **item**, cast or story.
+What a rule is attached to: a **verb**, **area**, **item**, cast or story.
 _Avoid_: owner
 
 **Perceive scope**:
-What a GM's `perceive` reads: one **actor**'s view, one **place** or the whole world, as in `PerceiveScope`. A rule's **scope** is a different concept.
+What a GM's `perceive` reads: one **actor**'s view, one **area** or the whole world, as in `PerceiveScope`. A rule's **scope** is a different concept.
 _Avoid_: viewer (only an actor scope has one)
 
 **Rule kind**:
@@ -243,7 +247,7 @@ One **row** a round changed, with its value before and after, which a change rul
 _Avoid_: mutation, modification, update
 
 **Move**:
-The **effect** that puts an **actor** in a **place**.
+The **effect** that puts an **actor** in an **area**.
 _Avoid_: location (for the effect)
 
 **Cond**:

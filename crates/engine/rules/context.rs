@@ -2,7 +2,7 @@
 
 use crate::game::ecs;
 use crate::game::entity::component;
-use crate::game::pack_defs::entity::{self, PlaceId};
+use crate::game::pack_defs::entity::{self, AreaId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::Intent;
@@ -56,15 +56,15 @@ impl<'d, 'a> Context<'d, 'a> {
         Ok(id.to_string())
     }
 
-    /// The place the acting actor stands in, which `here` names. A walker is in no place, so it
+    /// The area the acting actor stands in, which `here` names. A walker is in no area, so it
     /// is `UNKNOWN_ID`.
-    pub(crate) fn resolve_actor_place_id(&self) -> Result<&'a str, Reason> {
+    pub(crate) fn resolve_actor_area_id(&self) -> Result<&'a str, Reason> {
         let actor_id = self.intent.actor_id.as_ref().ok_or(Reason::Schema)?;
         let entity_id = entity::Id::Actor(actor_id.clone());
         let position = self.world.reader().get::<component::Position>(&entity_id);
         position
-            .place_id()
-            .map(PlaceId::as_str)
+            .area_id()
+            .map(AreaId::as_str)
             .ok_or(Reason::UnknownId)
     }
 }

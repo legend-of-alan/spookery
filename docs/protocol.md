@@ -4,7 +4,7 @@ This page is the wire a player client or a GM speaks to `spook run`. [Engine gua
 
 - this page, whose examples are one live session of `tests/packs/docks`. No test checks them, so whoever edits the wire or the docks pack updates them by hand.
 - the JSON Schema, [`client.json`](../crates/protocol/schema/client.json) for what a client sends and [`host.json`](../crates/protocol/schema/host.json) for what the host sends. A test fails when the schema `spookery-protocol` derives with its `schema` feature is not the published one.
-- the recorded session, [`v19.jsonl`](../crates/protocol/sessions/v19.jsonl), a player and a GM recorded against version 19. The `compatibility-replay` CI job replays it against each build.
+- the recorded session, [`v20.jsonl`](../crates/protocol/sessions/v20.jsonl), a player and a GM recorded against version 20. The `compatibility-replay` CI job replays it against each build.
 
 In the examples, Rowan is the player, in the shop, at game time 1080. A tick is game time. A round is one batch of intents.
 
@@ -33,7 +33,7 @@ The answer is the file and nothing else. A hash the host does not serve is 404, 
 
 The file is an 8-byte big-endian length, an index of that many bytes, and then the bytes of each asset one after another. The index is one JSON object:
 
-- `scenes` maps a place id to its scene's file.
+- `meshes` maps an area id to its mesh's file.
 - `actors` and `equipment` are those of the pack's `assets/manifest.yaml`. A client draws equipment over its actor in the order `legs`, `body`, `head`, `weapon`, and never draws an `accessory`.
 - `files` lists each asset's `file` and its length as `bytes`, in the order their bytes follow. A `file` is a path from the pack root.
 
@@ -58,16 +58,16 @@ Every message, the client's and the host's alike, is one JSON object in one WebS
 
 ## Login
 
-The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. On `/gm` it also carries `pack`, the menu, each cast entry's `control_type` (`npc` or `pc`), the place and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. On a GM connection that takes the GM claim, `token` takes that claim back from a new connection, so treat it as a secret. Each is left out when empty. On both, `asset_bundle` says where to get the pack's [assets](#assets). A player's commands are the host's own and then every verb the pack's rules name.
+The host speaks first, with `version`, the `commands` this connection may send, and, on `/player`, `open`, the PCs nobody holds now, `taken`, the PCs held now, and `pc_names`, each of those PCs' name by id. On `/gm` it also carries `pack`, the menu, each cast entry's `control_type` (`npc` or `pc`), the area and cast prose, and `gm_brief`, the pack's tone, narrative style and story goal for the GM from `pack.yaml`, as written. A claim on an open PC is still refused with `SESSION_FULL` while three PCs are claimed. On a GM connection that takes the GM claim, `token` takes that claim back from a new connection, so treat it as a secret. Each is left out when empty. On both, `asset_bundle` says where to get the pack's [assets](#assets). A player's commands are the host's own and then every verb the pack's rules name.
 
 <!-- example: player-login -->
 ```json
-{"payload":{"kind":"login","version":19,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","equip","exert","strike","take","travel","unequip","use","wait"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"},"asset_bundle":{"hash":"f1e350d61d1162d26b192912079ba9f3fd2ad82ac7c6a535dc48c2cef7403fbf","url":"/assets/f1e350d61d1162d26b192912079ba9f3fd2ad82ac7c6a535dc48c2cef7403fbf","bytes":4552}}}
+{"payload":{"kind":"login","version":20,"commands":["claim","release","say","look","help","map","cancel","ask","chock","drop","equip","exert","strike","take","travel","unequip","use","wait"],"open":["harbormouse","rowan","wren"],"pc_names":{"harbormouse":"Harbormouse","rowan":"Rowan","wren":"Wren"},"asset_bundle":{"hash":"98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","url":"/assets/98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","bytes":4543}}}
 ```
 
 <!-- example: gm-login -->
 ```json
-{"payload":{"kind":"login","version":19,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"travel","kind":"verb","target":"path"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"equip","kind":"verb","target":"item"},{"id":"unequip","kind":"verb","target":"item"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"places":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}},"asset_bundle":{"hash":"f1e350d61d1162d26b192912079ba9f3fd2ad82ac7c6a535dc48c2cef7403fbf","url":"/assets/f1e350d61d1162d26b192912079ba9f3fd2ad82ac7c6a535dc48c2cef7403fbf","bytes":4552}}}
+{"payload":{"kind":"login","version":20,"commands":["status","perceive","queue","say","commit","release","claim"],"token":"<token>","pack":{"menu":[{"id":"leave_door_note","kind":"habit","target":"none"},{"id":"restock_lamp_oil","kind":"habit","target":"none"},{"id":"wait","kind":"verb","target":"none"},{"id":"travel","kind":"verb","target":"path"},{"id":"exert","kind":"verb","target":"none"},{"id":"strike","kind":"verb","target":"actor"},{"id":"take","kind":"verb","target":"item"},{"id":"drop","kind":"verb","target":"item"},{"id":"equip","kind":"verb","target":"item"},{"id":"unequip","kind":"verb","target":"item"}],"control_types":{"aldric":"npc","bram":"npc","briar":"npc","harbormouse":"pc","mira":"npc","rowan":"pc","wren":"pc"},"areas":{"docks_shop":"The shop faces the water. Tins sit in a row. Oil is on the shelf.\n","docks_street":"The street runs between the shop and the rooms. The street is quiet.\n","gate_yard":"Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.\n","loft":"A ladder leads to a dry loft above the yard.\n","mill_lane":"The lane runs past a small mill. Flour dusts the step.\n","mira_rooms":"A lamp burns in the room, past the shop's back stair.\n","wheel_shed":"The shed smells of grease. A nail by the door holds a wooden chock.\n"},"cast":{"aldric":"Aldric sweeps the shop and greets the dock hands.\n","bram":"Bram walks the night watch between the street and the shop.\n","briar":"Briar blocks the yard and does not step aside.\n","harbormouse":"Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.\n","mira":"Mira keeps the shop neat and the shelves stocked.\n","rowan":"Rowan keeps the shop and walks the street.\n","wren":"Wren mends nets on the street and keeps the tide chart in their head.\n"}},"asset_bundle":{"hash":"98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","url":"/assets/98d581b08b4cd75cdc84ddd573570b8edd31e06be5030838ad5c4d30c1fac981","bytes":4543}}}
 ```
 
 One GM holds the GM claim at a time. A second GM while a GM connection holds the claim gets one `refused` with `GM_TAKEN`, and the connection closes.
@@ -97,7 +97,7 @@ Each command reads `args` as one type, and the schema's `$defs` in `client.json`
 | `cancel` | player | `NoArgs` | `queued` |
 | a pack verb | player | `VerbArgs`: `target`, when the verb takes one | `queued` |
 | `status` | GM | `NoArgs` | `status` |
-| `perceive` | GM | `PerceiveArgs`: `scope` | `actor_view`, `place_view` or `world_view` |
+| `perceive` | GM | `PerceiveArgs`: `scope` | `actor_view`, `area_view` or `world_view` |
 | `queue` | GM | `QueueArgs`: `actor`, `verb`, `id`, `target`, `to`, `round_index`, `rationale_code` | `queued` |
 | `commit` | GM | `CommitArgs`: `include_round`, `session` | a `round` for each round committed, then `committed` |
 
@@ -137,7 +137,7 @@ A GM's `release` releases the GM claim before its reply, and its token takes not
 
 ### say
 
-`to` names who hears it: `"session"`, `{"place": "<id>"}` or `{"actor": "<id>"}`. A player's say to an actor is read as one line, the actor then `text`, so `spook play` sends `say Mira Vell hi` (or `tell Mira Vell hi`, the same line) as `to` `{"actor": "Mira"}` and `text` `Vell hi`. The longest run of leading words that names an actor in sight, by id or name and ignoring case and outer spaces as a verb's target does, is who it is said to, and the rest is the text. A name two in sight share is `AMBIGUOUS_NAME`, with the same `detail` as a verb's target. A line that names nobody in sight is said to `"session"`, its text the whole line. `text` is at most 4096 characters. The host sets `from` from the connection: `player:<id>` or `gm`. A `from` in `args` is `SCHEMA`. The GM may add `as`, the bare id of an NPC, to speak as that NPC, and `from` is then `npc:<id>`. A `say` message carries `from_name`, the speaking PC's or NPC's name, and leaves it out when the GM speaks as itself. An `as` that names a PC, no actor or anything but a bare id is `SCHEMA`, and so is a player's `as`. A GM say with `as` and no `to` is heard where that NPC stands. Any other say without `to` is `SCHEMA`. A `place` say from a player or from the NPC in `as` must name where that speaker stands, or it is `SCHEMA`. A say puts one line of speech on the session tape and takes no round. Every claim that hears it gets one `say` under one `seq`, and the sender's copy is the reply. The GM's copy lists `recipients`, the claimed PCs who heard it, so an NPC is never in it.
+`to` names who hears it: `"session"`, `{"area": "<id>"}` or `{"actor": "<id>"}`. A player's say to an actor is read as one line, the actor then `text`, so `spook play` sends `say Mira Vell hi` (or `tell Mira Vell hi`, the same line) as `to` `{"actor": "Mira"}` and `text` `Vell hi`. The longest run of leading words that names an actor in sight, by id or name and ignoring case and outer spaces as a verb's target does, is who it is said to, and the rest is the text. A name two in sight share is `AMBIGUOUS_NAME`, with the same `detail` as a verb's target. A line that names nobody in sight is said to `"session"`, its text the whole line. `text` is at most 4096 characters. The host sets `from` from the connection: `player:<id>` or `gm`. A `from` in `args` is `SCHEMA`. The GM may add `as`, the bare id of an NPC, to speak as that NPC, and `from` is then `npc:<id>`. A `say` message carries `from_name`, the speaking PC's or NPC's name, and leaves it out when the GM speaks as itself. An `as` that names a PC, no actor or anything but a bare id is `SCHEMA`, and so is a player's `as`. A GM say with `as` and no `to` is heard where that NPC stands. Any other say without `to` is `SCHEMA`. An `area` say from a player or from the NPC in `as` must name where that speaker stands, or it is `SCHEMA`. A say puts one line of speech on the session tape and takes no round. Every claim that hears it gets one `say` under one `seq`, and the sender's copy is the reply. The GM's copy lists `recipients`, the claimed PCs who heard it, so an NPC is never in it.
 
 <!-- example: player-say -->
 ```json
@@ -156,7 +156,7 @@ A GM's `release` releases the GM claim before its reply, and its token takes not
 
 ### Verbs
 
-A pack verb is a command of its own, its target in `target`. The target is an id or a name the player sees, ignoring case and outer spaces. An exit answers to its path's id and name, and to the place it goes to, by id or name. A name that two things in sight share is refused `AMBIGUOUS_NAME` before it is queued, and `detail` is that name and every id that has it, `Briar: bram, briar`. With a GM claim held, the verb waits for `commit`. The reply is `queued`, and the GM gets the same `queued` under the same `seq`. `intent` is the queue id. With no GM claim held, the verb commits its own round, and the reply comes after that round is written.
+A pack verb is a command of its own, its target in `target`. The target is an id or a name the player sees, ignoring case and outer spaces. An exit answers to its path's id and name, and to the area it goes to, by id or name. A name that two things in sight share is refused `AMBIGUOUS_NAME` before it is queued, and `detail` is that name and every id that has it, `Briar: bram, briar`. With a GM claim held, the verb waits for `commit`. The reply is `queued`, and the GM gets the same `queued` under the same `seq`. `intent` is the queue id. With no GM claim held, the verb commits its own round, and the reply comes after that round is written.
 
 <!-- example: player-exert -->
 ```json
@@ -177,7 +177,7 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 {"seq":21,"reply_to":"c5","payload":{"kind":"refused","code":"NO_EXIT","detail":"The stair door is locked."}}
 ```
 
-`look` takes no round and answers with a fresh `actor_view`. `help` and `map` take none either, and answer with data the client prints. `help` lists the player commands but `claim`, then each pack verb this PC can use here and now. Each command has its `id`, as the player types it, and a `target`: `none`, `actor`, `place`, `path` or `item`. `names` lists what the PC can name for it now, by the names the player reads: the exits from here, the actors or items it may name, or the places it visited. A cast member's or item's verb carries that `scope` id, and its name as its one name, so it reads as `ask Briar`, and it shows only while they are in sight. A verb whose `if` fails now is left out, but cost is not checked. The exits and the busy line are in the `actor_view`, not in `help`.
+`look` takes no round and answers with a fresh `actor_view`. `help` and `map` take none either, and answer with data the client prints. `help` lists the player commands but `claim`, then each pack verb this PC can use here and now. Each command has its `id`, as the player types it, and a `target`: `none`, `actor`, `area`, `path` or `item`. `names` lists what the PC can name for it now, by the names the player reads: the exits from here, the actors or items it may name, or the areas it visited. A cast member's or item's verb carries that `scope` id, and its name as its one name, so it reads as `ask Briar`, and it shows only while they are in sight. A verb whose `if` fails now is left out, but cost is not checked. The exits and the busy line are in the `actor_view`, not in `help`.
 
 <!-- example: player-help -->
 ```json
@@ -199,16 +199,16 @@ A verb the host can judge at once is refused before it is queued. Here Rowan sen
 ]}}
 ```
 
-`map` lists each place the PC's save says they visited, by `place` and `name`, with the exits they saw there when they last stood there at the end of a round. A hidden exit revealed since then shows only after they go back. Where each exit goes, its ticks and `locked` are read now.
+`map` lists each area the PC's save says they visited, by `area` and `name`, with the exits they saw there when they last stood there at the end of a round. A hidden exit revealed since then shows only after they go back. Where each exit goes, its ticks and `locked` are read now.
 
 <!-- example: player-map -->
 ```json
-{"seq":30,"reply_to":"c4","payload":{"kind":"map","places":[{"place":"docks_shop","name":"Docks Shop","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","ticks":0,"locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","ticks":2,"locked":true}]}]}}
+{"seq":30,"reply_to":"c4","payload":{"kind":"map","areas":[{"area":"docks_shop","name":"Docks Shop","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","area":"docks_street","area_name":"Docks Street","ticks":0,"locked":false},{"path":"stairs","name":"stairs","area":"mira_rooms","area_name":"Mira's Rooms","ticks":2,"locked":true}]}]}}
 ```
 
 ### status
 
-The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `place` it is in, or `path:<id>` while it walks that path. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. The pack comes in the GM's hello, not in `status`.
+The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` is the pack hash. A client that opened the pack on disk should compare it and leave on a mismatch. `last_round_at` is the save's stamp. `queued` lists the waiting intents. `actors` lists every actor that exists, PCs and NPCs, in id order, each with its `id` and the `area` it is in, or `path:<id>` while it walks that path. `waiting_on` lists the ids of the claimed PCs the round waits for, in `actors_present` order: each one that is not busy and has no verb queued. It is empty when every claimed PC has queued or is busy. The pack comes in the GM's hello, not in `status`.
 
 <!-- example: gm-status -->
 ```json
@@ -226,37 +226,37 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
     "world_time": 1080,
     "round_index": 0,
     "state_rev": 0,
-    "pack_rev": "blake2s:60ef24b65b8ff9e1f2777654cc6d228468a0e8a4c99881f7a3b9e95e8e1d751c",
+    "pack_rev": "blake2s:b6987bffe52b6bbd9774ac4521cbc54b815388a33efe75d5e62945e846c295ae",
     "last_round_at": "2026-01-01T00:00:00Z",
     "queued": [],
     "actors": [
       {
         "id": "aldric",
-        "place": "docks_shop"
+        "area": "docks_shop"
       },
       {
         "id": "bram",
-        "place": "docks_street"
+        "area": "docks_street"
       },
       {
         "id": "briar",
-        "place": "gate_yard"
+        "area": "gate_yard"
       },
       {
         "id": "harbormouse",
-        "place": "gate_yard"
+        "area": "gate_yard"
       },
       {
         "id": "mira",
-        "place": "mira_rooms"
+        "area": "mira_rooms"
       },
       {
         "id": "rowan",
-        "place": "docks_shop"
+        "area": "docks_shop"
       },
       {
         "id": "wren",
-        "place": "docks_street"
+        "area": "docks_street"
       }
     ],
     "waiting_on": [
@@ -271,19 +271,19 @@ The host's state for a GM. `world_time` is the game clock in ticks. `pack_rev` i
 `scope` names what the GM reads, and the reply follows it:
 
 - `{"actor": "<id>"}` is the `actor_view` that actor would get. The id is a bare actor id, not `player:<id>` or `npc:<id>`.
-- `{"place": "<id>"}` is a `place_view`: the place as it is, whatever the actors there can see. It has the place's `name`, its prose as `description`, the ids of the `actors` there with their `actor_names`, the `items` lying there, its `meters` when it has any that are not hidden, and its `gm_notes`, the staging only the GM reads, cut at 800 characters, when the place has some. `exits` holds every exit that exists, even one not yet revealed to any actor.
-- `"world"` is a `world_view`: `world_meters`, without hidden ones, and `places`, every place that exists in id order, each with its `id`, `name` and every exit that exists. `actors` in `status` says who is where.
+- `{"area": "<id>"}` is an `area_view`: the area as it is, whatever the actors there can see. It has the area's `name`, its prose as `description`, the ids of the `actors` there with their `actor_names`, the `items` lying there, its `meters` when it has any that are not hidden, and its `gm_notes`, the staging only the GM reads, cut at 800 characters, when the area has some. `exits` holds every exit that exists, even one not yet revealed to any actor.
+- `"world"` is a `world_view`: `world_meters`, without hidden ones, and `areas`, every area that exists in id order, each with its `id`, `name` and every exit that exists. `actors` in `status` says who is where.
 
-A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_PERCEIVE`. An actor or place id that is not in the world is `UNKNOWN_ID`. An exit in a `place_view` or `world_view` has the `path`, `name`, `place`, `place_name` and `locked` of an `actor_view`'s exit. It has no `ticks`, since a path's ticks are read for the actor who walks it.
+A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_PERCEIVE`. An actor or area id that is not in the world is `UNKNOWN_ID`. An exit in an `area_view` or `world_view` has the `path`, `name`, `area`, `area_name` and `locked` of an `actor_view`'s exit. It has no `ticks`, since a path's ticks are read for the actor who walks it.
 
 <!-- example: gm-perceive -->
 ```json
-{"id":"p1","payload":{"kind":"perceive","args":{"scope":{"place":"docks_shop"}}}}
+{"id":"p1","payload":{"kind":"perceive","args":{"scope":{"area":"docks_shop"}}}}
 ```
 
-<!-- example: gm-place-scope -->
+<!-- example: gm-area-scope -->
 ```json
-{"seq":7,"reply_to":"p1","payload":{"kind":"place_view","place":"docks_shop","name":"Docks Shop","description":"The shop faces the water. Tins sit in a row. Oil is on the shelf.","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","place":"docks_street","place_name":"Docks Street","locked":false},{"path":"stairs","name":"stairs","place":"mira_rooms","place_name":"Mira's Rooms","locked":true}],"actors":["aldric","rowan"],"actor_names":["Aldric","Rowan"],"items":[{"id":"lamp_oil","count":4,"name":"Lamp oil"}]}}
+{"seq":7,"reply_to":"p1","payload":{"kind":"area_view","area":"docks_shop","name":"Docks Shop","description":"The shop faces the water. Tins sit in a row. Oil is on the shelf.","exits":[{"path":"docks_shop.docks_street","name":"Docks Street","area":"docks_street","area_name":"Docks Street","locked":false},{"path":"stairs","name":"stairs","area":"mira_rooms","area_name":"Mira's Rooms","locked":true}],"actors":["aldric","rowan"],"actor_names":["Aldric","Rowan"],"items":[{"id":"lamp_oil","count":4,"name":"Lamp oil"}]}}
 ```
 
 ### queue
@@ -319,11 +319,11 @@ A missing `scope`, the actor `gm`, or an actor id that is not bare is `UNSCOPED_
 {"seq":14,"reply_to":"c3","payload":{"kind":"committed","state_rev":1,"changed_keys":["actor_last_act_round aldric","actor_last_act_round mira","actor_last_act_round rowan","actor_live_acts_this_window aldric","actor_live_acts_this_window mira","actor_live_acts_this_window rowan","world_note note_mira_door"],"journal_path":"state/journal/bundle-0000.frames","rolls":[{"total":8,"success_at":0,"outcome":"success"}],"dice":["2d6 → 5, 2 = 7 + 1"]}}
 ```
 
-`changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `place`, `path`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and a door opening is `path_flag <path> open`. The keys are:
+`changed_keys` are the state keys the round changed, every one of them. Each is spelled `<kind>_<component> <id> <entry>`: the kind is `actor`, `area`, `path`, `story` or `world`, the world has no `<id>`, and a component an entity holds one of has no `<entry>`. So a meter is `actor_meter <actor> <id>` or `world_meter <id>`, a modifier is `actor_modifier <actor> <id>`, and a door opening is `path_flag <path> open`. The keys are:
 
 - `actor_position`, `actor_busy`, `actor_last_act_round`, `actor_idle_acts_this_window` and `actor_live_acts_this_window`, one per actor;
 - `actor_flag`, `actor_meter`, `actor_modifier`, `actor_item` and `actor_equipment`, under the flag, meter, modifier, item or equipment slot;
-- `place_flag`, `place_meter` and `place_item`, under the flag, meter or item;
+- `area_flag`, `area_meter` and `area_item`, under the flag, meter or item;
 - `path_flag`, under `open`, the one flag a path carries;
 - `story_flag` and `story_meter`;
 - `world_flag`, `world_meter`, and `world_note` under the note's id.
@@ -354,16 +354,16 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 | `committed` | the GM | the reply to `commit`, over every round it played: `changed_keys`, `rolls`, `dice`, `show_effects` and `refused` |
 | `status` | the GM | the reply to `status`, with `waiting_on`, the claimed PCs the round waits for |
 | `actor_view` | a player, or the GM on `perceive` with an actor `scope` | what one actor can see |
-| `place_view` | the GM | the reply to `perceive` with a place `scope`: `place`, `name`, `description`, `exits`, `actors`, `actor_names`, `items`, `meters` and `gm_notes` |
-| `world_view` | the GM | the reply to `perceive` with the `world` `scope`: `world_meters` and `places` |
+| `area_view` | the GM | the reply to `perceive` with an area `scope`: `area`, `name`, `description`, `exits`, `actors`, `actor_names`, `items`, `meters` and `gm_notes` |
+| `world_view` | the GM | the reply to `perceive` with the `world` `scope`: `world_meters` and `areas` |
 | `text` | a player | `text`: one text a rule shows that player |
 | `changes` | a player | `viewer` and `changes`: the changes one round showed that player |
 | `help` | the asking player | `commands`, each with `id`, `target`, `names` and `scope` |
-| `map` | the asking player | `places`, each with `place`, `name` and `exits` |
+| `map` | the asking player | `areas`, each with `area`, `name` and `exits` |
 
 ### view
 
-`viewer` is the bare actor id. `position` is where the viewer is, shaped like a `map` place: its `place`, the pack's `name` for it and the `exits` the viewer sees there. A walker's `position` is `path:<id>`, and its `name` is the path's. `actor_names` and each item's `name` are the pack's names, and `description` is the place prose. Each exit has the `path` of the path it walks, the `name` a player reads for it, and where it goes as `place` and `place_name`. `notes` are the notes left to the viewer and those lying in their place. Each note has its `id`, the actor ids it addresses as `to`, an optional `place`, and `text`. `items` lie in the viewer's place. `items_carried` are the items the viewer holds, and `equipment` maps each equipment slot in use to the id of the one of them equipped there. Each is left out when there is none. `meters` are the viewer's own, without hidden ones, and each has the pack's `name` when its row gives one. `world_meters` are the world's meters whose pack row says `hidden: false`, at their current values, so a player who comes back sees them. `position.exits` is left out when the place has none. `nearby` holds the places those exits go to that the viewer's `map` knows, each as a `map` place with the exits seen there, and is left out when there is none. `busy` says what keeps the viewer busy and until when, and is left out when they are free: `on the stairs until tick 1300` on a walk, `chanting until tick 1300` on any other timed action, read from its verb, and `recovering until tick 1300` in a cooldown. A busy player may still send a verb, and it is refused `BUSY`, except `cancel` (see [Verbs](#verbs)).
+`viewer` is the bare actor id. `position` is where the viewer is, shaped like a `map` area: its `area`, the pack's `name` for it and the `exits` the viewer sees there. A walker's `position` is `path:<id>`, and its `name` is the path's. `actor_names` and each item's `name` are the pack's names, and `description` is the area prose. Each exit has the `path` of the path it walks, the `name` a player reads for it, and where it goes as `area` and `area_name`. `notes` are the notes left to the viewer and those lying in their area. Each note has its `id`, the actor ids it addresses as `to`, an optional `area`, and `text`. `items` lie in the viewer's area. `items_carried` are the items the viewer holds, and `equipment` maps each equipment slot in use to the id of the one of them equipped there. Each is left out when there is none. `meters` are the viewer's own, without hidden ones, and each has the pack's `name` when its row gives one. `world_meters` are the world's meters whose pack row says `hidden: false`, at their current values, so a player who comes back sees them. `position.exits` is left out when the area has none. `nearby` holds the areas those exits go to that the viewer's `map` knows, each as a `map` area with the exits seen there, and is left out when there is none. `busy` says what keeps the viewer busy and until when, and is left out when they are free: `on the stairs until tick 1300` on a walk, `chanting until tick 1300` on any other timed action, read from its verb, and `recovering until tick 1300` in a cooldown. A busy player may still send a verb, and it is refused `BUSY`, except `cancel` (see [Verbs](#verbs)).
 
 <!-- example: player-view -->
 ```json
@@ -373,22 +373,22 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
     "kind": "actor_view",
     "viewer": "rowan",
     "position": {
-      "place": "docks_shop",
+      "area": "docks_shop",
       "name": "Docks Shop",
       "exits": [
         {
           "path": "docks_shop.docks_street",
           "name": "Docks Street",
-          "place": "docks_street",
-          "place_name": "Docks Street",
+          "area": "docks_street",
+          "area_name": "Docks Street",
           "ticks": 0,
           "locked": false
         },
         {
           "path": "stairs",
           "name": "stairs",
-          "place": "mira_rooms",
-          "place_name": "Mira's Rooms",
+          "area": "mira_rooms",
+          "area_name": "Mira's Rooms",
           "ticks": 2,
           "locked": true
         }
@@ -446,9 +446,9 @@ A client ignores a `kind` or a field it does not know. `host.json` gives every f
 
 ### After a round
 
-Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `actor_view`, a `text` for each text a rule shows them, and a last `changes` with every change that player may know. A player is told their own meter changes and the world's shown ones, not another actor's, even in the same place, and never a flag change. They are also told the items, place and equipment of each actor in their place and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
+Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for each of their own rolls, a `refused` for each of their own intents the round refused, a fresh `actor_view`, a `text` for each text a rule shows them, and a last `changes` with every change that player may know. A player is told their own meter changes and the world's shown ones, not another actor's, even in the same area, and never a flag change. They are also told the items, area and equipment of each actor in their area and the notes they may read. A modifier or busy change is not sent: neither has a wire value yet. An empty `changes` is not sent.
 
-`changes` holds one object per change, in key order, not the order the round made them, and the client writes the sentence. `component` names what changed, as an open set: `meter`, `item`, `place`, `equipment` and `note` today, and a client ignores one it does not know. `entity` is whose it is as a rule's `of` names it: an actor id, `place:<id>`, `story:<id>` or `world`. `entity_name` is that actor's, place's or story's name, and is left out for the world. `entry` is which one of the entity's, such as the meter or item id, or the slot for `equipment`, and is left out when the entity holds one, as with `place`. `entry_name` is the item's name for `item`, the meter's name for a `meter` whose row gives one, or for `place` the name of the place moved to, or for a walker the name of the exit toward the end they head for, and is left out otherwise. `before` and `after` are the values as JSON writes them: a number for a meter or an item count, text for a place or the item in a slot and `true` for a note. Either is left out when there was none, as with a meter that did not read. When an item moves between an actor and a place, both counts are in `changes`, so `spook play` reads the take below as `You picked up the Lamp oil.` `spook play` words only meters, items and places, so a move reads like `Your place is now Docks Street.`, and prints nothing for the rest. An NPC's roll or refused habit sends no player message.
+`changes` holds one object per change, in key order, not the order the round made them, and the client writes the sentence. `component` names what changed, as an open set: `meter`, `item`, `area`, `equipment` and `note` today, and a client ignores one it does not know. `entity` is whose it is as a rule's `of` names it: an actor id, `area:<id>`, `story:<id>` or `world`. `entity_name` is that actor's, area's or story's name, and is left out for the world. `entry` is which one of the entity's, such as the meter or item id, or the slot for `equipment`, and is left out when the entity holds one, as with `area`. `entry_name` is the item's name for `item`, the meter's name for a `meter` whose row gives one, or for `area` the name of the area moved to, or for a walker the name of the exit toward the end they head for, and is left out otherwise. `before` and `after` are the values as JSON writes them: a number for a meter or an item count, text for an area or the item in a slot and `true` for a note. Either is left out when there was none, as with a meter that did not read. When an item moves between an actor and an area, both counts are in `changes`, so `spook play` reads the take below as `You picked up the Lamp oil.` `spook play` words only meters, items and areas, so a move reads like `Your area is now Docks Street.`, and prints nothing for the rest. An NPC's roll or refused habit sends no player message.
 
 <!-- example: player-round -->
 ```json
@@ -469,7 +469,7 @@ Each claimed PC's player gets, in order: the `round`, an `attempt_outcome` for e
     "viewer": "rowan",
     "changes": [
       {"component": "item", "entity": "rowan", "entity_name": "Rowan", "entry": "lamp_oil", "entry_name": "Lamp oil", "before": 0, "after": 1},
-      {"component": "item", "entity": "place:docks_shop", "entity_name": "Docks Shop", "entry": "lamp_oil", "entry_name": "Lamp oil", "before": 4, "after": 3}
+      {"component": "item", "entity": "area:docks_shop", "entity_name": "Docks Shop", "entry": "lamp_oil", "entry_name": "Lamp oil", "before": 4, "after": 3}
     ]
   }
 }
@@ -497,7 +497,7 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 | `SCHEMA` | Fix the message: its shape, its command, or its arguments. |
 | `NOT_IN_SPEC` | The verb has no rule that applies, its target or the actor in a say's `to` is not in sight, `commit` set `include_round` false with a verb queued, or the claim was released or never held. |
 | `LINE_TOO_LONG` | Send a message under 8 KiB. |
-| `UNSCOPED_PERCEIVE` | Send `perceive` with `scope` set to `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`, with a bare actor id. |
+| `UNSCOPED_PERCEIVE` | Send `perceive` with `scope` set to `"world"`, `{"area": "<id>"}` or `{"actor": "<id>"}`, with a bare actor id. |
 | `ACTOR_MISMATCH` | That actor is a player's, or the verb is not this actor's. |
 | `NO_EXIT`, `CANT_AFFORD`, `MISSING_ITEM`, `NOT_EQUIPMENT`, `BUSY` | The verb was not queued. `BUSY` clears when the character is free. |
 | `AMBIGUOUS_NAME` | Two things in sight, or two PCs, share that name. Name one by an id `detail` lists. |
@@ -553,5 +553,6 @@ A refusal is a `refused` payload, and the connection stays up. `detail` is there
 - Version 17 broke version 16 once, on purpose, so the pack's text for the GM and each place's staging have separate names: `pack.gm_notes` in `status` became `pack.gm_brief`, and each place's GM-only staging is `gm_notes` in the `place_view` of `perceive`. There is no alias for the old key. The session recorded against version 16 was replaced by one recorded against version 17.
 - Version 18 broke version 17 once, on purpose, so the pack goes to each GM connection once and not in every `status`: `pack` left `status`, and a GM connection's hello now holds it. The session recorded against version 17 was replaced by one recorded against version 18.
 - Version 19 broke version 18 once, on purpose, so the first message is called what it is and an actor can equip several items: `hello` became `login`, and `wielded_item` became `equipment`, a map of equipment slot to item id in `actor_view` and a `component` with an `entry` in `changes`. `NOT_A_WEAPON` became `NOT_EQUIPMENT`. It also added `asset_bundle` to `login`. There is no alias for the old names. The session recorded against version 18 was replaced by one recorded against version 19.
+- Version 20 broke version 19 once, on purpose, so the wire says area, as the glossary does: `place`, `places` and `place_name` became `area`, `areas` and `area_name`, `place_view` became `area_view`, the scope of `perceive` and the `to` of a speech became `{"area": "<id>"}`, an entity id `place:<id>` became `area:<id>`, a changed key's prefix `place_` became `area_`, and `target` in `help` and `status` says `area`. The `scenes` of the asset bundle's index became `meshes`. There is no alias for the old names. The session recorded against version 19 was replaced by one recorded against version 20.
 - The recorded session must still replay. Each message it got must still arrive at that connection, in order, with every field it had and the same value. New kinds and fields may come between. Only `seq`, which a new kind moves, and `token`, which each host mints, may differ.
 - The journal and refusal codes stay strict: `spook verify` fails on a code it does not know.

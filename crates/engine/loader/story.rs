@@ -1,4 +1,4 @@
-//! `story/*.yaml`: rules that belong to no place, cast member or item, and the meters the story
+//! `story/*.yaml`: rules that belong to no area, cast member or item, and the meters the story
 //! carries.
 
 use std::collections::BTreeMap;

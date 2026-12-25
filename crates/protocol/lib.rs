@@ -31,9 +31,9 @@ impl Outcome {
 }
 
 pub use gm::{
-    parse_args, ActorSummary, Audience, CommitArgs, CommitPayload, ControlType, ExitSummary,
-    HostStatus, MenuRow, PackSummary, PerceiveArgs, PerceiveScope, PlaceView, QueueArgs,
-    QueuedVerb, RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, WorldPlaceSummary,
+    parse_args, ActorSummary, AreaView, Audience, CommitArgs, CommitPayload, ControlType,
+    ExitSummary, HostStatus, MenuRow, PackSummary, PerceiveArgs, PerceiveScope, QueueArgs,
+    QueuedVerb, RefusedVerb, Roll, SayArgs, ShowEffect, StatusPresence, WorldAreaSummary,
     WorldView,
 };
 #[cfg(feature = "schema")]
@@ -44,8 +44,8 @@ pub use message::{
     VERSION,
 };
 pub use player::{
-    is_named, ActorView, ChangeValue, ChangeView, CommandView, ExitView, ItemStack, MeterView,
-    NoteView, PlaceSummary,
+    is_named, ActorView, AreaSummary, ChangeValue, ChangeView, CommandView, ExitView, ItemStack,
+    MeterView, NoteView,
 };
 
 /// Sent from a client to the host.

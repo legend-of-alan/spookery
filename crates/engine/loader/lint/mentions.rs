@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
 use crate::game::pack_defs::cost::Cost;
-use crate::game::pack_defs::entity::{ActorId, PathId, PlaceId};
+use crate::game::pack_defs::entity::{ActorId, AreaId, PathId};
 use crate::game::pack_defs::expr::Expr;
 use crate::game::pack_defs::rule::{
     ChangeWatch, EffectTemplate, MoveDestination, Rule, ShowAudience, TargetKind,
@@ -28,7 +28,7 @@ pub(crate) struct Mentions<'l> {
 }
 
 impl<'l> Mentions<'l> {
-    /// What `conds` and `costs` name (`subject:`, `place:`, `id:` and `of:` on a cond, then a
+    /// What `conds` and `costs` name (`subject:`, `area:`, `id:` and `of:` on a cond, then a
     /// cost's `items:`), and in `expr_entities` what `exprs` read. A `target` in a number has the
     /// key `a number`.
     pub(crate) fn of(
@@ -43,9 +43,9 @@ impl<'l> Mentions<'l> {
                     mentions.add_actor("subject:", subject);
                     mentions.add_item_id("id:", id);
                 }
-                Cond::At { subject, place_id } => {
+                Cond::At { subject, area_id } => {
                     mentions.add_actor("subject:", subject);
-                    mentions.add_position(place_id);
+                    mentions.add_position(area_id);
                 }
                 Cond::Meter { of, .. } => mentions.add_entity("of:", of),
                 Cond::Flag { of, .. } => mentions.add_flag_entity("of:", of),
@@ -99,19 +99,19 @@ impl<'l> Mentions<'l> {
         self.entities.push(pack_defs::grammar::Object::Actor(actor));
     }
 
-    fn add_place_id(&mut self, id: PlaceId) {
-        self.entities.push(pack_defs::grammar::Object::Place(id));
+    fn add_area_id(&mut self, id: AreaId) {
+        self.entities.push(pack_defs::grammar::Object::Area(id));
     }
 
     fn add_path_id(&mut self, id: PathId) {
         self.entities.push(pack_defs::grammar::Object::Path(id));
     }
 
-    /// Where an `at` cond or a change watch says an actor is: a place id, or `path:<id>`.
+    /// Where an `at` cond or a change watch says an actor is: an area id, or `path:<id>`.
     fn add_position(&mut self, position_text: &str) {
         match position_text.strip_prefix("path:") {
             Some(path_id) => self.add_path_id(path_id.into()),
-            None => self.add_place_id(position_text.into()),
+            None => self.add_area_id(position_text.into()),
         }
     }
 
@@ -142,15 +142,15 @@ impl<'l> Mentions<'l> {
 impl Rule {
     /// The entities, item ids and `target`s the rule's lines name: its conds', costs' and
     /// numbers', then its arrive or leave watch's, then on its effects `of:`, `subject:`, `to:`,
-    /// `place:`, a nested attempt's `by:`, `id:`, `move to:` and `move via:`. A show to `self`,
+    /// `area:`, a nested attempt's `by:`, `id:`, `move to:` and `move via:`. A show to `self`,
     /// `here` or every present player names none.
     pub(crate) fn collect_mentions(&self) -> Mentions<'_> {
         let mut mentions = Mentions::of(&self.if_, self.costs(), self.collect_exprs());
         if let pack_defs::rule::Kind::Change(
-            ChangeWatch::Arrive { place_id, subject } | ChangeWatch::Leave { place_id, subject },
+            ChangeWatch::Arrive { area_id, subject } | ChangeWatch::Leave { area_id, subject },
         ) = &self.kind
         {
-            mentions.add_position(place_id);
+            mentions.add_position(area_id);
             if let pack_defs::grammar::Subject::Id(id) = subject {
                 mentions.add_actor_id(id.as_str().into());
             }
@@ -169,27 +169,25 @@ impl Rule {
                 }
                 EffectTemplate::Attempt { by, .. } => mentions.add_actor("by:", by),
                 EffectTemplate::Move { to, .. } => match to {
-                    MoveDestination::Target => {
-                        mentions.add_target("move to:", &[TargetKind::Place])
-                    }
+                    MoveDestination::Target => mentions.add_target("move to:", &[TargetKind::Area]),
                     MoveDestination::Via(via) if via == "target" => {
                         mentions.add_target("move via:", &[TargetKind::Path]);
                     }
                     MoveDestination::Via(path_id) => {
                         mentions.add_path_id(path_id.as_str().into());
                     }
-                    MoveDestination::Place(place_id) => {
-                        mentions.add_place_id(place_id.as_str().into());
+                    MoveDestination::Area(area_id) => {
+                        mentions.add_area_id(area_id.as_str().into());
                     }
                 },
                 EffectTemplate::Note {
-                    to_ids, place_id, ..
+                    to_ids, area_id, ..
                 } => {
                     for id in to_ids {
                         mentions.add_actor_id(id.clone());
                     }
-                    if let Some(id) = place_id {
-                        mentions.add_place_id(id.clone());
+                    if let Some(id) = area_id {
+                        mentions.add_area_id(id.clone());
                     }
                 }
                 EffectTemplate::Show {

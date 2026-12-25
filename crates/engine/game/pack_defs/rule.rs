@@ -3,7 +3,7 @@
 
 use super::cond::{self, Cond};
 use super::cost::Cost;
-use super::entity::{ActorId, PlaceId};
+use super::entity::{ActorId, AreaId};
 use super::expr::Expr;
 use super::grammar;
 
@@ -48,7 +48,7 @@ pub(crate) struct Attempt {
 #[derive(Clone, PartialEq)]
 pub(crate) enum Scope {
     Verb,
-    Place(String),
+    Area(String),
     Item(String),
     Cast(String),
     Story(String),
@@ -64,18 +64,18 @@ pub(crate) enum Kind {
 pub enum TargetKind {
     None,
     Actor,
-    Place,
+    Area,
     Path,
     Item,
 }
 
 pub(crate) enum ChangeWatch {
     Arrive {
-        place_id: String,
+        area_id: String,
         subject: grammar::Subject,
     },
     Leave {
-        place_id: String,
+        area_id: String,
         subject: grammar::Subject,
     },
     Meter {
@@ -119,7 +119,7 @@ pub(crate) enum EffectTemplate {
     Note {
         id: String,
         to_ids: Vec<ActorId>,
-        place_id: Option<PlaceId>,
+        area_id: Option<AreaId>,
         text: String,
     },
     Show {
@@ -158,7 +158,7 @@ pub(crate) enum EffectTemplate {
 
 pub(crate) enum MoveDestination {
     Target,
-    Place(String),
+    Area(String),
     Via(String),
 }
 

@@ -1,9 +1,9 @@
-schema: place
+schema: area
 id: docks_shop
 items:
   lamp_oil: 4
 name: Docks Shop
-scene: docks_shop.glb
+mesh: docks_shop.glb
 description: |
   The shop faces the water. Tins sit in a row. Oil is on the shelf.
 meters:

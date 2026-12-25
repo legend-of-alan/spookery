@@ -29,8 +29,8 @@ mod speech;
 #[path = "steps/game_port.rs"]
 mod game_port;
 
-#[path = "steps/place.rs"]
-mod place;
+#[path = "steps/area.rs"]
+mod area;
 
 #[path = "steps/listener_limits.rs"]
 mod listener_limits;

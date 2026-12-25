@@ -15,17 +15,17 @@ use spookery_protocol::ControlType;
 use crate::diagnostic::Diagnostic;
 use crate::game::pack_defs;
 use crate::game::pack_defs::cond::Cond;
-use crate::game::pack_defs::entity::PlaceId;
+use crate::game::pack_defs::entity::AreaId;
 use crate::game::pack_defs::rule::{ChangeWatch, EffectTemplate, Rules, Scope};
 use crate::game::pack_defs::PackDefs;
 use crate::loader::map;
 use crate::rules::cond;
 use crate::rules::travel::exit;
 
-/// Paths whose ends are not places, and items a path names but the pack does not.
+/// Paths whose ends are not areas, and items a path names but the pack does not.
 pub(super) fn find_unknown_ids_on_paths(
     path_defs: &[pack_defs::path::Def],
-    places: &BTreeMap<PlaceId, pack_defs::place::Def>,
+    areas: &BTreeMap<AreaId, pack_defs::area::Def>,
     items: &BTreeMap<String, pack_defs::item::Def>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
@@ -33,17 +33,16 @@ pub(super) fn find_unknown_ids_on_paths(
         let arrow = if path_def.bidirectional { "<->" } else { "->" };
         let path_text = format!(
             "{} {arrow} {}",
-            path_def.end_place_ids[0], path_def.end_place_ids[1]
+            path_def.end_area_ids[0], path_def.end_area_ids[1]
         );
         let mut refuse = |field: &str, message: String, hint: &str| {
             let key_path = format!("paths[{index}]{field}");
             diagnostics
                 .push(Diagnostic::schema_error(map::FILE, &message, hint).at_key_path(key_path));
         };
-        for end_place_id in (path_def.end_place_ids.iter()).filter(|id| !places.contains_key(*id)) {
-            let message =
-                format!("path '{path_text}' names '{end_place_id}', which is not a place");
-            refuse(".path", message, "name a place from world/places");
+        for end_area_id in (path_def.end_area_ids.iter()).filter(|id| !areas.contains_key(*id)) {
+            let message = format!("path '{path_text}' names '{end_area_id}', which is not an area");
+            refuse(".path", message, "name an area from world/areas");
         }
         for id in path_def.collect_mentions().item_ids {
             if !items.contains_key(id) {
@@ -114,7 +113,7 @@ pub(crate) fn refuse_unknown_item(file: &str, id: &str, key_path: &str) -> Diagn
 /// Static warnings and trigger-reach errors on `defs`, whose save lists the flag ids in
 /// `saved_flag_ids`.
 pub(crate) fn run(defs: &PackDefs, saved_flag_ids: &BTreeSet<&str>) -> Vec<Diagnostic> {
-    let mut diagnostics = find_unreachable_places(defs);
+    let mut diagnostics = find_unreachable_areas(defs);
     diagnostics.extend(find_teleport_verbs(defs));
     diagnostics.extend(trigger::find_cycles(defs));
     diagnostics.extend(trigger::find_leaks(defs));
@@ -264,27 +263,27 @@ fn find_bad_cycle_conds(defs: &PackDefs) -> Vec<Diagnostic> {
     diagnostics
 }
 
-/// Places no walk reaches from where a PC starts, including through hidden and locked exits.
-fn find_unreachable_places(defs: &PackDefs) -> Vec<Diagnostic> {
-    let mut seen_place_ids = BTreeSet::new();
+/// Areas no walk reaches from where a PC starts, including through hidden and locked exits.
+fn find_unreachable_areas(defs: &PackDefs) -> Vec<Diagnostic> {
+    let mut seen_area_ids = BTreeSet::new();
     let pcs = (defs.cast.values()).filter(|def| def.control_type == ControlType::Pc);
-    let mut place_id_queue: Vec<&PlaceId> = pcs.map(|def| &def.place_id).collect();
-    while let Some(place_id) = place_id_queue.pop() {
-        if !seen_place_ids.insert(place_id) {
+    let mut area_id_queue: Vec<&AreaId> = pcs.map(|def| &def.area_id).collect();
+    while let Some(area_id) = area_id_queue.pop() {
+        if !seen_area_ids.insert(area_id) {
             continue;
         }
-        let exits = defs.paths.list_exits(place_id.as_str());
-        place_id_queue.extend(exits.map(|exit| exit.to_place_id()));
+        let exits = defs.paths.list_exits(area_id.as_str());
+        area_id_queue.extend(exits.map(|exit| exit.to_area_id()));
     }
     let mut diagnostics = Vec::new();
-    for id in defs.places.keys() {
-        if seen_place_ids.contains(id) {
+    for id in defs.areas.keys() {
+        if seen_area_ids.contains(id) {
             continue;
         }
         diagnostics.push(
             Diagnostic::warning(
-                "world/places",
-                &format!("place '{id}' has no path from any PC's place"),
+                "world/areas",
+                &format!("area '{id}' has no path from any PC's area"),
                 "add a path in world/map.yaml that reaches it",
             )
             .at_key_path(id.clone()),

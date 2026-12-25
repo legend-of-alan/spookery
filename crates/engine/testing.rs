@@ -46,19 +46,19 @@ pub fn read_flags(world: &ecs::World<Save>, actor_id: &str) -> Vec<String> {
         .collect()
 }
 
-/// Put `actor_id` in `place_id`.
-pub fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, place_id: &str) {
+/// Put `actor_id` in `area_id`.
+pub fn set_position(writer: &mut ecs::Writer<'_, Save>, actor_id: &str, area_id: &str) {
     writer
         .get_mut::<Position>(&entity::Id::Actor(actor_id.into()))
-        .set(place_id)
+        .set(area_id)
         .unwrap();
 }
 
-/// The id of the cast member or place in `defs` whose name is `text`; any other text, such as
+/// The id of the cast member or area in `defs` whose name is `text`; any other text, such as
 /// an id or an exit address, as written.
 pub fn resolve_id(defs: &PackDefs, text: &str) -> String {
     let cast_ids = defs.cast.keys().map(crate::ActorId::as_str);
-    let mut ids = cast_ids.chain(defs.places.keys().map(crate::PlaceId::as_str));
+    let mut ids = cast_ids.chain(defs.areas.keys().map(crate::AreaId::as_str));
     let named_id = ids.find(|id| defs.get_name(id) == Some(text));
     named_id.unwrap_or(text).to_string()
 }

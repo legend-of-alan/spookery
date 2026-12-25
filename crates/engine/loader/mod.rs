@@ -10,6 +10,7 @@ use crate::game::pack_defs::PackDefs;
 use crate::hash::compute_blake2s_tagged;
 use crate::Reason;
 
+mod area;
 pub mod assets;
 mod cast;
 mod item;
@@ -19,7 +20,6 @@ mod meters;
 mod modifiers;
 mod pack;
 pub(crate) mod pack_files;
-mod place;
 mod refusal;
 mod rule_list;
 mod story;
@@ -34,9 +34,9 @@ use lint::{
 };
 use refusal::{Diagnostics, FileText, Locator};
 
-/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
+/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and areas under
 /// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
-/// `rules/meters.yaml`, then each cast and place file's own meters; the optional
+/// `rules/meters.yaml`, then each cast and area file's own meters; the optional
 /// `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/` and each story's own
 /// meters; rule ids across files; lints across files, start fields among them; and
 /// `checkpoint_every` and `commit_every`.
@@ -52,11 +52,11 @@ pub(crate) fn run_files(files: &[(String, Vec<u8>)]) -> Result<PackDefs, Vec<Dia
 
 fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
-    let mut places = BTreeMap::new();
+    let mut areas = BTreeMap::new();
     let mut cast = BTreeMap::new();
     let mut items = BTreeMap::new();
     let mut files_by_entity_id = BTreeMap::new();
-    let mut place_meters = Vec::new();
+    let mut area_meters = Vec::new();
     let mut unsorted_rules = Vec::new();
     let pack = diagnostics.keep(
         reader
@@ -70,15 +70,15 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         let rules = item::add(&FileText { file, text }, &mut items, &mut diagnostics);
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    for yaml_file in reader.collect_yaml_files("world/places") {
+    for yaml_file in reader.collect_yaml_files("world/areas") {
         let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
-        let rules = place::add(
+        let rules = area::add(
             &FileText { file, text },
-            &mut places,
+            &mut areas,
             &mut files_by_entity_id,
-            &mut place_meters,
+            &mut area_meters,
             &mut diagnostics,
         );
         unsorted_rules.extend(rules.unwrap_or_default());
@@ -128,7 +128,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         );
         unsorted_rules.extend(rules.unwrap_or_default());
     }
-    for (file, own_meters) in place_meters {
+    for (file, own_meters) in area_meters {
         if let Some(meters) = meters.as_mut() {
             meters::add_own(
                 meters,
@@ -180,7 +180,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
             meters,
             world_meters,
             cast: &cast,
-            places: &places,
+            areas: &areas,
             paths,
             stories: &stories,
         };
@@ -202,7 +202,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     }
     diagnostics.extend(find_unknown_rule_items(&rules, &items));
     if let Some(path_defs) = &path_defs {
-        diagnostics.extend(find_unknown_ids_on_paths(path_defs, &places, &items));
+        diagnostics.extend(find_unknown_ids_on_paths(path_defs, &areas, &items));
     }
     let checkpoint_every = pack
         .as_ref()
@@ -235,7 +235,7 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
     };
     Ok(PackDefs {
         world,
-        places,
+        areas,
         paths,
         cast,
         stories,
@@ -281,13 +281,13 @@ mod tests {
     #[test]
     fn a_broken_pack_reports_the_same_from_memory_as_from_its_directory() {
         let pack = copy_pack("docks", "load-from-memory");
-        for dir in ["world/places/pier", "story/pier"] {
+        for dir in ["world/areas/pier", "story/pier"] {
             fs::create_dir(pack.join(dir)).unwrap();
         }
         let story_yaml = "schema: story\nid: pier\nrules: []\n";
         for (file, bytes) in [
-            ("world/places/pier.yaml", b"id: pier\n".as_slice()),
-            ("world/places/pier/end.yaml", b"\xff"),
+            ("world/areas/pier.yaml", b"id: pier\n".as_slice()),
+            ("world/areas/pier/end.yaml", b"\xff"),
             ("story/pier.yaml", story_yaml.as_bytes()),
             ("story/pier/end.yaml", story_yaml.as_bytes()),
             ("story/tide.yaml", b"\xff"),
@@ -308,8 +308,8 @@ mod tests {
         assert_eq!(
             reported_files,
             [
-                "world/places/pier/end.yaml",
-                "world/places/pier.yaml",
+                "world/areas/pier/end.yaml",
+                "world/areas/pier.yaml",
                 "rules/meters.yaml",
                 "rules/verbs.yaml",
                 "story/pier.yaml",
