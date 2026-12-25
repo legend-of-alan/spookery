@@ -842,7 +842,7 @@ equipment:
       ko: { frame_count: 1, fps: 1 }
 ```
 
-`spook check` refuses a missing manifest, a place with no scene and an actor with no sprite sheet. It reads each file's header and refuses a missing file, one outside the pack, a scene that is not a whole binary glTF 2.0 file, a sprite sheet whose size does not fit its frames and directions, and one for an item with no slot that is drawn. `spook run` refuses to start on the same problems. An asset may change under a campaign without a migrate, and the host sends the new files the next time it starts. `packs/demo-d20` has a placeholder for everything, and `spook new` writes one for each place and actor. Copy those until you have art. This repository stores its `.png` and `.glb` files with [Git LFS](https://git-lfs.com), and a pack in a repository of its own can do the same.
+`spook check` refuses a missing manifest, a place with no scene and an actor with no sprite sheet. It reads each file's header and refuses a missing file, one outside the pack, a scene that is not a whole binary glTF 2.0 file, a sprite sheet whose size does not fit its frames and directions, and one for an item with no slot that is drawn. `spook run` refuses to start on the same problems. An asset may change under a campaign without a migrate, and the host sends the new files the next time it starts. `packs/demo-d20` has a placeholder for everything, and `spook new` writes one for each place and actor. Copy those until you have art. This repository stores the `.png` and `.glb` files in its packs with [Git LFS](https://git-lfs.com), and a pack in a repository of its own can do the same.
 
 ## Meters
 

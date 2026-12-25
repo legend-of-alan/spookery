@@ -50,7 +50,7 @@ Want a model to be the GM? Set three env vars and run `spook ai-gm`. See [Model 
 
 ## Build from source
 
-You need [rustup](https://rustup.rs), which installs the Rust version pinned in `rust-toolchain.toml`, and [Git LFS](https://git-lfs.com), which holds the `.png` and `.glb` files. Without Git LFS a clone has small text files in their place, and `spook check` refuses the packs.
+You need [rustup](https://rustup.rs), which installs the Rust version pinned in `rust-toolchain.toml`, and [Git LFS](https://git-lfs.com), which holds the `.png` and `.glb` files in packs. Without Git LFS a clone has small text files in their place, and `spook check` refuses the packs.
 
 ```sh
 git lfs install

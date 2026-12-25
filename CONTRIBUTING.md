@@ -14,7 +14,7 @@ Feature scenarios live under `crates/engine/tests/features` and `crates/spook/te
 cargo test --workspace --test features_host --test features_world
 ```
 
-`rust-toolchain.toml` pins the Rust version, and rustup installs it for you. `.png` and `.glb` files are stored with [Git LFS](https://git-lfs.com), so run `git lfs install` once before you clone. Pull requests only run CI on Linux. Pushes to main also run it on macOS and Windows.
+`rust-toolchain.toml` pins the Rust version, and rustup installs it for you. The `.png` and `.glb` files in packs are stored with [Git LFS](https://git-lfs.com), so run `git lfs install` once before you clone. Pull requests only run CI on Linux. Pushes to main also run it on macOS and Windows.
 
 Dependencies use normal caret versions, like `"1.4"`. An exact `=` pin needs a written reason in a comment next to it.
 
