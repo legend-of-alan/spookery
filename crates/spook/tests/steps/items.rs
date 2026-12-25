@@ -114,7 +114,7 @@ const CHARM_STRIKE: &str = "
       - meter:
           of: target
           id: hp
-          add: -1
+          add: 2
 ";
 
 const BARE_HANDS_ATTACK: &str = "

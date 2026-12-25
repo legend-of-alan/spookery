@@ -35,7 +35,7 @@ pub(in crate::loader) fn find_bad_scenes(root: &Path, defs: &PackDefs) -> Vec<Di
 
 /// Each actor without a sprite sheet, item drawn in no slot, unknown id, broken sprite sheet and
 /// unusable image in `pack_assets`, the assets of the pack at `root`, and files too large together
-/// for a client to fetch.
+/// for a client to download.
 pub(in crate::loader) fn run(
     root: &Path,
     defs: &PackDefs,
@@ -82,7 +82,7 @@ pub(in crate::loader) fn run(
                     "name an item from world/items/",
                 ),
             ),
-            Some(item) if !item.equipment_slot.is_some_and(EquipmentSlot::is_rendered) => refuse(
+            Some(item) if !item.equipment_slot.is_some_and(EquipmentSlot::is_drawn) => refuse(
                 key_path.clone(),
                 AssetError::new(
                     format!("item '{item_id}' has no equipment_slot that is drawn"),

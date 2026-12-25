@@ -499,7 +499,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
     add_actor(
         &pack,
         "nell",
-        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine: Nell.\n",
+        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
     );
     let effect_yaml = match effect_phrase.as_str() {
         "marks her" => "flag: { of: nell, id: marked, value: true }",

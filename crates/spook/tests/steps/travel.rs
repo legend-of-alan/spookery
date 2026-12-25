@@ -227,7 +227,7 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
     let cellar =
         "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: A cellar.\n";
     fs::write(pack.join("world/places/cellar.yaml"), cellar).unwrap();
-    let keeper = "schema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\nexamine: Counts casks.\n";
+    let keeper = "schema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\nexamine_text: Counts casks.\n";
     add_actor(pack, "cellarer", keeper);
     let bell = "schema: story\nid: bell\nrules:\n  - id: ring\n    when: { change: { arrive: docks_street, subject: pc } }\n    do: [flag: { of: world, id: rang, value: true }]\n";
     fs::write(pack.join("story/bell.yaml"), bell).unwrap();
@@ -417,7 +417,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
     add_actor(
         &pack,
         "nell",
-        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine: Nell.\n",
+        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
     );
     edit_save(&pack, |now| {
         start_walk(

@@ -66,7 +66,9 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
             let item_id = context.resolve_item_id(id)?;
             let equipment = world.reader().get::<component::Equipment>(&entity_id);
-            let is_equipped = equipment.iter().any(|(_, id)| *id == item_id);
+            let is_equipped = equipment
+                .iter()
+                .any(|(_, equipped_id)| *equipped_id == item_id);
             Ok(is_equipped)
         }
         Cond::Meter { of, id, op, value } => {

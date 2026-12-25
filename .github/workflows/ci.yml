@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      # Skip CI when a change only touches the docs index or images.
+      # Skip CI when a change only touches the docs index, the logo or drawings.
       - "docs/README.md"
-      - "**/*.png"
+      - "assets/*.png"
       - "**/*.svg"
   pull_request:
   # Lets a branch run the full matrix by hand: gh workflow run CI --ref <branch>

@@ -24,7 +24,7 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
     for n in DOCKS_ACTOR_COUNT..workload.actors {
         let text = format!(
             "schema: cast\nid: extra_{n}\ncontrol_type: npc\nplace: docks_shop\n\
-             name: Extra {n}\nidle:\n  eligible: false\nexamine: A dock hand.\n"
+             name: Extra {n}\nidle:\n  eligible: false\nexamine_text: A dock hand.\n"
         );
         testing::add_actor(&pack_dir, &format!("extra_{n}"), &text);
     }

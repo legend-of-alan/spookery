@@ -31,7 +31,7 @@ impl Assets {
     /// Every file the assets name, each once, in path order.
     pub fn list_files(&self) -> BTreeSet<&str> {
         let sprite_sheets = self.actors.values().map(|actor| &actor.sprite_sheet);
-        let sprite_sheet_files = sprite_sheets
+        let sprite_sheet_paths = sprite_sheets
             .chain(self.equipment.values())
             .map(|sprite_sheet| &sprite_sheet.file);
         let portrait_paths = self
@@ -39,7 +39,7 @@ impl Assets {
             .values()
             .filter_map(|actor| actor.portrait_path.as_ref());
         (self.scene_paths.values())
-            .chain(sprite_sheet_files)
+            .chain(sprite_sheet_paths)
             .chain(portrait_paths)
             .map(String::as_str)
             .collect()
@@ -76,9 +76,9 @@ pub struct AnimationSpec {
     pub(crate) fps: u32,
 }
 
-/// The assets of the pack at `root`, whose defs are `defs`. Every actor has a
-/// sprite sheet, and every file named is there, inside the pack, and its header reads as what it
-/// should be.
+/// The assets of the pack at `root`, whose defs are `defs`. Every actor has a sprite
+/// sheet, and every file named is there, inside the pack, and its header reads as what it should
+/// be.
 pub fn load(root: &Path, defs: &PackDefs) -> Result<Assets, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     diagnostics.extend(lint::assets::find_bad_scenes(root, defs));

@@ -802,7 +802,7 @@ Assets are the files a graphics client draws a pack with. Every place needs a sc
 - `assets/manifest.yaml` lists the sprites, each a path from `assets/` with `/` and no `..`.
 - The scenes and sprites hold at most 255 MiB together.
 
-`actors` holds a `sprite_sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `equipment` may hold a sprite sheet for an item whose `equipment_slot` is `legs`, `body`, `head` or `weapon`, by item id. A client draws it over the sprite sheet of the actor who has it equipped, in slot order, so draw both with the same frames. An item with none has no paper-doll layer, and a client shows its own default icon for it.
+`actors` holds a `sprite_sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `equipment` may hold a sprite sheet for an item whose `equipment_slot` is `legs`, `body`, `head` or `weapon`, by item id. A client draws it over the sprite sheet of the actor who has it equipped, in slot order, so draw both with the same frames. Equipment with no sprite sheet is not drawn on the actor, and a client shows its own default icon for it.
 
 A sprite sheet is a PNG `file` cut into frames of one size with no padding. It has one row for each of its `directions`, and each row holds the frames of `idle`, `walk`, `attack`, `hit` and `ko`, in that order. Each of those five has its `frame_count` and its `fps`, the frames shown in a second. `directions: 5` draws S, SE, E, NE and N, top to bottom, and a client mirrors them for SW, W and NW. `directions: 8` draws S, SE, E, NE, N, NW, W and SW.
 

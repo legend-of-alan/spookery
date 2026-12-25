@@ -43,7 +43,7 @@ impl EquipmentSlot {
     }
 
     /// Whether a client draws what is in the slot over the actor.
-    pub(crate) fn is_rendered(self) -> bool {
+    pub(crate) fn is_drawn(self) -> bool {
         self != Self::Amulet
     }
 }

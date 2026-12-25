@@ -53,7 +53,7 @@ Feature: Items are real
     Then harbormouse's weapon slot is empty
     And harbormouse's amulet slot is charm
     When Harbormouse types "strike wren"
-    Then wren's hp is 0
+    Then wren's hp is 3
     And spook verify passes
 
   Scenario: Equipment takes the place of what was in its slot, and unequipping an item that is not there changes nothing

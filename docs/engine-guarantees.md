@@ -222,12 +222,11 @@ that fails to evaluate refuses that verb with its error, and the rest of the
 round lands and commits. A verb pays the cost of the rule picked for it when the
 round starts, even when an earlier verb that round changed which rule its verb would pick. A place's verb rule beats the shared rule. A cast
 member's verb rule is picked by naming them while they share the actor's place,
-and a bare verb never reaches it. A rule for any verb on equipment in use beats the
+and a bare verb never reaches it. A rule for any verb on an equipped item beats the
 target's, the place's and the shared rule, so an equipped weapon's attack beats the
 shared attack. When two slots both have one, the first of `legs`, `body`, `head`,
-`weapon` and `amulet` wins. With
-nothing equipped, the shared attack runs. Typing a full rule id is
-refused and the save stays put. A note addressed to someone present runs before
+`weapon` and `amulet` wins. With nothing equipped, the shared attack runs. Typing a
+full rule id is refused and the save stays put. A note addressed to someone present runs before
 an unclaimed wait, even if the wait was queued first. So does a travel through an
 exit into a claimed PC's place. An NPC habit stays quiet while a player shares
 the place. The GM can still queue it, and a GM-queued habit is checked the same

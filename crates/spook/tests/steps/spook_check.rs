@@ -815,17 +815,17 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a cast id world" => write_file(
             pack,
             "cast/world.yaml",
-            "schema: cast\nid: world\ncontrol_type: npc\nplace: docks_shop\nname: World\nidle:\n  eligible: false\nexamine: Reserved.\n",
+            "schema: cast\nid: world\ncontrol_type: npc\nplace: docks_shop\nname: World\nidle:\n  eligible: false\nexamine_text: Reserved.\n",
         ),
         "a cast id place:x" => write_file(
             pack,
             "cast/x.yaml",
-            "schema: cast\nid: place:x\ncontrol_type: npc\nplace: docks_shop\nname: X\nexamine: A place's id.\n",
+            "schema: cast\nid: place:x\ncontrol_type: npc\nplace: docks_shop\nname: X\nexamine_text: A place's id.\n",
         ),
         "a cast id bob:" => write_file(
             pack,
             "cast/bob.yaml",
-            "schema: cast\nid: \"bob:\"\ncontrol_type: npc\nplace: docks_shop\nname: Bob\nexamine: A colon.\n",
+            "schema: cast\nid: \"bob:\"\ncontrol_type: npc\nplace: docks_shop\nname: Bob\nexamine_text: A colon.\n",
         ),
         "a save with no entity_ids" => {
             let save_path = pack.join("state/save.yaml");

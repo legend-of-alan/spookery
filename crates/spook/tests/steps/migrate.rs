@@ -306,7 +306,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
     let pack = host::find_pack(world);
     let body = "schema: modifiers\nmodifiers:\n  - id: fatigue\n    meter: vigor\n";
     fs::write(pack.join("rules/modifiers.yaml"), body).unwrap();
-    let porter = "schema: cast\nid: porter\ncontrol_type: npc\nplace: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine: The porter slumps against a crate.\n";
+    let porter = "schema: cast\nid: porter\ncontrol_type: npc\nplace: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine_text: The porter slumps against a crate.\n";
     add_actor(pack, "porter", porter);
     let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
