@@ -331,12 +331,12 @@ fn the_drop_was_missing(world: &mut World) {
 /// Both have a strike rule, and the dagger an attack rule too, so `strike` shows whose rule is
 /// picked first and `attack` that the dagger's own rule still applies.
 #[given(
-    expr = "harbormouse holds a poisoned_dagger as a weapon and a charm as an amulet, each with a strike rule"
+    expr = "harbormouse holds a poisoned_dagger as a weapon and a charm as an accessory, each with a strike rule"
 )]
 fn harbormouse_holds_a_dagger_and_a_charm(world: &mut World) {
     let pack = support::copy_pack("docks", "equip");
     add_attack_rules(&pack, &format!("{DAGGER_ATTACK}{DAGGER_STRIKE}"));
-    write_equipment(&pack, "charm", "amulet", CHARM_STRIKE);
+    write_equipment(&pack, "charm", "accessory", CHARM_STRIKE);
     support::edit_save(&pack, |now| {
         hold_dagger(now, false);
         give(now, "harbormouse", "charm");

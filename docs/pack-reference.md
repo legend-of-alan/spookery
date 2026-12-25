@@ -28,7 +28,7 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 
 A rule's file is the one it lives in. The full id is `verb:<id>`, `place:<place>/<id>`, `item:<item>/<id>`, `cast:<actor>/<id>`, or `story:<story>/<id>`. `spook check --rules <pack>` prints those ids when the pack has no problems.
 
-A verb uses the rule for it on the actor's equipment, in the order `legs`, `body`, `head`, `weapon`, `amulet`, then the target item's rule, then the target actor's, then the rule on the current place, then `rules/verbs.yaml`. A cast member's verb rule is picked by naming them while they share the actor's place, and a bare verb never reaches it. A player's `help` lists a verb only where this order reaches a rule for it and that rule's `if` holds now. When no rule matches, the verb is refused before the round with `NOT_IN_SPEC`, and the turn is not spent. A word is a verb only when some rule in the pack names it, so `use` is a verb only in a pack where some rule says `verb: use`. A habit runs only for the NPC whose cast file holds it.
+A verb uses the rule for it on the actor's equipment, in the order `legs`, `body`, `head`, `weapon`, `accessory`, then the target item's rule, then the target actor's, then the rule on the current place, then `rules/verbs.yaml`. A cast member's verb rule is picked by naming them while they share the actor's place, and a bare verb never reaches it. A player's `help` lists a verb only where this order reaches a rule for it and that rule's `if` holds now. When no rule matches, the verb is refused before the round with `NOT_IN_SPEC`, and the turn is not spent. A word is a verb only when some rule in the pack names it, so `use` is a verb only in a pack where some rule says `verb: use`. A habit runs only for the NPC whose cast file holds it.
 
 `pack_rev` in the save is the hash of `pack.yaml` and the `.yaml` files in `world/`, `cast/`, `rules/` and `story/`. A scene, an image and `assets/manifest.yaml` are no part of it, so changing one needs no migrate. After those files change, `spook migrate <pack>` stores the new hash. What migrate promises is in `docs/engine-guarantees.md`. Migrate does not fix a shape error.
 
@@ -204,7 +204,7 @@ description: |
 
 `examine_text` is prose about the item, and optional. No view shows it yet. `tags` is a list of words of your own. The file name is not the id.
 
-Equipment is an item that names an `equipment_slot`: `legs`, `body`, `head`, `weapon` or `amulet`. The slots are the same in every pack. An actor equips an item they hold into its slot, one item to a slot, with the `equip` effect. Rules on equipment are tried in the order above, and a client draws equipment in that order too, except the `amulet`, which it never draws.
+Equipment is an item that names an `equipment_slot`: `legs`, `body`, `head`, `weapon` or `accessory`. The slots are the same in every pack. An actor equips an item they hold into its slot, one item to a slot, with the `equip` effect. Rules on equipment are tried in the order above, and a client draws equipment in that order too, except the `accessory`, which it never draws.
 
 ```yaml file=world/items/oil.yaml
 schema: item

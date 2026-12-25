@@ -719,10 +719,10 @@ fn break_pack(pack: &Path, breakage: &str) {
         "a sprite sheet with 4 directions" => {
             replace_in_manifest(pack, "directions: 5", "directions: 4");
         }
-        "a sprite sheet for an amulet" => replace_in_file(
+        "a sprite sheet for an accessory" => replace_in_file(
             &pack.join("world/items/latch.yaml"),
             "equipment_slot: weapon\n",
-            "equipment_slot: amulet\n",
+            "equipment_slot: accessory\n",
         ),
         "a sprite sheet for a slotless item" => {
             replace_in_manifest(pack, "  latch:\n", "  tonic:\n");

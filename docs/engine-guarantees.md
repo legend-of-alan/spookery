@@ -225,7 +225,7 @@ member's verb rule is picked by naming them while they share the actor's place,
 and a bare verb never reaches it. A rule for any verb on an equipped item beats the
 target's, the place's and the shared rule, so an equipped weapon's attack beats the
 shared attack. When two slots both have one, the first of `legs`, `body`, `head`,
-`weapon` and `amulet` wins. With nothing equipped, the shared attack runs. Typing a
+`weapon` and `accessory` wins. With nothing equipped, the shared attack runs. Typing a
 full rule id is refused and the save stays put. A note addressed to someone present runs before
 an unclaimed wait, even if the wait was queued first. So does a travel through an
 exit into a claimed PC's place. An NPC habit stays quiet while a player shares

@@ -34,7 +34,7 @@ The answer is the file and nothing else. A hash the host does not serve is 404, 
 The file is an 8-byte big-endian length, an index of that many bytes, and then the bytes of each asset one after another. The index is one JSON object:
 
 - `scenes` maps a place id to its scene's file.
-- `actors` and `equipment` are those of the pack's `assets/manifest.yaml`. A client draws equipment over its actor in the order `legs`, `body`, `head`, `weapon`, and never draws an `amulet`.
+- `actors` and `equipment` are those of the pack's `assets/manifest.yaml`. A client draws equipment over its actor in the order `legs`, `body`, `head`, `weapon`, and never draws an `accessory`.
 - `files` lists each asset's `file` and its length as `bytes`, in the order their bytes follow. A `file` is a path from the pack root.
 
 ## The envelope

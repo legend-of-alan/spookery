@@ -20,7 +20,7 @@ pub enum EquipmentSlot {
     Body,
     Head,
     Weapon,
-    Amulet,
+    Accessory,
 }
 
 impl EquipmentSlot {
@@ -29,7 +29,7 @@ impl EquipmentSlot {
         Self::Body,
         Self::Head,
         Self::Weapon,
-        Self::Amulet,
+        Self::Accessory,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -38,12 +38,12 @@ impl EquipmentSlot {
             Self::Body => "body",
             Self::Head => "head",
             Self::Weapon => "weapon",
-            Self::Amulet => "amulet",
+            Self::Accessory => "accessory",
         }
     }
 
     /// Whether a client draws what is in the slot over the actor.
     pub(crate) fn is_drawn(self) -> bool {
-        self != Self::Amulet
+        self != Self::Accessory
     }
 }

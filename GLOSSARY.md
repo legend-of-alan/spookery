@@ -73,7 +73,7 @@ An **item** that names an **equipment slot**, so an **actor** who holds it can e
 _Avoid_: gear, wielded item
 
 **Equipment slot**:
-Where an **actor** equips one **item**: `legs`, `body`, `head`, `weapon` or `amulet`, in the order rules on equipment are tried. All but `amulet` are drawn, in that order. The engine fixes the list, so a pack cannot add one.
+Where an **actor** equips one **item**: `legs`, `body`, `head`, `weapon` or `accessory`, in the order rules on equipment are tried. All but `accessory` are drawn, in that order. The engine fixes the list, so a pack cannot add one.
 _Avoid_: gear slot, layer
 
 **Asset**:

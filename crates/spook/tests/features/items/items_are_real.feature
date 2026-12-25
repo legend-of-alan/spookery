@@ -38,20 +38,20 @@ Feature: Items are real
     When rowan drops lamp_oil
     Then rowan is told MISSING_ITEM and still has no lamp_oil
 
-  Scenario: Equipment in two slots applies at once, and the weapon's rule is picked before the amulet's
-    Given harbormouse holds a poisoned_dagger as a weapon and a charm as an amulet, each with a strike rule
+  Scenario: Equipment in two slots applies at once, and the weapon's rule is picked before the accessory's
+    Given harbormouse holds a poisoned_dagger as a weapon and a charm as an accessory, each with a strike rule
     When Harbormouse types "equip charm"
-    Then the GM summary lists "actor_equipment harbormouse amulet"
+    Then the GM summary lists "actor_equipment harbormouse accessory"
     When Harbormouse types "equip poisoned_dagger"
     Then harbormouse's weapon slot is poisoned_dagger
-    And harbormouse's amulet slot is charm
+    And harbormouse's accessory slot is charm
     When Harbormouse types "attack wren"
     Then wren's hp is 5
     When Harbormouse types "strike wren"
     Then wren's hp is 1
     When Harbormouse types "unequip poisoned_dagger"
     Then harbormouse's weapon slot is empty
-    And harbormouse's amulet slot is charm
+    And harbormouse's accessory slot is charm
     When Harbormouse types "strike wren"
     Then wren's hp is 3
     And spook verify passes
