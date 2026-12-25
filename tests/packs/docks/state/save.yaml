@@ -1,6 +1,6 @@
 schema: save
 world: docks-001
-pack_rev: blake2s:cba69838f4e7c6335661b2a36813404ef123f31d7c04e65e42be51db90fa8f23
+pack_rev: blake2s:60ef24b65b8ff9e1f2777654cc6d228468a0e8a4c99881f7a3b9e95e8e1d751c
 rules_rev: 41
 state_rev: 0
 round_index: 0
@@ -46,7 +46,7 @@ positions:
   mira: mira_rooms
   rowan: docks_shop
   wren: docks_street
-equipped: {}
+equipment: {}
 visits:
   harbormouse:
     gate_yard:

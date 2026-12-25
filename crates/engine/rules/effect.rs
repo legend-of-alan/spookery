@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::game::ecs;
 use crate::game::entity::component::{self, Note, Position};
 use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{change, Presence, Save};
 use crate::intent::Intent;
@@ -168,18 +169,18 @@ impl Effect {
                 ticks,
             } => modifier::apply(defs, world, &actor_id, &id, add, ticks),
             Kind::Equip { actor_id, id } => {
-                let slot_id = get_slot_id(defs, &id)?;
+                let slot = get_equipment_slot(defs, &id)?;
                 let entity_id = entity::Id::Actor(actor_id);
-                (world.get_mut::<component::Equipped>(&entity_id)).set(slot_id, Some(&id))
+                (world.get_mut::<component::Equipment>(&entity_id)).set(slot, Some(&id))
             }
             Kind::Unequip { actor_id, id } => {
-                let slot_id = get_slot_id(defs, &id)?;
+                let slot = get_equipment_slot(defs, &id)?;
                 let entity_id = entity::Id::Actor(actor_id);
-                let slots = world.reader().get::<component::Equipped>(&entity_id);
-                if slots.get(slot_id) != Some(&id) {
+                let equipment = world.reader().get::<component::Equipment>(&entity_id);
+                if equipment.get(slot.as_str()) != Some(&id) {
                     return Ok(());
                 }
-                (world.get_mut::<component::Equipped>(&entity_id)).set(slot_id, None)
+                (world.get_mut::<component::Equipment>(&entity_id)).set(slot, None)
             }
             Kind::Move {
                 actor_id, from, to, ..
@@ -256,10 +257,10 @@ fn is_intent_actor(intent: &Intent, effect: &Effect) -> bool {
     effect.actor_id == intent.actor_id
 }
 
-/// The slot gear `item_id` is equipped in. An item with no slot is `NOT_GEAR`.
-fn get_slot_id<'d>(defs: &'d PackDefs, item_id: &str) -> Result<&'d str, Reason> {
+/// The slot `item_id` is equipped in. An item with none is `NOT_EQUIPMENT`.
+fn get_equipment_slot(defs: &PackDefs, item_id: &str) -> Result<EquipmentSlot, Reason> {
     let item = defs.items.get(item_id).ok_or(Reason::UnknownId)?;
-    item.slot_id.as_deref().ok_or(Reason::NotGear)
+    item.equipment_slot.ok_or(Reason::NotEquipment)
 }
 
 /// Move the intent's own actor from `from` to `to`, a place or the exit they walk. A PC moves

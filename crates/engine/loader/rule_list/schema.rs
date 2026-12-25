@@ -130,7 +130,7 @@ pub(in crate::loader) enum CondYaml {
     Cycle(CycleYaml),
     Players(PlayersYaml),
     NoteExists(String),
-    Equipped(GearYaml),
+    Equipped(EquipmentYaml),
     All(Vec<CondYaml>),
     Any(Vec<CondYaml>),
     Not(Box<CondYaml>),
@@ -145,10 +145,10 @@ pub(in crate::loader) struct HasItemYaml {
     pub(super) count: Option<Spanned<ExprYaml>>,
 }
 
-/// Gear `id` on `subject`: what `equipped` asks about, and what `equip` and `unequip` change.
+/// Item `id` on `subject`: what `equipped` asks about, and what `equip` and `unequip` change.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::loader) struct GearYaml {
+pub(in crate::loader) struct EquipmentYaml {
     pub(super) subject: Spanned<String>,
     pub(super) id: String,
 }
@@ -251,8 +251,8 @@ pub(super) enum EffectYaml {
     Show(ShowYaml),
     Memory(MemoryYaml),
     Item(ItemEffectYaml),
-    Equip(GearYaml),
-    Unequip(GearYaml),
+    Equip(EquipmentYaml),
+    Unequip(EquipmentYaml),
     Attempt(AttemptEffectYaml),
 }
 

@@ -34,7 +34,7 @@ pub struct View {
     pub items: Vec<ItemStack>,
     pub items_carried: Vec<ItemStack>,
     /// Which of `items_carried` the viewer has equipped, by slot id.
-    pub equipped: BTreeMap<String, String>,
+    pub equipment: BTreeMap<String, String>,
     /// The viewer's own meters. A hidden meter is not here.
     pub meters: Vec<MeterView>,
     /// The world's meters. A hidden one is not here.
@@ -102,7 +102,7 @@ pub(crate) fn build(
         None => Vec::new(),
     };
     let items_carried = build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?;
-    let equipped = (reader.get::<component::Equipped>(&entity_id).iter())
+    let equipment = (reader.get::<component::Equipment>(&entity_id).iter())
         .map(|(slot_id, item_id)| (slot_id.to_string(), item_id.clone()))
         .collect();
 
@@ -137,7 +137,7 @@ pub(crate) fn build(
         notes,
         items,
         items_carried,
-        equipped,
+        equipment,
         meters,
         world_meters,
         habit_ids,

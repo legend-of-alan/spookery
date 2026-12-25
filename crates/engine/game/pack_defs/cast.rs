@@ -19,7 +19,7 @@ pub struct Def {
     /// The name a player reads, the id when the pack gives none.
     pub name: String,
     /// Prose about the actor that the GM reads, empty when the pack gives none.
-    pub examine: String,
+    pub examine_text: String,
     pub idle: Option<IdleProfile>,
 }
 

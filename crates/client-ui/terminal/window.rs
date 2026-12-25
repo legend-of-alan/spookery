@@ -654,7 +654,7 @@ mod tests {
 
     /// Rowan's recorded session up to `release`, and Rowan's last view there as this build sends
     /// it: carrying and equipping a tin of lamp oil, with Hp named Health and one world meter,
-    /// since docks lamp oil is not gear and docks has no world meter.
+    /// since docks lamp oil is not equipment and docks has no world meter.
     fn claim_rowan_carrying_oil(screen: &mut Screen) -> (protocol::ActorView, Vec<String>) {
         let (view, commands) = replay_until(screen, "release");
         let mut view = view.unwrap();
@@ -664,7 +664,7 @@ mod tests {
             name: "Lamp oil".into(),
         };
         view.items_carried = vec![lamp_oil];
-        view.equipped = [("hand".into(), "lamp_oil".into())].into();
+        view.equipment = [("weapon".into(), "lamp_oil".into())].into();
         let hp = view
             .meters
             .iter_mut()
@@ -688,7 +688,7 @@ mod tests {
     }
 
     #[test]
-    fn f3_shows_what_the_pc_carries_with_equipped_gear_marked() {
+    fn f3_shows_what_the_pc_carries_with_equipped_items_marked() {
         let mut screen = Screen::new(true);
         let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         press(&mut screen, KeyCode::F(3), &commands);

@@ -18,18 +18,17 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 | `rules/modifiers.yaml` | Optional. Modifiers that move an actor's meter for a while. Tag `modifiers`. |
 | `world/places/<id>.yaml` | One place: its description, its scene, the meters only it carries, and that place's rules. Tag `place`. |
 | `world/map.yaml` | Every path between places. Tag `map`. Required; `paths: []` when there are none. |
-| `world/items/<id>.yaml` | One item: name, slot, tags, prose, and that item's rules. Tag `item`. |
-| `world/slots.yaml` | Optional. The slots gear is equipped into, in the order it is drawn. Tag `slots`. |
+| `world/items/<id>.yaml` | One item: name, equipment slot, tags, prose, and that item's rules. Tag `item`. |
 | `world/meters.yaml` | Optional. The meters the world holds once. Tag `meters`. |
 | `world/world.yaml` | Optional. The flags, meter bases and notes the world starts with, how its game time runs against real time, and its cycles. Tag `world`. |
 | `cast/<name>.yaml` | One NPC or PC template, the meters only it carries, and its rules. Tag `cast`. |
 | `story/<id>.yaml` | Rules owned by a story, and the meters only it carries. Tag `story`. |
-| `assets/manifest.yaml` | The sprites a graphics client draws actors and gear with. Tag `assets`. See [Assets](#assets). |
+| `assets/manifest.yaml` | The sprites a graphics client draws actors and equipment with. Tag `assets`. See [Assets](#assets). |
 | `state/save.yaml` | The live world. It is the save, not a pack file. |
 
 A rule's file is the one it lives in. The full id is `verb:<id>`, `place:<place>/<id>`, `item:<item>/<id>`, `cast:<actor>/<id>`, or `story:<story>/<id>`. `spook check --rules <pack>` prints those ids when the pack has no problems.
 
-A verb uses the rule for it on the actor's equipped gear, the first slot in `world/slots.yaml` first, then the target item's rule, then the target actor's, then the rule on the current place, then `rules/verbs.yaml`. A cast member's verb rule is picked by naming them while they share the actor's place, and a bare verb never reaches it. A player's `help` lists a verb only where this order reaches a rule for it and that rule's `if` holds now. When no rule matches, the verb is refused before the round with `NOT_IN_SPEC`, and the turn is not spent. A word is a verb only when some rule in the pack names it, so `use` is a verb only in a pack where some rule says `verb: use`. A habit runs only for the NPC whose cast file holds it.
+A verb uses the rule for it on the actor's equipment, in the order `legs`, `body`, `head`, `weapon`, `amulet`, then the target item's rule, then the target actor's, then the rule on the current place, then `rules/verbs.yaml`. A cast member's verb rule is picked by naming them while they share the actor's place, and a bare verb never reaches it. A player's `help` lists a verb only where this order reaches a rule for it and that rule's `if` holds now. When no rule matches, the verb is refused before the round with `NOT_IN_SPEC`, and the turn is not spent. A word is a verb only when some rule in the pack names it, so `use` is a verb only in a pack where some rule says `verb: use`. A habit runs only for the NPC whose cast file holds it.
 
 `pack_rev` in the save is the hash of `pack.yaml` and the `.yaml` files in `world/`, `cast/`, `rules/` and `story/`. A scene, an image and `assets/manifest.yaml` are no part of it, so changing one needs no migrate. After those files change, `spook migrate <pack>` stores the new hash. What migrate promises is in `docs/engine-guarantees.md`. Migrate does not fix a shape error.
 
@@ -42,9 +41,8 @@ A def field is a start value or a shared value, never both. A start value is cop
 | `pack.yaml` | none | `title`, `system`, `gm_brief`, `checkpoint_every`, `commit_every` |
 | A place | `items`, `flags`, `meter_bases` | `name`, `description`, `scene`, `gm_notes`, `meters`, `rules` |
 | A path in `world/map.yaml` | `flags`, `meter_bases` | the `path` line, `name`, `cost`, `if`, `locked_text`, `revealed_by` |
-| An item | none | `name`, `examine`, `slot`, `tags`, `rules` |
-| `world/slots.yaml` | none | `slots` |
-| A cast member | `control_type`, `place`, `items`, `flags`, `meter_bases` | `name`, `examine`, `idle`, `meters`, `rules` |
+| An item | none | `name`, `examine_text`, `equipment_slot`, `tags`, `rules` |
+| A cast member | `control_type`, `place`, `items`, `flags`, `meter_bases` | `name`, `examine_text`, `idle`, `meters`, `rules` |
 | A story | `flags`, `meter_bases` | `name`, `meters`, `rules` |
 | `world/world.yaml` | `flags`, `meter_bases`, `notes` | `time`, `cycles` |
 | A meter row | `base` | `name`, `min`, `base_cap`, `max`, `hidden` |
@@ -204,22 +202,15 @@ description: |
 
 ## Items
 
-`examine` is prose about the item, and optional. No view shows it yet. `tags` is a list of words of your own. The file name is not the id.
+`examine_text` is prose about the item, and optional. No view shows it yet. `tags` is a list of words of your own. The file name is not the id.
 
-Gear is an item that names a `slot` from `world/slots.yaml`, the one list of the slots a pack has. An actor equips gear they hold into its slot, one gear to a slot, with the `equip` effect. The order of the list is the order a client draws gear in, and the order its rules are tried in. A pack with no gear needs no `world/slots.yaml`.
-
-```yaml file=world/slots.yaml
-schema: slots
-slots:
-  - body
-  - hand
-```
+Equipment is an item that names an `equipment_slot`: `legs`, `body`, `head`, `weapon` or `amulet`. The slots are the same in every pack. An actor equips an item they hold into its slot, one item to a slot, with the `equip` effect. Rules on equipment are tried in the order above, and a client draws equipment in that order too, except the `amulet`, which it never draws.
 
 ```yaml file=world/items/oil.yaml
 schema: item
 id: oil
 name: Oil
-examine: |
+examine_text: |
   A tin of oil.
 tags: []
 rules:
@@ -238,16 +229,16 @@ rules:
 schema: item
 id: knife
 name: Knife
-examine: |
+examine_text: |
   A short knife.
-slot: hand
+equipment_slot: weapon
 tags: []
 rules: []
 ```
 
 ## Cast
 
-`control_type` is `npc` or `pc`. `examine` is prose about the actor, which the GM reads, and optional. A cast file does not claim a PC for a player. A player does. The file name is not the id: `cast/pc-ada.yaml` has id `ada`. What an actor has found out is a flag on that actor, and words meant for them alone are a `note`.
+`control_type` is `npc` or `pc`. `examine_text` is prose about the actor, which the GM reads, and optional. A cast file does not claim a PC for a player. A player does. The file name is not the id: `cast/pc-ada.yaml` has id `ada`. What an actor has found out is a flag on that actor, and words meant for them alone are a `note`.
 
 `place`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands. An NPC's habits run while it has acts left: 3 in each 1440-tick window while no player is present, and 6 in each 60-tick window while one is.
 
@@ -265,7 +256,7 @@ flags:
 meter_bases:
   nerve: 2
 name: Ada
-examine: |
+examine_text: |
   Ada keeps the yard.
 idle:
   eligible: false
@@ -295,7 +286,7 @@ id: keeper
 control_type: npc
 place: lane
 name: Keeper
-examine: |
+examine_text: |
   Keeper sweeps the yard.
 idle:
   eligible: true
@@ -805,53 +796,53 @@ rules:
 
 ## Assets
 
-Assets are the files a graphics client draws a pack with. Every place needs a scene and every actor a sprite sheet, so `assets/manifest.yaml` is required. Gear layers and portraits are optional. The engine reads none of them while it plays. The host sends them to each client as one [asset bundle](protocol.md#assets).
+Assets are the files a graphics client draws a pack with. Every place needs a scene and every actor a sprite sheet, so `assets/manifest.yaml` is required. Equipment sprite sheets and portraits are optional. The engine reads none of them while it plays. The host sends them to each client as one [asset bundle](protocol.md#assets).
 
 - A place names its scene with `scene: yard.glb`, a binary glTF 2.0 file beside the place file. Places may share one.
 - `assets/manifest.yaml` lists the sprites, each a path from `assets/` with `/` and no `..`.
 - The scenes and sprites hold at most 255 MiB together.
 
-`actors` holds a `sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `gear` may hold a sheet for an item that has a `slot`, by item id. A client draws it over the sheet of the actor who has it equipped, in slot order, so draw both with the same frames.
+`actors` holds a `sprite_sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `equipment` may hold a sprite sheet for an item whose `equipment_slot` is `legs`, `body`, `head` or `weapon`, by item id. A client draws it over the sprite sheet of the actor who has it equipped, in slot order, so draw both with the same frames. An item with none has no paper-doll layer, and a client shows its own default icon for it.
 
-A sheet is a PNG `file` cut into frames of one size with no padding. It has one row for each of its `directions`, and each row holds the frames of `idle`, `walk`, `attack`, `hit` and `ko`, in that order. Each of those five has its number of `frames` and its `fps`, the frames shown in a second. `directions: 5` draws S, SE, E, NE and N, top to bottom, and a client mirrors them for SW, W and NW. `directions: 8` draws S, SE, E, NE, N, NW, W and SW.
+A sprite sheet is a PNG `file` cut into frames of one size with no padding. It has one row for each of its `directions`, and each row holds the frames of `idle`, `walk`, `attack`, `hit` and `ko`, in that order. Each of those five has its `frame_count` and its `fps`, the frames shown in a second. `directions: 5` draws S, SE, E, NE and N, top to bottom, and a client mirrors them for SW, W and NW. `directions: 8` draws S, SE, E, NE, N, NW, W and SW.
 
 ```yaml file=assets/manifest.yaml
 schema: assets
 actors:
   ada:
     portrait: actors/ada_portrait.png
-    sheet:
+    sprite_sheet:
       file: actors/ada.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
   keeper:
-    sheet:
+    sprite_sheet:
       file: actors/keeper.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
-gear:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+equipment:
   knife:
-    file: gear/knife.png
+    file: equipment/knife.png
     directions: 5
     animations:
-      idle: { frames: 2, fps: 2 }
-      walk: { frames: 4, fps: 8 }
-      attack: { frames: 3, fps: 10 }
-      hit: { frames: 1, fps: 1 }
-      ko: { frames: 1, fps: 1 }
+      idle: { frame_count: 2, fps: 2 }
+      walk: { frame_count: 4, fps: 8 }
+      attack: { frame_count: 3, fps: 10 }
+      hit: { frame_count: 1, fps: 1 }
+      ko: { frame_count: 1, fps: 1 }
 ```
 
-`spook check` refuses a missing manifest, a place with no scene and an actor with no sheet. It reads each file's header and refuses a missing file, one outside the pack, a scene that is not a whole binary glTF 2.0 file, and a sheet whose size does not fit its frames and directions. `spook run` refuses to start on the same problems. An asset may change under a campaign without a migrate, and the host sends the new files the next time it starts. `packs/demo-d20` has a placeholder for everything, and `spook new` writes one for each place and actor. Copy those until you have art.
+`spook check` refuses a missing manifest, a place with no scene and an actor with no sprite sheet. It reads each file's header and refuses a missing file, one outside the pack, a scene that is not a whole binary glTF 2.0 file, a sprite sheet whose size does not fit its frames and directions, and one for an item with no slot that is drawn. `spook run` refuses to start on the same problems. An asset may change under a campaign without a migrate, and the host sends the new files the next time it starts. `packs/demo-d20` has a placeholder for everything, and `spook new` writes one for each place and actor. Copy those until you have art. This repository stores its `.png` and `.glb` files with [Git LFS](https://git-lfs.com), and a pack in a repository of its own can do the same.
 
 ## Meters
 
@@ -951,7 +942,7 @@ One effect under each dash. The rules in `rules/verbs.yaml` are the examples. `s
 
 `flag` sets a flag on its `of` or takes it off. Any actor, place, story or the world may carry any flag but `busy`, and a `flags` list starts an entity with some. A flag that is not set reads false. Check warns about a flag a condition or a path's `revealed_by` names that no rule or flags list sets and no save holds, which is most often a misspelt id.
 
-`equip` puts gear the actor holds into its slot, in place of what was there. `unequip` empties the slot that gear is in. Gear the actor stops holding leaves its slot by itself. `equip` and `unequip` are refused `NOT_GEAR` for an item with no `slot`, and `equip` is refused `MISSING_ITEM` for gear the actor does not hold. `subject` on those effects, and on `has_item`, `at`, and `equipped`, is the subject of that verb. `to` on `modifier` and `memory` is who the modifier or the memory line lands on: an actor, as `subject` is. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes.
+`equip` puts an item the actor holds into its slot, in place of what was there. `unequip` empties the slot that item is in. An item the actor stops holding leaves its slot by itself. `equip` and `unequip` are refused `NOT_EQUIPMENT` for an item with no `equipment_slot`, and `equip` is refused `MISSING_ITEM` for an item the actor does not hold. `subject` on those effects, and on `has_item`, `at`, and `equipped`, is the subject of that verb. `to` on `modifier` and `memory` is who the modifier or the memory line lands on: an actor, as `subject` is. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes.
 
 ## Check codes
 

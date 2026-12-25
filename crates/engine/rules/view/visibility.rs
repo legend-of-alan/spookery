@@ -6,7 +6,7 @@ use spookery_protocol::ChangeView;
 
 use crate::game::change::Change;
 use crate::game::ecs::{self, Component as _};
-use crate::game::entity::component::{Act, Equipped, Item, Meter, Modifier, Note, Position};
+use crate::game::entity::component::{Act, Equipment, Item, Meter, Modifier, Note, Position};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::PackDefs;
@@ -191,7 +191,7 @@ fn can_see(
                 || is_at(world, viewer_id, change.before.as_ref())
                 || is_at(world, viewer_id, change.after.as_ref())
         }
-        (Act::BUSY | Item::ID | Equipped::ID, entity::Id::Actor(actor_id)) => {
+        (Act::BUSY | Item::ID | Equipment::ID, entity::Id::Actor(actor_id)) => {
             viewer_id == actor_id || shares_place(world, viewer_id, actor_id)
         }
         _ => false,

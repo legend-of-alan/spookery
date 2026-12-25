@@ -77,7 +77,7 @@ pub(super) fn build_view(view: &engine::View) -> HostPayload {
         notes: view.notes.clone(),
         items: view.items.clone(),
         items_carried: view.items_carried.clone(),
-        equipped: view.equipped.clone(),
+        equipment: view.equipment.clone(),
         meters: view.meters.clone(),
         world_meters: view.world_meters.clone(),
         habits: view.habit_ids.clone(),

@@ -192,7 +192,7 @@ rules:
     when:
       verb: use
     do: []
-examine: A small bottle.
+examine_text: A small bottle.
 ",
     );
     write(
@@ -360,7 +360,7 @@ rules:
           of: place:docks_shop
           id: lamp_oil
           add: 4
-examine: Briar tops up the oil before the shop opens.
+examine_text: Briar tops up the oil before the shop opens.
 "
         ),
     );
@@ -822,7 +822,7 @@ rules:
       verb: use
       target: item
     do: []
-examine: A small bottle.
+examine_text: A small bottle.
 ",
     );
     append(

@@ -5,7 +5,7 @@ place: loft
 items:
   nail: 1
 name: Goblin
-examine: |
+examine_text: |
   Something hunches in the straw: a goblin, or a knot of straw shaped like one. It wants the iron nail out of everyone's reach and bites whoever comes for it, but a firm word sends it burrowing. It can't stand being mocked, and an insult earns a bite.
 idle:
   eligible: false

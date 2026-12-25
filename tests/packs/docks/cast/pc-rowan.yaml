@@ -3,7 +3,7 @@ id: rowan
 control_type: pc
 place: docks_shop
 name: Rowan
-examine: |
+examine_text: |
   Rowan keeps the shop and walks the street.
 idle:
   eligible: false

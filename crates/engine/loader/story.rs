@@ -67,8 +67,9 @@ pub(super) fn load(
                 name,
             },
         );
-        let compiled = rule_list::compiler::compile_rules(file, yaml.rules, &Scope::Story(yaml.id));
-        rules.extend(diagnostics.keep(compiled).unwrap_or_default());
+        let compiled_rules =
+            rule_list::compiler::compile_rules(file, yaml.rules, &Scope::Story(yaml.id));
+        rules.extend(diagnostics.keep(compiled_rules).unwrap_or_default());
     }
     (rules, stories)
 }

@@ -2,8 +2,9 @@
 
 use crate::game::change::Change;
 use crate::game::ecs;
-use crate::game::entity::component::{self, Equipped};
+use crate::game::entity::component::{self, Equipment};
 use crate::game::pack_defs::entity;
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::Reason;
 use spookery_protocol::ChangeValue;
 
@@ -19,7 +20,7 @@ impl ecs::Component for Item {
 
 impl ecs::Mut<'_, Item> {
     /// Move the count of `item_id` the entity holds as `shift_count` says. A count of 0 is no
-    /// entry. An actor loses the gear they no longer hold from its slot.
+    /// entry. An item an actor no longer holds leaves its slot.
     pub fn shift(&mut self, item_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.check_write()?;
         let entry = (self.id.clone(), item_id.to_string());
@@ -36,12 +37,11 @@ impl ecs::Mut<'_, Item> {
         store.set(transaction, entry, next, [change.into()]);
         let reader = self.writer.reader();
         if !reader.get::<Item>(self.id).contains(item_id) {
-            let slots = reader.get::<Equipped>(self.id);
-            let slot_id = (slots.iter())
-                .find(|(_, gear_id)| *gear_id == item_id)
-                .map(|(slot_id, _)| slot_id.to_string());
-            if let Some(slot_id) = slot_id {
-                (self.writer.get_mut::<Equipped>(self.id)).set(&slot_id, None)?;
+            let equipment = reader.get::<Equipment>(self.id);
+            let slot = (EquipmentSlot::ALL.into_iter())
+                .find(|slot| equipment.get(slot.as_str()).is_some_and(|id| id == item_id));
+            if let Some(slot) = slot {
+                (self.writer.get_mut::<Equipment>(self.id)).set(slot, None)?;
             }
         }
         Ok(())

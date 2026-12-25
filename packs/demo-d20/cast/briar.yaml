@@ -9,7 +9,7 @@ meter_bases:
   defense: 14
   hp: 12
 name: Briar
-examine: |
+examine_text: |
   Briar keeps the gate with his staff. He wants to be bested in a fair fight before the lamps are lit, and he swings back at anyone who swings at him.
 idle:
   eligible: true

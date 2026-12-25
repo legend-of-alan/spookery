@@ -54,7 +54,7 @@ pub(super) fn add(
             flag_ids: yaml.flag_ids,
             meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or(yaml.id),
-            examine: yaml.examine,
+            examine_text: yaml.examine_text,
             idle: yaml.idle,
         },
     );
@@ -115,7 +115,7 @@ struct Yaml {
     meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
     #[serde(default)]
-    examine: String,
+    examine_text: String,
     /// The meters only this actor carries.
     #[serde(default)]
     meters: Vec<MeterYaml>,

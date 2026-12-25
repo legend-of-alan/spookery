@@ -1,62 +1,62 @@
 schema: assets
 actors:
   briar:
-    sheet:
+    sprite_sheet:
       file: actors/briar.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
   goblin:
-    sheet:
+    sprite_sheet:
       file: actors/goblin.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
   nell:
-    sheet:
+    sprite_sheet:
       file: actors/nell.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
   oden:
-    sheet:
+    sprite_sheet:
       file: actors/oden.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
   corin:
-    sheet:
+    sprite_sheet:
       file: actors/corin.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
-gear:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+equipment:
   cudgel:
-    file: gear/cudgel.png
+    file: equipment/cudgel.png
     directions: 5
     animations:
-      idle: { frames: 2, fps: 2 }
-      walk: { frames: 4, fps: 8 }
-      attack: { frames: 3, fps: 10 }
-      hit: { frames: 1, fps: 1 }
-      ko: { frames: 1, fps: 1 }
+      idle: { frame_count: 2, fps: 2 }
+      walk: { frame_count: 4, fps: 8 }
+      attack: { frame_count: 3, fps: 10 }
+      hit: { frame_count: 1, fps: 1 }
+      ko: { frame_count: 1, fps: 1 }

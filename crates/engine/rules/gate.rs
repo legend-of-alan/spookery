@@ -7,6 +7,7 @@ use crate::game::ecs;
 use crate::game::entity::component;
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::rule::{Rule, Scope, TargetKind};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
@@ -77,7 +78,7 @@ pub(crate) fn read_actor_or_item_id(target: &Target) -> Option<&str> {
     }
 }
 
-/// The rule of the actor's equipped gear, in the pack's slot order, then the rule of the item or
+/// The rule of the actor's equipment, in slot order, then the rule of the item or
 /// cast member `target_id` names, then the place's own, then the shared verb. Only `when: verb`
 /// rules are read, never a habit. A cast member's rule is reached only by naming them, and the gate
 /// takes it only while they are in sight (`can_name`). A place's rule is picked only there, so its
@@ -91,9 +92,10 @@ pub(crate) fn find_verb_rule<'d>(
 ) -> Option<&'d Rule> {
     let entity_id = entity::Id::Actor(actor_id.clone());
     let reader = world.reader();
-    let equipped = reader.get::<component::Equipped>(&entity_id);
-    let gear_ids = (defs.slot_ids.iter()).filter_map(|slot_id| equipped.get(slot_id));
-    let gear_scopes = gear_ids.map(|id| Scope::Item(id.clone()));
+    let equipment = reader.get::<component::Equipment>(&entity_id);
+    let equipment_scopes = (EquipmentSlot::ALL.into_iter())
+        .filter_map(|slot| equipment.get(slot.as_str()))
+        .map(|item_id| Scope::Item(item_id.clone()));
     let target_id = target_id.filter(|id| !id.is_empty());
     let place_id = reader.get::<component::Position>(&entity_id).place_id();
     let scopes = [
@@ -102,7 +104,7 @@ pub(crate) fn find_verb_rule<'d>(
         place_id.map(|id| Scope::Place(id.to_string())),
         Some(Scope::Verb),
     ];
-    (gear_scopes.chain(scopes.into_iter().flatten()))
+    (equipment_scopes.chain(scopes.into_iter().flatten()))
         .find_map(|scope| find_scope_verb_rule(defs, reader, &scope, verb_id))
 }
 

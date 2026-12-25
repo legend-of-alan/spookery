@@ -1,8 +1,8 @@
 schema: item
 id: cudgel
 name: Cudgel
-examine: |
+examine_text: |
   A knotted oak cudgel, heavy at the end.
-slot: hand
+equipment_slot: weapon
 tags: []
 rules: []

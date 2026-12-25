@@ -1,4 +1,4 @@
-//! `world/items/*.yaml`: one item, which is gear when it names a slot.
+//! `world/items/*.yaml`: one item, which is equipment when it names an `equipment_slot`.
 
 use std::collections::BTreeMap;
 
@@ -6,19 +6,17 @@ use serde::Deserialize;
 
 use crate::diagnostic::parse_tagged;
 use crate::game::pack_defs;
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, schema::RuleYaml};
-use crate::loader::slots;
 
 const SCHEMA: &str = "item";
 
-/// One item file into `items`, and its rules. The item is kept even when its rules do not
-/// compile, so a later item with the same id is still refused. `slot_ids` are the pack's slots when
-/// those loaded.
+/// One item file into `items`, and its rules. The item is added even when its rules do not
+/// compile, so a later item with the same id is still refused.
 pub(super) fn add(
     file_text: &FileText<'_>,
-    slot_ids: Option<&[String]>,
     items: &mut BTreeMap<String, pack_defs::item::Def>,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
@@ -38,16 +36,6 @@ pub(super) fn add(
         diagnostics.push(diagnostic);
         return None;
     }
-    let unknown_slot_id = (yaml.slot_id.as_ref())
-        .filter(|slot_id| slot_ids.is_some_and(|slot_ids| !slot_ids.contains(slot_id)));
-    if let Some(slot_id) = unknown_slot_id {
-        diagnostics.push(file_text.refuse_at(
-            "slot",
-            Locator::Key("slot:"),
-            format!("slot '{slot_id}' is not in {}", slots::FILE),
-            "name a slot that file lists, or add this one to it",
-        ));
-    }
     let rules = rule_list::compiler::compile_rules(
         file_text.file,
         yaml.rules,
@@ -58,8 +46,8 @@ pub(super) fn add(
         pack_defs::item::Def {
             name: yaml.name.unwrap_or(yaml.id),
             tags: yaml.tags,
-            slot_id: yaml.slot_id,
-            examine: yaml.examine,
+            equipment_slot: yaml.equipment_slot,
+            examine_text: yaml.examine_text,
         },
     );
     diagnostics.keep(rules)
@@ -73,11 +61,10 @@ struct Yaml {
     id: String,
     name: Option<String>,
     #[serde(default)]
-    examine: String,
+    examine_text: String,
     #[serde(default)]
     tags: Vec<String>,
-    #[serde(rename = "slot")]
-    slot_id: Option<String>,
+    equipment_slot: Option<EquipmentSlot>,
     #[serde(default)]
     rules: Vec<RuleYaml>,
 }

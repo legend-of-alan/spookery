@@ -5,7 +5,7 @@ place: gate_yard
 meter_bases:
   might: 2
 name: Briar
-examine: |
+examine_text: |
   Briar blocks the yard and does not step aside.
 idle:
   eligible: true

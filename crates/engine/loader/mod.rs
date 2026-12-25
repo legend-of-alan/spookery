@@ -22,7 +22,6 @@ pub(crate) mod pack_files;
 mod place;
 mod refusal;
 mod rule_list;
-mod slots;
 mod story;
 mod verbs;
 mod world;
@@ -35,12 +34,12 @@ use lint::{
 };
 use refusal::{Diagnostics, FileText, Locator};
 
-/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the optional
-/// `world/slots.yaml`; the items and places under `world/`, `world/map.yaml` and the optional
-/// `world/meters.yaml` and `world/world.yaml`; `rules/meters.yaml`, then each cast and place file's
-/// own meters; the optional `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/`
-/// and each story's own meters; rule ids across files; lints across files, start fields among them;
-/// and `checkpoint_every` and `commit_every`.
+/// Loads a pack and reports its diagnostics in load order: `pack.yaml`; the items and places under
+/// `world/`, `world/map.yaml` and the optional `world/meters.yaml` and `world/world.yaml`;
+/// `rules/meters.yaml`, then each cast and place file's own meters; the optional
+/// `rules/modifiers.yaml`; a missing `rules/verbs.yaml`; verbs; `story/` and each story's own
+/// meters; rule ids across files; lints across files, start fields among them; and
+/// `checkpoint_every` and `commit_every`.
 pub fn run(root: &Path) -> Result<PackDefs, Vec<Diagnostic>> {
     run_with(&pack_files::Reader::Dir(root))
 }
@@ -64,25 +63,11 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
             .read_text("pack.yaml")
             .and_then(|text| pack::load(&text)),
     );
-    let slot_ids = if reader.is_file(slots::FILE) {
-        diagnostics.keep(
-            reader
-                .read_text(slots::FILE)
-                .and_then(|text| slots::load(&text)),
-        )
-    } else {
-        Some(Vec::new())
-    };
     for yaml_file in reader.collect_yaml_files("world/items") {
         let Some((file, text)) = &diagnostics.keep(yaml_file) else {
             continue;
         };
-        let rules = item::add(
-            &FileText { file, text },
-            slot_ids.as_deref(),
-            &mut items,
-            &mut diagnostics,
-        );
+        let rules = item::add(&FileText { file, text }, &mut items, &mut diagnostics);
         unsorted_rules.extend(rules.unwrap_or_default());
     }
     for yaml_file in reader.collect_yaml_files("world/places") {
@@ -233,7 +218,6 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         Some(meters),
         Some(world_meters),
         Some(modifiers),
-        Some(slot_ids),
         Some(checkpoint_every),
         Some(commit_every),
     ) = (
@@ -243,7 +227,6 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         meters,
         world_meters,
         modifiers,
-        slot_ids,
         checkpoint_every,
         commit_every,
     )
@@ -261,7 +244,6 @@ fn run_with(reader: &pack_files::Reader<'_>) -> Result<PackDefs, Vec<Diagnostic>
         world_meters,
         modifiers,
         items,
-        slot_ids,
         checkpoint_every,
         commit_every,
         gm_brief: pack.gm_brief,

@@ -372,9 +372,9 @@ pub(in crate::loader) fn compile_cond(yaml: &CondYaml) -> Result<Cond, CompileEr
             value: compile_expr_without_dice(&players.value)?,
         },
         CondYaml::NoteExists(id) => Cond::NoteExists(id.clone()),
-        CondYaml::Equipped(equipped) => Cond::Equipped {
-            subject: parse_actor(&equipped.subject)?,
-            id: equipped.id.clone(),
+        CondYaml::Equipped(equipment) => Cond::Equipped {
+            subject: parse_actor(&equipment.subject)?,
+            id: equipment.id.clone(),
         },
         CondYaml::All(all) => Cond::All(all.iter().map(compile_cond).collect::<Result<_, _>>()?),
         CondYaml::Any(any) => Cond::Any(any.iter().map(compile_cond).collect::<Result<_, _>>()?),
@@ -539,13 +539,13 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
             add: compile_expr(&item.add)?,
             max: item.max.as_ref().map(compile_expr).transpose()?,
         },
-        EffectYaml::Equip(gear) => EffectTemplate::Equip {
-            subject: parse_actor(&gear.subject)?,
-            id: gear.id.clone(),
+        EffectYaml::Equip(equipment) => EffectTemplate::Equip {
+            subject: parse_actor(&equipment.subject)?,
+            id: equipment.id.clone(),
         },
-        EffectYaml::Unequip(gear) => EffectTemplate::Unequip {
-            subject: parse_actor(&gear.subject)?,
-            id: gear.id.clone(),
+        EffectYaml::Unequip(equipment) => EffectTemplate::Unequip {
+            subject: parse_actor(&equipment.subject)?,
+            id: equipment.id.clone(),
         },
         EffectYaml::Attempt(nested) => {
             let collect_templates = |list: &[EffectYaml]| {

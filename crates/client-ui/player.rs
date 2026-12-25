@@ -24,7 +24,7 @@ pub enum ExitReason {
 }
 
 /// Connects, claims a PC, and runs until the player leaves or the host closes. The pack's assets
-/// are fetched beside play, and kept under `cache_dir` when there is one.
+/// are downloaded beside play and cached under `cache_dir`, when there is one.
 pub async fn run(
     addr: SocketAddr,
     terminal: &mut Terminal,
@@ -42,7 +42,7 @@ pub async fn run(
     terminal.show(&login, None)?;
     drop(connection);
     if let (HostPayload::Login { asset_bundle, .. }, Some(cache_dir)) = (login.payload, cache_dir) {
-        tokio::spawn(keep_assets(addr, asset_bundle, cache_dir));
+        tokio::spawn(cache_assets(addr, asset_bundle, cache_dir));
     }
     let Some(pc_choice) = terminal.next_line(None, &commands).await? else {
         return Ok(ExitReason::PlayerLeft);
@@ -110,11 +110,11 @@ pub async fn run(
     Ok(ExitReason::PlayerLeft)
 }
 
-/// Keeps the assets `bundle` names under `cache_dir`. The terminal draws none of them, so play goes
-/// on without them.
-async fn keep_assets(addr: SocketAddr, bundle: AssetBundle, cache_dir: PathBuf) {
-    if let Err(error) = assets::fetch(addr, &bundle, &cache_dir).await {
-        tracing::warn!(%error, "the pack's assets are not kept");
+/// Caches the assets `bundle` names under `cache_dir`. The terminal draws none of them, so play
+/// goes on without them.
+async fn cache_assets(addr: SocketAddr, bundle: AssetBundle, cache_dir: PathBuf) {
+    if let Err(error) = assets::ensure_cached(addr, &bundle, &cache_dir).await {
+        tracing::warn!(%error, "the pack's assets are not cached");
     }
 }
 

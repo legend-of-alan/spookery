@@ -640,20 +640,15 @@ fn break_pack(pack: &Path, breakage: &str) {
             "bump",
             "    do:\n      - meter: { of: \"place:docks_street\", id: light, add: 1 }\n",
         ),
-        "gear in an unknown slot" => replace_in_file(
+        "equipment in an unknown slot" => replace_in_file(
             &pack.join("world/items/latch.yaml"),
-            "slot: hand\n",
-            "slot: belt\n",
+            "equipment_slot: weapon\n",
+            "equipment_slot: belt\n",
         ),
-        "a slot listed twice" => replace_in_file(
-            &pack.join("world/slots.yaml"),
-            "  - hand\n",
-            "  - hand\n  - hand\n",
-        ),
-        "a save with gear in another slot" => replace_in_file(
+        "a save with equipment in another slot" => replace_in_file(
             &pack.join("state/save.yaml"),
-            "equipped: {}\n",
-            "equipped:\n  rowan:\n    body: latch\n",
+            "equipment: {}\n",
+            "equipment:\n  rowan:\n    body: latch\n",
         ),
         "a missing asset manifest" => {
             fs::remove_file(pack.join("assets/manifest.yaml")).unwrap();
@@ -663,7 +658,7 @@ fn break_pack(pack: &Path, breakage: &str) {
             "scene: placeholder.glb\n",
             "",
         ),
-        "an actor with no sheet" => replace_in_manifest(pack, "  wren: {", "  ghost: {"),
+        "an actor with no sprite sheet" => replace_in_manifest(pack, "  wren: {", "  ghost: {"),
         "assets too large together" => {
             let portrait_path = pack.join("assets/actors/rowan_portrait.png");
             let portrait = fs::File::options().write(true).open(portrait_path).unwrap();
@@ -678,13 +673,13 @@ fn break_pack(pack: &Path, breakage: &str) {
             scene[0] = b'x';
             fs::write(scene_path, scene).unwrap();
         }
-        "a missing sheet file" => {
+        "a missing sprite sheet file" => {
             fs::remove_file(pack.join("assets/actors/rowan.png")).unwrap();
         }
         "a missing scene file" => {
             fs::remove_file(pack.join("world/places/docks_shop.glb")).unwrap();
         }
-        "a sheet path outside the pack" => {
+        "a sprite sheet path outside the pack" => {
             replace_in_manifest(pack, "actors/rowan.png", "../../rowan.png");
         }
         "a scene path outside the pack" => replace_in_file(
@@ -704,33 +699,38 @@ fn break_pack(pack: &Path, breakage: &str) {
             scene.pop();
             fs::write(scene_path, scene).unwrap();
         }
-        "a sheet that is no PNG" => write_file(pack, "assets/gear/latch.png", "not a PNG"),
-        "a sheet too narrow for its frames" => {
-            replace_in_manifest(pack, "idle: { frames: 1", "idle: { frames: 2");
+        "a sprite sheet that is no PNG" => write_file(pack, "assets/equipment/latch.png", "not a PNG"),
+        "a sprite sheet too narrow for its frames" => {
+            replace_in_manifest(pack, "idle: { frame_count: 1", "idle: { frame_count: 2");
         }
-        "a sheet too short for its directions" => {
+        "a sprite sheet with too few rows" => {
             replace_in_manifest(pack, "directions: 5", "directions: 8");
         }
         "a missing animation" => {
-            replace_in_manifest(pack, "        ko: { frames: 1, fps: 1 }\n", "");
+            replace_in_manifest(pack, "        ko: { frame_count: 1, fps: 1 }\n", "");
         }
         "an animation of its own" => {
-            let dance = "        dance: { frames: 1, fps: 1 }\n        ko: {";
+            let dance = "        dance: { frame_count: 1, fps: 1 }\n        ko: {";
             replace_in_manifest(pack, "        ko: {", dance);
         }
         "an animation with no frames" => {
-            replace_in_manifest(pack, "walk: { frames: 1", "walk: { frames: 0");
+            replace_in_manifest(pack, "walk: { frame_count: 1", "walk: { frame_count: 0");
         }
-        "a sheet with 4 directions" => {
+        "a sprite sheet with 4 directions" => {
             replace_in_manifest(pack, "directions: 5", "directions: 4");
         }
-        "a gear layer for an item without a slot" => {
+        "a sprite sheet for an amulet" => replace_in_file(
+            &pack.join("world/items/latch.yaml"),
+            "equipment_slot: weapon\n",
+            "equipment_slot: amulet\n",
+        ),
+        "a sprite sheet for a slotless item" => {
             replace_in_manifest(pack, "  latch:\n", "  tonic:\n");
         }
-        "a gear layer for an unknown item" => {
+        "a sprite sheet for an unknown item" => {
             replace_in_manifest(pack, "  latch:\n", "  ghost:\n");
         }
-        "a sheet for an unknown actor" => replace_in_manifest(pack, "  rowan:\n", "  ghost:\n"),
+        "a sprite sheet for an unknown actor" => replace_in_manifest(pack, "  rowan:\n", "  ghost:\n"),
         "a repeated story id" => {
             write_file(pack, "story/later.yaml", "schema: story\nid: ending\nrules: []\n");
         }

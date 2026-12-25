@@ -5,7 +5,7 @@ place: lane
 meter_bases:
   grace: 2
 name: Nell
-examine: |
+examine_text: |
   Nell waits on the lane for her flour. She wants the cart through before the lamps are lit, and she will not leave the lane to fetch it.
 idle:
   eligible: false

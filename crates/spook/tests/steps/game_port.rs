@@ -144,7 +144,7 @@ place: docks_street
 name: Lark
 idle:
   eligible: false
-examine: Lark watches the street from a dry doorway.
+examine_text: Lark watches the street from a dry doorway.
 ";
     add_actor(&pack, "lark", cast);
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
@@ -499,15 +499,15 @@ fn a_stub_host(world: &mut World, behavior: String) {
         .try_clone()
         .unwrap_or_else(|err| panic!("clone: {err}"));
     world.listeners.push(listener);
-    let kept_dir = support::build_shared_cache_dir().join("spookery/assets");
-    fs::create_dir_all(&kept_dir).unwrap();
-    fs::write(kept_dir.join(compute_blake2s_hex(b"")), b"").unwrap();
+    let cache_dir = support::build_shared_cache_dir().join("spookery/assets");
+    fs::create_dir_all(&cache_dir).unwrap();
+    fs::write(cache_dir.join(compute_blake2s_hex(b"")), b"").unwrap();
     std::thread::spawn(move || serve_stub_host(&listener_for_thread, stop));
 }
 
 /// Answers play's connections up to `stop` until play closes the last one it opens. Play
 /// opens one connection for the picker and, once a PC is chosen, one to claim it. The login
-/// names an empty bundle that play has kept already, so play opens none to fetch it.
+/// names an empty bundle that play has cached already, so play opens none to download it.
 fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
     let connections_to_serve = match stop {
         StubHostStop::Login | StubHostStop::Claim => 2,

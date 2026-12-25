@@ -1,7 +1,7 @@
 schema: item
 id: tonic
 name: Bitter tonic
-examine: |
+examine_text: |
   A green glass vial. It smells of pine and regret.
 tags:
   - consumable

@@ -39,6 +39,7 @@ jobs:
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          lfs: true
           # HEAD^ is the base: the PR's merge commit's first parent, or main before a squash merge.
           fetch-depth: 2
 
@@ -167,6 +168,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          lfs: true
 
       - run: rustup toolchain install && rustc --version
 

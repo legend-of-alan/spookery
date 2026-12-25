@@ -22,6 +22,6 @@ pub struct Def {
 pub(crate) struct Scene {
     /// The place file that names it.
     pub(crate) place_file: String,
-    /// The scene's file beside that one, as a path from the pack root.
-    pub(crate) file: String,
+    /// The path of the scene from the pack root. It is beside `place_file`.
+    pub(crate) scene_path: String,
 }

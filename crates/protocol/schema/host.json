@@ -533,7 +533,7 @@
         "MISSING_ITEM",
         "LINE_TOO_LONG",
         "CANT_AFFORD",
-        "NOT_GEAR",
+        "NOT_EQUIPMENT",
         "NO_EXIT",
         "BUSY",
         "TRIGGER_LEAK",
@@ -1063,8 +1063,8 @@
             "$ref": "#/$defs/PlaceSummary"
           }
         },
-        "equipped": {
-          "description": "Which of `items_carried` the viewer has equipped: slot id to item id.",
+        "equipment": {
+          "description": "Which of `items_carried` the viewer has equipped: equipment slot to item id.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
@@ -1336,7 +1336,7 @@
       ]
     },
     "AssetBundle": {
-      "description": "Part of a `login`, sent from the host to a client: where to get the pack's assets as one file, a\nGET on the game port. The same assets always have the same `hash`, so a client that kept the\nfile under it needs no download.",
+      "description": "Part of a `login`, sent from the host to a client: where to get the pack's assets as one file, a\nGET on the game port. The same assets always have the same `hash`, so a client that has the\nfile under it needs no download.",
       "type": "object",
       "properties": {
         "hash": {

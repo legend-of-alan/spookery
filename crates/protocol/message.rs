@@ -165,11 +165,11 @@ pub enum HostPayload {
     },
 }
 
-/// The longest asset bundle a host serves and a client fetches, 256 MiB.
+/// The longest asset bundle a host serves and a client downloads, 256 MiB.
 pub const ASSET_BUNDLE_CAP_BYTES: u64 = 256 << 20;
 
 /// Part of a `login`, sent from the host to a client: where to get the pack's assets as one file, a
-/// GET on the game port. The same assets always have the same `hash`, so a client that kept the
+/// GET on the game port. The same assets always have the same `hash`, so a client that has the
 /// file under it needs no download.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

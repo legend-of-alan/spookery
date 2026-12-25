@@ -30,9 +30,9 @@ pub struct ActorView {
     pub items: Vec<ItemStack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items_carried: Vec<ItemStack>,
-    /// Which of `items_carried` the viewer has equipped: slot id to item id.
+    /// Which of `items_carried` the viewer has equipped: equipment slot to item id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub equipped: BTreeMap<String, String>,
+    pub equipment: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meters: Vec<MeterView>,
     /// The world's meters this viewer may see, at their current values.

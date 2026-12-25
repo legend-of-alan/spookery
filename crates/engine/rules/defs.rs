@@ -66,7 +66,7 @@ impl PackDefs {
         let cast = (reader.entity_ids().iter())
             .filter_map(|id| match id {
                 entity::Id::Actor(id) => {
-                    Some((id.to_string(), truncate(&self.cast.get(id)?.examine)))
+                    Some((id.to_string(), truncate(&self.cast.get(id)?.examine_text)))
                 }
                 _ => None,
             })
@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn menu_rows_keep_verbs_and_habits_and_control_types() {
         let (mut defs, save) = testing::load_docks();
-        defs.cast.get_mut("mira").unwrap().examine = "CAST-EXAMINE-SENTINEL".to_string();
+        defs.cast.get_mut("mira").unwrap().examine_text = "CAST-EXAMINE-SENTINEL".to_string();
         let summary = defs.build_summary(&ecs::World::new(save));
         assert!(summary.menu.iter().all(|row| row.kind != "system"));
         assert!(summary

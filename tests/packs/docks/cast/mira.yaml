@@ -3,7 +3,7 @@ id: mira
 control_type: npc
 place: mira_rooms
 name: Mira
-examine: |
+examine_text: |
   Mira keeps the shop neat and the shelves stocked.
 idle:
   eligible: true

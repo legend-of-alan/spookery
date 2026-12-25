@@ -3,7 +3,7 @@ id: keeper
 control_type: npc
 place: lane
 name: Keeper
-examine: |
+examine_text: |
   The keeper watches the lane when the yard is empty.
 idle:
   eligible: true

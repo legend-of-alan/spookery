@@ -38,44 +38,44 @@ Feature: Items are real
     When rowan drops lamp_oil
     Then rowan is told MISSING_ITEM and still has no lamp_oil
 
-  Scenario: Gear in two slots applies at once, and the rule of the slot the pack lists first is picked first
-    Given harbormouse holds a poisoned_dagger for the hand and an oilskin for the body, each with a strike rule
-    When Harbormouse types "equip oilskin"
-    Then the GM summary lists "actor_equipped harbormouse body"
+  Scenario: Equipment in two slots applies at once, and the weapon's rule is picked before the amulet's
+    Given harbormouse holds a poisoned_dagger as a weapon and a charm as an amulet, each with a strike rule
+    When Harbormouse types "equip charm"
+    Then the GM summary lists "actor_equipment harbormouse amulet"
     When Harbormouse types "equip poisoned_dagger"
-    Then harbormouse's hand slot is poisoned_dagger
-    And harbormouse's body slot is oilskin
+    Then harbormouse's weapon slot is poisoned_dagger
+    And harbormouse's amulet slot is charm
     When Harbormouse types "attack wren"
     Then wren's hp is 5
     When Harbormouse types "strike wren"
     Then wren's hp is 1
     When Harbormouse types "unequip poisoned_dagger"
-    Then harbormouse's hand slot is empty
-    And harbormouse's body slot is oilskin
+    Then harbormouse's weapon slot is empty
+    And harbormouse's amulet slot is charm
     When Harbormouse types "strike wren"
     Then wren's hp is 0
     And spook verify passes
 
-  Scenario: Gear takes the place of what was in its slot, and unequipping gear that is not there changes nothing
-    Given harbormouse holds a poisoned_dagger and a latch, both for the hand
+  Scenario: Equipment takes the place of what was in its slot, and unequipping an item that is not there changes nothing
+    Given harbormouse holds a poisoned_dagger and a latch, both weapons
     When Harbormouse types "equip latch"
-    Then harbormouse's hand slot is latch
+    Then harbormouse's weapon slot is latch
     When Harbormouse types "equip poisoned_dagger"
-    Then harbormouse's hand slot is poisoned_dagger
+    Then harbormouse's weapon slot is poisoned_dagger
     When Harbormouse types "unequip latch"
-    Then harbormouse's hand slot is poisoned_dagger
+    Then harbormouse's weapon slot is poisoned_dagger
 
-  Scenario: An item without a slot is not gear
+  Scenario: An item without a slot is not equipment
     Given a docks session
     When Harbormouse types "equip tonic"
-    Then it is refused with NOT_GEAR and harbormouse's hand slot is empty
+    Then it is refused with NOT_EQUIPMENT and harbormouse's weapon slot is empty
 
-  Scenario: Gear must be held to be equipped
+  Scenario: Equipment must be held to be equipped
     Given a latch lies where harbormouse stands
     When Harbormouse types "equip latch"
-    Then it is refused with MISSING_ITEM and harbormouse's hand slot is empty
+    Then it is refused with MISSING_ITEM and harbormouse's weapon slot is empty
 
-  Scenario: Attack uses the equipped gear's rule
+  Scenario: Attack uses the equipped item's rule
     Given harbormouse has poisoned_dagger equipped
     When harbormouse attacks wren
     Then wren's hp is 5
@@ -90,10 +90,10 @@ Feature: Items are real
     When Harbormouse types "strike wren"
     Then wren's hp is 4
 
-  Scenario: Dropping equipped gear empties its slot
+  Scenario: Dropping an equipped item empties its slot
     Given harbormouse has poisoned_dagger equipped
     When harbormouse drops poisoned_dagger
-    Then harbormouse's hand slot empties in the same round
+    Then harbormouse's weapon slot empties in the same round
 
   Scenario: A save is an outcome, not a refusal
     Given wren saves against the poison with a seeded Constitution roll of 15 vs 12

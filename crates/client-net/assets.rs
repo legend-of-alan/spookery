@@ -1,4 +1,4 @@
-//! The client's copy of a pack's assets: fetched from the game port once, then kept by hash.
+//! The client's copy of a pack's assets: downloaded from the game port once, then cached by hash.
 
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -17,10 +17,10 @@ use crate::ws::CONNECTION_TIMEOUT;
 /// The longest response head the client reads.
 const HEAD_CAP_BYTES: u64 = 8 * 1024;
 
-/// The path under `cache_dir` of the file `bundle` names. It is fetched from the host at `addr`
+/// The path under `cache_dir` of the file `bundle` names. It is downloaded from the host at `addr`
 /// unless `cache_dir` holds it already with the bytes its hash says. A host that sends nothing for
 /// `CONNECTION_TIMEOUT` is an error, and so is a bundle over `ASSET_BUNDLE_CAP_BYTES`.
-pub async fn fetch(
+pub async fn ensure_cached(
     addr: SocketAddr,
     bundle: &AssetBundle,
     cache_dir: &Path,
@@ -34,54 +34,47 @@ pub async fn fetch(
     }
     if bundle.bytes > ASSET_BUNDLE_CAP_BYTES {
         return Err(build_invalid_data_error(
-            "The host's assets are too large to fetch.",
+            "The host's assets are too large to download.",
         ));
     }
     let cached_path = cache_dir.join(&bundle.hash);
     let (expected_bundle, blocking_path) = (bundle.clone(), cached_path.clone());
-    if run_blocking(move || Ok(is_kept(&expected_bundle, &blocking_path))).await? {
+    if tokio::task::spawn_blocking(move || is_cached(&expected_bundle, &blocking_path)).await? {
         return Ok(cached_path);
     }
     let content = download(addr, bundle).await?;
     let (expected_bundle, blocking_path) = (bundle.clone(), cached_path.clone());
-    run_blocking(move || {
-        if !matches(&expected_bundle, &content) {
+    tokio::task::spawn_blocking(move || {
+        if !matches_bundle_hash(&expected_bundle, &content) {
             return Err(build_invalid_data_error(
                 "The host did not send the assets it named.",
             ));
         }
-        store(&blocking_path, &content)
+        write_cached_bundle(&blocking_path, &content)
     })
-    .await?;
+    .await??;
     Ok(cached_path)
 }
 
-/// Runs `work`, which reads, hashes or writes a whole bundle, off the async threads.
-async fn run_blocking<T: Send + 'static>(
-    work: impl FnOnce() -> io::Result<T> + Send + 'static,
-) -> io::Result<T> {
-    tokio::task::spawn_blocking(work).await?
-}
-
 /// Whether the file at `cached_path` is the one `bundle` names.
-fn is_kept(bundle: &AssetBundle, cached_path: &Path) -> bool {
+fn is_cached(bundle: &AssetBundle, cached_path: &Path) -> bool {
     fs::metadata(cached_path).is_ok_and(|metadata| metadata.len() == bundle.bytes)
-        && fs::read(cached_path).is_ok_and(|content| matches(bundle, &content))
+        && fs::read(cached_path).is_ok_and(|content| matches_bundle_hash(bundle, &content))
 }
 
 /// Writes `content` to `cached_path` whole or not at all, whoever else writes it meanwhile.
-fn store(cached_path: &Path, content: &[u8]) -> io::Result<()> {
+fn write_cached_bundle(cached_path: &Path, content: &[u8]) -> io::Result<()> {
     static PART_COUNT: AtomicU64 = AtomicU64::new(0);
     if let Some(cache_dir) = cached_path.parent() {
         fs::create_dir_all(cache_dir)?;
     }
     let part_index = PART_COUNT.fetch_add(1, Ordering::Relaxed);
     let part_path = cached_path.with_extension(format!("{}-{part_index}.part", std::process::id()));
-    let stored = fs::write(&part_path, content).and_then(|()| fs::rename(&part_path, cached_path));
-    if stored.is_err() {
+    let written = fs::write(&part_path, content).and_then(|()| fs::rename(&part_path, cached_path));
+    if written.is_err() {
         let _ = fs::remove_file(&part_path);
     }
-    stored
+    written
 }
 
 /// The body the host at `addr` answers a GET of `bundle` with. It reads no more than `bundle.bytes`
@@ -110,8 +103,8 @@ async fn download(addr: SocketAddr, bundle: &AssetBundle) -> io::Result<Vec<u8>>
     Ok(content)
 }
 
-/// Whether `content` is the file `bundle` names.
-fn matches(bundle: &AssetBundle, content: &[u8]) -> bool {
+/// Whether `content` has the length and hash of `bundle`.
+fn matches_bundle_hash(bundle: &AssetBundle, content: &[u8]) -> bool {
     let hash = Blake2s256::digest(content);
     let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
     content.len() as u64 == bundle.bytes && hex == bundle.hash

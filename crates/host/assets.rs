@@ -23,7 +23,7 @@ pub(super) struct Bundle {
 }
 
 /// The bundle of the assets of the session's pack as they are now. One over
-/// `ASSET_BUNDLE_CAP_BYTES`, which no client would fetch, is an error.
+/// `ASSET_BUNDLE_CAP_BYTES`, which no client would download, is an error.
 pub(super) fn build_bundle(session: &Session) -> Result<Bundle, Error> {
     let (root, defs) = (session.root(), session.defs());
     let pack_assets = assets::load(root, defs).map_err(Error::Assets)?;
@@ -31,10 +31,10 @@ pub(super) fn build_bundle(session: &Session) -> Result<Bundle, Error> {
         .map(|file| Ok((file.to_string(), fs::read(root.join(file))?)))
         .collect::<Result<BTreeMap<_, _>, _>>()
         .map_err(Error::Io)?;
-    let content = encode(&defs.slot_ids, &pack_assets, &files);
+    let content = encode(&pack_assets, &files);
     if content.len() as u64 > ASSET_BUNDLE_CAP_BYTES {
         let message = format!(
-            "The asset bundle is {} bytes, over the {ASSET_BUNDLE_CAP_BYTES} a client fetches.",
+            "The asset bundle is {} bytes, over the {ASSET_BUNDLE_CAP_BYTES} a client downloads.",
             content.len()
         );
         return Err(Error::Io(io::Error::other(message)));
@@ -53,9 +53,6 @@ pub(super) fn build_bundle(session: &Session) -> Result<Bundle, Error> {
 /// The start of a bundle, which says what the files after it are for.
 #[derive(Serialize)]
 struct Index<'m> {
-    /// The pack's slots in the order their gear is drawn.
-    #[serde(rename = "slots")]
-    slot_ids: &'m [String],
     #[serde(flatten)]
     pack_assets: &'m Assets,
     files: Vec<FileEntry<'m>>,
@@ -69,13 +66,12 @@ struct FileEntry<'m> {
 
 /// A bundle: the length of its index as a big-endian u64, the index as JSON, then the bytes of each
 /// of `files`, by path, in the order the index lists them.
-fn encode(slot_ids: &[String], pack_assets: &Assets, files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
+fn encode(pack_assets: &Assets, files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     let entries = (files.iter()).map(|(file, bytes)| FileEntry {
         file,
         bytes: bytes.len(),
     });
     let index = Index {
-        slot_ids,
         pack_assets,
         files: entries.collect(),
     };
@@ -138,7 +134,7 @@ mod tests {
         ) {
             let hash = |files: Vec<(String, Vec<u8>)>| {
                 let files = files.into_iter().collect();
-                compute_blake2s_hex(&encode(&[], &Assets::default(), &files))
+                compute_blake2s_hex(&encode(&Assets::default(), &files))
             };
             let before = hash(files.clone());
             prop_assert_eq!(&hash(shuffled), &before);

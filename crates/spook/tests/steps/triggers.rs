@@ -812,7 +812,7 @@ place: docks_shop
 name: Nell
 idle:
   eligible: false
-examine: Nell walks the docks.
+examine_text: Nell walks the docks.
 ",
     );
 }

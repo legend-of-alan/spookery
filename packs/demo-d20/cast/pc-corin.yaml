@@ -11,7 +11,7 @@ meter_bases:
   grace: 3
   defense: 11
 name: Corin
-examine: |
+examine_text: |
   Corin carries a clay tonic.
 idle:
   eligible: false

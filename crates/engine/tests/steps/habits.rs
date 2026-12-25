@@ -342,7 +342,7 @@ rules:
   - id: hold
     when: habit
     do: []
-examine: {actor_id}
+examine_text: {actor_id}
 "
             );
             (actor_id, text)
@@ -452,7 +452,7 @@ id: rowan
 control_type: pc
 place: gate
 name: Rowan
-examine: Rowan.
+examine_text: Rowan.
 ";
     let cast_files = [("rowan".to_string(), rowan.to_string())];
     let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files, &last_round_at);

@@ -1,4 +1,4 @@
-//! A pack's assets as the game port serves them and as play keeps them.
+//! A pack's assets as the game port serves them and as play caches them.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -44,16 +44,17 @@ async fn send_get(world: &World, url: &str, host_name: Option<&str>) -> (u16, Ve
     (status, body)
 }
 
-/// Where the client keeps its assets.
-fn build_kept_dir(world: &World) -> PathBuf {
+/// Where the client caches its assets.
+fn build_cache_dir(world: &World) -> PathBuf {
     let cache_dir = world.play_cache_dir.as_ref().unwrap();
     cache_dir.join("spookery/assets")
 }
 
-/// The one file the client keeps, or what it keeps instead.
-fn find_kept_file(world: &World) -> Result<PathBuf, String> {
-    let kept_dir = build_kept_dir(world);
-    let files = fs::read_dir(&kept_dir).map_err(|err| format!("{}: {err}", kept_dir.display()))?;
+/// The one bundle the client has cached, or what is cached instead.
+fn find_cached_bundle(world: &World) -> Result<PathBuf, String> {
+    let cache_dir = build_cache_dir(world);
+    let files =
+        fs::read_dir(&cache_dir).map_err(|err| format!("{}: {err}", cache_dir.display()))?;
     let mut paths: Vec<PathBuf> = files.map(|entry| entry.unwrap().path()).collect();
     match paths.len() {
         1 => Ok(paths.remove(0)),
@@ -74,7 +75,7 @@ async fn a_get_returns_the_bundle(world: &mut World) {
         "world/places/docks_shop.glb",
         "assets/actors/rowan.png",
         "assets/actors/rowan_portrait.png",
-        "assets/gear/latch.png",
+        "assets/equipment/latch.png",
     ] {
         let asset = fs::read(host::find_pack(world).join(file)).unwrap();
         assert!(
@@ -97,57 +98,57 @@ async fn a_get_for_another_host(world: &mut World, host_name: String, status: u1
     assert_eq!(send_get(world, url, Some(&host_name)).await.0, status);
 }
 
-#[given(expr = "a client that has kept no assets")]
-fn a_client_that_has_kept_nothing(world: &mut World) {
+#[given(expr = "a client that has cached no assets")]
+fn a_client_that_has_cached_nothing(world: &mut World) {
     world.play_cache_dir = Some(support::create_fresh_dir("play-cache"));
 }
 
-#[when(expr = "the client fetches the assets the login names")]
-async fn the_client_fetches_what_the_login_names(world: &mut World) {
+#[when(expr = "the client caches the assets the login names")]
+async fn the_client_caches_what_the_login_names(world: &mut World) {
     let addr = host::read_game_addr(world).parse().unwrap();
     let bundle = serde_json::from_value(read_asset_bundle(world)).unwrap();
-    spookery_client_net::assets::fetch(addr, &bundle, &build_kept_dir(world))
+    spookery_client_net::assets::ensure_cached(addr, &bundle, &build_cache_dir(world))
         .await
         .unwrap();
 }
 
-#[then(expr = "the client has kept the pack's assets")]
-async fn the_client_has_kept_the_bundle(world: &mut World) {
-    wait::until("the kept assets", async || {
-        let kept_path = find_kept_file(world)?;
-        let content = fs::read(&kept_path).map_err(|err| err.to_string())?;
+#[then(expr = "the client has cached the pack's assets")]
+async fn the_client_has_cached_the_bundle(world: &mut World) {
+    wait::until("the cached assets", async || {
+        let cached_path = find_cached_bundle(world)?;
+        let content = fs::read(&cached_path).map_err(|err| err.to_string())?;
         let hash = compute_blake2s_hex(&content);
-        if kept_path
+        if cached_path
             .file_name()
             .is_some_and(|name| name == hash.as_str())
         {
             Ok(())
         } else {
-            Err(format!("{} holds {hash}", kept_path.display()))
+            Err(format!("{} holds {hash}", cached_path.display()))
         }
     })
     .await;
 }
 
-#[when(expr = "the kept assets are dated 1970")]
-fn the_kept_assets_are_dated_1970(world: &mut World) {
+#[when(expr = "the cached assets are dated 1970")]
+fn the_cached_assets_are_dated_1970(world: &mut World) {
     let file = fs::File::options()
         .write(true)
-        .open(find_kept_file(world).unwrap())
+        .open(find_cached_bundle(world).unwrap())
         .unwrap();
     file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
 }
 
-#[then(expr = "the kept assets are still dated 1970")]
-fn the_kept_assets_are_still_dated_1970(world: &mut World) {
-    let metadata = fs::metadata(find_kept_file(world).unwrap()).unwrap();
+#[then(expr = "the cached assets are still dated 1970")]
+fn the_cached_assets_are_still_dated_1970(world: &mut World) {
+    let metadata = fs::metadata(find_cached_bundle(world).unwrap()).unwrap();
     assert_eq!(metadata.modified().unwrap(), SystemTime::UNIX_EPOCH);
 }
 
-#[when(expr = "the kept assets are damaged")]
-fn the_kept_assets_are_damaged(world: &mut World) {
-    let kept_path = find_kept_file(world).unwrap();
-    let mut content = fs::read(&kept_path).unwrap();
+#[when(expr = "the cached assets are damaged")]
+fn the_cached_assets_are_damaged(world: &mut World) {
+    let cached_path = find_cached_bundle(world).unwrap();
+    let mut content = fs::read(&cached_path).unwrap();
     *content.last_mut().unwrap() ^= 1;
-    fs::write(kept_path, content).unwrap();
+    fs::write(cached_path, content).unwrap();
 }

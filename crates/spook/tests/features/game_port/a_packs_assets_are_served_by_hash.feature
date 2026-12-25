@@ -7,20 +7,20 @@ Feature: A pack's assets are served by hash
     And a GET of another hash is answered with 404
     And a GET of the login's asset bundle for the host "example.com" is answered with 403
 
-  Scenario: A client fetches a pack's assets once, and again when its copy is damaged
+  Scenario: A client downloads a pack's assets once, and again when its copy is damaged
     Given a docks session
-    And a client that has kept no assets
+    And a client that has cached no assets
     When a player connects to the game port
-    And the client fetches the assets the login names
-    And the kept assets are dated 1970
-    And the client fetches the assets the login names
-    Then the kept assets are still dated 1970
-    When the kept assets are damaged
-    And the client fetches the assets the login names
-    Then the client has kept the pack's assets
+    And the client caches the assets the login names
+    And the cached assets are dated 1970
+    And the client caches the assets the login names
+    Then the cached assets are still dated 1970
+    When the cached assets are damaged
+    And the client caches the assets the login names
+    Then the client has cached the pack's assets
 
-  Scenario: Play keeps a pack's assets
+  Scenario: Play caches a pack's assets
     Given a docks session
-    And a client that has kept no assets
+    And a client that has cached no assets
     When play joins the session as "rowan"
-    Then the client has kept the pack's assets
+    Then the client has cached the pack's assets

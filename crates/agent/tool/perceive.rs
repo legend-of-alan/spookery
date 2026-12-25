@@ -30,7 +30,7 @@ pub(super) struct ActorReply {
     place_items: Vec<ItemStack>,
     items_carried: Vec<ItemStack>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    equipped: BTreeMap<String, String>,
+    equipment: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     busy: String,
     #[serde(rename = "habits")]
@@ -58,7 +58,7 @@ impl ActorReply {
             meters: view.meters,
             place_items: view.items,
             items_carried: view.items_carried,
-            equipped: view.equipped,
+            equipment: view.equipment,
             busy: view.busy,
             habit_ids: view.habits,
             cast,

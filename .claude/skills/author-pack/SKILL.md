@@ -2,7 +2,7 @@
 name: author-pack
 description: >
   Edit a Spookery pack and check it with spook check --json. Use when
-  asked to author a pack, add a verb, meter, attempt, habit, gear or asset, or make
+  asked to author a pack, add a verb, meter, attempt, habit, equipment or asset, or make
   a pack pass spook check.
 ---
 
@@ -28,9 +28,9 @@ description: >
 
 - `state/save.yaml` is the save. Don't hand-edit its keys. `pack_rev` in it is a hash of `pack.yaml` and the `.yaml` files in `world/`, `cast/`, `rules/` and `story/`, and only `spook migrate <pack>` stores a new one.
 - After you edit `pack.yaml` or a `.yaml` file under `world/`, `cast/`, `rules/` or `story/`, check reports `PACK_REV_MISMATCH` until you run `spook migrate <pack>`, then check again. Migrate does not fix a shape error.
-- Every pack file is YAML. A place's prose is its `description`, and an item's or a cast member's is `examine`, each written as a block after `|`.
-- Gear is an item with a `slot`, and the slots are listed in `world/slots.yaml` in draw order. Without rules that use `equip` and `unequip`, no player can equip it.
-- Every place needs a `scene`, a `.glb` file beside it, and every actor a sprite sheet in `assets/manifest.yaml`. Gear layers and portraits are optional. A new place or actor can start with a copy of a placeholder from `spook new`. Check reads only the header of each asset file, so look at an image yourself. Changing an asset needs no migrate.
+- Every pack file is YAML. A place's prose is its `description`, and an item's or a cast member's is `examine_text`, each written as a block after `|`.
+- Equipment is an item with an `equipment_slot`: `legs`, `body`, `head`, `weapon` or `amulet`. A pack cannot add a slot. Without rules that use `equip` and `unequip`, no player can equip it.
+- Every place needs a `scene`, a `.glb` file beside it, and every actor a sprite sheet in `assets/manifest.yaml`. Portraits are optional, and so is a sprite sheet for equipment in any slot but `amulet`, which is never drawn. A new place or actor can start with a copy of a placeholder from `spook new`. Check reads only the header of each asset file, so look at an image yourself. Changing an asset needs no migrate.
 - `gm_brief` in `pack.yaml` is the pack's tone, narrative style and story goal only, not how the GM uses its tools. `gm_notes` in a place file is 2 or 3 sentences of staging only the GM reads. The full rules are in `docs/pack-reference.md`.
 
 ## Worked example

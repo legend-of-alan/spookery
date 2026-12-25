@@ -3,7 +3,7 @@ id: oden
 control_type: npc
 place: shed
 name: Oden
-examine: |
+examine_text: |
   Oden works in the shed and stays out of the yard. He wants the cart's wheel set before dark, and he will put his shoulder to it with anyone who comes to the shed with the nail.
 idle:
   eligible: true

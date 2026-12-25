@@ -3,7 +3,7 @@ id: aldric
 control_type: npc
 place: docks_shop
 name: Aldric
-examine: |
+examine_text: |
   Aldric sweeps the shop and greets the dock hands.
 idle:
   eligible: false

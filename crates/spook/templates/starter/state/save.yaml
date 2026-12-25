@@ -1,6 +1,6 @@
 schema: save
 world: starter
-pack_rev: blake2s:3ab4ca044bbedbc7f6fb277a38120659268f235fee71859617f898aee8e1a96f
+pack_rev: blake2s:1788903dcafb14af77f06f248176ea8f5bea1786c58a4c47f2ed17b3dca073ff
 rules_rev: 41
 state_rev: 0
 round_index: 0
@@ -19,7 +19,7 @@ control_types:
 positions:
   ada: yard
   keeper: lane
-equipped: {}
+equipment: {}
 visits:
   ada:
     yard:

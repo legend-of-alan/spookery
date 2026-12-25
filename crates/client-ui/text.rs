@@ -147,7 +147,7 @@ fn render_view(view: &protocol::ActorView) -> String {
         notes,
         items: items_here,
         items_carried,
-        equipped,
+        equipment,
         meters,
         world_meters,
         nearby: _,
@@ -175,7 +175,7 @@ fn render_view(view: &protocol::ActorView) -> String {
     let items_here_lines: Vec<String> = items_here.iter().map(render_item).collect();
     let items_carried_lines: Vec<String> = items_carried
         .iter()
-        .map(|item| render_carried_item(item, is_equipped(equipped, item)))
+        .map(|item| render_carried_item(item, is_equipped(equipment, item)))
         .collect();
     sections.extend(render_section("Items here:", items_here_lines));
     sections.extend(render_section("You carry:", items_carried_lines));
@@ -360,9 +360,9 @@ pub(crate) fn render_item(item: &ItemStack) -> String {
     format!("{}: {}", item.name, item.count)
 }
 
-/// Whether `item` is the gear in one of the slots `equipped` lists.
-pub(crate) fn is_equipped(equipped: &BTreeMap<String, String>, item: &ItemStack) -> bool {
-    equipped.values().any(|item_id| *item_id == item.id)
+/// Whether `item` is in one of the slots `equipment` lists.
+pub(crate) fn is_equipped(equipment: &BTreeMap<String, String>, item: &ItemStack) -> bool {
+    equipment.values().any(|item_id| *item_id == item.id)
 }
 
 /// `Lamp oil: 1`, or `Lamp oil: 1 (equipped)` when the viewer has it equipped.

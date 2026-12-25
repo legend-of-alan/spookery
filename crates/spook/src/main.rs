@@ -520,7 +520,7 @@ fn init_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Expo
     telemetry::init(file_prefix, default_directives, writes_spans)
 }
 
-/// Where `spook play` keeps the assets of the packs it plays: `spookery/assets` under the user's
+/// Where `spook play` caches the assets of the packs it plays: `spookery/assets` under the user's
 /// cache directory, or `None` when the environment names none.
 #[cfg(feature = "client")]
 fn find_asset_cache_dir() -> Option<PathBuf> {

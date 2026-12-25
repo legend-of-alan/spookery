@@ -1,4 +1,4 @@
-use spookery_engine::{component, entity};
+use spookery_engine::{component, entity, EquipmentSlot};
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -33,8 +33,8 @@ fn rowan_has_the_latch_equipped_and_the_world_shows_dawn(world: &mut World) {
         let mut items = now.get_mut::<component::Item>(&rowan);
         items.shift("tonic", 2, None).unwrap();
         items.shift("latch", 1, None).unwrap();
-        let mut slots = now.get_mut::<component::Equipped>(&rowan);
-        slots.set("hand", Some("latch")).unwrap();
+        let mut equipment = now.get_mut::<component::Equipment>(&rowan);
+        equipment.set(EquipmentSlot::Weapon, Some("latch")).unwrap();
     });
     world.pack = Some(pack);
 }

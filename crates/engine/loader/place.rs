@@ -45,7 +45,7 @@ pub(super) fn add(
     let dir = file_text.file.rsplit_once('/').map_or("", |(dir, _)| dir);
     let scene = pack_defs::place::Scene {
         place_file: file_text.file.to_string(),
-        file: format!("{dir}/{}", yaml.scene_file),
+        scene_path: format!("{dir}/{}", yaml.scene_file),
     };
     places.insert(
         id,

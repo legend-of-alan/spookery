@@ -5,7 +5,7 @@
 //!
 //!   Scenario: Random writes to every store under nested savepoints roll back to each savepoint's save
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
-//!     When random effects on every store, the actor's place, equipped gear, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
+//!     When random effects on every store, the actor's place, equipment, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
 //!     Then each rollback leaves the save, its world time included, as it was when its savepoint was taken
 //!     And each take reports every meter whose value moved since the last take
 //!     And rolling back to the first savepoint leaves no change to report
@@ -20,6 +20,7 @@ use crate::game::ecs::{self, Component as _};
 use crate::game::entity::component::{self, Meter, Position, WindowCount};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
@@ -78,7 +79,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let opened = startup::open(&pack.0).expect("docks pack opens");
     let mut defs = loader::run(&pack.0).expect("the docks defs");
     let key = defs.items.get_mut("brass_key").expect("the brass key");
-    key.slot_id = Some("hand".to_string());
+    key.equipment_slot = Some(EquipmentSlot::Weapon);
     let tale = pack_defs::story::Def {
         flag_ids: Vec::new(),
         meter_bases: BTreeMap::new(),

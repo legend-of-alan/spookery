@@ -1,22 +1,22 @@
 schema: assets
 actors:
   ada:
-    sheet:
+    sprite_sheet:
       file: actors/ada.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
   keeper:
-    sheet:
+    sprite_sheet:
       file: actors/keeper.png
       directions: 5
       animations:
-        idle: { frames: 2, fps: 2 }
-        walk: { frames: 4, fps: 8 }
-        attack: { frames: 3, fps: 10 }
-        hit: { frames: 1, fps: 1 }
-        ko: { frames: 1, fps: 1 }
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }

@@ -20,25 +20,27 @@ const SCHEMA: &str = "assets";
 pub struct Assets {
     /// Each place's glTF scene, by place id.
     #[serde(rename = "scenes")]
-    pub(crate) scene_files: BTreeMap<String, String>,
+    pub(crate) scene_paths: BTreeMap<String, String>,
     /// By actor id.
-    pub(crate) actors: BTreeMap<String, ActorArt>,
-    /// The paper-doll layer of each gear, by item id.
-    pub(crate) gear: BTreeMap<String, Sheet>,
+    pub(crate) actors: BTreeMap<String, ActorGraphics>,
+    /// The sprite sheet each item is drawn with over its actor, by item id.
+    pub(crate) equipment: BTreeMap<String, SpriteSheet>,
 }
 
 impl Assets {
     /// Every file the assets name, each once, in path order.
     pub fn list_files(&self) -> BTreeSet<&str> {
-        let sheets = self.actors.values().map(|actor| &actor.sheet);
-        let sheet_files = sheets.chain(self.gear.values()).map(|sheet| &sheet.file);
-        let portrait_files = self
+        let sprite_sheets = self.actors.values().map(|actor| &actor.sprite_sheet);
+        let sprite_sheet_files = sprite_sheets
+            .chain(self.equipment.values())
+            .map(|sprite_sheet| &sprite_sheet.file);
+        let portrait_paths = self
             .actors
             .values()
-            .filter_map(|actor| actor.portrait_file.as_ref());
-        (self.scene_files.values())
-            .chain(sheet_files)
-            .chain(portrait_files)
+            .filter_map(|actor| actor.portrait_path.as_ref());
+        (self.scene_paths.values())
+            .chain(sprite_sheet_files)
+            .chain(portrait_paths)
             .map(String::as_str)
             .collect()
     }
@@ -47,34 +49,36 @@ impl Assets {
 /// What a client draws one actor with.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct ActorArt {
-    pub(crate) sheet: Sheet,
+pub struct ActorGraphics {
+    pub(crate) sprite_sheet: SpriteSheet,
     #[serde(rename = "portrait", skip_serializing_if = "Option::is_none")]
-    pub(crate) portrait_file: Option<String>,
+    pub(crate) portrait_path: Option<String>,
 }
 
-/// A PNG sprite sheet: one row for each direction, and in each row the frames of `idle`, `walk`,
+/// A PNG with one row for each direction, and in each row the frames of `idle`, `walk`,
 /// `attack`, `hit` and `ko` in that order.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Sheet {
+pub struct SpriteSheet {
     pub(crate) file: String,
     /// 5 for S, SE, E, NE and N, which a client mirrors for SW, W and NW, or 8 for S, SE, E, NE, N,
     /// NW, W and SW.
     pub(crate) directions: u32,
-    pub(crate) animations: BTreeMap<String, Animation>,
+    pub(crate) animations: BTreeMap<String, AnimationSpec>,
 }
 
+/// How one animation of a sprite sheet plays.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Animation {
-    pub(crate) frames: u32,
+pub struct AnimationSpec {
+    pub(crate) frame_count: u32,
     /// Frames shown in a second.
     pub(crate) fps: u32,
 }
 
-/// The assets of the pack at `root`, whose defs are `defs`. Every actor has a sheet, and every file
-/// named is there, inside the pack, and its header reads as what it should be.
+/// The assets of the pack at `root`, whose defs are `defs`. Every actor has a
+/// sprite sheet, and every file named is there, inside the pack, and its header reads as what it
+/// should be.
 pub fn load(root: &Path, defs: &PackDefs) -> Result<Assets, Vec<Diagnostic>> {
     let mut diagnostics = Diagnostics::default();
     diagnostics.extend(lint::assets::find_bad_scenes(root, defs));
@@ -82,8 +86,8 @@ pub fn load(root: &Path, defs: &PackDefs) -> Result<Assets, Vec<Diagnostic>> {
     let Some(mut assets) = diagnostics.keep(text.and_then(|text| parse(&text))) else {
         return diagnostics.into_result(Assets::default());
     };
-    assets.scene_files = (defs.places.iter())
-        .map(|(place_id, place)| (place_id.to_string(), place.scene.file.clone()))
+    assets.scene_paths = (defs.places.iter())
+        .map(|(place_id, place)| (place_id.to_string(), place.scene.scene_path.clone()))
         .collect();
     diagnostics.extend(lint::assets::run(root, defs, &assets));
     diagnostics.into_result(assets)
@@ -94,20 +98,20 @@ fn parse(text: &str) -> Result<Assets, Vec<Diagnostic>> {
     let Yaml {
         _schema,
         mut actors,
-        mut gear,
+        mut equipment,
     } = parse_tagged(FILE, text, SCHEMA, false)?;
     let add_dir = |file: &mut String| file.insert_str(0, "assets/");
     for actor in actors.values_mut() {
-        add_dir(&mut actor.sheet.file);
-        actor.portrait_file.as_mut().map(add_dir);
+        add_dir(&mut actor.sprite_sheet.file);
+        actor.portrait_path.as_mut().map(add_dir);
     }
-    for sheet in gear.values_mut() {
-        add_dir(&mut sheet.file);
+    for sprite_sheet in equipment.values_mut() {
+        add_dir(&mut sprite_sheet.file);
     }
     Ok(Assets {
-        scene_files: BTreeMap::new(),
+        scene_paths: BTreeMap::new(),
         actors,
-        gear,
+        equipment,
     })
 }
 
@@ -117,7 +121,7 @@ struct Yaml {
     #[serde(rename = "schema")]
     _schema: String,
     #[serde(default)]
-    actors: BTreeMap<String, ActorArt>,
+    actors: BTreeMap<String, ActorGraphics>,
     #[serde(default)]
-    gear: BTreeMap<String, Sheet>,
+    equipment: BTreeMap<String, SpriteSheet>,
 }

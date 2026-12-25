@@ -1,8 +1,8 @@
 schema: item
 id: latch
 name: Iron latch
-examine: |
+examine_text: |
   A bent iron latch, pulled off a smaller door.
-slot: hand
+equipment_slot: weapon
 tags: []
 rules: []

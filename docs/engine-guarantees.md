@@ -222,9 +222,10 @@ that fails to evaluate refuses that verb with its error, and the rest of the
 round lands and commits. A verb pays the cost of the rule picked for it when the
 round starts, even when an earlier verb that round changed which rule its verb would pick. A place's verb rule beats the shared rule. A cast
 member's verb rule is picked by naming them while they share the actor's place,
-and a bare verb never reaches it. A rule for any verb on equipped gear beats the
+and a bare verb never reaches it. A rule for any verb on equipment in use beats the
 target's, the place's and the shared rule, so an equipped weapon's attack beats the
-shared attack. When two slots both have one, the slot the pack lists first wins. With
+shared attack. When two slots both have one, the first of `legs`, `body`, `head`,
+`weapon` and `amulet` wins. With
 nothing equipped, the shared attack runs. Typing a full rule id is
 refused and the save stays put. A note addressed to someone present runs before
 an unclaimed wait, even if the wait was queued first. So does a travel through an
@@ -274,7 +275,7 @@ player or the GM queued that the commit refused. Tick counters stay with the GM.
 item change in a place is seen by the players there. A message is seen only by the people allowed to see it.
 Entering and leaving are seen by the players in the place left, the players in
 the place entered, and the mover. Another actor's busy status, items, or
-equipped gear is seen by the players in the same place. No player sees a flag
+equipment is seen by the players in the same place. No player sees a flag
 change, their own or the world's. Verify passes after rounds that fired these
 rules.
 
@@ -434,8 +435,8 @@ A refusal names one code, and the refused change is not kept.
 `MISSING_ITEM` is using an item the actor does not hold, taking one that is not
 there, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
 pass below zero from a count above zero, and the rest of that rule is not kept.
-`NOT_GEAR` is equipping or unequipping an item with no slot. Gear the actor stops holding leaves its
-slot. `UNKNOWN_VERB` is a
+`NOT_EQUIPMENT` is equipping or unequipping an item with no `equipment_slot`. Equipment
+the actor stops holding leaves its slot. `UNKNOWN_VERB` is a
 verb the actor does not have. `SESSION_FULL` is a fourth player, and `GM_TAKEN`
 a second GM while a GM connection holds the GM claim. `PC_TAKEN` is a claim for
 a PC another claim holds, even one whose connection dropped and is still inside
@@ -475,8 +476,8 @@ The engine reads no asset while it plays, and saves and journals hold ids only. 
 swapping an asset under a campaign leaves `pack_rev` as it was, and the save loads and
 verifies with no migrate. The host serves a pack's assets as one file named by its
 hash, to loopback clients only. It refuses to start when an asset is unusable, or when
-the asset manifest, a place's scene or an actor's sheet is missing. A client that kept
-the file under its hash fetches it once.
+the asset manifest, a place's scene or an actor's sprite sheet is missing. A client that
+caches the file under its hash downloads it once.
 
 Tested in `features/game_port/a_packs_assets_are_served_by_hash.feature`,
 `features/commit/migrate_fits_the_save_after_an_edit.feature`, and

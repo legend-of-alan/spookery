@@ -78,7 +78,7 @@ pub struct Save {
     #[serde(default, with = "entity::rows::values")]
     positions: undo::Store<BTreeMap<pack_defs::entity::Id, component::Position>>,
     #[serde(default, with = "entity::rows")]
-    equipped: undo::Store<ecs::Map<pack_defs::entity::Id, component::Equipped>>,
+    equipment: undo::Store<ecs::Map<pack_defs::entity::Id, component::Equipment>>,
     #[serde(default, with = "entity::rows")]
     visits: undo::Store<ecs::Map<pack_defs::entity::Id, component::Visit>>,
     #[serde(default, with = "entity::rows::values")]
@@ -111,7 +111,7 @@ impl Save {
             entity_ids: _,
             control_types: _,
             positions: _,
-            equipped: _,
+            equipment: _,
             visits: _,
             acts: _,
             items: _,
@@ -185,7 +185,7 @@ impl ecs::Rollback for Save {
             entity_ids,
             control_types,
             positions,
-            equipped,
+            equipment,
             visits,
             acts,
             items,
@@ -198,7 +198,7 @@ impl ecs::Rollback for Save {
             ("entity_ids", entity_ids),
             (component::ControlType::STORE_ID, control_types),
             (component::Position::STORE_ID, positions),
-            (component::Equipped::STORE_ID, equipped),
+            (component::Equipment::STORE_ID, equipment),
             (component::Visit::STORE_ID, visits),
             (component::Act::STORE_ID, acts),
             (component::Item::STORE_ID, items),
@@ -303,7 +303,7 @@ impl ecs::Writer<'_, Save> {
             entity_ids,
             control_types,
             positions,
-            equipped,
+            equipment,
             visits,
             acts,
             items,
@@ -314,7 +314,7 @@ impl ecs::Writer<'_, Save> {
         } = save;
         control_types.remove_entity(transaction, entity_id);
         positions.remove_entity(transaction, entity_id);
-        equipped.remove_entity(transaction, entity_id);
+        equipment.remove_entity(transaction, entity_id);
         visits.remove_entity(transaction, entity_id);
         acts.remove_entity(transaction, entity_id);
         items.remove_entity(transaction, entity_id);

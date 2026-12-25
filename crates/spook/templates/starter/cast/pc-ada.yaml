@@ -3,7 +3,7 @@ id: ada
 control_type: pc
 place: yard
 name: Ada
-examine: |
+examine_text: |
   Ada starts in the yard.
 idle:
   eligible: false
