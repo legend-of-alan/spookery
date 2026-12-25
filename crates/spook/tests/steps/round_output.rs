@@ -129,7 +129,7 @@ async fn start_docks_with_two_players_in_the_yard(world: &mut World) {
 )]
 async fn start_docks_with_wren_walking_and_briar_whistling(world: &mut World) {
     let pack = copy_pack("docks", "fast-forward");
-    let briar_path = pack.join("cast/briar.md");
+    let briar_path = pack.join("cast/briar.yaml");
     let briar_text =
         fs::read_to_string(&briar_path).unwrap_or_else(|err| panic!("read briar: {err}"));
     let whistle = "rules:\n  - id: whistle\n    when: habit\n    do:\n      - show:\n          to: wren\n          text: Briar whistles.\n";

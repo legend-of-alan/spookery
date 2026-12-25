@@ -66,7 +66,21 @@ _Avoid_: GM brief
 
 **Item**:
 An object the pack defines in its own item file, with a name, tags and rules.
-_Avoid_: thing, stuff, gear, inventory
+_Avoid_: thing, stuff, inventory
+
+**Equipment**:
+An **item** that names an **equipment slot**, so an **actor** who holds it can equip it. An actor's equipment is what they have equipped.
+_Avoid_: gear, wielded item
+
+**Equipment slot**:
+Where an **actor** equips one **item**: `legs`, `body`, `head`, `weapon` or `accessory`, in the order rules on equipment are tried. All but `accessory` are drawn, in that order. The engine fixes the list, so a pack cannot add one.
+_Avoid_: gear slot, layer
+
+**Asset**:
+A file only a graphics client uses: a **place**'s scene, or a sprite sheet or portrait that the asset manifest names.
+
+**Asset bundle**:
+All of a pack's **assets** as the one file the host serves and a client caches, named by its hash. It is not a journal bundle, which holds **lines**. In journal code and docs a bare "bundle" is a journal bundle, and in asset code it is an asset bundle.
 
 **Meter**:
 A number an **entity** carries, such as health.

@@ -7,7 +7,7 @@ Spookery is a text RPG engine for shared, living worlds. Let a model run an RPG 
 
 Creativity isn't utter discord, it's controlled chaos.
 
-You write a world as a pack of plain YAML rules and Markdown pages for places and people. Coding agents like Claude Code and Cursor can build one with `spook new` and `spook check`. Then you host it and play with up to three players and a GM.
+You write a world as a pack of plain YAML files for rules, places and people. Coding agents like Claude Code and Cursor can build one with `spook new` and `spook check`. Then you host it and play with up to three players and a GM.
 
 Bring your own model key and a model is the GM. The engine is the only thing that changes the world. The GM tells the story and asks the engine to commit.
 
@@ -50,9 +50,10 @@ Want a model to be the GM? Set three env vars and run `spook ai-gm`. See [Model 
 
 ## Build from source
 
-You need [rustup](https://rustup.rs). It installs the Rust version pinned in `rust-toolchain.toml`.
+You need [rustup](https://rustup.rs), which installs the Rust version pinned in `rust-toolchain.toml`, and [Git LFS](https://git-lfs.com), which holds the `.png` and `.glb` files in packs. Without Git LFS a clone has small text files in their place, and `spook check` refuses the packs.
 
 ```sh
+git lfs install
 git clone https://github.com/legend-of-alan/spookery.git
 cd spookery
 cargo build --release --locked

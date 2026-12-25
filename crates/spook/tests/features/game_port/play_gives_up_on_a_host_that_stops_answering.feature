@@ -7,8 +7,8 @@ Feature: Play gives up on a host that stops answering
     And stderr shows "<error>"
 
     Examples:
-      | behavior                                         | error                             |
-      | accepts the connection and says nothing          | Opening the connection timed out. |
-      | completes the handshake and sends no hello        | Opening the connection timed out. |
-      | sends the hello and only chatter after the claim | Claiming the character timed out. |
+      | behavior                                         | error                              |
+      | accepts the connection and says nothing          | Opening the connection timed out.  |
+      | completes the handshake and sends no login       | Opening the connection timed out.  |
+      | sends the login and only chatter after the claim | Claiming the character timed out.  |
       | answers the claim and then says nothing          | Releasing the character timed out. |

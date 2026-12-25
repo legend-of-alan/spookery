@@ -1,4 +1,4 @@
-//! `cast/*.md`: one cast member.
+//! `cast/*.yaml`: one cast member.
 
 use std::collections::BTreeMap;
 
@@ -9,26 +9,21 @@ use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
-use crate::loader::pack_files::Page;
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, schema::RuleYaml};
 
 const SCHEMA: &str = "cast";
 
-/// One cast page into `cast`, its file into `files_by_entity_id`, its own meters into `meters`
+/// One cast file into `cast`, its file into `files_by_entity_id`, its own meters into `meters`
 /// when those loaded, and its rules.
 pub(super) fn add(
-    page: Page,
+    file_text: &FileText<'_>,
     cast: &mut BTreeMap<ActorId, pack_defs::cast::Def>,
     files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     meters: Option<&mut BTreeMap<String, pack_defs::meter::Def>>,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
-    let yaml = diagnostics.keep(parse(&page.file, &page.frontmatter))?;
-    let page_text = FileText {
-        file: &page.file,
-        text: &page.text,
-    };
+    let yaml = diagnostics.keep(parse(file_text))?;
     let control_type = if yaml.control_type == "npc" {
         spookery_protocol::ControlType::Npc
     } else {
@@ -38,17 +33,17 @@ pub(super) fn add(
     let duplicate_words = ("cast id", "is already defined", hint);
     let is_duplicate = cast.contains_key(yaml.id.as_str());
     if let Some(diagnostic) = is_duplicate
-        .then(|| page_text.refuse_duplicate(&yaml.id, "id", Locator::Nowhere, duplicate_words))
+        .then(|| file_text.refuse_duplicate(&yaml.id, "id", Locator::Nowhere, duplicate_words))
     {
         diagnostics.push(diagnostic);
         return None;
     }
     let id: ActorId = yaml.id.clone().into();
     let entity_id = entity::Id::Actor(id.clone());
-    files_by_entity_id.insert(entity_id.clone(), page.file.clone());
-    let own = diagnostics.keep(meters::compile(&page_text, yaml.meters, Some(entity_id)));
+    files_by_entity_id.insert(entity_id.clone(), file_text.file.to_string());
+    let own = diagnostics.keep(meters::compile(file_text, yaml.meters, Some(entity_id)));
     if let (Some(meters), Some(own)) = (meters, own) {
-        meters::add_own(meters, own, None, &page_text, diagnostics);
+        meters::add_own(meters, own, None, file_text, diagnostics);
     }
     cast.insert(
         id.clone(),
@@ -59,23 +54,19 @@ pub(super) fn add(
             flag_ids: yaml.flag_ids,
             meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or(yaml.id),
-            body: page.body,
+            examine_text: yaml.examine_text,
             idle: yaml.idle,
         },
     );
     diagnostics.keep(rule_list::compiler::compile_rules(
-        &page.file,
+        file_text.file,
         yaml.rules,
         &Scope::Cast(id.into()),
     ))
 }
 
-fn parse(file: &str, frontmatter: &str) -> Result<Yaml, Vec<Diagnostic>> {
-    let yaml: Yaml = parse_tagged(file, frontmatter, SCHEMA, true)?;
-    let file_text = FileText {
-        file,
-        text: frontmatter,
-    };
+fn parse(file_text: &FileText<'_>) -> Result<Yaml, Vec<Diagnostic>> {
+    let yaml: Yaml = parse_tagged(file_text.file, file_text.text, SCHEMA, true)?;
     let mut diagnostics = Diagnostics::default();
     let empty_words = ("id is empty", "set id to a short cast id");
     diagnostics.extend(file_text.refuse_empty(&yaml.id, "id", Locator::Key("id:"), empty_words));
@@ -123,6 +114,8 @@ struct Yaml {
     #[serde(default)]
     meter_bases: BTreeMap<String, i64>,
     name: Option<String>,
+    #[serde(default)]
+    examine_text: String,
     /// The meters only this actor carries.
     #[serde(default)]
     meters: Vec<MeterYaml>,

@@ -442,7 +442,7 @@ fn write_trial(
         .join(trial_index.to_string());
     fs::create_dir_all(&trial_dir).unwrap();
     let transcript = [
-        r#"{"connection":"gm","get":{"payload":{"kind":"hello","version":18,"commands":["status","perceive","queue","say","commit","release"]}}}"#.to_string(),
+        r#"{"connection":"gm","get":{"payload":{"kind":"login","version":19,"commands":["status","perceive","queue","say","commit","release"]}}}"#.to_string(),
         format!(r#"{{"connection":"gm","send":{{"id":"g1","payload":{{"kind":"say","args":{{"to":"session","text":"{word}"}}}}}}}}"#),
         r#"{"connection":"gm","send":{"id":"g2","payload":{"kind":"commit"}}}"#.to_string(),
         r#"{"connection":"gm","get":{"seq":2,"reply_to":"g2","payload":{"kind":"committed","state_rev":1,"changed_keys":[],"journal_path":null,"rolls":[],"show_effects":[{"text":"Briar steps aside.","recipients":["rowan"]}]}}}"#.to_string(),
@@ -610,7 +610,7 @@ fn the_judge_was_asked_once_more(world: &mut World) {
 }
 
 #[then(
-    expr = "the judge read alpha's transcript before beta's, then beta's before alpha's, each with its committed line and without its hello"
+    expr = "the judge read alpha's transcript before beta's, then beta's before alpha's, each with its committed line and without its login"
 )]
 fn the_judge_read_both_orders(world: &mut World) {
     let requests = read_judge_requests(world);
@@ -641,7 +641,7 @@ fn the_judge_read_both_orders(world: &mut World) {
                 "{user_text}"
             );
         }
-        assert!(!user_text.contains(r#""kind":"hello""#), "{user_text}");
+        assert!(!user_text.contains(r#""kind":"login""#), "{user_text}");
     }
 }
 

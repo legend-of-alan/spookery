@@ -65,12 +65,10 @@ async fn a_docks_session_with_mira_and_shop_and_loft_gm_notes(
     .await;
 }
 
-/// Gives the place `place_id` the `gm_notes` `notes` in its frontmatter.
+/// Gives the place `place_id` the `gm_notes` `notes`.
 fn add_place_gm_notes(pack: &Path, place_id: &str, notes: &str) {
-    let place_page_path = pack.join(format!("world/places/{place_id}.md"));
-    let frontmatter_end = "\n---\n";
-    let notes_and_end = format!("\ngm_notes: {notes}{frontmatter_end}");
-    super::pack_copy::replace_in_file(&place_page_path, frontmatter_end, &notes_and_end);
+    let place_path = pack.join(format!("world/places/{place_id}.yaml"));
+    support::append(&place_path, &format!("gm_notes: {notes}\n"));
 }
 
 /// Shows the shop's `comfort` at 2 and a world meter `omen` at 1, and gives the shop `damp` and
@@ -87,16 +85,12 @@ fn write_shop_and_world_meters(pack: &Path) {
     .concat();
     let world_meters = format!("schema: meters\nmeters:\n{world_meters_yaml}");
     fs::write(pack.join("world/meters.yaml"), world_meters).unwrap();
-    let shop_page_path = pack.join("world/places/docks_shop.md");
-    let shop_page = fs::read_to_string(&shop_page_path).unwrap();
+    let shop_path = pack.join("world/places/docks_shop.yaml");
+    let shop_yaml = fs::read_to_string(&shop_path).unwrap();
     let max_line = "    max: 3\n";
-    assert!(shop_page.contains(max_line), "{shop_page}");
+    assert!(shop_yaml.contains(max_line), "{shop_yaml}");
     let shop_meters_yaml = format!("{max_line}{shown_line}{}", build_meter_yaml("damp", ""));
-    fs::write(
-        shop_page_path,
-        shop_page.replace(max_line, &shop_meters_yaml),
-    )
-    .unwrap();
+    fs::write(shop_path, shop_yaml.replace(max_line, &shop_meters_yaml)).unwrap();
     support::match_save_to_pack(pack);
 }
 

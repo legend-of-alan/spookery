@@ -1,4 +1,4 @@
-use spookery_engine::testing::{is_busy, read_position_text, replay_world};
+use spookery_engine::testing::{add_actor, is_busy, read_position_text, replay_world};
 use std::fs;
 use std::path::Path;
 
@@ -57,7 +57,7 @@ pub(crate) fn start_walk(
 }
 
 fn add_toll(pack: &Path) {
-    let path = pack.join("cast/bram.md");
+    let path = pack.join("cast/bram.yaml");
     let text = fs::read_to_string(&path).unwrap();
     let next = text.replace(
         "  eligible: true\n",
@@ -74,8 +74,8 @@ fn add_trapdoor(pack: &Path) {
         "  - path: docks_shop -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
     );
     fs::write(
-        pack.join("world/places/cellar.md"),
-        "---\nschema: place\nid: cellar\nname: Cellar\n---\nUnder the shop.\n",
+        pack.join("world/places/cellar.yaml"),
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the shop.\n",
     )
     .unwrap();
 }
@@ -224,10 +224,11 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
         .unwrap();
     let cellar_path = "  - path: docks_shop <-> cellar\n    id: hatch\n";
     fs::write(&map_path, format!("{head}{cellar_path}{tail}")).unwrap();
-    let cellar = "---\nschema: place\nid: cellar\nname: Cellar\n---\nA cellar.\n";
-    fs::write(pack.join("world/places/cellar.md"), cellar).unwrap();
-    let keeper = "---\nschema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\n---\nCounts casks.\n";
-    fs::write(pack.join("cast/cellarer.md"), keeper).unwrap();
+    let cellar =
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: A cellar.\n";
+    fs::write(pack.join("world/places/cellar.yaml"), cellar).unwrap();
+    let keeper = "schema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\nexamine_text: Counts casks.\n";
+    add_actor(pack, "cellarer", keeper);
     let bell = "schema: story\nid: bell\nrules:\n  - id: ring\n    when: { change: { arrive: docks_street, subject: pc } }\n    do: [flag: { of: world, id: rang, value: true }]\n";
     fs::write(pack.join("story/bell.yaml"), bell).unwrap();
 }
@@ -243,10 +244,8 @@ fn the_pack_adds_a_chute_and_shop_verbs(world: &mut World) {
     fs::write(&map_path, format!("{map}{chute}")).unwrap();
     let slip = "  - id: slip\n    when:\n      verb: slip\n    do:\n      - move:\n          to: cellar\n          teleport: true\n";
     let scrawl = "  - id: scrawl\n    when:\n      verb: scrawl\n    do:\n      - note:\n          id: note_cellar\n          to:\n            - rowan\n          place: cellar\n          text: Down here.\n";
-    let shop_path = pack.join("world/places/docks_shop.md");
-    let shop = fs::read_to_string(&shop_path).unwrap();
-    let shop = shop.replacen("\n---\n", &format!("\nrules:\n{slip}{scrawl}---\n"), 1);
-    fs::write(&shop_path, shop).unwrap();
+    let shop_path = pack.join("world/places/docks_shop.yaml");
+    support::append(&shop_path, &format!("rules:\n{slip}{scrawl}"));
 }
 
 #[then(expr = "rowan is still in docks_shop and no note was left")]
@@ -317,19 +316,19 @@ fn the_try_is_refused(world: &mut World, code: String) {
 }
 
 #[then(
-    expr = "the GM's hello lists the loft and Mira, and not the cellar, its keeper or the keeper's habit"
+    expr = "the GM's login lists the loft and Mira, and not the cellar, its keeper or the keeper's habit"
 )]
-async fn the_gms_hello_lists_only_what_exists(world: &mut World) {
+async fn the_gms_login_lists_only_what_exists(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     host::claim_gm(world).await;
-    let hello = host::read_gm_text(world);
-    let hello = hello.lines().next().unwrap_or_default();
+    let login = host::read_gm_text(world);
+    let login = login.lines().next().unwrap_or_default();
     for id in ["loft", "mira", "restock_lamp_oil"] {
-        assert!(hello.contains(id), "no {id}: {hello}");
+        assert!(login.contains(id), "no {id}: {login}");
     }
     for id in ["cellar", "cellarer", "dust_casks"] {
-        assert!(!hello.contains(id), "{id}: {hello}");
+        assert!(!login.contains(id), "{id}: {login}");
     }
 }
 
@@ -337,12 +336,9 @@ async fn the_gms_hello_lists_only_what_exists(world: &mut World) {
 async fn a_place_rule_teleports(world: &mut World) {
     let pack = copy_pack("docks", "teleport");
     add_trapdoor(&pack);
-    let path = pack.join("world/places/docks_shop.md");
-    let text = fs::read_to_string(&path).unwrap();
-    let rules = "\nrules:\n  - id: slip\n    when:\n      verb: slip\n    do:\n      - move:\n          to: cellar\n          teleport: true\n";
-    let text = text.replacen("\n---\n", &format!("{rules}---\n"), 1);
-    assert!(text.contains("id: slip"), "{text}");
-    fs::write(&path, text).unwrap();
+    let path = pack.join("world/places/docks_shop.yaml");
+    let rules = "rules:\n  - id: slip\n    when:\n      verb: slip\n    do:\n      - move:\n          to: cellar\n          teleport: true\n";
+    support::append(&path, rules);
     edit_save(&pack, |_| {});
     host::listen(world, &pack).await;
     host::claim_rowan(world, &pack).await;
@@ -418,11 +414,11 @@ async fn both_busy_without_a_gm(world: &mut World) {
             "stairs",
         );
     });
-    fs::write(
-        pack.join("cast/pc-nell.md"),
-        "---\nschema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\n---\nNell.\n",
-    )
-    .unwrap();
+    add_actor(
+        &pack,
+        "nell",
+        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
+    );
     edit_save(&pack, |now| {
         start_walk(
             &defs,

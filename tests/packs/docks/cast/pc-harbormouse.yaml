@@ -1,0 +1,13 @@
+schema: cast
+id: harbormouse
+control_type: pc
+place: gate_yard
+items:
+  tonic: 1
+meter_bases:
+  might: 30
+name: Harbormouse
+examine_text: |
+  Harbormouse walks the night street, sleeps in a coil of rope, and carries a bitter tonic.
+idle:
+  eligible: false

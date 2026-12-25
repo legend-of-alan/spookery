@@ -13,7 +13,12 @@ pub(crate) async fn play_as_pc(world: &mut World, actor_id: &str, flags: &[&str]
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     let addr = host::read_game_addr(world);
-    world.play = Some(spawn_play(&addr, actor_id, flags));
+    let args = build_play_args(&addr, flags);
+    let play = match &world.play_cache_dir {
+        Some(cache_dir) => support::spawn_with_cache_dir(&args, cache_dir),
+        None => support::spawn(&args),
+    };
+    world.play = Some(pick_pc(play, actor_id));
     let first_view = if flags.contains(&"--raw") {
         "\"kind\":\"actor_view\""
     } else {
@@ -25,9 +30,14 @@ pub(crate) async fn play_as_pc(world: &mut World, actor_id: &str, flags: &[&str]
 /// Starts `spook play` on `addr` with `flags`, and types `actor_id` at its picker the way a player
 /// does.
 pub(crate) fn spawn_play(addr: &str, actor_id: &str, flags: &[&str]) -> support::Process {
-    let mut args = vec!["play", "--addr", addr];
-    args.extend_from_slice(flags);
-    let mut play = support::spawn(&args);
+    pick_pc(support::spawn(&build_play_args(addr, flags)), actor_id)
+}
+
+fn build_play_args<'a>(addr: &'a str, flags: &[&'a str]) -> Vec<&'a str> {
+    [&["play", "--addr", addr], flags].concat()
+}
+
+fn pick_pc(mut play: support::Process, actor_id: &str) -> support::Process {
     let stdin = play
         .stdin
         .as_mut()

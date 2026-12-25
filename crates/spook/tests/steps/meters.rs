@@ -41,7 +41,7 @@ pub(crate) fn write_world_meter_rows(pack: &Path, rows: &[MeterRow]) {
 /// Add a meter row to Mira's `meters:` list.
 fn add_mira_meter(pack: &Path, row: MeterRow) {
     replace_in_file(
-        &pack.join("cast/mira.md"),
+        &pack.join("cast/mira.yaml"),
         "meters:\n",
         &format!("meters:\n{}", build_rows(&[row])),
     );
@@ -50,7 +50,7 @@ fn add_mira_meter(pack: &Path, row: MeterRow) {
 /// Put a habit ahead of Mira's others, so an idle round runs it first.
 fn add_mira_habit(pack: &Path, id: &str, effect: &str) {
     replace_in_file(
-        &pack.join("cast/mira.md"),
+        &pack.join("cast/mira.yaml"),
         "rules:\n",
         &format!("rules:\n  - id: {id}\n    when: habit\n    do:\n{effect}"),
     );
@@ -108,13 +108,13 @@ pub(crate) fn assert_refused(world: &World, needles: &[&str]) {
     }
 }
 
-#[given(expr = "cast\\/mira.md declares a {string} meter")]
+#[given(expr = "cast\\/mira.yaml declares a {string} meter")]
 fn mira_declares_a_meter(world: &mut World, key: String) {
     let pack = world
         .pack
         .clone()
         .unwrap_or_else(|| copy_pack("docks", "cast-meter"));
-    let text = fs::read_to_string(pack.join("cast/mira.md")).unwrap();
+    let text = fs::read_to_string(pack.join("cast/mira.yaml")).unwrap();
     assert!(
         text.contains(&format!("meters:\n  - id: {key}\n")),
         "{text}"
@@ -148,7 +148,7 @@ fn bram_and_rowan_do_not(world: &mut World) {
 fn miras_habit_reads_and_resets(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     replace_in_file(
-        &pack.join("cast/mira.md"),
+        &pack.join("cast/mira.yaml"),
         "          text: Back at dusk. Oil on the shelf.\n",
         "          text: Back at dusk. Oil on the shelf.\n      - meter:\n          of: self\n          id: shop_day\n          set: 0\n",
     );
@@ -484,7 +484,7 @@ fn mira_adds_to_dawn(world: &mut World, of: String) {
     add_mira_meter_habit(host::find_pack(world), "dawn", 1);
 }
 
-#[given(expr = "cast\\/mira.md declares her own {string} meter at {int}")]
+#[given(expr = "cast\\/mira.yaml declares her own {string} meter at {int}")]
 fn mira_declares_her_own(world: &mut World, key: String, base: i64) {
     add_mira_meter(host::find_pack(world), (&key, base, None));
 }

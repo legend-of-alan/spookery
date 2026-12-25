@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::game::ecs;
 use crate::game::entity::component::{self, Note, Position};
 use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{change, Presence, Save};
 use crate::intent::Intent;
@@ -60,14 +61,15 @@ pub enum Kind {
         add: i64,
         ticks: u64,
     },
-    Wield {
+    Equip {
         #[serde(rename = "actor")]
         actor_id: ActorId,
         id: String,
     },
-    Unwield {
+    Unequip {
         #[serde(rename = "actor")]
         actor_id: ActorId,
+        id: String,
     },
     Move {
         #[serde(rename = "actor")]
@@ -166,17 +168,19 @@ impl Effect {
                 add,
                 ticks,
             } => modifier::apply(defs, world, &actor_id, &id, add, ticks),
-            Kind::Wield { actor_id, id } => {
-                let item = defs.items.get(&id).ok_or(Reason::UnknownId)?;
-                if !item.tags.iter().any(|tag| tag == "weapon") {
-                    return Err(Reason::NotAWeapon);
-                }
+            Kind::Equip { actor_id, id } => {
+                let slot = get_equipment_slot(defs, &id)?;
                 let entity_id = entity::Id::Actor(actor_id);
-                (world.get_mut::<component::WieldedItemId>(&entity_id)).set(Some(&id))
+                (world.get_mut::<component::Equipment>(&entity_id)).set(slot, Some(&id))
             }
-            Kind::Unwield { actor_id } => {
+            Kind::Unequip { actor_id, id } => {
+                let slot = get_equipment_slot(defs, &id)?;
                 let entity_id = entity::Id::Actor(actor_id);
-                (world.get_mut::<component::WieldedItemId>(&entity_id)).set(None)
+                let equipment = world.reader().get::<component::Equipment>(&entity_id);
+                if equipment.get(slot.as_str()) != Some(&id) {
+                    return Ok(());
+                }
+                (world.get_mut::<component::Equipment>(&entity_id)).set(slot, None)
             }
             Kind::Move {
                 actor_id, from, to, ..
@@ -229,8 +233,8 @@ impl Kind {
             Kind::Meter { .. } => "meter",
             Kind::Item { .. } => "item",
             Kind::Modifier { .. } => "modifier",
-            Kind::Wield { .. } => "wield",
-            Kind::Unwield { .. } => "unwield",
+            Kind::Equip { .. } => "equip",
+            Kind::Unequip { .. } => "unequip",
             Kind::Move { .. } => "move",
             Kind::Memory { .. } => "memory",
             Kind::Flag { .. } => "flag",
@@ -251,6 +255,12 @@ pub(crate) fn to_json(effect: &Effect) -> String {
 
 fn is_intent_actor(intent: &Intent, effect: &Effect) -> bool {
     effect.actor_id == intent.actor_id
+}
+
+/// The slot `item_id` is equipped in. An item with none is `NOT_EQUIPMENT`.
+fn get_equipment_slot(defs: &PackDefs, item_id: &str) -> Result<EquipmentSlot, Reason> {
+    let item = defs.items.get(item_id).ok_or(Reason::UnknownId)?;
+    item.equipment_slot.ok_or(Reason::NotEquipment)
 }
 
 /// Move the intent's own actor from `from` to `to`, a place or the exit they walk. A PC moves

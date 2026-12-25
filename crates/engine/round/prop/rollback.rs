@@ -5,7 +5,7 @@
 //!
 //!   Scenario: Random writes to every store under nested savepoints roll back to each savepoint's save
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
-//!     When random effects on every store, the actor's place, wielded item, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
+//!     When random effects on every store, the actor's place, equipment, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
 //!     Then each rollback leaves the save, its world time included, as it was when its savepoint was taken
 //!     And each take reports every meter whose value moved since the last take
 //!     And rolling back to the first savepoint leaves no change to report
@@ -20,6 +20,7 @@ use crate::game::ecs::{self, Component as _};
 use crate::game::entity::component::{self, Meter, Position, WindowCount};
 use crate::game::pack_defs;
 use crate::game::pack_defs::entity::{self, ActorId};
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::intent::{self, Intent, Source, Target};
@@ -48,8 +49,8 @@ enum Step {
     Expire,
     Flag(entity::Id, &'static str, bool),
     Walk(&'static str),
-    Wield(&'static str),
-    Unwield,
+    Equip(&'static str),
+    Unequip(&'static str),
     Note,
     Act(u32),
     ResetIdleWindowCount,
@@ -78,7 +79,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let opened = startup::open(&pack.0).expect("docks pack opens");
     let mut defs = loader::run(&pack.0).expect("the docks defs");
     let key = defs.items.get_mut("brass_key").expect("the brass key");
-    key.tags.push("weapon".to_string());
+    key.equipment_slot = Some(EquipmentSlot::Weapon);
     let tale = pack_defs::story::Def {
         flag_ids: Vec::new(),
         meter_bases: BTreeMap::new(),
@@ -297,11 +298,14 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
             to: Position::Place((*to).into()),
             arrived_at: None,
         },
-        Step::Wield(id) => effect::Kind::Wield {
+        Step::Equip(id) => effect::Kind::Equip {
             actor_id: mira,
             id: id.to_string(),
         },
-        Step::Unwield => effect::Kind::Unwield { actor_id: mira },
+        Step::Unequip(id) => effect::Kind::Unequip {
+            actor_id: mira,
+            id: id.to_string(),
+        },
         Step::Note => effect::Kind::Note {
             note_id: format!("note_rollback_{index}"),
             to_ids: vec!["rowan".into()],
@@ -371,8 +375,8 @@ fn pick_step() -> impl Strategy<Value = Step> {
         2 => (select(flags), any::<bool>())
             .prop_map(|((entity_id, flag_id), value)| Step::Flag(entity_id, flag_id, value)),
         1 => select(vec!["docks_shop", "docks_street", "mira_rooms"]).prop_map(Step::Walk),
-        1 => select(vec!["brass_key", "lamp_oil"]).prop_map(Step::Wield),
-        1 => Just(Step::Unwield),
+        1 => select(vec!["brass_key", "lamp_oil"]).prop_map(Step::Equip),
+        1 => select(vec!["brass_key", "lamp_oil"]).prop_map(Step::Unequip),
         1 => Just(Step::Note),
         1 => (0u32..=1).prop_map(Step::Act),
         1 => Just(Step::ResetIdleWindowCount),

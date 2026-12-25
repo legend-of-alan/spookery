@@ -9,7 +9,7 @@ Feature: One GM and up to three players
   Scenario: A claim for a held PC changes nothing
     Given a docks session with a claimed PC
     When a second player connects
-    Then the hello is refused with "PC_TAKEN"
+    Then the claim is refused with "PC_TAKEN"
     And save.yaml is unchanged since the session opened
     And players is 1
     And the present actor is rowan
@@ -17,7 +17,7 @@ Feature: One GM and up to three players
   Scenario: A GM claim writes nothing, and another GM is refused and disconnected while it is held
     Given a docks session with a GM
     When another GM connects on the game port
-    Then the hello is refused with "GM_TAKEN"
+    Then the claim is refused with "GM_TAKEN"
     And that GM's connection is closed
     And save.yaml is unchanged since the session opened
     And players is 0
@@ -25,7 +25,7 @@ Feature: One GM and up to three players
   Scenario: A claim for an NPC is refused
     Given a docks session
     When a player claims mira
-    Then the hello is refused with "SCHEMA"
+    Then the claim is refused with "SCHEMA"
     And save.yaml is unchanged since the session opened
 
   Scenario: A one-player pack plays
@@ -34,7 +34,7 @@ Feature: One GM and up to three players
     Then world_time reaches 1085
     And round index is 1
     When a second player connects
-    Then the hello is refused with "PC_TAKEN"
+    Then the claim is refused with "PC_TAKEN"
     And players is 1
 
   Scenario: One player drops and the other two stay
@@ -61,7 +61,7 @@ Feature: One GM and up to three players
   Scenario: A command before a claim is refused
     Given a docks session
     When an unclaimed player waits
-    Then the hello is refused with "CHOOSE_PC"
+    Then the command is refused with "CHOOSE_PC"
     When a player claims an empty id
-    Then the hello is refused with "SCHEMA"
-    And the hello reply does not contain "CHOOSE_PC"
+    Then the claim is refused with "SCHEMA"
+    And the claim's reply does not contain "CHOOSE_PC"

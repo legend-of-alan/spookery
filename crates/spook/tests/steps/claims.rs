@@ -1,6 +1,6 @@
 //! Claims: a dropped player holds its PC again with its token and catches up on what it missed,
 //! a dropped GM takes the GM claim back the same way, a GM's connection gets the pack in its
-//! hello, and a GM releases its claim once.
+//! login, and a GM releases its claim once.
 
 use std::io::Write;
 use std::time::Duration;
@@ -441,7 +441,7 @@ async fn rowan_says_lines(world: &mut World, count: usize, text_bytes: usize) {
 }
 
 /// A new GM connection claims with the GM's token, after the last `seq` the old one read.
-/// `last_reply` keeps every line after its hello.
+/// `last_reply` keeps every line after its login.
 #[when(expr = "the GM connects again and claims with its token")]
 async fn the_gm_takes_the_claim_back_by_token(world: &mut World) {
     let (gm, _) = host::open_gm(world).await;
@@ -458,13 +458,13 @@ async fn the_gm_reads_status(world: &mut World) {
     host::send_gm_command(world, "status", "{}").await;
 }
 
-#[then(expr = "the GM's hello holds the pack")]
-fn the_gms_hello_holds_the_pack(world: &mut World) {
-    let hello = &host::parse_messages(&host::read_gm_text(world))[0];
-    let pack = &hello["payload"]["pack"];
+#[then(expr = "the GM's login holds the pack")]
+fn the_gms_login_holds_the_pack(world: &mut World) {
+    let login = &host::parse_messages(&host::read_gm_text(world))[0];
+    let pack = &login["payload"]["pack"];
     assert!(
         pack["menu"].as_array().is_some_and(|menu| !menu.is_empty()),
-        "{hello}"
+        "{login}"
     );
 }
 
@@ -543,7 +543,7 @@ async fn the_gm_commits_rowans_wait(world: &mut World) {
     host::wait_actor_from(world, "rowan", offset, "\"kind\":\"round\"").await;
 }
 
-/// `last_reply` keeps its first line: its hello, or why the host refused it.
+/// `last_reply` keeps its first line: its login, or why the host refused it.
 #[when(regex = r"^(?:another|a new) GM connects on the game port$")]
 async fn another_gm_connects_on_the_game_port(world: &mut World) {
     let (gm, first_line) = host::open_gm(world).await;
@@ -551,8 +551,8 @@ async fn another_gm_connects_on_the_game_port(world: &mut World) {
     host::find_live_mut(world).other_gm = Some(Box::new(gm));
 }
 
-/// The hello of the GM connection that opened last.
-fn read_other_hello(world: &World) -> Value {
+/// The login of the GM connection that opened last.
+fn read_other_login(world: &World) -> Value {
     let gm = find_other_gm(world);
     host::parse_message(
         support::read_text(&gm.text)
@@ -574,19 +574,19 @@ async fn that_gms_connection_is_closed(world: &mut World) {
     find_other_gm(world).wait_closed().await;
 }
 
-#[then(expr = "that GM's hello carries no token")]
-fn that_gms_hello_carries_no_token(world: &mut World) {
-    let hello = read_other_hello(world);
-    assert_eq!(hello["payload"]["kind"], "hello", "{hello}");
-    assert!(hello["payload"].get("token").is_none(), "{hello}");
+#[then(expr = "that GM's login carries no token")]
+fn that_gms_login_carries_no_token(world: &mut World) {
+    let login = read_other_login(world);
+    assert_eq!(login["payload"]["kind"], "login", "{login}");
+    assert!(login["payload"].get("token").is_none(), "{login}");
 }
 
-#[then(expr = "that GM's hello carries a new token")]
-fn that_gms_hello_carries_a_new_token(world: &mut World) {
-    let hello = read_other_hello(world);
-    let token = hello["payload"]["token"].as_str().unwrap_or_default();
-    assert!(!token.is_empty(), "{hello}");
-    assert_ne!(token, world.gm_claim_token, "{hello}");
+#[then(expr = "that GM's login carries a new token")]
+fn that_gms_login_carries_a_new_token(world: &mut World) {
+    let login = read_other_login(world);
+    let token = login["payload"]["token"].as_str().unwrap_or_default();
+    assert!(!token.is_empty(), "{login}");
+    assert_ne!(token, world.gm_claim_token, "{login}");
 }
 
 #[then(expr = "that GM's status is refused with {string}")]

@@ -6,7 +6,8 @@ pub(crate) fn compute_blake2s_256(bytes: &[u8]) -> [u8; 32] {
     Blake2s256::digest(bytes).into()
 }
 
-pub(crate) fn compute_blake2s_hex(bytes: &[u8]) -> String {
+/// The Blake2s of `bytes` as 64 lowercase hex digits.
+pub fn compute_blake2s_hex(bytes: &[u8]) -> String {
     compute_blake2s_256(bytes)
         .map(|b| format!("{b:02x}"))
         .concat()

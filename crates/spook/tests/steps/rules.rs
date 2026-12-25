@@ -5,7 +5,7 @@ use cucumber::{given, then, when};
 use serde_json::Value;
 use spookery_engine::testing::roll;
 
-use crate::support::{edit_meter, insert_before_fence, load_defs, put_items, put_meter, PackDefs};
+use crate::support::{edit_meter, load_defs, put_items, put_meter, PackDefs};
 use spookery_engine::{
     self as engine, component, ecs, entity, Note, Presence, Reason, RecipientText, Save,
 };
@@ -48,7 +48,7 @@ fn the_yards_pry_needs(world: &mut World, condition: String) {
 /// Adds a `pry` verb to the gate yard whose `if` is the one `condition_yaml`.
 fn add_yard_pry(world: &mut World, label: &str, condition_yaml: &str) {
     let pack = copy_pack("docks", label);
-    let yard_path = pack.join("world/places/gate_yard.md");
+    let yard_path = pack.join("world/places/gate_yard.yaml");
     let text = fs::read_to_string(&yard_path).unwrap_or_else(|err| panic!("read yard: {err}"));
     let pry = format!(
         "rules:\n  - id: pry\n    when: {{ verb: pry }}\n    if:\n      - {condition_yaml}\n    do: []\n"
@@ -170,8 +170,8 @@ async fn spook_verify_names_the_round_and_what_it_showed(world: &mut World) {
 #[given(expr = "a place rule \"bell\" in docks_shop and a story rule \"bell\"")]
 fn a_place_rule_and_a_story_rule(world: &mut World) {
     let pack = copy_pack("docks", "rules-ids");
-    insert_before_fence(
-        &pack.join("world/places/docks_shop.md"),
+    append(
+        &pack.join("world/places/docks_shop.yaml"),
         "\
 rules:
   - id: bell
@@ -181,9 +181,8 @@ rules:
 ",
     );
     write(
-        &pack.join("world/items/tonic.md"),
+        &pack.join("world/items/tonic.yaml"),
         "\
----
 schema: item
 id: tonic
 name: Tonic
@@ -193,8 +192,7 @@ rules:
     when:
       verb: use
     do: []
----
-A small bottle.
+examine_text: A small bottle.
 ",
     );
     write(
@@ -245,12 +243,12 @@ async fn check_lists_both_bells(world: &mut World) {
 fn verb_travel_and_the_ferry_rule(world: &mut World) {
     let pack = copy_pack("docks", "rules-ferry");
     write(
-        &pack.join("world/places/ferry_dock.md"),
+        &pack.join("world/places/ferry_dock.yaml"),
         "\
----
 schema: place
 id: ferry_dock
 name: Ferry Dock
+scene: placeholder.glb
 rules:
   - id: travel
     when:
@@ -261,8 +259,7 @@ rules:
           of: self
           id: took_the_ferry
           value: true
----
-The ferry waits at the dock.
+description: The ferry waits at the dock.
 ",
     );
     edit_save(&pack, |now| {
@@ -337,10 +334,9 @@ fn briar_restocks_on_cycle(world: &mut World, cycle_id: String, from: u64, to: u
 
 fn write_briar(pack: &Path, cycle: &str, from: u64, to: u64) {
     write(
-        &pack.join("cast/briar.md"),
+        &pack.join("cast/briar.yaml"),
         &format!(
             "\
----
 schema: cast
 id: briar
 control_type: npc
@@ -364,8 +360,7 @@ rules:
           of: place:docks_shop
           id: lamp_oil
           add: 4
----
-Briar tops up the oil before the shop opens.
+examine_text: Briar tops up the oil before the shop opens.
 "
         ),
     );
@@ -524,7 +519,7 @@ fn attack_targets_defense(world: &mut World) {
           value: true
 "#,
     );
-    let briar = pack.join("cast/briar.md");
+    let briar = pack.join("cast/briar.yaml");
     let text = fs::read_to_string(&briar).unwrap();
     let next = text.replace(
         "  eligible: true\n",
@@ -747,8 +742,8 @@ fn the_refusal_is_cant_afford(world: &mut World) {
 )]
 fn a_far_place_rule_while_the_pc_stays(world: &mut World) {
     let pack = copy_pack("docks", "rules-full-id");
-    insert_before_fence(
-        &pack.join("world/places/docks_street.md"),
+    append(
+        &pack.join("world/places/docks_street.yaml"),
         "\
 rules:
   - id: travel
@@ -815,9 +810,8 @@ fn both_full_ids_are_refused(world: &mut World) {
 fn use_on_tonic_targets_an_item(world: &mut World) {
     let pack = copy_pack("docks", "rules-owned");
     write(
-        &pack.join("world/items/tonic.md"),
+        &pack.join("world/items/tonic.yaml"),
         "\
----
 schema: item
 id: tonic
 name: Tonic
@@ -828,8 +822,7 @@ rules:
       verb: use
       target: item
     do: []
----
-A small bottle.
+examine_text: A small bottle.
 ",
     );
     append(
@@ -939,7 +932,7 @@ fn briars_ask_leaves_two_memories(world: &mut World, target_text: String, self_t
       - memory: {{ to: self, text: {self_text} }}
 "
     );
-    insert_before_fence(&pack.join("cast/briar.md"), &effects);
+    append(&pack.join("cast/briar.yaml"), &effects);
     match_save_to_pack(pack);
 }
 

@@ -1,6 +1,7 @@
-//! Lints on a pack: cross-file lints on rules, paths, meters, items, triggers and start fields,
-//! and the per-rule lints that compile runs (`rule`).
+//! Lints on a pack: cross-file lints on rules, paths, meters, items, triggers, start fields
+//! and assets, and the per-rule lints that compile runs (`rule`).
 
+pub(super) mod assets;
 pub(super) mod entity_defs;
 pub(crate) mod mentions;
 pub(super) mod rule;
@@ -47,7 +48,7 @@ pub(super) fn find_unknown_ids_on_paths(
         for id in path_def.collect_mentions().item_ids {
             if !items.contains_key(id) {
                 let message = format!("path '{path_text}' names unknown item '{id}'");
-                refuse("", message, &format!("add world/items/{id}.md"));
+                refuse("", message, &format!("add world/items/{id}.yaml"));
             }
         }
     }
@@ -105,7 +106,7 @@ pub(crate) fn refuse_unknown_item(file: &str, id: &str, key_path: &str) -> Diagn
     Diagnostic::schema_error(
         file,
         &format!("unknown item '{id}'"),
-        &format!("add world/items/{id}.md"),
+        &format!("add world/items/{id}.yaml"),
     )
     .at_key_path(key_path)
 }

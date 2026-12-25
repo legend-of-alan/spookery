@@ -8,8 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use spookery_engine::testing::{
-    self as support, commit_empty_round, match_save_to_pack, read_act, replay_world, resume,
-    write_save,
+    self as support, add_actor, commit_empty_round, match_save_to_pack, read_act, replay_world,
+    resume, write_save,
 };
 use spookery_engine::{component, ecs, emit_save, entity, loader, Note, Save, Source};
 
@@ -91,24 +91,34 @@ fn create_bare_pack(
 ) -> PathBuf {
     let pack = support::create_fresh_dir(pack_id);
     let _ = fs::remove_dir_all(&pack);
-    let rules_dir = support::build_pack_dir("docks").join("rules");
+    let docks_dir = support::build_pack_dir("docks");
     write_text(
         &pack.join("pack.yaml"),
         &format!("schema: pack\nid: {pack_id}\ntitle: {title}\nsystem: {pack_id}\n"),
     );
     write_text(&pack.join("world/map.yaml"), "schema: map\npaths: []\n");
     write_text(
-        &pack.join(format!("world/places/{place_id}.md")),
-        &format!("---\nschema: place\nid: {place_id}\nname: {place_name}\n---\nA {place_id}.\n"),
+        &pack.join(format!("world/places/{place_id}.yaml")),
+        &format!("schema: place\nid: {place_id}\nname: {place_name}\nscene: placeholder.glb\ndescription: A {place_id}.\n"),
     );
-    for (actor_id, text) in cast_files {
-        write_text(&pack.join(format!("cast/{actor_id}.md")), text);
-    }
-    for file in ["verbs.yaml", "meters.yaml"] {
-        let dest_path = pack.join("rules").join(file);
+    for file in [
+        "rules/verbs.yaml",
+        "rules/meters.yaml",
+        "world/places/placeholder.glb",
+        "assets/actors/placeholder.png",
+    ] {
+        let dest_path = pack.join(file);
         fs::create_dir_all(dest_path.parent().unwrap()).unwrap();
-        fs::copy(rules_dir.join(file), &dest_path)
+        fs::copy(docks_dir.join(file), &dest_path)
             .unwrap_or_else(|err| panic!("copy {file}: {err}"));
+    }
+    write_text(
+        &pack.join("assets/manifest.yaml"),
+        "schema: assets\nactors:\n",
+    );
+    fs::create_dir_all(pack.join("cast")).unwrap();
+    for (actor_id, text) in cast_files {
+        add_actor(&pack, actor_id, text);
     }
     let pack_rev = loader::hash(&pack).unwrap();
     let rules_rev = spookery_engine::testing::RULES_REV;
@@ -322,7 +332,6 @@ fn fifty_npcs_share_one_round(world: &mut World) {
             let actor_id = format!("n{index}");
             let text = format!(
                 "\
----
 schema: cast
 id: {actor_id}
 control_type: npc
@@ -333,8 +342,7 @@ rules:
   - id: hold
     when: habit
     do: []
----
-{actor_id}
+examine_text: {actor_id}
 "
             );
             (actor_id, text)
@@ -439,14 +447,12 @@ fn the_wait_lands_and_mira_leaves_no_note(world: &mut World) {
 
 #[given(expr = "a bare pack whose last round was at {string}")]
 fn a_bare_pack_whose_last_round_was_at(world: &mut World, last_round_at: String) {
-    let rowan = "---
-schema: cast
+    let rowan = "schema: cast
 id: rowan
 control_type: pc
 place: gate
 name: Rowan
----
-Rowan.
+examine_text: Rowan.
 ";
     let cast_files = [("rowan".to_string(), rowan.to_string())];
     let pack = create_bare_pack(("ex", "Ex"), ("gate", "Gate"), &cast_files, &last_round_at);
@@ -541,7 +547,7 @@ rules:
           id: assassination_debt
           add: 1
 ";
-    let cast_path = pack.join("cast/mira.md");
+    let cast_path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&cast_path).unwrap();
     write_text(&cast_path, &text.replacen("rules:\n", rule, 1));
     match_save_to_pack(pack);

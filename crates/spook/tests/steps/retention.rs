@@ -329,7 +329,7 @@ pub(crate) fn damage_stored_file(pack: &Path, version_dir: &Path, file: &str) {
 fn a_stored_file_is_damaged(world: &mut World) {
     let pack = host::find_pack(world);
     let pack_rev = spookery_engine::loader::hash(pack).unwrap();
-    damage_stored_file(pack, &build_version_dir(pack, &pack_rev), "cast/mira.md");
+    damage_stored_file(pack, &build_version_dir(pack, &pack_rev), "cast/mira.yaml");
 }
 
 #[then(expr = "the pack version is not stored")]

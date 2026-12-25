@@ -2,8 +2,9 @@
 
 use crate::game::change::Change;
 use crate::game::ecs;
-use crate::game::entity::component::{self, WieldedItemId};
+use crate::game::entity::component::{self, Equipment};
 use crate::game::pack_defs::entity;
+use crate::game::pack_defs::item::EquipmentSlot;
 use crate::Reason;
 use spookery_protocol::ChangeValue;
 
@@ -18,16 +19,16 @@ impl ecs::Component for Item {
 }
 
 impl ecs::Mut<'_, Item> {
-    /// Move the count of `entry_id` the entity holds as `shift_count` says. A count of 0 is no
-    /// entry. An actor who no longer holds the item they wield lets go of it.
-    pub fn shift(&mut self, entry_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
+    /// Move the count of `item_id` the entity holds as `shift_count` says. A count of 0 is no
+    /// entry. An item an actor no longer holds leaves its slot.
+    pub fn shift(&mut self, item_id: &str, delta: i64, max: Option<i64>) -> Result<(), Reason> {
         self.check_write()?;
-        let entry = (self.id.clone(), entry_id.to_string());
+        let entry = (self.id.clone(), item_id.to_string());
         let current = self.store().get(&entry).copied().unwrap_or(0);
         let next = shift_count(current, delta, max)?;
         let build_value = |count: u32| Some(ChangeValue::Number(count.into()));
         let change = Change::new(
-            self.build_change_key(Some(entry_id)),
+            self.build_change_key(Some(item_id)),
             build_value(current),
             build_value(next),
         );
@@ -35,9 +36,13 @@ impl ecs::Mut<'_, Item> {
         let next = (next > 0).then_some(next);
         store.set(transaction, entry, next, [change.into()]);
         let reader = self.writer.reader();
-        let wielded_item_id = reader.get::<WieldedItemId>(self.id).get();
-        if wielded_item_id.is_some_and(|item_id| !reader.get::<Item>(self.id).contains(item_id)) {
-            (self.writer.get_mut::<WieldedItemId>(self.id)).set(None)?;
+        if !reader.get::<Item>(self.id).contains(item_id) {
+            let equipment = reader.get::<Equipment>(self.id);
+            let slot = (EquipmentSlot::ALL.into_iter())
+                .find(|slot| equipment.get(slot.as_str()).is_some_and(|id| id == item_id));
+            if let Some(slot) = slot {
+                (self.writer.get_mut::<Equipment>(self.id)).set(slot, None)?;
+            }
         }
         Ok(())
     }

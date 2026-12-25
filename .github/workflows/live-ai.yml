@@ -56,6 +56,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          lfs: true
 
       - run: rustup toolchain install && rustc --version
 
@@ -124,6 +126,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         if: steps.key.outputs.present == 'true'
         with:
+          lfs: true
           persist-credentials: false
 
       - run: rustup toolchain install && rustc --version

@@ -52,8 +52,8 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
         "  - path: docks_shop -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
     );
     fs::write(
-        pack.join("world/places/cellar.md"),
-        "---\nschema: place\nid: cellar\nname: Cellar\n---\nUnder the shop.\n",
+        pack.join("world/places/cellar.yaml"),
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the shop.\n",
     )
     .unwrap();
     let dig = "  - id: dig
@@ -63,7 +63,7 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
     for place in ["docks_shop", "docks_street"] {
         super::rounds::add_place_rules(&pack, place, dig);
     }
-    let path = pack.join("cast/mira.md");
+    let path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&path).unwrap();
     fs::write(
         &path,

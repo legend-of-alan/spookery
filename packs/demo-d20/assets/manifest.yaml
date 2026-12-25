@@ -1,0 +1,62 @@
+schema: assets
+actors:
+  briar:
+    sprite_sheet:
+      file: actors/briar.png
+      directions: 5
+      animations:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+  goblin:
+    sprite_sheet:
+      file: actors/goblin.png
+      directions: 5
+      animations:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+  nell:
+    sprite_sheet:
+      file: actors/nell.png
+      directions: 5
+      animations:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+  oden:
+    sprite_sheet:
+      file: actors/oden.png
+      directions: 5
+      animations:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+  corin:
+    sprite_sheet:
+      file: actors/corin.png
+      directions: 5
+      animations:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+equipment:
+  cudgel:
+    file: equipment/cudgel.png
+    directions: 5
+    animations:
+      idle: { frame_count: 2, fps: 2 }
+      walk: { frame_count: 4, fps: 8 }
+      attack: { frame_count: 3, fps: 10 }
+      hit: { frame_count: 1, fps: 1 }
+      ko: { frame_count: 1, fps: 1 }

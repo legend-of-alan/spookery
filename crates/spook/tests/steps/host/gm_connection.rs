@@ -7,21 +7,21 @@ use crate::World;
 /// The messages a second the game port takes from one connection once its burst is spent.
 pub(crate) const MESSAGES_PER_SECOND: usize = 5;
 
-/// Connects a GM, which takes the free GM claim, and keeps the token its hello carries. It then
+/// Connects a GM, which takes the free GM claim, and keeps the token its login carries. It then
 /// reads `status`, because the host closes a connection that sends nothing.
 pub(crate) async fn claim_gm(world: &mut World) {
     let (gm, first_line) = open_gm(world).await;
-    let hello = parse_message(&first_line);
-    world.gm_claim_token = hello["payload"]["token"]
+    let login = parse_message(&first_line);
+    world.gm_claim_token = login["payload"]["token"]
         .as_str()
-        .unwrap_or_else(|| panic!("no GM claim\n{hello}"))
+        .unwrap_or_else(|| panic!("no GM claim\n{login}"))
         .to_string();
     let id = gm.send("status", json!({}));
     gm.wait_reply(&id).await;
     find_live_mut(world).gm = Some(gm);
 }
 
-/// Opens `/gm` on the game port. Returns the connection and its first line: its hello, or why
+/// Opens `/gm` on the game port. Returns the connection and its first line: its login, or why
 /// the host refused it.
 pub(crate) async fn open_gm(world: &World) -> (Connection, String) {
     let connection = Connection::open(find_live(world).game_port, "gm").await;
@@ -66,7 +66,7 @@ pub(crate) async fn say_lines_as_gm(world: &World, to: &Value, texts: &[String])
     replies
 }
 
-/// Every line the GM got, its hello first.
+/// Every line the GM got, its login first.
 pub(crate) fn read_gm_text(world: &World) -> String {
     support::read_text(&find_gm(world).text)
 }

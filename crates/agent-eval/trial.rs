@@ -24,7 +24,7 @@ pub(crate) struct Trial {
     /// How the trial ended.
     pub(crate) outcome: Outcome,
     /// Each message the GM's connection sent or read, one JSON line each in the
-    /// `crates/protocol/sessions/v18.jsonl` shape.
+    /// `crates/protocol/sessions/v19.jsonl` shape.
     pub(crate) transcript: Vec<String>,
 }
 
@@ -240,7 +240,7 @@ async fn send_player_lines(
             )
         };
         if !connections.contains_key(&player_line.actor_id) {
-            let (connection, _hello) = (ws::Connection::open(game_addr, "player").await)
+            let (connection, _login) = (ws::Connection::open(game_addr, "player").await)
                 .map_err(|err| line_error(err.to_string()))?;
             connections.insert(player_line.actor_id.clone(), connection);
         }

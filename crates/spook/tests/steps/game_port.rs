@@ -1,9 +1,9 @@
 //! Game-port sessions: who claims and who is present, say routing, a habit gated on the player
 //! count, and play against a stub host.
 
-use spookery::protocol::{HostMessage, HostPayload, VERSION};
-use spookery_engine::testing::{read_act, replay_world};
-use spookery_engine::{component, entity, Note};
+use spookery::protocol::{AssetBundle, HostMessage, HostPayload, VERSION};
+use spookery_engine::testing::{add_actor, read_act, remove_actor, replay_world};
+use spookery_engine::{component, compute_blake2s_hex, entity, Note};
 use std::fs;
 use std::io::ErrorKind;
 use std::net;
@@ -43,8 +43,8 @@ async fn a_player_claims(world: &mut World, actor: String) {
     world.last_reply = host::claim(world, &actor).await;
 }
 
-#[then(expr = "the hello reply does not contain {string}")]
-fn the_hello_reply_does_not_contain(world: &mut World, needle: String) {
+#[then(expr = "the claim's reply does not contain {string}")]
+fn the_claims_reply_does_not_contain(world: &mut World, needle: String) {
     assert!(!world.last_reply.contains(&needle), "{}", world.last_reply);
 }
 
@@ -137,7 +137,6 @@ async fn three_players_claim_and_a_gm_connects(world: &mut World) {
 fn a_docks_session_whose_pack_defines_four_pcs(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "four-pcs");
     let cast = "\
----
 schema: cast
 id: lark
 control_type: pc
@@ -145,10 +144,9 @@ place: docks_street
 name: Lark
 idle:
   eligible: false
----
-Lark watches the street from a dry doorway.
+examine_text: Lark watches the street from a dry doorway.
 ";
-    fs::write(pack.join("cast/pc-lark.md"), cast).unwrap_or_else(|err| panic!("cast: {err}"));
+    add_actor(&pack, "lark", cast);
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("four-pc pack: {err}"));
     world.pack = Some(pack);
@@ -161,11 +159,12 @@ async fn three_players_claim(world: &mut World) {
     claim_three(world, &pack).await;
 }
 
-#[then(expr = "the hello is refused with {string}")]
-fn the_hello_is_refused_with(world: &mut World, code: String) {
+#[then(expr = "the claim is refused with {string}")]
+#[then(expr = "the command is refused with {string}")]
+fn it_is_refused_with(world: &mut World, code: String) {
     assert!(
         world.last_reply.contains(&format!("\"code\":\"{code}\"")),
-        "hello reply:\n{}",
+        "reply:\n{}",
         world.last_reply
     );
 }
@@ -181,10 +180,8 @@ async fn the_present_actors_are_the_three_docks_pcs(world: &mut World) {
 #[given(expr = "a one-player docks session")]
 async fn a_one_player_docks_session(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "one-pc");
-    fs::remove_file(pack.join("cast/pc-harbormouse.md"))
-        .unwrap_or_else(|err| panic!("remove harbormouse: {err}"));
-    fs::remove_file(pack.join("cast/pc-wren.md"))
-        .unwrap_or_else(|err| panic!("remove wren: {err}"));
+    remove_actor(&pack, "cast/pc-harbormouse.yaml", "harbormouse");
+    remove_actor(&pack, "cast/pc-wren.yaml", "wren");
     spookery_engine::migrate_pack(&pack).unwrap_or_else(|err| panic!("migrate: {err}"));
     spookery_engine::peek(&pack).unwrap_or_else(|err| panic!("one-pc pack: {err}"));
     host::listen(world, &pack).await;
@@ -336,7 +333,7 @@ const HUMMED_OIL: &str = "lamp_oil";
 #[given(expr = "a pack with a habit rule that requires players == 0")]
 async fn a_pack_with_a_players_habit(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "players-habit");
-    let path = pack.join("cast/bram.md");
+    let path = pack.join("cast/bram.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read bram: {err}"));
     let habit = "\
 rules:
@@ -351,10 +348,9 @@ rules:
           of: place:docks_street
           id: lamp_oil
           add: 1
----
 ";
     let next = text.replacen(
-        "idle:\n  eligible: true\n---\n",
+        "idle:\n  eligible: true\n",
         &format!("idle:\n  eligible: true\n{habit}"),
         1,
     );
@@ -484,7 +480,7 @@ async fn play_picks_on_that_stub_host(world: &mut World, pc: String) {
 enum StubHostStop {
     Accept,
     Handshake,
-    Hello,
+    Login,
     Claim,
 }
 
@@ -492,8 +488,8 @@ enum StubHostStop {
 fn a_stub_host(world: &mut World, behavior: String) {
     let stop = match behavior.as_str() {
         "accepts the connection and says nothing" => StubHostStop::Accept,
-        "completes the handshake and sends no hello" => StubHostStop::Handshake,
-        "sends the hello and only chatter after the claim" => StubHostStop::Hello,
+        "completes the handshake and sends no login" => StubHostStop::Handshake,
+        "sends the login and only chatter after the claim" => StubHostStop::Login,
         "answers the claim and then says nothing" => StubHostStop::Claim,
         other => panic!("unknown stub host {other}"),
     };
@@ -503,14 +499,18 @@ fn a_stub_host(world: &mut World, behavior: String) {
         .try_clone()
         .unwrap_or_else(|err| panic!("clone: {err}"));
     world.listeners.push(listener);
+    let cache_dir = support::build_shared_cache_dir().join("spookery/assets");
+    fs::create_dir_all(&cache_dir).unwrap();
+    fs::write(cache_dir.join(compute_blake2s_hex(b"")), b"").unwrap();
     std::thread::spawn(move || serve_stub_host(&listener_for_thread, stop));
 }
 
 /// Answers play's connections up to `stop` until play closes the last one it opens. Play
-/// opens one connection for the picker and, once a PC is chosen, one to claim it.
+/// opens one connection for the picker and, once a PC is chosen, one to claim it. The login
+/// names an empty bundle that play has cached already, so play opens none to download it.
 fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
     let connections_to_serve = match stop {
-        StubHostStop::Hello | StubHostStop::Claim => 2,
+        StubHostStop::Login | StubHostStop::Claim => 2,
         _ => 1,
     };
     for stream in listener.incoming().take(connections_to_serve) {
@@ -522,8 +522,8 @@ fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
         let Ok(mut socket) = tungstenite::accept(stream) else {
             continue;
         };
-        if let StubHostStop::Hello | StubHostStop::Claim = stop {
-            let hello = HostPayload::Hello {
+        if let StubHostStop::Login | StubHostStop::Claim = stop {
+            let login = HostPayload::Login {
                 version: VERSION,
                 commands: vec!["claim".into(), "release".into(), "wait".into()],
                 token: String::new(),
@@ -531,8 +531,13 @@ fn serve_stub_host(listener: &net::TcpListener, stop: StubHostStop) {
                 taken: Vec::new(),
                 pc_names: Default::default(),
                 pack: None,
+                asset_bundle: AssetBundle {
+                    hash: compute_blake2s_hex(b""),
+                    url: String::new(),
+                    bytes: 0,
+                },
             };
-            let _ = socket.send(Message::text(wrap_in_host_message(None, hello).to_text()));
+            let _ = socket.send(Message::text(wrap_in_host_message(None, login).to_text()));
         }
         match stop {
             StubHostStop::Claim => answer_claim_then_stay_silent(&mut socket),

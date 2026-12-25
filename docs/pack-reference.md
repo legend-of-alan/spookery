@@ -2,9 +2,9 @@
 
 Reference for people and agents writing a pack. The walkthrough is [Write your first pack](first-pack.md). What the engine promises is [Engine guarantees](engine-guarantees.md).
 
-`spook check <pack>` is the authority for keys. An unknown key is rejected. `spook check --json <pack>` prints one array of `file`, `line`, `column`, `path`, `code`, `message`, and `hint`. The fences below are one pack that `spook check` accepts. No test checks them, so whoever adds, renames or removes a key updates them by hand. A rule that names `oil`, `knife`, or `nerve` uses the item and meter files on this page.
+`spook check <pack>` is the authority for keys. An unknown key is rejected. `spook check --json <pack>` prints one array of `file`, `line`, `column`, `path`, `code`, `message`, and `hint`. The fences below are one pack that `spook check` accepts once the scene and sprite files they name are in place. No test checks them, so whoever adds, renames or removes a key updates them by hand. A rule that names `oil`, `knife`, or `nerve` uses the item and meter files on this page.
 
-The first key in each file is `schema`, with no version suffix. In a Markdown file that key sits in the frontmatter.
+The first key in each file is `schema`, with no version suffix.
 
 A place, item, cast member or story may have `name`, the name a player sees. Without one, a player sees its id as written.
 
@@ -16,20 +16,21 @@ A place, item, cast member or story may have `name`, the name a player sees. Wit
 | `rules/verbs.yaml` | Shared verb rules. Tag `verbs`. |
 | `rules/meters.yaml` | The meters every actor carries. Tag `meters`. |
 | `rules/modifiers.yaml` | Optional. Modifiers that move an actor's meter for a while. Tag `modifiers`. |
-| `world/places/<id>.md` | One place: its prose, the meters only it carries, and that place's rules. |
+| `world/places/<id>.yaml` | One place: its description, its scene, the meters only it carries, and that place's rules. Tag `place`. |
 | `world/map.yaml` | Every path between places. Tag `map`. Required; `paths: []` when there are none. |
-| `world/items/<id>.md` | One item: name, tags, prose, and that item's rules. |
+| `world/items/<id>.yaml` | One item: name, equipment slot, tags, prose, and that item's rules. Tag `item`. |
 | `world/meters.yaml` | Optional. The meters the world holds once. Tag `meters`. |
 | `world/world.yaml` | Optional. The flags, meter bases and notes the world starts with, how its game time runs against real time, and its cycles. Tag `world`. |
-| `cast/<name>.md` | One NPC or PC template, the meters only it carries, and its rules. |
+| `cast/<name>.yaml` | One NPC or PC template, the meters only it carries, and its rules. Tag `cast`. |
 | `story/<id>.yaml` | Rules owned by a story, and the meters only it carries. Tag `story`. |
+| `assets/manifest.yaml` | The sprites a graphics client draws actors and equipment with. Tag `assets`. See [Assets](#assets). |
 | `state/save.yaml` | The live world. It is the save, not a pack file. |
 
 A rule's file is the one it lives in. The full id is `verb:<id>`, `place:<place>/<id>`, `item:<item>/<id>`, `cast:<actor>/<id>`, or `story:<story>/<id>`. `spook check --rules <pack>` prints those ids when the pack has no problems.
 
-A verb uses the wielded item's rule for it, then the target item's rule, then the target actor's, then the rule on the current place, then `rules/verbs.yaml`. A cast member's verb rule is picked by naming them while they share the actor's place, and a bare verb never reaches it. A player's `help` lists a verb only where this order reaches a rule for it and that rule's `if` holds now. When no rule matches, the verb is refused before the round with `NOT_IN_SPEC`, and the turn is not spent. A word is a verb only when some rule in the pack names it, so `use` is a verb only in a pack where some rule says `verb: use`. A habit runs only for the NPC whose cast file holds it.
+A verb uses the rule for it on the actor's equipment, in the order `legs`, `body`, `head`, `weapon`, `accessory`, then the target item's rule, then the target actor's, then the rule on the current place, then `rules/verbs.yaml`. A cast member's verb rule is picked by naming them while they share the actor's place, and a bare verb never reaches it. A player's `help` lists a verb only where this order reaches a rule for it and that rule's `if` holds now. When no rule matches, the verb is refused before the round with `NOT_IN_SPEC`, and the turn is not spent. A word is a verb only when some rule in the pack names it, so `use` is a verb only in a pack where some rule says `verb: use`. A habit runs only for the NPC whose cast file holds it.
 
-`pack_rev` in the save is the hash of `pack.yaml`, `world/`, `cast/`, `rules/` and `story/`. After those files change, `spook migrate <pack>` stores the new hash. What migrate promises is in `docs/engine-guarantees.md`. Migrate does not fix a shape error.
+`pack_rev` in the save is the hash of `pack.yaml` and the `.yaml` files in `world/`, `cast/`, `rules/` and `story/`. A scene, an image and `assets/manifest.yaml` are no part of it, so changing one needs no migrate. After those files change, `spook migrate <pack>` stores the new hash. What migrate promises is in `docs/engine-guarantees.md`. Migrate does not fix a shape error.
 
 ## Start and shared fields
 
@@ -38,10 +39,10 @@ A def field is a start value or a shared value, never both. A start value is cop
 | Entry | Start | Shared |
 |---|---|---|
 | `pack.yaml` | none | `title`, `system`, `gm_brief`, `checkpoint_every`, `commit_every` |
-| A place | `items`, `flags`, `meter_bases` | `name`, `gm_notes`, `meters`, `rules`, the body |
+| A place | `items`, `flags`, `meter_bases` | `name`, `description`, `scene`, `gm_notes`, `meters`, `rules` |
 | A path in `world/map.yaml` | `flags`, `meter_bases` | the `path` line, `name`, `cost`, `if`, `locked_text`, `revealed_by` |
-| An item | none | `name`, `tags`, `rules`, the body |
-| A cast member | `control_type`, `place`, `items`, `flags`, `meter_bases` | `name`, `idle`, `meters`, `rules`, the body |
+| An item | none | `name`, `examine_text`, `equipment_slot`, `tags`, `rules` |
+| A cast member | `control_type`, `place`, `items`, `flags`, `meter_bases` | `name`, `examine_text`, `idle`, `meters`, `rules` |
 | A story | `flags`, `meter_bases` | `name`, `meters`, `rules` |
 | `world/world.yaml` | `flags`, `meter_bases`, `notes` | `time`, `cycles` |
 | A meter row | `base` | `name`, `min`, `base_cap`, `max`, `hidden` |
@@ -66,7 +67,7 @@ The start fields read the same wherever they sit, and check refuses a bad one at
 
 `commit_every` is optional. It is the number of rounds one journal line holds. The default is 1. Zero is rejected. A session also commits its line at a checkpoint and when it closes, so a crash loses at most the rounds of the line it had not committed.
 
-`gm_brief` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM in its connection's hello, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the claim rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_brief` still gets a working GM.
+`gm_brief` is optional text for the GM: the pack's tone, its narrative style, and any story goal. It is sent unchanged to every GM in its connection's login, and the AI GM puts it after its own instructions on every model call, so keep it to a few sentences (`spook check` warns past 1000 characters). Write only that, like the example below. Don't put how the GM uses its tools, the claim rules, turn handling, output format, or 'you are the GM' instructions here. Those belong to the AI GM itself. A line such as 'End the turn when every player has a verb queued' does not belong here. A pack without `gm_brief` still gets a working GM.
 
 ```yaml file=pack.yaml
 schema: pack
@@ -79,15 +80,17 @@ gm_brief: >-
 
 ## Places and exits
 
-A place file is Markdown. The header between the `---` lines is the frontmatter. The prose after the closing `---` is the body a viewer can read.
+`description` is what a viewer reads of the place. Write it as a YAML block, `description: |`, with each line indented below it.
 
-A sentence everyone in the place should read belongs in the body. Words meant for one reader go in a `note`, and what someone has found out is a flag on them or on the world. See [Effects](#effects).
+`scene` is required. It names a `.glb` file beside the place file, which a graphics client draws the place with. See [Assets](#assets).
+
+A sentence everyone in the place should read belongs in the `description`. Words meant for one reader go in a `note`, and what someone has found out is a flag on them or on the world. See [Effects](#effects).
 
 `world/map.yaml` lists every path between places under `paths:`. Each `path` is one place id, then `->` or `<->`, then another place id. `a -> b` is a way from `a` to `b`, and `a <-> b` is a way both ways. A path may have `id`, `flags`, `meter_bases`, `name`, `cost`, `if`, `locked_text`, and `revealed_by`, and on a `<->` line each one holds from both ends. When the two directions differ, write two one-way lines. A place's exits are the paths that leave it, in file order. `name` is what a player reads for the exit at either end; left out, each end reads the name of the place it goes to. A player names an exit by its path's id or name, or by the id or name of the place it goes to; a word that names two exits is refused `AMBIGUOUS_NAME`. Both ends are place ids. `revealed_by` names a flag, and the exit is hidden until it is set: an actor sees the exit in their view and on `map`, and may travel it, once they or the world carry that flag. A place no path reaches from any PC's `place`, counting hidden and locked exits, is a warning. A player's `map` shows each place's exits as they last saw them: at the end of each round, every actor notes the exits they can see where they stand. A hidden exit revealed while they are elsewhere shows on the map only after they go back. Where an exit goes, its ticks and whether it is locked are read when `map` prints.
 
 `items`, `flags` and `meter_bases` are what the place starts with, as [Start and shared fields](#start-and-shared-fields) says.
 
-`gm_notes` is optional text that only the GM reads: 2 or 3 sentences of staging for this place, such as the fiction behind an obstacle, a pacing beat, or a nudge inside the fiction for stuck players. It is not a rule, and it never changes what the engine does. A GM reads them by perceiving the place, which sends them cut at 800 characters, and the AI GM reads them there too. No view, `map` or change a player gets carries them, but anyone who can open the pack folder can read them. Keep in the body whatever players need to follow the story.
+`gm_notes` is optional text that only the GM reads: 2 or 3 sentences of staging for this place, such as the fiction behind an obstacle, a pacing beat, or a nudge inside the fiction for stuck players. It is not a rule, and it never changes what the engine does. A GM reads them by perceiving the place, which sends them cut at 800 characters, and the AI GM reads them there too. No view, `map` or change a player gets carries them, but anyone who can open the pack folder can read them. Keep in the `description` whatever players need to follow the story.
 
 ```yaml
 name: Yard
@@ -96,7 +99,7 @@ gm_notes: >-
   the players stall, let Nell call from the lane.
 ```
 
-`meters` lists the meters only this place carries, in the shape of `rules/meters.yaml`. A rule names them, and the place's flags, with `of: place:<id>`, or `of: here` for the actor's own place. `world/places/loft.md` declares `light`.
+`meters` lists the meters only this place carries, in the shape of `rules/meters.yaml`. A rule names them, and the place's flags, with `of: place:<id>`, or `of: here` for the actor's own place. `world/places/loft.yaml` declares `light`.
 
 `cost.ticks` is the game time the walk takes, read for the walker like a rule's `cost.ticks`. Omitted means 0. An exit with an `if` starts locked, and the `if`, in the same conditions as a rule, is what it takes to open it. Travel through a locked exit shows `locked_text` and changes nothing.
 
@@ -106,11 +109,13 @@ A path with an `if` carries one flag, `open`: a rule names it with `of: path:<id
 
 A walk that takes ticks puts the traveller on the path as soon as it starts. The save writes their position as `{path: <id>, to: <place>}`, since a two-way path alone does not say which way they go, and a condition or a change names it `path:<id>`. They are in neither place, so nobody in either place sees them, and they arrive at the end they head for when the walk ends. `at: { place: path:<id> }` holds for anyone walking that path. The busy time is the rule's ticks plus the exit's ticks. A walk of no ticks goes straight to the other side.
 
-```yaml file=world/places/yard.md
----
+```yaml file=world/places/yard.yaml
 schema: place
 id: yard
 name: Yard
+scene: yard.glb
+description: |
+  Gravel underfoot. The yard gate stands open.
 rules:
   - id: bell
     when:
@@ -133,8 +138,6 @@ rules:
           of: path:yard.cellar
           id: open
           value: false
----
-Gravel underfoot. The yard gate stands open.
 ```
 
 ```yaml file=world/map.yaml
@@ -159,8 +162,7 @@ paths:
     locked_text: The cellar door is locked.
 ```
 
-```yaml file=world/places/lane.md
----
+```yaml file=world/places/lane.yaml
 schema: place
 id: lane
 items:
@@ -168,15 +170,18 @@ items:
 flags:
   - swept
 name: Lane
----
-The lane runs past the yard. The lane is empty.
+scene: lane.glb
+description: |
+  The lane runs past the yard. The lane is empty.
 ```
 
-```yaml file=world/places/loft.md
----
+```yaml file=world/places/loft.yaml
 schema: place
 id: loft
 name: Loft
+scene: loft.glb
+description: |
+  Rope, and a view of the yard. The loft smells of rope.
 meters:
   - id: light
     base: 0
@@ -184,28 +189,29 @@ meters:
     base_cap: 6
     max: 6
     hidden: false
----
-Rope, and a view of the yard. The loft smells of rope.
 ```
 
-```yaml file=world/places/cellar.md
----
+```yaml file=world/places/cellar.yaml
 schema: place
 id: cellar
 name: Cellar
----
-Stone, and a low door. The cellar is dark.
+scene: cellar.glb
+description: |
+  Stone, and a low door. The cellar is dark.
 ```
 
 ## Items
 
-An item file is Markdown with the same frontmatter shape. `tags` may include `weapon`. Wielding an item without that tag is refused when the verb is played. The file name is not the id.
+`examine_text` is prose about the item, and optional. No view shows it yet. `tags` is a list of words of your own. The file name is not the id.
 
-```yaml file=world/items/oil.md
----
+Equipment is an item that names an `equipment_slot`: `legs`, `body`, `head`, `weapon` or `accessory`. The slots are the same in every pack. An actor equips an item they hold into its slot, one item to a slot, with the `equip` effect. Rules on equipment are tried in the order above, and a client draws equipment in that order too, except the `accessory`, which it never draws.
+
+```yaml file=world/items/oil.yaml
 schema: item
 id: oil
 name: Oil
+examine_text: |
+  A tin of oil.
 tags: []
 rules:
   - id: use
@@ -217,32 +223,28 @@ rules:
           of: self
           id: oil
           add: -1
----
-A tin of oil.
 ```
 
-```yaml file=world/items/knife.md
----
+```yaml file=world/items/knife.yaml
 schema: item
 id: knife
 name: Knife
-tags:
-  - weapon
+examine_text: |
+  A short knife.
+equipment_slot: weapon
+tags: []
 rules: []
----
-A short knife.
 ```
 
 ## Cast
 
-`control_type` is `npc` or `pc`. A cast file does not claim a PC for a player. A player does. The file name is not the id: `cast/pc-ada.md` has id `ada`. What an actor has found out is a flag on that actor, and words meant for them alone are a `note`.
+`control_type` is `npc` or `pc`. `examine_text` is prose about the actor, which the GM reads, and optional. A cast file does not claim a PC for a player. A player does. The file name is not the id: `cast/pc-ada.yaml` has id `ada`. What an actor has found out is a flag on that actor, and words meant for them alone are a `note`.
 
 `place`, `items`, `flags` and `meter_bases` are what the actor starts with, as [Start and shared fields](#start-and-shared-fields) says. `meters` lists the meters only this actor carries, in the shape of `rules/meters.yaml`; see [Meters](#meters). `idle.eligible` says whether the idle runner may pick this NPC. `when: habit` is a habit of that NPC. The runner takes the first habit whose `if` holds and whose `do` list expands. An NPC's habits run while it has acts left: 3 in each 1440-tick window while no player is present, and 6 in each 60-tick window while one is.
 
 To stop a rule from advancing a meter while no player is in the session, give the rule `if: players >= 1`.
 
-```yaml file=cast/pc-ada.md
----
+```yaml file=cast/pc-ada.yaml
 schema: cast
 id: ada
 control_type: pc
@@ -254,6 +256,8 @@ flags:
 meter_bases:
   nerve: 2
 name: Ada
+examine_text: |
+  Ada keeps the yard.
 idle:
   eligible: false
 meters:
@@ -274,17 +278,16 @@ rules:
           of: self
           id: debt
           add: 1
----
-Ada keeps the yard.
 ```
 
-```yaml file=cast/keeper.md
----
+```yaml file=cast/keeper.yaml
 schema: cast
 id: keeper
 control_type: npc
 place: lane
 name: Keeper
+examine_text: |
+  Keeper sweeps the yard.
 idle:
   eligible: true
 meters:
@@ -325,7 +328,7 @@ rules:
           subject: self
           id: oil
           count: 1
-      - wielding:
+      - equipped:
           subject: self
           id: knife
       - at:
@@ -355,8 +358,6 @@ rules:
             - ada
           place: yard
           text: The yard is swept.
----
-Keeper sweeps the yard.
 ```
 
 ## Story
@@ -409,7 +410,7 @@ A pack line reads as a clause. Each word keeps one part of speech and one role:
 
 | Word | Part of speech | Role |
 |---|---|---|
-| `subject` | subject | the actor the verb is about: who plays the verb, or who has, is at or wields in a condition |
+| `subject` | subject | the actor the verb is about: who plays the verb, or who has, is at or has equipped in a condition |
 | verb | verb | the action |
 | `target` | direct object | the thing the verb acts on, and nothing else |
 | `of` | preposition | the entity that holds the meter, flag or item count the line names, e.g. `meter: hp, of: target` reads as "hp of the target" |
@@ -474,7 +475,7 @@ The take in the same file:
 
 reads as *one fewer of the target item here, one more of it on self.* `id: target` names which item; `of` names whose count changes. `move: { via: target }` in the same file reads as *move the subject via the target exit*; a move may name `to` instead, the place the subject ends up.
 
-Mira's restock in `tests/packs/docks/cast/mira.md`:
+Mira's restock in `tests/packs/docks/cast/mira.yaml`:
 
 ```
     if:
@@ -523,7 +524,7 @@ A change rule has no `cost`, `start`, `end`, `cooldown_ticks`, or `cancellable`.
 
 Matching change rules run in scope order (shared verbs, then place, item, cast, story), then by file path, then by position in the file. They run again on the changes they just wrote, until a pass matches nothing. In one pass a rule runs at most once for each subject. The subject is the actor whose value changed. A flag or meter of the world, a place, a story or an exit has no subject, so a rule watching one runs once per change, whichever PCs are claimed, and check refuses `self`, `here`, `move`, and `attempt` in it: name the actor, or `world`. A flag counts as the world's when a rule sets it on the world, a place, a story or an exit; a flag only the save sets is not checked, and a `self` there is refused when the rule runs. A flag or meter id the world and an actor both carry fires the rule for each, and `TRIGGER_LEAK` reads it as an actor's change. Change rules run right after each action starts and right after each one ends, so a rule sees every action's change and can change the world before the next action in the round. A walk fires a `leave` watch at its start and an `arrive` watch at its end. Two changes to one key inside one action count as one. They run once more at the end of the round, after locked exits open. They run at most 4 passes each time. The next pass is recorded and does not run. Check warns when change rules set each other's watched values. A `show` or `note` on a change rule that can reach a viewer who cannot see that change is `TRIGGER_LEAK`.
 
-`if` is a list. Each dash is one condition. `all` is and, `any` is or, and `not` negates one condition. Two conditions under one dash are rejected. A verb whose `if` does not hold is refused `INELIGIBLE`, or `MISSING_ITEM` when the condition that fails is a `has_item` at the top of the list. `subject` on `has_item`, `at`, and `wielding` is the subject of that verb: `has_item: { subject: self, id: key }` reads as *self has the key*. It is an actor: `self`, `target`, or an actor id; check refuses any other entity on that word's line. `place` on `at` is a place id, or `path:<id>` for anyone walking that path. Check refuses any actor, place, path or story a rule or a path names that the pack does not define. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes: `self`, `target`, `here`, `world`, `place:<id>`, `path:<id>`, `story:<id>`, or an actor id. A path holds only its flag `open`. An entity `target`, in a slot or a number such as `target.hp`, is the intent's target, and check refuses it unless the rule targets an actor, or, on a flag, an exit, whose path it then names. On `has_item`, `wielding`, an item effect, `wield`, and a cost's `items`, `id: target` is the intent's target, and check refuses it unless the rule targets an item. A habit and a change rule target nothing, and a path's `if` and `cost` cannot say `target`. The habit on `cast/keeper.md` uses each condition. `op` is `<`, `<=`, `==`, `>=`, or `>`. `cycle` holds while the tick of the cycle `id`, world time modulo that cycle's length in `cycles`, is in `from..to`. When `from` is above `to` the window wraps past the cycle's end. `from` and `to` are ticks below the cycle's length and they differ; check compares them when they are integers, and a bound read from a meter that falls outside the cycle refuses the verb `OUT_OF_RANGE`.
+`if` is a list. Each dash is one condition. `all` is and, `any` is or, and `not` negates one condition. Two conditions under one dash are rejected. A verb whose `if` does not hold is refused `INELIGIBLE`, or `MISSING_ITEM` when the condition that fails is a `has_item` at the top of the list. `subject` on `has_item`, `at`, and `equipped` is the subject of that verb: `has_item: { subject: self, id: key }` reads as *self has the key*. It is an actor: `self`, `target`, or an actor id; check refuses any other entity on that word's line. `place` on `at` is a place id, or `path:<id>` for anyone walking that path. Check refuses any actor, place, path or story a rule or a path names that the pack does not define. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes: `self`, `target`, `here`, `world`, `place:<id>`, `path:<id>`, `story:<id>`, or an actor id. A path holds only its flag `open`. An entity `target`, in a slot or a number such as `target.hp`, is the intent's target, and check refuses it unless the rule targets an actor, or, on a flag, an exit, whose path it then names. On `has_item`, `equipped`, an item effect, `equip`, `unequip`, and a cost's `items`, `id: target` is the intent's target, and check refuses it unless the rule targets an item. A habit and a change rule target nothing, and a path's `if` and `cost` cannot say `target`. The habit on `cast/keeper.yaml` uses each condition. `op` is `<`, `<=`, `==`, `>=`, or `>`. `cycle` holds while the tick of the cycle `id`, world time modulo that cycle's length in `cycles`, is in `from..to`. When `from` is above `to` the window wraps past the cycle's end. `from` and `to` are ticks below the cycle's length and they differ; check compares them when they are integers, and a bound read from a meter that falls outside the cycle refuses the verb `OUT_OF_RANGE`.
 
 Every verb is an action that starts and ends. `cost` is what the start costs, and it may name `ticks`, `meters`, and `items`. `cost.ticks` is how long the action takes, read for the acting actor; omitted, it ends in the round it starts. A count below 0 refuses the verb `OUT_OF_RANGE`. An exit's ticks in a view and on `map` are read for the viewer, and show 0 when they cannot be read. A cost the actor cannot pay is refused when the verb is played, and the world stays as it was. The start is checked again when the round runs it, since an earlier verb may have changed the world.
 
@@ -778,7 +779,7 @@ rules:
     when:
       verb: arm
     do:
-      - wield:
+      - equip:
           subject: self
           id: knife
 
@@ -786,19 +787,70 @@ rules:
     when:
       verb: disarm
     do:
-      - unwield:
+      - unequip:
           subject: keeper
+          id: knife
 ```
 
 `travel` follows an exit of the current place. `via: target` is the exit the player named.
+
+## Assets
+
+Assets are the files a graphics client draws a pack with. Every place needs a scene and every actor a sprite sheet, so `assets/manifest.yaml` is required. Equipment sprite sheets and portraits are optional. The engine reads none of them while it plays. The host sends them to each client as one [asset bundle](protocol.md#assets).
+
+- A place names its scene with `scene: yard.glb`, a binary glTF 2.0 file beside the place file. Places may share one.
+- `assets/manifest.yaml` lists the sprites, each a path from `assets/` with `/` and no `..`.
+- The scenes and sprites hold at most 255 MiB together.
+
+`actors` holds a `sprite_sheet` for each actor by id, and an optional `portrait`, a PNG of any size. `equipment` may hold a sprite sheet for an item whose `equipment_slot` is `legs`, `body`, `head` or `weapon`, by item id. A client draws it over the sprite sheet of the actor who has it equipped, in slot order, so draw both with the same frames. Equipment with no sprite sheet is not drawn on the actor, and a client shows its own default icon for it.
+
+A sprite sheet is a PNG `file` cut into frames of one size with no padding. It has one row for each of its `directions`, and each row holds the frames of `idle`, `walk`, `attack`, `hit` and `ko`, in that order. Each of those five has its `frame_count` and its `fps`, the frames shown in a second. `directions: 5` draws S, SE, E, NE and N, top to bottom, and a client mirrors them for SW, W and NW. `directions: 8` draws S, SE, E, NE, N, NW, W and SW.
+
+```yaml file=assets/manifest.yaml
+schema: assets
+actors:
+  ada:
+    portrait: actors/ada_portrait.png
+    sprite_sheet:
+      file: actors/ada.png
+      directions: 5
+      animations:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+  keeper:
+    sprite_sheet:
+      file: actors/keeper.png
+      directions: 5
+      animations:
+        idle: { frame_count: 2, fps: 2 }
+        walk: { frame_count: 4, fps: 8 }
+        attack: { frame_count: 3, fps: 10 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+equipment:
+  knife:
+    file: equipment/knife.png
+    directions: 5
+    animations:
+      idle: { frame_count: 2, fps: 2 }
+      walk: { frame_count: 4, fps: 8 }
+      attack: { frame_count: 3, fps: 10 }
+      hit: { frame_count: 1, fps: 1 }
+      ko: { frame_count: 1, fps: 1 }
+```
+
+`spook check` refuses a missing manifest, a place with no scene and an actor with no sprite sheet. It reads each file's header and refuses a missing file, one outside the pack, a scene that is not a whole binary glTF 2.0 file, a sprite sheet whose size does not fit its frames and directions, and one for an item with no slot that is drawn. `spook run` refuses to start on the same problems. An asset may change under a campaign without a migrate, and the host sends the new files the next time it starts. `packs/demo-d20` has a placeholder for everything, and `spook new` writes one for each place and actor. Copy those until you have art. This repository stores the `.png` and `.glb` files in its packs with [Git LFS](https://git-lfs.com), and a pack in a repository of its own can do the same.
 
 ## Meters
 
 `min` is the floor, `base_cap` is the trained cap, and `max` is as high as current can go. Current is base plus offset, and it is not stored. An optional `name` is what a player reads for the meter in a view and a change sentence. Without it, `spook play` shows the id with spaces for underscores and a capital first letter, so `assassination_debt` reads `Assassination debt`. A meter's entity is the one whose file declares it:
 
 - `rules/meters.yaml` gives the meter to every actor.
-- `meters:` in `cast/<name>.md` gives it to that one actor. The id is refused when `rules/meters.yaml` or another cast file has it too. `cast/keeper.md` declares `shop_day`.
-- `meters:` in `world/places/<id>.md` gives it to that one place, and `meters:` in `story/<id>.yaml` to that one story. The id is refused when `rules/meters.yaml`, a cast, place or other story file has it too, and a story's also when `world/meters.yaml` has it. `world/places/loft.md` declares `light`, and `story/samples.yaml` declares `dread`.
+- `meters:` in `cast/<name>.yaml` gives it to that one actor. The id is refused when `rules/meters.yaml` or another cast file has it too. `cast/keeper.yaml` declares `shop_day`.
+- `meters:` in `world/places/<id>.yaml` gives it to that one place, and `meters:` in `story/<id>.yaml` to that one story. The id is refused when `rules/meters.yaml`, a cast, place or other story file has it too, and a story's also when `world/meters.yaml` has it. `world/places/loft.yaml` declares `light`, and `story/samples.yaml` declares `dread`.
 - `world/meters.yaml` gives it to the world, saved once under `meters.world` and shared by every rule that names `of: world`. The world and an actor or place may each declare a meter with the same id, and `of` picks which one.
 
 `base` is the base a spawned entity's row starts at, with an offset of 0, unless the entity's `meter_bases` names another. The save has a row for every meter a spawned entity carries, and a write that brings a meter back to its base keeps the row. A changed `base` reaches only entities spawned after it. After round 1, migrate gives each entity a row at `base` for a meter the pack newly gives it, and drops a meter the pack no longer gives it. A save with a missing row, or with a row the pack does not give, is refused until migrate fixes it.
@@ -890,7 +942,7 @@ One effect under each dash. The rules in `rules/verbs.yaml` are the examples. `s
 
 `flag` sets a flag on its `of` or takes it off. Any actor, place, story or the world may carry any flag but `busy`, and a `flags` list starts an entity with some. A flag that is not set reads false. Check warns about a flag a condition or a path's `revealed_by` names that no rule or flags list sets and no save holds, which is most often a misspelt id.
 
-`wield` fills the actor's one wielded slot. `unwield` empties it. `subject` on those effects, and on `has_item`, `at`, and `wielding`, is the subject of that verb. `to` on `modifier` and `memory` is who the modifier or the memory line lands on: an actor, as `subject` is. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes.
+`equip` puts an item the actor holds into its slot, in place of what was there. `unequip` empties the slot that item is in. An item the actor stops holding leaves its slot by itself. `equip` and `unequip` are refused `NOT_EQUIPMENT` for an item with no `equipment_slot`, and `equip` is refused `MISSING_ITEM` for an item the actor does not hold. `subject` on those effects, and on `has_item`, `at`, and `equipped`, is the subject of that verb. `to` on `modifier` and `memory` is who the modifier or the memory line lands on: an actor, as `subject` is. `of` on a meter, flag, or item is the entity whose value or count the line reads or changes.
 
 ## Check codes
 

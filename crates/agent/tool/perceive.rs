@@ -12,7 +12,7 @@ use crate::protocol::{
 const BODY_CHARS: usize = 800;
 
 /// An actor's view as `perceive` shows it to the model: who and what is here, the exits, what the
-/// viewer carries and wields, what keeps it busy, an NPC's notes (a player's view has none),
+/// viewer carries and has equipped, what keeps it busy, an NPC's notes (a player's view has none),
 /// and the prose of the place and of the viewer and everyone it sees, each cut at
 /// `BODY_CHARS`.
 #[derive(Serialize)]
@@ -29,8 +29,8 @@ pub(super) struct ActorReply {
     meters: Vec<MeterView>,
     place_items: Vec<ItemStack>,
     items_carried: Vec<ItemStack>,
-    #[serde(rename = "wielded_item", skip_serializing_if = "Option::is_none")]
-    wielded_item_id: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    equipment: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     busy: String,
     #[serde(rename = "habits")]
@@ -58,7 +58,7 @@ impl ActorReply {
             meters: view.meters,
             place_items: view.items,
             items_carried: view.items_carried,
-            wielded_item_id: view.wielded_item_id,
+            equipment: view.equipment,
             busy: view.busy,
             habit_ids: view.habits,
             cast,

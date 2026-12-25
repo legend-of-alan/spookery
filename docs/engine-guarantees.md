@@ -39,7 +39,7 @@ take `state/.pack.lock`.
 Apart from creating an empty `state/.pack.rw.lock` when it is missing, it
 writes nothing under `state/`, and it leaves a running host's commit alone.
 `spook fork` and `spook trace` read the same way, and write nothing in the pack they read. The
-new pack `spook fork` writes holds only the files `pack_rev` covers and one
+new pack `spook fork` writes holds only the pack's files, its assets included, and one
 `state/save.yaml`, and that save keeps its `world_id`.
 `COMMIT_CONFLICT` means only that the lock is held. A disk that refuses a write,
 a flush, a rename or a read is `STORE_IO`, and a journal line that no longer
@@ -222,10 +222,11 @@ that fails to evaluate refuses that verb with its error, and the rest of the
 round lands and commits. A verb pays the cost of the rule picked for it when the
 round starts, even when an earlier verb that round changed which rule its verb would pick. A place's verb rule beats the shared rule. A cast
 member's verb rule is picked by naming them while they share the actor's place,
-and a bare verb never reaches it. A wielded item's rule for any verb beats the
-target's, the place's and the shared rule, so a wielded weapon's attack beats the
-shared attack. With nothing wielded, the shared attack runs. Typing a full rule id is
-refused and the save stays put. A note addressed to someone present runs before
+and a bare verb never reaches it. A rule for any verb on an equipped item beats the
+target's, the place's and the shared rule, so an equipped weapon's attack beats the
+shared attack. When two slots both have one, the first of `legs`, `body`, `head`,
+`weapon` and `accessory` wins. With nothing equipped, the shared attack runs. Typing a
+full rule id is refused and the save stays put. A note addressed to someone present runs before
 an unclaimed wait, even if the wait was queued first. So does a travel through an
 exit into a claimed PC's place. An NPC habit stays quiet while a player shares
 the place. The GM can still queue it, and a GM-queued habit is checked the same
@@ -273,7 +274,7 @@ player or the GM queued that the commit refused. Tick counters stay with the GM.
 item change in a place is seen by the players there. A message is seen only by the people allowed to see it.
 Entering and leaving are seen by the players in the place left, the players in
 the place entered, and the mover. Another actor's busy status, items, or
-wielded weapon is seen by the players in the same place. No player sees a flag
+equipment is seen by the players in the same place. No player sees a flag
 change, their own or the world's. Verify passes after rounds that fired these
 rules.
 
@@ -433,7 +434,8 @@ A refusal names one code, and the refused change is not kept.
 `MISSING_ITEM` is using an item the actor does not hold, taking one that is not
 there, or dropping one they do not hold. `OUT_OF_RANGE` is a removal that would
 pass below zero from a count above zero, and the rest of that rule is not kept.
-`NOT_A_WEAPON` is wielding an item that is not a weapon. `UNKNOWN_VERB` is a
+`NOT_EQUIPMENT` is equipping or unequipping an item with no `equipment_slot`. Equipment
+the actor stops holding leaves its slot. `UNKNOWN_VERB` is a
 verb the actor does not have. `SESSION_FULL` is a fourth player, and `GM_TAKEN`
 a second GM while a GM connection holds the GM claim. `PC_TAKEN` is a claim for
 a PC another claim holds, even one whose connection dropped and is still inside
@@ -441,7 +443,7 @@ its reconnect window. `ACTOR_MISMATCH` is a GM intent for a PC a player holds.
 `UNKNOWN_ID` is a claim by a token no claim holds, such as the token of a claim
 the player released, or of one the host released when its reconnect window ran
 out. `LINE_TOO_LONG` is a message over 8 KiB, and the connection stays up.
-`SCHEMA` is a command the hello did not list.
+`SCHEMA` is a command the login did not list.
 `NOT_IN_SPEC` is a full rule id used as a verb, an address
 that is not loopback, or a verb no rule matches, which is refused before the
 round so the turn is kept. `INELIGIBLE` is a verb whose rule's `if` does not
@@ -467,10 +469,23 @@ Tested in `features/rules/rules_live_with_their_scope.feature`,
 `features/rules/rule_versions.feature`, and
 `features/rules/a_failed_condition_says_the_player_cannot_do_it_now.feature`.
 
+## Assets
+
+The engine reads no asset while it plays, and saves and journals hold ids only. So
+swapping an asset under a campaign leaves `pack_rev` as it was, and the save loads and
+verifies with no migrate. The host serves a pack's assets as one file named by its
+hash, to loopback clients only. It refuses to start when an asset is unusable, or when
+the asset manifest, a place's scene or an actor's sprite sheet is missing. A client that
+caches the file under its hash downloads it once.
+
+Tested in `features/game_port/a_packs_assets_are_served_by_hash.feature`,
+`features/commit/migrate_fits_the_save_after_an_edit.feature`, and
+`features/check/spook_check_explains_a_broken_pack.feature`.
+
 ## Bounds
 
 The host binds loopback only. Any other address is refused before the pack opens,
-and the pack is unchanged. A player line with no end, a hello that never
+and the pack is unchanged. A player line with no end, a first message that never
 ends, and an HTTP body over the size cap are refused. The save stays, and
 another player can still claim a PC. Invalid text from a player is refused, and
 that player can still play. A flood from one player does not stop another's

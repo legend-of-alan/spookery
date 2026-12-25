@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      # Skip CI when a change only touches the docs index or images.
+      # Skip CI when a change only touches the docs index, the logo or drawings.
       - "docs/README.md"
-      - "**/*.png"
+      - "assets/*.png"
       - "**/*.svg"
   pull_request:
   # Lets a branch run the full matrix by hand: gh workflow run CI --ref <branch>
@@ -39,6 +39,7 @@ jobs:
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          lfs: true
           # HEAD^ is the base: the PR's merge commit's first parent, or main before a squash merge.
           fetch-depth: 2
 
@@ -162,11 +163,13 @@ jobs:
         run: cargo test --workspace --locked
 
   compatibility-replay:
-    # Replays crates/protocol/sessions/v18.jsonl, a session recorded against wire version 18,
+    # Replays crates/protocol/sessions/v19.jsonl, a session recorded against wire version 19,
     # against this build. Compatibility in docs/protocol.md says what may change.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          lfs: true
 
       - run: rustup toolchain install && rustc --version
 

@@ -68,18 +68,20 @@ rules:
           id: target
           add: 1
 
-  - id: wield
+  - id: equip
     when:
-      verb: wield
+      verb: equip
       target: item
     do:
-      - wield:
+      - equip:
           subject: self
           id: target
 
-  - id: unwield
+  - id: unequip
     when:
-      verb: unwield
+      verb: unequip
+      target: item
     do:
-      - unwield:
+      - unequip:
           subject: self
+          id: target

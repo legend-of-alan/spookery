@@ -1,0 +1,8 @@
+schema: place
+id: loft
+items:
+  latch: 1
+name: Loft
+scene: placeholder.glb
+description: |
+  A ladder leads to a dry loft above the yard.

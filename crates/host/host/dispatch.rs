@@ -1,4 +1,4 @@
-//! How the host sends: every message but a hello takes the next `seq` from the host's one
+//! How the host sends: every message but a login takes the next `seq` from the host's one
 //! counter, a PC's claim keeps a copy for a reconnect, the GM claim keeps a `say` or `round`
 //! while its connection is gone, and the message goes to its connection.
 

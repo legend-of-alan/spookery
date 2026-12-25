@@ -241,10 +241,9 @@ fn find_entry_field(text: &str, list: &str, index: usize, field: &str) -> Option
     })
 }
 
-/// A line that ends a top-level list: the next top-level key, or the frontmatter fence.
+/// A line that ends a top-level list: the next top-level key.
 fn ends_list(line: &str) -> bool {
-    let line = line.trim_end();
-    line == "---" || (!line.is_empty() && !line.starts_with([' ', '-', '#']))
+    !line.trim_end().is_empty() && !line.starts_with([' ', '-', '#'])
 }
 
 /// A line whose key is `id:`, with or without the `- ` that opens a list item.

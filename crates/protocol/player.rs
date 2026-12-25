@@ -1,5 +1,7 @@
 //! The view a player sees, also the reply to the GM's `perceive` of one actor.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Sent from the host to a player client as the `actor_view` payload and to a GM client as the reply
@@ -13,7 +15,7 @@ pub struct ActorView {
     /// Where the viewer is, with the exits they see there. A walker's `position` is
     /// `path:<id>` and its name the path's.
     pub position: PlaceSummary,
-    /// The prose of the viewer's place, from its place page.
+    /// The prose of the viewer's place, from its place file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -28,13 +30,9 @@ pub struct ActorView {
     pub items: Vec<ItemStack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items_carried: Vec<ItemStack>,
-    /// Which of `items_carried` the viewer wields.
-    #[serde(
-        rename = "wielded_item",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub wielded_item_id: Option<String>,
+    /// Which of `items_carried` the viewer has equipped: equipment slot to item id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub equipment: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meters: Vec<MeterView>,
     /// The world's meters this viewer may see, at their current values.

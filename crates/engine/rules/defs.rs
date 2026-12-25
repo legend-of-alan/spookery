@@ -54,18 +54,20 @@ impl PackDefs {
         let control_types = (reader.query::<&component::ControlType>().iter())
             .filter_map(|(id, control_type)| Some((id.to_string(), control_type.get()?.into())))
             .collect();
-        let truncate = |body: &str| body.chars().take(800).collect();
+        let truncate = |prose: &str| prose.chars().take(800).collect();
         let places = (reader.entity_ids().iter())
             .filter_map(|id| match id {
                 entity::Id::Place(id) => {
-                    Some((id.to_string(), truncate(&self.places.get(id)?.body)))
+                    Some((id.to_string(), truncate(&self.places.get(id)?.description)))
                 }
                 _ => None,
             })
             .collect();
         let cast = (reader.entity_ids().iter())
             .filter_map(|id| match id {
-                entity::Id::Actor(id) => Some((id.to_string(), truncate(&self.cast.get(id)?.body))),
+                entity::Id::Actor(id) => {
+                    Some((id.to_string(), truncate(&self.cast.get(id)?.examine_text)))
+                }
                 _ => None,
             })
             .collect();
@@ -101,7 +103,7 @@ mod tests {
     #[test]
     fn menu_rows_keep_verbs_and_habits_and_control_types() {
         let (mut defs, save) = testing::load_docks();
-        defs.cast.get_mut("mira").unwrap().body = "CAST-BODY-SENTINEL".to_string();
+        defs.cast.get_mut("mira").unwrap().examine_text = "CAST-EXAMINE-SENTINEL".to_string();
         let summary = defs.build_summary(&ecs::World::new(save));
         assert!(summary.menu.iter().all(|row| row.kind != "system"));
         assert!(summary
@@ -121,10 +123,10 @@ mod tests {
             Some(&spookery_protocol::ControlType::Pc)
         );
         let rendered = format!("{:?}{:?}", summary.menu, summary.control_types);
-        assert!(!rendered.contains("CAST-BODY-SENTINEL"));
+        assert!(!rendered.contains("CAST-EXAMINE-SENTINEL"));
         assert_eq!(
             summary.cast.get("mira").map(String::as_str),
-            Some("CAST-BODY-SENTINEL")
+            Some("CAST-EXAMINE-SENTINEL")
         );
     }
 }

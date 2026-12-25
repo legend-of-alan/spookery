@@ -1,0 +1,15 @@
+schema: cast
+id: rowan
+control_type: pc
+place: docks_shop
+name: Rowan
+examine_text: |
+  Rowan keeps the shop and walks the street.
+idle:
+  eligible: false
+meters:
+  - id: assassination_debt
+    base: 2
+    min: 0
+    base_cap: 6
+    max: 6

@@ -12,8 +12,8 @@ use crate::{
     HostStatus, Outcome, PackSummary, PlaceSummary, PlaceView, Refusal, Speaker, WorldView,
 };
 
-/// The wire version the hello announces.
-pub const VERSION: u32 = 18;
+/// The wire version the login announces.
+pub const VERSION: u32 = 19;
 
 /// The reconnect window: how long the host holds a claim after its connection drops, so the
 /// player or the GM can come back with its token.
@@ -21,7 +21,7 @@ pub const RECONNECT_WINDOW: Duration = Duration::from_secs(5 * 60);
 
 /// One message on a connection's stream. `id` is chosen by the client and comes back as
 /// `reply_to` on the reply. `seq` is set by the host from its one counter, on
-/// everything it sends but the hello. The payload is nested, so its fields never clash with
+/// everything it sends but the login. The payload is nested, so its fields never clash with
 /// these.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -72,9 +72,9 @@ pub enum HostPayload {
     /// The first message on a connection, and the only one with no `seq`. On a player connection,
     /// `open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`
     /// each one's name by id. On a GM connection that took the free GM claim, `token` takes
-    /// that claim back after a dropped connection. A GM connection's hello also carries `pack`,
+    /// that claim back after a dropped connection. A GM connection's login also carries `pack`,
     /// the menu, each cast entry's control type, the place and cast prose, and `gm_brief`.
-    Hello {
+    Login {
         version: u32,
         commands: Vec<String>,
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -88,6 +88,8 @@ pub enum HostPayload {
         /// On a GM connection only, and left out on a player connection.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pack: Option<PackSummary>,
+        /// The pack's assets.
+        asset_bundle: AssetBundle,
     },
     /// The reply to `claim`. `token` takes this PC back after a dropped connection.
     /// `round_index` and `world_time` are the world's round and tick. A new claim carries
@@ -163,6 +165,23 @@ pub enum HostPayload {
     },
 }
 
+/// The longest asset bundle a host serves and a client downloads, 256 MiB.
+pub const ASSET_BUNDLE_CAP_BYTES: u64 = 256 << 20;
+
+/// Part of a `login`, sent from the host to a client: where to get the pack's assets as one file, a
+/// GET on the game port. The same assets always have the same `hash`, so a client that has the
+/// file under it needs no download.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AssetBundle {
+    /// The BLAKE2s-256 of the file, as 64 lowercase hex digits.
+    pub hash: String,
+    /// The path to GET on the game port, `/assets/<hash>`.
+    pub url: String,
+    /// How long the file is.
+    pub bytes: u64,
+}
+
 /// One line of speech. The GM's copy lists its `recipient_ids`; a player's copy does not.
 /// `from_name` is the speaking actor's name, left out when the GM speaks as itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,7 +219,7 @@ impl Command {
     }
 }
 
-/// Every built-in command, in hello order.
+/// Every built-in command, in login order.
 pub const COMMANDS: &[Command] = &[
     Command::new("claim", Role::Pc),
     Command::new("release", Role::Pc),
@@ -358,12 +377,12 @@ mod tests {
     }
 
     #[test]
-    fn a_hello_has_no_seq() {
-        let hello = HostMessage {
+    fn a_login_has_no_seq() {
+        let login = HostMessage {
             id: None,
             seq: None,
             reply_to: None,
-            payload: HostPayload::Hello {
+            payload: HostPayload::Login {
                 version: VERSION,
                 commands: vec!["claim".into()],
                 token: String::new(),
@@ -371,15 +390,20 @@ mod tests {
                 taken: vec!["wren".into()],
                 pc_names: BTreeMap::new(),
                 pack: None,
+                asset_bundle: AssetBundle {
+                    hash: "ab12".into(),
+                    url: "/assets/ab12".into(),
+                    bytes: 9,
+                },
             },
         };
         assert_eq!(
-            hello.to_text(),
-            r#"{"payload":{"kind":"hello","version":18,"commands":["claim"],"open":["rowan"],"taken":["wren"]}}"#
+            login.to_text(),
+            r#"{"payload":{"kind":"login","version":19,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,
-            ..hello
+            ..login
         };
         assert_eq!(released.to_text(), r#"{"payload":{"kind":"released"}}"#);
     }

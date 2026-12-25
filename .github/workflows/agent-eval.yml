@@ -98,6 +98,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          lfs: true
           ref: ${{ steps.refs.outputs.a_ref }}
           path: a
           persist-credentials: false
@@ -106,6 +107,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          lfs: true
           ref: ${{ steps.refs.outputs.b_ref }}
           path: b
           persist-credentials: false

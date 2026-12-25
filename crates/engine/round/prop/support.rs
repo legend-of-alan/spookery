@@ -27,7 +27,7 @@ pub(crate) const CASES: u32 = 64;
 pub(crate) const SEED: u64 = 0x0018_0018;
 
 const VERBS: [&str; 8] = [
-    "wait", "exert", "unwield", "travel", "take", "drop", "use", "wield",
+    "wait", "exert", "unequip", "travel", "take", "drop", "use", "equip",
 ];
 
 #[derive(Clone, Debug)]
@@ -164,7 +164,7 @@ fn choose_target(
     token: usize,
 ) -> Option<Target> {
     match verb {
-        "wait" | "exert" | "unwield" => Some(Target::Empty),
+        "wait" | "exert" => Some(Target::Empty),
         "travel" => {
             let exits = list_visible_exits(session.defs(), session.world(), actor);
             if exits.is_empty() {
@@ -174,7 +174,7 @@ fn choose_target(
                 exits[token % exits.len()].path_id.as_str().into(),
             ))
         }
-        "take" | "drop" | "use" | "wield" => {
+        "take" | "drop" | "use" | "equip" | "unequip" => {
             let items = list_item_tokens(session, actor);
             if items.is_empty() {
                 return None;

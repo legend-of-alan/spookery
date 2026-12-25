@@ -8,17 +8,19 @@ use cucumber::World as _;
 #[derive(Default, cucumber::World)]
 pub struct World {
     pub pack: Option<PathBuf>,
+    /// The user cache directory a client caches assets under, when a scenario gives it one.
+    pub play_cache_dir: Option<PathBuf>,
     /// The refusals a verb or a round gave, as `actor CODE` entries or bare codes.
     pub refusals: String,
     /// The token a player's claim got back.
     pub claim_token: String,
-    /// The token the GM's hello carried.
+    /// The token the GM's login carried.
     pub gm_claim_token: String,
     /// The `seq` of the last message the GM read before its connection dropped.
     pub gm_last_seq: u64,
     /// The text of each line said while a connection was gone, oldest first.
     pub missed_texts: Vec<String>,
-    /// The raw wire text a player connection or a GM command got last: a reply, a hello, or
+    /// The raw wire text a player connection or a GM command got last: a reply, a login, or
     /// the messages a wait read.
     pub last_reply: String,
     /// Whether the AI GM dialed the address it was given.
@@ -209,6 +211,10 @@ fn tear_down(world: &mut World) {
     for mut child in world.children.drain(..) {
         let _ = child.kill();
         let _ = child.wait();
+    }
+    drop(world.play.take());
+    if let Some(cache_dir) = world.play_cache_dir.take() {
+        let _ = std::fs::remove_dir_all(cache_dir);
     }
     if let Some(pack) = world.pack.take() {
         let _ = std::fs::remove_dir_all(pack);

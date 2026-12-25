@@ -1,0 +1,29 @@
+schema: assets
+actors:
+  rowan:
+    portrait: actors/rowan_portrait.png
+    sprite_sheet:
+      file: actors/rowan.png
+      directions: 5
+      animations:
+        idle: { frame_count: 1, fps: 1 }
+        walk: { frame_count: 1, fps: 1 }
+        attack: { frame_count: 1, fps: 1 }
+        hit: { frame_count: 1, fps: 1 }
+        ko: { frame_count: 1, fps: 1 }
+  aldric: { sprite_sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frame_count: 1, fps: 1 }, walk: { frame_count: 1, fps: 1 }, attack: { frame_count: 1, fps: 1 }, hit: { frame_count: 1, fps: 1 }, ko: { frame_count: 1, fps: 1 } } } }
+  bram: { sprite_sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frame_count: 1, fps: 1 }, walk: { frame_count: 1, fps: 1 }, attack: { frame_count: 1, fps: 1 }, hit: { frame_count: 1, fps: 1 }, ko: { frame_count: 1, fps: 1 } } } }
+  briar: { sprite_sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frame_count: 1, fps: 1 }, walk: { frame_count: 1, fps: 1 }, attack: { frame_count: 1, fps: 1 }, hit: { frame_count: 1, fps: 1 }, ko: { frame_count: 1, fps: 1 } } } }
+  mira: { sprite_sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frame_count: 1, fps: 1 }, walk: { frame_count: 1, fps: 1 }, attack: { frame_count: 1, fps: 1 }, hit: { frame_count: 1, fps: 1 }, ko: { frame_count: 1, fps: 1 } } } }
+  harbormouse: { sprite_sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frame_count: 1, fps: 1 }, walk: { frame_count: 1, fps: 1 }, attack: { frame_count: 1, fps: 1 }, hit: { frame_count: 1, fps: 1 }, ko: { frame_count: 1, fps: 1 } } } }
+  wren: { sprite_sheet: { file: actors/placeholder.png, directions: 5, animations: { idle: { frame_count: 1, fps: 1 }, walk: { frame_count: 1, fps: 1 }, attack: { frame_count: 1, fps: 1 }, hit: { frame_count: 1, fps: 1 }, ko: { frame_count: 1, fps: 1 } } } }
+equipment:
+  latch:
+    file: equipment/latch.png
+    directions: 5
+    animations:
+      idle: { frame_count: 1, fps: 1 }
+      walk: { frame_count: 1, fps: 1 }
+      attack: { frame_count: 1, fps: 1 }
+      hit: { frame_count: 1, fps: 1 }
+      ko: { frame_count: 1, fps: 1 }

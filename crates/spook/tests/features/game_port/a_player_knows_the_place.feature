@@ -49,7 +49,7 @@ Feature: A player knows where they are and what they can do
     And world_time is 1080
 
   Scenario: A view shows what lies here, what the player carries and each meter by its name, and skips the empty sections
-    Given a docks copy where rowan carries two tonics and wields the latch, the world shows dawn and the street's exits are hidden
+    Given a docks copy where rowan carries two tonics and has the latch equipped, the world shows dawn and the street's exits are hidden
     When play joins the session on a free loopback address
     Then play shows each of these blocks:
       """
@@ -57,7 +57,7 @@ Feature: A player knows where they are and what they can do
       Lamp oil: 4
 
       You carry:
-      Iron latch: 1 (in hand)
+      Iron latch: 1 (equipped)
       Bitter tonic: 2
 
       Meters:

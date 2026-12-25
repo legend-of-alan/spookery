@@ -29,6 +29,8 @@ While `spook run` serves a pack, `round` and `migrate` on that pack exit 1 with 
 
 At a terminal, `spook play` opens a game window: the transcript on the left, the place and the places past its exits on the right, a tab box with your meters (F2), what you carry (F3) and your notes (F4), and the line you type at the bottom. Pressing the open tab's key again hides the box. From 120 columns the place and the tab box stand side by side. F1 shows the commands you can use, and Esc closes them. Tab completes a command, Up and Down walk what you typed, PgUp and PgDn scroll the transcript, and typing quit or Ctrl+C releases your character. Piped, or with `--plain`, it prints plain lines instead, which suits screen readers. It prints the room when you arrive somewhere, when what keeps you busy changes, and when you ask with `look`, not after every round. `--raw` prints each protocol message as one JSON line.
 
+`spook play` caches the pack's assets as one file under `spookery/assets` in your user cache directory (`%LOCALAPPDATA%` on Windows, `$XDG_CACHE_HOME` or `~/.cache` elsewhere), so the next session with the same assets downloads nothing. The terminal draws none of them, and you can delete the directory at any time.
+
 If you join as a character another player already claimed, `spook play` exits 1 with `That character is already taken. [PC_TAKEN]`. A fourth player gets `The session is full. [SESSION_FULL]`.
 
 `spook` builds with both the `host` and `client` features by default. To build just one, pass `--no-default-features --features host` or `--no-default-features --features client`.
@@ -91,7 +93,7 @@ If a verb leaves every claimed PC busy, the clock runs on until they arrive.
 
 `spook ai-gm` has a model be the GM. It doesn't start the host, so run `spook run` first.
 
-It connects to `/gm` on the game port and claims the GM role, so `--addr` says which host it joins. When its connection drops, it connects again and takes the GM role back with the token from its hello, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and `spook run` prints it as `game`: pass that to `--addr`.
+It connects to `/gm` on the game port and claims the GM role, so `--addr` says which host it joins. When its connection drops, it connects again and takes the GM role back with the token from its login, as long as it comes back within five minutes. For those five minutes no other GM can take the role. If you started the host with `--addr 127.0.0.1:0`, the OS picks the port and `spook run` prints it as `game`: pass that to `--addr`.
 
 It posts to `{SPOOK_GM_URL}/chat/completions` with four tools. Three are the GM's commands: `perceive`, `say` and `queue`, with the parameters `crates/protocol/schema/client.json` gives them. The fourth, `end_turn`, commits the queued verbs as one round: the AI GM sends `commit` for it.
 
@@ -142,11 +144,11 @@ Each call is one chat-completions POST. The body has the model name, `"stream": 
 
 The conversation starts with a system message that says how to be the GM, explains each key of the prompt and ends with the pack's `gm_brief` when it has one, then one user message, a bounded JSON prompt. The prompt holds the last 16 lines of speech and of text rules showed players that this process has handled, each with who heard it, the new player lines, the menu, the queued verbs and what each is aimed at, what started the turn (`cause`), every actor and where it is (`actors`), who the round waits for (`waiting_on`), the world time in ticks (`world_time`), and the last 8 commits this process has read (`recent_commits`). Then come the model's tool calls and the result of each, which its tool description explains: the actors, places and world it perceived, the speech, the queue replies and refusals, and after `end_turn` the rolls, their dice lines and the text rules showed players. The prompt and results keep only the fields the GM uses, so they drop intent ids, revision counters, the journal path and the changed keys that only count acts. The conversation lasts one turn. The next turn starts again from a new prompt.
 
-The views are trimmed on purpose. Each holds the exits, the items lying in the place, what the viewer carries and wields, and what keeps it busy. A player's view is only a census of the place: it drops notes. An NPC's view keeps its notes.
+The views are trimmed on purpose. Each holds the exits, the items lying in the place, what the viewer carries and has equipped, and what keeps it busy. A player's view is only a census of the place: it drops notes. An NPC's view keeps its notes.
 
-A view does include the Markdown body of its place and of the viewer and each cast member it sees. Each body is cut at 800 characters.
+A view does include the `description` of its place and the `examine_text` of the viewer and each cast member it sees. Each is cut at 800 characters.
 
-The model can also perceive one place or the whole world, whatever any actor there can see. A place holds every exit and whether it is locked, the actors there, the items lying there, the meters the pack doesn't hide, the same Markdown bodies, and the place's `gm_notes` when the pack gives it some. The world holds the meters the pack doesn't hide and every place's name and exits, with no actors, bodies or items.
+The model can also perceive one place or the whole world, whatever any actor there can see. A place holds every exit and whether it is locked, the actors there, the items lying there, the meters the pack doesn't hide, the same prose, and the place's `gm_notes` when the pack gives it some. The world holds the meters the pack doesn't hide and every place's name and exits, with no actors, prose or items.
 
 `spook ai-gm` never sends `save.yaml` or the tape file. Those stay on disk in the pack. A new `spook ai-gm` process starts fresh and remembers nothing from the last one.
 

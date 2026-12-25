@@ -3,7 +3,7 @@ use std::path::Path;
 
 use cucumber::{given, then, when};
 use spookery::protocol::{self, ChangeView};
-use spookery_engine::testing::replay_world;
+use spookery_engine::testing::{add_actor, replay_world};
 use spookery_engine::{self as engine, ecs, entity, Presence, RecipientText, Save};
 use spookery_engine::{component, emit_save, parse_save};
 
@@ -247,12 +247,12 @@ fn nell_enters_the_bog(world: &mut World) {
         "  - path: docks_street -> bog\n",
     );
     fs::write(
-        pack.join("world/places/bog.md"),
+        pack.join("world/places/bog.yaml"),
         "\
----
 schema: place
 id: bog
 name: Bog
+scene: placeholder.glb
 rules:
   - id: sink
     when:
@@ -272,8 +272,7 @@ rules:
           of: self
           id: vigor
           add: -1
----
-The ground gives.
+description: The ground gives.
 ",
     )
     .unwrap();
@@ -371,8 +370,8 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
         "  - path: docks_street -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
     );
     fs::write(
-        pack.join("world/places/cellar.md"),
-        "---\nschema: place\nid: cellar\nname: Cellar\n---\nUnder the street.\n",
+        pack.join("world/places/cellar.yaml"),
+        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the street.\n",
     )
     .unwrap();
     add_verb(
@@ -586,7 +585,7 @@ fn rowan_takes_an_item_beside_nell(world: &mut World) {
 fn mira_has_a_place_meter_habit(world: &mut World, meter: String) {
     let pack = copy_pack("docks", "habit-meter");
     replace_in_file(
-        &pack.join("cast/mira.md"),
+        &pack.join("cast/mira.yaml"),
         "rules:\n  - id: leave_door_note\n",
         &format!("rules:\n  - id: mark_restock\n    when: habit\n    do:\n      - meter:\n          of: here\n          id: {meter}\n          add: 1\n  - id: leave_door_note\n"),
     );
@@ -741,8 +740,8 @@ pub(crate) fn set_present(presence: &mut Presence, ids: &[&str]) {
 }
 
 fn add_bell_show(pack: &Path) {
-    support::insert_before_fence(
-        &pack.join("world/places/docks_shop.md"),
+    support::append(
+        &pack.join("world/places/docks_shop.yaml"),
         "rules:\n  - id: bell\n    when:\n      change:\n        arrive: here\n        subject: pc\n    do:\n      - flag:\n          of: self\n          id: heard_bell\n          value: true\n      - show:\n          to: here\n          text: The bell rings.\n",
     );
 }
@@ -795,17 +794,17 @@ fn add_rooms(pack: &Path) {
 }
 
 fn add_bell(pack: &Path) {
-    support::insert_before_fence(
-        &pack.join("world/places/docks_shop.md"),
+    support::append(
+        &pack.join("world/places/docks_shop.yaml"),
         "rules:\n  - id: bell\n    when:\n      change:\n        arrive: here\n        subject: pc\n    do:\n      - flag:\n          of: self\n          id: heard_bell\n          value: true\n",
     );
 }
 
 fn write_nell(pack: &Path) {
-    fs::write(
-        pack.join("cast/pc-nell.md"),
+    add_actor(
+        pack,
+        "nell",
         "\
----
 schema: cast
 id: nell
 control_type: pc
@@ -813,11 +812,9 @@ place: docks_shop
 name: Nell
 idle:
   eligible: false
----
-Nell walks the docks.
+examine_text: Nell walks the docks.
 ",
-    )
-    .unwrap();
+    );
 }
 
 /// Make `id`, whom the pack's cast adds, present at `place_id` with the meters `from` has.

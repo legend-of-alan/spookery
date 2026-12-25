@@ -180,23 +180,26 @@ fn push_effects(
                 },
             ));
         }
-        EffectTemplate::Wield { subject, id } => {
+        EffectTemplate::Equip { subject, id } => {
             let actor_id = subject.resolve_actor_id(context)?.clone();
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
-                effect::Kind::Wield {
+                effect::Kind::Equip {
                     actor_id,
                     id: context.resolve_item_id(id)?,
                 },
             ));
         }
-        EffectTemplate::Unwield { subject } => {
+        EffectTemplate::Unequip { subject, id } => {
             let actor_id = subject.resolve_actor_id(context)?.clone();
             effects.push(Effect::new(
                 intent.actor_id.as_ref(),
                 &intent.id,
-                effect::Kind::Unwield { actor_id },
+                effect::Kind::Unequip {
+                    actor_id,
+                    id: context.resolve_item_id(id)?,
+                },
             ));
         }
         EffectTemplate::Note {

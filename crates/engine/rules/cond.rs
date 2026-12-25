@@ -62,14 +62,14 @@ fn holds(context: &Context, cond: &Cond) -> Result<bool, Reason> {
             let items = world.reader().get::<component::Item>(&entity_id);
             Ok(i64::from(items.get(&item_id).copied().unwrap_or(0)) >= eval::eval(context, count)?)
         }
-        Cond::Wielding { subject, id } => {
+        Cond::Equipped { subject, id } => {
             let entity_id = entity::Id::Actor(subject.resolve_actor_id(context)?.clone());
             let item_id = context.resolve_item_id(id)?;
-            let wielded_item_id = world
-                .reader()
-                .get::<component::WieldedItemId>(&entity_id)
-                .get();
-            Ok(wielded_item_id.is_some_and(|id| id == item_id))
+            let equipment = world.reader().get::<component::Equipment>(&entity_id);
+            let is_equipped = equipment
+                .iter()
+                .any(|(_, equipped_id)| *equipped_id == item_id);
+            Ok(is_equipped)
         }
         Cond::Meter { of, id, op, value } => {
             let entity_id = of.resolve_entity_id(context)?;

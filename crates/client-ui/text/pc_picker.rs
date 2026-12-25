@@ -1,4 +1,4 @@
-//! The PC picker: the PCs a hello lists, as rows, and the picker as the plain surface prints it.
+//! The PC picker: the PCs a login lists, as rows, and the picker as the plain surface prints it.
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,7 @@ pub(crate) const HEADING: &str = "Choose a character";
 /// The line under the picker when every PC is held.
 pub(crate) const NONE_OPEN: &str = "None is free.";
 
-/// One PC of the PC picker: its name as the hello gives it, and its id while nobody holds it.
+/// One PC of the PC picker: its name as the login gives it, and its id while nobody holds it.
 pub(crate) struct Row {
     pub(crate) name: String,
     pub(crate) open_id: Option<String>,
@@ -24,7 +24,7 @@ impl Row {
     }
 }
 
-/// Every PC a hello lists, open and taken, sorted by label.
+/// Every PC a login lists, open and taken, sorted by label.
 pub(crate) fn build_rows(
     open: &[String],
     taken: &[String],

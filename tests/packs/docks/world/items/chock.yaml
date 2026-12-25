@@ -1,0 +1,7 @@
+schema: item
+id: chock
+name: Wheel chock
+examine_text: |
+  A wooden wedge, cut to stop a wheel.
+tags: []
+rules: []

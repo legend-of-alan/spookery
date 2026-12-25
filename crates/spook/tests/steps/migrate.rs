@@ -1,4 +1,4 @@
-use spookery_engine::testing::{read_position_text, replay_world};
+use spookery_engine::testing::{add_actor, read_position_text, remove_actor, replay_world};
 use spookery_engine::{component, entity, Modifier, Presence};
 use std::fs;
 use std::path::Path;
@@ -18,7 +18,7 @@ fn read_docks_pack_rev() -> String {
 
 #[when(expr = "a pack file gains a byte")]
 fn a_pack_file_gains_a_byte(world: &mut World) {
-    the_pack_file_gains_a_byte(world, "cast/mira.md".to_string());
+    the_pack_file_gains_a_byte(world, "cast/mira.yaml".to_string());
 }
 
 #[when(expr = "the pack file {word} gains a byte")]
@@ -26,6 +26,17 @@ fn the_pack_file_gains_a_byte(world: &mut World, file: String) {
     let pack = host::find_pack(world);
     append_newline(&pack.join(file));
     world.now_bytes = fs::read(pack.join("state/save.yaml")).unwrap();
+}
+
+/// Swaps in a scene that is one byte longer, its length in its header.
+#[when(expr = "a place's scene is swapped for another")]
+fn a_places_scene_is_swapped(world: &mut World) {
+    let scene_path = host::find_pack(world).join("world/places/docks_shop.glb");
+    let mut scene = fs::read(&scene_path).unwrap();
+    scene.push(0);
+    let scene_bytes = u32::try_from(scene.len()).unwrap();
+    scene[8..12].copy_from_slice(&scene_bytes.to_le_bytes());
+    fs::write(scene_path, scene).unwrap();
 }
 
 /// Appends one newline to the file at `file_path`.
@@ -284,10 +295,10 @@ fn the_pack_drops_a_path(world: &mut World) {
 
 #[when(expr = "the pack adds a store room with no path, a chock and a draught meter")]
 fn the_pack_adds_a_store_room(world: &mut World) {
-    let path = host::find_pack(world).join("world/places/store_room.md");
+    let path = host::find_pack(world).join("world/places/store_room.yaml");
     let meters = "meters:\n  - id: draught\n    base: 2\n    min: 0\n    base_cap: 3\n    max: 3\n";
-    let head = "---\nschema: place\nid: store_room\nitems:\n  chock: 2\nname: Store Room\n";
-    fs::write(path, format!("{head}{meters}---\nCrates.\n")).unwrap();
+    let head = "schema: place\nid: store_room\nitems:\n  chock: 2\nname: Store Room\nscene: placeholder.glb\n";
+    fs::write(path, format!("{head}{meters}description: Crates.\n")).unwrap();
 }
 
 #[when(expr = "the pack adds a porter in the shop who holds fatigue")]
@@ -295,8 +306,8 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
     let pack = host::find_pack(world);
     let body = "schema: modifiers\nmodifiers:\n  - id: fatigue\n    meter: vigor\n";
     fs::write(pack.join("rules/modifiers.yaml"), body).unwrap();
-    let porter = "---\nschema: cast\nid: porter\ncontrol_type: npc\nplace: docks_shop\nname: Porter\nidle:\n  eligible: false\n---\nThe porter slumps against a crate.\n";
-    fs::write(pack.join("cast/porter.md"), porter).unwrap();
+    let porter = "schema: cast\nid: porter\ncontrol_type: npc\nplace: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine_text: The porter slumps against a crate.\n";
+    add_actor(pack, "porter", porter);
     let defs = support::load_defs(pack);
     support::edit_save(pack, |now| {
         let until = now.world_time + 1000;
@@ -316,7 +327,7 @@ fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
 #[when(expr = "the pack drops the porter")]
 fn the_pack_drops_the_porter(world: &mut World) {
     let pack = host::find_pack(world);
-    fs::remove_file(pack.join("cast/porter.md")).unwrap();
+    remove_actor(pack, "cast/porter.yaml", "porter");
     world.pack_files_before = support::read_files(pack);
 }
 
@@ -342,7 +353,7 @@ fn harbormouse_walks_to(world: &mut World, place_id: String) {
 #[when(expr = "the pack drops the place {word} and its paths")]
 fn the_pack_drops_a_place(world: &mut World, place_id: String) {
     let pack = host::find_pack(world);
-    fs::remove_file(pack.join(format!("world/places/{place_id}.md"))).unwrap();
+    fs::remove_file(pack.join(format!("world/places/{place_id}.yaml"))).unwrap();
     let map_path = pack.join("world/map.yaml");
     let map = fs::read_to_string(&map_path).unwrap();
     let is_kept =

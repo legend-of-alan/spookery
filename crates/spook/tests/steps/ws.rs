@@ -1,4 +1,4 @@
-//! The game port's WebSocket envelope: the hello, numbered replies, and a GM session over it.
+//! The game port's WebSocket envelope: the login, numbered replies, and a GM session over it.
 
 use cucumber::{then, when};
 use serde_json::{json, Value};
@@ -14,28 +14,28 @@ async fn a_player_connects_to_the_game_port(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     host::listen(world, &pack).await;
     let connection = host::Connection::open(host::find_live_mut(world).game_port, "player").await;
-    wait::text_after(&connection.text, 0, "\"kind\":\"hello\"").await;
+    wait::text_after(&connection.text, 0, "\"kind\":\"login\"").await;
     world.last_reply = support::read_text(&connection.text);
     host::find_live_mut(world).unclaimed = Some(connection);
 }
 
-#[then(regex = r"^the hello lists the version and the commands (.+)$")]
-fn the_hello_lists_the_version_and_the_commands(world: &mut World, commands: String) {
-    let hello = parse_messages(&world.last_reply)
+#[then(regex = r"^the login lists the version and the commands (.+)$")]
+fn the_login_lists_the_version_and_the_commands(world: &mut World, commands: String) {
+    let login = parse_messages(&world.last_reply)
         .into_iter()
         .next()
-        .unwrap_or_else(|| panic!("no hello\n{}", world.last_reply));
-    let payload = &hello["payload"];
-    assert_eq!(payload["kind"], "hello", "{hello}");
-    assert_eq!(payload["version"], spookery::protocol::VERSION, "{hello}");
-    assert!(hello.get("seq").is_none(), "{hello}");
+        .unwrap_or_else(|| panic!("no login\n{}", world.last_reply));
+    let payload = &login["payload"];
+    assert_eq!(payload["kind"], "login", "{login}");
+    assert_eq!(payload["version"], spookery::protocol::VERSION, "{login}");
+    assert!(login.get("seq").is_none(), "{login}");
     let listed = payload["commands"]
         .as_array()
-        .unwrap_or_else(|| panic!("no commands\n{hello}"));
+        .unwrap_or_else(|| panic!("no commands\n{login}"));
     for command in commands.split(", ") {
         assert!(
             listed.iter().any(|known| known == command),
-            "{command}\n{hello}"
+            "{command}\n{login}"
         );
     }
 }
@@ -142,7 +142,7 @@ async fn the_gm_is_told_the_role_is_free(world: &mut World) {
     assert!(refused.contains("\"code\":\"NOT_IN_SPEC\""), "{refused}");
 }
 
-#[then(expr = "every message the GM got after the hello has a larger seq")]
+#[then(expr = "every message the GM got after the login has a larger seq")]
 fn every_gm_message_has_a_larger_seq(world: &mut World) {
     let text = host::read_gm_text(world);
     let seqs: Vec<u64> = parse_messages(&text)

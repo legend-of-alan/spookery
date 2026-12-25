@@ -104,11 +104,11 @@ Feature: A claim comes back with its token
     And a player claimed rowan and got token t1
     When the GM's connection drops
     And another GM connects on the game port
-    Then that GM's hello carries no token
+    Then that GM's login carries no token
     And that GM's status is refused with "NOT_IN_SPEC"
     And that GM's claim with another token is refused with "UNKNOWN_ID"
     When 310 seconds pass on the host's clock
     Then the host console shows "gm claim released"
     And that GM's connection is closed
     When a new GM connects on the game port
-    Then that GM's hello carries a new token
+    Then that GM's login carries a new token

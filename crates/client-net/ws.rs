@@ -27,7 +27,7 @@ const GM_REOPEN_DELAY: Duration = Duration::from_millis(500);
 #[derive(Debug)]
 pub enum Error {
     /// The connection could not be opened: the host could not be dialed, closed it before its
-    /// hello, or took longer than `CONNECTION_TIMEOUT`.
+    /// login, or took longer than `CONNECTION_TIMEOUT`.
     Open(io::Error),
     /// The host refused the connection. Display is the refusal's sentence.
     Refused(Refusal),
@@ -57,7 +57,7 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// Dial `ws://<addr>/<endpoint>` and read the hello, within `CONNECTION_TIMEOUT`. A refused
+    /// Dial `ws://<addr>/<endpoint>` and read the login, within `CONNECTION_TIMEOUT`. A refused
     /// GM claim is `Error::Refused`.
     pub async fn open(addr: SocketAddr, endpoint: &str) -> Result<(Self, HostMessage), Error> {
         let opening = async {
@@ -71,7 +71,7 @@ impl Connection {
                     payload: HostPayload::Refused(refusal),
                     ..
                 })) => Err(Error::Refused(refusal)),
-                Some(Ok(hello)) => Ok((connection, hello)),
+                Some(Ok(login)) => Ok((connection, login)),
                 Some(Err(err)) => Err(err),
                 None => Err(Error::Open(io::Error::other("NOT_IN_SPEC"))),
             }
@@ -91,7 +91,7 @@ impl Connection {
     /// connection drop, or while opening the connection times out, it opens again until
     /// `RECONNECT_WINDOW` has passed. Returns the
     /// connection and every message up to the claim's `status` reply, that reply last, all within
-    /// `CONNECTION_TIMEOUT` of the open. The hello the new connection read comes first. A refused
+    /// `CONNECTION_TIMEOUT` of the open. The login the new connection read comes first. A refused
     /// claim is `Error::Refused`.
     pub async fn claim_gm_by_token(
         addr: SocketAddr,
@@ -116,11 +116,11 @@ impl Connection {
                 opened => break opened?,
             }
         };
-        let (mut connection, hello) = connection;
+        let (mut connection, login) = connection;
         let args = serde_json::json!({ "token": claim_token, "last_seq": last_seq });
         let id = connection.send("claim", args).await?;
         let claiming = async {
-            let mut messages = vec![hello];
+            let mut messages = vec![login];
             while let Some(message) = connection.recv().await.transpose()? {
                 if message.reply_to.as_deref() != Some(id.as_str()) {
                     messages.push(message);

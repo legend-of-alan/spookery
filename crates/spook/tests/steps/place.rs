@@ -1,4 +1,4 @@
-use spookery_engine::{component, entity};
+use spookery_engine::{component, entity, EquipmentSlot};
 use std::fs;
 
 use cucumber::{given, then, when};
@@ -17,15 +17,12 @@ fn rowan_starts_in_docks_street(world: &mut World) {
     world.pack = Some(pack);
 }
 
-/// The latch is tagged a weapon so Rowan may wield it. The street's exits stay hidden behind
-/// the `street_mapped` flag, which Rowan does not carry.
+/// The street's exits stay hidden behind the `street_mapped` flag, which Rowan does not carry.
 #[given(
-    expr = "a docks copy where rowan carries two tonics and wields the latch, the world shows dawn and the street's exits are hidden"
+    expr = "a docks copy where rowan carries two tonics and has the latch equipped, the world shows dawn and the street's exits are hidden"
 )]
-fn rowan_wields_the_latch_and_the_world_shows_dawn(world: &mut World) {
+fn rowan_has_the_latch_equipped_and_the_world_shows_dawn(world: &mut World) {
     let pack = crate::support::copy_pack("docks", "view-sections");
-    let weapon = "tags:\n  - weapon\n";
-    super::pack_copy::replace_in_file(&pack.join("world/items/latch.md"), "tags: []\n", weapon);
     let dawn = "schema: meters\nmeters:\n  - id: dawn\n    min: 0\n    base_cap: 6\n    max: 6\n    base: 6\n    hidden: false\n";
     fs::write(pack.join("world/meters.yaml"), dawn).unwrap();
     let hidden = "    revealed_by: street_mapped\n";
@@ -36,8 +33,8 @@ fn rowan_wields_the_latch_and_the_world_shows_dawn(world: &mut World) {
         let mut items = now.get_mut::<component::Item>(&rowan);
         items.shift("tonic", 2, None).unwrap();
         items.shift("latch", 1, None).unwrap();
-        let mut wielded = now.get_mut::<component::WieldedItemId>(&rowan);
-        wielded.set(Some("latch")).unwrap();
+        let mut equipment = now.get_mut::<component::Equipment>(&rowan);
+        equipment.set(EquipmentSlot::Weapon, Some("latch")).unwrap();
     });
     world.pack = Some(pack);
 }
@@ -125,11 +122,10 @@ async fn i_see_the_lines(world: &mut World, first: String, second: String, third
     .await;
 }
 
-/// Writes `rules` into the frontmatter of the docks page at `page`, in place of `from`, then
-/// claims rowan.
-async fn add_rule_and_join(world: &mut World, label: &str, page: &str, from: &str, rules: &str) {
+/// Writes `rules` into the docks file at `file`, in place of `from`, then claims rowan.
+async fn add_rule_and_join(world: &mut World, label: &str, file: &str, from: &str, rules: &str) {
     let pack = crate::support::copy_pack("docks", label);
-    let path = pack.join(page);
+    let path = pack.join(file);
     let text = fs::read_to_string(&path).unwrap();
     let next = text.replacen(from, rules, 1);
     assert_ne!(text, next);
@@ -143,7 +139,7 @@ async fn add_rule_and_join(world: &mut World, label: &str, page: &str, from: &st
 async fn aldric_has_an_ask_verb(world: &mut World) {
     let from = "  eligible: false\n";
     let rules = "  eligible: false\nrules:\n  - id: ask\n    when:\n      verb: ask\n      target: actor\n    do: []\n";
-    add_rule_and_join(world, "help-cast", "cast/aldric.md", from, rules).await;
+    add_rule_and_join(world, "help-cast", "cast/aldric.yaml", from, rules).await;
 }
 
 #[given(expr = "the docks have a greet verb that takes an actor, and the CLI holds rowan")]
@@ -165,7 +161,14 @@ async fn the_docks_have_a_greet_verb(world: &mut World) {
 async fn the_shop_has_a_pray_verb(world: &mut World) {
     let from = "    max: 3\n";
     let rules = "    max: 3\nrules:\n  - id: pray\n    when:\n      verb: pray\n    if:\n      - has_item:\n          subject: self\n          id: lamp_oil\n    do: []\n";
-    add_rule_and_join(world, "help-if", "world/places/docks_shop.md", from, rules).await;
+    add_rule_and_join(
+        world,
+        "help-if",
+        "world/places/docks_shop.yaml",
+        from,
+        rules,
+    )
+    .await;
 }
 
 #[given(expr = "lamp_oil has a sniff verb, and the CLI holds rowan")]
@@ -175,7 +178,7 @@ async fn lamp_oil_has_a_sniff_verb(world: &mut World) {
     add_rule_and_join(
         world,
         "help-item",
-        "world/items/lamp_oil.md",
+        "world/items/lamp_oil.yaml",
         "rules: []\n",
         rules,
     )

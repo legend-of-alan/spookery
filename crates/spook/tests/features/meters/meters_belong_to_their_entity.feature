@@ -1,7 +1,7 @@
 Feature: Meters belong to their entity
 
   Scenario: Mira's shop day is a meter only Mira carries
-    Given cast/mira.md declares a "shop_day" meter
+    Given cast/mira.yaml declares a "shop_day" meter
     When the pack loads
     Then Mira has a shop_day meter
     And Bram and rowan do not
@@ -44,7 +44,7 @@ Feature: Meters belong to their entity
 
   Scenario: The world and an actor may each have a meter with the same name
     Given world/meters.yaml declares a "dawn" meter at 6
-    And cast/mira.md declares her own "dawn" meter at 0
+    And cast/mira.yaml declares her own "dawn" meter at 0
     And Mira has a habit that adds 1 to meter dawn of "self"
     When one round runs
     Then Mira's dawn is 1

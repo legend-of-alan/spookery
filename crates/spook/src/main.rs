@@ -266,7 +266,8 @@ async fn dispatch(cli: Cli) -> Result<(), String> {
             } else {
                 spookery::terminal::Terminal::plain(raw)
             };
-            let run_result = spookery::player::run(addr, &mut terminal).await;
+            let run_result =
+                spookery::player::run(addr, &mut terminal, find_asset_cache_dir()).await;
             drop(terminal);
             if let Ok(spookery::player::ExitReason::HostClosed) = run_result {
                 eprintln!("host closed");
@@ -517,6 +518,23 @@ fn init_telemetry(command: &Command) -> Result<(Option<PathBuf>, telemetry::Expo
         _ => (None, "warn", false),
     };
     telemetry::init(file_prefix, default_directives, writes_spans)
+}
+
+/// Where `spook play` caches the assets of the packs it plays: `spookery/assets` under the user's
+/// cache directory, or `None` when the environment names none.
+#[cfg(feature = "client")]
+fn find_asset_cache_dir() -> Option<PathBuf> {
+    let read_env_dir = |key: &str| {
+        std::env::var_os(key)
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+    };
+    let user_cache_dir = if cfg!(windows) {
+        read_env_dir("LOCALAPPDATA")
+    } else {
+        read_env_dir("XDG_CACHE_HOME").or_else(|| Some(read_env_dir("HOME")?.join(".cache")))
+    };
+    Some(user_cache_dir?.join("spookery/assets"))
 }
 
 /// Whether `spook play` opens its window: at a terminal, without `--raw` or `--plain`.
