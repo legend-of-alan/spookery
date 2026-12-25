@@ -324,7 +324,7 @@ impl Screen {
     }
 
     /// Where each part of the screen goes in `area` with the tab box as it stands.
-    fn build_areas(&self, area: Rect, view: Option<&protocol::ActorView>) -> ScreenAreas {
+    fn build_screen_areas(&self, area: Rect, view: Option<&protocol::ActorView>) -> ScreenAreas {
         ScreenAreas::new(area, self.tab_box.count_content_rows(view))
     }
 
@@ -335,7 +335,7 @@ impl Screen {
             Block::new().style(Style::new().bg(palette.color(VOID))),
             area,
         );
-        let screen_areas = self.build_areas(area, view);
+        let screen_areas = self.build_screen_areas(area, view);
         self.draw_title(frame, screen_areas.title_rect, view);
         self.draw_rule(frame, screen_areas.rule_rect);
         if self.pc_picker.is_some() {
@@ -580,7 +580,7 @@ mod tests {
         pick_rect: fn(&ScreenAreas) -> Option<Rect>,
     ) -> String {
         let buffer = draw(screen, view, 80, 24);
-        let rect = pick_rect(&screen.build_areas(buffer.area, view)).unwrap();
+        let rect = pick_rect(&screen.build_screen_areas(buffer.area, view)).unwrap();
         read_text_inside(&buffer, rect)
     }
 

@@ -90,15 +90,15 @@ pub(super) fn draw(
 /// `Docks Street → Gate Yard`: an area an exit leads to, then where its exits go from there as
 /// the map last saw them, leaving out the way back to `here_area_id`.
 fn render_nearby_area(
-    area: &protocol::AreaSummary,
+    nearby_area: &protocol::AreaSummary,
     here_area_id: &str,
     palette: Palette,
 ) -> Line<'static> {
-    let onward_area_names: Vec<&str> = (area.exits.iter())
+    let onward_area_names: Vec<&str> = (nearby_area.exits.iter())
         .filter(|exit| exit.area_id != here_area_id)
         .map(|exit| exit.area_name.as_str())
         .collect();
-    let mut spans = vec![palette.span(area.name.clone(), GOLD)];
+    let mut spans = vec![palette.span(nearby_area.name.clone(), GOLD)];
     if !onward_area_names.is_empty() {
         let onward = format!(" → {}", onward_area_names.join(", "));
         spans.push(palette.span(onward, PARCHMENT));
