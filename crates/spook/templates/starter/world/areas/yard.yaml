@@ -1,6 +1,6 @@
-schema: place
+schema: area
 id: yard
 name: Yard
-scene: yard.glb
+mesh: yard.glb
 description: |
   The yard sits between the road and the lane. The yard is quiet.

@@ -32,7 +32,7 @@ Feature: A round refusal names the gap
     Then Harbormouse's refused message for "NOT_IN_SPEC" has no missing field
     And the GM sees no roll
 
-  Scenario: A strike the GM sends across places is refused at once
+  Scenario: A strike the GM sends across areas is refused at once
     Given a docks session with a GM
     When the GM sends Harbormouse's strike on bram
     Then the GM's queue is refused "NOT_IN_SPEC"

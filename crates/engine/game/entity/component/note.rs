@@ -8,7 +8,7 @@ use crate::game::change::Change;
 use crate::game::ecs;
 use crate::game::entity::component;
 use crate::game::pack_defs::entity;
-use crate::game::pack_defs::entity::{ActorId, PlaceId};
+use crate::game::pack_defs::entity::{ActorId, AreaId};
 use crate::Reason;
 use spookery_protocol::ChangeValue;
 
@@ -18,17 +18,17 @@ use spookery_protocol::ChangeValue;
 pub struct Note {
     #[serde(rename = "to")]
     pub to_ids: BTreeSet<ActorId>,
-    #[serde(rename = "place", default, skip_serializing_if = "Option::is_none")]
-    pub place_id: Option<PlaceId>,
+    #[serde(rename = "area", default, skip_serializing_if = "Option::is_none")]
+    pub area_id: Option<AreaId>,
     pub text: String,
 }
 
 impl Note {
     /// Whether the reader reads this note: it is left to them, or it lies where they stand.
-    pub(crate) fn is_read_by(&self, reader_id: &ActorId, reader_place_id: Option<&str>) -> bool {
-        let note_place_id = self.place_id.as_ref().map(PlaceId::as_str);
+    pub(crate) fn is_read_by(&self, reader_id: &ActorId, reader_area_id: Option<&str>) -> bool {
+        let note_area_id = self.area_id.as_ref().map(AreaId::as_str);
         self.to_ids.contains(reader_id)
-            || (note_place_id.is_some() && note_place_id == reader_place_id)
+            || (note_area_id.is_some() && note_area_id == reader_area_id)
     }
 }
 

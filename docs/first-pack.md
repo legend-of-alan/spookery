@@ -8,11 +8,11 @@
 spook new /tmp/mypack
 ```
 
-The pack is a waystation with two places, so travel has somewhere to go.
+The pack is a waystation with two areas, so travel has somewhere to go.
 
-- `yard` and `lane` are the places. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
-- `ada` is the PC. The cast file `cast/pc-ada.yaml` has `control_type: pc` and `place: yard`, where `ada` starts, and `state/save.yaml` has `ada` spawned there. A player claims `ada` to play her.
-- `keeper` is an NPC who starts in the lane, as `place: lane` in `cast/keeper.yaml` says. One habit, `tend_the_yard`, runs while no PC is claimed and sets the flag `tended`.
+- `yard` and `lane` are the areas. `world/map.yaml` joins them with one path, `yard <-> lane`, which gives each its exit to the other.
+- `ada` is the PC. The cast file `cast/pc-ada.yaml` has `control_type: pc` and `area: yard`, where `ada` starts, and `state/save.yaml` has `ada` spawned there. A player claims `ada` to play her.
+- `keeper` is an NPC who starts in the lane, as `area: lane` in `cast/keeper.yaml` says. One habit, `tend_the_yard`, runs while no PC is claimed and sets the flag `tended`.
 - `assets/manifest.yaml` names the sprite sheet a graphics client draws each actor with. Every actor needs one, so a cast member you add gets a row there too.
 
 `rules/meters.yaml` defines the meter the attempt uses:
@@ -29,29 +29,29 @@ meters:
 
 `min` is the floor, `base_cap` is the trained cap, and `max` is as high as current can go. `base` is the base a spawned actor's row starts at. Current is base plus offset, and it is not a field in the save.
 
-`rules/verbs.yaml` has `wait`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `travel` follows an exit of the current place: `travel lane` uses the exit `lane`. `steady` rolls `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.yaml`, with `when: habit`.
+`rules/verbs.yaml` has `wait`, `travel`, and `steady`. `wait` is a yield: `do: []` and no success, partial, or miss list. `travel` follows an exit of the current area: `travel lane` uses the exit `lane`. `steady` rolls `2d6 + self.nerve`: two six-sided dice plus the nerve meter of the actor who steadies. `tend_the_yard` is a habit rule on `cast/keeper.yaml`, with `when: habit`.
 
 The starter has no `world/world.yaml`, so its game time runs at the defaults and the host still wakes with no PC claimed. [`world/world.yaml`](pack-reference.md) sets how game time runs and names the pack's cycles.
 
 `state/save.yaml` is the save. `state_rev` starts at 0. `pack_rev` is the hash of `pack.yaml` and the `.yaml` files in `world/`, `cast/`, `rules/` and `story/`. `spook new` computes it. Leave that line for `spook migrate` when the pack files change. `entity_ids` lists everything that exists. Before the first round, migrate builds the save again from the pack files, so change those and not the save.
 
-## Add a place
+## Add an area
 
-A place is a file under `world/places/`. `description` is what everyone in the place reads. `name` is the name they see. Without one they see the id. `scene` is the file beside it that a graphics client draws the place with.
+An area is a file under `world/areas/`. `description` is what everyone in the area reads. `name` is the name they see. Without one they see the id. `mesh` is the file beside it that a graphics client draws the area with.
 
-```yaml path=world/places/porch.yaml mode=create
-schema: place
+```yaml path=world/areas/porch.yaml mode=create
+schema: area
 id: porch
 name: Porch
-scene: porch.glb
+mesh: porch.glb
 description: |
   The porch faces the yard. The porch is dry.
 ```
 
-Every place needs a scene, and `spook new` wrote a placeholder for each of its own. Copy one until you have art:
+Every area needs a mesh, and `spook new` wrote a placeholder for each of its own. Copy one until you have art:
 
 ```sh
-cp /tmp/mypack/world/places/yard.glb /tmp/mypack/world/places/porch.glb
+cp /tmp/mypack/world/areas/yard.glb /tmp/mypack/world/areas/porch.glb
 ```
 
 The porch needs a path to the yard, or `spook check` warns that the porch cannot be reached. One two-way line in `world/map.yaml` gives the yard an exit to the porch and the porch an exit back to the yard.
@@ -60,7 +60,7 @@ The porch needs a path to the yard, or `spook check` warns that the porch cannot
   - path: yard <-> porch
 ```
 
-`travel porch` follows the exit `porch`. A place with no path from any PC's `place` is a warning from `spook check`.
+`travel porch` follows the exit `porch`. An area with no path from any PC's `area` is a warning from `spook check`.
 
 ## Add a player verb
 
@@ -113,7 +113,7 @@ A habit is a rule on the cast file with `when: habit`. The cast file keeps a `# 
           id: note_lamp
           to:
             - ada
-          place: yard
+          area: yard
           text: The lamp is lit.
 ```
 

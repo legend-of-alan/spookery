@@ -12,7 +12,7 @@ Product principles, repo layout, and the edges between crates.
 
 ## How this differs
 
-The model does not keep the world. It can talk, and it can ask the engine to commit a round. Dice, items, and places change only inside that commit. The journal records the round. Replay repeats the recorded rolls. `spook verify` checks the journal. A player reads a note only when it is left to that character or lies where they stand, and never sees a flag.
+The model does not keep the world. It can talk, and it can ask the engine to commit a round. Dice, items, and areas change only inside that commit. The journal records the round. Replay repeats the recorded rolls. `spook verify` checks the journal. A player reads a note only when it is left to that character or lies where they stand, and never sees a flag.
 
 Inspired by Bevy's data-oriented ECS, modular crates and fast builds, Old School RuneScape's tick runtime and Baldur's Gate 3's small-party play.
 

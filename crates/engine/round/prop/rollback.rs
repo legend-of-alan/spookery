@@ -5,7 +5,7 @@
 //!
 //!   Scenario: Random writes to every store under nested savepoints roll back to each savepoint's save
 //!     Given the docks pack, with Mira holding one brass key, a flag Mira can carry, two flags and a meter the street can carry, a story with a meter and a flag, a world meter, and a fatigue on vigor
-//!     When random effects on every store, the actor's place, equipment, visited places and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
+//!     When random effects on every store, the actor's area, equipment, visited areas and action state included, land under savepoints opened and rolled back at random, Mira's memory of the shop's exits written over among them, and the world time moves as a round moves it
 //!     Then each rollback leaves the save, its world time included, as it was when its savepoint was taken
 //!     And each take reports every meter whose value moved since the last take
 //!     And rolling back to the first savepoint leaves no change to report
@@ -66,7 +66,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     let path = pack.0.join("state/save.yaml");
     let text = std::fs::read_to_string(&path).expect("the docks save");
     assert!(
-        !text.contains("\n  \"place:docks_street\":"),
+        !text.contains("\n  \"area:docks_street\":"),
         "the street holds something"
     );
     let mouse_items = "\nitems:\n  harbormouse:\n    tonic: 1\n";
@@ -93,7 +93,7 @@ fn nested_rollbacks_put_the_save_back_exactly() {
     };
     defs.modifiers.insert("fatigue".to_string(), fatigue);
     let carried = [
-        (entity::Id::Place("docks_street".into()), "glow"),
+        (entity::Id::Area("docks_street".into()), "glow"),
         (entity::Id::Story("tale".into()), "tension"),
         (entity::Id::World, "tide"),
     ];
@@ -293,9 +293,9 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
                 .get::<Position>(&entity::Id::Actor(mira.clone())))
             .get()
             .cloned()
-            .unwrap_or_else(|| Position::Place("".into())),
+            .unwrap_or_else(|| Position::Area("".into())),
             actor_id: mira,
-            to: Position::Place((*to).into()),
+            to: Position::Area((*to).into()),
             arrived_at: None,
         },
         Step::Equip(id) => effect::Kind::Equip {
@@ -309,7 +309,7 @@ fn build_effect(world: &ecs::World<Save>, step: &Step, index: usize) -> Effect {
         Step::Note => effect::Kind::Note {
             note_id: format!("note_rollback_{index}"),
             to_ids: vec!["rowan".into()],
-            place_id: Some("docks_shop".into()),
+            area_id: Some("docks_shop".into()),
             text: "A test note.".to_string(),
         },
         Step::Savepoint
@@ -345,19 +345,19 @@ fn pick_step() -> impl Strategy<Value = Step> {
     let entity_id = select(vec![
         entity::Id::Actor("mira".into()),
         entity::Id::Actor("bram".into()),
-        entity::Id::Place("docks_shop".into()),
+        entity::Id::Area("docks_shop".into()),
     ]);
     let meters = vec![
         (entity::Id::Actor("mira".into()), "vigor"),
         (entity::Id::Actor("bram".into()), "vigor"),
-        (entity::Id::Place("docks_street".into()), "glow"),
+        (entity::Id::Area("docks_street".into()), "glow"),
         (entity::Id::Story("tale".into()), "tension"),
         (entity::Id::World, "tide"),
     ];
     let flags = vec![
         (entity::Id::Actor("mira".into()), "wary"),
-        (entity::Id::Place("docks_street".into()), "lit"),
-        (entity::Id::Place("docks_street".into()), "busy"),
+        (entity::Id::Area("docks_street".into()), "lit"),
+        (entity::Id::Area("docks_street".into()), "busy"),
         (entity::Id::Story("tale".into()), "told"),
         (entity::Id::World, "rung"),
         (entity::Id::Path("docks_shop.stairs".into()), "open"),

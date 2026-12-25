@@ -55,11 +55,11 @@ impl Rule {
 }
 
 impl Scope {
-    /// Whether the place, cast member or story the rule is on exists.
+    /// Whether the area, cast member or story the rule is on exists.
     pub(crate) fn exists(&self, reader: ecs::Reader<'_, Save>) -> bool {
         let entity_id = match self {
             Scope::Verb | Scope::Item(_) => return true,
-            Scope::Place(id) => entity::Id::Place(id.as_str().into()),
+            Scope::Area(id) => entity::Id::Area(id.as_str().into()),
             Scope::Cast(id) => entity::Id::Actor(id.as_str().into()),
             Scope::Story(id) => entity::Id::Story(id.as_str().into()),
         };
@@ -69,7 +69,7 @@ impl Scope {
     pub(crate) fn rank(&self) -> u8 {
         match self {
             Scope::Verb => 0,
-            Scope::Place(_) => 1,
+            Scope::Area(_) => 1,
             Scope::Item(_) => 2,
             Scope::Cast(_) => 3,
             Scope::Story(_) => 4,
@@ -79,7 +79,7 @@ impl Scope {
     pub(crate) fn build_id(&self, local_id: &str) -> String {
         match self {
             Scope::Verb => format!("verb:{local_id}"),
-            Scope::Place(id) => format!("place:{id}/{local_id}"),
+            Scope::Area(id) => format!("area:{id}/{local_id}"),
             Scope::Item(id) => format!("item:{id}/{local_id}"),
             Scope::Cast(id) => format!("cast:{id}/{local_id}"),
             Scope::Story(id) => format!("story:{id}/{local_id}"),
@@ -102,7 +102,7 @@ impl TargetKind {
         match self {
             TargetKind::None => "none",
             TargetKind::Actor => "actor",
-            TargetKind::Place => "place",
+            TargetKind::Area => "area",
             TargetKind::Path => "path",
             TargetKind::Item => "item",
         }

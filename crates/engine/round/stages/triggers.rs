@@ -218,14 +218,14 @@ fn matches_watch(world: &ecs::World<Save>, watch: &ChangeWatch, change: &Change)
     let changed = &change.key;
     let (before, after) = (change.before.as_ref(), change.after.as_ref());
     match (watch, changed.component_id, &changed.entity_id) {
-        (ChangeWatch::Arrive { place_id, subject }, Position::ID, entity::Id::Actor(actor_id)) => {
-            before.and_then(ChangeValue::as_text) != Some(place_id.as_str())
-                && after.and_then(ChangeValue::as_text) == Some(place_id.as_str())
+        (ChangeWatch::Arrive { area_id, subject }, Position::ID, entity::Id::Actor(actor_id)) => {
+            before.and_then(ChangeValue::as_text) != Some(area_id.as_str())
+                && after.and_then(ChangeValue::as_text) == Some(area_id.as_str())
                 && matches_subject(world, subject, actor_id)
         }
-        (ChangeWatch::Leave { place_id, subject }, Position::ID, entity::Id::Actor(actor_id)) => {
-            before.and_then(ChangeValue::as_text) == Some(place_id.as_str())
-                && after.and_then(ChangeValue::as_text) != Some(place_id.as_str())
+        (ChangeWatch::Leave { area_id, subject }, Position::ID, entity::Id::Actor(actor_id)) => {
+            before.and_then(ChangeValue::as_text) == Some(area_id.as_str())
+                && after.and_then(ChangeValue::as_text) != Some(area_id.as_str())
                 && matches_subject(world, subject, actor_id)
         }
         (ChangeWatch::Meter { id, op, bound }, Meter::ID, _)

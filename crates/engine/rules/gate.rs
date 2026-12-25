@@ -79,10 +79,10 @@ pub(crate) fn read_actor_or_item_id(target: &Target) -> Option<&str> {
 }
 
 /// The rule of the actor's equipment, in slot order, then the rule of the item or
-/// cast member `target_id` names, then the place's own, then the shared verb. Only `when: verb`
+/// cast member `target_id` names, then the area's own, then the shared verb. Only `when: verb`
 /// rules are read, never a habit. A cast member's rule is reached only by naming them, and the gate
-/// takes it only while they are in sight (`can_name`). A place's rule is picked only there, so its
-/// `here` is that place.
+/// takes it only while they are in sight (`can_name`). An area's rule is picked only there, so its
+/// `here` is that area.
 pub(crate) fn find_verb_rule<'d>(
     defs: &'d PackDefs,
     world: &ecs::World<Save>,
@@ -97,11 +97,11 @@ pub(crate) fn find_verb_rule<'d>(
         .filter_map(|slot| equipment.get(slot.as_str()))
         .map(|item_id| Scope::Item(item_id.clone()));
     let target_id = target_id.filter(|id| !id.is_empty());
-    let place_id = reader.get::<component::Position>(&entity_id).place_id();
+    let area_id = reader.get::<component::Position>(&entity_id).area_id();
     let scopes = [
         target_id.map(|id| Scope::Item(id.to_string())),
         target_id.map(|id| Scope::Cast(id.to_string())),
-        place_id.map(|id| Scope::Place(id.to_string())),
+        area_id.map(|id| Scope::Area(id.to_string())),
         Some(Scope::Verb),
     ];
     (equipment_scopes.chain(scopes.into_iter().flatten()))
@@ -171,7 +171,7 @@ pub(crate) fn admit(
         }
         let shaped = match target {
             TargetKind::None => matches!(intent.target, Target::Empty),
-            TargetKind::Place => matches!(intent.target, Target::Place(_)),
+            TargetKind::Area => matches!(intent.target, Target::Area(_)),
             TargetKind::Path => matches!(intent.target, Target::Path(_)),
             TargetKind::Actor => matches!(intent.target, Target::Actor(_)),
             TargetKind::Item => matches!(intent.target, Target::Item(_)),
@@ -239,7 +239,7 @@ pub(crate) struct NamedId {
     pub(crate) id: String,
     /// The name the player reads for it.
     pub(crate) name: String,
-    /// The other words it answers to when typed: where an exit goes, by place id and name.
+    /// The other words it answers to when typed: where an exit goes, by area id and name.
     pub(crate) aliases: Vec<String>,
 }
 
@@ -254,7 +254,7 @@ impl NamedId {
     }
 }
 
-/// Everything a player may name: the items their actor holds, then the place, other actors,
+/// Everything a player may name: the items their actor holds, then the area, other actors,
 /// items and exits `look` shows them, each with the name that view gives it. A player never
 /// names its own actor.
 pub(crate) fn list_ids(
@@ -268,15 +268,15 @@ pub(crate) fn list_ids(
     };
     let name_item = |item: ItemStack| NamedId::new(&item.id, item.name);
     let mut ids: Vec<NamedId> = view.items_carried.into_iter().map(name_item).collect();
-    ids.push(NamedId::new(&view.place.place_id, view.place.name));
+    ids.push(NamedId::new(&view.area.area_id, view.area.name));
     let actors = view.visible_actor_ids.iter().zip(view.actor_names);
     let others = actors.filter(|(id, _)| *id != actor_id);
     ids.extend(others.map(|(id, name)| NamedId::new(id.as_str(), name)));
     ids.extend(view.items.into_iter().map(name_item));
-    ids.extend(view.place.exits.into_iter().map(|exit| NamedId {
+    ids.extend(view.area.exits.into_iter().map(|exit| NamedId {
         id: exit.path_id,
         name: exit.name,
-        aliases: vec![exit.place_id, exit.place_name],
+        aliases: vec![exit.area_id, exit.area_name],
     }));
     ids
 }

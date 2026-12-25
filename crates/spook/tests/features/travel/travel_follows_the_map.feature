@@ -6,13 +6,13 @@ Feature: Travel follows the map
     Then the intent is refused with NO_EXIT and rowan stays in docks_street
 
   Scenario Outline: A locked exit is refused NO_EXIT with its text from either end and changes nothing
-    Given rowan stands in <place>, the stairs exit needs brass_key, rowan has none, and travel walks <walk>
+    Given rowan stands in <area>, the stairs exit needs brass_key, rowan has none, and travel walks <walk>
     When rowan goes via stairs
     Then the player is refused with "NO_EXIT: The stair door is locked."
     And rowan changed no state
 
     Examples:
-      | place      | walk                    |
+      | area       | walk                    |
       | docks_shop | at once                 |
       | docks_shop | inside a nested attempt |
       | mira_rooms | at once                 |
@@ -41,7 +41,7 @@ Feature: Travel follows the map
     And the GM's login lists the loft and Mira, and not the cellar, its keeper or the keeper's habit
 
   Scenario: Explicit teleport
-    Given a place rule with location to cellar, teleport true
+    Given an area rule with location to cellar, teleport true
     Then the PC reaches cellar with no exit
 
   Scenario: With no GM, a lone traveller arrives on the travel line
@@ -71,13 +71,13 @@ Feature: Travel follows the map
     Then 12 rounds run and the rest continues on the next action
     And spook verify passes
 
-  Scenario: A player map lists the places rowan visited, across sittings, and takes no round
+  Scenario: A player map lists the areas rowan visited, across sittings, and takes no round
     Given rowan visited the shop and mira_rooms in an earlier session
     When play joins the session again
     Then play's map lists the shop and mira_rooms and not the trapdoor
     And round index is 0
 
-  Scenario: After a move, the view carries the places past its exits that the map knows
+  Scenario: After a move, the view carries the areas past its exits that the map knows
     Given rowan visited the shop and mira_rooms in an earlier session
     When rowan is claimed and goes to Docks Street
     Then the Docks Street view carries the shop nearby, with its stairs, and not Gate Yard

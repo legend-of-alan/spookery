@@ -140,7 +140,7 @@ fn a_docks_session_whose_pack_defines_four_pcs(world: &mut World) {
 schema: cast
 id: lark
 control_type: pc
-place: docks_street
+area: docks_street
 name: Lark
 idle:
   eligible: false
@@ -221,7 +221,7 @@ fn a_docks_session_where_one_pc_has_a_private_note(world: &mut World) {
         );
         let note = Note {
             to_ids: ["wren".into()].into(),
-            place_id: None,
+            area_id: None,
             text: PRIVATE_NOTE_TEXT.to_string(),
         };
         (now.get_mut::<Note>(&entity::Id::World))
@@ -286,16 +286,16 @@ async fn a_docks_session_with_two_pcs_in_the_shop(world: &mut World) {
     world.pack = Some(pack);
 }
 
-#[when(expr = "the shop player speaks to the place")]
-async fn the_shop_player_speaks_to_the_place(world: &mut World) {
+#[when(expr = "the shop player speaks to the area")]
+async fn the_shop_player_speaks_to_the_area(world: &mut World) {
     let rowan = &host::find_player_client(world, "rowan").connection;
     let say = serde_json::json!({
-        "to": { "place": "docks_shop" },
+        "to": { "area": "docks_shop" },
         "text": "the blue rope is tied",
     });
     let id = rowan.send("say", say);
     rowan.wait_reply(&id).await;
-    wait::until("harbormouse to hear the speech in the place", async || {
+    wait::until("harbormouse to hear the speech in the area", async || {
         let heard = host::read_actor_text(world, "harbormouse");
         if heard.contains("the blue rope is tied") {
             Ok(())
@@ -345,7 +345,7 @@ rules:
           value: 0
     do:
       - item:
-          of: place:docks_street
+          of: area:docks_street
           id: lamp_oil
           add: 1
 ";
@@ -402,7 +402,7 @@ async fn a_round_commits(world: &mut World) {
 fn read_street_oil(world: &World) -> u32 {
     let now = replay_world(host::find_pack(world));
     now.reader()
-        .get::<component::Item>(&entity::Id::Place("docks_street".into()))
+        .get::<component::Item>(&entity::Id::Area("docks_street".into()))
         .get(HUMMED_OIL)
         .copied()
         .unwrap_or(0)
@@ -554,7 +554,7 @@ fn answer_claim_then_stay_silent(socket: &mut tungstenite::WebSocket<net::TcpStr
         match socket.read() {
             Ok(Message::Text(_)) if !claim_answered => {
                 claim_answered = true;
-                let view = r#"{"payload":{"kind":"actor_view","viewer":"rowan","position":{"place":"docks_shop","name":"Docks Shop"},"visible_actors":[],"notes":[],"items":[],"habits":[]}}"#;
+                let view = r#"{"payload":{"kind":"actor_view","viewer":"rowan","position":{"area":"docks_shop","name":"Docks Shop"},"visible_actors":[],"notes":[],"items":[],"habits":[]}}"#;
                 if socket.send(Message::text(view)).is_err() {
                     return;
                 }

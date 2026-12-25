@@ -1,6 +1,6 @@
-schema: place
+schema: area
 id: loft
 name: Loft
-scene: loft.glb
+mesh: loft.glb
 description: |
   A dry loft above the yard, deep in straw. A goblin hoards the rune-cut nail in the straw. A firm word can banish it.

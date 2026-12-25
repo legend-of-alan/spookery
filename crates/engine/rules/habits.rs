@@ -91,10 +91,10 @@ fn is_eligible(
     }
     let act = reader.get::<component::Act>(&entity_id);
     let act_state = act.get();
-    let Some(place_id) = reader.get::<component::Position>(&entity_id).place_id() else {
+    let Some(area_id) = reader.get::<component::Position>(&entity_id).area_id() else {
         return false;
     };
-    if act.is_busy(world.world_time) || is_player_at(world, presence, place_id.as_str()) {
+    if act.is_busy(world.world_time) || is_player_at(world, presence, area_id.as_str()) {
         return false;
     }
     if act_state.last_act_round == world.round_index {
@@ -107,9 +107,9 @@ fn is_eligible(
     }
 }
 
-/// A claimed PC is in `place_id`.
-pub(crate) fn is_player_at(world: &ecs::World<Save>, presence: &Presence, place_id: &str) -> bool {
-    world.list_actor_ids_at(place_id).iter().any(|id| {
+/// A claimed PC is in `area_id`.
+pub(crate) fn is_player_at(world: &ecs::World<Save>, presence: &Presence, area_id: &str) -> bool {
+    world.list_actor_ids_at(area_id).iter().any(|id| {
         let entity_id = entity::Id::Actor(id.clone());
         let is_pc = (world.reader().get::<component::ControlType>(&entity_id)).is_pc();
         presence.actors_present.contains(id) && is_pc

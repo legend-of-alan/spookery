@@ -36,7 +36,7 @@
       "description": "Sent from the host to a client. A client ignores a kind or a field it does not know.",
       "oneOf": [
         {
-          "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id. On a GM connection that took the free GM claim, `token` takes\nthat claim back after a dropped connection. A GM connection's login also carries `pack`,\nthe menu, each cast entry's control type, the place and cast prose, and `gm_brief`.",
+          "description": "The first message on a connection, and the only one with no `seq`. On a player connection,\n`open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`\neach one's name by id. On a GM connection that took the free GM claim, `token` takes\nthat claim back after a dropped connection. A GM connection's login also carries `pack`,\nthe menu, each cast entry's control type, the area and cast prose, and `gm_brief`.",
           "type": "object",
           "properties": {
             "version": {
@@ -318,15 +318,15 @@
           ]
         },
         {
-          "description": "The GM's reply to a `perceive` of one place.",
+          "description": "The GM's reply to a `perceive` of one area.",
           "type": "object",
           "properties": {
             "kind": {
               "type": "string",
-              "const": "place_view"
+              "const": "area_view"
             }
           },
-          "$ref": "#/$defs/PlaceView",
+          "$ref": "#/$defs/AreaView",
           "required": [
             "kind"
           ]
@@ -407,13 +407,13 @@
           ]
         },
         {
-          "description": "The reply to `map`: each place this player visited.",
+          "description": "The reply to `map`: each area this player visited.",
           "type": "object",
           "properties": {
-            "places": {
+            "areas": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/PlaceSummary"
+                "$ref": "#/$defs/AreaSummary"
               }
             },
             "kind": {
@@ -423,7 +423,7 @@
           },
           "required": [
             "kind",
-            "places"
+            "areas"
           ]
         }
       ]
@@ -439,7 +439,7 @@
           "type": "string"
         },
         "to": {
-          "description": "Who hears a say: everyone in the session, everyone in one place, or one actor. On the wire\nit is `\"session\"`, `{\"place\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
+          "description": "Who hears a say: everyone in the session, everyone in one area, or one actor. On the wire\nit is `\"session\"`, `{\"area\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
           "oneOf": [
             {
               "type": "string",
@@ -450,12 +450,12 @@
             {
               "type": "object",
               "properties": {
-                "place": {
+                "area": {
                   "type": "string"
                 }
               },
               "required": [
-                "place"
+                "area"
               ],
               "additionalProperties": false
             },
@@ -474,7 +474,7 @@
           ]
         },
         "recipients": {
-          "description": "Who actually heard it: the ids of the claimed actors that `to` reached when it was said,\nplus a claimed speaker. `to` is who the speaker addressed; this is who was there, kept\nbecause claims and places change later. Empty on a player's copy.",
+          "description": "Who actually heard it: the ids of the claimed actors that `to` reached when it was said,\nplus a claimed speaker. `to` is who the speaker addressed; this is who was there, kept\nbecause claims and areas change later. Empty on a player's copy.",
           "type": "array",
           "items": {
             "type": "string"
@@ -734,14 +734,14 @@
         "id": {
           "type": "string"
         },
-        "place": {
-          "description": "The id of the place the actor is in, or `path:<id>` while it walks that path.",
+        "area": {
+          "description": "The id of the area the actor is in, or `path:<id>` while it walks that path.",
           "type": "string"
         }
       },
       "required": [
         "id",
-        "place"
+        "area"
       ]
     },
     "PackSummary": {
@@ -760,7 +760,7 @@
             "$ref": "#/$defs/ControlType"
           }
         },
-        "places": {
+        "areas": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
@@ -780,7 +780,7 @@
       "required": [
         "menu",
         "control_types",
-        "places",
+        "areas",
         "cast"
       ]
     },
@@ -890,7 +890,7 @@
             "type": "string"
           }
         },
-        "place": {
+        "area": {
           "type": [
             "string",
             "null"
@@ -907,7 +907,7 @@
       ]
     },
     "ItemStack": {
-      "description": "Part of an `ActorView` or a `PlaceView`, sent from the host to a client.",
+      "description": "Part of an `ActorView` or an `AreaView`, sent from the host to a client.",
       "type": "object",
       "properties": {
         "id": {
@@ -929,7 +929,7 @@
       ]
     },
     "MeterView": {
-      "description": "Part of an `ActorView`, a `PlaceView` or a `WorldView`, sent from the host to a client.\n`name` is the pack's name for the meter, left out when it gives none.",
+      "description": "Part of an `ActorView`, an `AreaView` or a `WorldView`, sent from the host to a client.\n`name` is the pack's name for the meter, left out when it gives none.",
       "type": "object",
       "properties": {
         "id": {
@@ -954,7 +954,7 @@
       ]
     },
     "ExitView": {
-      "description": "Part of an `ActorView`, sent from the host to a player client. `path` is the path it walks, as\na verb's `path` target, a `path_flag` change and a walker's `path:<id>` name it. `name` is\nwhat a player reads for the exit, such as `stairs` or `Docks Street`. `place` and\n`place_name` are where it goes.",
+      "description": "Part of an `ActorView`, sent from the host to a player client. `path` is the path it walks, as\na verb's `path` target, a `path_flag` change and a walker's `path:<id>` name it. `name` is\nwhat a player reads for the exit, such as `stairs` or `Docks Street`. `area` and\n`area_name` are where it goes.",
       "type": "object",
       "properties": {
         "path": {
@@ -963,10 +963,10 @@
         "name": {
           "type": "string"
         },
-        "place": {
+        "area": {
           "type": "string"
         },
-        "place_name": {
+        "area_name": {
           "type": "string"
         },
         "ticks": {
@@ -981,8 +981,8 @@
       "required": [
         "path",
         "name",
-        "place",
-        "place_name",
+        "area",
+        "area_name",
         "ticks",
         "locked"
       ]
@@ -996,10 +996,10 @@
         },
         "position": {
           "description": "Where the viewer is, with the exits they see there. A walker's `position` is\n`path:<id>` and its name the path's.",
-          "$ref": "#/$defs/PlaceSummary"
+          "$ref": "#/$defs/AreaSummary"
         },
         "description": {
-          "description": "The prose of the viewer's place, from its place file.",
+          "description": "The prose of the viewer's area, from its area file.",
           "type": "string"
         },
         "actor_names": {
@@ -1025,7 +1025,7 @@
           }
         },
         "items": {
-          "description": "The items lying in the viewer's place.",
+          "description": "The items lying in the viewer's area.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ItemStack"
@@ -1057,10 +1057,10 @@
           }
         },
         "nearby": {
-          "description": "The places `position.exits` go to that the viewer's `map` knows, each with the exits the\nviewer saw there.",
+          "description": "The areas `position.exits` go to that the viewer's `map` knows, each with the exits the\nviewer saw there.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/PlaceSummary"
+            "$ref": "#/$defs/AreaSummary"
           }
         },
         "equipment": {
@@ -1081,7 +1081,7 @@
       ]
     },
     "ChangeView": {
-      "description": "One change of a `changes` payload, sent from the host to a player client. `component`\nnames what changed, such as `meter`, `item` or `place`. `entity` is whose it is as a\nrule's `of` names it: an actor id, `place:<id>`, `story:<id>` or `world`.\n`entity_name` is that actor's, place's or story's name. `entry` is which one of the\nentity's, such as the meter or item id, and `entry_name` the item's or meter's name, or for\n`place` the name of the place moved to. `before` and `after` are left out when there was none.",
+      "description": "One change of a `changes` payload, sent from the host to a player client. `component`\nnames what changed, such as `meter`, `item` or `area`. `entity` is whose it is as a\nrule's `of` names it: an actor id, `area:<id>`, `story:<id>` or `world`.\n`entity_name` is that actor's, area's or story's name. `entry` is which one of the\nentity's, such as the meter or item id, and `entry_name` the item's or meter's name, or for\n`area` the name of the area moved to. `before` and `after` are left out when there was none.",
       "type": "object",
       "properties": {
         "component": {
@@ -1147,7 +1147,7 @@
       ]
     },
     "CommandView": {
-      "description": "One command of a `help` reply. `id` is the command, as a player types it. `target` is what\nit takes: `none`, `actor`, `place`, `path` or `item`. `names` lists what the player can name\nfor it now, by the names they read. `scope` is the id of the cast member or item whose verb\nthis is, reached by naming them, and then `names` holds its name alone.",
+      "description": "One command of a `help` reply. `id` is the command, as a player types it. `target` is what\nit takes: `none`, `actor`, `area`, `path` or `item`. `names` lists what the player can name\nfor it now, by the names they read. `scope` is the id of the cast member or item whose verb\nthis is, reached by naming them, and then `names` holds its name alone.",
       "type": "object",
       "properties": {
         "id": {
@@ -1174,11 +1174,11 @@
         "target"
       ]
     },
-    "PlaceSummary": {
+    "AreaSummary": {
       "description": "Part of an `ActorView`, as its `position` and each of `nearby`, and of a `map` reply, sent from the\nhost to a client: its id, its name and the exits the viewer may see there.",
       "type": "object",
       "properties": {
-        "place": {
+        "area": {
           "type": "string"
         },
         "name": {
@@ -1192,12 +1192,12 @@
         }
       },
       "required": [
-        "place",
+        "area",
         "name"
       ]
     },
     "ExitSummary": {
-      "description": "An exit without its ticks, which are read for the actor who walks it, in `PlaceView` and\n`WorldPlaceSummary`, sent from the host to a GM client. Its fields mean what they do in an\n`ExitView`.",
+      "description": "An exit without its ticks, which are read for the actor who walks it, in `AreaView` and\n`WorldAreaSummary`, sent from the host to a GM client. Its fields mean what they do in an\n`ExitView`.",
       "type": "object",
       "properties": {
         "path": {
@@ -1206,10 +1206,10 @@
         "name": {
           "type": "string"
         },
-        "place": {
+        "area": {
           "type": "string"
         },
-        "place_name": {
+        "area_name": {
           "type": "string"
         },
         "locked": {
@@ -1219,23 +1219,23 @@
       "required": [
         "path",
         "name",
-        "place",
-        "place_name",
+        "area",
+        "area_name",
         "locked"
       ]
     },
-    "PlaceView": {
-      "description": "The payload of the reply to a `perceive` of one place, sent from the host to a GM client: the\nplace as it is, whatever the actors there can see.",
+    "AreaView": {
+      "description": "The payload of the reply to a `perceive` of one area, sent from the host to a GM client: the\narea as it is, whatever the actors there can see.",
       "type": "object",
       "properties": {
-        "place": {
+        "area": {
           "type": "string"
         },
         "name": {
           "type": "string"
         },
         "description": {
-          "description": "The prose of the place, from its place file.",
+          "description": "The prose of the area, from its area file.",
           "type": "string"
         },
         "exits": {
@@ -1246,21 +1246,21 @@
           }
         },
         "actors": {
-          "description": "The actors in the place, in id order.",
+          "description": "The actors in the area, in id order.",
           "type": "array",
           "items": {
             "type": "string"
           }
         },
         "items": {
-          "description": "The items lying in the place.",
+          "description": "The items lying in the area.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ItemStack"
           }
         },
         "meters": {
-          "description": "The place's own meters, without hidden ones.",
+          "description": "The area's own meters, without hidden ones.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/MeterView"
@@ -1274,7 +1274,7 @@
           }
         },
         "gm_notes": {
-          "description": "The staging only the GM reads, `gm_notes` in the place's file, cut at 800 characters.\nLeft out when the place has none.",
+          "description": "The staging only the GM reads, `gm_notes` in the area's file, cut at 800 characters.\nLeft out when the area has none.",
           "type": [
             "string",
             "null"
@@ -1282,7 +1282,7 @@
         }
       },
       "required": [
-        "place",
+        "area",
         "name",
         "exits",
         "actors",
@@ -1290,8 +1290,8 @@
         "items"
       ]
     },
-    "WorldPlaceSummary": {
-      "description": "A place and every exit that exists there, in `WorldView`, sent from the host to a GM\nclient.",
+    "WorldAreaSummary": {
+      "description": "An area and every exit that exists there, in `WorldView`, sent from the host to a GM\nclient.",
       "type": "object",
       "properties": {
         "id": {
@@ -1314,7 +1314,7 @@
       ]
     },
     "WorldView": {
-      "description": "The payload of the reply to a `perceive` of the whole world, sent from the host to a GM\nclient: the world's meters, without hidden ones, and every place that exists, in id order.",
+      "description": "The payload of the reply to a `perceive` of the whole world, sent from the host to a GM\nclient: the world's meters, without hidden ones, and every area that exists, in id order.",
       "type": "object",
       "properties": {
         "world_meters": {
@@ -1323,16 +1323,16 @@
             "$ref": "#/$defs/MeterView"
           }
         },
-        "places": {
+        "areas": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/WorldPlaceSummary"
+            "$ref": "#/$defs/WorldAreaSummary"
           }
         }
       },
       "required": [
         "world_meters",
-        "places"
+        "areas"
       ]
     },
     "AssetBundle": {

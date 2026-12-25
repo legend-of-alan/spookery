@@ -135,21 +135,21 @@ fn push_effects(
             ));
         }
         EffectTemplate::Move { to, teleport } => {
-            let place_id = match to {
+            let area_id = match to {
                 MoveDestination::Via(via) => {
                     let exit = crate::rules::travel::find_exit_via(context, via)?;
-                    exit.ok_or(Reason::Schema)?.to_place_id().clone()
+                    exit.ok_or(Reason::Schema)?.to_area_id().clone()
                 }
-                MoveDestination::Place(id) if *teleport => id.as_str().into(),
+                MoveDestination::Area(id) if *teleport => id.as_str().into(),
                 MoveDestination::Target if *teleport => match &intent.target {
-                    Target::Place(id) => id.clone(),
+                    Target::Area(id) => id.clone(),
                     _ => return Err(Reason::Schema),
                 },
-                MoveDestination::Place(_) | MoveDestination::Target => {
+                MoveDestination::Area(_) | MoveDestination::Target => {
                     return Err(Reason::NotInSpec)
                 }
             };
-            effects.push(build_move_effect(context, Position::Place(place_id))?);
+            effects.push(build_move_effect(context, Position::Area(area_id))?);
         }
         EffectTemplate::Meter { of, id, add, set } => {
             let entity_id = of.resolve_entity_id(context)?;
@@ -205,7 +205,7 @@ fn push_effects(
         EffectTemplate::Note {
             id,
             to_ids,
-            place_id,
+            area_id,
             text,
         } => {
             effects.push(Effect::new(
@@ -214,14 +214,14 @@ fn push_effects(
                 effect::Kind::Note {
                     note_id: id.clone(),
                     to_ids: to_ids.clone(),
-                    place_id: place_id.clone(),
+                    area_id: area_id.clone(),
                     text: text.clone(),
                 },
             ));
         }
         EffectTemplate::Show { to, text } => {
             let to_ids = match to {
-                ShowAudience::Here => world.list_actor_ids_at(context.resolve_actor_place_id()?),
+                ShowAudience::Here => world.list_actor_ids_at(context.resolve_actor_area_id()?),
                 ShowAudience::Self_ => {
                     vec![pack_defs::grammar::Actor::Self_
                         .resolve_actor_id(context)?

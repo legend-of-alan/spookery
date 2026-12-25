@@ -22,11 +22,11 @@ fn a_docks_rule_overreach(world: &mut World, rest: i64, add: i64, remove: i64) {
     cost: {{ meters: {{ rest: {rest} }} }}
     do:
       - item:
-          of: place:docks_shop
+          of: area:docks_shop
           id: lamp_oil
           add: {add}
       - item:
-          of: place:docks_shop
+          of: area:docks_shop
           id: lamp_oil
           add: -{remove}
 "
@@ -52,7 +52,7 @@ fn a_docks_rule_spilled(world: &mut World, remove: i64) {
       success_at: 0
     do:
       - item:
-          of: place:docks_shop
+          of: area:docks_shop
           id: lamp_oil
           add: -{remove}
 "
@@ -250,7 +250,7 @@ fn a_docks_pack_with_two_rummage_rules(world: &mut World, shop: i64, shared: i64
     attempt: {{ total: 2d6 + self.vigor, success_at: self.rest }}
     do: []"
     );
-    add_place_rules(&pack, "docks_shop", &rule);
+    add_area_rules(&pack, "docks_shop", &rule);
     let rule = format!(
         "
   - id: rummage
@@ -308,7 +308,7 @@ fn a_refused_street_rule(world: &mut World) {
       - flag: { of: self, id: greeted, value: true }
       - flag: { of: self, id: welcomed, value: true }
       - item: { of: self, id: lamp_oil, add: -1 }";
-    add_place_rules(&pack, "docks_street", rule);
+    add_area_rules(&pack, "docks_street", rule);
     support::match_save_to_pack(&pack);
     make_mira_ineligible(&pack);
     world.pack = Some(pack);
@@ -375,7 +375,7 @@ fn mira_has_visited_the_shop(world: &mut World) {
     let (ecs_world, mira) = (session.world(), entity::Id::Actor("mira".into()));
     assert_eq!(read_position_text(ecs_world, "mira"), "docks_shop");
     let visits = ecs_world.reader().get::<component::Visit>(&mira);
-    let visited: Vec<&str> = visits.iter().map(|(place, _)| place).collect();
+    let visited: Vec<&str> = visits.iter().map(|(area_id, _)| area_id).collect();
     assert!(visits.contains("docks_shop"), "{visited:?}");
 }
 
@@ -413,11 +413,11 @@ fn walk_rowan(
     (ecs_world, output)
 }
 
-/// Give `place`, which has no rules, its own `rules:` list at the end of its file.
-pub(crate) fn add_place_rules(pack: &Path, place: &str, rules: &str) {
-    let path = pack.join(format!("world/places/{place}.yaml"));
+/// Give `area_id`, which has no rules, its own `rules:` list at the end of its file.
+pub(crate) fn add_area_rules(pack: &Path, area_id: &str, rules: &str) {
+    let path = pack.join(format!("world/areas/{area_id}.yaml"));
     let text = fs::read_to_string(&path).unwrap();
-    assert!(!text.contains("\nrules:"), "{place} has rules already");
+    assert!(!text.contains("\nrules:"), "{area_id} has rules already");
     support::append(&path, &format!("rules:\n{rules}\n"));
 }
 
@@ -429,7 +429,7 @@ pub(crate) fn count_roll_reports(reports: &[engine::roll::Report], actor_id: &st
 
 /// The lamp oil on the Docks Shop's shelf.
 pub(crate) fn count_lamp_oil(ecs_world: &engine::ecs::World<engine::Save>) -> u32 {
-    let shop = entity::Id::Place("docks_shop".into());
+    let shop = entity::Id::Area("docks_shop".into());
     let items = ecs_world.reader().get::<component::Item>(&shop);
     *items.get("lamp_oil").expect("lamp_oil missing")
 }
@@ -499,7 +499,7 @@ fn a_cast_member_the_save_does_not_list(world: &mut World, rule_id: String, effe
     add_actor(
         &pack,
         "nell",
-        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
+        "schema: cast\nid: nell\ncontrol_type: pc\narea: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
     );
     let effect_yaml = match effect_phrase.as_str() {
         "marks her" => "flag: { of: nell, id: marked, value: true }",

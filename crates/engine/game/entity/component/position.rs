@@ -8,21 +8,21 @@ use serde::{Deserialize, Serialize};
 use crate::game::change::Change;
 use crate::game::ecs;
 use crate::game::entity::component::{self, build_text_value};
-use crate::game::pack_defs::entity::{self, PathId, PlaceId};
+use crate::game::pack_defs::entity::{self, AreaId, PathId};
 use crate::Reason;
 
-/// An actor's position: in a place, or on a path while they walk it, in neither place. The
-/// save writes a place as its id and a walk as `{path: <id>, to: <place>}`: a two-way path
+/// An actor's position: in an area, or on a path while they walk it, in neither area. The
+/// save writes an area as its id and a walk as `{path: <id>, to: <area>}`: a two-way path
 /// alone cannot say which way they go.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Position {
-    Place(PlaceId),
+    Area(AreaId),
     Path {
         #[serde(rename = "path")]
         path_id: PathId,
         #[serde(rename = "to")]
-        to_place_id: PlaceId,
+        to_area_id: AreaId,
     },
 }
 
@@ -38,14 +38,14 @@ impl<'w> ecs::Ref<'w, '_, Position> {
         self.store().get(self.id)
     }
 
-    /// The place the actor stands in, `None` while they walk.
-    pub fn place_id(&self) -> Option<&'w PlaceId> {
-        self.get().and_then(Position::place_id)
+    /// The area the actor stands in, `None` while they walk.
+    pub fn area_id(&self) -> Option<&'w AreaId> {
+        self.get().and_then(Position::area_id)
     }
 }
 
 impl ecs::Mut<'_, Position> {
-    /// Put the actor at `to`: in a place, or on a path while they walk.
+    /// Put the actor at `to`: in an area, or on a path while they walk.
     pub fn set(&mut self, to: impl Into<Position>) -> Result<(), Reason> {
         self.check_write()?;
         let to = to.into();
@@ -59,10 +59,10 @@ impl ecs::Mut<'_, Position> {
 }
 
 impl Position {
-    /// The place they stand in, `None` while they walk.
-    pub fn place_id(&self) -> Option<&PlaceId> {
+    /// The area they stand in, `None` while they walk.
+    pub fn area_id(&self) -> Option<&AreaId> {
         match self {
-            Position::Place(id) => Some(id),
+            Position::Area(id) => Some(id),
             Position::Path { .. } => None,
         }
     }
@@ -71,19 +71,17 @@ impl Position {
         matches!(self, Position::Path { .. })
     }
 
-    /// They stand at `position_text`: a place id, or `path:<id>` for anyone on that path,
+    /// They stand at `position_text`: an area id, or `path:<id>` for anyone on that path,
     /// whichever way they head. An `at` condition and a change name where someone stands this
     /// way.
     pub(crate) fn is_at(&self, position_text: &str) -> bool {
         self.to_string() == position_text
     }
 
-    /// They stand where `other` does: in one place, or on one path whichever way each heads.
+    /// They stand where `other` does: in one area, or on one path whichever way each heads.
     pub(crate) fn is_with(&self, other: &Position) -> bool {
         match (self, other) {
-            (Position::Place(place_id), Position::Place(other_place_id)) => {
-                place_id == other_place_id
-            }
+            (Position::Area(area_id), Position::Area(other_area_id)) => area_id == other_area_id,
             (
                 Position::Path { path_id, .. },
                 Position::Path {
@@ -97,16 +95,16 @@ impl Position {
 }
 
 impl From<&str> for Position {
-    fn from(place_id: &str) -> Self {
-        Position::Place(place_id.into())
+    fn from(area_id: &str) -> Self {
+        Position::Area(area_id.into())
     }
 }
 
-/// A place's id, or `path:<id>` for a walker: what an `at` condition and a change name.
+/// An area's id, or `path:<id>` for a walker: what an `at` condition and a change name.
 impl fmt::Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Position::Place(id) => write!(f, "{id}"),
+            Position::Area(id) => write!(f, "{id}"),
             Position::Path { path_id, .. } => {
                 write!(f, "{}", entity::Id::Path(path_id.clone()))
             }

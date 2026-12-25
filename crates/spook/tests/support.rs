@@ -92,7 +92,7 @@ pub(crate) fn read_save_json(pack: &Path) -> serde_json::Value {
     serde_json::to_value(&*replay_world(pack)).unwrap_or_else(|err| panic!("save: {err}"))
 }
 
-/// Leave `entity_id`, an actor or a place, holding `count` of `item_id`, through the writer.
+/// Leave `entity_id`, an actor or an area, holding `count` of `item_id`, through the writer.
 pub(crate) fn put_items(
     now: &mut ecs::Writer<'_, Save>,
     entity_id: &entity::Id,

@@ -79,7 +79,7 @@ fn resolve<'d>(
     }
 }
 
-/// Fill an empty target from a preview of the intent's effects, a place it moves to, and
+/// Fill an empty target from a preview of the intent's effects, an area it moves to, and
 /// its note recipients, so priority sees what it touches. A verb
 /// with no target keeps it empty: a filled one would make the gate refuse `SCHEMA`.
 fn stamp_target(
@@ -109,11 +109,11 @@ fn stamp_target(
     for effect in &effects {
         if !keeps_empty && intent.target == Target::Empty {
             if let effect::Kind::Move {
-                to: component::Position::Place(to),
+                to: component::Position::Area(to),
                 ..
             } = &effect.kind
             {
-                intent.target = Target::Place(to.clone());
+                intent.target = Target::Area(to.clone());
             }
         }
         if let effect::Kind::Note { to_ids, .. } = &effect.kind {
@@ -183,14 +183,14 @@ fn touches_present_player(
     let target_hit = match &intent.target {
         Target::Actor(id) => present.contains(id),
         Target::Item(id) => present.iter().any(|actor| *actor == **id),
-        Target::Place(place_id) => is_player_at(world, presence, place_id.as_str()),
+        Target::Area(area_id) => is_player_at(world, presence, area_id.as_str()),
         Target::Path(path_id) => intent
             .actor_id
             .clone()
             .map(entity::Id::Actor)
-            .and_then(|id| world.reader().get::<component::Position>(&id).place_id())
-            .and_then(|place_id| defs.paths.get(path_id)?.get_exit_from(place_id.as_str()))
-            .is_some_and(|exit| is_player_at(world, presence, exit.to_place_id().as_str())),
+            .and_then(|id| world.reader().get::<component::Position>(&id).area_id())
+            .and_then(|area_id| defs.paths.get(path_id)?.get_exit_from(area_id.as_str()))
+            .is_some_and(|exit| is_player_at(world, presence, exit.to_area_id().as_str())),
         _ => false,
     };
     let message_hit = intent

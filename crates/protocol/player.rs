@@ -14,8 +14,8 @@ pub struct ActorView {
     pub viewer_id: String,
     /// Where the viewer is, with the exits they see there. A walker's `position` is
     /// `path:<id>` and its name the path's.
-    pub position: PlaceSummary,
-    /// The prose of the viewer's place, from its place file.
+    pub position: AreaSummary,
+    /// The prose of the viewer's area, from its area file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -26,7 +26,7 @@ pub struct ActorView {
     pub busy: String,
     pub visible_actors: Vec<String>,
     pub notes: Vec<NoteView>,
-    /// The items lying in the viewer's place.
+    /// The items lying in the viewer's area.
     pub items: Vec<ItemStack>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items_carried: Vec<ItemStack>,
@@ -39,25 +39,25 @@ pub struct ActorView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub world_meters: Vec<MeterView>,
     pub habits: Vec<String>,
-    /// The places `position.exits` go to that the viewer's `map` knows, each with the exits the
+    /// The areas `position.exits` go to that the viewer's `map` knows, each with the exits the
     /// viewer saw there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub nearby: Vec<PlaceSummary>,
+    pub nearby: Vec<AreaSummary>,
 }
 
 /// Part of an `ActorView`, sent from the host to a player client. `path` is the path it walks, as
 /// a verb's `path` target, a `path_flag` change and a walker's `path:<id>` name it. `name` is
-/// what a player reads for the exit, such as `stairs` or `Docks Street`. `place` and
-/// `place_name` are where it goes.
+/// what a player reads for the exit, such as `stairs` or `Docks Street`. `area` and
+/// `area_name` are where it goes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ExitView {
     #[serde(rename = "path")]
     pub path_id: String,
     pub name: String,
-    #[serde(rename = "place")]
-    pub place_id: String,
-    pub place_name: String,
+    #[serde(rename = "area")]
+    pub area_id: String,
+    pub area_name: String,
     pub ticks: u64,
     pub locked: bool,
 }
@@ -69,12 +69,12 @@ pub struct NoteView {
     pub id: String,
     #[serde(rename = "to")]
     pub to_ids: Vec<String>,
-    #[serde(rename = "place", default, skip_serializing_if = "Option::is_none")]
-    pub place_id: Option<String>,
+    #[serde(rename = "area", default, skip_serializing_if = "Option::is_none")]
+    pub area_id: Option<String>,
     pub text: String,
 }
 
-/// Part of an `ActorView` or a `PlaceView`, sent from the host to a client.
+/// Part of an `ActorView` or an `AreaView`, sent from the host to a client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ItemStack {
@@ -85,7 +85,7 @@ pub struct ItemStack {
     pub name: String,
 }
 
-/// Part of an `ActorView`, a `PlaceView` or a `WorldView`, sent from the host to a client.
+/// Part of an `ActorView`, an `AreaView` or a `WorldView`, sent from the host to a client.
 /// `name` is the pack's name for the meter, left out when it gives none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -98,11 +98,11 @@ pub struct MeterView {
 }
 
 /// One change of a `changes` payload, sent from the host to a player client. `component`
-/// names what changed, such as `meter`, `item` or `place`. `entity` is whose it is as a
-/// rule's `of` names it: an actor id, `place:<id>`, `story:<id>` or `world`.
-/// `entity_name` is that actor's, place's or story's name. `entry` is which one of the
+/// names what changed, such as `meter`, `item` or `area`. `entity` is whose it is as a
+/// rule's `of` names it: an actor id, `area:<id>`, `story:<id>` or `world`.
+/// `entity_name` is that actor's, area's or story's name. `entry` is which one of the
 /// entity's, such as the meter or item id, and `entry_name` the item's or meter's name, or for
-/// `place` the name of the place moved to. `before` and `after` are left out when there was none.
+/// `area` the name of the area moved to. `before` and `after` are left out when there was none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChangeView {
@@ -157,7 +157,7 @@ impl ChangeValue {
 }
 
 /// One command of a `help` reply. `id` is the command, as a player types it. `target` is what
-/// it takes: `none`, `actor`, `place`, `path` or `item`. `names` lists what the player can name
+/// it takes: `none`, `actor`, `area`, `path` or `item`. `names` lists what the player can name
 /// for it now, by the names they read. `scope` is the id of the cast member or item whose verb
 /// this is, reached by naming them, and then `names` holds its name alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,9 +175,9 @@ pub struct CommandView {
 /// host to a client: its id, its name and the exits the viewer may see there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct PlaceSummary {
-    #[serde(rename = "place")]
-    pub place_id: String,
+pub struct AreaSummary {
+    #[serde(rename = "area")]
+    pub area_id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exits: Vec<ExitView>,
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn a_view_ignores_unknown_fields() {
-        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
+        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"area":"shop","name":"Shop"},"visible_actors":[],"notes":[],"items":[{"id":"oil","count":1,"extra":true}],"habits":[],"future":1}"#;
         assert!(matches!(
             serde_json::from_str(json),
             Ok(HostPayload::ActorView(_))
@@ -202,8 +202,8 @@ mod tests {
     }
 
     #[test]
-    fn a_view_keeps_the_scene_after_the_position() {
-        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"place":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
+    fn a_view_keeps_the_description_after_the_position() {
+        let json = r#"{"kind":"actor_view","viewer":"rowan","position":{"area":"shop","name":"Shop"},"description":"b","actor_names":["Rowan"],"busy":"s","visible_actors":["rowan"],"notes":[],"items":[],"habits":[]}"#;
         let view: HostPayload = serde_json::from_str(json).unwrap();
         assert_eq!(serde_json::to_string(&view).unwrap(), json);
     }

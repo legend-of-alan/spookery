@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use crate::protocol::{
-    self, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload, ItemStack,
-    MeterView, NoteView, Outcome, PlaceSummary, Speaker, Speech,
+    self, AreaSummary, ChangeValue, ChangeView, CommandView, ExitView, HostMessage, HostPayload,
+    ItemStack, MeterView, NoteView, Outcome, Speaker, Speech,
 };
 
 pub(crate) mod pc_picker;
@@ -24,7 +24,7 @@ pub fn render(payload: &HostPayload) -> String {
         HostPayload::Refused(refusal) => refusal.to_string(),
         HostPayload::ActorView(view) => render_view(view),
         HostPayload::Help { commands } => render_help(commands),
-        HostPayload::Map { places } => render_map(places),
+        HostPayload::Map { areas } => render_map(areas),
         HostPayload::Claimed { scrollback, .. } => render_scrollback(scrollback),
         HostPayload::Login { .. }
         | HostPayload::Released
@@ -32,7 +32,7 @@ pub fn render(payload: &HostPayload) -> String {
         | HostPayload::Round { .. }
         | HostPayload::Committed(_)
         | HostPayload::Status(_)
-        | HostPayload::PlaceView(_)
+        | HostPayload::AreaView(_)
         | HostPayload::WorldView(_) => String::new(),
     }
 }
@@ -72,8 +72,8 @@ fn render_scrollback(scrollback: &[Speech]) -> String {
 #[derive(Default)]
 pub struct Renderer {
     is_separator_due: bool,
-    /// The place of the last view, to tell when a view is news.
-    last_place_id: String,
+    /// The area of the last view, to tell when a view is news.
+    last_area_id: String,
     /// The busy text of the last view, to tell when a view is news.
     last_busy_text: String,
 }
@@ -98,21 +98,21 @@ impl Renderer {
         text
     }
 
-    /// Whether this message prints. A view prints when its place or busy text differs from the
+    /// Whether this message prints. A view prints when its area or busy text differs from the
     /// last view's, or it answers the player's own command, and every other message prints. It
-    /// remembers each view's place and busy text, and forgets them on a claim, so the view after
+    /// remembers each view's area and busy text, and forgets them on a claim, so the view after
     /// a claim prints.
     pub(crate) fn should_print(&mut self, message: &HostMessage) -> bool {
         match &message.payload {
             HostPayload::ActorView(view) => {
-                let is_new_place = view.position.place_id != self.last_place_id;
+                let is_new_area = view.position.area_id != self.last_area_id;
                 let is_new_busy_text = view.busy != self.last_busy_text;
-                self.last_place_id.clone_from(&view.position.place_id);
+                self.last_area_id.clone_from(&view.position.area_id);
                 self.last_busy_text.clone_from(&view.busy);
-                is_new_place || is_new_busy_text || message.reply_to.is_some()
+                is_new_area || is_new_busy_text || message.reply_to.is_some()
             }
             HostPayload::Claimed { .. } => {
-                self.last_place_id.clear();
+                self.last_area_id.clear();
                 self.last_busy_text.clear();
                 true
             }
@@ -235,8 +235,8 @@ fn render_changes(viewer_id: &str, changes: &[ChangeView]) -> String {
                     Some(format!("{possessive} {name} is now {after}."))
                 }
                 ("item", Some(_)) => render_item_change(viewer_id, change, changes),
-                ("place", _) if !change.entry_name.is_empty() => {
-                    Some(format!("{possessive} place is now {}.", change.entry_name))
+                ("area", _) if !change.entry_name.is_empty() => {
+                    Some(format!("{possessive} area is now {}.", change.entry_name))
                 }
                 _ => None,
             }
@@ -250,7 +250,7 @@ fn as_number(value: Option<&ChangeValue>) -> Option<i64> {
     value?.as_number()
 }
 
-/// A change to what an actor carries or what lies in the viewer's place. A place's change that
+/// A change to what an actor carries or what lies in the viewer's area. An area's change that
 /// matches an actor's is told by the actor's sentence.
 fn render_item_change(
     viewer_id: &str,
@@ -306,17 +306,17 @@ fn render_possessive(viewer_id: &str, change: &ChangeView) -> String {
     }
 }
 
-/// Whether a change's entity is an actor: an actor id has no `place:` or `story:` prefix.
+/// Whether a change's entity is an actor: an actor id has no `area:` or `story:` prefix.
 fn is_actor(entity_id: &str) -> bool {
     entity_id != "world" && !entity_id.contains(':')
 }
 
-/// Each place, then its exits indented under it.
-pub(crate) fn render_map(places: &[PlaceSummary]) -> String {
+/// Each area, then its exits indented under it.
+pub(crate) fn render_map(areas: &[AreaSummary]) -> String {
     let mut lines = Vec::new();
-    for place in places {
-        lines.push(place.name.clone());
-        for exit in &place.exits {
+    for area in areas {
+        lines.push(area.name.clone());
+        for exit in &area.exits {
             lines.push(format!("  {}", render_exit(exit)));
         }
     }

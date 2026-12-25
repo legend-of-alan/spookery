@@ -1,6 +1,6 @@
-Feature: Triggers show the place what happened
+Feature: Triggers show the area what happened
 
-  Scenario: Shown text reaches the actors in the place
+  Scenario: Shown text reaches the actors in the area
     When nell travels into the shop and the bell rings
     Then "nell" is shown "The bell rings."
     And "wren" is not shown "The bell rings."
@@ -15,8 +15,8 @@ Feature: Triggers show the place what happened
 
     Examples:
       | entity | wren_can |
-      | self    | cannot   |
-      | world   | can      |
+      | self   | cannot   |
+      | world  | can      |
 
   Scenario: A rule watching a world flag runs when it turns
     Given a verb sets world flag tide_turned
@@ -39,13 +39,13 @@ Feature: Triggers show the place what happened
     Then the GM summary lists a round counter change
     And "nell"'s summary lists no round counter change
 
-  Scenario: An item change is seen in that place only
+  Scenario: An item change is seen in that area only
     When an item is taken from docks_shop
-    Then the GM summary lists "place_item docks_shop lamp_oil"
-    And "rowan"'s summary lists "place_item docks_shop lamp_oil"
-    And "wren"'s summary does not list "place_item docks_shop lamp_oil"
+    Then the GM summary lists "area_item docks_shop lamp_oil"
+    And "rowan"'s summary lists "area_item docks_shop lamp_oil"
+    And "wren"'s summary does not list "area_item docks_shop lamp_oil"
 
-  Scenario: Entering and leaving are seen from both places
+  Scenario: Entering and leaving are seen from both areas
     When nell travels from docks_street into docks_shop
     Then the GM summary lists "actor_position nell"
     And "nell"'s summary lists "actor_position nell"
@@ -53,8 +53,8 @@ Feature: Triggers show the place what happened
     And "rowan"'s summary lists "actor_position nell"
     And "harbormouse"'s summary does not list "actor_position nell"
 
-  Scenario: Another actor's item change is seen only in the same place
-    When rowan takes an item while nell is in the same place
+  Scenario: Another actor's item change is seen only in the same area
+    When rowan takes an item while nell is in the same area
     Then the GM summary lists "actor_item rowan lamp_oil"
     And "nell"'s summary lists "actor_item rowan lamp_oil"
     And "wren"'s summary does not list "actor_item rowan lamp_oil"

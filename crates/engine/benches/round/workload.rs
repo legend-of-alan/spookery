@@ -12,7 +12,7 @@ pub(crate) enum Shape {
     Quiet,
     /// `wait` intents, which do nothing.
     Simple,
-    /// `strike` intents between actors in one place, each rolling dice.
+    /// `strike` intents between actors in one area, each rolling dice.
     Rolls,
     /// Bram walks on or off the street, whose change rules set or clear flags `a`, `b` and `c`.
     Cascade,

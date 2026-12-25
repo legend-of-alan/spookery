@@ -1,6 +1,6 @@
 Feature: A player knows where they are and what they can do
 
-  Scenario: Arrival shows the place prose, names and exits
+  Scenario: Arrival shows the area prose, names and exits
     Given rowan starts in docks_street
     When play joins the session on a free loopback address
     And play types "travel docks_shop"
@@ -42,10 +42,10 @@ Feature: A player knows where they are and what they can do
     When I type "help"
     Then help shows "sniff Lamp oil" and not "claim"
 
-  Scenario: look reprints the place from the view
+  Scenario: look reprints the area from the view
     Given the CLI is connected as a player holding rowan
     When I type "look"
-    Then I see the place name, exits and who is here, built from host messages
+    Then I see the area name, exits and who is here, built from host messages
     And world_time is 1080
 
   Scenario: A view shows what lies here, what the player carries and each meter by its name, and skips the empty sections
@@ -105,7 +105,7 @@ Feature: A player knows where they are and what they can do
     When play types "take Wheel chock"
     Then play shows "You picked up the Wheel chock."
 
-  Scenario: A cast member, place or item the pack gives no name shows its id
+  Scenario: A cast member, area or item the pack gives no name shows its id
     Given a docks session where the shop, Aldric and the lamp oil have no name
     When play joins the session on a free loopback address
     Then play shows "You are in docks_shop."

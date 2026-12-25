@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::pack_defs::entity::{ActorId, PathId, PlaceId};
+use crate::game::pack_defs::entity::{ActorId, AreaId, PathId};
 use crate::game::pack_defs::rule::TargetKind;
 use crate::Reason;
 
@@ -19,7 +19,7 @@ pub enum Source {
 pub enum Target {
     #[default]
     Empty,
-    Place(PlaceId),
+    Area(AreaId),
     Path(PathId),
     Actor(ActorId),
     Item(String),
@@ -30,7 +30,7 @@ impl Target {
         let token = token.to_string();
         match kind {
             TargetKind::None => Target::Empty,
-            TargetKind::Place => Target::Place(token.into()),
+            TargetKind::Area => Target::Area(token.into()),
             TargetKind::Path => Target::Path(token.into()),
             TargetKind::Actor => Target::Actor(token.into()),
             TargetKind::Item => Target::Item(token),
@@ -44,7 +44,7 @@ impl Target {
     /// The id a verb names.
     pub(crate) fn token(&self) -> Option<&str> {
         match self {
-            Target::Place(id) => Some(id.as_str()),
+            Target::Area(id) => Some(id.as_str()),
             Target::Actor(id) => Some(id.as_str()),
             Target::Path(id) => Some(id.as_str()),
             Target::Item(id) => Some(id),
@@ -181,8 +181,8 @@ impl Intent {
 #[serde(deny_unknown_fields)]
 struct TargetWire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "place")]
-    place_id: Option<PlaceId>,
+    #[serde(rename = "area")]
+    area_id: Option<AreaId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(rename = "path")]
     path_id: Option<PathId>,
@@ -199,7 +199,7 @@ impl From<Target> for TargetWire {
         let mut wire = Self::default();
         match target {
             Target::Empty => {}
-            Target::Place(id) => wire.place_id = Some(id),
+            Target::Area(id) => wire.area_id = Some(id),
             Target::Path(id) => wire.path_id = Some(id),
             Target::Actor(id) => wire.actor_id = Some(id),
             Target::Item(id) => wire.item_id = Some(id),
@@ -214,7 +214,7 @@ impl TryFrom<TargetWire> for Target {
     /// At most one key is set.
     fn try_from(wire: TargetWire) -> Result<Self, Self::Error> {
         let mut set = [
-            wire.place_id.map(Target::Place),
+            wire.area_id.map(Target::Area),
             wire.path_id.map(Target::Path),
             wire.actor_id.map(Target::Actor),
             wire.item_id.map(Target::Item),

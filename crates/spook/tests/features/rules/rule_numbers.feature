@@ -9,20 +9,20 @@ Feature: Dice and arithmetic in rule numbers
     And the player text has no dice faces
     And spook verify passes
 
-  Scenario Outline: A rule number reads an actor's or a place's meter, min, max and minus, and division rounds down
+  Scenario Outline: A rule number reads an actor's or an area's meter, min, max and minus, and division rounds down
     Given a docks session
     When the pack's hit adds "<expression>" to vigor
     And the player hits and the GM commits
     Then Rowan's vigor is <vigor>
 
     Examples:
-      | expression               | vigor |
-      | self.vigor + 2           | 4     |
-      | place:docks_shop.comfort | 3     |
-      | min(self.vigor, 3)       | 2     |
-      | max(self.vigor, 3)       | 4     |
-      | -(self.vigor - 3)        | 3     |
-      | (0 - 5) / 2 + 4          | 2     |
+      | expression              | vigor |
+      | self.vigor + 2          | 4     |
+      | area:docks_shop.comfort | 3     |
+      | min(self.vigor, 3)      | 2     |
+      | max(self.vigor, 3)      | 4     |
+      | -(self.vigor - 3)       | 3     |
+      | (0 - 5) / 2 + 4         | 2     |
 
   Scenario Outline: Advantage keeps the higher d20 and disadvantage the lower
     Given a docks session

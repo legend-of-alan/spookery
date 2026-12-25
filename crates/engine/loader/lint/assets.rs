@@ -20,14 +20,14 @@ const ANIMATION_IDS: [&str; 5] = ["idle", "walk", "attack", "hit", "ko"];
 /// The most a pack's asset files hold together. The other 1 MiB is for the bundle's index.
 const FILES_CAP_BYTES: u64 = ASSET_BUNDLE_CAP_BYTES - (1 << 20);
 
-/// Each place whose scene is not a usable file of the pack at `root`.
-pub(in crate::loader) fn find_bad_scenes(root: &Path, defs: &PackDefs) -> Vec<Diagnostic> {
+/// Each area whose mesh is not a usable file of the pack at `root`.
+pub(in crate::loader) fn find_bad_meshes(root: &Path, defs: &PackDefs) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for scene in defs.places.values().map(|place| &place.scene) {
-        let checked = header::read(root, &scene.scene_path).and_then(|header| header.check_glb());
+    for mesh in defs.areas.values().map(|area| &area.mesh) {
+        let checked = header::read(root, &mesh.mesh_path).and_then(|header| header.check_glb());
         diagnostics.extend(checked.err().map(|error| {
-            Diagnostic::schema_error(&scene.place_file, &error.message, error.hint)
-                .at_key_path("scene")
+            Diagnostic::schema_error(&mesh.area_file, &error.message, error.hint)
+                .at_key_path("mesh")
         }));
     }
     diagnostics

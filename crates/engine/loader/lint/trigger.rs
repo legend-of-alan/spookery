@@ -79,7 +79,7 @@ pub(super) fn find_leaks(defs: &PackDefs) -> Vec<Diagnostic> {
                     "rule '{}' leaks a change to a viewer who cannot see it",
                     rule.local_id
                 ),
-                "address that output to self, or to here when the place can see the change",
+                "address that output to self, or to here when the area can see the change",
             )
             .at_key_path(format!("rules[{}]", rule.index)),
         );
@@ -96,18 +96,18 @@ enum EffectWrite {
     Arrive(String),
 }
 
-/// Who a show or note addresses: the subject, the place, or anyone else it names.
+/// Who a show or note addresses: the subject, the area, or anyone else it names.
 enum Audience {
     Subject,
-    Place,
+    Area,
     Others,
 }
 
-/// Who gets a watched change: its place or the whole world. A meter or flag change on a watch
-/// counts as the place's, because a rule that shows it is the pack choosing to show text to the
-/// place. A world change has no place, so the pack shows text to whoever it names.
+/// Who gets a watched change: its area or the whole world. A meter or flag change on a watch
+/// counts as the area's, because a rule that shows it is the pack choosing to show text to the
+/// area. A world change has no area, so the pack shows text to whoever it names.
 enum Recipients {
-    Place,
+    Area,
     World,
 }
 
@@ -137,9 +137,9 @@ fn push_writes(defs: &PackDefs, effect: &EffectTemplate, writes: &mut Vec<Effect
             }
         }
         EffectTemplate::Move {
-            to: MoveDestination::Place(place_id),
+            to: MoveDestination::Area(area_id),
             ..
-        } => writes.push(EffectWrite::Arrive(place_id.clone())),
+        } => writes.push(EffectWrite::Arrive(area_id.clone())),
         _ => {}
     }
 }
@@ -157,7 +157,7 @@ fn sets_watch(watch: &ChangeWatch, write: &EffectWrite) -> bool {
                 gained: written_gained,
             },
         ) => id == written && gained == written_gained,
-        (ChangeWatch::Arrive { place_id, .. }, EffectWrite::Arrive(written)) => place_id == written,
+        (ChangeWatch::Arrive { area_id, .. }, EffectWrite::Arrive(written)) => area_id == written,
         _ => false,
     }
 }
@@ -166,7 +166,7 @@ fn classify_recipients(defs: &PackDefs, watch: &ChangeWatch) -> Recipients {
     if watches_world(defs, watch) && !watches_actor(defs, watch) {
         Recipients::World
     } else {
-        Recipients::Place
+        Recipients::Area
     }
 }
 
@@ -174,7 +174,7 @@ fn classify_audience(effect: &EffectTemplate) -> Option<Audience> {
     match effect {
         EffectTemplate::Show { to, .. } => Some(match to {
             ShowAudience::Self_ => Audience::Subject,
-            ShowAudience::Here => Audience::Place,
+            ShowAudience::Here => Audience::Area,
             ShowAudience::Actors(_) | ShowAudience::Present => Audience::Others,
         }),
         EffectTemplate::Note { .. } => Some(Audience::Others),
@@ -185,13 +185,13 @@ fn classify_audience(effect: &EffectTemplate) -> Option<Audience> {
 /// Whether the rule addresses an audience wider than the change's recipients.
 fn is_too_wide(recipients: &Recipients, audience: &Audience) -> bool {
     match recipients {
-        Recipients::Place => !matches!(audience, Audience::Subject | Audience::Place),
+        Recipients::Area => !matches!(audience, Audience::Subject | Audience::Area),
         Recipients::World => false,
     }
 }
 
 /// Whether `watch` can match a change no actor holds, which has no subject: a meter the world,
-/// a place or a story carries, or a flag some rule sets on the world, a place, a story or an
+/// an area or a story carries, or a flag some rule sets on the world, an area, a story or an
 /// exit.
 fn watches_world(defs: &PackDefs, watch: &ChangeWatch) -> bool {
     match watch {

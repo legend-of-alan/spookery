@@ -14,7 +14,7 @@ pub struct Item;
 impl ecs::Component for Item {
     type Value = u32;
     const ID: &'static str = "item";
-    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor, entity::Kind::Place];
+    const KINDS: &'static [entity::Kind] = &[entity::Kind::Actor, entity::Kind::Area];
     component::store!(items: ecs::Map<entity::Id, Self>);
 }
 

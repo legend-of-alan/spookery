@@ -69,7 +69,7 @@ rules:
     if:
       - at:
           subject: self
-          place: yard
+          area: yard
       - has_item:
           subject: self
           id: nail
@@ -91,10 +91,10 @@ rules:
     if:
       - at:
           subject: self
-          place: shed
+          area: shed
       - at:
           subject: oden
-          place: shed
+          area: shed
       - has_item:
           subject: self
           id: nail

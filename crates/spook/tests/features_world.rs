@@ -69,8 +69,8 @@ mod migrate;
 #[path = "steps/meters.rs"]
 mod meters;
 
-#[path = "steps/stories_and_places.rs"]
-mod stories_and_places;
+#[path = "steps/stories_and_areas.rs"]
+mod stories_and_areas;
 
 #[path = "steps/modifiers.rs"]
 mod modifiers;

@@ -64,7 +64,7 @@ fn the_stair_door_needs_the_key(world: &mut World) {
     when: { change: { flag: open, becomes: true } }
     do:
       - flag: { of: world, id: creaked, value: true }";
-    rounds::add_place_rules(&pack, "docks_shop", bolt);
+    rounds::add_area_rules(&pack, "docks_shop", bolt);
     let cast_file = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&cast_file).unwrap();
     fs::write(
@@ -126,8 +126,8 @@ fn the_door_is_open(world: &mut World) {
 }
 
 #[then(expr = "the GM sees {string} and {string} change")]
-fn the_gm_sees_both_change(world: &mut World, door: String, place: String) {
-    for key in [door, place] {
+fn the_gm_sees_both_change(world: &mut World, door_key: String, area_key: String) {
+    for key in [door_key, area_key] {
         assert!(
             world.summary_lines.contains(&key),
             "{key}: {:?}",
@@ -155,13 +155,9 @@ fn mira_takes_the_stairs(world: &mut World) {
 fn the_door_is_open_from_the_rooms(world: &mut World) {
     let session = spookery_engine::peek(world.pack()).unwrap();
     let view = session.perceive(&Presence::default(), "mira").unwrap();
-    assert_eq!(view.place.place_id, "mira_rooms");
-    let stairs = view
-        .place
-        .exits
-        .iter()
-        .find(|exit| exit.path_id == "stairs");
-    assert!(!stairs.unwrap().locked, "{:?}", view.place.exits);
+    assert_eq!(view.area.area_id, "mira_rooms");
+    let stairs = view.area.exits.iter().find(|exit| exit.path_id == "stairs");
+    assert!(!stairs.unwrap().locked, "{:?}", view.area.exits);
 }
 
 #[when(expr = "Aldric, who has no key, takes the stairs")]

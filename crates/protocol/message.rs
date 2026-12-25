@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    ActorView, Audience, ChangeView, ClientMessage, CommandView, CommitPayload, HostMessage,
-    HostStatus, Outcome, PackSummary, PlaceSummary, PlaceView, Refusal, Speaker, WorldView,
+    ActorView, AreaSummary, AreaView, Audience, ChangeView, ClientMessage, CommandView,
+    CommitPayload, HostMessage, HostStatus, Outcome, PackSummary, Refusal, Speaker, WorldView,
 };
 
 /// The wire version the login announces.
-pub const VERSION: u32 = 19;
+pub const VERSION: u32 = 20;
 
 /// The reconnect window: how long the host holds a claim after its connection drops, so the
 /// player or the GM can come back with its token.
@@ -73,7 +73,7 @@ pub enum HostPayload {
     /// `open` lists the PCs nobody holds, `taken` the PCs held right now, and `pc_names`
     /// each one's name by id. On a GM connection that took the free GM claim, `token` takes
     /// that claim back after a dropped connection. A GM connection's login also carries `pack`,
-    /// the menu, each cast entry's control type, the place and cast prose, and `gm_brief`.
+    /// the menu, each cast entry's control type, the area and cast prose, and `gm_brief`.
     Login {
         version: u32,
         commands: Vec<String>,
@@ -141,8 +141,8 @@ pub enum HostPayload {
     /// The GM's reply to `status`.
     Status(Box<HostStatus>),
     ActorView(Box<ActorView>),
-    /// The GM's reply to a `perceive` of one place.
-    PlaceView(PlaceView),
+    /// The GM's reply to a `perceive` of one area.
+    AreaView(AreaView),
     /// The GM's reply to a `perceive` of the whole world.
     WorldView(WorldView),
     /// One text a rule shows this player. The client decides how to present it.
@@ -159,9 +159,9 @@ pub enum HostPayload {
     Help {
         commands: Vec<CommandView>,
     },
-    /// The reply to `map`: each place this player visited.
+    /// The reply to `map`: each area this player visited.
     Map {
-        places: Vec<PlaceSummary>,
+        areas: Vec<AreaSummary>,
     },
 }
 
@@ -193,7 +193,7 @@ pub struct Speech {
     pub to: Audience,
     /// Who actually heard it: the ids of the claimed actors that `to` reached when it was said,
     /// plus a claimed speaker. `to` is who the speaker addressed; this is who was there, kept
-    /// because claims and places change later. Empty on a player's copy.
+    /// because claims and areas change later. Empty on a player's copy.
     #[serde(rename = "recipients", default, skip_serializing_if = "Vec::is_empty")]
     pub recipient_ids: Vec<String>,
     pub text: String,
@@ -399,7 +399,7 @@ mod tests {
         };
         assert_eq!(
             login.to_text(),
-            r#"{"payload":{"kind":"login","version":19,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
+            r#"{"payload":{"kind":"login","version":20,"commands":["claim"],"open":["rowan"],"taken":["wren"],"asset_bundle":{"hash":"ab12","url":"/assets/ab12","bytes":9}}}"#
         );
         let released = HostMessage {
             payload: HostPayload::Released,

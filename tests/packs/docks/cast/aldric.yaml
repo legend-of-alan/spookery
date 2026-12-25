@@ -1,7 +1,7 @@
 schema: cast
 id: aldric
 control_type: npc
-place: docks_shop
+area: docks_shop
 name: Aldric
 examine_text: |
   Aldric sweeps the shop and greets the dock hands.

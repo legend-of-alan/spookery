@@ -371,7 +371,7 @@ fn the_intents_of_the_last_open_line_are_changed(world: &mut World) {
 }
 
 /// Remove the open bundle's second line, so the line after it is checked against the
-/// checksum stored at that place.
+/// checksum stored at that position.
 #[when(expr = "the second line of the open bundle is removed")]
 fn the_second_line_of_the_open_bundle_is_removed(world: &mut World) {
     edit_open_lines(world, |lines| {

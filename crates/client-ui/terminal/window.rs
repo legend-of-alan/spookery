@@ -1,11 +1,11 @@
 //! The game window `spook play` opens at a terminal: the PC picker, then the transcript, the
-//! place panel, the tab box, the input line and the hotkey bar, painted in the Spookery palette.
+//! area panel, the tab box, the input line and the hotkey bar, painted in the Spookery palette.
 //! `Terminal` hands it each message and reads from it each line the player sends.
 
+mod area_panel;
 mod input_line;
 mod layout;
 mod palette;
-mod place_panel;
 mod tab_box;
 mod transcript;
 
@@ -113,7 +113,7 @@ enum KeyRequest {
 }
 
 /// What the window shows: the PC picker until a PC is chosen, then the title bar, transcript,
-/// place panel, tab box and input line, and the help popup over them.
+/// area panel, tab box and input line, and the help popup over them.
 struct Screen {
     palette: Palette,
     pc_picker: Option<PcPicker>,
@@ -216,7 +216,7 @@ impl Screen {
                 let divider = Line::styled(divider, palette.style(MULBERRY));
                 self.transcript.push_round_divider(divider);
             }
-            HostPayload::ActorView(view) => self.push_place(view),
+            HostPayload::ActorView(view) => self.push_area(view),
             HostPayload::Say(_) if answers_own_command => {}
             HostPayload::Say(speech) => {
                 let line = self.render_speech(speech);
@@ -240,7 +240,7 @@ impl Screen {
                 self.push_text(&content, ASH);
             }
             HostPayload::Help { commands } => self.help_text = Some(text::render_help(commands)),
-            HostPayload::Map { places } => self.push_text(&text::render_map(places), PARCHMENT),
+            HostPayload::Map { areas } => self.push_text(&text::render_map(areas), PARCHMENT),
             HostPayload::Claimed { .. } | HostPayload::Text { .. } => {
                 let content = text::render(payload);
                 self.push_text(&content, PARCHMENT);
@@ -249,13 +249,13 @@ impl Screen {
             | HostPayload::Presence { .. }
             | HostPayload::Committed(_)
             | HostPayload::Status(_)
-            | HostPayload::PlaceView(_)
+            | HostPayload::AreaView(_)
             | HostPayload::WorldView(_) => {}
         }
     }
 
-    /// The place's name and prose, shown on reaching a new place and in reply to this player's `look`.
-    fn push_place(&mut self, view: &protocol::ActorView) {
+    /// The area's name and prose, shown on reaching a new area and in reply to this player's `look`.
+    fn push_area(&mut self, view: &protocol::ActorView) {
         let palette = self.palette;
         if !view.position.name.is_empty() {
             let name = palette.span(view.position.name.clone(), GOLD);
@@ -335,38 +335,43 @@ impl Screen {
             Block::new().style(Style::new().bg(palette.color(VOID))),
             area,
         );
-        let areas = self.build_areas(area, view);
-        self.draw_title(frame, areas.title_rect, view);
-        self.draw_rule(frame, areas.rule_rect);
+        let screen_areas = self.build_areas(area, view);
+        self.draw_title(frame, screen_areas.title_rect, view);
+        self.draw_rule(frame, screen_areas.rule_rect);
         if self.pc_picker.is_some() {
-            self.draw_pc_picker(frame, areas.middle_rect);
+            self.draw_pc_picker(frame, screen_areas.middle_rect);
             self.draw_hotkey_bar(
                 frame,
-                areas.hotkey_bar_rect,
+                screen_areas.hotkey_bar_rect,
                 &[("↑↓", "choose"), ("Enter", "play"), ("Ctrl+C", "quit")],
             );
             return;
         }
-        self.transcript
-            .draw(frame, areas.transcript_rect, areas.is_wide, palette);
-        let is_tab_box_hidden = areas.tab_box_rect.is_none();
-        place_panel::draw(
+        self.transcript.draw(
             frame,
-            areas.place_panel_rect,
+            screen_areas.transcript_rect,
+            screen_areas.is_wide,
+            palette,
+        );
+        let is_tab_box_hidden = screen_areas.tab_box_rect.is_none();
+        area_panel::draw(
+            frame,
+            screen_areas.area_panel_rect,
             view,
             is_tab_box_hidden,
             palette,
         );
-        if let Some(tab_box_rect) = areas.tab_box_rect {
+        if let Some(tab_box_rect) = screen_areas.tab_box_rect {
             self.tab_box.draw(frame, tab_box_rect, view, palette);
         }
-        self.input_line.draw(frame, areas.input_rect, palette);
+        self.input_line
+            .draw(frame, screen_areas.input_rect, palette);
         if let Some(help_text) = &self.help_text {
-            self.draw_help_popup(frame, areas.middle_rect, help_text);
+            self.draw_help_popup(frame, screen_areas.middle_rect, help_text);
         }
         self.draw_hotkey_bar(
             frame,
-            areas.hotkey_bar_rect,
+            screen_areas.hotkey_bar_rect,
             &[
                 ("Enter", "send"),
                 ("Tab", "complete"),
@@ -500,7 +505,7 @@ mod tests {
     use super::{KeyRequest, Screen, ScreenAreas};
     use crate::protocol::{self, HostMessage, HostPayload};
 
-    const RECORDING: &str = include_str!("../../protocol/sessions/v19.jsonl");
+    const RECORDING: &str = include_str!("../../protocol/sessions/v20.jsonl");
 
     fn press(screen: &mut Screen, code: KeyCode, commands: &[String]) -> Option<KeyRequest> {
         screen.handle_key(KeyEvent::from(code), commands)
@@ -636,20 +641,20 @@ mod tests {
     }
 
     /// Docks Street from Rowan's `map` reply in that session, after a walk there and back.
-    const MAP_REPLY: &str = r#"{"seq":26,"payload":{"kind":"map","places":[{"place":"docks_street","name":"Docks Street","exits":[{"path":"docks_shop.docks_street","name":"Docks Shop","place":"docks_shop","place_name":"Docks Shop","ticks":0,"locked":false},{"path":"docks_street.gate_yard","name":"Gate Yard","place":"gate_yard","place_name":"Gate Yard","ticks":0,"locked":false}]}]}}"#;
+    const MAP_REPLY: &str = r#"{"seq":26,"payload":{"kind":"map","areas":[{"area":"docks_street","name":"Docks Street","exits":[{"path":"docks_shop.docks_street","name":"Docks Shop","area":"docks_shop","area_name":"Docks Shop","ticks":0,"locked":false},{"path":"docks_street.gate_yard","name":"Gate Yard","area":"gate_yard","area_name":"Gate Yard","ticks":0,"locked":false}]}]}}"#;
 
     /// Three commands from Rowan's `help` reply in the Docks Shop, from a docks session against
     /// this build.
     const HELP_REPLY: &str = r#"{"seq":9,"reply_to":"c3","payload":{"kind":"help","commands":[{"id":"look","target":"none"},{"id":"strike","target":"actor","names":["Aldric"]},{"id":"travel","target":"path","names":["Docks Street","stairs"]}]}}"#;
 
-    /// Sets `view.nearby` to the places of `MAP_REPLY`, as the host sends them once Rowan has
+    /// Sets `view.nearby` to the areas of `MAP_REPLY`, as the host sends them once Rowan has
     /// seen them.
     fn set_nearby_from_map_reply(view: &mut protocol::ActorView) {
         let reply: HostMessage = serde_json::from_str(MAP_REPLY).unwrap();
-        let HostPayload::Map { places } = reply.payload else {
+        let HostPayload::Map { areas } = reply.payload else {
             panic!("MAP_REPLY is not a map");
         };
-        view.nearby = places;
+        view.nearby = areas;
     }
 
     /// Rowan's recorded session up to `release`, and Rowan's last view there as this build sends
@@ -684,7 +689,9 @@ mod tests {
     fn the_stats_tab_shows_each_meter_by_name_with_a_gauge() {
         let mut screen = Screen::new(true);
         let (view, _) = claim_rowan_carrying_oil(&mut screen);
-        assert_region("stats_tab", &mut screen, &view, |areas| areas.tab_box_rect);
+        assert_region("stats_tab", &mut screen, &view, |screen_areas| {
+            screen_areas.tab_box_rect
+        });
     }
 
     #[test]
@@ -692,8 +699,8 @@ mod tests {
         let mut screen = Screen::new(true);
         let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         press(&mut screen, KeyCode::F(3), &commands);
-        assert_region("carried_tab", &mut screen, &view, |areas| {
-            areas.tab_box_rect
+        assert_region("carried_tab", &mut screen, &view, |screen_areas| {
+            screen_areas.tab_box_rect
         });
     }
 
@@ -702,7 +709,9 @@ mod tests {
         let mut screen = Screen::new(true);
         let (view, commands) = claim_rowan_carrying_oil(&mut screen);
         press(&mut screen, KeyCode::F(4), &commands);
-        assert_region("known_tab", &mut screen, &view, |areas| areas.tab_box_rect);
+        assert_region("known_tab", &mut screen, &view, |screen_areas| {
+            screen_areas.tab_box_rect
+        });
     }
 
     #[test]
@@ -733,13 +742,12 @@ mod tests {
     }
 
     #[test]
-    fn the_place_panel_lists_the_nearby_places_of_the_view_and_a_typed_map_shows_in_the_transcript()
-    {
+    fn the_area_panel_lists_the_nearby_areas_of_the_view_and_a_typed_map_shows_in_the_transcript() {
         let mut screen = Screen::new(true);
         let (mut view, commands) = claim_rowan_carrying_oil(&mut screen);
         set_nearby_from_map_reply(&mut view);
-        assert_region("nearby", &mut screen, &view, |areas| {
-            Some(areas.place_panel_rect)
+        assert_region("nearby", &mut screen, &view, |screen_areas| {
+            Some(screen_areas.area_panel_rect)
         });
         type_text(&mut screen, "map", &commands);
         assert_eq!(
@@ -747,13 +755,13 @@ mod tests {
             Some(KeyRequest::Send("map".into()))
         );
         screen.show(&serde_json::from_str(MAP_REPLY).unwrap());
-        let transcript_rect = |areas: &ScreenAreas| Some(areas.transcript_rect);
+        let transcript_rect = |screen_areas: &ScreenAreas| Some(screen_areas.transcript_rect);
         let transcript = render_region_text(&mut screen, Some(&view), transcript_rect);
         assert!(transcript.contains("Gate Yard — 0 ticks"));
     }
 
     #[test]
-    fn a_wide_terminal_shows_the_story_the_place_and_the_tab_box_side_by_side() {
+    fn a_wide_terminal_shows_the_story_the_area_and_the_tab_box_side_by_side() {
         let mut screen = Screen::new(true);
         let (mut view, _) = claim_rowan_carrying_oil(&mut screen);
         set_nearby_from_map_reply(&mut view);
@@ -775,7 +783,7 @@ mod tests {
     }
 
     #[test]
-    fn a_claimed_pc_shows_the_transcript_and_the_place() {
+    fn a_claimed_pc_shows_the_transcript_and_the_area() {
         let mut screen = Screen::new(true);
         let (view, _) = replay_until(&mut screen, "travel");
         assert_screen("claimed", &mut screen, view.as_ref());

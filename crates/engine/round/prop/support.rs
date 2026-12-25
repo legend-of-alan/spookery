@@ -189,11 +189,11 @@ fn list_item_tokens(session: &session::Session, actor: &ActorId) -> Vec<String> 
     let mut ids: Vec<String> = session.defs().items.keys().cloned().collect();
     let reader = session.world().reader();
     let entity_id = entity::Id::Actor(actor.clone());
-    if let Some(place_id) = reader.get::<component::Position>(&entity_id).place_id() {
+    if let Some(area_id) = reader.get::<component::Position>(&entity_id).area_id() {
         let items = reader.get::<component::Item>(&entity_id);
         ids.extend(items.iter().map(|(id, _)| id.to_string()));
-        let place_entity_id = entity::Id::Place(place_id.clone());
-        let lying = reader.get::<component::Item>(&place_entity_id);
+        let area_entity_id = entity::Id::Area(area_id.clone());
+        let lying = reader.get::<component::Item>(&area_entity_id);
         ids.extend(lying.iter().map(|(id, _)| id.to_string()));
     }
     ids.sort();

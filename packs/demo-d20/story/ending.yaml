@@ -10,7 +10,7 @@ rules:
     if:
       - at:
           subject: self
-          place: path:gate
+          area: path:gate
     do:
       - flag:
           of: world

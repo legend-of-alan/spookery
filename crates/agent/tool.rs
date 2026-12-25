@@ -36,12 +36,12 @@ pub static TOOLS: LazyLock<Value> = LazyLock::new(|| {
     json!([
         build_function(
             perceive,
-            "See what one actor sees, or one place, or the whole world, as it is now. `scope` is `{\"actor\": id}`, `{\"place\": id}` or `world`. An actor's result holds `viewer` and its `place`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `place` and `place_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `place_items` lie in the place and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `equipment` names the one equipped in each slot. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `equipment` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `place` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `place_body` is the place's prose and `cast` the prose of each actor here. A place's result holds its `place`, the `actors` there, `place_items`, `place_body` and `cast`, its `meters` when it has any, its `gm_notes` when it has some, and every exit in `exits`, even one not yet revealed to any actor. `gm_notes` are staging for you alone: play them out in the fiction, and never read them to players. The world's result has the `kind` `world_view`, the `world_meters`, and `places`, each with its `id`, `name` and every exit in `exits`. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
+            "See what one actor sees, or one area, or the whole world, as it is now. `scope` is `{\"actor\": id}`, `{\"area\": id}` or `world`. An actor's result holds `viewer` and its `area`, the `visible_actors` there, and the `exits`, each with the `path` that `travel` takes, its `name`, the `area` and `area_name` it leads to, and whether it is `locked`. `meters` are the viewer's, each with `id`, `name`, `value` and `max`. `area_items` lie in the area and `items_carried` are the viewer's, each with `id`, `count` and `name`, and `equipment` names the one equipped in each slot. `busy` says what keeps the viewer busy until which tick, to compare with the observation's `world_time`. `equipment` and `busy` are left out when there is none, and an item's or meter's `name` is left out when there is none. An NPC's result holds the `notes` it reads, each with who it is `to`, the `area` it lies in (left out when it lies in none) and its `text`. `habits` are the habits it can do, `area_body` is the area's prose and `cast` the prose of each actor here. An area's result holds its `area`, the `actors` there, `area_items`, `area_body` and `cast`, its `meters` when it has any, its `gm_notes` when it has some, and every exit in `exits`, even one not yet revealed to any actor. `gm_notes` are staging for you alone: play them out in the fiction, and never read them to players. The world's result has the `kind` `world_view`, the `world_meters`, and `areas`, each with its `id`, `name` and every exit in `exits`. Any tool result can instead be `refused`, with a `code` and, when there is one, a `detail`.",
             args("PerceiveArgs"),
         ),
         build_function(
             say,
-            "Speak to everyone (`to` is `session`), to everyone in one place (`{\"place\": id}`), or to one actor (`{\"actor\": id}`). `as` is an NPC's id to speak as that NPC; without `to`, that NPC's place hears it. No game time passes. The result's `kind` is `say`, with `from`, `to`, the `recipients` who heard it and the `text`.",
+            "Speak to everyone (`to` is `session`), to everyone in one area (`{\"area\": id}`), or to one actor (`{\"actor\": id}`). `as` is an NPC's id to speak as that NPC; without `to`, that NPC's area hears it. No game time passes. The result's `kind` is `say`, with `from`, `to`, the `recipients` who heard it and the `text`.",
             args("SayArgs"),
         ),
         build_function(
@@ -87,13 +87,13 @@ pub(crate) async fn handle<M: Model, Conn: Connection>(
     Ok(emit_result(&agent.state().pack, payload))
 }
 
-/// One reply as the model reads it in a tool result: an actor's view or a place as `perceive`
+/// One reply as the model reads it in a tool result: an actor's view or an area as `perceive`
 /// shows it, the kept fields of a `say`, `queued` or `committed` reply, a refusal, and any other
 /// reply, such as the world view, as sent.
 pub(crate) fn emit_result(pack: &PackSummary, payload: HostPayload) -> String {
     let result = match payload {
         HostPayload::ActorView(view) => return emit_json(&perceive::ActorReply::new(pack, *view)),
-        HostPayload::PlaceView(view) => return emit_json(&perceive::PlaceReply::new(pack, view)),
+        HostPayload::AreaView(view) => return emit_json(&perceive::AreaReply::new(pack, view)),
         HostPayload::Say(speech) => Reply::Say(Say::from(speech)),
         HostPayload::Queued {
             actor_id,
