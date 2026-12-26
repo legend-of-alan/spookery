@@ -89,7 +89,7 @@ fn i_type(world: &mut World, line: String) {
 }
 
 /// `You are in` and `Here:` are the client's words for a view, not engine prose.
-#[then(expr = "I see the place name, exits and who is here, built from host messages")]
+#[then(expr = "I see the area name, exits and who is here, built from host messages")]
 async fn i_see_the_view(world: &mut World) {
     let shown = [
         "You are in Docks Shop.",
@@ -161,14 +161,7 @@ async fn the_docks_have_a_greet_verb(world: &mut World) {
 async fn the_shop_has_a_pray_verb(world: &mut World) {
     let from = "    max: 3\n";
     let rules = "    max: 3\nrules:\n  - id: pray\n    when:\n      verb: pray\n    if:\n      - has_item:\n          subject: self\n          id: lamp_oil\n    do: []\n";
-    add_rule_and_join(
-        world,
-        "help-if",
-        "world/places/docks_shop.yaml",
-        from,
-        rules,
-    )
-    .await;
+    add_rule_and_join(world, "help-if", "world/areas/docks_shop.yaml", from, rules).await;
 }
 
 #[given(expr = "lamp_oil has a sniff verb, and the CLI holds rowan")]

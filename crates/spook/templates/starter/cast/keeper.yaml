@@ -1,7 +1,7 @@
 schema: cast
 id: keeper
 control_type: npc
-place: lane
+area: lane
 name: Keeper
 examine_text: |
   The keeper watches the lane when the yard is empty.

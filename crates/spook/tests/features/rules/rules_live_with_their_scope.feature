@@ -1,13 +1,13 @@
 Feature: Rules live with their scope
 
   Scenario: Namespaced ids
-    Given a place rule "bell" in docks_shop and a story rule "bell"
-    Then spook check --rules lists place:docks_shop/bell and story:smuggler/bell
+    Given an area rule "bell" in docks_shop and a story rule "bell"
+    Then spook check --rules lists area:docks_shop/bell and story:smuggler/bell
 
   Scenario: Most specific verb rule wins
-    Given verb:travel and place:ferry_dock/travel
+    Given verb:travel and area:ferry_dock/travel
     When a PC at ferry_dock travels
-    Then place:ferry_dock/travel runs and verb:travel does not
+    Then area:ferry_dock/travel runs and verb:travel does not
 
   Scenario: Habit is a cast rule
     Given cast:briar/restock with cycle day 360..540 and players == 0
@@ -40,7 +40,7 @@ Feature: Rules live with their scope
     Then the refusal is CANT_AFFORD naming vigor and world_time stays 1080
 
   Scenario: A full id does not select a rule
-    Given a habit cast:mira/leave_door_note and a place rule place:docks_street/travel while the PC stays in the shop
+    Given a habit cast:mira/leave_door_note and an area rule area:docks_street/travel while the PC stays in the shop
     When a PC is gated on those full ids
     Then both are refused with NOT_IN_SPEC and the save is unchanged
 
@@ -53,7 +53,7 @@ Feature: Rules live with their scope
     Given a verb with a time cost and a nested attempt
     Then spook check is quiet about the time and the nested attempt
 
-  Scenario: A cast member's rule is at hand while they share the place, and leaves a memory with its target and with the actor who plays it
+  Scenario: A cast member's rule is at hand while they share the area, and leaves a memory with its target and with the actor who plays it
     Given briar's cast file holds a verb "ask" that targets an actor and sets the world flag passage, and Mira's door note is not due
     And briar's ask then leaves the memory "Harbormouse asked." with its target and "Briar listened." with the actor who plays it
     When harbormouse, in the yard with briar, plays ask briar

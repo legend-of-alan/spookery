@@ -9,7 +9,7 @@ use crate::rules::meter;
 use super::Session;
 
 impl<Lock> Session<Lock> {
-    /// One row per meter that one actor, place or story, or the world, carries:
+    /// One row per meter that one actor, area or story, or the world, carries:
     /// `meter <entity> <id> <value> <max>`, the entity spelled as a rule's `of` names it.
     fn render_own_meter_rows(&self) -> Vec<String> {
         let meters = self.world().reader().query::<&component::Meter>();

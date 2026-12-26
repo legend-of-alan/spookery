@@ -298,7 +298,7 @@ pub(crate) fn diagnose_yaml(file: &str, err: &YamlError, holds_rule_lines: bool)
         YamlError::Message { msg, .. } if msg.ends_with(entity::NOT_AN_ID_MESSAGE) => (
             None,
             msg.clone(),
-            "write an actor id, place:<id>, path:<id>, story:<id> or world".to_string(),
+            "write an actor id, area:<id>, path:<id>, story:<id> or world".to_string(),
         ),
         _ => (
             None,

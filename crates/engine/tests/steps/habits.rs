@@ -20,7 +20,7 @@ use crate::{build_rowan_presence, World, Writer};
 fn build_door_note() -> Note {
     Note {
         to_ids: BTreeSet::from(["rowan".into()]),
-        place_id: Some("docks_shop".into()),
+        area_id: Some("docks_shop".into()),
         text: "Back at dusk. Oil on the shelf.".to_string(),
     }
 }
@@ -80,12 +80,12 @@ fn copy_shop_hours_pack(label: &str, edit: impl FnOnce(&mut ecs::Writer<'_, Save
     pack
 }
 
-/// A fresh pack `pack_id` titled `title`, with the one place `place_id` named `place_name`, the
+/// A fresh pack `pack_id` titled `title`, with the one area `area_id` named `area_name`, the
 /// cast files `cast_files` holds as (actor id, file text), the docks verbs and meters, and a
 /// save before round 1 that holds no actor but those the cast spawns.
 fn create_bare_pack(
     (pack_id, title): (&str, &str),
-    (place_id, place_name): (&str, &str),
+    (area_id, area_name): (&str, &str),
     cast_files: &[(String, String)],
     last_round_at: &str,
 ) -> PathBuf {
@@ -98,13 +98,13 @@ fn create_bare_pack(
     );
     write_text(&pack.join("world/map.yaml"), "schema: map\npaths: []\n");
     write_text(
-        &pack.join(format!("world/places/{place_id}.yaml")),
-        &format!("schema: place\nid: {place_id}\nname: {place_name}\nscene: placeholder.glb\ndescription: A {place_id}.\n"),
+        &pack.join(format!("world/areas/{area_id}.yaml")),
+        &format!("schema: area\nid: {area_id}\nname: {area_name}\nmesh: placeholder.glb\ndescription: A {area_id}.\n"),
     );
     for file in [
         "rules/verbs.yaml",
         "rules/meters.yaml",
-        "world/places/placeholder.glb",
+        "world/areas/placeholder.glb",
         "assets/actors/placeholder.png",
     ] {
         let dest_path = pack.join(file);
@@ -168,7 +168,7 @@ fn an_empty_round_plays(world: &mut World) {
 fn the_morning_round_caps_the_shelf(world: &mut World) {
     let pack = copy_shop_hours_pack("capped", |writer| {
         support::set_position(writer, "rowan", "docks_street");
-        let shop = entity::Id::Place("docks_shop".into());
+        let shop = entity::Id::Area("docks_shop".into());
         let stock = writer.reader().get::<component::Item>(&shop);
         let count = i64::from(stock.get("lamp_oil").copied().unwrap_or(0));
         (writer.get_mut::<component::Item>(&shop))
@@ -335,7 +335,7 @@ fn fifty_npcs_share_one_round(world: &mut World) {
 schema: cast
 id: {actor_id}
 control_type: npc
-place: yard
+area: yard
 idle:
   eligible: true
 rules:
@@ -370,11 +370,8 @@ fn the_notes_left_are(world: &mut World, note_ids: String) {
 }
 
 #[then(expr = "the door note is left in {word}")]
-fn the_door_note_is_left_in(world: &mut World, place_id: String) {
-    assert_eq!(
-        read_door_note(world).place_id,
-        Some(place_id.as_str().into())
-    );
+fn the_door_note_is_left_in(world: &mut World, area_id: String) {
+    assert_eq!(read_door_note(world).area_id, Some(area_id.as_str().into()));
 }
 
 #[then(expr = "the door note is addressed to {word}")]
@@ -450,7 +447,7 @@ fn a_bare_pack_whose_last_round_was_at(world: &mut World, last_round_at: String)
     let rowan = "schema: cast
 id: rowan
 control_type: pc
-place: gate
+area: gate
 name: Rowan
 examine_text: Rowan.
 ";

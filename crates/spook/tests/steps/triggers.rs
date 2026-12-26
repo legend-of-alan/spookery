@@ -247,12 +247,12 @@ fn nell_enters_the_bog(world: &mut World) {
         "  - path: docks_street -> bog\n",
     );
     fs::write(
-        pack.join("world/places/bog.yaml"),
+        pack.join("world/areas/bog.yaml"),
         "\
-schema: place
+schema: area
 id: bog
 name: Bog
-scene: placeholder.glb
+mesh: placeholder.glb
 rules:
   - id: sink
     when:
@@ -370,8 +370,8 @@ fn the_street_has_a_trapdoor(world: &mut World, entity: String) {
         "  - path: docks_street -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
     );
     fs::write(
-        pack.join("world/places/cellar.yaml"),
-        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the street.\n",
+        pack.join("world/areas/cellar.yaml"),
+        "schema: area\nid: cellar\nname: Cellar\nmesh: placeholder.glb\ndescription: Under the street.\n",
     )
     .unwrap();
     add_verb(
@@ -403,7 +403,7 @@ fn the_viewer_sees_the_trapdoor(world: &mut World, viewer: String, can_or_cannot
     let exits = world_now
         .perceive(&Presence::default(), &viewer)
         .unwrap()
-        .place
+        .area
         .exits;
     let sees = exits.iter().any(|exit| exit.path_id == "trapdoor");
     let should_see = can_or_cannot == "can";
@@ -544,7 +544,7 @@ fn the_viewer_summary_omits_round_counters(world: &mut World, viewer: String) {
 
 #[when(expr = "an item is taken from docks_shop")]
 fn an_item_is_taken_from_the_shop(world: &mut World) {
-    let pack = copy_pack("docks", "trigger-place-item");
+    let pack = copy_pack("docks", "trigger-area-item");
     edit_save_and_presence(world, &pack, |_, presence| {
         set_present(presence, &["rowan"]);
     });
@@ -560,7 +560,7 @@ fn an_item_is_taken_from_the_shop(world: &mut World) {
     );
 }
 
-#[when(expr = "rowan takes an item while nell is in the same place")]
+#[when(expr = "rowan takes an item while nell is in the same area")]
 fn rowan_takes_an_item_beside_nell(world: &mut World) {
     let pack = copy_pack("docks", "trigger-actor-item");
     write_nell(&pack);
@@ -581,8 +581,8 @@ fn rowan_takes_an_item_beside_nell(world: &mut World) {
 }
 
 /// `of: here` is known only at play time, so the pack check lets the habit through.
-#[given(expr = "Mira has a habit that adds 1 to {string} of her place, a meter only she carries")]
-fn mira_has_a_place_meter_habit(world: &mut World, meter: String) {
+#[given(expr = "Mira has a habit that adds 1 to {string} of her area, a meter only she carries")]
+fn mira_has_an_area_meter_habit(world: &mut World, meter: String) {
     let pack = copy_pack("docks", "habit-meter");
     replace_in_file(
         &pack.join("cast/mira.yaml"),
@@ -619,12 +619,12 @@ fn an_empty_round_passes(world: &mut World) {
     commit_and_keep_summaries(world, pack, Vec::new());
 }
 
-#[then(expr = "no place has a {string} meter")]
-fn no_place_has_the_meter(world: &mut World, meter: String) {
+#[then(expr = "no area has a {string} meter")]
+fn no_area_has_the_meter(world: &mut World, meter: String) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let meters = now.reader().query::<&component::Meter>();
-    let mut place_meters = (meters.iter()).filter(|(id, _)| matches!(id, entity::Id::Place(_)));
-    assert!(!place_meters.any(|(_, meters)| meters.contains(&meter)));
+    let mut area_meters = (meters.iter()).filter(|(id, _)| matches!(id, entity::Id::Area(_)));
+    assert!(!area_meters.any(|(_, meters)| meters.contains(&meter)));
 }
 
 #[when(expr = "nell travels from docks_street into docks_shop")]
@@ -741,7 +741,7 @@ pub(crate) fn set_present(presence: &mut Presence, ids: &[&str]) {
 
 fn add_bell_show(pack: &Path) {
     support::append(
-        &pack.join("world/places/docks_shop.yaml"),
+        &pack.join("world/areas/docks_shop.yaml"),
         "rules:\n  - id: bell\n    when:\n      change:\n        arrive: here\n        subject: pc\n    do:\n      - flag:\n          of: self\n          id: heard_bell\n          value: true\n      - show:\n          to: here\n          text: The bell rings.\n",
     );
 }
@@ -795,7 +795,7 @@ fn add_rooms(pack: &Path) {
 
 fn add_bell(pack: &Path) {
     support::append(
-        &pack.join("world/places/docks_shop.yaml"),
+        &pack.join("world/areas/docks_shop.yaml"),
         "rules:\n  - id: bell\n    when:\n      change:\n        arrive: here\n        subject: pc\n    do:\n      - flag:\n          of: self\n          id: heard_bell\n          value: true\n",
     );
 }
@@ -808,7 +808,7 @@ fn write_nell(pack: &Path) {
 schema: cast
 id: nell
 control_type: pc
-place: docks_shop
+area: docks_shop
 name: Nell
 idle:
   eligible: false
@@ -817,12 +817,12 @@ examine_text: Nell walks the docks.
     );
 }
 
-/// Make `id`, whom the pack's cast adds, present at `place_id` with the meters `from` has.
+/// Make `id`, whom the pack's cast adds, present at `area_id` with the meters `from` has.
 fn add_present_actor_with_meters_of(
     now: &mut ecs::Writer<'_, Save>,
     presence: &mut Presence,
     (from, id): (&str, &str),
-    place_id: &str,
+    area_id: &str,
 ) {
     let from = entity::Id::Actor(from.into());
     let to = entity::Id::Actor(id.into());
@@ -839,7 +839,7 @@ fn add_present_actor_with_meters_of(
             .unwrap();
     }
     (now.get_mut::<component::Position>(&to))
-        .set(place_id)
+        .set(area_id)
         .unwrap();
     set_present(presence, &[id]);
 }

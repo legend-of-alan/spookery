@@ -30,7 +30,7 @@ impl fmt::Display for Key {
         let component = self.component_id;
         match &self.entity_id {
             entity::Id::Actor(id) => write!(f, "actor_{component} {id}")?,
-            entity::Id::Place(id) => write!(f, "place_{component} {id}")?,
+            entity::Id::Area(id) => write!(f, "area_{component} {id}")?,
             entity::Id::Path(id) => write!(f, "path_{component} {id}")?,
             entity::Id::Story(id) => write!(f, "story_{component} {id}")?,
             entity::Id::World => write!(f, "world_{component}")?,

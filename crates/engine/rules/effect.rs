@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::game::ecs;
 use crate::game::entity::component::{self, Note, Position};
-use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
 use crate::game::pack_defs::item::EquipmentSlot;
 use crate::game::pack_defs::PackDefs;
 use crate::game::{change, Presence, Save};
@@ -99,8 +99,8 @@ pub enum Kind {
         note_id: String,
         #[serde(rename = "to")]
         to_ids: Vec<ActorId>,
-        #[serde(rename = "place", skip_serializing_if = "Option::is_none")]
-        place_id: Option<PlaceId>,
+        #[serde(rename = "area", skip_serializing_if = "Option::is_none")]
+        area_id: Option<AreaId>,
         text: String,
     },
     Show {
@@ -208,16 +208,16 @@ impl Effect {
             Kind::Note {
                 note_id,
                 to_ids,
-                place_id,
+                area_id,
                 text,
             } => {
-                let place_entity_id = place_id.clone().map(entity::Id::Place);
-                if place_entity_id.is_some_and(|id| !world.reader().contains(&id)) {
+                let area_entity_id = area_id.clone().map(entity::Id::Area);
+                if area_entity_id.is_some_and(|id| !world.reader().contains(&id)) {
                     return Err(Reason::UnknownId);
                 }
                 let note = Note {
                     to_ids: to_ids.into_iter().collect(),
-                    place_id,
+                    area_id,
                     text,
                 };
                 (world.get_mut::<Note>(&entity::Id::World)).leave(&note_id, note)
@@ -263,7 +263,7 @@ fn get_equipment_slot(defs: &PackDefs, item_id: &str) -> Result<EquipmentSlot, R
     item.equipment_slot.ok_or(Reason::NotEquipment)
 }
 
-/// Move the intent's own actor from `from` to `to`, a place or the exit they walk. A PC moves
+/// Move the intent's own actor from `from` to `to`, an area or the exit they walk. A PC moves
 /// only while a player is in the session.
 fn move_to(
     defs: &PackDefs,
@@ -326,7 +326,7 @@ mod tests {
     use crate::testing;
 
     #[test]
-    fn a_flag_goes_only_on_a_place_path_or_story_that_exists() {
+    fn a_flag_goes_only_on_an_area_path_or_story_that_exists() {
         let (defs, save) = testing::load_docks();
         let world = &mut ecs::World::new(save);
         let world = &mut world.writer();
@@ -334,7 +334,7 @@ mod tests {
         let before = serde_json::to_string::<Save>(world).unwrap();
         let intent = Intent::new(String::new(), 1, None, Source::Engine, "", Target::Empty);
         for (entity_id, flag_id) in [
-            (entity::Id::Place("nowhere".into()), "lit"),
+            (entity::Id::Area("nowhere".into()), "lit"),
             (entity::Id::Path("nowhere".into()), "open"),
             (entity::Id::Story("nowhere".into()), "lit"),
         ] {

@@ -207,7 +207,7 @@ fn again_is_refused(world: &mut World, line: String, code: String) {
 fn docks_shop_has_3_lamp_oil(world: &mut World) {
     let pack = support::copy_pack("docks", "take");
     support::edit_save(&pack, |now| {
-        let shop = entity::Id::Place("docks_shop".into());
+        let shop = entity::Id::Area("docks_shop".into());
         support::put_items(now, &shop, "lamp_oil", 3);
     });
     world.pack = Some(pack);
@@ -226,7 +226,7 @@ fn the_oil_moved(world: &mut World) {
     let now = support::replay_world(pack);
     assert_eq!(
         now.reader()
-            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
+            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(2)
@@ -321,7 +321,7 @@ fn the_drop_was_missing(world: &mut World) {
     );
     assert_eq!(
         now.reader()
-            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
+            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(3)
@@ -359,7 +359,7 @@ fn harbormouse_holds_a_dagger_and_a_latch(world: &mut World) {
 fn a_latch_lies_where_harbormouse_stands(world: &mut World) {
     let pack = support::copy_pack("docks", "equip-unheld");
     support::edit_save(&pack, |now| {
-        support::put_items(now, &entity::Id::Place("gate_yard".into()), "latch", 1);
+        support::put_items(now, &entity::Id::Area("gate_yard".into()), "latch", 1);
     });
     world.pack = Some(pack);
 }
@@ -431,7 +431,7 @@ fn the_slot_clears_in_the_round(world: &mut World) {
     );
     assert_eq!(
         now.reader()
-            .get::<component::Item>(&entity::Id::Place("gate_yard".into()))
+            .get::<component::Item>(&entity::Id::Area("gate_yard".into()))
             .get("poisoned_dagger")
             .copied(),
         Some(1)

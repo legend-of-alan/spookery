@@ -1,5 +1,6 @@
 //! What the pack defines, as plain data, and the ids it names.
 
+pub(crate) mod area;
 pub(crate) mod cast;
 pub(crate) mod cond;
 pub(crate) mod cost;
@@ -10,7 +11,6 @@ pub(crate) mod item;
 pub(crate) mod meter;
 pub(crate) mod modifier;
 pub(crate) mod path;
-pub(crate) mod place;
 pub(crate) mod rule;
 pub(crate) mod start;
 pub(crate) mod story;
@@ -18,19 +18,19 @@ pub(crate) mod world;
 
 use std::collections::BTreeMap;
 
-use entity::{ActorId, PlaceId, StoryId};
+use entity::{ActorId, AreaId, StoryId};
 
 /// Everything the pack defines. Loading builds it, nothing changes it, and one `Arc` shares it.
 pub struct PackDefs {
     pub world: world::Def,
-    pub places: BTreeMap<PlaceId, place::Def>,
+    pub areas: BTreeMap<AreaId, area::Def>,
     /// Every entry under `paths:` in `world/map.yaml`, in file order, and the index of each
-    /// place's exits.
+    /// area's exits.
     pub paths: path::Paths,
     pub cast: BTreeMap<ActorId, cast::Def>,
     pub(crate) stories: BTreeMap<StoryId, story::Def>,
     pub rules: rule::Rules,
-    /// The meters `rules/meters.yaml` gives every actor, and those one cast, place or story
+    /// The meters `rules/meters.yaml` gives every actor, and those one cast, area or story
     /// file gives its entity. An id is listed once.
     pub meters: BTreeMap<String, meter::Def>,
     /// The meters `world/meters.yaml` gives the world. An id here may also be an actor meter.

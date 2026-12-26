@@ -76,7 +76,7 @@ fn dropping_the_tonic_locks_the_loft(world: &mut World) {
     let pack = support::copy_pack("docks", "locked-loft");
     let door = "    if:\n      - has_item: { subject: self, id: tonic }\n    locked_text: The loft door is locked.\n";
     support::split_path(&pack, ["gate_yard", "loft"], [door, ""]);
-    let path = pack.join("world/places/gate_yard.yaml");
+    let path = pack.join("world/areas/gate_yard.yaml");
     let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("read yard: {err}"));
     let drop = "rules:
   - id: drop

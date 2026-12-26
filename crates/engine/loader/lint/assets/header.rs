@@ -84,7 +84,7 @@ impl Header<'_> {
         is_glb.then_some(()).ok_or_else(|| {
             AssetError::new(
                 format!("{} is not a whole binary glTF 2.0 file", self.file),
-                "export the scene as .glb",
+                "export the mesh as .glb",
             )
         })
     }

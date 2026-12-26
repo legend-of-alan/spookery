@@ -60,7 +60,7 @@ impl Host {
             }
             "map" if try_parse_args::<NoArgs>(&args).is_some() => {
                 match self.session.build_map(&actor_id) {
-                    Ok(places) => HostPayload::Map { places },
+                    Ok(areas) => HostPayload::Map { areas },
                     Err(code) => HostPayload::Refused(code.into()),
                 }
             }

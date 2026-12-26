@@ -7,7 +7,7 @@ use exit::Exit;
 use crate::game::ecs;
 use crate::game::entity::component::{self, PendingAction};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{self, ActorId, PathId, PlaceId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId, PathId};
 use crate::game::pack_defs::rule::{EffectTemplate, MoveDestination, Rule};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
@@ -42,7 +42,7 @@ pub(crate) fn find_exit<'d>(
     }
 }
 
-/// The exit `via` names from the actor's place, or `NO_EXIT`. `via: target` is the intent's
+/// The exit `via` names from the actor's area, or `NO_EXIT`. `via: target` is the intent's
 /// path target, and `None` when the target is not a path; any other word is a path id.
 pub(crate) fn find_exit_via<'d>(
     context: &Context<'d, '_>,
@@ -123,10 +123,10 @@ pub(crate) fn open_conditional_paths(
     });
     for path_def in path_defs.filter(|path_def| is_locked(world, path_def)) {
         let target = Target::Path(path_def.id.clone());
-        let mut from_place_ids = (path_def.end_place_ids.iter())
-            .filter(|place_id| path_def.get_exit_from(place_id.as_str()).is_some());
-        let meets_if = from_place_ids.any(|from_place_id| {
-            (world.list_actor_ids_at(from_place_id.as_str()).iter()).any(|actor_id| {
+        let mut from_area_ids = (path_def.end_area_ids.iter())
+            .filter(|area_id| path_def.get_exit_from(area_id.as_str()).is_some());
+        let meets_if = from_area_ids.any(|from_area_id| {
+            (world.list_actor_ids_at(from_area_id.as_str()).iter()).any(|actor_id| {
                 let (target, if_) = (target.clone(), &path_def.if_);
                 cond::eval_if(defs, world, presence, actor_id, "travel", target, if_)
             })
@@ -155,15 +155,15 @@ pub(crate) fn open_conditional_paths(
     }
 }
 
-/// The exits of `place_id` this actor is allowed to see. An exit not yet revealed to them stays
+/// The exits of `area_id` this actor is allowed to see. An exit not yet revealed to them stays
 /// off the list.
 pub(crate) fn list_visible_exits_at(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     actor_id: &ActorId,
-    place_id: &str,
+    area_id: &str,
 ) -> Vec<ExitView> {
-    exit::list_existing(defs, world.reader(), place_id)
+    exit::list_existing(defs, world.reader(), area_id)
         .filter(|exit| is_revealed(world, actor_id, *exit))
         .map(|exit| build_exit_view(defs, world, actor_id, exit))
         .collect()
@@ -191,27 +191,27 @@ pub(crate) fn build_exit_view(
     let ExitSummary {
         path_id,
         name,
-        place_id,
-        place_name,
+        area_id,
+        area_name,
         locked,
     } = build_exit_summary(defs, world, exit);
     ExitView {
         path_id,
         name,
-        place_id,
-        place_name,
+        area_id,
+        area_name,
         ticks: cost::read_ticks(&context, &exit.path_def.cost).unwrap_or(0),
         locked,
     }
 }
 
-/// Every exit of `place_id` that exists, revealed to anyone or not, for the GM.
+/// Every exit of `area_id` that exists, revealed to anyone or not, for the GM.
 pub(crate) fn list_exit_summaries(
     defs: &PackDefs,
     world: &ecs::World<Save>,
-    place_id: &str,
+    area_id: &str,
 ) -> Vec<ExitSummary> {
-    exit::list_existing(defs, world.reader(), place_id)
+    exit::list_existing(defs, world.reader(), area_id)
         .map(|exit| build_exit_summary(defs, world, exit))
         .collect()
 }
@@ -221,20 +221,20 @@ fn build_exit_summary(defs: &PackDefs, world: &ecs::World<Save>, exit: Exit<'_>)
     ExitSummary {
         path_id: exit.path_def.id.to_string(),
         name: exit.get_name(defs).to_string(),
-        place_id: exit.to_place_id().to_string(),
-        place_name: text::get_place_name(defs, exit.to_place_id().as_str()).unwrap_or_default(),
+        area_id: exit.to_area_id().to_string(),
+        area_name: text::get_area_name(defs, exit.to_area_id().as_str()).unwrap_or_default(),
         locked: is_locked(world, exit.path_def),
     }
 }
 
-/// Write every actor's visit to the place they are in, with the exits they see, for `map`. Runs
+/// Write every actor's visit to the area they are in, with the exits they see, for `map`. Runs
 /// once at the end of each round, after triggers, so an exit a flag reveals is seen in the round
 /// the flag is set.
 pub(crate) fn write_visits(
     defs: &PackDefs,
     world: &mut ecs::Writer<'_, Save>,
 ) -> Result<(), Reason> {
-    let mut visits: Vec<(entity::Id, PlaceId, Vec<String>)> = Vec::new();
+    let mut visits: Vec<(entity::Id, AreaId, Vec<String>)> = Vec::new();
     for (entity_id, position) in world.reader().query::<&component::Position>().iter() {
         let entity::Id::Actor(actor_id) = entity_id else {
             continue;
@@ -242,18 +242,18 @@ pub(crate) fn write_visits(
         let position = position
             .get()
             .filter(|position| position.exists(defs, world.reader()));
-        if let Some(place_id) = position.and_then(component::Position::place_id) {
+        if let Some(area_id) = position.and_then(component::Position::area_id) {
             let path_ids = list_visible_path_ids(defs, world, actor_id);
-            visits.push((entity_id.clone(), place_id.clone(), path_ids));
+            visits.push((entity_id.clone(), area_id.clone(), path_ids));
         }
     }
-    for (entity_id, place_id, path_ids) in visits {
-        (world.get_mut::<component::Visit>(&entity_id)).set(place_id.as_str(), path_ids)?;
+    for (entity_id, area_id, path_ids) in visits {
+        (world.get_mut::<component::Visit>(&entity_id)).set(area_id.as_str(), path_ids)?;
     }
     Ok(())
 }
 
-/// The paths of the exits this actor sees, as their visit to the place keeps them.
+/// The paths of the exits this actor sees, as their visit to the area keeps them.
 pub(crate) fn list_visible_path_ids(
     defs: &PackDefs,
     world: &ecs::World<Save>,
@@ -263,19 +263,19 @@ pub(crate) fn list_visible_path_ids(
     exits.map(|exit| exit.path_id).collect()
 }
 
-/// The exits of this actor's place that they are allowed to see.
+/// The exits of this actor's area that they are allowed to see.
 pub(crate) fn list_visible_exits(
     defs: &PackDefs,
     world: &ecs::World<Save>,
     actor_id: &ActorId,
 ) -> Vec<ExitView> {
     let entity_id = entity::Id::Actor(actor_id.clone());
-    let place_id = world
+    let area_id = world
         .reader()
         .get::<component::Position>(&entity_id)
-        .place_id();
-    place_id.map_or(Vec::new(), |place_id| {
-        list_visible_exits_at(defs, world, actor_id, place_id.as_str())
+        .area_id();
+    area_id.map_or(Vec::new(), |area_id| {
+        list_visible_exits_at(defs, world, actor_id, area_id.as_str())
     })
 }
 

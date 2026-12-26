@@ -19,7 +19,7 @@ use crate::support::{
 use crate::World;
 
 const UNSET_FLAG: &str = "flag: { of: world, id: crowbar_found, is: true }";
-const IN_YARD: &str = "at: { subject: self, place: gate_yard }";
+const IN_YARD: &str = "at: { subject: self, area: gate_yard }";
 
 /// The yard's `pry` needs the world flag `crowbar_found`, which nothing sets.
 #[given(expr = "a docks session where the yard's pry needs a world flag nobody set")]
@@ -48,7 +48,7 @@ fn the_yards_pry_needs(world: &mut World, condition: String) {
 /// Adds a `pry` verb to the gate yard whose `if` is the one `condition_yaml`.
 fn add_yard_pry(world: &mut World, label: &str, condition_yaml: &str) {
     let pack = copy_pack("docks", label);
-    let yard_path = pack.join("world/places/gate_yard.yaml");
+    let yard_path = pack.join("world/areas/gate_yard.yaml");
     let text = fs::read_to_string(&yard_path).unwrap_or_else(|err| panic!("read yard: {err}"));
     let pry = format!(
         "rules:\n  - id: pry\n    when: {{ verb: pry }}\n    if:\n      - {condition_yaml}\n    do: []\n"
@@ -167,11 +167,11 @@ async fn spook_verify_names_the_round_and_what_it_showed(world: &mut World) {
     assert!(world.stderr.contains("replayed "), "{}", world.stderr);
 }
 
-#[given(expr = "a place rule \"bell\" in docks_shop and a story rule \"bell\"")]
-fn a_place_rule_and_a_story_rule(world: &mut World) {
+#[given(expr = "an area rule \"bell\" in docks_shop and a story rule \"bell\"")]
+fn an_area_rule_and_a_story_rule(world: &mut World) {
     let pack = copy_pack("docks", "rules-ids");
     append(
-        &pack.join("world/places/docks_shop.yaml"),
+        &pack.join("world/areas/docks_shop.yaml"),
         "\
 rules:
   - id: bell
@@ -211,7 +211,7 @@ rules:
     world.pack = Some(pack);
 }
 
-#[then(expr = "spook check --rules lists place:docks_shop\\/bell and story:smuggler\\/bell")]
+#[then(expr = "spook check --rules lists area:docks_shop\\/bell and story:smuggler\\/bell")]
 async fn check_lists_both_bells(world: &mut World) {
     run(world, &["check", "--rules"]).await;
     assert_eq!(
@@ -229,31 +229,31 @@ async fn check_lists_both_bells(world: &mut World) {
             .unwrap_or_else(|| panic!("missing {id}\n{}", world.stdout))
     };
     let verb = at("verb:wait");
-    let place = at("place:docks_shop/bell");
+    let area = at("area:docks_shop/bell");
     let item = at("item:tonic/use");
     let cast = at("cast:mira/leave_door_note");
     let story = at("story:smuggler/bell");
     assert!(
-        verb < place && place < item && item < cast && cast < story,
+        verb < area && area < item && item < cast && cast < story,
         "{lines:?}"
     );
 }
 
-#[given(expr = "verb:travel and place:ferry_dock\\/travel")]
+#[given(expr = "verb:travel and area:ferry_dock\\/travel")]
 fn verb_travel_and_the_ferry_rule(world: &mut World) {
     let pack = copy_pack("docks", "rules-ferry");
     write(
-        &pack.join("world/places/ferry_dock.yaml"),
+        &pack.join("world/areas/ferry_dock.yaml"),
         "\
-schema: place
+schema: area
 id: ferry_dock
 name: Ferry Dock
-scene: placeholder.glb
+mesh: placeholder.glb
 rules:
   - id: travel
     when:
       verb: travel
-      target: place
+      target: area
     do:
       - flag:
           of: self
@@ -289,7 +289,7 @@ fn a_pc_at_ferry_dock_travels(world: &mut World) {
         .unwrap_or_else(|err| panic!("travel {err}"));
 }
 
-#[then(expr = "place:ferry_dock\\/travel runs and verb:travel does not")]
+#[then(expr = "area:ferry_dock\\/travel runs and verb:travel does not")]
 fn the_ferry_rule_runs(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
     assert_eq!(
@@ -340,7 +340,7 @@ fn write_briar(pack: &Path, cycle: &str, from: u64, to: u64) {
 schema: cast
 id: briar
 control_type: npc
-place: gate_yard
+area: gate_yard
 name: Briar
 idle:
   eligible: true
@@ -357,7 +357,7 @@ rules:
           value: 0
     do:
       - item:
-          of: place:docks_shop
+          of: area:docks_shop
           id: lamp_oil
           add: 4
 examine_text: Briar tops up the oil before the shop opens.
@@ -419,7 +419,7 @@ fn lamp_oil_increases_by_4(world: &mut World) {
     let now = replay_world(world.pack.as_ref().unwrap());
     let oil = now
         .reader()
-        .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
+        .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
         .get("lamp_oil")
         .copied();
     assert_eq!(oil, Some(8u32), "world_time {}", now.world_time);
@@ -488,7 +488,7 @@ fn every_actor_has_window_acts(world: &mut World, tick: u64, window: String, act
 #[then(expr = "docks_shop holds {int} lamp_oil")]
 fn docks_shop_holds_lamp_oil(world: &mut World, count: u32) {
     let now = replay_world(world.pack.as_ref().unwrap());
-    let shop = entity::Id::Place("docks_shop".into());
+    let shop = entity::Id::Area("docks_shop".into());
     let stock = now.reader().get::<component::Item>(&shop);
     let oil = stock.get("lamp_oil").copied();
     assert_eq!(oil, Some(count), "world_time {}", now.world_time);
@@ -738,18 +738,18 @@ fn the_refusal_is_cant_afford(world: &mut World) {
 }
 
 #[given(
-    expr = "a habit cast:mira\\/leave_door_note and a place rule place:docks_street\\/travel while the PC stays in the shop"
+    expr = "a habit cast:mira\\/leave_door_note and an area rule area:docks_street\\/travel while the PC stays in the shop"
 )]
-fn a_far_place_rule_while_the_pc_stays(world: &mut World) {
+fn a_far_area_rule_while_the_pc_stays(world: &mut World) {
     let pack = copy_pack("docks", "rules-full-id");
     append(
-        &pack.join("world/places/docks_street.yaml"),
+        &pack.join("world/areas/docks_street.yaml"),
         "\
 rules:
   - id: travel
     when:
       verb: travel
-      target: place
+      target: area
     do:
       - flag:
           of: self
@@ -768,7 +768,7 @@ fn a_pc_is_gated_on_those_full_ids(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     let mut session = open(&pack);
     let mut codes = Vec::new();
-    for verb_id in ["cast:mira/leave_door_note", "place:docks_street/travel"] {
+    for verb_id in ["cast:mira/leave_door_note", "area:docks_street/travel"] {
         match session.queue_player_verb(&Presence::default(), &"rowan".into(), verb_id, None) {
             Err(miss) if miss.code == Reason::NotInSpec => {
                 codes.push(miss.code.as_str());
@@ -802,7 +802,7 @@ fn both_full_ids_are_refused(world: &mut World) {
         !now.reader()
             .get::<component::Flag>(&entity::Id::Actor("rowan".into()))
             .contains("took_the_street"),
-        "the far place rule ran"
+        "the far area rule ran"
     );
 }
 

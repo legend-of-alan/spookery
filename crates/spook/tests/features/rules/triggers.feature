@@ -1,6 +1,6 @@
 Feature: Triggers
 
-  Scenario: Arrival hangs on the place
+  Scenario: Arrival hangs on the area
     When nell travels via door into docks_shop
     Then nell has flag heard_bell
     When wren teleports into docks_shop by an author rule

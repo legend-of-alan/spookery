@@ -65,7 +65,7 @@ fn list_rolls<'a>(
 pub(super) fn build_view(view: &engine::View) -> HostPayload {
     HostPayload::ActorView(Box::new(protocol::ActorView {
         viewer_id: view.viewer_id.to_string(),
-        position: view.place.clone(),
+        position: view.area.clone(),
         description: view.description.clone(),
         actor_names: view.actor_names.clone(),
         busy: view.busy.clone(),
@@ -202,7 +202,7 @@ pub(super) fn build_status(
         actors: (world.list_actor_positions())
             .map(|(actor_id, position)| ActorSummary {
                 id: actor_id.to_string(),
-                place_id: position.to_string(),
+                area_id: position.to_string(),
             })
             .collect(),
         waiting_on: waiting_on.iter().map(ActorId::to_string).collect(),

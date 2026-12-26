@@ -1,6 +1,6 @@
-schema: place
+schema: area
 id: docks_street
 name: Docks Street
-scene: placeholder.glb
+mesh: placeholder.glb
 description: |
   The street runs between the shop and the rooms. The street is quiet.

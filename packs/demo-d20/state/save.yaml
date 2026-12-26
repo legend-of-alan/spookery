@@ -1,7 +1,7 @@
 schema: save
 world: demo-d20
-pack_rev: blake2s:fe71865a1a938ca38d5b6a9f7a6bea2c4dcf2f7dbe8b49a518e6b5f83f63f457
-rules_rev: 41
+pack_rev: blake2s:a54c6877f0ae5aef299b26474af5997c61ef4dcbd5ad45f5dc0dbfe992d93761
+rules_rev: 42
 state_rev: 0
 round_index: 0
 world_time: 1080
@@ -12,10 +12,10 @@ entity_ids:
   - goblin
   - nell
   - oden
-  - place:lane
-  - place:loft
-  - place:shed
-  - place:yard
+  - area:lane
+  - area:loft
+  - area:shed
+  - area:yard
   - path:cart
   - path:gate
   - path:lane.yard
@@ -49,7 +49,7 @@ items:
     tonic: 1
   goblin:
     nail: 1
-  "place:shed":
+  "area:shed":
     cudgel: 1
 meters:
   briar:

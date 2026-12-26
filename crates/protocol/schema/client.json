@@ -91,13 +91,13 @@
       "additionalProperties": false
     },
     "SayArgs": {
-      "description": "The `say` command arguments of a player or the GM, sent from a client to the host. Only\nthe GM may set `as`, the bare id of an NPC to speak as, and may then leave out `to`: the\nNPC's place hears it.",
+      "description": "The `say` command arguments of a player or the GM, sent from a client to the host. Only\nthe GM may set `as`, the bare id of an NPC to speak as, and may then leave out `to`: the\nNPC's area hears it.",
       "type": "object",
       "properties": {
         "to": {
           "anyOf": [
             {
-              "description": "Who hears a say: everyone in the session, everyone in one place, or one actor. On the wire\nit is `\"session\"`, `{\"place\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
+              "description": "Who hears a say: everyone in the session, everyone in one area, or one actor. On the wire\nit is `\"session\"`, `{\"area\": \"<id>\"}` or `{\"actor\": \"<id>\"}`.",
               "oneOf": [
                 {
                   "type": "string",
@@ -108,12 +108,12 @@
                 {
                   "type": "object",
                   "properties": {
-                    "place": {
+                    "area": {
                       "type": "string"
                     }
                   },
                   "required": [
-                    "place"
+                    "area"
                   ],
                   "additionalProperties": false
                 },
@@ -167,12 +167,12 @@
             {
               "type": "object",
               "properties": {
-                "place": {
+                "area": {
                   "type": "string"
                 }
               },
               "required": [
-                "place"
+                "area"
               ],
               "additionalProperties": false
             },

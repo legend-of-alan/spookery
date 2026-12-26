@@ -11,19 +11,19 @@ use super::host;
 
 const METERS: &str = "\
 meter rowan assassination_debt 2 6
-meter place:docks_shop comfort 2 3
+meter area:docks_shop comfort 2 3
 meter mira shop_day 1 1
 ";
 
 /// `shop_day` sorts last, so its meter line ends every host printout.
 const PRINTOUT_END: &str = "meter mira shop_day ";
 
-const DOOR_NOTE: &str = "effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"place\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}";
+const DOOR_NOTE: &str = "effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"area\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}";
 
 const HOST: &str = "\
-effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"place\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}
+effect note 1 {\"id\":\"note_mira_door\",\"to\":[\"rowan\"],\"area\":\"docks_shop\",\"text\":\"Back at dusk. Oil on the shelf.\"}
 meter rowan assassination_debt 2 6
-meter place:docks_shop comfort 2 3
+meter area:docks_shop comfort 2 3
 meter mira shop_day 1 1
 ";
 
@@ -56,7 +56,7 @@ fn the_host_text_lists_the_door_note(world: &mut World) {
     assert_eq!(now.last_round_at, "2026-01-01T00:00:00Z");
     assert_eq!(
         now.reader()
-            .get::<component::Item>(&entity::Id::Place("docks_shop".into()))
+            .get::<component::Item>(&entity::Id::Area("docks_shop".into()))
             .get("lamp_oil")
             .copied(),
         Some(4u32)
@@ -261,15 +261,15 @@ fn the_host_printed_the_door_note_exactly_once(world: &mut World) {
 #[then(expr = "every host printout ends with the meters")]
 fn every_host_printout_ends_with_the_meters(world: &mut World) {
     let text = host::read_stdout(world);
-    let body = text.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
+    let printed_lines = text.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
     let mut in_meters = false;
     let mut open = false;
     let mut saw = false;
-    for line in body.lines().filter(|line| !line.is_empty()) {
+    for line in printed_lines.lines().filter(|line| !line.is_empty()) {
         if line.starts_with("effect ") {
             assert!(
                 !in_meters,
-                "an effect followed a meter in one printout:\n{line}\n{body}"
+                "an effect followed a meter in one printout:\n{line}\n{printed_lines}"
             );
             open = true;
         } else if line.starts_with("meter ") {
@@ -281,12 +281,12 @@ fn every_host_printout_ends_with_the_meters(world: &mut World) {
                 open = false;
             }
         } else {
-            panic!("not an effect or a meter:\n{line}\n{body}");
+            panic!("not an effect or a meter:\n{line}\n{printed_lines}");
         }
     }
     assert!(
         saw && !open,
-        "a printout did not end with the meters\n{body}"
+        "a printout did not end with the meters\n{printed_lines}"
     );
 }
 
@@ -310,7 +310,7 @@ async fn the_player_view_lists_the_door_message(world: &mut World) {
             {
                 "id": "note_mira_door",
                 "to": ["rowan"],
-                "place": "docks_shop",
+                "area": "docks_shop",
                 "text": "Back at dusk. Oil on the shelf."
             }
         ])
@@ -337,7 +337,7 @@ fn the_shop_lists_the_oil(world: &mut World) {
     let pack = host::find_pack(world);
     let opened = spookery_engine::peek(pack).unwrap();
     let shop = opened.perceive(&Presence::default(), "rowan").unwrap();
-    assert_eq!(shop.place.place_id, "docks_shop");
+    assert_eq!(shop.area.area_id, "docks_shop");
     assert_eq!(
         shop.items,
         vec![ItemStack {
@@ -347,6 +347,6 @@ fn the_shop_lists_the_oil(world: &mut World) {
         }]
     );
     let rooms = opened.perceive(&Presence::default(), "mira").unwrap();
-    assert_eq!(rooms.place.place_id, "mira_rooms");
+    assert_eq!(rooms.area.area_id, "mira_rooms");
     assert!(rooms.items.iter().all(|item| item.id != "lamp_oil"));
 }

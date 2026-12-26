@@ -1,7 +1,7 @@
 schema: save
 world: starter
-pack_rev: blake2s:1788903dcafb14af77f06f248176ea8f5bea1786c58a4c47f2ed17b3dca073ff
-rules_rev: 41
+pack_rev: blake2s:b3d248ea249dea36b3ab3dc940840e0d6d96a62109ad5ab527eb68e0fddb82c6
+rules_rev: 42
 state_rev: 0
 round_index: 0
 world_time: 0
@@ -9,8 +9,8 @@ last_round_at: "2026-01-01T00:00:00Z"
 entity_ids:
   - ada
   - keeper
-  - place:lane
-  - place:yard
+  - area:lane
+  - area:yard
   - path:yard.lane
   - world
 control_types:

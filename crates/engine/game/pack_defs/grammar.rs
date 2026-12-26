@@ -1,6 +1,6 @@
-//! The words a pack line names an entity with, such as `self`, `target` or `place:<id>`.
+//! The words a pack line names an entity with, such as `self`, `target` or `area:<id>`.
 
-use super::entity::{ActorId, PathId, PlaceId, StoryId};
+use super::entity::{ActorId, AreaId, PathId, StoryId};
 
 /// The actor an arrive or leave watch names with `subject:`. Omitted, it is `any`.
 pub(crate) enum Subject {
@@ -26,7 +26,7 @@ pub enum Object {
     Actor(Actor),
     Here,
     World,
-    Place(PlaceId),
+    Area(AreaId),
     /// A path, `path:<id>`, whose one flag is `open`.
     Path(PathId),
     Story(StoryId),

@@ -15,11 +15,11 @@ Feature: Speech appends to the tape and does not play a round
       | "good evening" to aldric | good evening      | the actor "aldric" |
       | "good evening mira"      | good evening mira | the session        |
 
-  Scenario: A player says a line to the place
+  Scenario: A player says a line to the area
     Given a docks session with a claimed PC
-    When the player says "the lamp is lit" to the place
+    When the player says "the lamp is lit" to the area
     Then the tape contains the text "the lamp is lit"
-    And the tape line is said to the place "docks_shop"
+    And the tape line is said to the area "docks_shop"
     And save.yaml is unchanged since the session opened
     And round index is 0
 
@@ -51,15 +51,15 @@ Feature: Speech appends to the tape and does not play a round
     And "rowan" leaves and claims again
     Then the newest replayed line is "still here"
 
-  Scenario: A line the GM says as Aldric with no audience goes to the place where Aldric stands
+  Scenario: A line the GM says as Aldric with no audience goes to the area where Aldric stands
     Given a docks session with "rowan" claimed
     When the GM says "Mind the counter." as "aldric" and names no audience
     Then "rowan" reads "Aldric: Mind the counter." under the GM's seq
-    And the tape line is said to the place "docks_shop"
+    And the tape line is said to the area "docks_shop"
 
   Scenario Outline: The GM can't speak as a PC, a missing actor or an NPC somewhere else
     Given a docks session with "rowan" claimed
-    When the GM says "hello" to the place "docks_shop" as "<speaker>"
+    When the GM says "hello" to the area "docks_shop" as "<speaker>"
     Then that say is refused SCHEMA and nothing was written
 
     Examples:
@@ -68,9 +68,9 @@ Feature: Speech appends to the tape and does not play a round
       | nobody  |
       | mira    |
 
-  Scenario: The GM can't narrate to a place the pack does not have
+  Scenario: The GM can't narrate to an area the pack does not have
     Given a docks session with "rowan" claimed
-    When the GM says "hello" to the place "nowhere"
+    When the GM says "hello" to the area "nowhere"
     Then that say is refused SCHEMA and nothing was written
 
   Scenario: A player can't speak as an NPC

@@ -23,7 +23,7 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
     }
     for n in DOCKS_ACTOR_COUNT..workload.actors {
         let text = format!(
-            "schema: cast\nid: extra_{n}\ncontrol_type: npc\nplace: docks_shop\n\
+            "schema: cast\nid: extra_{n}\ncontrol_type: npc\narea: docks_shop\n\
              name: Extra {n}\nidle:\n  eligible: false\nexamine_text: A dock hand.\n"
         );
         testing::add_actor(&pack_dir, &format!("extra_{n}"), &text);
@@ -35,7 +35,7 @@ pub(crate) fn build(workload: &Workload) -> PathBuf {
     }
     match workload.shape {
         Shape::Cascade => {
-            let street_path = pack_dir.join("world/places/docks_street.yaml");
+            let street_path = pack_dir.join("world/areas/docks_street.yaml");
             testing::append(&street_path, STREET_CASCADE);
         }
         Shape::Refused => testing::append(&pack_dir.join("rules/verbs.yaml"), OVERREACH),
@@ -53,8 +53,8 @@ const OVERREACH: &str = "
       verb: overreach
     cost: { meters: { rest: 1 } }
     do:
-      - item: { of: place:docks_shop, id: lamp_oil, add: 5 }
-      - item: { of: place:docks_shop, id: lamp_oil, add: -10 }
+      - item: { of: area:docks_shop, id: lamp_oil, add: 5 }
+      - item: { of: area:docks_shop, id: lamp_oil, add: -10 }
 ";
 
 /// Bram arriving on the street sets its flag `a`, `a` sets `b` and `b` sets `c`. Bram leaving
@@ -63,19 +63,19 @@ const STREET_CASCADE: &str = "rules:
   - id: arrived
     when: { change: { arrive: here, subject: bram } }
     do:
-      - flag: { of: place:docks_street, id: a, value: true }
+      - flag: { of: area:docks_street, id: a, value: true }
   - id: chain_b
     when: { change: { flag: a, becomes: true } }
     do:
-      - flag: { of: place:docks_street, id: b, value: true }
+      - flag: { of: area:docks_street, id: b, value: true }
   - id: chain_c
     when: { change: { flag: b, becomes: true } }
     do:
-      - flag: { of: place:docks_street, id: c, value: true }
+      - flag: { of: area:docks_street, id: c, value: true }
   - id: left
     when: { change: { leave: here, subject: bram } }
     do:
-      - flag: { of: place:docks_street, id: a, value: false }
-      - flag: { of: place:docks_street, id: b, value: false }
-      - flag: { of: place:docks_street, id: c, value: false }
+      - flag: { of: area:docks_street, id: a, value: false }
+      - flag: { of: area:docks_street, id: b, value: false }
+      - flag: { of: area:docks_street, id: c, value: false }
 ";

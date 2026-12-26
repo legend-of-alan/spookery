@@ -1,4 +1,4 @@
-//! The place panel, drawn from the view alone.
+//! The area panel, drawn from the view alone.
 
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -9,7 +9,7 @@ use super::{Palette, AMBER, ASH, GOLD, ORANGE, PARCHMENT, ROSE, TANGERINE};
 use crate::protocol;
 use crate::text;
 
-/// Who is here, the exits, the places past them that the map knows, and the items here. A
+/// Who is here, the exits, the areas past them that the map knows, and the items here. A
 /// section is left out, with all after it, when its heading and first row don't both fit.
 /// While the tab box is hidden, the bottom border names the keys that bring it back.
 pub(super) fn draw(
@@ -56,7 +56,7 @@ pub(super) fn draw(
     if !view.nearby.is_empty() {
         let heading = Line::from(palette.span("Nearby", ASH));
         let nearby_lines = (view.nearby.iter())
-            .map(|place| render_nearby_place(place, &view.position.place_id, palette));
+            .map(|nearby_area| render_nearby_area(nearby_area, &view.position.area_id, palette));
         sections.push(std::iter::once(heading).chain(nearby_lines).collect());
     }
     if !view.items.is_empty() {
@@ -87,20 +87,20 @@ pub(super) fn draw(
     frame.render_widget(panel, area);
 }
 
-/// `Docks Street → Gate Yard`: a place an exit leads to, then where its exits go from there as
-/// the map last saw them, leaving out the way back to `here_place_id`.
-fn render_nearby_place(
-    place: &protocol::PlaceSummary,
-    here_place_id: &str,
+/// `Docks Street → Gate Yard`: an area an exit leads to, then where its exits go from there as
+/// the map last saw them, leaving out the way back to `here_area_id`.
+fn render_nearby_area(
+    nearby_area: &protocol::AreaSummary,
+    here_area_id: &str,
     palette: Palette,
 ) -> Line<'static> {
-    let onward_place_names: Vec<&str> = (place.exits.iter())
-        .filter(|exit| exit.place_id != here_place_id)
-        .map(|exit| exit.place_name.as_str())
+    let onward_area_names: Vec<&str> = (nearby_area.exits.iter())
+        .filter(|exit| exit.area_id != here_area_id)
+        .map(|exit| exit.area_name.as_str())
         .collect();
-    let mut spans = vec![palette.span(place.name.clone(), GOLD)];
-    if !onward_place_names.is_empty() {
-        let onward = format!(" → {}", onward_place_names.join(", "));
+    let mut spans = vec![palette.span(nearby_area.name.clone(), GOLD)];
+    if !onward_area_names.is_empty() {
+        let onward = format!(" → {}", onward_area_names.join(", "));
         spans.push(palette.span(onward, PARCHMENT));
     }
     Line::from(spans)

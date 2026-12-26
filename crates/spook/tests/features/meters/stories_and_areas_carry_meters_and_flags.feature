@@ -1,4 +1,4 @@
-Feature: Stories and places carry meters and flags
+Feature: Stories and areas carry meters and flags
 
   Scenario: A story meter belongs to its story
     Given story/ending.yaml declares a "dread" meter
@@ -20,34 +20,34 @@ Feature: Stories and places carry meters and flags
     When the rule runs
     Then rowan's and wren's change lines show dread
 
-  Scenario: A place flag is set and tested on its place
-    Given the docks pack gains world/places/attic.yaml
-    And a rule sets flag lamp_lit of "place:attic" to true
+  Scenario: An area flag is set and tested on its area
+    Given the docks pack gains world/areas/attic.yaml
+    And a rule sets flag lamp_lit of "area:attic" to true
     When the rule runs
-    Then a rule testing flag lamp_lit of "place:attic" is true sees it as set
+    Then a rule testing flag lamp_lit of "area:attic" is true sees it as set
     And the GM sees the flag change on the attic
 
-  Scenario: A place meter shown by the pack reaches the players in the place
-    Given world/places/attic.yaml declares "light" with hidden false and "draft" with no hidden key
+  Scenario: An area meter shown by the pack reaches the players in the area
+    Given world/areas/attic.yaml declares "light" with hidden false and "draft" with no hidden key
     And rowan stands in the attic and Mira stands in the shop
-    When a rule adds 1 to meters light and draft of "place:attic"
+    When a rule adds 1 to meters light and draft of "area:attic"
     Then rowan's change line shows light and not draft
     And Mira's change line shows neither
     And the GM sees both light and draft
 
-  Scenario: A place flag is never shown to players
-    Given the docks pack gains world/places/attic.yaml
+  Scenario: An area flag is never shown to players
+    Given the docks pack gains world/areas/attic.yaml
     And rowan stands in the attic
-    When a rule sets flag lamp_lit of "place:attic" to true
+    When a rule sets flag lamp_lit of "area:attic" to true
     Then rowan's change line does not show it
 
-  Scenario: An item can be put in a place spawned from a pack file added before round 1
-    Given the docks pack gains world/places/attic.yaml, spawned before round 1
-    When a rule adds 1 to item lamp_oil of "place:attic"
+  Scenario: An item can be put in an area spawned from a pack file added before round 1
+    Given the docks pack gains world/areas/attic.yaml, spawned before round 1
+    When a rule adds 1 to item lamp_oil of "area:attic"
     Then the attic holds 1 lamp_oil
     And spook verify passes on this pack
 
-  Scenario: A note can be left in a place spawned from a pack file added before round 1
-    Given the docks pack gains world/places/attic.yaml, spawned before round 1
+  Scenario: A note can be left in an area spawned from a pack file added before round 1
+    Given the docks pack gains world/areas/attic.yaml, spawned before round 1
     When a rule leaves a note in the attic
     Then rowan, standing in the attic, perceives the note

@@ -1,4 +1,4 @@
-//! `world/places/*.yaml`: a place, and the meters it carries.
+//! `world/areas/*.yaml`: an area, and the meters it carries.
 
 use std::collections::BTreeMap;
 
@@ -6,70 +6,70 @@ use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{self, PlaceId};
+use crate::game::pack_defs::entity::{self, AreaId};
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
 use crate::loader::rule_list::{self, schema::RuleYaml};
 
-const SCHEMA: &str = "place";
+const SCHEMA: &str = "area";
 
-/// The meters one place file declares, by that file, for `loader::run` to add once the meters
+/// The meters one area file declares, by that file, for `loader::run` to add once the meters
 /// every actor carries have loaded.
 pub(super) type MetersByFile = Vec<(String, BTreeMap<String, pack_defs::meter::Def>)>;
 
-/// One place file into `places`, its file into `files_by_entity_id` and its meters into `meters`,
+/// One area file into `areas`, its file into `files_by_entity_id` and its meters into `meters`,
 /// and its rules.
 pub(super) fn add(
     file_text: &FileText<'_>,
-    places: &mut BTreeMap<PlaceId, pack_defs::place::Def>,
+    areas: &mut BTreeMap<AreaId, pack_defs::area::Def>,
     files_by_entity_id: &mut BTreeMap<entity::Id, String>,
     meters: &mut MetersByFile,
     diagnostics: &mut Diagnostics,
 ) -> Option<Vec<Rule>> {
     let yaml = diagnostics.keep(parse(file_text))?;
-    let duplicate_words = ("place", "is already defined", "keep one place with this id");
-    let is_duplicate = places.contains_key(yaml.id.as_str());
+    let duplicate_words = ("area", "is already defined", "keep one area with this id");
+    let is_duplicate = areas.contains_key(yaml.id.as_str());
     if let Some(diagnostic) = is_duplicate
         .then(|| file_text.refuse_duplicate(&yaml.id, "id", Locator::Nowhere, duplicate_words))
     {
         diagnostics.push(diagnostic);
         return None;
     }
-    let id: PlaceId = yaml.id.clone().into();
-    let entity_id = entity::Id::Place(id.clone());
+    let id: AreaId = yaml.id.clone().into();
+    let entity_id = entity::Id::Area(id.clone());
     files_by_entity_id.insert(entity_id.clone(), file_text.file.to_string());
     if let Some(own) = diagnostics.keep(meters::compile(file_text, yaml.meters, Some(entity_id))) {
         meters.push((file_text.file.to_string(), own));
     }
     let dir = file_text.file.rsplit_once('/').map_or("", |(dir, _)| dir);
-    let scene = pack_defs::place::Scene {
-        place_file: file_text.file.to_string(),
-        scene_path: format!("{dir}/{}", yaml.scene_file),
+    let mesh = pack_defs::area::Mesh {
+        area_file: file_text.file.to_string(),
+        mesh_path: format!("{dir}/{}", yaml.mesh_file),
     };
-    places.insert(
+    areas.insert(
         id,
-        pack_defs::place::Def {
+        pack_defs::area::Def {
             item_counts: yaml.item_counts,
             flag_ids: yaml.flag_ids,
             meter_bases: yaml.meter_bases,
             name: yaml.name.unwrap_or_else(|| yaml.id.clone()),
             gm_notes: yaml.gm_notes,
             description: yaml.description,
-            scene,
+            mesh,
         },
     );
     diagnostics.keep(rule_list::compiler::compile_rules(
         file_text.file,
         yaml.rules,
-        &Scope::Place(yaml.id),
+        &Scope::Area(yaml.id),
     ))
 }
 
 fn parse(file_text: &FileText<'_>) -> Result<Yaml, Vec<Diagnostic>> {
     let yaml: Yaml = parse_tagged(file_text.file, file_text.text, SCHEMA, true)?;
     let mut diagnostics = Diagnostics::default();
-    let empty_words = ("id is empty", "set id to a short place id");
+    let empty_words = ("id is empty", "set id to a short area id");
     diagnostics.extend(file_text.refuse_empty(&yaml.id, "id", Locator::Key("id:"), empty_words));
     diagnostics.into_result(yaml)
 }
@@ -89,9 +89,9 @@ struct Yaml {
     name: Option<String>,
     #[serde(default)]
     description: String,
-    /// The `.glb` file beside this one that a client draws the place with.
-    #[serde(rename = "scene")]
-    scene_file: String,
+    /// The `.glb` file beside this one that a client draws the area with.
+    #[serde(rename = "mesh")]
+    mesh_file: String,
     #[serde(default)]
     gm_notes: String,
     #[serde(default)]

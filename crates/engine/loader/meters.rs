@@ -1,5 +1,5 @@
 //! Meter lists: `rules/meters.yaml` for every actor, `world/meters.yaml` for the world, and
-//! the `meters:` of a cast, place or story file for that one entity.
+//! the `meters:` of a cast, area or story file for that one entity.
 
 use std::collections::BTreeMap;
 
@@ -77,7 +77,7 @@ pub(super) fn compile(
     diagnostics.into_result(meters)
 }
 
-/// Add the meters one cast, place or story file declares to `meters`. An id that
+/// Add the meters one cast, area or story file declares to `meters`. An id that
 /// `rules/meters.yaml`, another file or, when given, `world_meters` has already is refused.
 pub(super) fn add_own(
     meters: &mut BTreeMap<String, pack_defs::meter::Def>,
@@ -107,7 +107,7 @@ pub(super) fn add_own(
             ),
             Some(Some(entity::Id::World)) => ("is already in world/meters.yaml", KEEP_ONE),
             Some(Some(_)) => (
-                "is already declared in another cast, place or story file",
+                "is already declared in another cast, area or story file",
                 KEEP_ONE,
             ),
         };

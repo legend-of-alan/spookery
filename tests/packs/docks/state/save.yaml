@@ -1,7 +1,7 @@
 schema: save
 world: docks-001
-pack_rev: blake2s:60ef24b65b8ff9e1f2777654cc6d228468a0e8a4c99881f7a3b9e95e8e1d751c
-rules_rev: 41
+pack_rev: blake2s:b6987bffe52b6bbd9774ac4521cbc54b815388a33efe75d5e62945e846c295ae
+rules_rev: 42
 state_rev: 0
 round_index: 0
 world_time: 1080
@@ -14,13 +14,13 @@ entity_ids:
   - mira
   - rowan
   - wren
-  - place:docks_shop
-  - place:docks_street
-  - place:gate_yard
-  - place:loft
-  - place:mill_lane
-  - place:mira_rooms
-  - place:wheel_shed
+  - area:docks_shop
+  - area:docks_street
+  - area:gate_yard
+  - area:loft
+  - area:mill_lane
+  - area:mira_rooms
+  - area:wheel_shed
   - path:docks_shop.docks_street
   - path:docks_street.gate_yard
   - path:gate_yard.loft
@@ -66,11 +66,11 @@ acts: {}
 items:
   harbormouse:
     tonic: 1
-  "place:docks_shop":
+  "area:docks_shop":
     lamp_oil: 4
-  "place:loft":
+  "area:loft":
     latch: 1
-  "place:wheel_shed":
+  "area:wheel_shed":
     chock: 1
 meters:
   aldric:
@@ -170,7 +170,7 @@ meters:
     vigor:
       base: 1
       offset: 0
-  "place:docks_shop":
+  "area:docks_shop":
     comfort:
       base: 2
       offset: 0

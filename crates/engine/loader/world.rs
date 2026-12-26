@@ -35,7 +35,7 @@ pub(super) fn load(
             note.id,
             pack_defs::world::Note {
                 to_ids: note.to_ids,
-                place_id: note.place_id,
+                area_id: note.area_id,
                 text: note.text,
             },
         );

@@ -34,11 +34,11 @@ fn commit_as_mira(pack: &Path, verb: &str, target: Option<&str>) {
 /// The path ids of the exits Mira's map lists for the Docks Shop.
 fn list_shop_exits_mira_knows(pack: &Path) -> Vec<String> {
     let session = spookery_engine::peek(pack).unwrap();
-    let places = session.build_map(&"mira".into()).unwrap();
-    let shop = places
+    let areas = session.build_map(&"mira".into()).unwrap();
+    let shop = areas
         .iter()
-        .find(|place| place.name == "Docks Shop")
-        .unwrap_or_else(|| panic!("no shop on the map: {places:?}"));
+        .find(|area| area.name == "Docks Shop")
+        .unwrap_or_else(|| panic!("no shop on the map: {areas:?}"));
     shop.exits.iter().map(|exit| exit.path_id.clone()).collect()
 }
 
@@ -52,16 +52,16 @@ fn the_shop_has_a_trapdoor(world: &mut World) {
         "  - path: docks_shop -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
     );
     fs::write(
-        pack.join("world/places/cellar.yaml"),
-        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the shop.\n",
+        pack.join("world/areas/cellar.yaml"),
+        "schema: area\nid: cellar\nname: Cellar\nmesh: placeholder.glb\ndescription: Under the shop.\n",
     )
     .unwrap();
     let dig = "  - id: dig
     when: { verb: dig }
     do:
       - flag: { of: self, id: found_trapdoor, value: true }";
-    for place in ["docks_shop", "docks_street"] {
-        super::rounds::add_place_rules(&pack, place, dig);
+    for area_id in ["docks_shop", "docks_street"] {
+        super::rounds::add_area_rules(&pack, area_id, dig);
     }
     let path = pack.join("cast/mira.yaml");
     let text = fs::read_to_string(&path).unwrap();

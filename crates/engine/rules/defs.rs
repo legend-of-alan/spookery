@@ -55,10 +55,10 @@ impl PackDefs {
             .filter_map(|(id, control_type)| Some((id.to_string(), control_type.get()?.into())))
             .collect();
         let truncate = |prose: &str| prose.chars().take(800).collect();
-        let places = (reader.entity_ids().iter())
+        let areas = (reader.entity_ids().iter())
             .filter_map(|id| match id {
-                entity::Id::Place(id) => {
-                    Some((id.to_string(), truncate(&self.places.get(id)?.description)))
+                entity::Id::Area(id) => {
+                    Some((id.to_string(), truncate(&self.areas.get(id)?.description)))
                 }
                 _ => None,
             })
@@ -74,21 +74,21 @@ impl PackDefs {
         PackSummary {
             menu,
             control_types,
-            places,
+            areas,
             cast,
             gm_brief: self.gm_brief.clone(),
         }
     }
 
-    /// The name a player reads for the cast member, place, item or story `id`, or `None` when
+    /// The name a player reads for the cast member, area, item or story `id`, or `None` when
     /// the pack has no such id.
     pub fn get_name(&self, id: &str) -> Option<&str> {
         let cast_name = self.cast.get(id).map(|def| &def.name);
-        let get_place_name = || self.places.get(id).map(|def| &def.name);
+        let get_area_name = || self.areas.get(id).map(|def| &def.name);
         let get_item_name = || self.items.get(id).map(|def| &def.name);
         let get_story_name = || self.stories.get(id).map(|def| &def.name);
         cast_name
-            .or_else(get_place_name)
+            .or_else(get_area_name)
             .or_else(get_item_name)
             .or_else(get_story_name)
             .map(String::as_str)

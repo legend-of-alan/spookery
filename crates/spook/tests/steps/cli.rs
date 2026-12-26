@@ -200,7 +200,7 @@ async fn the_next_view_shows_the_door_note_only_under_notes(world: &mut World) {
         .match_indices("You are in")
         .nth(1)
         .map(|(index, _)| index)
-        .unwrap_or_else(|| panic!("no second place\n{stdout}"));
+        .unwrap_or_else(|| panic!("no second area\n{stdout}"));
     let head = &stdout[..second];
     let gap = head
         .rfind("Exits:")
@@ -208,7 +208,7 @@ async fn the_next_view_shows_the_door_note_only_under_notes(world: &mut World) {
         .unwrap_or(head);
     assert!(
         !gap.contains(note) && !gap.contains("Assassination debt"),
-        "a digest row sits above the place\n{stdout}"
+        "a digest row sits above the area\n{stdout}"
     );
     let update = &stdout[second..];
     assert!(update.contains(&format!("Notes:\n{note}")), "{stdout}");

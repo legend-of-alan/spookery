@@ -11,20 +11,20 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../templates/starter/pack.yaml"),
     ),
     (
-        "world/places/yard.yaml",
-        include_bytes!("../templates/starter/world/places/yard.yaml"),
+        "world/areas/yard.yaml",
+        include_bytes!("../templates/starter/world/areas/yard.yaml"),
     ),
     (
-        "world/places/yard.glb",
-        include_bytes!("../templates/starter/world/places/yard.glb"),
+        "world/areas/yard.glb",
+        include_bytes!("../templates/starter/world/areas/yard.glb"),
     ),
     (
-        "world/places/lane.yaml",
-        include_bytes!("../templates/starter/world/places/lane.yaml"),
+        "world/areas/lane.yaml",
+        include_bytes!("../templates/starter/world/areas/lane.yaml"),
     ),
     (
-        "world/places/lane.glb",
-        include_bytes!("../templates/starter/world/places/lane.glb"),
+        "world/areas/lane.glb",
+        include_bytes!("../templates/starter/world/areas/lane.glb"),
     ),
     (
         "world/map.yaml",

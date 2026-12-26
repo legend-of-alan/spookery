@@ -1,6 +1,6 @@
-schema: place
+schema: area
 id: mira_rooms
 name: Mira's Rooms
-scene: placeholder.glb
+mesh: placeholder.glb
 description: |
   A lamp burns in the room, past the shop's back stair.

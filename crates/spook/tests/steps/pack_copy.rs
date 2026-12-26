@@ -80,7 +80,7 @@ fn a_docks_session_where_bram_is_called(world: &mut World, name: String) {
 fn a_docks_session_where_three_have_no_name(world: &mut World) {
     let pack = copy_pack("docks", "no-names");
     for (file, line) in [
-        ("world/places/docks_shop.yaml", "name: Docks Shop\n"),
+        ("world/areas/docks_shop.yaml", "name: Docks Shop\n"),
         ("cast/aldric.yaml", "name: Aldric\n"),
         ("world/items/lamp_oil.yaml", "name: Lamp oil\n"),
     ] {

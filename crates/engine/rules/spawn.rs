@@ -12,7 +12,7 @@ use crate::Reason;
 
 /// Make each of `entity_ids` exist, with every start value of its def copied into its components.
 /// `UNKNOWN_ID` when the pack does not define one. From then on only the save's rows count.
-/// Every place and path exists before any actor is placed, so a PC's first visit lists the paths
+/// Every area and path exists before any actor is placed, so a PC's first visit lists the paths
 /// it sees. It ends with `accept`, so no rollback reaches past it.
 pub(crate) fn run(
     defs: &PackDefs,
@@ -46,18 +46,18 @@ pub(crate) fn run(
                 let def = defs.cast.get(actor_id).ok_or(Reason::UnknownId)?;
                 let control_type = def.control_type.into();
                 (world.get_mut::<component::ControlType>(entity_id)).set(control_type)?;
-                let place_id = def.place_id.as_str();
-                (world.get_mut::<component::Position>(entity_id)).set(place_id)?;
+                let area_id = def.area_id.as_str();
+                (world.get_mut::<component::Position>(entity_id)).set(area_id)?;
                 if control_type == component::ControlType::Pc {
                     let path_ids = travel::list_visible_path_ids(defs, world, actor_id);
-                    (world.get_mut::<component::Visit>(entity_id)).set(place_id, path_ids)?;
+                    (world.get_mut::<component::Visit>(entity_id)).set(area_id, path_ids)?;
                 }
             }
             entity::Id::World => {
                 for (note_id, note) in &defs.world.notes {
                     let note = Note {
                         to_ids: note.to_ids.iter().cloned().collect(),
-                        place_id: note.place_id.clone(),
+                        area_id: note.area_id.clone(),
                         text: note.text.clone(),
                     };
                     (world.get_mut::<Note>(entity_id)).leave(note_id, note)?;

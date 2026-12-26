@@ -72,7 +72,7 @@ async fn a_get_returns_the_bundle(world: &mut World) {
     assert_eq!(Some(body.len() as u64), bundle["bytes"].as_u64());
     assert_eq!(compute_blake2s_hex(&body), bundle["hash"].as_str().unwrap());
     for file in [
-        "world/places/docks_shop.glb",
+        "world/areas/docks_shop.glb",
         "assets/actors/rowan.png",
         "assets/actors/rowan_portrait.png",
         "assets/equipment/latch.png",

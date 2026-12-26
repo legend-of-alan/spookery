@@ -1,5 +1,5 @@
 //! A component's store as the save writes it: one row per entity, keyed by the id's text, such as
-//! `rowan` or `place:docks_shop`. An entity that holds many of the component has them by entry id
+//! `rowan` or `area:docks_shop`. An entity that holds many of the component has them by entry id
 //! in its row.
 
 use std::collections::{BTreeMap, BTreeSet};

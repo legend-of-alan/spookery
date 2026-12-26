@@ -237,7 +237,7 @@ fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind,
                 let target = match map.target.as_deref() {
                     None | Some("none") => TargetKind::None,
                     Some("actor") => TargetKind::Actor,
-                    Some("place") => TargetKind::Place,
+                    Some("area") => TargetKind::Area,
                     Some("path") => TargetKind::Path,
                     Some("item") => TargetKind::Item,
                     Some(other) => return Err(format!("target '{other}' is not a target kind")),
@@ -255,11 +255,11 @@ fn compile_kind(yaml: &WhenYaml, scope: &Scope) -> Result<pack_defs::rule::Kind,
     }
 }
 
-/// The one watch in `yaml`, with `here` on a place rule read as that place's id.
+/// The one watch in `yaml`, with `here` on an area rule read as that area's id.
 fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch, String> {
     let watched_ids = [
-        &yaml.arrive_place_id,
-        &yaml.leave_place_id,
+        &yaml.arrive_area_id,
+        &yaml.leave_area_id,
         &yaml.meter_id,
         &yaml.flag_id,
         &yaml.item_id,
@@ -268,7 +268,7 @@ fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch,
         return Err("a change watches only one of arrive, leave, meter, flag, or item".to_string());
     }
     let here_id = match scope {
-        Scope::Place(id) => Some(id.as_str()),
+        Scope::Area(id) => Some(id.as_str()),
         _ => None,
     };
     let subject = match yaml.subject.as_deref() {
@@ -277,17 +277,17 @@ fn compile_change_watch(yaml: &ChangeYaml, scope: &Scope) -> Result<ChangeWatch,
         Some("npc") => pack_defs::grammar::Subject::Npc,
         Some(actor_id) => pack_defs::grammar::Subject::Id(actor_id.to_string()),
     };
-    if let Some(place_id) = &yaml.arrive_place_id {
-        let place_id = here_id.filter(|_| place_id == "here").unwrap_or(place_id);
+    if let Some(area_id) = &yaml.arrive_area_id {
+        let area_id = here_id.filter(|_| area_id == "here").unwrap_or(area_id);
         return Ok(ChangeWatch::Arrive {
-            place_id: place_id.to_string(),
+            area_id: area_id.to_string(),
             subject,
         });
     }
-    if let Some(place_id) = &yaml.leave_place_id {
-        let place_id = here_id.filter(|_| place_id == "here").unwrap_or(place_id);
+    if let Some(area_id) = &yaml.leave_area_id {
+        let area_id = here_id.filter(|_| area_id == "here").unwrap_or(area_id);
         return Ok(ChangeWatch::Leave {
-            place_id: place_id.to_string(),
+            area_id: area_id.to_string(),
             subject,
         });
     }
@@ -353,7 +353,7 @@ pub(in crate::loader) fn compile_cond(yaml: &CondYaml) -> Result<Cond, CompileEr
         },
         CondYaml::At(at) => Cond::At {
             subject: parse_actor(&at.subject)?,
-            place_id: at.place_id.clone(),
+            area_id: at.area_id.clone(),
         },
         CondYaml::Cycle(cycle) => {
             let from = compile_expr_without_dice(&cycle.from)?;
@@ -505,7 +505,7 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
         EffectYaml::Move(move_effect) => EffectTemplate::Move {
             to: match (&move_effect.to, &move_effect.via) {
                 (Some(word), None) if word == "target" => MoveDestination::Target,
-                (Some(place_id), None) => MoveDestination::Place(place_id.clone()),
+                (Some(area_id), None) => MoveDestination::Area(area_id.clone()),
                 (None, Some(via)) => MoveDestination::Via(via.clone()),
                 _ => return Err("move needs to or via".into()),
             },
@@ -516,7 +516,7 @@ fn compile_effect_template(yaml: &EffectYaml) -> Result<EffectTemplate, CompileE
             EffectTemplate::Note {
                 id: note.id.clone(),
                 to_ids: note.to_ids.clone(),
-                place_id: note.place_id.clone(),
+                area_id: note.area_id.clone(),
                 text: note.text.clone(),
             }
         }

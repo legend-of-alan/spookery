@@ -16,7 +16,7 @@ use super::FILE;
 /// in `entity_ids`, every id there the pack lacks and, before round 1, every id the pack defines
 /// that is not there, every component on an entity of a kind that cannot have it or that does not
 /// exist, every actor without a control type or a position, every carried meter with no row, every
-/// actor in a place or on a path that does not exist, every meter, item and equipment the pack
+/// actor in an area or on a path that does not exist, every meter, item and equipment the pack
 /// does not define, every meter outside its rules, every modifier the pack no longer gives that
 /// meter, and every empty id or zero count.
 pub(crate) fn check(
@@ -75,7 +75,7 @@ pub(crate) fn check(
                 "{} is at '{position}', which does not exist",
                 render_entity(entity_id)
             );
-            let diagnostic = Diagnostic::schema_error(FILE, &message, "move the actor to a place");
+            let diagnostic = Diagnostic::schema_error(FILE, &message, "move the actor to an area");
             diagnostics.push(diagnostic.at_key_path(format!("positions.{entity_id}")));
         }
     }

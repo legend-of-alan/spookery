@@ -33,7 +33,7 @@ The variety set is four cases that run with 3 trials each, so a case's trials ca
 
 ## Adding a case
 
-1. Copy a case's two files into a new folder named with a short form of the start place, the actor's id, then what they do, such as `street_wren_mends_nets`.
+1. Copy a case's two files into a new folder named with a short form of the start area, the actor's id, then what they do, such as `street_wren_mends_nets`.
 2. Change the actor in both lines and the second line's payload. Keep exactly one line that starts a GM turn: one `say` or one verb after the claim.
 3. Use only lines the host accepts, since a refused line stops `spook agent-eval run` with an error (`crates/agent-eval/trial.rs`). To try a locked path, the player says they take it, since a `travel` along it is refused.
 4. Run the one case with `spook agent-eval run <CASE> --out <DIR> --trials 1`, and add it to a group above.

@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::diagnostic::{parse_tagged, Diagnostic};
 use crate::game::pack_defs;
-use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
 use crate::game::pack_defs::rule::{Rule, Scope};
 use crate::loader::meters::{self, MeterYaml};
 use crate::loader::refusal::{Diagnostics, FileText, Locator};
@@ -49,7 +49,7 @@ pub(super) fn add(
         id.clone(),
         pack_defs::cast::Def {
             control_type,
-            place_id: yaml.place_id,
+            area_id: yaml.area_id,
             item_counts: yaml.item_counts,
             flag_ids: yaml.flag_ids,
             meter_bases: yaml.meter_bases,
@@ -105,8 +105,8 @@ struct Yaml {
     _schema: String,
     id: String,
     control_type: String,
-    #[serde(rename = "place")]
-    place_id: PlaceId,
+    #[serde(rename = "area")]
+    area_id: AreaId,
     #[serde(rename = "items", default)]
     item_counts: BTreeMap<String, u32>,
     #[serde(rename = "flags", default)]

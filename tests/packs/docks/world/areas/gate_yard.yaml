@@ -1,7 +1,7 @@
-schema: place
+schema: area
 id: gate_yard
 name: Gate Yard
-scene: placeholder.glb
+mesh: placeholder.glb
 description: |
   Wagon ruts cross the mud behind the street. A stick leans by the post. Briar stands in the ruts, and a mill cart sits across the lane.
 rules:

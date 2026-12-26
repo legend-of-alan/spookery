@@ -53,9 +53,9 @@ Feature: One GM and up to three players
     When both players wait
     Then each wait committed its own round
 
-  Scenario: A place say reaches only the players in that place
+  Scenario: An area say reaches only the players in that area
     Given a docks session with two PCs in the shop
-    When the shop player speaks to the place
+    When the shop player speaks to the area
     Then only the shop players receive the speech
 
   Scenario: A command before a claim is refused

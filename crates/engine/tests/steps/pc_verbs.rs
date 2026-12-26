@@ -11,14 +11,14 @@ fn harbormouse_plays(world: &mut World, line: String) {
     commit_line(world, "harbormouse", &line);
 }
 
-#[given(regex = r#"^(?P<actor>\S+) is in (?P<place>\S+|"[^"]+")$"#)]
-#[then(regex = r#"^(?P<actor>\S+) is in (?P<place>\S+|"[^"]+")$"#)]
-fn is_in(world: &mut World, actor: String, place: String) {
+#[given(regex = r#"^(?P<actor>\S+) is in (?P<area>\S+|"[^"]+")$"#)]
+#[then(regex = r#"^(?P<actor>\S+) is in (?P<area>\S+|"[^"]+")$"#)]
+fn is_in(world: &mut World, actor: String, area: String) {
     let pack = world.pack();
     let (defs, now) = (support::load_defs(pack), support::replay_world(pack));
-    let [actor_id, place_id] =
-        [&actor, &place].map(|text| support::resolve_id(&defs, text.trim_matches('"')));
-    assert_eq!(support::read_position_text(&now, &actor_id), place_id);
+    let [actor_id, area_id] =
+        [&actor, &area].map(|text| support::resolve_id(&defs, text.trim_matches('"')));
+    assert_eq!(support::read_position_text(&now, &actor_id), area_id);
 }
 
 #[then(expr = "the wait lands with nothing refused")]

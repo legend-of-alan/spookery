@@ -59,7 +59,7 @@ impl Session {
     }
 
     /// Append a GM's speech, spoken as `npc_id` when it is set. An `npc_id` that is not an NPC is
-    /// `SCHEMA`. With no `audience`, the place `npc_id` stands in hears it.
+    /// `SCHEMA`. With no `audience`, the area `npc_id` stands in hears it.
     pub fn say_as_gm(
         &self,
         presence: &Presence,
@@ -84,9 +84,9 @@ impl Session {
         self.append_speech(presence, from, npc_id, audience, text)
     }
 
-    /// Append one line of speech to the tape. Speech to an actor or a place must name one in
-    /// the world, and a speaker's speech to a place must be where that speaker stands. With no
-    /// `audience`, the speaker's place hears it.
+    /// Append one line of speech to the tape. Speech to an actor or an area must name one in
+    /// the world, and a speaker's speech to an area must be where that speaker stands. With no
+    /// `audience`, the speaker's area hears it.
     fn append_speech(
         &self,
         presence: &Presence,
@@ -98,27 +98,27 @@ impl Session {
         let text = check_speech_text(text)?.to_string();
         let reader = self.world().reader();
         let speaker_entity_id = speaker_id.cloned().map(entity::Id::Actor);
-        let speaker_place_id = (speaker_entity_id.as_ref())
-            .and_then(|id| reader.get::<component::Position>(id).place_id());
+        let speaker_area_id = (speaker_entity_id.as_ref())
+            .and_then(|id| reader.get::<component::Position>(id).area_id());
         let to = match audience {
             Some(Audience::Actor(actor_id))
                 if !reader.contains(&entity::Id::Actor(actor_id.as_str().into())) =>
             {
                 return Err(Reason::Schema);
             }
-            Some(Audience::Place(place_id))
+            Some(Audience::Area(area_id))
                 if speaker_id.is_some()
-                    && speaker_place_id.is_none_or(|id| id != place_id.as_str()) =>
+                    && speaker_area_id.is_none_or(|id| id != area_id.as_str()) =>
             {
                 return Err(Reason::Schema);
             }
-            Some(Audience::Place(place_id))
-                if !reader.contains(&entity::Id::Place(place_id.as_str().into())) =>
+            Some(Audience::Area(area_id))
+                if !reader.contains(&entity::Id::Area(area_id.as_str().into())) =>
             {
                 return Err(Reason::Schema);
             }
             Some(audience) => audience.clone(),
-            None => Audience::Place(speaker_place_id.ok_or(Reason::Schema)?.to_string()),
+            None => Audience::Area(speaker_area_id.ok_or(Reason::Schema)?.to_string()),
         };
         let recipient_ids = list_recipient_ids(self.world(), presence, speaker_id, &to);
         let from_name = match speaker_id {
@@ -152,8 +152,8 @@ fn list_recipient_ids(
         Audience::Session => {
             ids.extend(claimed.iter().map(ActorId::to_string));
         }
-        Audience::Place(place_id) => {
-            let here = world.list_actor_ids_at(place_id);
+        Audience::Area(area_id) => {
+            let here = world.list_actor_ids_at(area_id);
             ids.extend(
                 claimed
                     .iter()

@@ -7,7 +7,7 @@ Spookery is a text RPG engine for shared, living worlds. Let a model run an RPG 
 
 Creativity isn't utter discord, it's controlled chaos.
 
-You write a world as a pack of plain YAML files for rules, places and people. Coding agents like Claude Code and Cursor can build one with `spook new` and `spook check`. Then you host it and play with up to three players and a GM.
+You write a world as a pack of plain YAML files for rules, areas and people. Coding agents like Claude Code and Cursor can build one with `spook new` and `spook check`. Then you host it and play with up to three players and a GM.
 
 Bring your own model key and a model is the GM. The engine is the only thing that changes the world. The GM tells the story and asks the engine to commit.
 
@@ -64,13 +64,13 @@ That gives you one binary, `target/release/spook`. The demo pack is at `packs/de
 
 ## In a session
 
-Type `help` any time. It lists the commands you can type here and now, and what each one can name, as `travel <exit>: gate, cart, Loft, Shed`. `map` lists the places you have visited, with their exits.
+Type `help` any time. It lists the commands you can type here and now, and what each one can name, as `travel <exit>: gate, cart, Loft, Shed`. `map` lists the areas you have visited, with their exits.
 
 | Type | What it does |
 | --- | --- |
-| `look` | Shows the place again |
+| `look` | Shows the area again |
 | `say <words>` | Talks. `say Mira hi` (or `tell Mira hi`) talks to Mira. Talking takes no game time |
-| `travel <exit>` | Walks to another place |
+| `travel <exit>` | Walks to another area |
 | `take <item>` | Picks something up |
 
 > NOTE: `help`, `map`, `look` and `say` work in every pack. The other verbs come from the pack, so `travel` and `take` are the demo's.

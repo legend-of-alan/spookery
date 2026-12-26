@@ -1,7 +1,7 @@
 schema: cast
 id: nell
 control_type: npc
-place: lane
+area: lane
 meter_bases:
   grace: 2
 name: Nell

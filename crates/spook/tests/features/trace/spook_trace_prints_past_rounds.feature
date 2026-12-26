@@ -14,16 +14,16 @@ Feature: spook trace prints past rounds as text, one event on each line
     And every trace line starts with its round, its state_rev and an event word
     And each round's round line gives the state_rev and time its journal line records
     And the trace has these lines, each after its round's prefix
-      | round | start                                                         |
-      | 1     | effect  cast:mira/leave_door_note {"kind":"note","as":"mira"  |
-      | 1     | effect  - {"kind":"flag","intent":"open:stairs"               |
-      | 2     | intent  {"id":"                                               |
-      | 2     | effect  verb:strike {"kind":"meter","as":"harbormouse"        |
-      | 2     | dice    1d20 → 8 = 8 + 30                                     |
-      | 2     | entry   meters.briar hp {"base":8,"offset":-3}                |
-      | 3     | effect  verb:take {"kind":"item","as":"rowan"                 |
-      | 3     | entry   items.place:docks_shop lamp_oil 3                     |
-      | 4     | effect  verb:travel {"kind":"move","as":"rowan"               |
+      | round | start                                                        |
+      | 1     | effect  cast:mira/leave_door_note {"kind":"note","as":"mira" |
+      | 1     | effect  - {"kind":"flag","intent":"open:stairs"              |
+      | 2     | intent  {"id":"                                              |
+      | 2     | effect  verb:strike {"kind":"meter","as":"harbormouse"       |
+      | 2     | dice    1d20 → 8 = 8 + 30                                    |
+      | 2     | entry   meters.briar hp {"base":8,"offset":-3}               |
+      | 3     | effect  verb:take {"kind":"item","as":"rowan"                |
+      | 3     | entry   items.area:docks_shop lamp_oil 3                     |
+      | 4     | effect  verb:travel {"kind":"move","as":"rowan"              |
     And the pack bytes are unchanged
     When the operator traces round 3
     Then the command exits 0
@@ -124,7 +124,7 @@ Feature: spook trace prints past rounds as text, one event on each line
     And stderr shows "<refusal>"
 
     Examples:
-      | from | to | refusal                                                        |
-      | 3    | 3  | round 3 is not in the journal [NOT_IN_SPEC]                    |
+      | from | to | refusal                                                      |
+      | 3    | 3  | round 3 is not in the journal [NOT_IN_SPEC]                  |
       | 0    | 2  | rounds 0 to 2 are not a span the journal holds [NOT_IN_SPEC] |
       | 2    | 1  | rounds 2 to 1 are not a span the journal holds [NOT_IN_SPEC] |

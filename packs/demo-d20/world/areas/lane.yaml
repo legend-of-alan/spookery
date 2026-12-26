@@ -1,6 +1,6 @@
-schema: place
+schema: area
 id: lane
 name: Lane
-scene: lane.glb
+mesh: lane.glb
 description: |
   The lane runs past a small mill. Flour dusts the step.

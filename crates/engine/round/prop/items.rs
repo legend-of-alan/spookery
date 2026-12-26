@@ -5,7 +5,7 @@
 //!
 //!   Scenario: Random item changes never leave a negative count
 //!     Given the docks pack
-//!     When random item effects are applied to an actor or a place
+//!     When random item effects are applied to an actor or an area
 //!     Then no count is negative
 //!     And a refused effect leaves the save unchanged
 //!     And a positive add never leaves a count above that effect's max
@@ -44,14 +44,14 @@ fn random_item_changes_never_leave_a_negative_count() {
     let session = startup::open(&pack.0).expect("docks pack opens");
     let actors = session.world().reader().query::<&component::ControlType>();
     let actor_ids: Vec<entity::Id> = actors.iter().map(|(id, _)| id.clone()).collect();
-    let place_ids = session.defs().places.keys().cloned();
-    let place_ids: Vec<entity::Id> = place_ids.map(entity::Id::Place).collect();
+    let area_ids = session.defs().areas.keys().cloned();
+    let area_ids: Vec<entity::Id> = area_ids.map(entity::Id::Area).collect();
     assert!(
-        actor_ids.len() >= 2 && !place_ids.is_empty(),
-        "the pack needs actors and places to shift"
+        actor_ids.len() >= 2 && !area_ids.is_empty(),
+        "the pack needs actors and areas to shift"
     );
     let mut runner = TestRunner::new(build_runner_config());
-    let strategy = pick_changes(&actor_ids, &place_ids);
+    let strategy = pick_changes(&actor_ids, &area_ids);
     let start_save = save::emit(session.world()).expect("the docks save writes");
     runner
         .run(&strategy, |steps| {
@@ -168,14 +168,14 @@ fn build_item_effect(step: &ItemChange) -> Effect {
     }
 }
 
-/// Item changes on two actors and every place, over three item ids.
+/// Item changes on two actors and every area, over three item ids.
 fn pick_changes(
     actor_ids: &[entity::Id],
-    place_ids: &[entity::Id],
+    area_ids: &[entity::Id],
 ) -> impl Strategy<Value = Vec<ItemChange>> {
     prop::collection::vec(
         (
-            pick_entity(actor_ids, place_ids),
+            pick_entity(actor_ids, area_ids),
             pick_item_id(),
             pick_delta(),
             pick_max(),
@@ -192,13 +192,13 @@ fn pick_changes(
 
 fn pick_entity(
     actor_ids: &[entity::Id],
-    place_ids: &[entity::Id],
+    area_ids: &[entity::Id],
 ) -> impl Strategy<Value = entity::Id> {
-    let known: Vec<_> = actor_ids.iter().take(2).chain(place_ids).cloned().collect();
+    let known: Vec<_> = actor_ids.iter().take(2).chain(area_ids).cloned().collect();
     prop_oneof![
         8 => select(known),
         1 => Just(entity::Id::Actor("nobody".into())),
-        1 => Just(entity::Id::Place("nowhere".into())),
+        1 => Just(entity::Id::Area("nowhere".into())),
     ]
 }
 

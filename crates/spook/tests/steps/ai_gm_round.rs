@@ -180,8 +180,8 @@ fn that_observation_holds_queued_verbs(world: &mut World, queued: String) {
 
 #[then(expr = "Rowan arrives in Mira's rooms with no player input")]
 async fn rowan_arrives_in_miras_rooms(world: &mut World) {
-    let place = "\"place\":\"mira_rooms\"";
-    host::wait_player_from(world, world.player_text_offset, place).await;
+    let needle = "\"area\":\"mira_rooms\"";
+    host::wait_player_from(world, world.player_text_offset, needle).await;
 }
 
 /// Read once a later turn opened, so every commit before it has had its turn.
@@ -202,7 +202,7 @@ fn those_turns_read_rowan_at(world: &mut World, positions: String) {
     let listed: Vec<&str> = (observations.iter())
         .flat_map(|observation| observation["actors"].as_array().into_iter().flatten())
         .filter(|actor| actor["id"] == "rowan")
-        .filter_map(|actor| actor["place"].as_str())
+        .filter_map(|actor| actor["area"].as_str())
         .collect();
     assert_eq!(listed.join(", "), positions, "{observations:?}");
 }

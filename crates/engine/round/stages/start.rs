@@ -59,7 +59,7 @@ pub(crate) fn run(
 
 /// Start an action at `at_ticks`: pay the start cost and the exit's, and count the act when the
 /// rule asks. An action that takes no time ends now. One that takes time is left pending
-/// until its ticks pass, and a walk puts the actor on the exit, in neither place.
+/// until its ticks pass, and a walk puts the actor on the exit, in neither area.
 fn start(round: &mut round::Round<'_>, intent: &Intent, rule: &Rule, at_ticks: u64) -> Landing {
     let context = Context::new(round.defs, &round.world, round.presence, intent);
     let exit = travel::find_exit(&context, rule).ok().flatten();

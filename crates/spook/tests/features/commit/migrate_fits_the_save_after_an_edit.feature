@@ -66,7 +66,7 @@ Feature: Migrate fits the save after an edit
   Scenario: A swapped asset needs no migrate
     Given a docks session
     And one round has committed
-    When a place's scene is swapped for another
+    When an area's mesh is swapped for another
     And the operator tries a round
     Then the command exits 0
     And spook verify passes
@@ -238,16 +238,16 @@ Feature: Migrate fits the save after an edit
     And path:mill_lane.gate_yard is gone, with every row
     And spook verify passes
 
-  Scenario: Migrate after a round despawns a place with items and meters, and leaves no row of it
+  Scenario: Migrate after a round despawns an area with items and meters, and leaves no row of it
     Given a docks session
     And checkpoints are taken every 1 rounds
     When the pack adds a store room with no path, a chock and a draught meter
     And the operator runs migrate
     And one round has committed
-    And the pack drops the place store_room and its paths
+    And the pack drops the area store_room and its paths
     And the operator runs migrate
     Then the command exits 0
-    And place:store_room is gone, with every row
+    And area:store_room is gone, with every row
     And spook verify passes
 
   Scenario: Migrate after a round despawns an actor who holds a modifier, and leaves no row of it
@@ -261,21 +261,21 @@ Feature: Migrate fits the save after an edit
     And porter is gone, with every row
     And spook verify passes
 
-  Scenario: Migrate after a round despawns a visited place, the map leaves it out and help still answers
+  Scenario: Migrate after a round despawns a visited area, the map leaves it out and help still answers
     Given a docks session
     And checkpoints are taken every 1 rounds
     When harbormouse walks to wheel_shed
     And harbormouse walks to gate_yard
-    And the pack drops the place wheel_shed and its paths
+    And the pack drops the area wheel_shed and its paths
     And the operator runs migrate
     Then the command exits 0
     And harbormouse's map and help answer, and the map leaves out wheel_shed
 
-  Scenario: Migrate after a round is refused while an actor stands in a place the pack dropped
+  Scenario: Migrate after a round is refused while an actor stands in an area the pack dropped
     Given a docks session
     And checkpoints are taken every 1 rounds
     When harbormouse walks to wheel_shed
-    And the pack drops the place wheel_shed and its paths
+    And the pack drops the area wheel_shed and its paths
     And the operator runs migrate
     Then the command exits 1
     And stderr is SCHEMA

@@ -202,7 +202,7 @@ the player no roll line. Host status shows the host-only trace. The journal
 keeps a hash of each round's effects, not the effects, so status plays the
 rounds since the last line that moved `pack_rev` again to list them, and lists
 none while the pack files differ from the tip's `pack_rev`. The player's
-view leaves that trace out. A place lists only its own stock.
+view leaves that trace out. An area lists only its own stock.
 
 Tested in `features/game_port/one_gm_and_three_players.feature`,
 `features/rolls/the_player_sees_success_and_the_gm_sees_faces.feature`,
@@ -220,17 +220,17 @@ changed, a verb the gate refuses then rolls no dice, and a roll whose effects
 are refused is not reported as a success. An attempt's `success_at`
 that fails to evaluate refuses that verb with its error, and the rest of the
 round lands and commits. A verb pays the cost of the rule picked for it when the
-round starts, even when an earlier verb that round changed which rule its verb would pick. A place's verb rule beats the shared rule. A cast
-member's verb rule is picked by naming them while they share the actor's place,
+round starts, even when an earlier verb that round changed which rule its verb would pick. An area's verb rule beats the shared rule. A cast
+member's verb rule is picked by naming them while they share the actor's area,
 and a bare verb never reaches it. A rule for any verb on an equipped item beats the
-target's, the place's and the shared rule, so an equipped weapon's attack beats the
+target's, the area's and the shared rule, so an equipped weapon's attack beats the
 shared attack. When two slots both have one, the first of `legs`, `body`, `head`,
 `weapon` and `accessory` wins. With nothing equipped, the shared attack runs. Typing a
 full rule id is refused and the save stays put. A note addressed to someone present runs before
 an unclaimed wait, even if the wait was queued first. So does a travel through an
-exit into a claimed PC's place. An NPC habit stays quiet while a player shares
-the place. The GM can still queue it, and a GM-queued habit is checked the same
-as one the engine runs, so a habit that adds to a meter its place does not
+exit into a claimed PC's area. An NPC habit stays quiet while a player shares
+the area. The GM can still queue it, and a GM-queued habit is checked the same
+as one the engine runs, so a habit that adds to a meter its area does not
 carry is refused either way and sets nothing. A round starts at most 12 intents,
 players first, and refuses only the intents past that limit `BUDGET`, however many
 flags, meters and memories the others write and however many NPCs act.
@@ -251,7 +251,7 @@ A change rule fires in the same round that makes its watch true, and not again
 while the watch stays true. Change rules run right after each action starts and
 after each one ends, so an exit opened twice in one round fires its watcher
 twice, and a rule can refuse a later action in that round. The depth limit
-counts the passes after each action. Arrival fires a rule on that place, including an
+counts the passes after each action. Arrival fires a rule on that area, including an
 author teleport. A meter that crosses the watched line can set a flag in that
 round. An arrival that also meets a flag can set a flag and move a world
 meter in that round. Two rules that set each other's flags stop at depth 4, and the round
@@ -263,24 +263,24 @@ meter change fires each watching rule once, whoever is in the session, with no o
 its subject, so check refuses `self` and `here` in that rule. Its show with
 no `to` reaches every player present.
 
-A shown text reaches each actor it names. An actor in another place does not
-see a text addressed to the place. An exit a flag reveals shows up for an actor
+A shown text reaches each actor it names. An actor in another area does not
+see a text addressed to the area. An exit a flag reveals shows up for an actor
 once that actor carries the flag, and for everyone once the world does. A world
 flag can be set, and a rule that watches it fires once. Each viewer gets their
 own change summary. The GM sees every change. The GM also reads, in its commit
 reply, each text a rule's `show` effect sent to claimed players, once per round
 with who got it, for its client to present, and every verb a
 player or the GM queued that the commit refused. Tick counters stay with the GM. An
-item change in a place is seen by the players there. A message is seen only by the people allowed to see it.
-Entering and leaving are seen by the players in the place left, the players in
-the place entered, and the mover. Another actor's busy status, items, or
-equipment is seen by the players in the same place. No player sees a flag
+item change in an area is seen by the players there. A message is seen only by the people allowed to see it.
+Entering and leaving are seen by the players in the area left, the players in
+the area entered, and the mover. Another actor's busy status, items, or
+equipment is seen by the players in the same area. No player sees a flag
 change, their own or the world's. Verify passes after rounds that fired these
 rules.
 
 Tested in `features/rules/triggers.feature`,
 `features/rules/change_rules_fire_after_each_action.feature`,
-`features/rules/triggers_show_the_place_what_happened.feature`,
+`features/rules/triggers_show_the_area_what_happened.feature`,
 `features/rules/a_world_change_rule_runs_once.feature`, and
 `features/host/a_round_returns_its_output.feature`.
 
@@ -296,7 +296,7 @@ another cast file already has, and a rule whose fixed `of` names a meter that
 entity does not carry.
 
 An actor's meter change is told to that actor only, not to a player in the
-same place. A world meter is hidden from players unless the pack shows it. A
+same area. A world meter is hidden from players unless the pack shows it. A
 shown one is told to every player, and its current value is in each view, so a
 player who comes back sees it. The GM sees every meter change. A rule
 that should wait for a player in the session says so in its `if`.
@@ -313,13 +313,13 @@ meter's `base`, reaches only entities spawned after it. Every meter a spawned
 entity carries has a row. An actor with no action state reads as one that has
 not acted, and a write that brings it back takes that row off. After round 1,
 migrate spawns nothing, despawns each entity the pack no longer defines, and gives a row to each meter the pack newly gives an entity. Any
-actor, place, story or the world may carry any flag, and a `flags` list starts
+actor, area, story or the world may carry any flag, and a `flags` list starts
 an entity with some. Check warns about a flag a condition or a path's
 `revealed_by` names that no rule or flags list sets and no save holds.
 
 Tested in `features/meters/meters_belong_to_their_entity.feature`,
 `features/commit/migrate_fits_the_save_after_an_edit.feature`,
-`features/meters/stories_and_places_carry_meters_and_flags.feature` and
+`features/meters/stories_and_areas_carry_meters_and_flags.feature` and
 `features/check/spook_check_explains_a_broken_pack.feature`.
 
 ## Modifiers
@@ -345,18 +345,18 @@ Tested in `features/meters/modifiers_stack_and_expire.feature` and
 
 ## Travel
 
-A place's exits are the paths in `world/map.yaml` that leave it. A two-way
+An area's exits are the paths in `world/map.yaml` that leave it. A two-way
 path's `if`, cost and locked text hold from both ends. A missing exit and a
 locked exit change nothing. A locked exit shows its locked text. A path with an `if` is locked until, at the end of a round, some actor at
 an end it leaves from meets that `if`. Then its `open` flag is set and the GM
 sees the `path_flag` change, and the path stays open for every actor at either
 end until a rule sets `open` to false. A hidden exit the traveller does not know stays off the view and `help`.
-An exit reads as its path's name, or else as the name of the place it goes to. A
-player names it by its path's id or name, or by that place's id or name, and a
+An exit reads as its path's name, or else as the name of the area it goes to. A
+player names it by its path's id or name, or by that area's id or name, and a
 word two exits answer to is refused `AMBIGUOUS_NAME` with both path ids.
 A walk that takes ticks puts the traveller on the path at once, in neither
-place, and keeps them busy until they arrive at the end they head for. A verb
-before then is refused. Walkers on one path are in the same place whichever way
+area, and keeps them busy until they arrive at the end they head for. A verb
+before then is refused. Walkers on one path are in the same area whichever way
 each heads, and a walker reads the name of the exit toward the end they head
 for. The
 round does not shrink: a round with a claimed PC still advances five ticks, a two-tick
@@ -413,7 +413,7 @@ integer bound at or past the cycle's length. A bound read at play outside the
 cycle refuses the verb.
 
 Tested in `features/rules/windows_read_the_tick.feature`,
-`features/game_port/a_player_knows_the_place.feature`,
+`features/game_port/a_player_knows_the_area.feature`,
 `features/check/spook_check_explains_a_broken_pack.feature`, and
 `features/rules/rule_numbers.feature`.
 
@@ -475,7 +475,7 @@ The engine reads no asset while it plays, and saves and journals hold ids only. 
 swapping an asset under a campaign leaves `pack_rev` as it was, and the save loads and
 verifies with no migrate. The host serves a pack's assets as one file named by its
 hash, to loopback clients only. It refuses to start when an asset is unusable, or when
-the asset manifest, a place's scene or an actor's sprite sheet is missing. A client that
+the asset manifest, an area's mesh or an actor's sprite sheet is missing. A client that
 caches the file under its hash downloads it once.
 
 Tested in `features/game_port/a_packs_assets_are_served_by_hash.feature`,
@@ -496,9 +496,9 @@ Tested in `features/loopback/only_loopback_binds.feature`,
 `features/limits/the_listener_bounds_input.feature`, and
 `features/host/the_ai_gm_plays_through_model_failures.feature`.
 
-## The place
+## The area
 
-A player arriving in a place sees its name, the prose they are allowed
+A player arriving in an area sees its name, the prose they are allowed
 to read, the names of who is there, and the visible exits with travel
 time. The same view lists that player's own meters. A meter marked hidden stays
 off it, and so does anyone else's. After a round, the player sees one line of
@@ -508,20 +508,20 @@ them stays off the exit list. `look` answers with a fresh view and
 does not take a round, and nor do `help` and `map`. The host sends both as
 data and the client prints them: `help` lists the commands this player can use
 here and now, each with what it takes and what they can name for it, and `map`
-lists each place their save says they visited, with the exits they saw there
+lists each area their save says they visited, with the exits they saw there
 when they last stood there at the end of a round. Where those exits go and
 whether they are locked is read now. A busy player sees what keeps them busy:
 `on the stairs until tick 1300` on a walk, `chanting until tick 1300` on any
 other timed action, and `recovering until tick 1300` in a cooldown. A player names only
 what they hold or what that view shows, by its id or by the name they
-read, in any case. `help`, the place's items, the exits and the character
+read, in any case. `help`, the area's items, the exits and the character
 picker show names, and an unnamed exit whose id is where it goes shows that
-place's name. A name two things in sight share is refused by that name and
+area's name. A name two things in sight share is refused by that name and
 takes no round. Anything else reads like an unknown word and takes no round.
-A cast member, place or item the pack gives no name shows its id. An unknown
+A cast member, area or item the pack gives no name shows its id. An unknown
 command tells the player to type help.
 
-Tested in `features/game_port/a_player_knows_the_place.feature`,
+Tested in `features/game_port/a_player_knows_the_area.feature`,
 `features/game_port/the_picker_shows_every_pc.feature`,
 `features/game_port/play_shows_readable_text.feature`,
 `features/changes/actions_visibly_matter.feature`,

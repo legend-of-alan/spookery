@@ -15,7 +15,7 @@ impl ecs::Component for Flag {
     const ID: &'static str = "flag";
     const KINDS: &'static [entity::Kind] = &[
         entity::Kind::Actor,
-        entity::Kind::Place,
+        entity::Kind::Area,
         entity::Kind::Path,
         entity::Kind::Story,
         entity::Kind::World,

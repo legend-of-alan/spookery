@@ -27,18 +27,18 @@ pub(crate) fn give_key_and_open_stairs(writer: &mut ecs::Writer<'_, Save>) {
         .unwrap();
 }
 
-/// Put `actor_id` on path `path_id`, walking it from `from_place_id` until tick `until_ticks`.
+/// Put `actor_id` on path `path_id`, walking it from `from_area_id` until tick `until_ticks`.
 pub(crate) fn start_walk(
     defs: &spookery_engine::testing::PackDefs,
     writer: &mut ecs::Writer<'_, Save>,
     actor_id: &str,
     until_ticks: u64,
-    from_place_id: &str,
+    from_area_id: &str,
     path_id: &str,
 ) {
     let path_def = defs.paths.get(&path_id.into());
-    let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_place_id));
-    let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_place_id}"));
+    let exit = path_def.and_then(|path_def| path_def.get_exit_from(from_area_id));
+    let exit = exit.unwrap_or_else(|| panic!("path {path_id} does not leave {from_area_id}"));
     let walk_action = spookery_engine::testing::PendingAction {
         verb_id: "travel".to_string(),
         source: spookery_engine::Source::Player,
@@ -74,8 +74,8 @@ fn add_trapdoor(pack: &Path) {
         "  - path: docks_shop -> cellar\n    id: trapdoor\n    revealed_by: found_trapdoor\n",
     );
     fs::write(
-        pack.join("world/places/cellar.yaml"),
-        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: Under the shop.\n",
+        pack.join("world/areas/cellar.yaml"),
+        "schema: area\nid: cellar\nname: Cellar\nmesh: placeholder.glb\ndescription: Under the shop.\n",
     )
     .unwrap();
 }
@@ -144,27 +144,27 @@ fn the_view_hides_the_trapdoor(world: &mut World) {
 }
 
 #[then(expr = "the intent is refused with NO_EXIT and rowan stays in {word}")]
-fn refused_no_exit_and_stays(world: &mut World, place: String) {
+fn refused_no_exit_and_stays(world: &mut World, area_id: String) {
     assert!(
         world.player_text_since_offset.contains("NO_EXIT"),
         "{}",
         world.player_text_since_offset
     );
     let now = replay_world(host::find_pack(world));
-    assert_eq!(read_position_text(&now, "rowan"), place);
+    assert_eq!(read_position_text(&now, "rowan"), area_id);
     assert_eq!(now.world_time, 1080);
 }
 
 #[given(
     regex = r"^rowan stands in (docks_shop|mira_rooms), the stairs exit needs brass_key, rowan has none, and travel walks (at once|inside a nested attempt)$"
 )]
-async fn stairs_need_a_key(world: &mut World, place: String, walk: String) {
+async fn stairs_need_a_key(world: &mut World, area_id: String, walk: String) {
     let pack = copy_pack("docks", "locked");
-    if place != "docks_shop" {
+    if area_id != "docks_shop" {
         edit_save(&pack, |now| {
             let rowan = &entity::Id::Actor("rowan".into());
             (now.get_mut::<component::Position>(rowan))
-                .set(place.as_str())
+                .set(area_id.as_str())
                 .unwrap();
         });
     }
@@ -225,9 +225,9 @@ fn the_pack_drops_the_stairs_and_adds_a_cellar(world: &mut World) {
     let cellar_path = "  - path: docks_shop <-> cellar\n    id: hatch\n";
     fs::write(&map_path, format!("{head}{cellar_path}{tail}")).unwrap();
     let cellar =
-        "schema: place\nid: cellar\nname: Cellar\nscene: placeholder.glb\ndescription: A cellar.\n";
-    fs::write(pack.join("world/places/cellar.yaml"), cellar).unwrap();
-    let keeper = "schema: cast\nid: cellarer\ncontrol_type: npc\nplace: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\nexamine_text: Counts casks.\n";
+        "schema: area\nid: cellar\nname: Cellar\nmesh: placeholder.glb\ndescription: A cellar.\n";
+    fs::write(pack.join("world/areas/cellar.yaml"), cellar).unwrap();
+    let keeper = "schema: cast\nid: cellarer\ncontrol_type: npc\narea: cellar\nrules:\n  - id: dust_casks\n    when: habit\n    do: []\nexamine_text: Counts casks.\n";
     add_actor(pack, "cellarer", keeper);
     let bell = "schema: story\nid: bell\nrules:\n  - id: ring\n    when: { change: { arrive: docks_street, subject: pc } }\n    do: [flag: { of: world, id: rang, value: true }]\n";
     fs::write(pack.join("story/bell.yaml"), bell).unwrap();
@@ -243,8 +243,8 @@ fn the_pack_adds_a_chute_and_shop_verbs(world: &mut World) {
     let map = fs::read_to_string(&map_path).unwrap();
     fs::write(&map_path, format!("{map}{chute}")).unwrap();
     let slip = "  - id: slip\n    when:\n      verb: slip\n    do:\n      - move:\n          to: cellar\n          teleport: true\n";
-    let scrawl = "  - id: scrawl\n    when:\n      verb: scrawl\n    do:\n      - note:\n          id: note_cellar\n          to:\n            - rowan\n          place: cellar\n          text: Down here.\n";
-    let shop_path = pack.join("world/places/docks_shop.yaml");
+    let scrawl = "  - id: scrawl\n    when:\n      verb: scrawl\n    do:\n      - note:\n          id: note_cellar\n          to:\n            - rowan\n          area: cellar\n          text: Down here.\n";
+    let shop_path = pack.join("world/areas/docks_shop.yaml");
     support::append(&shop_path, &format!("rules:\n{slip}{scrawl}"));
 }
 
@@ -262,7 +262,7 @@ fn none_of_what_the_pack_added_exists(world: &mut World) {
     let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     for text in [
         "cellarer",
-        "place:cellar",
+        "area:cellar",
         "path:hatch",
         "path:chute",
         "story:bell",
@@ -276,10 +276,8 @@ fn none_of_what_the_pack_added_exists(world: &mut World) {
 fn rowans_only_exit_is_docks_street(world: &mut World) {
     let session = spookery_engine::peek(host::find_pack(world)).unwrap();
     let view = session.perceive(&Presence::default(), "rowan").unwrap();
-    let place_ids: Vec<_> = (view.place.exits.iter())
-        .map(|exit| &exit.place_id)
-        .collect();
-    assert_eq!(place_ids, ["docks_street"]);
+    let area_ids: Vec<_> = (view.area.exits.iter()).map(|exit| &exit.area_id).collect();
+    assert_eq!(area_ids, ["docks_street"]);
 }
 
 #[when(expr = "rowan tries the new path and then walks to the street")]
@@ -332,11 +330,11 @@ async fn the_gms_login_lists_only_what_exists(world: &mut World) {
     }
 }
 
-#[given(expr = "a place rule with location to cellar, teleport true")]
-async fn a_place_rule_teleports(world: &mut World) {
+#[given(expr = "an area rule with location to cellar, teleport true")]
+async fn an_area_rule_teleports(world: &mut World) {
     let pack = copy_pack("docks", "teleport");
     add_trapdoor(&pack);
-    let path = pack.join("world/places/docks_shop.yaml");
+    let path = pack.join("world/areas/docks_shop.yaml");
     let rules = "rules:\n  - id: slip\n    when:\n      verb: slip\n    do:\n      - move:\n          to: cellar\n          teleport: true\n";
     support::append(&path, rules);
     edit_save(&pack, |_| {});
@@ -363,8 +361,8 @@ fn rowan_is_in_mira_rooms_at_tick_1300(world: &mut World) {
 }
 
 #[then(expr = "rowan's line shows {string}")]
-async fn rowans_line_shows(world: &mut World, place_id: String) {
-    let needle = format!("\"position\":{{\"place\":\"{place_id}\"");
+async fn rowans_line_shows(world: &mut World, area_id: String) {
+    let needle = format!("\"position\":{{\"area\":\"{area_id}\"");
     let added = host::wait_player_from(world, world.player_text_offset, &needle).await;
     assert!(added.contains(&needle), "{added}");
 }
@@ -417,7 +415,7 @@ async fn both_busy_without_a_gm(world: &mut World) {
     add_actor(
         &pack,
         "nell",
-        "schema: cast\nid: nell\ncontrol_type: pc\nplace: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
+        "schema: cast\nid: nell\ncontrol_type: pc\narea: docks_shop\nname: Nell\nidle:\n  eligible: false\nexamine_text: Nell.\n",
     );
     edit_save(&pack, |now| {
         start_walk(
@@ -526,7 +524,7 @@ async fn play_joins_again(world: &mut World) {
     play_as_pc(world, "rowan", &[]).await;
 }
 
-/// The map is the host's: each place rowan's save says they visited, with the exits
+/// The map is the host's: each area rowan's save says they visited, with the exits
 /// rowan saw there last.
 #[then(expr = "play's map lists the shop and mira_rooms and not the trapdoor")]
 async fn plays_map_lists_both_rooms(world: &mut World) {
@@ -550,7 +548,7 @@ async fn rowan_is_claimed_and_goes_to_docks_street(world: &mut World) {
     let pack = world.pack.clone().unwrap();
     host::listen(world, &pack).await;
     host::claim_rowan(world, &pack).await;
-    let needle = "\"position\":{\"place\":\"docks_street\"";
+    let needle = "\"position\":{\"area\":\"docks_street\"";
     let (_, text_since_offset) = host::send_player_line(world, "travel docks_street", needle).await;
     world.player_text_since_offset = text_since_offset;
 }
@@ -563,14 +561,14 @@ fn the_docks_street_view_carries_the_shop_nearby_and_not_gate_yard(world: &mut W
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .map(|message| message["payload"].clone())
         .find(|payload| {
-            payload["kind"] == "actor_view" && payload["position"]["place"] == "docks_street"
+            payload["kind"] == "actor_view" && payload["position"]["area"] == "docks_street"
         })
         .unwrap_or_else(|| panic!("no Docks Street view\n{}", world.player_text_since_offset));
     let nearby = view["nearby"].as_array().cloned().unwrap_or_default();
-    let place_ids: Vec<&str> = (nearby.iter())
-        .filter_map(|place| place["place"].as_str())
+    let area_ids: Vec<&str> = (nearby.iter())
+        .filter_map(|area| area["area"].as_str())
         .collect();
-    assert_eq!(place_ids, ["docks_shop"], "{view}");
+    assert_eq!(area_ids, ["docks_shop"], "{view}");
     let exit_names: Vec<&str> = (nearby[0]["exits"].as_array().unwrap().iter())
         .filter_map(|exit| exit["name"].as_str())
         .collect();
@@ -607,7 +605,7 @@ async fn harbormouse_reaches_the_lane_and_hears_the_ending(world: &mut World) {
     let pack = host::find_pack(world).to_path_buf();
     let session = spookery_engine::peek(&pack).unwrap();
     let map = session.build_map(&ActorId::from("harbormouse")).unwrap();
-    let lane = (map.iter().flat_map(|place| &place.exits))
+    let lane = (map.iter().flat_map(|area| &area.exits))
         .find(|exit| exit.path_id == "gate_yard.mill_lane");
     let lane_ticks = lane.unwrap().ticks;
     assert!(lane_ticks > 0);

@@ -10,10 +10,10 @@ Feature: Travel follows an exit
     And Rowan is in docks_street
 
     Examples:
-      | named by         | words                   |
-      | the place's id   | docks_street            |
-      | the place's name | Docks Street            |
-      | the path's id    | docks_shop.docks_street |
+      | named by        | words                   |
+      | the area's id   | docks_street            |
+      | the area's name | Docks Street            |
+      | the path's id   | docks_shop.docks_street |
 
   Scenario: A word two exits answer to is refused with both path ids, and the path's name picks one
     Given a docks session with a claimed PC and a second path to the street, alley, named back door

@@ -24,68 +24,68 @@ pub struct PerceiveArgs {
     pub scope: Option<PerceiveScope>,
 }
 
-/// What a `perceive` reads: the whole world, one place, or what one actor sees. On the wire it
-/// is `"world"`, `{"place": "<id>"}` or `{"actor": "<id>"}`.
+/// What a `perceive` reads: the whole world, one area, or what one actor sees. On the wire it
+/// is `"world"`, `{"area": "<id>"}` or `{"actor": "<id>"}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(inline))]
 #[serde(rename_all = "lowercase")]
 pub enum PerceiveScope {
     World,
-    Place(String),
+    Area(String),
     Actor(String),
 }
 
-/// The payload of the reply to a `perceive` of one place, sent from the host to a GM client: the
-/// place as it is, whatever the actors there can see.
+/// The payload of the reply to a `perceive` of one area, sent from the host to a GM client: the
+/// area as it is, whatever the actors there can see.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct PlaceView {
-    #[serde(rename = "place")]
-    pub place_id: String,
+pub struct AreaView {
+    #[serde(rename = "area")]
+    pub area_id: String,
     pub name: String,
-    /// The prose of the place, from its place file.
+    /// The prose of the area, from its area file.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
     /// Every exit that exists, even one not yet revealed to any actor.
     pub exits: Vec<ExitSummary>,
-    /// The actors in the place, in id order.
+    /// The actors in the area, in id order.
     #[serde(rename = "actors")]
     pub actor_ids: Vec<String>,
     /// The name of each of `actors`, in the same order.
     pub actor_names: Vec<String>,
-    /// The items lying in the place.
+    /// The items lying in the area.
     pub items: Vec<ItemStack>,
-    /// The place's own meters, without hidden ones.
+    /// The area's own meters, without hidden ones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meters: Vec<MeterView>,
-    /// The staging only the GM reads, `gm_notes` in the place's file, cut at 800 characters.
-    /// Left out when the place has none.
+    /// The staging only the GM reads, `gm_notes` in the area's file, cut at 800 characters.
+    /// Left out when the area has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gm_notes: Option<String>,
 }
 
 /// The payload of the reply to a `perceive` of the whole world, sent from the host to a GM
-/// client: the world's meters, without hidden ones, and every place that exists, in id order.
+/// client: the world's meters, without hidden ones, and every area that exists, in id order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WorldView {
     pub world_meters: Vec<MeterView>,
-    pub places: Vec<WorldPlaceSummary>,
+    pub areas: Vec<WorldAreaSummary>,
 }
 
-/// A place and every exit that exists there, in `WorldView`, sent from the host to a GM
+/// An area and every exit that exists there, in `WorldView`, sent from the host to a GM
 /// client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct WorldPlaceSummary {
+pub struct WorldAreaSummary {
     pub id: String,
     pub name: String,
     pub exits: Vec<ExitSummary>,
 }
 
-/// An exit without its ticks, which are read for the actor who walks it, in `PlaceView` and
-/// `WorldPlaceSummary`, sent from the host to a GM client. Its fields mean what they do in an
+/// An exit without its ticks, which are read for the actor who walks it, in `AreaView` and
+/// `WorldAreaSummary`, sent from the host to a GM client. Its fields mean what they do in an
 /// `ExitView`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -93,9 +93,9 @@ pub struct ExitSummary {
     #[serde(rename = "path")]
     pub path_id: String,
     pub name: String,
-    #[serde(rename = "place")]
-    pub place_id: String,
-    pub place_name: String,
+    #[serde(rename = "area")]
+    pub area_id: String,
+    pub area_name: String,
     pub locked: bool,
 }
 
@@ -109,21 +109,21 @@ pub struct CommitArgs {
     pub session_id: Option<String>,
 }
 
-/// Who hears a say: everyone in the session, everyone in one place, or one actor. On the wire
-/// it is `"session"`, `{"place": "<id>"}` or `{"actor": "<id>"}`.
+/// Who hears a say: everyone in the session, everyone in one area, or one actor. On the wire
+/// it is `"session"`, `{"area": "<id>"}` or `{"actor": "<id>"}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(inline))]
 #[serde(rename_all = "lowercase")]
 pub enum Audience {
     Session,
-    Place(String),
+    Area(String),
     Actor(String),
 }
 
 /// The `say` command arguments of a player or the GM, sent from a client to the host. Only
 /// the GM may set `as`, the bare id of an NPC to speak as, and may then leave out `to`: the
-/// NPC's place hears it.
+/// NPC's area hears it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -198,9 +198,9 @@ pub struct StatusPresence {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ActorSummary {
     pub id: String,
-    /// The id of the place the actor is in, or `path:<id>` while it walks that path.
-    #[serde(rename = "place")]
-    pub place_id: String,
+    /// The id of the area the actor is in, or `path:<id>` while it walks that path.
+    #[serde(rename = "area")]
+    pub area_id: String,
 }
 
 /// A queued verb in `HostStatus`, sent from the host to a GM client.
@@ -288,7 +288,7 @@ pub struct MenuRow {
 pub struct PackSummary {
     pub menu: Vec<MenuRow>,
     pub control_types: std::collections::BTreeMap<String, ControlType>,
-    pub places: std::collections::BTreeMap<String, String>,
+    pub areas: std::collections::BTreeMap<String, String>,
     pub cast: std::collections::BTreeMap<String, String>,
     /// The pack's tone, narrative style and story goal for the GM, `gm_brief` in `pack.yaml` as
     /// written. Left out when the pack has none.
@@ -312,7 +312,7 @@ mod tests {
             assert_eq!(back, v);
         }
         assert_reencodes::<HostStatus>(
-            r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","place":"docks_shop","x":1}],"waiting_on":[],"x":1}"#,
+            r#"{"presence":{"players":1,"actors_present":["rowan"],"x":1},"world_time":10,"round_index":1,"state_rev":2,"pack_rev":"p","last_round_at":"t","queued":[{"id":"q1","actor":"rowan","verb":"wait","x":1}],"actors":[{"id":"rowan","area":"docks_shop","x":1}],"waiting_on":[],"x":1}"#,
         );
         assert_reencodes::<CommitPayload>(
             r#"{"state_rev":3,"changed_keys":["d"],"journal_path":null,"rolls":[{"total":8,"success_at":7,"outcome":"partial","x":1}],"x":1}"#,
@@ -348,7 +348,7 @@ mod tests {
         let scope = PerceiveScope::Actor("rowan".into());
         assert_eq!(read.unwrap().scope, Some(scope));
         assert_eq!(parse_args::<PerceiveArgs>(&Map::new()).unwrap().scope, None);
-        let extra = args(r#"{"scope":"world","focus":"place"}"#);
+        let extra = args(r#"{"scope":"world","focus":"area"}"#);
         assert!(parse_args::<PerceiveArgs>(&extra).is_err());
         assert!(parse_args::<CommitArgs>(&Map::new()).is_err());
         assert!(parse_args::<SayArgs>(&Map::new()).is_err());

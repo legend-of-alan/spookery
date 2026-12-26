@@ -1,4 +1,4 @@
-//! What one viewer is shown, and what the GM reads of one place and of the whole world.
+//! What one viewer is shown, and what the GM reads of one area and of the whole world.
 
 pub(crate) mod text;
 pub(crate) mod visibility;
@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::game::ecs;
 use crate::game::entity::component::{self, Meter, Note};
-use crate::game::pack_defs::entity::{self, ActorId, PlaceId};
+use crate::game::pack_defs::entity::{self, ActorId, AreaId};
 use crate::game::pack_defs::PackDefs;
 use crate::game::{Presence, Save};
 use crate::rules::habits;
@@ -15,7 +15,7 @@ use crate::rules::meter;
 use crate::rules::travel;
 use crate::Reason;
 use spookery_protocol::{
-    ItemStack, MeterView, NoteView, PlaceSummary, PlaceView, WorldPlaceSummary, WorldView,
+    AreaSummary, AreaView, ItemStack, MeterView, NoteView, WorldAreaSummary, WorldView,
 };
 
 /// What one viewer is shown. Returned from the engine to the host, which renders it as
@@ -24,13 +24,13 @@ use spookery_protocol::{
 pub struct View {
     pub viewer_id: ActorId,
     /// Where the viewer is, with the exits they see there.
-    pub place: PlaceSummary,
-    /// The prose of the viewer's place, from its place file.
+    pub area: AreaSummary,
+    /// The prose of the viewer's area, from its area file.
     pub description: String,
     pub visible_actor_ids: Vec<ActorId>,
     pub actor_names: Vec<String>,
     pub notes: Vec<NoteView>,
-    /// The items lying in the viewer's place.
+    /// The items lying in the viewer's area.
     pub items: Vec<ItemStack>,
     pub items_carried: Vec<ItemStack>,
     /// Which of `items_carried` the viewer has equipped, by slot id.
@@ -40,9 +40,9 @@ pub struct View {
     /// The world's meters. A hidden one is not here.
     pub world_meters: Vec<MeterView>,
     pub habit_ids: Vec<String>,
-    /// The places `place.exits` go to that the viewer's `map` knows, each with the exits the
+    /// The areas `area.exits` go to that the viewer's `map` knows, each with the exits the
     /// viewer saw there.
-    pub nearby: Vec<PlaceSummary>,
+    pub nearby: Vec<AreaSummary>,
     /// What keeps the viewer busy and until when, or empty when they are free.
     pub busy: String,
 }
@@ -77,27 +77,27 @@ pub(crate) fn build(
     let reader = world.reader();
     let position = reader.get::<component::Position>(&entity_id).get();
     let position = position.ok_or(Reason::UnknownId)?;
-    let (position_text, place_id) = (position.to_string(), position.place_id());
+    let (position_text, area_id) = (position.to_string(), position.area_id());
     let mut visible_actor_ids: Vec<ActorId> = world.list_actor_ids_at(&position_text);
     visible_actor_ids.sort();
 
     let mut notes = Vec::new();
     for (note_id, note) in world.reader().get::<Note>(&entity::Id::World).iter() {
-        if !note.is_read_by(viewer_id, place_id.map(PlaceId::as_str)) {
+        if !note.is_read_by(viewer_id, area_id.map(AreaId::as_str)) {
             continue;
         }
         notes.push(NoteView {
             id: note_id.to_string(),
             to_ids: note.to_ids.iter().map(ActorId::to_string).collect(),
-            place_id: note.place_id.as_ref().map(PlaceId::to_string),
+            area_id: note.area_id.as_ref().map(AreaId::to_string),
             text: note.text.clone(),
         });
     }
 
-    let items = match place_id {
+    let items = match area_id {
         Some(id) => {
-            let place_entity_id = entity::Id::Place(id.clone());
-            build_item_stacks(defs, reader.get::<component::Item>(&place_entity_id).iter())?
+            let area_entity_id = entity::Id::Area(id.clone());
+            build_item_stacks(defs, reader.get::<component::Item>(&area_entity_id).iter())?
         }
         None => Vec::new(),
     };
@@ -115,20 +115,20 @@ pub(crate) fn build(
         habits::list_whose_if_holds(defs, world, presence, viewer_id)
     };
     let exits = travel::list_visible_exits(defs, world, viewer_id);
-    let is_past_an_exit = |place_id: &str| exits.iter().any(|exit| exit.place_id == place_id);
+    let is_past_an_exit = |area_id: &str| exits.iter().any(|exit| exit.area_id == area_id);
     let nearby = text::build_map(defs, world, viewer_id, is_past_an_exit)?;
     let actor_names = list_actor_names(defs, &visible_actor_ids)?;
-    let place_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
-    let description = place_id.map_or(String::new(), |id| {
+    let area_name = position.get_name(defs).ok_or(Reason::UnknownId)?;
+    let description = area_id.map_or(String::new(), |id| {
         text::build_description(defs, id.as_str())
     });
     let busy = text::build_busy(defs, world, viewer_id).unwrap_or_default();
 
     Ok(View {
         viewer_id: viewer_id.clone(),
-        place: PlaceSummary {
-            place_id: position_text,
-            name: place_name,
+        area: AreaSummary {
+            area_id: position_text,
+            name: area_name,
             exits,
         },
         description,
@@ -146,51 +146,51 @@ pub(crate) fn build(
     })
 }
 
-/// The place `place_id` as it is, with every exit that exists there, for the GM. An id no
-/// existing place has is `UNKNOWN_ID`.
-pub(crate) fn build_place(
+/// The area `area_id` as it is, with every exit that exists there, for the GM. An id no
+/// existing area has is `UNKNOWN_ID`.
+pub(crate) fn build_area(
     defs: &PackDefs,
     world: &ecs::World<Save>,
-    place_id: &str,
-) -> Result<PlaceView, Reason> {
-    let entity_id = entity::Id::Place(place_id.into());
+    area_id: &str,
+) -> Result<AreaView, Reason> {
+    let entity_id = entity::Id::Area(area_id.into());
     let reader = world.reader();
     if !reader.contains(&entity_id) {
         return Err(Reason::UnknownId);
     }
-    let actor_ids = world.list_actor_ids_at(place_id);
-    Ok(PlaceView {
-        place_id: place_id.to_string(),
-        name: text::get_place_name(defs, place_id).ok_or(Reason::UnknownId)?,
-        description: text::build_description(defs, place_id),
-        exits: travel::list_exit_summaries(defs, world, place_id),
+    let actor_ids = world.list_actor_ids_at(area_id);
+    Ok(AreaView {
+        area_id: area_id.to_string(),
+        name: text::get_area_name(defs, area_id).ok_or(Reason::UnknownId)?,
+        description: text::build_description(defs, area_id),
+        exits: travel::list_exit_summaries(defs, world, area_id),
         actor_names: list_actor_names(defs, &actor_ids)?,
         actor_ids: actor_ids.iter().map(ActorId::to_string).collect(),
         items: build_item_stacks(defs, reader.get::<component::Item>(&entity_id).iter())?,
         meters: list_shown_meters(defs, world, &entity_id),
-        gm_notes: (defs.places.get(place_id))
+        gm_notes: (defs.areas.get(area_id))
             .map(|def| def.gm_notes.as_str())
             .filter(|gm_notes| !gm_notes.trim().is_empty())
             .map(|gm_notes| gm_notes.chars().take(800).collect()),
     })
 }
 
-/// The world's meters and every existing place with its exits, for the GM.
+/// The world's meters and every existing area with its exits, for the GM.
 pub(crate) fn build_world(defs: &PackDefs, world: &ecs::World<Save>) -> Result<WorldView, Reason> {
-    let place_ids = (world.reader().entity_ids().iter()).filter_map(|id| match id {
-        entity::Id::Place(place_id) => Some(place_id.as_str()),
+    let area_ids = (world.reader().entity_ids().iter()).filter_map(|id| match id {
+        entity::Id::Area(area_id) => Some(area_id.as_str()),
         _ => None,
     });
-    let places = place_ids.map(|id| {
-        Ok(WorldPlaceSummary {
+    let areas = area_ids.map(|id| {
+        Ok(WorldAreaSummary {
             id: id.to_string(),
-            name: text::get_place_name(defs, id).ok_or(Reason::UnknownId)?,
+            name: text::get_area_name(defs, id).ok_or(Reason::UnknownId)?,
             exits: travel::list_exit_summaries(defs, world, id),
         })
     });
     Ok(WorldView {
         world_meters: list_shown_meters(defs, world, &entity::Id::World),
-        places: places.collect::<Result<_, Reason>>()?,
+        areas: areas.collect::<Result<_, Reason>>()?,
     })
 }
 
