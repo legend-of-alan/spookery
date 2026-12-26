@@ -420,7 +420,7 @@ pub(super) fn find_perceive_result(world: &World, is_wanted: impl Fn(&Value) -> 
 
 /// The shop's prose and the prose of each actor in it, and none for Bram in the street.
 pub(super) fn assert_shop_prose(result: &Value) {
-    let shop = result["area_body"].as_str().unwrap_or_default();
+    let shop = result["area_description"].as_str().unwrap_or_default();
     assert!(shop.starts_with("The shop faces the water."), "{result}");
     for (id, prose) in [
         ("aldric", "Aldric sweeps the shop"),

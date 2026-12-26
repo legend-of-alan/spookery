@@ -41,9 +41,9 @@ fn an_areas_mesh_is_swapped(world: &mut World) {
 
 /// Appends one newline to the file at `file_path`.
 pub(crate) fn append_newline(file_path: &std::path::Path) {
-    let mut body = fs::read_to_string(file_path).unwrap();
-    body.push('\n');
-    fs::write(file_path, body).unwrap();
+    let mut text = fs::read_to_string(file_path).unwrap();
+    text.push('\n');
+    fs::write(file_path, text).unwrap();
 }
 
 #[given(expr = "one round has committed")]
@@ -304,8 +304,8 @@ fn the_pack_adds_a_store_room(world: &mut World) {
 #[when(expr = "the pack adds a porter in the shop who holds fatigue")]
 fn the_pack_adds_a_porter_who_holds_fatigue(world: &mut World) {
     let pack = host::find_pack(world);
-    let body = "schema: modifiers\nmodifiers:\n  - id: fatigue\n    meter: vigor\n";
-    fs::write(pack.join("rules/modifiers.yaml"), body).unwrap();
+    let modifiers_text = "schema: modifiers\nmodifiers:\n  - id: fatigue\n    meter: vigor\n";
+    fs::write(pack.join("rules/modifiers.yaml"), modifiers_text).unwrap();
     let porter = "schema: cast\nid: porter\ncontrol_type: npc\narea: docks_shop\nname: Porter\nidle:\n  eligible: false\nexamine_text: The porter slumps against a crate.\n";
     add_actor(pack, "porter", porter);
     let defs = support::load_defs(pack);

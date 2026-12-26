@@ -9,12 +9,12 @@ use crate::protocol::{
 };
 
 /// How much of an area's or a cast member's prose a result keeps, in characters.
-const BODY_CHARS: usize = 800;
+const PROSE_CHARS: usize = 800;
 
 /// An actor's view as `perceive` shows it to the model: who and what is here, the exits, what the
 /// viewer carries and has equipped, what keeps it busy, an NPC's notes (a player's view has none),
 /// and the prose of the area and of the viewer and everyone it sees, each cut at
-/// `BODY_CHARS`.
+/// `PROSE_CHARS`.
 #[derive(Serialize)]
 pub(super) struct ActorReply {
     #[serde(rename = "viewer")]
@@ -35,7 +35,7 @@ pub(super) struct ActorReply {
     busy: String,
     #[serde(rename = "habits")]
     habit_ids: Vec<String>,
-    area_body: String,
+    area_description: String,
     cast: BTreeMap<String, String>,
 }
 
@@ -49,7 +49,7 @@ impl ActorReply {
         let is_npc = pack.control_types.get(&view.viewer_id) != Some(&protocol::ControlType::Pc);
         let notes = view.notes.into_iter().map(Note::from).collect();
         Self {
-            area_body: cut_area_body(pack, &view.position.area_id),
+            area_description: cut_area_description(pack, &view.position.area_id),
             viewer_id: view.viewer_id,
             area_id: view.position.area_id,
             visible_actor_ids: view.visible_actors,
@@ -67,7 +67,7 @@ impl ActorReply {
 }
 
 /// One area as `perceive` shows it to the model: who and what is there, every exit, its meters
-/// when it has any, the prose of the area and of each actor there, each cut at `BODY_CHARS`,
+/// when it has any, the prose of the area and of each actor there, each cut at `PROSE_CHARS`,
 /// and the area's `gm_notes` when it has some.
 #[derive(Serialize)]
 pub(super) struct AreaReply {
@@ -79,7 +79,7 @@ pub(super) struct AreaReply {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     meters: Vec<MeterView>,
     area_items: Vec<ItemStack>,
-    area_body: String,
+    area_description: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     gm_notes: Option<String>,
     cast: BTreeMap<String, String>,
@@ -90,7 +90,7 @@ impl AreaReply {
     /// area's `gm_notes`.
     pub(super) fn new(pack: &PackSummary, view: AreaView) -> Self {
         Self {
-            area_body: cut_area_body(pack, &view.area_id),
+            area_description: cut_area_description(pack, &view.area_id),
             gm_notes: view.gm_notes,
             cast: cut_cast(pack, &view.actor_ids),
             area_id: view.area_id,
@@ -102,15 +102,15 @@ impl AreaReply {
     }
 }
 
-/// The first `BODY_CHARS` characters of `body`.
-fn cut_body(body: &str) -> String {
-    body.chars().take(BODY_CHARS).collect()
+/// The first `PROSE_CHARS` characters of `prose`.
+fn cut_prose(prose: &str) -> String {
+    prose.chars().take(PROSE_CHARS).collect()
 }
 
 /// The prose `pack` holds for the area `area_id`, cut, or empty when it has none, as for a
 /// walker's path.
-fn cut_area_body(pack: &PackSummary, area_id: &str) -> String {
-    (pack.areas.get(area_id)).map_or(String::new(), |body| cut_body(body))
+fn cut_area_description(pack: &PackSummary, area_id: &str) -> String {
+    (pack.areas.get(area_id)).map_or(String::new(), |prose| cut_prose(prose))
 }
 
 /// The prose `pack` holds for each of `actor_ids`, cut, by actor id.
@@ -119,7 +119,7 @@ fn cut_cast<'id>(
     actor_ids: impl IntoIterator<Item = &'id String>,
 ) -> BTreeMap<String, String> {
     (actor_ids.into_iter())
-        .filter_map(|id| Some((id.clone(), cut_body(pack.cast.get(id)?))))
+        .filter_map(|id| Some((id.clone(), cut_prose(pack.cast.get(id)?))))
         .collect()
 }
 
@@ -164,10 +164,10 @@ mod tests {
     use crate::tool::emit_result;
 
     #[test]
-    fn a_long_body_is_cut_at_body_chars() {
+    fn long_prose_is_cut_at_prose_chars() {
         let pack = PackSummary {
-            areas: BTreeMap::from([("docks_shop".into(), "Y".repeat(BODY_CHARS + 1))]),
-            cast: BTreeMap::from([("aldric".into(), "Z".repeat(BODY_CHARS + 1))]),
+            areas: BTreeMap::from([("docks_shop".into(), "Y".repeat(PROSE_CHARS + 1))]),
+            cast: BTreeMap::from([("aldric".into(), "Z".repeat(PROSE_CHARS + 1))]),
             ..PackSummary::default()
         };
         let view = serde_json::from_value(json!({
@@ -177,8 +177,8 @@ mod tests {
         .unwrap();
         let seen = emit_result(&pack, HostPayload::ActorView(Box::new(view)));
         for letter in ["Z", "Y"] {
-            assert!(seen.contains(&letter.repeat(BODY_CHARS)), "{seen}");
-            assert!(!seen.contains(&letter.repeat(BODY_CHARS + 1)), "{seen}");
+            assert!(seen.contains(&letter.repeat(PROSE_CHARS)), "{seen}");
+            assert!(!seen.contains(&letter.repeat(PROSE_CHARS + 1)), "{seen}");
         }
     }
 }

@@ -311,7 +311,7 @@ fn add_saved_actor(pack: &Path, actor_id: &str) {
     }
 }
 
-/// The body of a verb rule that sets the world flag `tide_turned`, which makes `mark` in
+/// The `do` of a verb rule that sets the world flag `tide_turned`, which makes `mark` in
 /// `story/tide.yaml` a world change rule.
 const TURN_TIDE: &str = "    do:\n      - flag: { of: world, id: tide_turned, value: true }\n";
 
@@ -330,11 +330,11 @@ fn write_world_dawn(pack: &Path) {
     write_file(pack, "world/meters.yaml", &text);
 }
 
-/// Appends verb rule `verb_id`, for the verb of the same id, with `body` after its `when`.
-fn add_verb_rule(pack: &Path, verb_id: &str, body: &str) {
+/// Appends verb rule `verb_id`, for the verb of the same id, with `rule_lines` after its `when`.
+fn add_verb_rule(pack: &Path, verb_id: &str, rule_lines: &str) {
     add_verb(
         pack,
-        &format!("\n  - id: {verb_id}\n    when:\n      verb: {verb_id}\n{body}"),
+        &format!("\n  - id: {verb_id}\n    when:\n      verb: {verb_id}\n{rule_lines}"),
     );
 }
 

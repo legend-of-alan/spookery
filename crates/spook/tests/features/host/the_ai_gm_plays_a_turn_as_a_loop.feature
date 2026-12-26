@@ -22,7 +22,7 @@ Feature: The AI GM plays a turn as a loop
     Given a docks session with a claimed PC, the NPC Mira in the shop, and a shown and a hidden meter on the shop and on the world
     And a scripted model that perceives the shop and the world, then ends the turn
     When the player says "evening" to the AI GM
-    Then the perceive of the shop holds exactly "actors, area, area_body, area_items, cast, exits, meters"
+    Then the perceive of the shop holds exactly "actors, area, area_description, area_items, cast, exits, meters"
     And the perceive of the shop holds the actors "aldric, mira, rowan" with the cast's prose
     And the perceive of the shop holds "lamp_oil 4" lying in the area and the meter "comfort 2"
     And the perceive of the shop holds the exits "docks_shop.docks_street to docks_street, stairs to mira_rooms locked"
@@ -44,7 +44,7 @@ Feature: The AI GM plays a turn as a loop
     When the player says "evening" to the AI GM
     Then the perceive of the shop holds the gm_notes "The oil on the shelf is watered."
     And the perceive of the loft holds the first 800 characters of its gm_notes
-    And the perceive of the street holds exactly "actors, area, area_body, area_items, cast, exits"
+    And the perceive of the street holds exactly "actors, area, area_description, area_items, cast, exits"
     And the perceive as Mira holds no gm_notes
     And the player was sent a view and no gm_notes
     And each tool's description names each key of its result
@@ -60,11 +60,11 @@ Feature: The AI GM plays a turn as a loop
     And that observation's queued verbs hold "harbormouse ask briar"
     And that observation's tape line "evening" from "player:harbormouse", heard by "harbormouse", holds only from, to, recipients and text
     And the model's tool results hold exactly these keys:
-      | tool     | keys                                                                                            |
-      | perceive | area, area_body, area_items, cast, exits, habits, items_carried, meters, viewer, visible_actors |
-      | say      | from, kind, recipients, text, to                                                                |
-      | queue    | actor, kind, target, verb                                                                       |
-      | end_turn | changed_keys, dice, kind, rolls, show_effects                                                   |
+      | tool     | keys                                                                                                   |
+      | perceive | area, area_description, area_items, cast, exits, habits, items_carried, meters, viewer, visible_actors |
+      | say      | from, kind, recipients, text, to                                                                       |
+      | queue    | actor, kind, target, verb                                                                              |
+      | end_turn | changed_keys, dice, kind, rolls, show_effects                                                          |
     And the end_turn result changes no act count
     And the system message names each key of that observation
     And each tool's description names each key of its result

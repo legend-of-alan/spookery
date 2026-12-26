@@ -261,15 +261,15 @@ fn the_host_printed_the_door_note_exactly_once(world: &mut World) {
 #[then(expr = "every host printout ends with the meters")]
 fn every_host_printout_ends_with_the_meters(world: &mut World) {
     let text = host::read_stdout(world);
-    let body = text.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
+    let printed_lines = text.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
     let mut in_meters = false;
     let mut open = false;
     let mut saw = false;
-    for line in body.lines().filter(|line| !line.is_empty()) {
+    for line in printed_lines.lines().filter(|line| !line.is_empty()) {
         if line.starts_with("effect ") {
             assert!(
                 !in_meters,
-                "an effect followed a meter in one printout:\n{line}\n{body}"
+                "an effect followed a meter in one printout:\n{line}\n{printed_lines}"
             );
             open = true;
         } else if line.starts_with("meter ") {
@@ -281,12 +281,12 @@ fn every_host_printout_ends_with_the_meters(world: &mut World) {
                 open = false;
             }
         } else {
-            panic!("not an effect or a meter:\n{line}\n{body}");
+            panic!("not an effect or a meter:\n{line}\n{printed_lines}");
         }
     }
     assert!(
         saw && !open,
-        "a printout did not end with the meters\n{body}"
+        "a printout did not end with the meters\n{printed_lines}"
     );
 }
 
